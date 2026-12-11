@@ -143,8 +143,8 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 func buildAWFCommandConfigSetup(config AWFCommandConfig) (string, error) {
 	awfConfigJSON, err := BuildAWFConfigJSON(config)
 	if err != nil {
-		if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
-			return "", fmt.Errorf("routing learning requires an AWF config: %w", err)
+		if adaptiveRoutingActive(config.WorkflowData) {
+			return "", fmt.Errorf("adaptive routing requires an AWF config: %w", err)
 		}
 		if enclavesEnabled(config.WorkflowData) || len(connectorAzureReaderSecrets(config.WorkflowData)) > 0 {
 			return "", err
@@ -211,8 +211,7 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 		}
 	}
 	expandableArgs, arcDindDockerHostProbe = appendArcDindMountSettings(expandableArgs, arcDindDockerHostProbe, isArcDind)
-	piDetector := config.WorkflowData != nil && config.WorkflowData.hostPublishesDetectorCandidate && ResolveEngineID(config.WorkflowData) == "pi"
-	if piDetector {
+	if config.WorkflowData != nil && config.WorkflowData.hostPublishesDetectorCandidate {
 		expandableArgs += ` --mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro"`
 	} else if isArcDind {
 		expandableArgs += ` --mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:rw"`
@@ -397,7 +396,7 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 	if mkdirScript := buildCloudHypervisorFilesystemMkdirScript(config.WorkflowData); mkdirScript != "" {
 		configFileSetup = mkdirScript + "\n" + configFileSetup
 	}
-	if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
+	if adaptiveRoutingActive(config.WorkflowData) {
 		// Patch adaptiveSummaryFile from the prepare step's verified safe path, or strip it
 		// when no safe summary was written so AWF's stageRoutingConversation never fails.
 		// Use a checked-in helper rather than inline `node -e` code that rewrites the config file:

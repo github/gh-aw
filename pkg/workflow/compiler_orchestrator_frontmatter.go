@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
@@ -185,13 +184,9 @@ func (c *Compiler) parseSharedOrRedirectWorkflow(
 	// They occur when `gh aw add` downloads a workflow that has been moved but the redirect
 	// was not resolved to the full content during download.
 	if !hasOnField {
-		if redirectVal, hasRedirect := frontmatterForValidation["redirect"]; hasRedirect {
-			if redirectStr, ok := redirectVal.(string); ok {
-				if redirectTarget := strings.TrimSpace(redirectStr); redirectTarget != "" {
-					detectionLog.Printf("Redirect-only workflow detected: redirect=%s", redirectTarget)
-					return createFrontmatterParseResult(cleanPath, content, result, frontmatterForValidation, withRedirectOnly(redirectTarget)), true, nil
-				}
-			}
+		if redirectTarget := decodeFrontmatterRedirect(frontmatterForValidation); redirectTarget != "" {
+			detectionLog.Printf("Redirect-only workflow detected: redirect=%s", redirectTarget)
+			return createFrontmatterParseResult(cleanPath, content, result, frontmatterForValidation, withRedirectOnly(redirectTarget)), true, nil
 		}
 	}
 

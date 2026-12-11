@@ -131,7 +131,7 @@ func (state *Projection) applyClaim(operation ClaimOperation, commit QueueCommit
 	dispatch := &DispatchState{DispatchID: operation.DispatchID, RequestID: commit.Request.ID, CommitID: commit.ID, Pool: work.Pool, WorkerProfile: work.WorkerProfile, Workflow: profile.Workflow, ReservedBy: RunBinding{RunID: commit.Actor.RunID, RunAttempt: commit.Actor.RunAttempt}, State: "reserved", Claims: [1]string{operation.ClaimID}}
 	state.Dispatches[dispatch.DispatchID] = dispatch
 	state.dispatchOrder = append(state.dispatchOrder, dispatch.DispatchID)
-	state.Claims[operation.ClaimID] = &ClaimState{ClaimID: operation.ClaimID, WorkID: work.WorkID, DispatchID: dispatch.DispatchID, Handle: operation.Handle, State: "open", CommitID: commit.ID, RequestID: commit.Request.ID}
+	state.Claims[operation.ClaimID] = &ClaimState{ClaimID: operation.ClaimID, WorkID: work.WorkID, DispatchID: dispatch.DispatchID, Handle: operation.Handle, State: "open", CommitID: commit.ID, RequestID: commit.Request.ID, Attempt: work.Attempts + 1}
 	work.ClaimID = operation.ClaimID
 	state.setWorkState(work, "claimed")
 	return nil
@@ -228,6 +228,7 @@ func (state *Projection) applyClaimCancellation(operation ClaimCancellationOpera
 		return queueError("claim_scope_invalid", "ClaimCancellation is outside the bound run's Claim scope")
 	}
 	state.cancelClaim(claim, operation.Reason, commit)
+	claim.CancellationMessage = operation.Message
 	dispatch.State = "closed"
 	return nil
 }

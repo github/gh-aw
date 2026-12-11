@@ -24,16 +24,17 @@ func computeRoutingHashes(t *testing.T, files map[string]string) (frontmatterHas
 	require.NoError(t, err)
 	fmText, body, err := extractFrontmatterAndBodyText(string(raw))
 	require.NoError(t, err)
-	parsed := map[string]any{}
 	var importedFiles []string
 	var importedDocs []RoutingHashImport
 	cache := NewImportCache(dir)
-	if res, parseErr := ExtractFrontmatterFromContent(string(raw), WithFrontmatterImports(dir, cache)); parseErr == nil {
-		parsed = res.Frontmatter
-		if importsRes, impErr := ProcessImportsFromFrontmatterWithSource(parsed, dir, cache, workflowPath, ""); impErr == nil && importsRes != nil {
-			importedFiles = importsRes.ImportedFiles
-			importedDocs = importsRes.RoutingHashImports
-		}
+	res, err := ExtractFrontmatterFromContent(string(raw), WithFrontmatterImports(dir, cache))
+	require.NoError(t, err)
+	parsed := res.Frontmatter
+	importsRes, err := ProcessImportsFromFrontmatterWithSource(parsed, dir, cache, workflowPath, "")
+	require.NoError(t, err)
+	if importsRes != nil {
+		importedFiles = importsRes.ImportedFiles
+		importedDocs = importsRes.RoutingHashImports
 	}
 
 	frontmatterHash, err = ComputeFrontmatterHashFromParsedContent(fmText, body, parsed, dir, NewImportCache(dir), DefaultFileReader)
@@ -45,10 +46,10 @@ func computeRoutingHashes(t *testing.T, files map[string]string) (frontmatterHas
 	return frontmatterHash, routingHash
 }
 
-func TestComputeRoutingFrontmatterHashIgnoresTierAndLearningChanges(t *testing.T) {
+func TestComputeRoutingFrontmatterHashIgnoresTierAndAdaptiveChanges(t *testing.T) {
 	const body = "Triage the newest issue.\n"
 	baseFM, baseRouting := computeRoutingHashes(t, map[string]string{
-		"workflow.md": "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: observe\n---\n" + body,
+		"workflow.md": "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  adaptive: true\n---\n" + body,
 	})
 
 	unchangedCases := []struct {
@@ -58,17 +59,17 @@ func TestComputeRoutingFrontmatterHashIgnoresTierAndLearningChanges(t *testing.T
 	}{
 		{
 			name:              "tier economy to balanced",
-			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/balanced\nmodel-routing:\n  learning: observe\n",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/balanced\nmodel-routing:\n  adaptive: true\n",
 			expectLockChanged: true,
 		},
 		{
 			name:              "tier economy to robust",
-			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/robust\nmodel-routing:\n  learning: observe\n",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/robust\nmodel-routing:\n  adaptive: true\n",
 			expectLockChanged: true,
 		},
 		{
 			name:              "tier economy to router",
-			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router\nmodel-routing:\n  learning: observe\n",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router\nmodel-routing:\n  adaptive: true\n",
 			expectLockChanged: true,
 		},
 		{
@@ -77,13 +78,23 @@ func TestComputeRoutingFrontmatterHashIgnoresTierAndLearningChanges(t *testing.T
 			expectLockChanged: true,
 		},
 		{
-			name:              "learning observe to true",
+			name:              "legacy learning true",
 			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: true\n",
 			expectLockChanged: true,
 		},
 		{
+			name:              "legacy learning observe",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: observe\n",
+			expectLockChanged: true,
+		},
+		{
+			name:              "adaptive disabled",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  adaptive: false\n",
+			expectLockChanged: true,
+		},
+		{
 			name:              "engine.model router tier and engine map form",
-			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: copilot\n  model: router/robust\nmodel-routing:\n  learning: true\n",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: copilot\n  model: router/robust\nmodel-routing:\n  adaptive: true\n",
 			expectLockChanged: true,
 		},
 	}
@@ -178,41 +189,41 @@ func TestComputeRoutingFrontmatterHashPreservesShortlistAndTaskChanges(t *testin
 }
 
 func TestComputeRoutingFrontmatterHashHandlesImportsAndUnresolvedAliases(t *testing.T) {
-	t.Run("imported routing tier and learning changes preserve hash", func(t *testing.T) {
+	t.Run("imported routing tier and adaptive changes preserve hash", func(t *testing.T) {
 		_, hashA := computeRoutingHashes(t, map[string]string{
 			"workflow.md":       "---\non: workflow_dispatch\nengine: copilot\nimports:\n  - shared/routing.md\n---\nWork.\n",
-			"shared/routing.md": "---\nmodel: router/economy\nmodel-routing:\n  learning: observe\n---\n",
+			"shared/routing.md": "---\nmodel: router/economy\nmodel-routing:\n  adaptive: false\n---\n",
 		})
 		_, hashB := computeRoutingHashes(t, map[string]string{
 			"workflow.md":       "---\non: workflow_dispatch\nengine: copilot\nimports:\n  - shared/routing.md\n---\nWork.\n",
-			"shared/routing.md": "---\nmodel: router/balanced\nmodel-routing:\n  learning: true\n---\n",
+			"shared/routing.md": "---\nmodel: router/balanced\nmodel-routing:\n  adaptive: true\n---\n",
 		})
 		_, hashC := computeRoutingHashes(t, map[string]string{
 			"workflow.md":       "---\non: workflow_dispatch\nengine: copilot\nimports:\n  - shared/routing.md\n---\nWork.\n",
-			"shared/routing.md": "---\nmodel: router/balanced\nmodel-routing:\n  learning: true\ntools:\n  edit:\n---\n",
+			"shared/routing.md": "---\nmodel: router/balanced\nmodel-routing:\n  adaptive: true\ntools:\n  edit:\n---\n",
 		})
-		assert.Equal(t, hashA, hashB, "imported tier/learning-only edits must preserve routing frontmatter hash")
+		assert.Equal(t, hashA, hashB, "imported tier and adaptive edits must preserve routing frontmatter hash")
 		assert.NotEqual(t, hashA, hashC, "imported tool edits must change routing frontmatter hash")
 	})
 
-	t.Run("flow-style imports track shortlist changes and ignore tier or learning edits", func(t *testing.T) {
+	t.Run("flow-style imports track shortlist changes and ignore tier or adaptive edits", func(t *testing.T) {
 		_, hashA := computeRoutingHashes(t, map[string]string{
 			"workflow.md":       "---\non: workflow_dispatch\nengine: copilot\nmodel: router/economy\nimports: [shared/routing.md]\n---\nWork.\n",
-			"shared/routing.md": "---\nmodel-routing:\n  learning: observe\n  allowed-models: [gpt-5.6-luna]\n---\n",
+			"shared/routing.md": "---\nmodel-routing:\n  adaptive: false\n  allowed-models: [gpt-5.6-luna]\n---\n",
 		})
 		_, hashB := computeRoutingHashes(t, map[string]string{
 			"workflow.md":       "---\non: workflow_dispatch\nengine: copilot\nmodel: router/balanced\nimports: [shared/routing.md]\n---\nWork.\n",
-			"shared/routing.md": "---\nmodel-routing:\n  learning: true\n  allowed-models: [gpt-5.6-luna]\n---\n",
+			"shared/routing.md": "---\nmodel-routing:\n  adaptive: true\n  allowed-models: [gpt-5.6-luna]\n---\n",
 		})
 		_, hashC := computeRoutingHashes(t, map[string]string{
 			"workflow.md":       "---\non: workflow_dispatch\nengine: copilot\nmodel: router/balanced\nimports: [shared/routing.md]\n---\nWork.\n",
-			"shared/routing.md": "---\nmodel-routing:\n  learning: true\n  allowed-models: [gpt-5.6-luna, claude-sonnet-5.5]\n---\n",
+			"shared/routing.md": "---\nmodel-routing:\n  adaptive: true\n  allowed-models: [gpt-5.6-luna, claude-sonnet-5.5]\n---\n",
 		})
 		_, hashBodyEdited := computeRoutingHashes(t, map[string]string{
 			"workflow.md":       "---\non: workflow_dispatch\nengine: copilot\nmodel: router/balanced\nimports: [shared/routing.md]\n---\nWork.\n",
-			"shared/routing.md": "---\nmodel-routing:\n  learning: true\n  allowed-models: [gpt-5.6-luna]\n---\nFollow stricter triage rules.\n",
+			"shared/routing.md": "---\nmodel-routing:\n  adaptive: true\n  allowed-models: [gpt-5.6-luna]\n---\nFollow stricter triage rules.\n",
 		})
-		assert.Equal(t, hashA, hashB, "flow-style imported learning-only edits must preserve routing hash")
+		assert.Equal(t, hashA, hashB, "flow-style imported tier and adaptive edits must preserve routing hash")
 		assert.NotEqual(t, hashA, hashC, "flow-style imported shortlist edits must change routing hash")
 		assert.NotEqual(t, hashA, hashBodyEdited, "flow-style imported markdown body edits must change routing hash")
 	})

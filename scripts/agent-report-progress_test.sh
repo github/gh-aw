@@ -66,9 +66,22 @@ if [ "${FAIL_SCHEMA:-0}" = 1 ] && [[ "$*" = *check-stale-schema-binary* ]]; then
     echo "fixture schema failure" >&2
     exit 1
 fi
+if [ -n "${SYNC_TEST_UNIT_DELAY:-}" ] && [[ "$*" = *test-unit* ]]; then
+    sleep "$SYNC_TEST_UNIT_DELAY"
+fi
+if [ -n "${SYNC_TEST_UNIT_DONE:-}" ] && [[ "$*" = *test-unit* ]]; then
+    touch "$SYNC_TEST_UNIT_DONE"
+fi
 if [ -n "${FAIL_TARGET:-}" ] && [[ "$*" = *"$FAIL_TARGET"* ]]; then
     echo "fixture failure: $FAIL_TARGET" >&2
     exit 1
+fi
+if [ -n "${SYNC_DRIFT_STARTED:-}" ] && [[ "$*" = *check-workflow-drift* ]]; then
+    if [ -n "${SYNC_TEST_UNIT_DONE:-}" ] && [ ! -f "$SYNC_TEST_UNIT_DONE" ]; then
+        echo "check-workflow-drift started before test-unit finished" >&2
+        exit 1
+    fi
+    touch "$SYNC_DRIFT_STARTED"
 fi
 SH
 cat > "$TMP_ROOT/bin/go" <<'SH'
@@ -111,6 +124,24 @@ cat > "$TMP_ROOT/bin/golangci-lint" <<'SH'
 #!/bin/bash
 set -euo pipefail
 printf 'lint:<%s>\n' "$@" >> "$CALL_LOG"
+if [ -n "${SYNC_LINT_BLOCK_PID_FILE:-}" ]; then
+    sleep 60 &
+    worker_pid=$!
+    printf '%s %s\n' "$$" "$worker_pid" > "$SYNC_LINT_BLOCK_PID_FILE"
+    wait "$worker_pid"
+fi
+if [ -n "${SYNC_WAIT_FOR_DRIFT:-}" ]; then
+    for _ in $(seq 1 150); do
+        if [ -f "$SYNC_WAIT_FOR_DRIFT" ]; then
+            break
+        fi
+        sleep 0.1
+    done
+    if [ ! -f "$SYNC_WAIT_FOR_DRIFT" ]; then
+        echo "check-workflow-drift did not overlap with golangci-lint within 15s timeout" >&2
+        exit 1
+    fi
+fi
 if [ -n "${LINT_DIAGNOSTICS_FILE:-}" ]; then
     cat "$LINT_DIAGNOSTICS_FILE"
     exit "${LINT_STATUS:-1}"
@@ -415,3 +446,60 @@ if grep -q '^gotest:' "$CALL_LOG"; then
 fi
 unset GO_LIST_STDOUT_FILE
 echo "PASS: successful impacted Go test discovery without tests still succeeds"
+
+printf '%s\n' "pkg/another/example.go" > "$CHANGED_LIST_FILE"
+test_unit_done_marker="$TMP_ROOT/test-unit-done"
+drift_started_marker="$TMP_ROOT/drift-started"
+rm -f "$test_unit_done_marker" "$drift_started_marker"
+SYNC_TEST_UNIT_DELAY=0.2 \
+    SYNC_TEST_UNIT_DONE="$test_unit_done_marker" \
+    SYNC_DRIFT_STARTED="$drift_started_marker" \
+    SYNC_WAIT_FOR_DRIFT="$drift_started_marker" \
+    run_gate --with-tests
+grep -Fq "✓ Go lint (1 package(s))" "$OUTPUT"
+grep -Fxq "make:<check-workflow-drift>" "$CALL_LOG"
+echo "PASS: check-workflow-drift runs after impacted tests complete and overlaps with Go lint"
+
+early_lint_diag="$TMP_ROOT/early-lint-diag.txt"
+cat > "$early_lint_diag" <<'EOF'
+pkg/another/example.go:3:1: unused declaration (unused)
+var unused int
+^
+EOF
+if SYNC_TEST_UNIT_DELAY=0.2 LINT_DIAGNOSTICS_FILE="$early_lint_diag" run_gate --with-tests; then
+    echo "Final gate ignored an early Go lint failure" >&2
+    exit 1
+fi
+if grep -Fxq "make:<check-workflow-drift>" "$CALL_LOG"; then
+    echo "Final gate started check-workflow-drift after Go lint already failed" >&2
+    exit 1
+fi
+grep -Fq "pkg/another/example.go:3:1: unused declaration (unused)" "$OUTPUT"
+echo "PASS: check-workflow-drift is skipped when background Go lint has already failed"
+
+lint_pids_file="$TMP_ROOT/lint-block-pids.txt"
+rm -f "$lint_pids_file"
+if SYNC_TEST_UNIT_DELAY=0.3 FAIL_TARGET=test-unit SYNC_LINT_BLOCK_PID_FILE="$lint_pids_file" run_gate --with-tests; then
+    echo "Final gate ignored test-unit failure before workflow drift" >&2
+    exit 1
+fi
+if grep -Fxq "make:<check-workflow-drift>" "$CALL_LOG"; then
+    echo "Final gate started check-workflow-drift after test-unit failed" >&2
+    exit 1
+fi
+test -s "$lint_pids_file"
+read -r lint_pid worker_pid < "$lint_pids_file"
+for leaked_pid in "$lint_pid" "$worker_pid"; do
+    for _ in $(seq 1 20); do
+        if ! kill -0 "$leaked_pid" 2>/dev/null; then
+            break
+        fi
+        sleep 0.05
+    done
+    if kill -0 "$leaked_pid" 2>/dev/null; then
+        kill -9 "$leaked_pid" 2>/dev/null || true
+        echo "Background Go lint process $leaked_pid survived fast-check failure" >&2
+        exit 1
+    fi
+done
+echo "PASS: fast-check failure skips workflow drift and terminates the Go lint process tree"

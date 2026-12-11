@@ -159,10 +159,11 @@ func TestDeriveAndWarnCrossRepoCheckoutPathsViaCompiler(t *testing.T) {
 // minimalWorkflowData returns a WorkflowData suitable for use in compiler validation tests.
 func minimalWorkflowData() *WorkflowData {
 	return &WorkflowData{
-		Name:            "Test Workflow",
-		MarkdownContent: "Test content.",
-		On:              "push:",
-		Permissions:     "contents: read",
+		Name:              "Test Workflow",
+		MarkdownContent:   "Test content.",
+		On:                "push:",
+		Permissions:       "contents: read",
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 }
 

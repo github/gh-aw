@@ -1,6 +1,9 @@
 package parser
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 const (
 	RemovedCostSpeedReason     = "cost-speed model routing is no longer supported"
@@ -20,7 +23,12 @@ func legacyModelRouting(frontmatter map[string]any) (string, any) {
 	return path, engine["model-routing"]
 }
 
-func validateRemovedModelRoutingCostSpeed(frontmatter map[string]any) error {
+func validateRemovedModelRoutingFields(frontmatter map[string]any) error {
+	if routing, ok := frontmatter["model-routing"].(map[string]any); ok {
+		if _, removed := routing["learning"]; removed {
+			return errors.New("model-routing.learning is no longer supported; use model-routing.adaptive with true in place of learning: true or observe, or false to keep it disabled")
+		}
+	}
 	path, routing := legacyModelRouting(frontmatter)
 	if block, ok := routing.(map[string]any); ok && block["goal"] == "cost-speed" {
 		return fmt.Errorf("%s.goal: %s. %s", path, RemovedCostSpeedReason, RemovedCostSpeedSuggestion)

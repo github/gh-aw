@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 func ToolScopeRule() Rule {
@@ -90,6 +92,10 @@ func shellToolPolicy(ctx context.Context, input Input, tools map[string]any, sev
 			return diagnostics, err
 		}
 		refused = len(commands) == 0
+		if !refused && github["mode"] == "gh-proxy" && !pending && !slices.ContainsFunc(commands, allowsGitHubCLI) {
+			diagnostics = append(diagnostics, Diagnostic{Severity: Warning, Path: "tools.bash",
+				Message: "GitHub gh-proxy adds unrestricted gh CLI access even when the authored bash allowlist omits or scopes gh; allow unrestricted access explicitly or use an MCP-backed mode"})
+		}
 	}
 	if refused {
 		if proxy, exists := tools["cli-proxy"]; (exists || !pending) && proxy != false {
@@ -102,4 +108,9 @@ func shellToolPolicy(ctx context.Context, input Input, tools map[string]any, sev
 		}
 	}
 	return diagnostics, ctx.Err()
+}
+
+func allowsGitHubCLI(command string) bool {
+	command = strings.TrimSpace(command)
+	return command == "*" || command == ":*" || command == "gh:*" || command == "gh*"
 }

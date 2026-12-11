@@ -417,7 +417,7 @@ func TestGooseDetectionDoesNotInheritCLIVersion(t *testing.T) {
 	data := &WorkflowData{
 		AI: "goose", Model: "copilot/auto",
 		EngineConfig: &EngineConfig{ID: "goose", Version: "1.53.0"},
-		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "copilot"}}},
 	}
 	for name, steps := range map[string][]string{
 		"inline":   compiler.buildDetectionEngineExecutionStep(data),

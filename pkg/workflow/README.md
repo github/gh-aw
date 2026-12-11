@@ -28,6 +28,8 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 | `FileCreationTracker` | interface | Abstraction for tracking written files |
 | `GenerateWorkQueueDispatcherWorkflowsOptions` | struct | Configures dispatcher generation, including workflow data, destination, action references, repository settings, and runner policy. |
 
+`(*WorkflowData).PRTriggerExposesPullRequestRead()` reports whether a workflow has a pull request, pull request target, pull request review, or pull request review comment trigger and exposes the GitHub MCP `pull_request_read` tool to the primary agent.
+
 ### Experimental Feature Catalog
 
 `pkg/workflow/data/experimental_features.json` is the single source of truth for

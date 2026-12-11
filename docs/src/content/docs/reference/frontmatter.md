@@ -285,12 +285,12 @@ model: router/economy
 
 To narrow the main agent's choices without restricting sub-agents, add a [shortlist](/gh-aw/reference/model-routing/#a-shortlist-of-models) alongside a literal router value. To opt out of [default routing](/gh-aw/reference/model-routing/#default-routing-for-workflows-without-a-model) without pinning a model, omit `model` and set top-level `model-routing: false`.
 
-To record outcomes and cost without changing the router's pick, set `learning: observe` under `model-routing`; set `learning: true` to enable live routing learning, or `learning: false` to override an inherited setting. See [Routing Learning](/gh-aw/reference/adaptive-routing/).
+Set `adaptive: true` under `model-routing` to record outcomes and cost and adapt model selection using the workflow's history. Set `adaptive: false` to override an inherited setting without disabling model routing. See [Adaptive Routing](/gh-aw/reference/adaptive-routing/).
 
 ```aw wrap
 model: router
 model-routing:
-  learning: observe
+  adaptive: true
 ```
 
 ### Engine Driver (`engine.driver:`)
@@ -752,7 +752,7 @@ Each runtime takes a required `version` plus optional `action-repo` and `action-
 |---------|----------------|---------------------|
 | `node` | 24 | `actions/setup-node@v7` |
 | `python` | 3.12 | `actions/setup-python@v5` |
-| `go` | Root `go.mod`, or 1.27.4 if absent | `actions/setup-go@v7` |
+| `go` | Root `go.mod`, or 1.27.5 if absent | `actions/setup-go@v7` |
 | `uv` | latest | `astral-sh/setup-uv@v5` |
 | `bun` | 1.1 | `oven-sh/setup-bun@v2` |
 | `deno` | 2.x | `denoland/setup-deno@v2` |

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,7 +22,7 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 	}{
 		{"custom steps", WorkflowData{OnSteps: []map[string]any{{"run": "echo gate"}}}},
 		{"custom needs", WorkflowData{OnNeeds: []string{"prepare"}}},
-		{"author associations", WorkflowData{SkipAuthorAssociations: map[string][]string{"issues": {"BOT"}}}},
+		{"author associations", WorkflowData{Slices: FeatureSlices{SkipConditions: skipconditions.Config{AuthorAssociations: map[string][]string{"issues": {"BOT"}}}}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			value, err := buildPreActivationActivatedExpression(&tt.data, nil)
@@ -96,9 +97,13 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 		c.SetActionMode(ActionModeScript)
 
 		data := &WorkflowData{
-			Name:                      "wf",
-			RateLimit:                 &RateLimitConfig{},
-			SkipIfMatch:               &SkipIfMatchConfig{Query: "is:issue is:open"},
+			Name:      "wf",
+			RateLimit: &RateLimitConfig{},
+			Slices: FeatureSlices{
+				SkipConditions: skipconditions.Config{
+					IfMatch: &skipconditions.MatchConfig{Query: "is:issue is:open"},
+				},
+			},
 			LabelCommandDecentralized: true,
 			LabelCommandEvents:        []string{"pull_request"},
 			OnPermissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
@@ -191,8 +196,12 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	t.Run("adds skip-author-associations guard", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			SkipAuthorAssociations: map[string][]string{
-				"issue_comment": {"OWNER", "MEMBER"},
+			Slices: FeatureSlices{
+				SkipConditions: skipconditions.Config{
+					AuthorAssociations: map[string][]string{
+						"issue_comment": {"OWNER", "MEMBER"},
+					},
+				},
 			},
 		}
 

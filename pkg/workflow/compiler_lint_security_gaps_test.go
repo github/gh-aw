@@ -25,13 +25,13 @@ func TestCompilerLintUntrustedDataFlows(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithLint(true))
-			err := compiler.lintCompiledWorkflow(&WorkflowData{}, job+tt.steps, "test.md")
+			err := compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, job+tt.steps, "test.md")
 			require.ErrorContains(t, err, "["+tt.rule+"]")
 			require.NotContains(t, err.Error(), "github.event.comment.body")
 		})
 	}
 	compiler := NewCompiler(WithLint(true))
-	data := &WorkflowData{Tools: map[string]any{"github": map[string]any{"min-integrity": "approved"}}}
+	data := &WorkflowData{Tools: map[string]any{"github": map[string]any{"min-integrity": "approved"}}, ParsedFrontmatter: &FrontmatterConfig{}}
 	require.NoError(t, compiler.lintCompiledWorkflow(data, job+"      - shell: pwsh\n        run: Write-Output public\n", "test.md"))
 	require.Zero(t, compiler.GetWarningCount(), "flow coverage remains available through gh aw lint, not compiler warning counts")
 }

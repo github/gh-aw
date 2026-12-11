@@ -2458,8 +2458,8 @@ describe("AWF router fallback selection provenance", () => {
     }
   });
 
-  it("projects adaptive-selection.jsonl into firewall.routing_learning unified session events that pass schema validation", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "unified-routing-learning-"));
+  it("projects adaptive-selection.jsonl into firewall.adaptive_routing unified session events that pass schema validation", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "unified-adaptive-routing-"));
     try {
       const proxyDir = path.join(root, "sandbox/firewall/logs/api-proxy-logs");
       fs.mkdirSync(proxyDir, { recursive: true });
@@ -2496,7 +2496,7 @@ describe("AWF router fallback selection provenance", () => {
         .trim()
         .split("\n")
         .map(line => JSON.parse(line));
-      const receipt = events.find(event => event.type === "firewall.routing_learning");
+      const receipt = events.find(event => event.type === "firewall.adaptive_routing");
       expect(receipt?.provenance).toMatchObject({ component: "firewall", phase: "agent" });
       expect(receipt?.data).toEqual({
         v: 2,
@@ -2523,8 +2523,27 @@ describe("AWF router fallback selection provenance", () => {
     }
   });
 
-  it("preserves capacity 0 on firewall.routing_learning and refuses agent-writable sandbox/firewall-audit-logs receipts", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "unified-routing-learning-sec-"));
+  it.each(["firewall.adaptive_routing", "firewall.routing_learning"])("enforces the bounded receipt payload for %s", type => {
+    const event = {
+      type,
+      data: {
+        role: "serve",
+        reason: "not an identifier",
+        concurrency: { turn: false, inFlight: 0, capacity: 0, detail: "omitted" },
+        costs: { "model-a": { credits: 0, basis: "measured", detail: "omitted" }, "model-b": { credits: -1, basis: "estimated" } },
+        detail: "omitted",
+      },
+      provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", index: 0 },
+    };
+    const validate = createSessionValidator("unified").event;
+    expect(validate(event)).toBe(false);
+    const sanitized = normalizeUnifiedSessionEvent(event);
+    expect(sanitized.data).toEqual({ role: "serve", concurrency: { turn: false, in_flight: 0, capacity: 0 }, costs: { "model-a": { credits: 0, basis: "measured" } } });
+    expect(validate({ ...sanitized, provenance: event.provenance })).toBe(true);
+  });
+
+  it("preserves capacity 0 on firewall.adaptive_routing and refuses receipts from agent-writable sources", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "unified-adaptive-routing-sec-"));
     try {
       const spoofedDir = path.join(root, "sandbox/firewall-audit-logs/api-proxy-logs");
       fs.mkdirSync(spoofedDir, { recursive: true });
@@ -2532,13 +2551,14 @@ describe("AWF router fallback selection provenance", () => {
         path.join(spoofedDir, "adaptive-selection.jsonl"),
         JSON.stringify({ event: "adaptive_selection", v: 2, workflow: "triage", run: { id: "1", attempt: 1 }, mode: "live", role: "test", selected: "github-copilot/model-a@high" }) + "\n"
       );
+      fs.writeFileSync(path.join(root, "agent-session.jsonl"), ["firewall.adaptive_routing", "firewall.routing_learning"].map(type => JSON.stringify({ type, data: { role: "test" } })).join("\n") + "\n");
       writeUnifiedSession({ rootDir: root, engine: "copilot" });
       const spoofEvents = fs
         .readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8")
         .trim()
         .split("\n")
         .map(line => JSON.parse(line));
-      expect(spoofEvents.filter(e => e.type === "firewall.routing_learning")).toHaveLength(0);
+      expect(spoofEvents.filter(e => e.type === "firewall.adaptive_routing" || e.type === "firewall.routing_learning")).toHaveLength(0);
 
       const protectedDir = path.join(root, "sandbox/firewall/logs/api-proxy-logs");
       fs.mkdirSync(protectedDir, { recursive: true });
@@ -2565,7 +2585,7 @@ describe("AWF router fallback selection provenance", () => {
         .trim()
         .split("\n")
         .map(line => JSON.parse(line))
-        .find(event => event.type === "firewall.routing_learning");
+        .find(event => event.type === "firewall.adaptive_routing");
       expect(receipt?.data?.concurrency).toEqual({ turn: true, in_flight: 0, capacity: 0 });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

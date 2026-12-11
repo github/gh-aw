@@ -37,14 +37,15 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	enabled := true
 	data := &WorkflowData{
 		AIReaction: "eyes", StatusComment: &enabled, LockForAgent: true, LabelCommandRemoveLabel: true,
-		RoutingLearningMode: "observe",
-		Tools:               map[string]any{"work-queue": true, "github": true},
-		ParsedTools:         &Tools{GitHub: &GitHubToolConfig{}},
-		CacheMemoryConfig:   &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
-		DriveMemoryConfig:   &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default"}}},
-		SafeOutputs:         &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
-		Cache:               "cache:\n  key: example\n  path: example\n",
-		RunName:             workQueueWorkerRunName,
+		AdaptiveRouting:   true,
+		Tools:             map[string]any{"work-queue": true, "github": true},
+		ParsedTools:       &Tools{GitHub: &GitHubToolConfig{}},
+		CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
+		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default"}}},
+		SafeOutputs:       &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
+		Cache:             "cache:\n  key: example\n  path: example\n",
+		RunName:           workQueueWorkerRunName,
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 	compiler := NewCompiler()
 	compiler.SetDryRun(true)
@@ -55,11 +56,11 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.False(t, result.LockForAgent)
 	assert.False(t, result.LabelCommandRemoveLabel)
 	assert.True(t, result.ReportBlockedVersionDisabled)
-	assert.Empty(t, result.RoutingLearningMode)
+	assert.False(t, result.AdaptiveRouting)
 	assert.False(t, isWorkQueueEnabled(result))
 	assert.Empty(t, result.RunName)
 	assert.Equal(t, workQueueWorkerRunName, data.RunName)
-	assert.Equal(t, "observe", data.RoutingLearningMode)
+	assert.True(t, data.AdaptiveRouting)
 	assert.True(t, result.ParsedTools.GitHub.ReadOnly)
 	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
 	assert.True(t, result.CacheMemoryConfig.Caches[0].RestoreOnly)
@@ -156,6 +157,7 @@ func TestDevelopmentConclusion(t *testing.T) {
 			report := TemplatableBool(policy)
 			data := &WorkflowData{
 				Name: "Development test", WorkflowID: "development-test", StatusComment: &enabled,
+				ParsedFrontmatter: &FrontmatterConfig{},
 				SafeOutputs: &SafeOutputsConfig{
 					Steer: true, ReportFailureAsIssue: &report, ReportFailedJobs: &report,
 					NoOp:             &NoOpConfig{ReportAsIssue: &policy},

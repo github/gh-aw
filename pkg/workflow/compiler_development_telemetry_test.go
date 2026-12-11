@@ -281,7 +281,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 func TestPrepareDryRunWorkflowDataInvalidEnv(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.SetDryRun(true)
-	data := &WorkflowData{Env: "env: [invalid\n"}
+	data := &WorkflowData{Env: "env: [invalid\n", ParsedFrontmatter: &FrontmatterConfig{}}
 	result, err := compiler.prepareDryRunWorkflowData(data)
 	require.ErrorContains(t, err, "cannot remove dry-run telemetry")
 	assert.Nil(t, result)

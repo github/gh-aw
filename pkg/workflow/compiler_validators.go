@@ -194,6 +194,9 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 // permission requirement, and dispatch/call-workflow configurations.
 // workflowPermissions is the *Permissions value returned by validatePermissions.
 func (c *Compiler) validateToolConfiguration(workflowData *WorkflowData, markdownPath string, workflowPermissions *Permissions) error {
+	if err := c.validateBundledDetectionEngine(workflowData); err != nil {
+		return formatCompilerError(markdownPath, "error", err.Error(), err)
+	}
 	if err := validateEngineCooldown(workflowData.EngineConfig); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
@@ -765,12 +768,10 @@ func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData,
 
 func (c *Compiler) validateResourcesAndDispatches(workflowData *WorkflowData, markdownPath string) error {
 	workflowLog.Printf("Validating resources field")
-	if workflowData.ParsedFrontmatter != nil {
-		for _, r := range workflowData.ParsedFrontmatter.Resources {
-			if strings.Contains(r, "${{") {
-				return formatCompilerError(markdownPath, "error",
-					fmt.Sprintf("resources entry %q contains GitHub Actions expression syntax (${{) which is not allowed; use static paths only", r), nil)
-			}
+	for _, r := range workflowData.ParsedFrontmatter.Resources {
+		if strings.Contains(r, "${{") {
+			return formatCompilerError(markdownPath, "error",
+				fmt.Sprintf("resources entry %q contains GitHub Actions expression syntax (${{) which is not allowed; use static paths only", r), nil)
 		}
 	}
 	dispatchValidators := []struct {

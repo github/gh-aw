@@ -67,7 +67,7 @@ SBOM.
 |-------|------|---------|-------------|
 | `lock_file_logo` | boolean | `true` | Include the ASCII logo in generated workflow headers, including companion workflows. Set to `false` to omit only the logo. |
 | `issue_label` | string | `"agentic-workflows"` | Label used to create and find gh-aw's own issues, including detection trackers, failure issues, and maintenance reports. |
-| `model_routing.learning` | `"observe"` or `false` | `false` | Record eligible routed runs in the workflow's [routing history](/gh-aw/reference/adaptive-routing/). Ineligible workflows are skipped; `model-routing.learning` in the workflow or an import takes precedence. |
+| `model_routing.adaptive` | Boolean | `false` | Enable [adaptive routing](/gh-aw/reference/adaptive-routing/) on eligible workflows. Ineligible workflows are skipped; `model-routing.adaptive` in the workflow or an import takes precedence. |
 
 ```json title=".github/workflows/aw.json"
 {
@@ -386,6 +386,11 @@ Validation errors, unclassified compiler warnings (including safe-update warning
 Built-in experimental-feature notices are low-severity and nonblocking; the JSON summary lists them in `ignored_low_severity_warnings`. `--allow-experimental` also records acknowledgement in `accepted_experimental_warnings`, but does not exempt arbitrary warning text. The summary reports `warning_baseline`, `minimum_severity`, and `ignored_scanner_rules`, and each scanner's `differential` shows baseline, existing, added, and low-severity ignored counts. A `passed` scanner status means its differential gate passed, not that it found nothing. Required checks and staging stay enabled.
 
 Docker-based scanners and `--validate-images` are opt-in; Docker unavailability does not block the gate, but native `shellcheck` is needed for run-step linting. Run `gh aw validate my-workflow` for source checks and `gh aw compile my-workflow --dry-run --zizmor --actionlint --poutine` for scanner checks. `validate` uses `--no-emit` and skips scanners, so its success does not establish scanner coverage. Report unavailable checks as unverified. Explicitly requested checks still fail the gate on added actionable findings or scanner failures.
+
+Unavailable engine release metadata remains a warning in dry-run compilation.
+The report marks release age unverified; verify it against every applicable
+`engine.cooldown` before dispatch. A release known to be too young still fails
+compilation.
 
 Without Docker on `PATH`, CLI scanners print one notice per process and skip Docker checks. MCP compilation continues with native scanners and reports a `docker_unavailable` warning.
 

@@ -825,6 +825,12 @@ function validateItem(item, itemType, lineNum, options) {
   // agent-controlled, so forwarding undeclared fields would let consumers act
   // on values that were never validated.
   const normalizedItem = { type: item.type };
+  if (itemType === "create_pull_request" && item.transport_artifact_id !== undefined) {
+    if (typeof item.transport_artifact_id !== "string" || !/^[a-f0-9]{32}$/.test(item.transport_artifact_id)) {
+      return { isValid: false, error: "Invalid transport artifact identifier" };
+    }
+    normalizedItem.transport_artifact_id = item.transport_artifact_id;
+  }
   if (item.output_id !== undefined) normalizedItem.output_id = item.output_id;
   const dependency = item["depends-on"] !== undefined ? item["depends-on"] : item.depends_on;
   if (dependency !== undefined) normalizedItem["depends-on"] = dependency;

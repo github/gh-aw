@@ -426,10 +426,11 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 			expectedModel:      "gpt-4",
 		},
 		{
-			name: "pi engine threat detection normalizes provider-scoped model for copilot fallback",
+			name: "legacy pi detection normalizes provider-scoped model for copilot fallback",
 			data: &WorkflowData{
-				AI:    "pi",
-				Model: "copilot/gpt-5.4",
+				AI:       "pi",
+				Features: map[string]any{"gh-aw-detection": false},
+				Model:    "copilot/gpt-5.4",
 				EngineConfig: &EngineConfig{
 					ID: "pi",
 				},

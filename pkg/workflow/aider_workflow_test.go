@@ -29,6 +29,11 @@ func loadAiderSample(t *testing.T) *EngineDefinition {
 	return &frontmatter.Engine
 }
 
+func writeAiderTestOrjsonShim(t *testing.T, packageDir string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(packageDir, "_meteorjson_orjson.py"), []byte("def install():\n    pass\n"), 0o600))
+}
+
 func TestAiderNetworkRequiresPackageEcosystemOptIn(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(loadAiderSample(t))
 	require.NoError(t, err)

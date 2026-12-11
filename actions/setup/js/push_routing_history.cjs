@@ -36,6 +36,7 @@ const {
   hasRoutingStateEnvelope,
   hasValidGenerationFence,
   hasValidScopeRecords,
+  hasRetiredUnexplainedUnverified,
   routingStateReadGuidance,
 } = require("./routing_history_contract.cjs");
 const { fetchRecentWorkflowRuns, isDefaultBranchWorkflowRef, isEligibleRun, isSavedConclusion, runCreatedSecond, settledMinRunNumber, verifyPullRequestTrust, workflowRefTarget } = require("./routing_save_guard.cjs");
@@ -88,7 +89,7 @@ const timestamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
  * @param {Record<string, string | undefined>} env
  */
 function readConfig(env) {
-  const { workflow, generation, mode, engine, goal } = readRoutingIdentity(env);
+  const { workflow, generation, engine, goal } = readRoutingIdentity(env);
   // A level chosen at run time arrives resolved; anything else shares records across levels.
   const requestedLevel = env.GH_AW_ROUTING_LEVEL || "";
   const level = isConcreteLevel(requestedLevel) ? requestedLevel : "shared";
@@ -107,7 +108,6 @@ function readConfig(env) {
   return {
     workflow,
     generation,
-    mode,
     scope: routingScope(engine, goal, level),
     branch: routingHistoryBranch(workflow),
     sessionFile: env.GH_AW_ROUTING_SESSION_FILE || DEFAULT_SESSION_FILE,
@@ -172,6 +172,9 @@ function readHistory(workspaceDir, workflow) {
   }
   if (!hasValidScopeRecords(parsed.scopes)) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid scope record`);
+  }
+  if (hasRetiredUnexplainedUnverified(parsed.unexplained_window)) {
+    throw new Error(`${ERR_VALIDATION}: retired unexplained_window.unverified; ${routingStateReadGuidance(parsed.v, workflow)}`);
   }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
   return { state: raw, runs };
@@ -580,8 +583,7 @@ function annotateRecordedLines({ lines, runEvidence, errors }) {
     if (entry.note === "before_reset" || entry.note === "older_definition") return entry;
     /** @type {Partial<import("./routing_history.cjs").RunLine>} */
     const extra = {};
-    const isBound = receiptBound(receipt, runEvidence) || (runEvidence.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
-    if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
+    if (receiptBound(receipt, runEvidence) && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
       extra.reason = receipt.reason;
       const cap = receipt.concurrency?.capacity;
       if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) extra.capacity = cap;
@@ -838,7 +840,6 @@ async function main(options = {}) {
       run,
       at: timestamp(),
       generation: config.generation,
-      mode: config.mode,
       scope: config.scope,
       observation: evidence.observation,
       pair: evidence.pair,
@@ -906,16 +907,16 @@ async function main(options = {}) {
   const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
   const anomalySuffix = committedAnomalies.length > 0 ? `; transitions/anomalies: ${committedAnomalies.join(", ")}` : "";
   core.info(`Recorded run ${runId} in ${config.branch}: ${own?.pair ?? "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}${anomalySuffix}`);
-  await core.summary.addRaw(formatRunSummary({ runId, branch: config.branch, mode: config.mode, own, evidence, config, anomalies: committedAnomalies })).write();
+  await core.summary.addRaw(formatRunSummary({ runId, branch: config.branch, own, evidence, config, anomalies: committedAnomalies })).write();
 }
 
 /**
  * Render the Markdown run summary for `push_routing_history`.
- * @param {{ runId: string, branch: string, mode: string, own: any, evidence: ReturnType<typeof sessionEvidence>, config: ReturnType<typeof readConfig>, anomalies: string[] }} info
+ * @param {{ runId: string, branch: string, own: any, evidence: ReturnType<typeof sessionEvidence>, config: ReturnType<typeof readConfig>, anomalies: string[] }} info
  */
-function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalies }) {
+function formatRunSummary({ runId, branch, own, evidence, config, anomalies }) {
   const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
-  const lines = [`### Routing history`, ``, `Recorded run ${runId} in \`${branch}\` (${mode}): ${own?.pair ? `\`${own.pair}\`` : "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}.`];
+  const lines = [`### Adaptive routing history`, ``, `Recorded run ${runId} in \`${branch}\`: ${own?.pair ? `\`${own.pair}\`` : "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}.`];
   if (own?.quality) {
     const qualityNote = own.counted && own.outcome === "success" && own.quality === "NO" ? " (counted as a failure)" : "";
     lines.push("", `Routing judge: quality ${own.quality}${qualityNote}.`);
@@ -935,7 +936,7 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
     if (config.exploreReason) details.push(`explore: \`${config.exploreReason}\``);
     if (details.length > 0) lines.push(``, details.join(", ") + ".");
     if (receipt.reason === "selection_rejected") {
-      lines.push(``, `Routing learning selection was rejected by a per-model guard (\`selection_rejected\`); AWF served ordinary routing.`);
+      lines.push(``, `Adaptive routing selection was rejected by a per-model guard (\`selection_rejected\`); AWF served ordinary routing.`);
     } else if (receipt.reason === "router_fallback") {
       lines.push(``, `The router could not select a model (\`router_fallback\`); AWF served an eligible fallback pair${evidence.fallbackReason ? ` (${evidence.fallbackReason})` : ""}.`);
     }

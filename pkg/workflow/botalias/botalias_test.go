@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package botalias
 
 import (
 	"testing"
@@ -8,10 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestExpandBotNames verifies that any entry from constants.CopilotBotNames is
-// expanded to the full set of Copilot identifiers and that other bot names pass
-// through unchanged.
-func TestExpandBotNames(t *testing.T) {
+func TestExpand(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    []string
@@ -73,7 +70,7 @@ func TestExpandBotNames(t *testing.T) {
 			expected: []string{"copilot-swe-agent", "Copilot", "copilot", "@app/copilot-swe-agent"},
 		},
 		{
-			name:     "no copilot alias — list unchanged",
+			name:     "no copilot alias leaves list unchanged",
 			input:    []string{"github-actions[bot]"},
 			expected: []string{"github-actions[bot]"},
 		},
@@ -81,13 +78,12 @@ func TestExpandBotNames(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := expandBotNames(tt.input)
-			assert.Equal(t, tt.expected, result)
+			assert.Equal(t, tt.expected, Expand(tt.input))
 		})
 	}
 }
 
-func TestHasCopilotBotName(t *testing.T) {
-	assert.True(t, hasCopilotBotName([]string{"dependabot[bot]", "copilot-swe-agent", "renovate[bot]"}))
-	assert.False(t, hasCopilotBotName([]string{"dependabot[bot]", "renovate[bot]"}))
+func TestHasCopilot(t *testing.T) {
+	assert.True(t, HasCopilot([]string{"dependabot[bot]", "copilot-swe-agent", "renovate[bot]"}))
+	assert.False(t, HasCopilot([]string{"dependabot[bot]", "renovate[bot]"}))
 }

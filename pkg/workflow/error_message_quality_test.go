@@ -129,11 +129,10 @@ func TestErrorMessageQuality(t *testing.T) {
 		{
 			name: "tracker-id type error shows actual type and example",
 			testFunc: func() error {
-				c := NewCompiler()
 				frontmatter := map[string]any{
 					"tracker-id": 12345678, // Wrong type: integer instead of string
 				}
-				_, err := c.extractTrackerID(frontmatter)
+				_, err := ParseFrontmatterConfig(frontmatter)
 				return err
 			},
 			shouldContain: []string{
@@ -218,8 +217,7 @@ func TestErrorMessageQuality(t *testing.T) {
 						},
 					},
 				}
-				_, err := c.extractSkipIfMatchFromOn(frontmatter)
-				return err
+				return c.resolveSkipConditions(frontmatter, &WorkflowData{}, nil)
 			},
 			shouldContain: []string{
 				"skip-if-match 'query' field must be a string",

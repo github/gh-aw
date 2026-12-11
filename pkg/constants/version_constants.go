@@ -92,7 +92,7 @@ const DefaultGitHubMCPServerVersion Version = "v2.3.0"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultFirewallVersion Version = "v0.29.24"
+const DefaultFirewallVersion Version = "v0.29.25"
 
 // AWFOpenAIWIFMinVersion is the first AWF release whose API proxy reports
 // OIDC auth_type in /reflect and correctly refreshes short-lived OpenAI WIF tokens.
@@ -127,9 +127,9 @@ const AWFModelRoutingFallbackMinVersion Version = "v0.29.21"
 // apiProxy.routing.supportedEfforts and allowNoEffort.
 const AWFRoutingSupportedEffortsMinVersion Version = "v0.29.22"
 
-// AWFRoutingLearningMinVersion is the first AWF release that runs the simplified
+// AWFAdaptiveRoutingMinVersion is the first AWF release that runs the simplified
 // adaptive selector with the last_ok incumbent guard and minimal v2 summaries.
-const AWFRoutingLearningMinVersion Version = "v0.29.24"
+const AWFAdaptiveRoutingMinVersion Version = "v0.29.24"
 
 // AWFCloudHypervisorModelRoutingMinVersion is the first AWF release whose
 // primary-agent model routing supports the cloud-hypervisor runtime.
@@ -320,7 +320,7 @@ const CopilotNoAskUserMinVersion Version = "1.0.19"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultMCPGatewayVersion Version = "v0.5.18"
+const DefaultMCPGatewayVersion Version = "v0.5.19"
 
 // MCPGAzureOIDCMinVersion is the first MCPG release supporting Azure federation.
 const MCPGAzureOIDCMinVersion Version = "v0.5.12"
@@ -399,7 +399,7 @@ const DefaultJavaVersion Version = "21"
 const DefaultElixirVersion Version = "1.17"
 
 // DefaultGoVersion is the default version of Go for runtime setup
-const DefaultGoVersion Version = "1.27.4"
+const DefaultGoVersion Version = "1.27.5"
 
 // DefaultHaskellVersion is the default version of GHC for runtime setup
 const DefaultHaskellVersion Version = "9.10"

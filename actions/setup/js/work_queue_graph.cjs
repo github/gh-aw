@@ -18,6 +18,8 @@ const CONTINUATION_REMAINING_MAX = 15;
 // A steering message is one maintainer instruction, rejected rather than truncated.
 const STEER_MESSAGE_BYTES = 1024;
 const STEER_MESSAGES = 8;
+// A cancellation message is the worker's stated reason for one failed attempt, rejected rather than truncated.
+const CANCELLATION_MESSAGE_BYTES = 1024;
 // JavaScript `\s`; pkg/workqueue mirrors this exact set.
 const BLANK = /^\s*$/u;
 
@@ -95,12 +97,22 @@ function validateContinuation(continuation) {
   return continuation;
 }
 
+/** One bounded protocol message: valid Unicode, nonblank, at most `limit` canonical bytes. */
+function boundedMessage(message, limit, name) {
+  validString(message);
+  if (BLANK.test(message)) throw queueError("request_invalid", `${name} must be nonblank`);
+  boundedBytes(message, limit, name);
+  return message;
+}
+
 /** Validation of one WorkSteer message: nonblank and bounded in canonical bytes. */
 function validateSteerMessage(message) {
-  validString(message);
-  if (BLANK.test(message)) throw queueError("request_invalid", "steer message must be nonblank");
-  boundedBytes(message, STEER_MESSAGE_BYTES, "steer message");
-  return message;
+  return boundedMessage(message, STEER_MESSAGE_BYTES, "steer message");
+}
+
+/** Validation of one ClaimCancellation message: nonblank and bounded in canonical bytes. */
+function validateCancellationMessage(message) {
+  return boundedMessage(message, CANCELLATION_MESSAGE_BYTES, "cancellation message");
 }
 
 /** Structural validation of a Work's recorded `steering` list. */
@@ -348,6 +360,7 @@ function resultReferences(state, work) {
 }
 
 module.exports = {
+  CANCELLATION_MESSAGE_BYTES,
   CONTINUATION_MESSAGE_BYTES,
   CONTINUATION_REMAINING_MAX,
   CONTINUATION_ROUTES,
@@ -372,6 +385,7 @@ module.exports = {
   validateGraphAdmission,
   validateResource,
   validateContinuation,
+  validateCancellationMessage,
   validateSteerMessage,
   validateSteering,
   validateTracker,

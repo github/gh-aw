@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/botalias"
 )
 
 var roleLog = logger.New("workflow:role_checks")
@@ -48,7 +49,7 @@ func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) [
 	steps = append(steps, fmt.Sprintf("          GH_AW_REQUIRED_ROLES: %q\n", strings.Join(data.Roles, ",")))
 	if len(data.Bots) > 0 {
 		steps = append(steps, fmt.Sprintf("          GH_AW_ALLOWED_BOTS: %q\n", strings.Join(data.Bots, ",")))
-		if hasCopilotBotName(data.Bots) {
+		if botalias.HasCopilot(data.Bots) {
 			steps = append(steps, fmt.Sprintf("          GH_AW_COPILOT_BOT_NAMES: %q\n", strings.Join(constants.CopilotBotNames, ",")))
 		}
 	}
@@ -547,81 +548,6 @@ func (c *Compiler) combineJobIfConditions(existingCondition, workflowRunRepoSafe
 	return RenderCondition(combinedExpr)
 }
 
-// extractSkipField extracts a named field from the 'on:' section of frontmatter.
-// Returns nil if the field is not configured.
-func extractSkipField(frontmatter map[string]any, fieldName string) []string {
-	onValue, exists := frontmatter["on"]
-	if !exists || onValue == nil {
-		return nil
-	}
-	if on, ok := onValue.(map[string]any); ok {
-		if val, exists := on[fieldName]; exists && val != nil {
-			return parseOptionalStringSliceField(val, fieldName)
-		}
-	}
-	return nil
-}
-
-// extractSkipRoles extracts the 'skip-roles' field from the 'on:' section of frontmatter
-// Returns nil if skip-roles is not configured
-func (c *Compiler) extractSkipRoles(frontmatter map[string]any) []string {
-	return extractSkipField(frontmatter, "skip-roles")
-}
-
-// extractSkipBots extracts the 'skip-bots' field from the 'on:' section of frontmatter
-// Returns nil if skip-bots is not configured
-func (c *Compiler) extractSkipBots(frontmatter map[string]any) []string {
-	return extractSkipField(frontmatter, "skip-bots")
-}
-
-// extractSkipAuthorAssociations extracts the 'skip-author-associations' field from the 'on:' section.
-// The field is an object keyed by event name with values as a string or string array.
-func (c *Compiler) extractSkipAuthorAssociations(frontmatter map[string]any) map[string][]string {
-	onValue, exists := frontmatter["on"]
-	if !exists || onValue == nil {
-		return nil
-	}
-
-	onMap, ok := onValue.(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	rawValue, exists := onMap["skip-author-associations"]
-	if !exists || rawValue == nil {
-		return nil
-	}
-
-	rawMap, ok := rawValue.(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	result := make(map[string][]string)
-	for eventName, associationsValue := range rawMap {
-		associations := parseOptionalStringSliceField(associationsValue, "on.skip-author-associations."+eventName)
-		if len(associations) == 0 {
-			continue
-		}
-		normalizedAssociations := make([]string, 0, len(associations))
-		for _, association := range associations {
-			normalized := strings.ToUpper(strings.TrimSpace(association))
-			if normalized != "" { //nolint:tolowerequalfold
-				normalizedAssociations = append(normalizedAssociations, normalized)
-			}
-		}
-		if len(normalizedAssociations) == 0 {
-			continue
-		}
-		result[eventName] = sliceutil.Deduplicate(normalizedAssociations)
-	}
-
-	if len(result) == 0 {
-		return nil
-	}
-	return result
-}
-
 // extractAllowBotAuthoredTriggerComment extracts the 'allow-bot-authored-trigger-comment' boolean
 // from the 'on:' section of frontmatter. When true, the confused-deputy mismatch check is skipped
 // for issue_comment:edited events where the comment was authored by a bot — the bot-posted-menu /
@@ -647,16 +573,6 @@ func mergeUniqueLogged(label string, top []string, imported []string) []string {
 		roleLog.Printf("Merged %s: %v (top=%d, imported=%d, total=%d)", label, result, len(top), len(imported), len(result))
 	}
 	return result
-}
-
-// mergeSkipRoles merges top-level skip-roles with imported skip-roles (union)
-func mergeSkipRoles(topSkipRoles []string, importedSkipRoles []string) []string {
-	return mergeUniqueLogged("skip-roles", topSkipRoles, importedSkipRoles)
-}
-
-// mergeSkipBots merges top-level skip-bots with imported skip-bots (union)
-func mergeSkipBots(topSkipBots []string, importedSkipBots []string) []string {
-	return mergeUniqueLogged("skip-bots", topSkipBots, importedSkipBots)
 }
 
 // mergeBots merges top-level bots with imported bots (union)

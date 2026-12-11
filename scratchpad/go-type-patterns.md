@@ -468,130 +468,136 @@ if len(line) > constants.MaxExpressionLineLength {  // Type mismatch
 
 ## Dynamic YAML/JSON Handling
 
-When parsing YAML or JSON with dynamic/unknown structures, `map[string]any` is the appropriate choice.
+Workflow frontmatter is parsed into `map[string]any` only at the outer read-only
+edges. Every settings section is decoded once into typed values by its owning
+decoder, and compiler logic consumes those typed values rather than reading or
+patching a raw frontmatter backup map.
 
-### Pattern: Dynamic Data Structures
+### Decode-Once Rule
 
-**Purpose**: Handle configuration or data with unknown structure at compile time
+- **One decoder per section, no silent failures**: Each settings section has one
+  decoder and one typed definition. Decoders return errors for shapes they
+  cannot decode, and callers never hide those errors or silently fall back.
+- **No raw map access or mutation in compiler logic**: Once settings are
+  decoded, compiler logic reads typed values only and never reads or patches a
+  raw frontmatter map.
+- **No new hub fields for new features**: New features decode their settings
+  into their own typed structures rather than adding new flattened fields to
+  shared workflow data or import-resolver hubs.
 
-**When to Use**:
-- Parsing YAML/JSON frontmatter from markdown files
-- Processing user-provided configuration
-- Working with GitHub Actions workflow YAML (dynamic fields)
-- Intermediate representation during compilation
+### Typed Maps vs. Redundant Untyped Copies
 
-### Examples in Codebase
-
-#### Frontmatter Parsing
-
-**Location**: `pkg/parser/frontmatter.go`
-
-**Purpose**: Parse workflow frontmatter which has dynamic structure
+Typed maps are valid when users supply open-ended keys with a known value shape:
 
 ```go
-// ImportInputs aggregates input values from all imports
-// Uses map[string]any because input values can be string, number, or boolean
-ImportInputs map[string]any // key = input name, value = input value
-
-// ImportSpec represents a single import with optional inputs
-type ImportSpec struct {
-    Path   string         // Import path (required)
-    Inputs map[string]any // Optional input values (string, number, or boolean)
+// ✅ GOOD - Typed maps for open-ended user-supplied keys
+type WorkflowSettings struct {
+    Env         map[string]string           // Arbitrary env var names -> string values
+    Metadata    map[string]string           // Arbitrary custom metadata keys
+    Experiments map[string]ExperimentConfig // Named experiments -> typed config
 }
 
-// ProcessImportsFromFrontmatter processes dynamic imports field
-func ProcessImportsFromFrontmatter(
-    frontmatter map[string]any,  // Dynamic frontmatter structure
-    baseDir string,
-) (mergedTools string, mergedEngines []string, err error) {
-    // Parse dynamic YAML structure...
+// ❌ BAD - Keeping and reading a redundant untyped copy of the whole frontmatter
+type WorkflowData struct {
+    TypedSettings *FrontmatterConfig
+    RawFrontmatter map[string]any // Compiler code reads or patches this alongside TypedSettings
 }
 ```
 
-**Why `map[string]any`**:
-- Frontmatter structure varies by workflow
-- Input values can be different types (string, number, boolean)
-- Schema validation happens separately
-- Allows configuration without code changes
+The forbidden pattern is reading from or patching an untyped `map[string]any`
+copy of the whole frontmatter alongside typed structs, not using Go `map` types
+for genuinely open-ended user keys.
 
-#### Tool Configuration
+### Valid Read-Only Raw-Map Uses (At the Edges)
 
-**Location**: `pkg/workflow/permissions_validator.go`
+Raw `map[string]any` access is valid only read-only against the immutable
+authored source at these boundaries:
 
-**Purpose**: Handle dynamic GitHub MCP tool configuration
+1. **Before decoding**: reading YAML, normalizing shorthand forms, JSON schema
+   validation, and discovering imports.
+2. **Inside a decoder**: decoding the decoder's own section only.
+3. **Verbatim pass-through**: copying GitHub Actions blocks that `gh-aw` emits
+   without interpreting (such as custom steps, jobs, services, and the authored
+   trigger block).
+4. **Hashing the authored source**: computing deterministic hashes over the
+   authored document.
+5. **Whole-document security scans, lint rules, and codemods**: tools that walk
+   the authored source generically (such as catching serialized secrets anywhere
+   or scanning authored shell blocks). Codemods emit rewritten content separately
+   without mutating the input map.
+
+### Invalid Reasons to Read a Raw Map
+
+Do not read or patch a raw frontmatter map for any of these reasons:
+
+- **"The typed value might be missing"**: Fix the owning decoder and propagate
+  its error instead of falling back to the raw map.
+- **"This field is not typed yet"**: Add the typed field and decoder logic in
+  the section's owner instead of reading the raw map in compiler code.
+- **"It can be a string or an object"**: Normalize shorthand and full object
+  forms inside the section's decoder into one typed struct.
+- **"Pass data along by patching the raw map"**: Pass resolved values through
+  typed structures; never mutate a raw frontmatter map to carry state
+  downstream.
+
+### Example: Normalizing a Shorthand Form in a Decoder
+
+When a setting accepts both a shorthand scalar (such as a string) and a full
+object, decode both forms once into a single typed struct. Return errors for
+unsupported shapes and unknown fields in fixed-shape objects:
 
 ```go
-// ValidatePermissions accepts any type for GitHub tool config
-// because the structure varies based on tool configuration
-func ValidatePermissions(
-    permissions *Permissions,
-    githubTool any,  // Could be map, struct, or nil
-) *PermissionsValidationResult {
-    // Extract toolsets from dynamic configuration...
+// ModeConfig is the single typed representation used by compiler logic.
+type ModeConfig struct {
+    Mode   string
+    Strict bool
 }
-```
 
-**Why `any`**:
-- Tool configuration structure not known at compile time
-- Different tools have different configuration schemas
-- Enables runtime type inspection and extraction
+// DecodeModeConfig decodes the "mode" section once at the boundary,
+// normalizing string shorthand and object syntax into ModeConfig.
+func DecodeModeConfig(raw any) (*ModeConfig, error) {
+    switch v := raw.(type) {
+    case string:
+        if v == "" {
+            return nil, fmt.Errorf("mode shorthand must be a non-empty string")
+        }
+        return &ModeConfig{Mode: v}, nil
 
-### Best Practices for Dynamic Types
+    case map[string]any:
+        for key := range v {
+            if key != "mode" && key != "strict" {
+                return nil, fmt.Errorf("mode contains unknown field %q", key)
+            }
+        }
+        cfg := &ModeConfig{}
+        modeVal, exists := v["mode"]
+        if !exists {
+            return nil, fmt.Errorf("mode.mode is required")
+        }
+        mode, ok := modeVal.(string)
+        if !ok || mode == "" {
+            return nil, fmt.Errorf("mode.mode must be a non-empty string, got %T", modeVal)
+        }
+        cfg.Mode = mode
+        if strictVal, exists := v["strict"]; exists {
+            strict, ok := strictVal.(bool)
+            if !ok {
+                return nil, fmt.Errorf("mode.strict must be a boolean, got %T", strictVal)
+            }
+            cfg.Strict = strict
+        }
+        return cfg, nil
 
-1. **Document why `any` is used**: Explain the dynamic nature
-
-```go
-// ✅ GOOD - Explains why any is necessary
-// githubTool uses any because the tool configuration structure
-// varies based on the engine and toolsets being used
-func ValidatePermissions(permissions *Permissions, githubTool any)
-
-// ❌ BAD - No explanation
-func ValidatePermissions(permissions *Permissions, githubTool any)
-```
-
-2. **Validate early**: Convert from `any` to typed structures ASAP
-
-```go
-// ✅ GOOD - Extract and validate immediately
-func ProcessConfig(config any) error {
-    configMap, ok := config.(map[string]any)
-    if !ok {
-        return fmt.Errorf("expected map, got %T", config)
+    default:
+        return nil, fmt.Errorf("mode must be a string or object, got %T", raw)
     }
-    
-    // Now work with typed data
-    name, _ := configMap["name"].(string)
-    // ...
 }
 ```
 
-3. **Use type assertions safely**: Always check the boolean return
-
-```go
-// ✅ GOOD - Check assertion success
-value, ok := data["key"].(string)
-if !ok {
-    return fmt.Errorf("expected string")
-}
-
-// ❌ BAD - Panic on type mismatch
-value := data["key"].(string)  // Can panic!
-```
-
-4. **Prefer specific types when structure is known**: Only use `any` when truly dynamic
-
-```go
-// ✅ GOOD - Known structure uses typed struct
-type ToolConfig struct {
-    Name    string
-    Version string
-    Options map[string]any  // Only options are dynamic
-}
-
-// ❌ BAD - Using any when structure is known
-type ToolConfig map[string]any
-```
+Downstream compiler code takes `*ModeConfig` directly and never inspects the
+original `map[string]any`. At any boundary that accepts `any`, document why the
+edge needs it, check type assertions explicitly, and return errors rather than
+ignoring failures or panicking.
 
 ---
 
@@ -735,16 +741,17 @@ type CodingAgentEngine interface {
 The type `any` (alias for `interface{}`) should be used only when necessary:
 
 **Valid uses of `any`**:
-- Parsing dynamic YAML/JSON structures
+- Read-only YAML/JSON edge boundaries listed in [Dynamic YAML/JSON Handling](#dynamic-yamljson-handling)
 - Generic utility functions that work with multiple types
 - Reflection-based code
 - Interfacing with external libraries that require `interface{}`
 
 **Avoid `any` for**:
+- Compiler logic that interprets workflow settings (decode once into typed structs or typed maps instead)
 - Function parameters when the type is known
 - Return values when the type is known
 - Struct fields when the structure is fixed
-- Map values when the value type is consistent
+- Map values when the value type is consistent (use typed maps such as `map[string]string` or `map[string]MyConfig`)
 
 ### Type Conversion Safety
 
@@ -908,7 +915,9 @@ Need to represent a value?
 │
 ├─ Is structure known at compile time?
 │  ├─ YES → Use typed struct or specific type
-│  └─ NO → Use map[string]any or any
+│  └─ NO → Are keys open-ended?
+│     ├─ YES → Use a typed map; normalize mixed value types into one typed value shape in the decoder
+│     └─ NO → For YAML/JSON, use map[string]any only at read-only edges
 │
 ├─ Is it a primitive with semantic meaning?
 │  ├─ YES → Use semantic type alias (e.g., LineLength, Version)
@@ -919,7 +928,7 @@ Need to represent a value?
 │  └─ NO → Use concrete type
 │
 └─ Handling external data (YAML/JSON)?
-   ├─ YES → Use map[string]any initially, validate and convert
+   ├─ YES → Decode once in the section's owner into typed structs or typed maps; return errors on undecodable shapes
    └─ NO → Use specific types
 ```
 
@@ -927,11 +936,11 @@ Need to represent a value?
 
 1. **Prefer specific types** over generic ones
 2. **Use semantic type aliases** for domain concepts
-3. **Use `any` only for truly dynamic data** (YAML/JSON parsing)
-4. **Keep interfaces small and focused**
-5. **Document type choices**, especially when using `any`
+3. **Decode once into typed values**: keep `map[string]any` read-only at the edges and use typed maps for open-ended user keys
+4. **Keep interfaces small and narrow**
+5. **Document type choices**, especially when an edge boundary uses `any`
 6. **Always use `any` instead of `interface{}`** (Go 1.18+ standard)
-7. **Validate and convert** from dynamic types early
+7. **Return decoder errors**: never hide decode failures or fall back to reading or patching a raw frontmatter map
 8. **Avoid type name collisions** with descriptive names
 
 ### Common Patterns Summary
@@ -940,7 +949,8 @@ Need to represent a value?
 |---------|-------------|---------|
 | Semantic Type Alias | Domain-specific primitives | `type LineLength int`, `type WorkflowID string`, `type EngineName string`, `type GitHubToolName string` |
 | Typed Slices | Collections of semantic types | `type GitHubAllowedTools []GitHubToolName`, `type GitHubToolsets []GitHubToolset` |
-| `map[string]any` | Dynamic YAML/JSON parsing | Frontmatter, tool configs |
+| Typed Maps | Open-ended user-supplied keys | `map[string]string`, `map[string]ExperimentConfig` |
+| `map[string]any` | Read-only edge boundaries only | See [Dynamic YAML/JSON Handling](#dynamic-yamljson-handling) |
 | Behavior Interface | Multiple implementations | `CodingAgentEngine` |
 | Configuration Interface | Varied config structures | `ToolConfig` |
 | Named Constants | Feature flags, identifiers | `MCPGatewayFeatureFlag`, `CopilotEngine` |
@@ -963,4 +973,4 @@ Need to represent a value?
 
 ---
 
-**Last Updated**: 2026-01-20
+**Last Updated**: 2026-12-10

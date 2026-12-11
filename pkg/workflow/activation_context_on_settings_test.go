@@ -13,12 +13,13 @@ import (
 // is a gh-aw setting and never becomes an unconditional non-command trigger when combined
 // with slash_command and label_command.
 func TestActivationContextNotTreatedAsCommandOtherEvent(t *testing.T) {
-	frontmatter := map[string]any{"on": map[string]any{
+	onMap := map[string]any{
 		"slash_command":      map[string]any{"name": "triage", "events": []any{"issue_comment"}},
 		"label_command":      map[string]any{"name": "approved", "events": []any{"pull_request"}},
 		"activation-context": "current",
-	}}
-	data := &WorkflowData{Name: "combined"}
+	}
+	frontmatter := map[string]any{"on": onMap}
+	data := &WorkflowData{Name: "combined", ParsedFrontmatter: &FrontmatterConfig{On: onMap}}
 
 	require.NoError(t, NewCompiler().parseOnSection(frontmatter, data, "combined.md"), "parseOnSection should succeed")
 

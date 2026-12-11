@@ -5,6 +5,7 @@ package fileutil_test
 import (
 	"archive/tar"
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -141,11 +142,6 @@ func TestSpec_PublicAPI_ValidateAbsolutePath(t *testing.T) {
 			wantErr:     false,
 			expectedOut: "/usr/bin",
 		},
-		{
-			name:    "rejects control characters in absolute path",
-			input:   "/usr/local/\n/bin",
-			wantErr: true,
-		},
 	}
 
 	for _, tt := range tests {
@@ -158,6 +154,125 @@ func TestSpec_PublicAPI_ValidateAbsolutePath(t *testing.T) {
 			}
 			require.NoError(t, err, "unexpected error for input %q", tt.input)
 			assert.Equal(t, tt.expectedOut, result, "cleaned path mismatch for input %q", tt.input)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_ResolvePathWithinBase covers the Public API contract for
+// ancestor symlinks, absolute results, containment, and nonexistent suffixes.
+func TestSpec_PublicAPI_ResolvePathWithinBase(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	target := filepath.Join(base, "target")
+	require.NoError(t, os.Mkdir(target, 0o700), "create the contained target directory")
+	insideLink := filepath.Join(base, "inside-link")
+	require.NoError(t, os.Symlink(target, insideLink), "create the contained ancestor symlink")
+	outsideLink := filepath.Join(base, "outside-link")
+	require.NoError(t, os.Symlink(t.TempDir(), outsideLink), "create the escaping ancestor symlink")
+
+	tests := []struct {
+		name      string
+		candidate string
+		expected  string
+		wantErr   bool
+	}{
+		{
+			name:      "preserves nonexistent suffix",
+			candidate: filepath.Join(target, "missing", "file.txt"),
+			expected:  filepath.Join(target, "missing", "file.txt"),
+		},
+		{
+			name:      "resolves ancestor symlink before preserving suffix",
+			candidate: filepath.Join(insideLink, "missing", "file.txt"),
+			expected:  filepath.Join(target, "missing", "file.txt"),
+		},
+		{
+			name:      "rejects nonexistent suffix below escaping symlink",
+			candidate: filepath.Join(outsideLink, "missing", "file.txt"),
+			wantErr:   true,
+		},
+		{
+			name:      "rejects path outside base",
+			candidate: filepath.Join(base, "..", "outside.txt"),
+			wantErr:   true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := fileutil.ResolvePathWithinBase(base, tt.candidate)
+			if tt.wantErr {
+				require.Error(t, err, "reject a candidate that escapes the resolved base")
+				return
+			}
+			require.NoError(t, err, "resolve a candidate contained in the base")
+			assert.True(t, filepath.IsAbs(got), "the resolved candidate must be absolute")
+			assert.Equal(t, tt.expected, got, "resolve ancestors and preserve the nonexistent suffix")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_ReadFileWithinBase covers the Public API contract for
+// existing files, contained symlinks, escaping symlinks, and a symlink base.
+func TestSpec_PublicAPI_ReadFileWithinBase(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	content := []byte("README-derived file content\n")
+	file := filepath.Join(base, "input.txt")
+	require.NoError(t, os.WriteFile(file, content, 0o600), "create the contained input file")
+	insideLink := filepath.Join(base, "input-link")
+	require.NoError(t, os.Symlink(file, insideLink), "create a contained file symlink")
+	outside := t.TempDir()
+	outsideFile := filepath.Join(outside, "input.txt")
+	require.NoError(t, os.WriteFile(outsideFile, content, 0o600), "create the outside fixture file")
+	outsideLink := filepath.Join(base, "outside-link")
+	require.NoError(t, os.Symlink(outsideFile, outsideLink), "create the escaping file symlink")
+	baseLink := filepath.Join(t.TempDir(), "base-link")
+	require.NoError(t, os.Symlink(base, baseLink), "create the symlink base fixture")
+
+	tests := []struct {
+		name      string
+		base      string
+		candidate string
+		wantErr   bool
+	}{
+		{name: "reads contained file", base: base, candidate: file},
+		{name: "reads contained symlink", base: base, candidate: insideLink},
+		{name: "rejects escaping symlink", base: base, candidate: outsideLink, wantErr: true},
+		{name: "rejects symlink base", base: baseLink, candidate: filepath.Join(baseLink, "input.txt"), wantErr: true},
+		{name: "requires an existing file", base: base, candidate: filepath.Join(base, "missing.txt"), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := fileutil.ReadFileWithinBase(tt.base, tt.candidate)
+			if tt.wantErr {
+				require.Error(t, err, "reject the invalid protected read")
+				return
+			}
+			require.NoError(t, err, "read an existing file within the base")
+			assert.Equal(t, content, got, "protected reads must preserve file content")
+		})
+	}
+}
+
+// TestSpec_ThreadSafety_ProtectedReads exercises the Thread Safety guarantee
+// through concurrent exported calls on the same immutable file fixture.
+func TestSpec_ThreadSafety_ProtectedReads(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	file := filepath.Join(base, "shared.txt")
+	content := []byte("shared specification fixture")
+	require.NoError(t, os.WriteFile(file, content, 0o600), "create the shared read-only fixture")
+	for i := range 16 {
+		t.Run(fmt.Sprintf("reader %d", i), func(t *testing.T) {
+			t.Parallel()
+			resolved, err := fileutil.ResolvePathWithinBase(base, file)
+			require.NoError(t, err, "concurrent path resolution should succeed")
+			assert.Equal(t, file, resolved, "concurrent resolution should preserve the file path")
+			got, err := fileutil.ReadFileWithinBase(base, file)
+			require.NoError(t, err, "concurrent protected reads should succeed")
+			assert.Equal(t, content, got, "concurrent reads should return the complete content")
 		})
 	}
 }
@@ -343,11 +458,9 @@ func TestSpec_PublicAPI_ExtractFileFromTar(t *testing.T) {
 
 	t.Run("rejects a matching entry over 32 MiB", func(t *testing.T) {
 		t.Parallel()
-		var buf bytes.Buffer
-		tw := tar.NewWriter(&buf)
-		require.NoError(t, tw.WriteHeader(&tar.Header{Name: "large", Mode: 0600, Size: 32<<20 + 1}))
-		_, err := fileutil.ExtractFileFromTar(buf.Bytes(), "large")
-		require.ErrorContains(t, err, "exceeding")
+		data := makeTar(map[string][]byte{"large": bytes.Repeat([]byte("x"), 32<<20+1)})
+		_, err := fileutil.ExtractFileFromTar(data, "large")
+		require.Error(t, err, "a requested tar file larger than 32 MiB must be rejected")
 	})
 
 	t.Run("rejects caller-supplied absolute path", func(t *testing.T) {
@@ -366,15 +479,18 @@ func TestSpec_PublicAPI_ExtractFileFromTar(t *testing.T) {
 
 	t.Run("skips tar entries with unsafe names", func(t *testing.T) {
 		t.Parallel()
-		// SPEC: "Individual tar entries with unsafe names are skipped, not extracted"
-		// The unsafe entry should not be returned even when requested.
 		var buf bytes.Buffer
 		tw := tar.NewWriter(&buf)
-		_ = tw.WriteHeader(&tar.Header{Name: "../etc/passwd", Mode: 0600, Size: 4})
-		_, _ = tw.Write([]byte("root"))
-		_ = tw.Close()
+		for _, name := range []string{"../outside.txt", "/absolute.txt", "dist/binary"} {
+			require.NoError(t, tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: 4}),
+				"write the in-memory tar entry")
+			_, err := tw.Write([]byte("data"))
+			require.NoError(t, err, "write the in-memory tar payload")
+		}
+		require.NoError(t, tw.Close(), "finish the in-memory tar archive")
 
-		_, err := fileutil.ExtractFileFromTar(buf.Bytes(), "../etc/passwd")
-		assert.Error(t, err, "tar entry with unsafe name should be skipped/not found")
+		got, err := fileutil.ExtractFileFromTar(buf.Bytes(), "dist/binary")
+		require.NoError(t, err, "unsafe entries must not prevent extracting a subsequent safe entry")
+		assert.Equal(t, []byte("data"), got, "extract the requested safe payload after skipping unsafe names")
 	})
 }

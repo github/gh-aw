@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/botalias"
 	"github.com/goccy/go-yaml"
 )
 
@@ -127,6 +128,10 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		engineSetup.importsResult,
 	)
 	if err != nil {
+		var fcErr *frontmatterConfigError
+		if errors.As(err, &fcErr) {
+			return formatFrontmatterConfigError(ctx, fcErr)
+		}
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	ctx.engineSetup = engineSetup
@@ -154,10 +159,10 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	ctx.workflowData.Connectors = connectorConfigs
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
 	ctx.workflowData.SourceDocument = ctx.document
-	if config := ctx.workflowData.ParsedFrontmatter; config != nil && config.TokenBroker != nil {
-		ctx.workflowData.TokenBrokerCopilotRequest = config.TokenBroker.CopilotRequest
-		ctx.workflowData.TokenBrokerCopilotTask = config.TokenBroker.CopilotTask
-		ctx.workflowData.TokenBrokerEnabled = config.TokenBroker.CopilotRequest || config.TokenBroker.CopilotTask
+	if tokenBroker := ctx.workflowData.ParsedFrontmatter.TokenBroker; tokenBroker != nil {
+		ctx.workflowData.TokenBrokerCopilotRequest = tokenBroker.CopilotRequest
+		ctx.workflowData.TokenBrokerCopilotTask = tokenBroker.CopilotTask
+		ctx.workflowData.TokenBrokerEnabled = tokenBroker.CopilotRequest || tokenBroker.CopilotTask
 	}
 	ctx.workflowData.TokenBrokerEnabled = ctx.workflowData.TokenBrokerEnabled ||
 		usesTokenBrokerGitHubTool(ctx.workflowData) || usesTokenBrokerSafeOutputs(ctx.workflowData)
@@ -182,6 +187,32 @@ func (c *Compiler) formatToolsProcessingError(cleanPath string, err error) error
 		return err
 	}
 	return formatCompilerError(cleanPath, "error", err.Error(), err)
+}
+
+func formatFrontmatterConfigError(ctx *workflowBuildContext, fcErr *frontmatterConfigError) error {
+	line, col := locateFrontmatterField(ctx.frontmatter, fcErr.field)
+	return formatCompilerErrorWithContext(ctx.cleanPath, line, col, "error", fcErr.Error(), fcErr, readSourceContextLines(ctx.content, line))
+}
+
+func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int, int) {
+	if len(result.FrontmatterLines) > 0 && strings.Contains(field, ".") {
+		builder := (&yaml.PathBuilder{}).Root()
+		for seg := range strings.SplitSeq(field, ".") {
+			builder = builder.Child(seg)
+		}
+		if node, err := builder.Build().ReadNode(strings.NewReader(strings.Join(result.FrontmatterLines, "\n"))); err == nil && node != nil && node.GetToken() != nil && node.GetToken().Position != nil {
+			pos := node.GetToken().Position
+			return result.FrontmatterStart + pos.Line - 1, pos.Column
+		}
+	}
+	topField, _, _ := strings.Cut(field, ".")
+	if line := result.FieldLines[topField]; line > 0 {
+		return line, 1
+	}
+	if result.FrontmatterStart > 0 {
+		return result.FrontmatterStart, 1
+	}
+	return 1, 1
 }
 
 // validateWorkflowBuildContext runs model, engine, and tool validations for the workflow.
@@ -348,7 +379,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	ctx.workflowData.AmbientFolders = ambientFolders
-	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
+	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
 	if err := validateRouterModelValuePlacement(ctx.workflowData); err != nil {
@@ -366,7 +397,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	c.applyDefaultModelRouting(ctx)
 	c.applyAutoModelRouting(ctx)
 	c.applyDynamicModelRouting(ctx)
-	if err := c.applyRoutingLearning(ctx); err != nil {
+	if err := c.applyAdaptiveRouting(ctx); err != nil {
 		return err
 	}
 	if err := c.validateConnectorInferenceConsumers(ctx.workflowData); err != nil {
@@ -678,12 +709,9 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	}
 
 	workflowData.Roles = c.extractRoles(frontmatter)
-	workflowData.Bots = expandBotNames(mergeBots(c.extractBots(frontmatter), importsResult.MergedBots))
+	workflowData.Bots = botalias.Expand(mergeBots(c.extractBots(frontmatter), importsResult.MergedBots))
 	workflowData.LabelNames = c.extractLabelNames(frontmatter)
 	workflowData.RateLimit = c.extractRateLimitConfig(frontmatter)
-	workflowData.SkipRoles = mergeSkipRoles(c.extractSkipRoles(frontmatter), importsResult.MergedSkipRoles)
-	workflowData.SkipBots = expandBotNames(mergeSkipBots(c.extractSkipBots(frontmatter), importsResult.MergedSkipBots))
-	workflowData.SkipAuthorAssociations = c.extractSkipAuthorAssociations(frontmatter)
 	workflowData.AllowBotAuthoredTriggerComment = c.extractAllowBotAuthoredTriggerComment(frontmatter)
 	workflowData.ActivationGitHubToken = c.resolveActivationGitHubToken(frontmatter, importsResult)
 	workflowData.ActivationGitHubApp = c.resolveActivationGitHubApp(frontmatter, importsResult)
@@ -903,7 +931,7 @@ func (c *Compiler) mergeImportedOnFields(frontmatter map[string]any, workflowDat
 			return fmt.Errorf("failed to parse imported on.skip-if-match value: %w", err)
 		}
 		onMap["skip-if-match"] = value
-		if workflowData != nil && workflowData.ParsedFrontmatter != nil {
+		if workflowData != nil {
 			if workflowData.ParsedFrontmatter.On == nil {
 				workflowData.ParsedFrontmatter.On = make(map[string]any)
 			}
@@ -917,7 +945,7 @@ func (c *Compiler) mergeImportedOnFields(frontmatter map[string]any, workflowDat
 			return fmt.Errorf("failed to parse imported on.skip-if-no-match value: %w", err)
 		}
 		onMap["skip-if-no-match"] = value
-		if workflowData != nil && workflowData.ParsedFrontmatter != nil {
+		if workflowData != nil {
 			if workflowData.ParsedFrontmatter.On == nil {
 				workflowData.ParsedFrontmatter.On = make(map[string]any)
 			}
@@ -950,6 +978,7 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	cleanPath string,
+	importsResult *parser.ImportsResult,
 ) error {
 	orchestratorWorkflowLog.Print("Processing on section and filters")
 
@@ -968,18 +997,8 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 		return err
 	}
 
-	// Process skip-if-match configuration from the on: section
-	if err := c.processSkipIfMatchConfiguration(frontmatter, workflowData); err != nil {
-		return err
-	}
-
-	// Process skip-if-no-match configuration from the on: section
-	if err := c.processSkipIfNoMatchConfiguration(frontmatter, workflowData); err != nil {
-		return err
-	}
-
-	// Process skip-if-check-failing configuration from the on: section
-	if err := c.processSkipIfCheckFailingConfiguration(frontmatter, workflowData); err != nil {
+	// Resolve pre-activation skip conditions slice from the on: section and imports
+	if err := c.resolveSkipConditions(frontmatter, workflowData, importsResult); err != nil {
 		return err
 	}
 
@@ -999,16 +1018,16 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	}
 
 	// Apply pull request draft filter if specified
-	c.applyPullRequestDraftFilter(workflowData, frontmatter)
+	c.applyPullRequestDraftFilter(workflowData)
 
 	// Apply pull request fork filter if specified
-	c.applyPullRequestForkFilter(workflowData, frontmatter)
+	c.applyPullRequestForkFilter(workflowData)
 
 	// Apply pull request stack filter (default: latest stacked PR only)
 	c.applyPullRequestStackFilter(workflowData, frontmatter)
 
 	// Apply label filter if specified
-	c.applyLabelFilter(workflowData, frontmatter)
+	c.applyLabelFilter(workflowData)
 
 	// Extract on.steps for pre-activation step injection
 	onSteps, err := extractOnSteps(frontmatter)

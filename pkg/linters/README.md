@@ -2,6 +2,8 @@
 
 The `linters` package namespace contains custom static analysis linters used by `gh-aw` quality checks.
 
+For new analyzers, use a lowercase directory and Go package name without separators. Existing hyphenated directories and underscored package names are legacy exceptions; retain their names to avoid breaking imports.
+
 ## Overview
 
 This package currently provides custom Go analyzers in the following subpackages:

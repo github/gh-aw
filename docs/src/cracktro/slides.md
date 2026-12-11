@@ -331,20 +331,59 @@ illustrative
 
 #### Summary
 
-Processes create factories: the Repo Factory recipe gives a repository five agentic roles that hand work along through issues and pull requests: several Researchers file issues, one Dispatcher admits them into a few shared weekday coding slots, and each slot runs its own pull request flow in which a Coder writes the change and several Reviewers and a Finisher loop on it for a bounded number of rounds before a maintainer decides, and a Dreamer turns measured outcomes into one proposed change at a time.
+A factory is a process, not a pile of agents: start from the simplest factory, one person writing and another reviewing, then add one role per step (a review agent, agentic reviewers with the PR Sous Chef, Copilot turning intent into code, daily improvers on runners) until one repository is right, and then it buds copies that stay joined in one graph, one repository at a time and faster and faster, to 128 repositories, each a nested subgraph; each copy mutates a little (agent roles cloned or lost, engines swapped, the daily improver fan and the feedback loop remixed) so no two factories are alike, yet every merge is still made by a person.
 
 #### Keywords
 
-Build The Factory That Works For You, A Factory of Factories, Workflows → Process → Factory, Turn Workflows into Factories, factory factory, processes create factories, Repo Factory, workflows, process, composition, blueprint, factory, roles, Researchers, Dispatcher, Reviewers, Finisher, Dreamer, Coder, coding agents, capacity, coding slots, concurrent pull requests, pull request flow, review loop, re-review, CI loop, iterate, weekdays, handoffs, recipe, bootstrap, Issue Monster, PR Sous Chef, maintainer gate, show evidence
+A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, simplest factory, human review, pull request review, review agent, agentic reviewers, PR Sous Chef, nudge, Copilot, intent to code, coding agent, daily improvers, schedule, runners, budding, nested subgraphs, clusters, edge bundling, lineage graph, mutation, evolution, genome, remix, feedback loop, scale, 128 repositories, copy the process, human in the loop, maintainer gate, layered graph, Sugiyama layout, MSAGL, graph layout, full screen, WebGL, Issue Monster, show evidence
 
 #### Captions
 
-- A factory of factories: processes create factories, and this one starts small: a Coder opens a pull request and iterates until CI passes.
-- Then it grows: several Reviewers and a Finisher loop on each pull request for at most two rounds.
-- A maintainer still decides every merge.
-- One Dispatcher starts those pull request flows, up to three at once, one per shared weekday coding slot.
-- Several Researchers feed the Dispatcher with scoped issues, never pull requests.
-- And a Dreamer watches the outcomes, then proposes one reversible change as a new issue, so the factory grows: more Researchers, more Reviewers.
+- What is the simplest factory you can build?
+- One person writes a pull request and another reviews and merges it. That is already a process.
+- So where does the first agent go?
+- In front of the reviewer. It reads the pull request first. Then agentic reviewers join, and the PR Sous Chef nudges the author to fix what they found.
+- And when does an agent write the code?
+- When Copilot joins, a person states intent as an issue and Copilot turns it into the pull request. Daily improvers add their own issues on a schedule, and every agent run takes a runner.
+- That is one repository. What happens when you have more?
+- It buds: each repository copies itself and the copy stays joined in the same graph, two, then four, all the way to sixty-four. Each copy mutates a little. An agent is cloned or dropped, an engine swapped, the daily improvers restacked, the feedback loop rerouted.
+- And who merges all of that?
+- Still a person, ringed in amber in every copy. At a hundred and twenty-eight repositories no two factories are alike, a thousand agents do the work, and a person still makes each merge. The numbers here are illustrative.
+
+#### Steps
+
+- The simplest factory: an author opens a pull request, a reviewer reviews and merges it.
+- One review agent joins and reads the pull request before the person does.
+- Agentic reviewers join, and the PR Sous Chef nudges the author to fix their findings.
+- Copilot joins: a person states intent as an issue and Copilot codes the pull request.
+- Daily improvers file their own issues on a schedule, and agent runs light up a strip of runners.
+- The factory buds: a copy joins the graph as its own nested subgraph and mutates a little; mutated roles pulse green.
+- 4 repositories: copy the process, let the agents evolve: roles cloned or lost, engines swapped, improver fans and feedback loops remixed.
+- 8 repositories: every merge still made by a person.
+- 16 repositories: agents multiply, the gate stays; the drawing fills the screen.
+- 32 repositories: agents work in parallel, people only decide; agents fade, the people who merge stay bright.
+- 64 repositories: hundreds of agents, a person at every merge.
+- 128 repositories, no two alike; a person still merges each. WebGL draws every step from the first bud.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, temporal
+narrative-pattern: accumulation, transformation, overview-to-detail
+techniques: network-graph, custom:nested-subgraphs, custom:layered-graph-layout, custom:force-directed-growth, custom:edge-bundling, custom:evolutionary-mutation
+composition: sequential, custom:lineage-graph
+animation: progressive-reveal, morph, custom:budding, custom:work-item-flow
+devices: highlight, direct-labels, annotation
+
+#### Rank
+
+total: 89.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: 357b15b06646
+rubric: 1
+ranked: 2026-12-10
+why: One graph now grows by budding: each repository is a framed nested subgraph with its own layered layout, and bundled lineage trunks show the process being copied, so growth reads as one factory rather than separate cells; the heading is still an imperative topic, and at 128 the eye must find the conserved amber merge rings among many varying agents.
+fix: At 128 mute the varying agents further so only the amber merge rings, lineage trunks and green mutation pulses read, and split step 4 so daily improvers and runners arrive in separate beats.
 
 ### Security {#security}
 
@@ -964,7 +1003,7 @@ Contributors run a debug agent on their own failures and file anonymized issues 
 
 #### Keywords
 
-IssueOps, debug, bug reports, anonymized, contributors, planning
+IssueOps, debug, bug reports, anonymized, contributors, planning, show evidence
 
 #### Captions
 
@@ -985,7 +1024,7 @@ Scheduled research agents find problems such as duplicated code; the hand-off ev
 
 #### Keywords
 
-DailyOps, research, duplicate code, Duplicate Code Detector, scheduled, refactor, refactoring, improvements, create-pull-request, draft pull request, assign to Copilot, hand-off
+DailyOps, research, duplicate code, Duplicate Code Detector, scheduled, refactor, refactoring, improvements, create-pull-request, draft pull request, assign to Copilot, hand-off, show evidence
 
 #### Captions
 
@@ -1006,7 +1045,7 @@ A scheduled assistant picks maintenance tasks such as triage and stale pull requ
 
 #### Keywords
 
-maintenance, triage, stale, backlog, assistant, maintainer
+maintenance, triage, stale, backlog, assistant, maintainer, show evidence
 
 #### Captions
 
@@ -1027,7 +1066,7 @@ A daily benchmark agent files performance regressions, Copilot fixes them, and t
 
 #### Keywords
 
-performance, benchmarks, regressions, perf, ResearchPlanAssignOps
+performance, benchmarks, regressions, perf, ResearchPlanAssignOps, show evidence
 
 #### Captions
 
@@ -1069,7 +1108,7 @@ An expert DevOps agent read live telemetry through observability MCP servers and
 
 #### Keywords
 
-observability, telemetry, OpenTelemetry, OTel, DevOps, instrumentation
+observability, telemetry, OpenTelemetry, OTel, DevOps, instrumentation, show evidence
 
 #### Captions
 
@@ -1153,7 +1192,7 @@ A daily agent audits the CLI's console output against the shared formatters and 
 
 #### Keywords
 
-terminal, console output, CLI, styling, formatting, prettify, before and after, warnings, headings, Lip Gloss, NO_COLOR, TTY, consistency, checklist issue
+terminal, console output, CLI, styling, formatting, prettify, before and after, warnings, headings, Lip Gloss, NO_COLOR, TTY, consistency, checklist issue, show evidence
 
 #### Captions
 
@@ -1238,7 +1277,7 @@ Dreaming agents mine the activity between people and agents, such as review thre
 
 #### Keywords
 
-mining, optimization, prompts, skills, linters, self-improvement, meta
+mining, optimization, prompts, skills, linters, self-improvement, meta, show evidence
 
 #### Captions
 
@@ -1301,7 +1340,7 @@ The .NET runtime team's CI health loop: a scanner files known build errors, a fi
 
 #### Keywords
 
-.NET, dotnet, runtime, CI health, build errors, flaky
+.NET, dotnet, runtime, CI health, build errors, flaky, show evidence
 
 #### Captions
 
@@ -1427,7 +1466,7 @@ Docs auditor agents file what they find as issues; the findings handed to Copilo
 
 #### Keywords
 
-audits, issues, docs auditor, defects, reports, follow-through
+audits, issues, docs auditor, defects, reports, follow-through, show evidence
 
 #### Captions
 
@@ -1565,7 +1604,7 @@ illustrative
 
 #### Summary
 
-Cut agent spend by scheduling less often, fetching data in deterministic steps, capping credits, using sub-agents and routing models with experimental model routing.
+Cut agent spend by scheduling less often, fetching data in deterministic steps, capping credits, using sub-agents and choosing a model for each run.
 
 #### Keywords
 
@@ -1576,7 +1615,7 @@ spend, credits, scheduling, sub-agents, model routing, tokens, show evidence
 - Let us talk money. How do teams keep agent spend under control?
 - Schedule less often, fetch data in deterministic steps, cap credits, and use sub-agents for focused work.
 - Any help picking which model to pay for?
-- Yes, experimental model routing picks models for you. Small habits add up to real savings.
+- Yes, model routing picks a model for each run. Small habits add up to real savings.
 
 ### Every turn re-reads the context {#context-window-simulation}
 
@@ -1686,15 +1725,15 @@ illustrative
 
 #### Summary
 
-Experimental: with model: router, each run gets the cheapest model and reasoning effort that is good enough for its task and stakes, and audit shows why.
+With model: router, each run gets the cheapest model and reasoning effort that is good enough for its task and stakes, and audit shows why.
 
 #### Keywords
 
-router, cheapest model, reasoning effort, model selection, experimental, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out, show evidence
+router, cheapest model, reasoning effort, model selection, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out, show evidence
 
 #### Captions
 
-- Something experimental now: a router that shops for models on your behalf.
+- What if the same workflow gets an easy task one day and a hard one the next?
 - With model set to router, each run gets the cheapest model and reasoning effort good enough for its task and stakes.
 - Cheap is great, but can we see why it chose what it chose?
 - Yes. Audit shows the reasoning behind each choice, so savings never become a mystery.
@@ -1707,20 +1746,20 @@ illustrative
 
 #### Summary
 
-Experimental: with learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate, so the workflow tries cheaper models, and when its model starts failing now and then, it moves to a stronger pick that keeps passing.
+With learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate. The workflow starts on the router's first pick, tries the cheapest pick and switches once it keeps passing, and when that model fails, tries the next cheapest the same way, so it keeps saving without repeating failures.
 
 #### Keywords
 
-routing learning, model-routing learning, learning: observe, router top three, champion, challenger, trial, routing judge, success rate, bandit, intermittent failures, step up, cost per success, gh aw routing status, show evidence
+routing learning, model-routing learning, learning: observe, router top three, incumbent, trial, back-to-back tests, routing judge, success rate, bandit, cheaper model, switch models, total cost, cost per success, gh aw routing status, show evidence
 
 #### Captions
 
-- The router picks a good model on average. But what if one workflow needs something different?
-- That is adaptive routing, and it is experimental. The router's top three picks compete, and every run is judged and updates that model's success rate.
-- So it can try cheaper models without risking every run?
-- Right. A cheaper model gets a trial every other run, and only takes over once it keeps passing.
-- And when the model doing the work starts failing now and then?
-- A stronger pick gets trials, and once it keeps passing it takes over, so the failures stop instead of piling up.
+- The router picks a good model on average. But what if one workflow could get by on something cheaper?
+- That is adaptive routing. The router's top three picks compete, and every run is judged and updates that model's success rate.
+- So it starts on the router's first pick, then tries a cheaper one?
+- Right. The cheapest pick gets trial runs, and once it keeps passing it takes over, so every run costs less.
+- And when that cheap model fails?
+- It tries the next cheapest pick, which takes over once it keeps passing. The workflow keeps saving, and the failure does not pile up.
 
 ### DeterministicOps {#deterministic-ops}
 
@@ -2176,7 +2215,7 @@ Because every review comment cites its skill, a skills reviewer's history can be
 
 #### Keywords
 
-skills reviewer, metrics, OpenTelemetry, inventory, conflicts
+skills reviewer, metrics, OpenTelemetry, inventory, conflicts, show evidence
 
 #### Captions
 
@@ -2207,7 +2246,7 @@ A daily agentic workflow keeps instruction files readable by agents that see onl
 
 #### Keywords
 
-instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prompt truncation, instruction-prefix-end, check-instruction-prefixes, deduplication, line limits, .github/aw, Copilot CLI, daily workflow, measured
+instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prompt truncation, instruction-prefix-end, check-instruction-prefixes, deduplication, line limits, .github/aw, Copilot CLI, daily workflow, measured, show evidence
 
 #### Captions
 
@@ -3514,7 +3553,7 @@ A scheduled chaos agent stress-tests the create-pull-request safe output: it pic
 
 #### Keywords
 
-chaos testing, fuzzing, fuzzer, create-pull-request, git bundle, patch, safe output, cache-memory, persona, octopus merge, amend, line endings, CRLF, diverged history, draft pull request, expires, close-older-pull-requests, stress test
+chaos testing, fuzzing, fuzzer, create-pull-request, git bundle, patch, safe output, cache-memory, persona, octopus merge, amend, line endings, CRLF, diverged history, draft pull request, expires, close-older-pull-requests, stress test, show evidence
 
 #### Captions
 

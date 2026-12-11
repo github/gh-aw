@@ -496,6 +496,7 @@ func TestParseAndDisplayZizmorOutput(t *testing.T) {
 }
 
 func TestParseAndDisplayZizmorOutputReturnsScannerErrors(t *testing.T) {
+	t.Parallel()
 	_, _, err := parseAndDisplayZizmorOutputWithOptions("", strings.Repeat("x", 64*1024+1), false, zizmorResultOptions{})
 	if err == nil || !strings.Contains(err.Error(), "failed to scan zizmor stderr") {
 		t.Fatalf("expected scanner error, got %v", err)
@@ -521,6 +522,7 @@ func TestBuildZizmorContainerScanPath(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := buildZizmorContainerScanPath(tt.scanPath)
 			if tt.wantErr != "" {
 				if err == nil {

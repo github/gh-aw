@@ -101,7 +101,6 @@ func TestDependabotDetectionEngineDependencies(t *testing.T) {
 	data.EngineConfig = &EngineConfig{ID: "pi", Version: "4.0.0"}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@earendil-works/pi-coding-agent", Version: "4.0.0"},
-		{Name: "@github/copilot", Version: string(constants.DefaultCopilotVersion)},
 	}, c.collectNpmDependencies([]*WorkflowData{data}))
 }
 
@@ -324,6 +323,10 @@ engine:
 	// Simulate a later workflow replacing the custom catalog entry.
 	c.engineCatalog.Register(&EngineDefinition{ID: "example-agent", DetectionEngine: "claude"})
 	data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}
+	// Bundled detection ignores the definition fallback and reuses this package.
+	assert.Equal(t, []NpmDependency{{Name: "@example/agent", Version: "1.9.0"}}, c.collectNpmDependencies([]*WorkflowData{data}))
+	// Legacy inline detection still uses the captured definition's fallback.
+	data.Features = map[string]any{"gh-aw-detection": false}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@example/agent", Version: "1.9.0"},
 		{Name: "@openai/codex", Version: string(constants.DefaultCodexVersion)},
