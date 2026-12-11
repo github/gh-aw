@@ -376,8 +376,50 @@ func TestSpec_Variables_ErrNotGitRepository(t *testing.T) {
 	_, err := gitutil.FindGitRootFrom(isolated)
 	require.Error(t, err,
 		"FindGitRootFrom should error when startDir is not inside a git repository")
-	assert.ErrorIs(t, err, gitutil.ErrNotGitRepository,
-		"FindGitRootFrom should return the documented ErrNotGitRepository sentinel")
+	assert.Same(t, gitutil.ErrNotGitRepository, err,
+		"FindGitRootFrom should return the documented sentinel without wrapping")
+}
+
+// TestSpec_PublicAPI_FindGitRootFrom_Markers validates the README contract for
+// repository directories and valid worktree marker files.
+func TestSpec_PublicAPI_FindGitRootFrom_Markers(t *testing.T) {
+	tests := []struct {
+		name      string
+		marker    string
+		directory bool
+		valid     bool
+	}{
+		{name: "git directory", directory: true, valid: true},
+		{name: "worktree marker", marker: "gitdir: /example/worktree\n", valid: true},
+		{name: "leading space", marker: " gitdir: /example/worktree\n"},
+		{name: "leading newline", marker: "\ngitdir: /example/worktree\n"},
+		{name: "unrelated git file", marker: "not a worktree marker\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			child := filepath.Join(root, "subdirectory")
+			require.NoError(t, os.Mkdir(child, 0o755), "test subdirectory should be created")
+			parentRoot, parentErr := gitutil.FindGitRootFrom(filepath.Dir(root))
+			marker := filepath.Join(root, ".git")
+			if tt.directory {
+				require.NoError(t, os.Mkdir(marker, 0o755), "git directory should be created")
+			} else {
+				require.NoError(t, os.WriteFile(marker, []byte(tt.marker), 0o600), "git marker file should be created")
+			}
+			got, err := gitutil.FindGitRootFrom(child)
+			if tt.valid {
+				require.NoError(t, err, "documented marker should identify a repository")
+				assert.Equal(t, root, got, "root should be the directory containing the marker")
+			} else if parentErr != nil {
+				assert.Equal(t, parentErr, err, "unrelated marker should not hide the parent traversal result")
+				assert.Empty(t, got, "unrelated marker should not produce a repository root")
+			} else {
+				require.NoError(t, err, "parent repository should remain discoverable")
+				assert.Equal(t, parentRoot, got, "unrelated marker should not be treated as a worktree")
+			}
+		})
+	}
 }
 
 // TestSpec_PublicAPI_ReadFileFromHEAD validates the documented behavior of
