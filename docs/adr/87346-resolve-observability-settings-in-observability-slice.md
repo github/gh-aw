@@ -1,7 +1,7 @@
 # ADR-87346: Resolve Observability Settings Only in the Observability Slice
 
 **Date**: 2026-12-11\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87324](https://github.com/github/gh-aw/issues/87324), [PR #87346](https://github.com/github/gh-aw/pull/87346), [ADR-87313](./87313-let-skip-conditions-own-import-merging.md)
 
@@ -12,9 +12,9 @@ Observability (OTLP) settings were resolved in several places. An import merge r
 ## Decision
 
 - The observability slice (`pkg/workflow/feature/observability`) is the only code that resolves observability settings. It defines `Config` (one document's decoded section), `Resolved` (effective merged state), `Decode`, `Resolve(main, imports, rootMetadata)`, and `DryRun()`.
-- Main and imported documents use the same decoder. The import-only `metrics_url` alias is dropped.
+- Main and imported documents use the same decoder. The import-only `metrics_url` alias is dropped, and invalid `if-missing` values are rejected during decoding.
 - Resolution runs in the early settings phase (`resolveObservability`, reached from `resolveSettingsFeatures`) before environment merging. Metadata references are resolved against the root workflow's metadata into slice-owned values, without mutating parser frontmatter maps.
-- The compiler no longer uses `ImportsResult.MergedObservability` or writes merged results into `RawFrontmatter`. Readers that still look in the raw map (for example, the OTLP GitHub App token mint step) receive a projection (`ProjectRaw`) only when imports contribute and main has not disabled observability. This keeps today's projection shape until those readers migrate.
+- The compiler no longer uses `ImportsResult.MergedObservability`. Readers that still look in the raw map (for example, the OTLP GitHub App token mint step) receive a projection (`ProjectRaw`) on a clone of `RawFrontmatter` only when imports contribute and main has not disabled observability. This keeps today's projection shape until those readers migrate.
 - Three opt-out states are preserved: unset, main `otlp: false` (which blocks imported endpoints, attributes, GitHub App auth, and enterprise defaults), and configured.
 
 ## Alternatives Considered
@@ -28,7 +28,7 @@ Observability (OTLP) settings were resolved in several places. An import merge r
 **Positive**
 - One owner for observability resolution, and main and imported workflows share one decoder.
 - Parser frontmatter maps are no longer mutated during metadata resolution.
-- Authored environment keys still take precedence over compiler telemetry keys, and emitted-YAML tests are specified for this case.
+- Authored environment keys still take precedence over compiler telemetry keys, as verified by emitted-YAML tests.
 
 **Negative**
 - Two read paths remain temporarily: the raw-map projection used by the GitHub App token mint step, and `gh aw doctor`'s use of the resolver's merged result. Both need follow-up migrations.
@@ -36,4 +36,4 @@ Observability (OTLP) settings were resolved in several places. An import merge r
 
 ---
 
-*Drafted by the Design Decision Gate from PR #87346 evidence (PR body, linked issue #87324, changed files). The PR author should review and complete it.*
+*Drafted by the Design Decision Gate for PR #87346 and reviewed by the PR author.*
