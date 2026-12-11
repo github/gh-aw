@@ -1034,7 +1034,7 @@ async function selectSubagentModelFromAWF(options) {
         provider: canonicalProviderName(provider) || null,
         status: "failed",
         cause,
-        selection_source: requestedSelectionSource,
+        ...(isRouter ? { selection_source: requestedSelectionSource } : {}),
       },
       env
     );
