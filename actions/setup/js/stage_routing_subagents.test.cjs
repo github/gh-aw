@@ -188,7 +188,7 @@ describe("stageRoutingSubagents", () => {
     });
   });
 
-  it("prioritizes explicit router roles over auto roles under the 16-role cap", () => {
+  it("prioritizes explicit router roles and caps auto roles by filename stem", () => {
     const root = makeTempDir("stage-routing-cap-");
     const srcDir = path.join(root, "src");
     fs.mkdirSync(srcDir, { recursive: true });
@@ -197,15 +197,16 @@ describe("stageRoutingSubagents", () => {
     const routerContent = "---\nmodel: router/economy\n---\nRouter task.\n";
     prepareMarkdownFixtures(autoContent);
     prepareMarkdownFixtures(routerContent);
-    for (let i = 0; i < 16; i++) {
-      fs.writeFileSync(path.join(srcDir, `a-auto-${String(i).padStart(2, "0")}.md`), autoContent, "utf8");
+    for (let i = 0; i < 14; i++) {
+      fs.writeFileSync(path.join(srcDir, `a-auto-${String(i).padStart(2, "0")}.agent.md`), autoContent, "utf8");
     }
-    fs.writeFileSync(path.join(srcDir, "z-explicit.md"), routerContent, "utf8");
+    fs.writeFileSync(path.join(srcDir, "helper-2.agent.md"), autoContent, "utf8");
+    fs.writeFileSync(path.join(srcDir, "helper.agent.md"), autoContent, "utf8");
+    fs.writeFileSync(path.join(srcDir, "z-explicit.agent.md"), routerContent, "utf8");
 
     const outputFile = path.join(root, "awf-routing-subagents.json");
     const staged = stageRoutingSubagents({
       srcDir,
-      ext: ".md",
       outputFile,
       provider: "openai",
       engineId: "codex",
@@ -214,6 +215,7 @@ describe("stageRoutingSubagents", () => {
 
     expect(Object.keys(staged)).toHaveLength(16);
     expect(staged["z-explicit"]).toBeDefined();
-    expect(staged["a-auto-15"]).toBeUndefined();
+    expect(staged.helper).toBeDefined();
+    expect(staged["helper-2"]).toBeUndefined();
   });
 });

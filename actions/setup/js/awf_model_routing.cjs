@@ -830,7 +830,7 @@ async function selectModelFromAWF(options) {
   }
 
   /** @type {"tier_fallback" | "router"} */
-  let selectionSource = options.objective ? "router" : "tier_fallback";
+  let selectionSource = options.objective && isReservedRouterModelName(configuredModel) ? "router" : "tier_fallback";
   const recordOutcome = (/** @type {any} */ fields) => {
     if (options.record === false) return;
     const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: selectionSource, ...fields };

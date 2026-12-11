@@ -91,16 +91,18 @@ function stageRoutingSubagents(options) {
   const roleCounts = new Map();
 
   // Sort by codepoint order on filename stem to match Go's deterministic cap order.
-  const sortedEntries = entries.filter(entry => entry.isFile() && entry.name.endsWith(ext)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  for (const entry of sortedEntries) {
-    const filePath = path.join(srcDir, entry.name);
+  const sortedEntries = entries
+    .filter(entry => entry.isFile() && entry.name.endsWith(ext))
+    .map(({ name }) => ({ name, stem: name.slice(0, -ext.length) }))
+    .sort((a, b) => (a.stem < b.stem ? -1 : a.stem > b.stem ? 1 : 0));
+  for (const { name, stem } of sortedEntries) {
+    const filePath = path.join(srcDir, name);
     const content = fs.readFileSync(filePath, "utf8");
     const frontmatter = readMarkdownMetadata("agent", content).value;
     if (!frontmatter || typeof frontmatter !== "object" || Array.isArray(frontmatter)) {
       throw new Error(`Inline sub-agent ${filePath} frontmatter must be a mapping`);
     }
     const rawModel = typeof frontmatter.model === "string" ? frontmatter.model.trim() : "";
-    const stem = entry.name.slice(0, -ext.length);
     const role = engineId === "codex" ? stem : typeof frontmatter.name === "string" && frontmatter.name.trim() ? frontmatter.name.trim() : stem;
     roleCounts.set(role, (roleCounts.get(role) || 0) + 1);
     if (!rawModel) continue;
