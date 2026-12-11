@@ -148,6 +148,7 @@ function stageRoutingSubagents(options) {
       if (agent.explicit) throw new Error(`Routed inline sub-agent ${JSON.stringify(agent.role)} has no description or instructions for startup classification`);
       continue;
     }
+    /** @satisfies {{ provider: string, conversation: Array<{ role: "user", parts: Array<{ text: string }> }> }} */
     const entry = {
       provider,
       conversation: [{ role: "user", parts: [{ text }] }],
