@@ -514,7 +514,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 		}
 		c.injectOTLPConfig(wd)
 		assert.Nil(t, wd.NetworkPermissions, "NetworkPermissions should remain nil for expression endpoints")
-		assert.True(t, wd.OTLPUsesEnterpriseDefaults, "enterprise defaults should be flagged")
+		assert.True(t, isOTLPDefaultCredentialsCheckNeeded(wd), "enterprise defaults should be flagged")
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}")
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}")
 		assert.Contains(t, wd.Env, "GH_AW_OTLP_IF_MISSING: ignore", "unset enterprise defaults must be a no-op")
@@ -537,7 +537,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 		wd := &WorkflowData{}
 		c.injectOTLPConfig(wd)
 		assert.Nil(t, wd.NetworkPermissions, "NetworkPermissions should remain nil for expression endpoints")
-		assert.True(t, wd.OTLPUsesEnterpriseDefaults, "enterprise defaults should be flagged")
+		assert.True(t, isOTLPDefaultCredentialsCheckNeeded(wd), "enterprise defaults should be flagged")
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}")
 	})
 
@@ -1289,9 +1289,9 @@ func TestOTELServiceName(t *testing.T) {
 	})
 }
 
-// TestInjectOTLPConfig_OTLPEndpointField verifies that injectOTLPConfig sets workflowData.OTLPEndpoint
-// so that downstream code (buildMCPGatewayConfig, mcp_setup_generator) can use it as the
-// single source of truth for "is OTLP configured?" without re-reading raw frontmatter.
+// TestInjectOTLPConfig_OTLPEndpointField verifies that injectOTLPConfig resolves
+// Slices.Observability so downstream readers (buildMCPGatewayConfig, mcp_setup_gateway)
+// obtain the primary endpoint through the observability slice adapter.
 func TestInjectOTLPConfig_OTLPEndpointField(t *testing.T) {
 	c := &Compiler{}
 
@@ -1306,7 +1306,7 @@ func TestInjectOTLPConfig_OTLPEndpointField(t *testing.T) {
 			},
 		}
 		c.injectOTLPConfig(wd)
-		assert.Equal(t, "https://traces.example.com:4318", wd.OTLPEndpoint, "OTLPEndpoint should be set to the resolved endpoint")
+		assert.Equal(t, "https://traces.example.com:4318", observabilityPrimaryEndpoint(wd).URL, "primary endpoint should match the resolved endpoint")
 	})
 
 	t.Run("sets OTLPEndpoint from enterprise defaults when OTLP is not configured", func(t *testing.T) {
@@ -1314,8 +1314,9 @@ func TestInjectOTLPConfig_OTLPEndpointField(t *testing.T) {
 			RawFrontmatter: map[string]any{"name": "no-otlp"},
 		}
 		c.injectOTLPConfig(wd)
-		assert.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}", wd.OTLPEndpoint, "OTLPEndpoint should prefer the enterprise default secret and fall back to the variable")
-		assert.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}", wd.OTLPHeaders, "OTLPHeaders should fall back to the enterprise default secret")
+		primary := observabilityPrimaryEndpoint(wd)
+		assert.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}", primary.URL, "primary endpoint should prefer the enterprise default secret and fall back to the variable")
+		assert.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}", primary.Headers, "primary headers should fall back to the enterprise default secret")
 	})
 
 	t.Run("sets OTLPEndpoint from imported observability merged into RawFrontmatter", func(t *testing.T) {
@@ -1333,13 +1334,14 @@ func TestInjectOTLPConfig_OTLPEndpointField(t *testing.T) {
 			},
 		}
 		c.injectOTLPConfig(wd)
-		assert.Equal(t, "${{ secrets.GH_AW_OTEL_ENDPOINT }}", wd.OTLPEndpoint, "OTLPEndpoint should be set from imported observability")
+		assert.Equal(t, "${{ secrets.GH_AW_OTEL_ENDPOINT }}", observabilityPrimaryEndpoint(wd).URL, "primary endpoint should be set from imported observability")
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT:", "env var should be injected")
 	})
 }
 
-// TestInjectOTLPConfig_OTLPHeadersField verifies that injectOTLPConfig sets workflowData.OTLPHeaders
-// so that buildMCPGatewayConfig can read it directly instead of re-reading raw frontmatter.
+// TestInjectOTLPConfig_OTLPHeadersField verifies that injectOTLPConfig resolves
+// Slices.Observability so buildMCPGatewayConfig reads normalized headers through
+// the observability slice adapter.
 func TestInjectOTLPConfig_OTLPHeadersField(t *testing.T) {
 	c := &Compiler{}
 
@@ -1355,7 +1357,7 @@ func TestInjectOTLPConfig_OTLPHeadersField(t *testing.T) {
 			},
 		}
 		c.injectOTLPConfig(wd)
-		assert.Equal(t, "Authorization=Bearer tok,X-Tenant=acme", wd.OTLPHeaders, "OTLPHeaders should be set from map form")
+		assert.Equal(t, "Authorization=Bearer tok,X-Tenant=acme", observabilityPrimaryEndpoint(wd).Headers, "primary headers should be set from map form")
 	})
 
 	t.Run("sets OTLPHeaders when headers are configured (string form)", func(t *testing.T) {
@@ -1370,7 +1372,7 @@ func TestInjectOTLPConfig_OTLPHeadersField(t *testing.T) {
 			},
 		}
 		c.injectOTLPConfig(wd)
-		assert.Equal(t, "Authorization=Bearer tok", wd.OTLPHeaders, "OTLPHeaders should be set from string form")
+		assert.Equal(t, "Authorization=Bearer tok", observabilityPrimaryEndpoint(wd).Headers, "primary headers should be set from string form")
 	})
 
 	t.Run("OTLPHeaders is empty when no headers are configured", func(t *testing.T) {
@@ -1382,7 +1384,7 @@ func TestInjectOTLPConfig_OTLPHeadersField(t *testing.T) {
 			},
 		}
 		c.injectOTLPConfig(wd)
-		assert.Empty(t, wd.OTLPHeaders, "OTLPHeaders should be empty when no headers are configured")
+		assert.Empty(t, observabilityPrimaryEndpoint(wd).Headers, "primary headers should be empty when no headers are configured")
 	})
 }
 
@@ -1979,9 +1981,10 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		}
 		c.injectOTLPConfig(wd)
 
-		require.NotEmpty(t, wd.OTLPEndpoints, "OTLPEndpoints field should be set")
-		assert.Contains(t, wd.OTLPEndpoints, "primary.example.com")
-		assert.Contains(t, wd.OTLPEndpoints, "secondary.example.com")
+		encoded := wd.Slices.Observability.EncodeEndpoints()
+		require.NotEmpty(t, encoded, "encoded endpoints should be set on the observability slice")
+		assert.Contains(t, encoded, "primary.example.com")
+		assert.Contains(t, encoded, "secondary.example.com")
 	})
 
 	t.Run("expression-only endpoints do not add to firewall allowlist", func(t *testing.T) {

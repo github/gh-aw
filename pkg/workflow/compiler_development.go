@@ -105,13 +105,7 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	if result.RunName == workQueueWorkerRunName {
 		result.RunName = ""
 	}
-	result.OTLPEndpoint = ""
-	result.OTLPHeaders = ""
-	result.OTLPEndpoints = ""
-	result.OTLPUsesEnterpriseDefaults = false
-	if result.Slices.Observability.IsResolved() {
-		result.Slices.Observability = result.Slices.Observability.DryRun()
-	}
+	result.Slices.Observability = result.Slices.Observability.DryRun()
 	result.RawFrontmatter = maps.Clone(data.RawFrontmatter)
 	delete(result.RawFrontmatter, "observability")
 	delete(result.RawFrontmatter, maxDailyAICreditsField)

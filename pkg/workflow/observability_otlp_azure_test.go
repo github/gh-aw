@@ -84,7 +84,7 @@ func TestOTLPAzureWiring(t *testing.T) {
 	require.Len(t, entries, 1)
 	assert.Equal(t, "https://dce.metrics.ingest.monitor.azure.com", entries[0].MetricsURL)
 	assert.Contains(t, encodeOTLPEndpoints(entries), `"metrics_url"`)
-	allowOTLPEndpointDomains(data, entries)
+	NewCompiler().injectOTLPConfig(data)
 	assert.Contains(t, data.NetworkPermissions.Allowed, "login.microsoftonline.com")
 	assert.Contains(t, data.NetworkPermissions.Allowed, "dce.metrics.ingest.monitor.azure.com")
 	step := strings.Join(NewCompiler().generateOTLPOIDCMintStep(data), "")

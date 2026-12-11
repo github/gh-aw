@@ -716,3 +716,59 @@ func TestResolve_EndpointDedupAndEmptyMetricsURLParity(t *testing.T) {
 		assert.Equal(t, map[string]any{"contents": "read"}, appMap["permissions"])
 	})
 }
+
+func TestResolved_Accessors(t *testing.T) {
+	t.Run("zero value returns empty endpoint and false default check", func(t *testing.T) {
+		var zero observability.Resolved
+		assert.Equal(t, observability.ResolvedEndpoint{}, zero.PrimaryEndpoint())
+		assert.False(t, zero.NeedsDefaultCredentialsCheck())
+	})
+
+	t.Run("enterprise defaults expose default endpoint, headers, and credentials check", func(t *testing.T) {
+		resolved, err := observability.Resolve(observability.Config{}, nil, nil)
+		require.NoError(t, err)
+		primary := resolved.PrimaryEndpoint()
+		assert.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}", primary.URL)
+		assert.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}", primary.Headers)
+		assert.True(t, resolved.NeedsDefaultCredentialsCheck())
+	})
+
+	t.Run("configured endpoints expose primary endpoint and headers without default check", func(t *testing.T) {
+		cfg, err := observability.Decode(map[string]any{
+			"otlp": map[string]any{
+				"endpoint": []any{
+					map[string]any{
+						"url":     "https://primary.example.com/v1/traces",
+						"headers": map[string]any{"Authorization": "Bearer tok1"},
+					},
+					map[string]any{
+						"url":     "https://secondary.example.com/v1/traces",
+						"headers": map[string]any{"X-Key": "tok2"},
+					},
+				},
+			},
+		})
+		require.NoError(t, err)
+		resolved, err := observability.Resolve(cfg, nil, nil)
+		require.NoError(t, err)
+		primary := resolved.PrimaryEndpoint()
+		assert.Equal(t, "https://primary.example.com/v1/traces", primary.URL)
+		assert.Equal(t, "Authorization=Bearer tok1", primary.Headers)
+		assert.False(t, resolved.NeedsDefaultCredentialsCheck())
+	})
+
+	t.Run("disabled and suppressed return empty accessors and false default check", func(t *testing.T) {
+		disabled, err := observability.Resolve(observability.Config{State: observability.StateDisabled}, nil, nil)
+		require.NoError(t, err)
+		assert.Equal(t, observability.ResolvedEndpoint{}, disabled.PrimaryEndpoint())
+		assert.False(t, disabled.NeedsDefaultCredentialsCheck())
+
+		suppressed := (observability.Resolved{
+			State:                  observability.StateConfigured,
+			Endpoints:              []observability.ResolvedEndpoint{{URL: "https://traces.example.com", Headers: "Authorization=Bearer tok"}},
+			UsesEnterpriseDefaults: true,
+		}).DryRun()
+		assert.Equal(t, observability.ResolvedEndpoint{}, suppressed.PrimaryEndpoint())
+		assert.False(t, suppressed.NeedsDefaultCredentialsCheck())
+	})
+}
