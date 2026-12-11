@@ -222,6 +222,67 @@ func TestNativeTrajectoryReferenceGradersMatchJavaScript(t *testing.T) {
 	}
 }
 
+func TestNativeTrajectoryNdtwProductionMatchesJavaScriptForFmaSensitiveInput(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node unavailable")
+	}
+	flag, err := graderNodePermissionFlag(t.Context(), node)
+	require.NoError(t, err)
+
+	var referenceLength, distance int
+	foundSensitiveInput := false
+	for length := 1; length <= 97 && !foundSensitiveInput; length++ {
+		for candidateDistance := 0; candidateDistance <= 3*length+5; candidateDistance++ {
+			input := -float64(candidateDistance) / float64(length)
+			if math.Float64bits(nativeTrajRefFdlibmExp(input, true)) != math.Float64bits(nativeTrajRefFdlibmExp(input, false)) {
+				referenceLength, distance = length, candidateDistance
+				foundSensitiveInput = true
+				break
+			}
+		}
+	}
+	require.True(t, foundSensitiveInput, "expected an exp input where fused and non-fused results differ")
+
+	referenceStates := make([]any, referenceLength)
+	for index := range referenceStates {
+		referenceStates[index] = "a"
+	}
+	observedLength := max(referenceLength, distance)
+	observedStates := make([]any, observedLength)
+	for index := range observedStates {
+		observedStates[index] = "a"
+		if distance > referenceLength || index < distance {
+			observedStates[index] = "b"
+		}
+	}
+	events := make([]any, len(observedStates))
+	for index, state := range observedStates {
+		events[index] = map[string]any{"kind": "state_change", "ref": state}
+	}
+	fixture := nativeGraderParityFixture{
+		name:    "fma-sensitive-ndtw",
+		session: nativeTrajRefSession(t, map[string]any{"reference": map[string]any{"states": referenceStates}, "events": events}),
+	}
+	definition := graderRunDefinition{ID: "trajectory-ndtw", Source: "builtin"}
+	expected := runJavaScriptBuiltinGraders(t, node, flag, []nativeGraderParityFixture{fixture}, []graderRunDefinition{definition})
+	var oracle struct {
+		Value   *float64 `json:"value"`
+		Details string   `json:"details"`
+	}
+	require.NoError(t, json.Unmarshal(expected[0][0], &oracle))
+	require.NotNil(t, oracle.Value)
+	require.Equal(t, fmt.Sprintf("referenceStates=%d observedStates=%d dtwDistance=%d", referenceLength, observedLength, distance), oracle.Details)
+
+	actual, err := gradeNativeTrajectoryReference(definition, json.RawMessage(fixture.session))
+	require.NoError(t, err)
+	value, ok := actual["value"].(float64)
+	require.True(t, ok)
+	require.Equal(t, math.Float64bits(*oracle.Value), math.Float64bits(value),
+		"production trajectory-ndtw must match the V8 oracle for DTW distance %d and reference length %d", distance, referenceLength)
+	require.Equal(t, oracle.Details, actual["details"])
+}
+
 func TestNativeTrajectoryReferenceRejectsInvalidSession(t *testing.T) {
 	for _, payload := range []string{`{}`, `[{"type":"x","data":{}}]`, `[`} {
 		_, err := gradeNativeTrajectoryReference(graderRunDefinition{ID: "grounding-accuracy", Source: "builtin"}, json.RawMessage(payload))
