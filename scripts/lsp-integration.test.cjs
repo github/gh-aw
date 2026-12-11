@@ -18,6 +18,7 @@ const {
   dockerArgs,
   extractMcpServer,
   forwardLspDiagnostics,
+  matchesSetupVersion,
   parseJobEnv,
   parseSteps,
   readCommandFile,
@@ -134,6 +135,14 @@ test("parseSteps reads the compiler rendering and parseJobEnv reads job env", ()
   assert.equal(steps[1].run, 'go install golang.org/x/tools/gopls@v0.24.0\n\necho "done"\n');
   assert.deepEqual(steps[1].env, { QUOTED: "a: b", SCRIPT: "line one\nline two\n" });
   assert.deepEqual(parseJobEnv(LOCK, "agent"), { PATH: "/usr/bin:/bin", EMPTY: "" });
+});
+
+test("setup action accepts newer Go patches and compatible Node versions", () => {
+  assert.equal(matchesSetupVersion("1.27.5", "1.27.4"), true);
+  assert.equal(matchesSetupVersion("1.27.3", "1.27.4"), false);
+  assert.equal(matchesSetupVersion("1.28.0", "1.27.4"), false);
+  assert.equal(matchesSetupVersion("24.22.3", "24"), true);
+  assert.equal(matchesSetupVersion("25.0.0", "24"), false);
 });
 
 test("parseSteps fails closed on renderings it does not understand", () => {

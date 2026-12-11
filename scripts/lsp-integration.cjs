@@ -424,9 +424,16 @@ const SETUP_ACTIONS = {
   "actions/setup-node": { tool: "node", input: "node-version", version: ["--version"], prefix: /^v/ },
 };
 
+function matchesSetupVersion(actual, expected) {
+  if (actual === expected || actual.startsWith(`${expected}.`)) return true;
+  const actualGo = /^(\d+)\.(\d+)\.(\d+)$/.exec(actual);
+  const expectedGo = /^(\d+)\.(\d+)\.(\d+)$/.exec(expected);
+  return Boolean(actualGo && expectedGo && actualGo[1] === expectedGo[1] && actualGo[2] === expectedGo[2] && Number(actualGo[3]) >= Number(expectedGo[3]));
+}
+
 /**
  * Stands in for a compiled setup action: the CI job installs the same toolchain, so verify the
- * version matches and return its bin directory to prepend, as the action's GITHUB_PATH would.
+ * version meets the pinned requirement and return its bin directory to prepend, as the action's GITHUB_PATH would.
  * @param {Step} step
  */
 function setupActionPath(step) {
@@ -436,7 +443,7 @@ function setupActionPath(step) {
   if (!binary) throw new Error(`${step.name}: ${setup.tool} is not installed on the runner`);
   const actual = capture(process.env, binary, setup.version).replace(setup.prefix, "");
   const expected = step.with[setup.input];
-  if (!expected || (actual !== expected && !actual.startsWith(`${expected}.`))) throw new Error(`${step.name}: runner ${setup.tool} ${actual} does not match compiled ${setup.input} ${expected}`);
+  if (!expected || !matchesSetupVersion(actual, expected)) throw new Error(`${step.name}: runner ${setup.tool} ${actual} does not match compiled ${setup.input} ${expected}`);
   return path.dirname(binary);
 }
 
@@ -1081,6 +1088,7 @@ module.exports = {
   dockerArgs,
   extractMcpServer,
   forwardLspDiagnostics,
+  matchesSetupVersion,
   parseJobEnv,
   parseSteps,
   readCommandFile,

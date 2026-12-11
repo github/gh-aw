@@ -18,10 +18,16 @@ func TestRepositoryGoToolingBaseline(t *testing.T) {
 	t.Parallel()
 	require.Equal(t, "1.27.4", string(constants.DefaultGoVersion))
 	root := filepath.Join("..", "..")
-	for _, path := range []string{"go.mod", ".github/workflows/go.mod"} {
-		data, err := os.ReadFile(filepath.Join(root, path))
+	for _, module := range []struct {
+		path    string
+		version string
+	}{
+		{path: "go.mod", version: "1.27.5"},
+		{path: ".github/workflows/go.mod", version: "1.27.4"},
+	} {
+		data, err := os.ReadFile(filepath.Join(root, module.path))
 		require.NoError(t, err)
-		require.Contains(t, "\n"+string(data), "\ngo 1.27.4\n", path)
+		require.Contains(t, "\n"+string(data), "\ngo "+module.version+"\n", module.path)
 	}
 	data, err := os.ReadFile(filepath.Join(root, ".golangci.yml"))
 	require.NoError(t, err)
