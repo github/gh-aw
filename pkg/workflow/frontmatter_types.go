@@ -395,9 +395,7 @@ type FrontmatterConfig struct {
 	RuntimesTyped    *RuntimesConfig    `json:"-"`                  // New typed field (not in JSON to avoid conflict)
 	Runtimes         map[string]any     `json:"runtimes,omitempty"` // Deprecated: use RuntimesTyped
 	Jobs             map[string]any     `json:"jobs,omitempty"`     // Custom workflow jobs (too dynamic to type)
-	SafeOutputs      *SafeOutputsConfig `json:"safe-outputs,omitempty"`
-	Enclaves         EnclavesConfig     `json:"enclaves,omitempty"`
-	PermissionsTyped *PermissionsConfig `json:"-"` // New typed field (not in JSON to avoid conflict)
+	PermissionsTyped *PermissionsConfig `json:"-"`                  // New typed field (not in JSON to avoid conflict)
 
 	// Event and trigger configuration
 	On          map[string]any `json:"on,omitempty"`          // Complex trigger config with many variants (too dynamic to type)
@@ -407,28 +405,21 @@ type FrontmatterConfig struct {
 	Concurrency map[string]any `json:"concurrency,omitempty"`
 	If          string         `json:"if,omitempty"`
 
-	// Network and sandbox configuration
+	// Network configuration
 	Network *NetworkPermissions `json:"network,omitempty"`
-	Sandbox *SandboxConfig      `json:"sandbox,omitempty"`
-	Runner  *RunnerConfig       `json:"runner,omitempty"`
 
 	// Feature flags and other settings
-	Features map[string]any    `json:"features,omitempty"` // Dynamic feature flags
-	Env      map[string]string `json:"env,omitempty"`
-	Secrets  map[string]any    `json:"secrets,omitempty"`
+	Features map[string]any `json:"features,omitempty"` // Dynamic feature flags
+	Secrets  map[string]any `json:"secrets,omitempty"`
 
 	// Workflow execution settings
-	RunsOn        any            `json:"runs-on,omitempty"`      // Supports string, array, or object GitHub Actions runner forms
-	RunsOnSlim    any            `json:"runs-on-slim,omitempty"` // Runner for all framework/generated jobs; supports the same forms as runs-on
-	RunName       string         `json:"run-name,omitempty"`
-	PreSteps      []any          `json:"pre-steps,omitempty"`       // Pre-workflow steps (run before checkout)
-	Steps         []any          `json:"steps,omitempty"`           // Custom workflow steps
-	PreAgentSteps []any          `json:"pre-agent-steps,omitempty"` // Steps run immediately before agent execution
-	PostSteps     []any          `json:"post-steps,omitempty"`      // Post-workflow steps
-	Environment   map[string]any `json:"environment,omitempty"`     // GitHub environment
-	Container     map[string]any `json:"container,omitempty"`
-	Services      map[string]any `json:"services,omitempty"`
-	Cache         any            `json:"cache,omitempty"` // Single cache object or array of cache objects
+	RunsOn      any            `json:"runs-on,omitempty"`      // Supports string, array, or object GitHub Actions runner forms
+	RunsOnSlim  any            `json:"runs-on-slim,omitempty"` // Runner for all framework/generated jobs; supports the same forms as runs-on
+	RunName     string         `json:"run-name,omitempty"`
+	Environment map[string]any `json:"environment,omitempty"` // GitHub environment
+	Container   map[string]any `json:"container,omitempty"`
+	Services    map[string]any `json:"services,omitempty"`
+	Cache       any            `json:"cache,omitempty"` // Single cache object or array of cache objects
 
 	// Import and inclusion
 	Imports        any            `json:"imports,omitempty"`         // Can be string or array

@@ -90,6 +90,7 @@ function embedBaseCommit(patchContent, baseCommitSha) {
  * @param {string} [options.workspacePath] - Path relative to GITHUB_WORKSPACE used as git working directory.
  *   When set, this takes precedence over options.cwd and must resolve to a directory under GITHUB_WORKSPACE.
  * @param {string} [options.repoSlug] - Repository slug (owner/repo) to include in patch filename for disambiguation.
+ * @param {string} [options.artifactId] - Per-invocation transport identifier.
  *   Required for multi-repo scenarios to prevent patch file collisions.
  * @param {string[]} [options.excludedFiles] - Glob patterns for files to exclude from the patch.
  *   Patterns are applied to the resolved base-to-tip diff as `:(exclude)<pattern>`
@@ -128,7 +129,7 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
   function excludeArgs() {
     return excludeArgsArr;
   }
-  const patchPath = options.repoSlug ? getPatchPathForBranchInRepo(branchName, options.repoSlug) : getPatchPathForBranch(branchName);
+  const patchPath = options.repoSlug ? getPatchPathForBranchInRepo(branchName, options.repoSlug, options.artifactId) : getPatchPathForBranch(branchName, options.artifactId);
 
   if (options.workspacePath !== undefined && options.workspacePath !== null && String(options.workspacePath).trim() !== "") {
     const root = path.resolve(workspaceRoot);

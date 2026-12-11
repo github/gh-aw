@@ -1698,6 +1698,13 @@ describe("safe_output_type_validator", () => {
       expect(result.normalizedItem).toEqual({ type: "add_comment", body: "Test comment", comment_id: 123 });
     });
 
+    it("preserves only valid PR transport identifiers", async () => {
+      const { validateItem } = await import("./safe_output_type_validator.cjs");
+      const item = { type: "create_pull_request", title: "Fix bug", body: "Fixes the thing", branch: "fix/bug", transport_artifact_id: "a".repeat(32) };
+      expect(validateItem(item, item.type, 1).normalizedItem.transport_artifact_id).toBe(item.transport_artifact_id);
+      expect(validateItem({ ...item, transport_artifact_id: "../bad" }, item.type, 1).isValid).toBe(false);
+    });
+
     it.each([
       { itemType: "update_pull_request", item: { type: "update_pull_request", title: "Updated title", base: "release", state: "closed" }, fieldName: "base" },
       { itemType: "update_pull_request", item: { type: "update_pull_request", title: "Updated title", base: "release", state: "closed" }, fieldName: "state" },

@@ -18,6 +18,14 @@ and mixed edits continue to require write-or-higher repository permission.
 
 ### Breaking changes
 
+Frontmatter settings that cannot be decoded into the compiler's typed
+configuration now fail compilation with an error naming the setting instead of
+printing a warning that some settings may be ignored and writing a lock file.
+Checks that run during typed settings decoding, including runner, cache,
+checkout, and threat-detection suppression checks, now stop compilation with
+their own error messages. Fix any reported setting in workflow frontmatter and
+recompile.
+
 Conclusion now runs 70 built-in graders by default from the same unified
 session, without extra model calls or jobs. Grader artifacts contain more
 results, some `unavailable` when evidence is missing. Select results by ID and
