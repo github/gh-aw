@@ -159,6 +159,26 @@ source: githubnext/agentics/workflows/daily-repo-status.md@c7d030cd6d4607b90d9ac
 	assert.NotContains(t, err.Error(), "ℹ", "error string should not contain icon prefix (caller adds it)")
 }
 
+func TestParseWorkflowString_RedirectOnlyWithLeftoverInvalidField(t *testing.T) {
+	markdown := `---
+redirect: "  githubnext/agentics/workflows/repo-status.md@main  "
+tracker-id: retired
+---
+`
+
+	compiler := NewCompiler(
+		WithNoEmit(true),
+		WithSkipValidation(true),
+	)
+
+	_, err := compiler.ParseWorkflowString(markdown, "daily-repo-status.md")
+	require.Error(t, err)
+
+	var redirectErr *RedirectOnlyWorkflowError
+	require.ErrorAs(t, err, &redirectErr, "expected RedirectOnlyWorkflowError despite leftover invalid tracker-id")
+	assert.Equal(t, "githubnext/agentics/workflows/repo-status.md@main", redirectErr.Target)
+}
+
 func TestParseWorkflowString_VirtualPathBehavior(t *testing.T) {
 	markdown := `---
 name: path-test

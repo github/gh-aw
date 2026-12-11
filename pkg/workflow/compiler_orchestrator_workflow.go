@@ -127,6 +127,10 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		engineSetup.importsResult,
 	)
 	if err != nil {
+		var fcErr *frontmatterConfigError
+		if errors.As(err, &fcErr) {
+			return formatFrontmatterConfigError(ctx, fcErr)
+		}
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
 	ctx.engineSetup = engineSetup
@@ -182,6 +186,32 @@ func (c *Compiler) formatToolsProcessingError(cleanPath string, err error) error
 		return err
 	}
 	return formatCompilerError(cleanPath, "error", err.Error(), err)
+}
+
+func formatFrontmatterConfigError(ctx *workflowBuildContext, fcErr *frontmatterConfigError) error {
+	line, col := locateFrontmatterField(ctx.frontmatter, fcErr.field)
+	return formatCompilerErrorWithContext(ctx.cleanPath, line, col, "error", fcErr.Error(), fcErr, readSourceContextLines(ctx.content, line))
+}
+
+func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int, int) {
+	if len(result.FrontmatterLines) > 0 && strings.Contains(field, ".") {
+		builder := (&yaml.PathBuilder{}).Root()
+		for seg := range strings.SplitSeq(field, ".") {
+			builder = builder.Child(seg)
+		}
+		if node, err := builder.Build().ReadNode(strings.NewReader(strings.Join(result.FrontmatterLines, "\n"))); err == nil && node != nil && node.GetToken() != nil && node.GetToken().Position != nil {
+			pos := node.GetToken().Position
+			return result.FrontmatterStart + pos.Line - 1, pos.Column
+		}
+	}
+	topField, _, _ := strings.Cut(field, ".")
+	if line := result.FieldLines[topField]; line > 0 {
+		return line, 1
+	}
+	if result.FrontmatterStart > 0 {
+		return result.FrontmatterStart, 1
+	}
+	return 1, 1
 }
 
 // validateWorkflowBuildContext runs model, engine, and tool validations for the workflow.

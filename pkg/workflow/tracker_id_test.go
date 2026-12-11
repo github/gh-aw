@@ -87,6 +87,27 @@ func TestExtractTrackerID(t *testing.T) {
 			errorMsg:    "unsupported character",
 		},
 		{
+			name:        "Tracker-id empty string",
+			frontmatter: map[string]any{"tracker-id": ""},
+			expected:    "",
+			shouldError: true,
+			errorMsg:    "expected at least 8 characters",
+		},
+		{
+			name:        "Tracker-id whitespace only",
+			frontmatter: map[string]any{"tracker-id": "        "},
+			expected:    "",
+			shouldError: true,
+			errorMsg:    "expected at least 8 characters",
+		},
+		{
+			name:        "Tracker-id nil",
+			frontmatter: map[string]any{"tracker-id": nil},
+			expected:    "",
+			shouldError: true,
+			errorMsg:    "tracker-id must be a string",
+		},
+		{
 			name:        "Tracker-id not a string",
 			frontmatter: map[string]any{"tracker-id": 12345678},
 			expected:    "",
@@ -97,8 +118,7 @@ func TestExtractTrackerID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := &Compiler{}
-			result, err := compiler.extractTrackerID(tt.frontmatter)
+			config, err := ParseFrontmatterConfig(tt.frontmatter)
 
 			if tt.shouldError {
 				if err == nil {
@@ -110,8 +130,8 @@ func TestExtractTrackerID(t *testing.T) {
 				if err != nil {
 					t.Errorf("Unexpected error: %v", err)
 				}
-				if result != tt.expected {
-					t.Errorf("Expected '%s', got '%s'", tt.expected, result)
+				if config.TrackerID != tt.expected {
+					t.Errorf("Expected '%s', got '%s'", tt.expected, config.TrackerID)
 				}
 			}
 		})

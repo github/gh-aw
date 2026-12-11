@@ -36,10 +36,7 @@ type toolsProcessingResult struct {
 	rawMainMarkdown         string // raw main markdown before include expansion, without inline sub-agent sections
 	allIncludedFiles        []string
 	workflowName            string
-	frontmatterName         string
-	frontmatterEmoji        string
 	needsTextOutput         bool
-	trackerID               string
 	safeOutputs             *SafeOutputsConfig
 	secretMasking           *SecretMaskingConfig
 	explicitlyDisabledTools map[string]struct{}
@@ -111,22 +108,23 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 	orchestratorToolsLog.Printf("Processing tools and markdown")
 	workflowLog.Print("Processing tools and includes...")
 
+	parsedFrontmatter, err := ParseFrontmatterConfig(result.Frontmatter)
+	if err != nil {
+		orchestratorToolsLog.Printf("Failed to parse frontmatter config: %v", err)
+		return nil, err
+	}
+
 	explicitlyDisabledTools := collectExplicitlyDisabledTools(extractToolsMapFromFrontmatter(result.Frontmatter))
 	config, err := c.resolveToolsAndConfig(result, markdownDir, agenticEngine, engineSetting, importsResult)
 	if err != nil {
 		return nil, err
 	}
 
-	markdownData, err := c.resolveMarkdownArtifacts(config.effectiveMarkdown, markdownDir, cleanPath, result, importsResult, config.toolsData.includedToolFiles)
+	markdownData, err := c.resolveMarkdownArtifacts(config.effectiveMarkdown, markdownDir, cleanPath, result, parsedFrontmatter, importsResult, config.toolsData.includedToolFiles)
 	if err != nil {
 		return nil, err
 	}
 	needsTextOutput := c.logAndDetectTextOutput(markdownData.markdownContent, result.Frontmatter)
-	trackerID, err := c.extractTrackerID(result.Frontmatter)
-	if err != nil {
-		return nil, err
-	}
-	parsedFrontmatter := c.tryParseFrontmatterConfig(result.Frontmatter)
 	subAgentModels := parser.ExtractSubAgentModels(result.Markdown)
 
 	return &toolsProcessingResult{
@@ -146,10 +144,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 		rawMainMarkdown:         config.effectiveMarkdown,
 		allIncludedFiles:        markdownData.allIncludedFiles,
 		workflowName:            markdownData.workflowName,
-		frontmatterName:         markdownData.frontmatterName,
-		frontmatterEmoji:        markdownData.frontmatterEmoji,
 		needsTextOutput:         needsTextOutput,
-		trackerID:               trackerID,
 		safeOutputs:             config.safeOutputs,
 		secretMasking:           config.secretMasking,
 		explicitlyDisabledTools: explicitlyDisabledTools,
@@ -185,8 +180,6 @@ type markdownArtifacts struct {
 	promptMarkdown       string
 	allIncludedFiles     []string
 	workflowName         string
-	frontmatterName      string
-	frontmatterEmoji     string
 }
 
 func (c *Compiler) extractEffectiveMarkdown(importsResult *parser.ImportsResult, markdown string) (string, error) {
@@ -503,6 +496,7 @@ func (c *Compiler) resolveMarkdownArtifacts(
 	markdownDir string,
 	cleanPath string,
 	result *parser.FrontmatterResult,
+	parsedFrontmatter *FrontmatterConfig,
 	importsResult *parser.ImportsResult,
 	includedToolFiles []string,
 ) (*markdownArtifacts, error) {
@@ -551,15 +545,14 @@ func (c *Compiler) resolveMarkdownArtifacts(
 		orchestratorToolsLog.Print("No imported markdown with inputs")
 	}
 	workflowLog.Print("Expanded includes in markdown content")
-	workflowName, err := c.extractWorkflowName(cleanPath, effectiveMarkdown)
-	if err != nil {
-		return nil, err
+	workflowName := parsedFrontmatter.Name
+	if workflowName == "" {
+		var err error
+		workflowName, err = c.extractWorkflowName(cleanPath, effectiveMarkdown)
+		if err != nil {
+			return nil, err
+		}
 	}
-	frontmatterName := extractStringFromMap(result.Frontmatter, "name", nil)
-	if frontmatterName != "" {
-		workflowName = frontmatterName
-	}
-	frontmatterEmoji := extractStringFromMap(result.Frontmatter, "emoji", nil)
 	workflowLog.Printf("Extracted workflow name: '%s'", workflowName)
 	return &markdownArtifacts{
 		markdownContent:      markdownContent,
@@ -570,8 +563,6 @@ func (c *Compiler) resolveMarkdownArtifacts(
 		promptMarkdown:       promptMarkdown,
 		allIncludedFiles:     mergeAndSortIncludedFiles(includedToolFiles, includedMarkdownFiles),
 		workflowName:         workflowName,
-		frontmatterName:      frontmatterName,
-		frontmatterEmoji:     frontmatterEmoji,
 	}, nil
 }
 
@@ -615,17 +606,6 @@ func (c *Compiler) logAndDetectTextOutput(markdownContent string, frontmatter ma
 	needsTextOutput := explicitUsage || hasContext
 	orchestratorToolsLog.Printf("Text output needed: explicit=%v, context=%v, final=%v", explicitUsage, hasContext, needsTextOutput)
 	return needsTextOutput
-}
-
-func (c *Compiler) tryParseFrontmatterConfig(frontmatter map[string]any) *FrontmatterConfig {
-	parsedFrontmatter, err := ParseFrontmatterConfig(frontmatter)
-	if err != nil {
-		orchestratorToolsLog.Printf("Failed to parse frontmatter config: %v", err)
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Failed to parse frontmatter config; some frontmatter settings may be ignored. Enable DEBUG=workflow:compiler_orchestrator_tools for details."))
-		c.IncrementWarningCount()
-		return nil
-	}
-	return parsedFrontmatter
 }
 
 // detectTextOutputUsage checks if the markdown content uses ${{ steps.sanitized.outputs.text }},

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -121,13 +120,9 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 
 	// Check if "on" field is missing or contains only import-safe shared fields.
 	if !isMainWorkflowFrontmatter(frontmatterForValidation) {
-		if redirectVal, hasRedirect := frontmatterForValidation["redirect"]; hasRedirect {
-			if redirectStr, ok := redirectVal.(string); ok {
-				if redirectTarget := strings.TrimSpace(redirectStr); redirectTarget != "" {
-					compilerStringAPILog.Printf("ParseWorkflowString: redirect-only workflow detected: redirect=%s", redirectTarget)
-					return nil, &RedirectOnlyWorkflowError{Path: cleanPath, Target: redirectTarget}
-				}
-			}
+		if redirectTarget := decodeFrontmatterRedirect(frontmatterForValidation); redirectTarget != "" {
+			compilerStringAPILog.Printf("ParseWorkflowString: redirect-only workflow detected: redirect=%s", redirectTarget)
+			return nil, &RedirectOnlyWorkflowError{Path: cleanPath, Target: redirectTarget}
 		}
 		compilerStringAPILog.Printf("ParseWorkflowString: no runnable 'on' trigger, treating as shared workflow: %s", cleanPath)
 		return nil, &SharedWorkflowError{Path: cleanPath}
