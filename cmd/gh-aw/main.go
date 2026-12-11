@@ -994,7 +994,7 @@ func configureOtherCommandFlags() {
 	runCmd.Flags().StringP("engine", "e", "", cli.EngineFlagOverrideUsage)
 	runCmd.Flags().StringP("repo", "r", "", "Target repository ([HOST/]owner/repo format). Defaults to current repository")
 	runCmd.Flags().String("ref", "", "Branch or tag whose workflow content to run (requires default-branch registration; default: current branch, or repository default with --repo)")
-	runCmd.Flags().Bool("auto-merge-prs", false, "Enable auto-merge on pull requests created by the workflow (not a command-created pull request)")
+	runCmd.Flags().Bool("auto-merge-prs", false, "Enable auto-merge on pull requests created by the workflow; use --auto-merge with --create-pull-request for command-created pull requests")
 	runCmd.Flags().StringArrayP("raw-field", "F", []string{}, "Pass a workflow dispatch input in key=value format (can be specified multiple times)")
 	_ = runCmd.Flags().MarkShorthandDeprecated("raw-field", "use the long form --raw-field instead")
 	runCmd.Flags().Bool("push", false, "Commit and push workflow files (including transitive imports) before running. Refuses unrelated staged files; when changes need committing, --ref must match the current branch")

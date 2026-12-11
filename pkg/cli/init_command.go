@@ -167,7 +167,7 @@ After running this command, you can:
 	cmd.Flags().Bool("create-pull-request", false, "Create a pull request with the initialization changes")
 	addPRMessageFlag(cmd)
 	cmd.Flags().Bool("pr", false, "Alias for --create-pull-request")
-	cmd.Flags().Bool("auto-merge", false, "Enable auto-merge on the created pull request (requires --create-pull-request)")
+	cmd.Flags().Bool("auto-merge", false, "Enable auto-merge on the created pull request (requires --create-pull-request; use --auto-merge-prs for workflow-created pull requests)")
 	_ = cmd.Flags().MarkHidden("pr") // Hide the short alias from help output
 	cmd.Flags().Bool("mcp", false, "Configure GitHub Copilot Agent MCP server integration (deprecated; use --engine copilot)")
 	// Hide the deprecated --mcp flag from help (kept for backward compatibility)

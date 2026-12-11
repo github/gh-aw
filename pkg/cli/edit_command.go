@@ -22,7 +22,7 @@ import (
 // NewEditCommand creates the experimental command for changing workflow frontmatter.
 func NewEditCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "edit <workflow> [path: value]",
+		Use:   "edit <workflow> [path: value (positional; flags use path=value)]",
 		Short: "Experimental: edit workflow frontmatter and recompile",
 		Long: `Experimental: edit schema-validated workflow frontmatter and recompile its generated file.
 

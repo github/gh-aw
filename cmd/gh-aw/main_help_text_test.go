@@ -21,11 +21,13 @@ func TestRunCommandHelpTextConsistency(t *testing.T) {
 	runPush := runCmd.Flags().Lookup("push")
 	runRawField := runCmd.Flags().Lookup("raw-field")
 	runRef := runCmd.Flags().Lookup("ref")
+	runAutoMergePRs := runCmd.Flags().Lookup("auto-merge-prs")
 	compileApprove := compileCmd.Flags().Lookup("approve")
 	require.NotNil(t, runApprove, "run command should define --approve")
 	require.NotNil(t, runPush, "run command should define --push")
 	require.NotNil(t, runRawField, "run command should define --raw-field")
 	require.NotNil(t, runRef, "run command should define --ref")
+	require.NotNil(t, runAutoMergePRs, "run command should define --auto-merge-prs")
 	require.NotNil(t, compileApprove, "compile command should define --approve")
 	assert.Contains(t, runApprove.Usage, "no effect without --push")
 	assert.Contains(t, compileApprove.Usage, "Approve all safe update changes")
@@ -36,6 +38,8 @@ func TestRunCommandHelpTextConsistency(t *testing.T) {
 	assert.Equal(t, "use the long form --raw-field instead", runRawField.ShorthandDeprecated, "run -F shorthand should be marked deprecated")
 	assert.Contains(t, runRef.Usage, "requires default-branch registration")
 	assert.Contains(t, runRef.Usage, "repository default with --repo")
+	assert.Contains(t, runAutoMergePRs.Usage, "--auto-merge")
+	assert.Contains(t, runAutoMergePRs.Usage, "--create-pull-request")
 }
 
 func TestRootHelpCommonTasksUsesSpaces(t *testing.T) {

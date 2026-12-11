@@ -240,7 +240,7 @@ func registerAddCommandFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("create-pull-request", false, "Create a pull request with the workflow changes")
 	addPRMessageFlag(cmd)
 	cmd.Flags().Bool("pr", false, "Alias for --create-pull-request")
-	cmd.Flags().Bool("auto-merge", false, "Enable auto-merge on the created pull request (requires --create-pull-request)")
+	cmd.Flags().Bool("auto-merge", false, "Enable auto-merge on the created pull request (requires --create-pull-request; use --auto-merge-prs for workflow-created pull requests)")
 	_ = cmd.Flags().MarkHidden("pr") // Hide the short alias from help output
 
 	// Add force flag to add command

@@ -158,7 +158,7 @@ Note: To create a new workflow from scratch, use the 'new' command instead.`,
 	addPRMessageFlag(cmd)
 	cmd.Flags().Bool("pr", false, "Alias for --create-pull-request")
 	_ = cmd.Flags().MarkHidden("pr")
-	cmd.Flags().Bool("auto-merge", false, "Enable auto-merge on the created pull request (requires --create-pull-request)")
+	cmd.Flags().Bool("auto-merge", false, "Enable auto-merge on the created pull request (requires --create-pull-request; use --auto-merge-prs for workflow-created pull requests)")
 
 	// Register completions
 	RegisterEngineFlagCompletion(cmd)

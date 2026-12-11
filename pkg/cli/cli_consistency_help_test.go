@@ -39,6 +39,57 @@ func TestCLIHelpClarifiesToolsAndFilters(t *testing.T) {
 	}
 }
 
+func TestCLIHelpDocumentsTimeoutUnitsAndZeroSemantics(t *testing.T) {
+	t.Parallel()
+
+	logs := NewLogsCommand()
+	episode, _, err := logs.Find([]string{"episode"})
+	require.NoError(t, err)
+
+	tests := []struct {
+		name string
+		cmd  *cobra.Command
+		want []string
+	}{
+		{name: "forecast", cmd: NewForecastCommand(), want: []string{"whole-minute duration", "0 = no timeout"}},
+		{name: "logs", cmd: logs, want: []string{"whole-minute duration", "0 = no timeout"}},
+		{name: "trial", cmd: NewTrialCommand(validateEngineStub), want: []string{"whole-minute duration", "0 = no timeout"}},
+		{name: "health", cmd: NewHealthCommand(), want: []string{"30s or 5m", "0 disables the deadline"}},
+		{name: "audit", cmd: NewAuditCommand(), want: []string{"50s or 5m", "0 means no additional deadline"}},
+		{name: "value", cmd: NewValueCommand(), want: []string{"30s or 5m", "0 is rejected"}},
+		{name: "logs episode", cmd: episode, want: []string{"30s or 5m", "0 is rejected"}},
+		{name: "connector test", cmd: NewConnectorCommand(), want: []string{"positive duration", "at most 20s", "0 is rejected"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flag := tt.cmd.Flags().Lookup("timeout")
+			require.NotNil(t, flag)
+			for _, text := range tt.want {
+				assert.Contains(t, flag.Usage, text)
+			}
+		})
+	}
+}
+
+func TestCLIHelpCrossReferencesAutoMergeModesAndConnectorRoot(t *testing.T) {
+	t.Parallel()
+
+	autoMergePRs := NewTrialCommand(validateEngineStub).Flags().Lookup("auto-merge-prs")
+	require.NotNil(t, autoMergePRs)
+	assert.Contains(t, autoMergePRs.Usage, "--auto-merge")
+	assert.Contains(t, autoMergePRs.Usage, "--create-pull-request")
+
+	autoMerge := NewAddCommand(validateEngineStub).Flags().Lookup("auto-merge")
+	require.NotNil(t, autoMerge)
+	assert.Contains(t, autoMerge.Usage, "--auto-merge-prs")
+
+	root := newConnectorPlanCommand().Flags().Lookup("root")
+	require.NotNil(t, root)
+	assert.Equal(t, ".", root.DefValue)
+	assert.Contains(t, root.Usage, "current working directory")
+}
+
 func TestCLIValueAndExperimentsDocsOptions(t *testing.T) {
 	t.Parallel()
 	_, currentFile, _, ok := runtime.Caller(0)
