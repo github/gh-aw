@@ -9,6 +9,9 @@ import (
 
 var featuresLog = logger.New("workflow:features")
 
+// DetectionFlagDeprecationWarning is shared by individual and batch compilation diagnostics.
+const DetectionFlagDeprecationWarning = "features.gh-aw-detection is deprecated and ignored: omitted, true, and false all select bundled threat detection after recompilation. Remove this flag; a future compiler version may reject it. To disable detection, use safe-outputs.threat-detection: false."
+
 // isFeatureEnabled checks if a feature flag is enabled by merging information from
 // the frontmatter features field and the GH_AW_FEATURES environment variable.
 // Features from frontmatter take precedence over environment variables.

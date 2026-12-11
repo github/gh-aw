@@ -173,7 +173,11 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 
 	for feature := range workflowData.Features {
 		if strings.EqualFold(feature, string(constants.GHAWDetectionFeatureFlag)) {
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", "features.gh-aw-detection is deprecated and ignored: omitted, true, and false all select bundled threat detection after recompilation. Remove this flag; a future compiler version may reject it. To disable detection, use safe-outputs.threat-detection: false."))
+			if c.batchMode {
+				c.featureUsage[DetectionFlagDeprecationWarning]++
+			} else {
+				fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
+			}
 			c.IncrementWarningCount()
 			break
 		}

@@ -1014,8 +1014,8 @@ func extractStepEnvLines(step GitHubActionStep) []string {
 }
 
 // buildUploadDetectionArtifactStep creates a step that uploads the structured verdict
-// file (detection_result.json) as the detection artifact. Used when
-// features: gh-aw-detection: true is set; the inline path uses buildUploadDetectionLogStep.
+// file (detection_result.json) as the detection artifact for all newly compiled
+// detection jobs. The legacy buildUploadDetectionLogStep awaits inline-code removal.
 //
 // The raw engine log (detection.log) is intentionally NOT uploaded here: it can contain
 // content derived from the untrusted agent transcript/output that was passed to the

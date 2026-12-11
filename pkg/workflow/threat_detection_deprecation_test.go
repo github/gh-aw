@@ -23,15 +23,24 @@ func TestDeprecatedDetectionFlagWarning(t *testing.T) {
 				}
 				output := testutil.CaptureStderr(t, func() {
 					require.NoError(t, compiler.validateFeatureConfig(data, "deprecated.md"))
+					if batch {
+						require.NoError(t, compiler.validateFeatureConfig(data, "another.md"))
+					}
 				})
 				if flag == "" {
 					require.Empty(t, output)
 					require.Zero(t, compiler.GetWarningCount())
+					require.Empty(t, compiler.GetExperimentalFeatureUsage())
 				} else {
-					require.Contains(t, output, "features.gh-aw-detection is deprecated and ignored")
-					require.Contains(t, output, "Remove this flag")
-					require.Contains(t, output, "future compiler version may reject it")
-					require.Equal(t, 1, compiler.GetWarningCount())
+					if batch {
+						require.Empty(t, output)
+						require.Equal(t, 2, compiler.GetExperimentalFeatureUsage()[DetectionFlagDeprecationWarning])
+						require.Equal(t, 2, compiler.GetWarningCount())
+					} else {
+						require.Contains(t, output, DetectionFlagDeprecationWarning)
+						require.Empty(t, compiler.GetExperimentalFeatureUsage())
+						require.Equal(t, 1, compiler.GetWarningCount())
+					}
 				}
 				require.Zero(t, compiler.GetExperimentalWarningCount())
 			})
