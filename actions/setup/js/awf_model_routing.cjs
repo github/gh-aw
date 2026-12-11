@@ -815,7 +815,7 @@ async function selectModelFromAWF(options) {
   }
 
   /** @type {"tier_fallback" | "router"} */
-  let selectionSource = "tier_fallback";
+  let selectionSource = options.objective && isReservedRouterModelName(configuredModel) ? "router" : "tier_fallback";
   const recordOutcome = (/** @type {any} */ fields) => {
     if (options.record === false) return;
     const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: selectionSource, ...fields };
@@ -879,8 +879,10 @@ async function selectModelFromAWF(options) {
   if (rawSelectionSource !== undefined && rawSelectionSource !== null && rawSelectionSource !== "tier_fallback" && rawSelectionSource !== "router") {
     rejectSelection("catalog_unavailable", `AWF returned an invalid selection_source ${JSON.stringify(rawSelectionSource)} for ${options.engine}.`);
   }
-  if (rawSelectionSource === "router") {
-    selectionSource = "router";
+  if (rawSelectionSource === "router" || rawSelectionSource === "tier_fallback") {
+    selectionSource = rawSelectionSource;
+  } else if (status === "selected") {
+    selectionSource = "tier_fallback";
   }
   if (status === "no_eligible_candidate") {
     const provider = typeof payload.provider === "string" ? payload.provider : constraints.provider;
@@ -1013,6 +1015,8 @@ async function selectSubagentModelFromAWF(options) {
   }
   const engineProvider = canonicalProviderName(options.provider);
   const rawConfigured = String(options.configuredModel || "").trim();
+  const isRouter = isReservedRouterModelName(rawConfigured);
+  const requestedSelectionSource = isRouter ? "router" : "tier_fallback";
   const selectorEnabled = options.enabled !== false && canUseAWFMainModelSelector(options.reflectData, env);
   /**
    * @param {string} provider
@@ -1030,6 +1034,7 @@ async function selectSubagentModelFromAWF(options) {
         provider: canonicalProviderName(provider) || null,
         status: "failed",
         cause,
+        selection_source: requestedSelectionSource,
       },
       env
     );
@@ -1040,7 +1045,7 @@ async function selectSubagentModelFromAWF(options) {
 
   /** @type {AutomaticModelSelectorMatch | null} */
   let auto = null;
-  if (isReservedRouterModelName(rawConfigured)) {
+  if (isRouter) {
     const routerMatch = parseRouterModelSelector(rawConfigured);
     if (!routerMatch) {
       failPreflight(
@@ -1102,7 +1107,7 @@ async function selectSubagentModelFromAWF(options) {
             provider: error.provider || canonicalProviderName(engineProvider) || null,
             status: "failed",
             cause: error.reason,
-            selection_source: "tier_fallback",
+            selection_source: requestedSelectionSource,
           },
           env
         );
@@ -1151,7 +1156,7 @@ async function selectSubagentModelFromAWF(options) {
       provider: canonicalProviderName(baseRequest.provider) || null,
       status: "failed",
       cause,
-      selection_source: lastSelectionSource ?? "tier_fallback",
+      selection_source: lastSelectionSource ?? requestedSelectionSource,
     };
     publish("failed");
     const error = new ModelAliasResolutionError(auto.configuredModel, cause, { provider: baseRequest.provider });
