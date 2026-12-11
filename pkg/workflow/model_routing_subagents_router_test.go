@@ -190,6 +190,21 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 			wantError: "cannot be combined with COPILOT_PROVIDER_WIRE_MODEL",
 		},
 		{
+			name:      "workflow Copilot provider endpoint override",
+			source:    routerValueBase + "model: gpt-5.4\nengine: copilot\nenv:\n  COPILOT_PROVIDER_BASE_URL: https://byok.example.com/v1\n---\nMain.\n" + routedHelper,
+			wantError: "does not support custom Copilot targets",
+		},
+		{
+			name:      "engine disables catalogue via environment",
+			source:    routerValueBase + "model: gpt-5.4\nengine:\n  id: copilot\n  env:\n    GH_AW_MODEL_CATALOG: 'false'\n---\nMain.\n" + routedHelper,
+			wantError: "requires the live model catalogue",
+		},
+		{
+			name:      "router experiment variant",
+			source:    routerValueBase + "model: gpt-5.4\nengine: copilot\nexperiments:\n  child: [router/economy, gpt-5.4]\n---\nMain.\n" + strings.Replace(routedHelper, "model: router/economy", "model: ${{ experiments.child }}", 1),
+			wantError: "router values are not supported as sub-agent experiment variants",
+		},
+		{
 			name:      "conflicting Codex provider override",
 			source:    routerValueBase + "model: gpt-5.4\nengine:\n  id: codex\n  env:\n    GH_AW_LLM_PROVIDER: github\n---\nMain.\n" + routedHelper,
 			wantError: "GH_AW_LLM_PROVIDER overrides the provider",

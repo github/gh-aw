@@ -65,6 +65,10 @@ function applyPiSubagentSelection(agent, result) {
 async function reselectConflictingPiSubagent(initial, selector, accept, retryCatalogue) {
   const firstConflict = accept(initial);
   if (!firstConflict) return initial;
+  if (selector.auto.isRouter) {
+    // Reselecting a staged role would leave conflicting protected attribution records.
+    throw new Error(`${firstConflict}; cannot reselect an explicitly routed Pi sub-agent. Pin a compatible model for this role.`);
+  }
 
   const { request } = selector;
   const { provider } = getAWFSelectorConstraints(request);

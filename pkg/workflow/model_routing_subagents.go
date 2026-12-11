@@ -7,6 +7,7 @@ package workflow
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -153,6 +154,9 @@ func subagentRoutingProvider(data *WorkflowData, engineName string) (string, err
 
 	case string(constants.PiEngine):
 		p := piSubagentProvider(piExecutionProvider(data))
+		if data.Model == "" && len(data.ModelMappings[""]) > 0 {
+			p = piSubagentProvider(piReflectProviderName(resolvePiBackend(data)))
+		}
 		switch p {
 		case "copilot", "openai", "anthropic":
 			provider = p
@@ -168,7 +172,7 @@ func subagentRoutingProvider(data *WorkflowData, engineName string) (string, err
 			"Use copilot, claude, codex, or pi, or pin concrete sub-agent models.")
 	}
 
-	if override := effectiveSubagentEnv(data, "GH_AW_LLM_PROVIDER"); override != "" {
+	if override := effectiveSubagentEnv(data, nil, "GH_AW_LLM_PROVIDER"); override != "" {
 		expected := LLMProvider(provider)
 		if provider == "copilot" {
 			expected = LLMProviderGitHub
@@ -181,8 +185,8 @@ func subagentRoutingProvider(data *WorkflowData, engineName string) (string, err
 	}
 	if provider == "copilot" {
 		if isCopilotCustomConfig(data) ||
-			effectiveSubagentEnv(data, constants.CopilotProviderBaseURL) != "" ||
-			effectiveSubagentEnv(data, "COPILOT_PROVIDER_TYPE") != "" ||
+			effectiveSubagentEnv(data, nil, constants.CopilotProviderBaseURL) != "" ||
+			effectiveSubagentEnv(data, nil, "COPILOT_PROVIDER_TYPE") != "" ||
 			extractCopilotTargetConfig(data) != nil {
 			return "", NewValidationError("engine", engineName,
 				"sub-agent model routing on GitHub Copilot does not support custom Copilot targets or BYOK overrides",
@@ -201,18 +205,53 @@ func subagentRoutingProvider(data *WorkflowData, engineName string) (string, err
 	return provider, nil
 }
 
-func effectiveSubagentEnv(data *WorkflowData, key string) string {
+func effectiveSubagentEnv(data *WorkflowData, workflowEnv map[string]any, key string) string {
 	if agent := getAgentConfig(data); agent != nil {
-		if value := strings.TrimSpace(agent.Env[key]); value != "" {
-			return value
+		if value, ok := agent.Env[key]; ok {
+			return strings.TrimSpace(value)
 		}
 	}
 	if data != nil && data.EngineConfig != nil {
-		if value := strings.TrimSpace(data.EngineConfig.Env[key]); value != "" {
-			return value
+		if value, ok := data.EngineConfig.Env[key]; ok {
+			return strings.TrimSpace(value)
 		}
 	}
+	if value := workflowEnv[key]; value != nil {
+		return strings.TrimSpace(fmt.Sprint(value))
+	}
 	return ""
+}
+
+func validateSubagentRoutingEnv(data *WorkflowData, workflowEnv map[string]any) error {
+	if !hasRoutedInlineSubAgents(data) {
+		return nil
+	}
+	provider, err := subagentRoutingProvider(data, data.EngineConfig.ID)
+	if err != nil {
+		return err
+	}
+	effective := func(key string) string { return effectiveSubagentEnv(data, workflowEnv, key) }
+	const wireModel = "COPILOT_PROVIDER_WIRE_MODEL"
+	if effective(wireModel) != "" {
+		return NewValidationError(wireModel, "", "sub-agent model routing cannot be combined with COPILOT_PROVIDER_WIRE_MODEL overrides",
+			"Remove the wire-model override, or pin concrete sub-agent models.")
+	}
+	if effective("GH_AW_MODEL_CATALOG") == "false" {
+		return NewValidationError("GH_AW_MODEL_CATALOG", "false", "sub-agent model routing requires the live model catalogue",
+			"Enable the model catalogue, or pin concrete sub-agent models.")
+	}
+	if provider == "copilot" {
+		if effective(constants.CopilotProviderBaseURL) != "" || effective("COPILOT_PROVIDER_TYPE") != "" {
+			return NewValidationError("env", "", "sub-agent model routing does not support custom Copilot targets or BYOK overrides",
+				"Remove the Copilot provider override, or pin concrete sub-agent models.")
+		}
+	} else if target := modelRoutingNativeTargets[LLMProvider(provider)]; target.baseURLEnv != "" {
+		if value := effective(target.baseURLEnv); value != "" && !isModelRoutingNativeBaseURL(value, target.host) {
+			return NewValidationError(target.baseURLEnv, value, "sub-agent model routing requires the native HTTPS endpoint",
+				"Remove the endpoint override, or pin concrete sub-agent models.")
+		}
+	}
+	return nil
 }
 
 // validateSubagentModelRouting enforces the single compiler-side eligibility
@@ -225,6 +264,13 @@ func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
 		roleCounts[agent.role]++
 		if isReservedRouterModelName(agent.model) {
 			routed = append(routed, agent)
+		}
+		for name, variants := range data.Experiments {
+			if slices.ContainsFunc(variants, isReservedRouterModelName) &&
+				RewriteExperimentsReferenceForDownstreamJobs(agent.model, map[string][]string{name: variants}) != agent.model {
+				return NewValidationError("sub-agent model", agent.model, "router values are not supported as sub-agent experiment variants",
+					"Declare a literal router value or use concrete model variants.")
+			}
 		}
 	}
 	if len(routed) == 0 {
@@ -278,15 +324,23 @@ func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
 			fmt.Sprintf("%s Sub-agent model routing supports the default Docker (runc) runtime and cloud-hypervisor with AWF %s or newer, on a Linux host without Docker-in-Docker or agent Docker socket access. Pin concrete sub-agent models otherwise.",
 				conflict.Detail, constants.AWFCloudHypervisorModelRoutingMinVersion))
 	}
-	if data.TokenBrokerCopilotRequest {
+	if usesTokenBrokerInference(data) {
 		return NewValidationError("sandbox.agent", "copilot-token-broker",
 			"sub-agent model routing cannot be combined with Copilot token-broker authentication",
 			"AWF rejects experimental.modelRouting with Copilot token-broker authentication. Pin concrete sub-agent models or use standard Copilot authentication.")
 	}
-	if usesConnectorInference(data) || effectiveSubagentEnv(data, "COPILOT_PROVIDER_WIRE_MODEL") != "" {
+	if usesConnectorInference(data) {
 		return NewValidationError("engine.env.COPILOT_PROVIDER_WIRE_MODEL", "",
 			"sub-agent model routing cannot be combined with connector inference or COPILOT_PROVIDER_WIRE_MODEL overrides",
 			"Remove the wire-model override or connector inference, or pin concrete sub-agent models.")
+	}
+	args := customAWFArgs(data)
+	if hasEnabledAWFArg(args, "--enable-dind") || slices.ContainsFunc(args, func(arg string) bool {
+		name, _, _ := strings.Cut(arg, "=")
+		return name == "--container-runtime"
+	}) {
+		return NewValidationError("sandbox.agent.args", "", "sub-agent model routing does not support custom runtime or Docker-in-Docker arguments",
+			"Use sandbox.agent.runtime to select a supported runtime, or pin concrete sub-agent models.")
 	}
 	config := data.EngineConfig
 	if config.IsInlineDefinition || config.InlineProviderID != "" || config.InlineProviderAuth != nil || config.InlineProviderRequest != nil ||
