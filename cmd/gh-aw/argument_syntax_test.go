@@ -34,7 +34,7 @@ func TestArgumentSyntaxConsistency(t *testing.T) {
 		{
 			name:           "json-schema command requires schema",
 			command:        cli.NewJSONSchemaCommand(),
-			expectedUse:    "json-schema <schema>",
+			expectedUse:    "json-schema <audit|logs|logs-jsonl>",
 			argsValidator:  "ExactArgs(1)",
 			shouldValidate: func(cmd *cobra.Command) error { return cmd.Args(cmd, []string{"audit"}) },
 		},
@@ -314,15 +314,17 @@ func isValidUseSyntax(use string) bool {
 
 		// Check for valid patterns:
 		// - <arg>     (required)
+		// - <arg|arg> (required alternatives)
 		// - <arg>...  (required multiple)
 		// - [arg]     (optional)
 		// - [arg]...  (optional multiple)
 
 		validPatterns := []string{
-			`^<[a-z][a-z0-9-]*>$`,         // <required>
-			`^<[a-z][a-z0-9-]*>\.\.\.$`,   // <required>...
-			`^\[[a-z][a-z0-9-]*\]$`,       // [optional]
-			`^\[[a-z][a-z0-9-]*\]\.\.\.$`, // [optional]...
+			`^<[a-z][a-z0-9-]*>$`,                     // <required>
+			`^<[a-z][a-z0-9-]*(\|[a-z][a-z0-9-]*)+>$`, // <required|alternative>
+			`^<[a-z][a-z0-9-]*>\.\.\.$`,               // <required>...
+			`^\[[a-z][a-z0-9-]*\]$`,                   // [optional]
+			`^\[[a-z][a-z0-9-]*\]\.\.\.$`,             // [optional]...
 		}
 
 		isValid := false
@@ -339,6 +341,24 @@ func isValidUseSyntax(use string) bool {
 	}
 
 	return true
+}
+
+func TestValidUseSyntaxAlternatives(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		use   string
+		valid bool
+	}{
+		{"json-schema <audit|logs|logs-jsonl>", true},
+		{"json-schema <audit|>", false},
+		{"json-schema <|audit>", false},
+		{"json-schema <audit||logs>", false},
+	} {
+		t.Run(tt.use, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.valid, isValidUseSyntax(tt.use))
+		})
+	}
 }
 
 // TestArgumentNamingConventions verifies that argument names follow conventions
