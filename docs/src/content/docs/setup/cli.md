@@ -28,14 +28,14 @@ The `gh aw` CLI extension enables developers to create, manage, and execute AI-p
 
 ### Timeout flag formats
 
-The `--timeout` flag uses different formats depending on the command:
+The `--timeout` flag accepts integer minutes or a Go duration. Bare integers with leading zeros are decimal. Limits and precision depend on the command:
 
 | Command | Accepted value | Default | Example | Meaning of `0` |
 |---------|----------------|---------|---------|----------------|
-| `audit` | Go duration | `0` | `--timeout 5m` | No additional deadline |
-| `health` | Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |
-| `value` | Positive Go duration | `5m` | `--timeout 10m` | Rejected |
-| `connector test` | Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
+| `audit` | Integer minutes or Go duration | `0` | `--timeout 5m` | No additional deadline |
+| `health` | Integer minutes or Go duration | `2m` | `--timeout 5m` | Disables its collection deadline |
+| `value` | Positive integer minutes or Go duration | `5m` | `--timeout 10m` | Rejected |
+| `connector test` | Integer minutes or Go duration greater than zero and at most `20s` | `20s` | `--timeout 10s` | Rejected |
 | `logs episode` | Integer minutes or Go duration | `5m` | `--timeout 10` or `--timeout 10m` | Rejected |
 | `logs`, `forecast` | Integer minutes or whole-minute duration | `0` | `--timeout 5` or `--timeout 5m` | No timeout |
 | `trial` | Integer minutes or whole-minute duration | `30` | `--timeout 10` or `--timeout 10m` | No timeout |

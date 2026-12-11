@@ -12,12 +12,11 @@ GUIDE = ROOT / ".github/aw/repo-factory.md"
 class RepoFactoryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.guide = GUIDE.read_text()
+        cls.guide = GUIDE.read_text(encoding="utf-8")
 
     def test_factory_contract_survives_prefix_read(self):
         prefix = self.guide.split("<!-- instruction-prefix-end -->", 1)[0]
         self.assertLessEqual(len(prefix.encode()) + len("<!-- instruction-prefix-end -->"), 7500)
-        self.assertNotIn("publication_recheck", self.guide)
         contract = " ".join(prefix.split())
         for required in (
             "`engine: pi`", "provider-neutral", "maintainer-authorized",
@@ -33,21 +32,50 @@ class RepoFactoryTests(unittest.TestCase):
             "`report-failure-as-issue` and `report-failed-jobs` (both default `true`)",
             "detection's `report-as-issue`", "Do not dispatch at bootstrap",
             "explicit dry-run authorization",
+            "exact MCP operation",
+            "`allowed:` and `cli-proxy: false`",
+            "exactly one final disposition",
+            "bounded `create-pull-request-review-comment`",
+            "final `submit-pull-request-review` disposition",
+            "candidates tested but not reproduced",
+            "Recheck event eligibility",
+            "manual review needed",
+            "Never use authenticated Actions/log reads to feed a public issue",
+            "`inlined-imports: true`",
+            "`memory/<workflow>`",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, contract)
         for anchor in (
+            "trigger-and-integrity-checks",
+            "factory-gates",
             "dreamer-evidence-and-improvement-policy",
+            "post-merge-smoke-tests",
         ):
             self.assertIn(f"](#{anchor})", prefix)
             headings = re.findall(r"^## (.+)$", self.guide, re.M)
             self.assertIn(anchor, [heading.lower().replace(" ", "-") for heading in headings])
 
-    def test_prompt_omits_admission_policy_and_python_code(self):
-        self.assertNotIn("admission", self.guide.lower())
+    def test_runtime_examples_preserve_outcome_distinctions(self):
+        body = " ".join(self.guide.split())
+        self.assertIn("count `in_progress`, not `queued`", body)
+        self.assertIn("gate depend on `agent` and, when enabled, `detection`", body)
+        self.assertIn("policy denial exits 0 with `ready=false`", body)
+        self.assertIn(
+            "needs.publication_gate.result == 'success' && "
+            "needs.publication_gate.outputs.ready == 'true' && "
+            "needs.publication_gate.outputs.run_attempt == github.run_attempt",
+            body,
+        )
+        self.assertIn("An unavailable sample is `report_incomplete`; an empty sample is `noop`", body)
+        self.assertIn("leave Dreamer disabled unless", body)
+        self.assertIn("`workflow_id`", body)
+        self.assertIn("informational example only", body)
+        self.assertIn("Keep Dreamer's agent jobs read-only", body)
+
+    def test_removed_python_and_broad_factory_helpers_stay_out(self):
         self.assertNotIn("```python", self.guide.lower())
         self.assertNotIn("factory_allows", self.guide)
-        self.assertNotIn("publication_recheck", self.guide)
 
     def test_factory_local_links_resolve(self):
         for link in re.findall(r"\]\(([^)]+)\)", self.guide):
@@ -58,7 +86,7 @@ class RepoFactoryTests(unittest.TestCase):
             with self.subTest(link=link):
                 self.assertTrue(target.is_file())
                 if anchor:
-                    headings = re.findall(r"^#{1,6} (.+)$", target.read_text(), re.M)
+                    headings = re.findall(r"^#{1,6} (.+)$", target.read_text(encoding="utf-8"), re.M)
                     anchors = [
                         re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
                         for heading in headings

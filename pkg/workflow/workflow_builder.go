@@ -71,25 +71,26 @@ func (c *Compiler) buildInitialWorkflowData(
 	}
 	dailyCredits, dailyCreditsExplicit := resolveMaxDailyAICWithSource(result.Frontmatter, importsResult.MergedMaxDailyAICredits)
 
-	skillRefs := extractFrontmatterSkillReferences(toolsResult.parsedFrontmatter)
-	pluginRefs := mergeFrontmatterPluginReferences(toolsResult.parsedFrontmatter, importsResult.MergedPlugins, importsResult.MergedPluginObjects)
+	parsedFrontmatter := toolsResult.parsedFrontmatter
+	skillRefs := extractFrontmatterSkillReferences(parsedFrontmatter)
+	pluginRefs := mergeFrontmatterPluginReferences(parsedFrontmatter, importsResult.MergedPlugins, importsResult.MergedPluginObjects)
 
 	workflowData := &WorkflowData{
 		Name:                       toolsResult.workflowName,
 		AdmissionEnabled:           c.isAdmissionEnabled(result.Frontmatter),
-		FrontmatterName:            toolsResult.frontmatterName,
-		FrontmatterEmoji:           toolsResult.frontmatterEmoji,
+		FrontmatterName:            parsedFrontmatter.Name,
+		FrontmatterEmoji:           parsedFrontmatter.Emoji,
 		FrontmatterYAML:            strings.Join(result.FrontmatterLines, "\n"),
 		ResolvedFrontmatterYAML:    result.ResolvedYAML,
 		ActionPinSourceVersions:    sourceActionPinVersions(result, importsResult.ActionPinSourceVersions),
 		FrontmatterFieldLines:      result.FieldLines,
 		RawMarkdown:                result.Markdown,
-		Description:                c.extractDescription(result.Frontmatter),
-		Intent:                     c.extractIntent(result.Frontmatter),
+		Description:                parsedFrontmatter.Description,
+		Intent:                     parsedFrontmatter.Intent,
 		Docs:                       docs,
-		Source:                     c.extractSource(result.Frontmatter),
-		Redirect:                   c.extractRedirect(result.Frontmatter),
-		TrackerID:                  toolsResult.trackerID,
+		Source:                     parsedFrontmatter.Source,
+		Redirect:                   parsedFrontmatter.Redirect,
+		TrackerID:                  parsedFrontmatter.TrackerID,
 		MaxDailyAICredits:          dailyCredits,
 		MaxDailyAICreditsExplicit:  dailyCreditsExplicit,
 		MaxDailyAICreditsGitHubApp: extractMaxDailyAICGitHubApp(result.Frontmatter),

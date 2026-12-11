@@ -57,9 +57,13 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 
 	// Mock tools processing result
 	toolsResult := &toolsProcessingResult{
-		workflowName:         "Test Workflow",
-		frontmatterName:      "Test Frontmatter Name",
-		trackerID:            "TRACKER-123",
+		workflowName: "Test Workflow",
+		parsedFrontmatter: &FrontmatterConfig{
+			Name:        "Test Frontmatter Name",
+			Description: "Test workflow",
+			Source:      "test-source",
+			TrackerID:   "TRACKER-123",
+		},
 		importedMarkdown:     "Imported content",
 		importPaths:          []string{"/path/to/import"},
 		mainWorkflowMarkdown: "Main markdown",
@@ -72,7 +76,6 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 		needsTextOutput:      true,
 		safeOutputs:          &SafeOutputsConfig{},
 		secretMasking:        &SecretMaskingConfig{},
-		parsedFrontmatter:    &FrontmatterConfig{},
 	}
 
 	// Mock engine setup result
@@ -2111,9 +2114,11 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	}
 
 	toolsResult := &toolsProcessingResult{
-		workflowName:         "Test Name",
-		frontmatterName:      "Frontmatter Name",
-		trackerID:            "TRK-001",
+		workflowName: "Test Name",
+		parsedFrontmatter: &FrontmatterConfig{
+			Name:      "Frontmatter Name",
+			TrackerID: "TRK-001",
+		},
 		toolsTimeout:         "500",
 		toolsStartupTimeout:  "100",
 		needsTextOutput:      true,
@@ -2126,7 +2131,6 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 		runtimes:             map[string]any{"runtime1": "v1"},
 		safeOutputs:          &SafeOutputsConfig{},
 		secretMasking:        &SecretMaskingConfig{},
-		parsedFrontmatter:    &FrontmatterConfig{},
 	}
 
 	engineSetup := &engineSetupResult{

@@ -25,7 +25,7 @@ const { findRepoCheckout } = require("./find_repo_checkout.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo, isSideRepoTarget, patchWorkspaceTargetsRepo } = require("./repo_helpers.cjs");
 const { generateTemporaryId, getOrGenerateTemporaryId } = require("./temporary_id.cjs");
 const { parseAllowedExtensionsEnv } = require("./allowed_extensions_helpers.cjs");
-const { buildExcludePathspecs, getStagedPatchDiffSizeBytes } = require("./git_patch_utils.cjs");
+const { buildExcludePathspecs, getStagedPatchDiffSizeBytes, getPatchPathForBranchInRepo } = require("./git_patch_utils.cjs");
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { parseDeduplicateByTitle, normalizeTitleForDedup, normalizeDeduplicationLabels, hasDeduplicationLabels, findDuplicateIssue } = require("./issue_title_dedup.cjs");
 const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
@@ -525,6 +525,9 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    */
   const isIgnoredProbingEntry = entry => entry?.type === "noop" && isProbingNoopMessage(entry?.message);
 
+  /** Transport identifiers whose artifacts were published in the safe-output queue. */
+  const retainedTransportIds = new Set();
+
   const appendSafeOutputCounted = entry => {
     if (isIgnoredProbingEntry(entry)) {
       server.debug(`Ignoring probing noop call (not recorded, does not consume the noop budget): ${JSON.stringify(entry?.message)}`);
@@ -533,6 +536,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     const type = entry?.type;
     if (type) enforcePerTypeMax(type);
     submissions.append(entry, appendSafeOutput);
+    if (type === "create_pull_request" && entry.transport_artifact_id) retainedTransportIds.add(entry.transport_artifact_id);
     if (type) operationCounts.set(scopedKey(type), (operationCounts.get(scopedKey(type)) || 0) + 1);
   };
 
@@ -887,10 +891,38 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    * Supports multi-repo scenarios via the optional 'repo' parameter
    */
   const createPullRequestHandler = async args => {
+    /** @type {{id: string, repo: string, branch: string}[]} */
+    const generatedArtifacts = [];
+    try {
+      return await generatePullRequestTransport(args, generatedArtifacts);
+    } finally {
+      // Artifacts are uploaded and scanned, so any generated for a call that was not
+      // queued (failure, rejection, thrown error) must not be left behind.
+      for (const { id, repo, branch } of generatedArtifacts) {
+        if (retainedTransportIds.has(id)) continue;
+        const patchPath = getPatchPathForBranchInRepo(branch, repo, id);
+        for (const artifact of [patchPath, patchPath.replace(/\.patch$/, ".bundle")]) {
+          try {
+            fs.rmSync(artifact, { force: true, recursive: true });
+          } catch (cleanupError) {
+            server.debug(`Failed to remove unpublished transport artifact: ${getErrorMessage(cleanupError)}`);
+          }
+        }
+      }
+    }
+  };
+
+  /**
+   * @param {any} args
+   * @param {{id: string, repo: string, branch: string}[]} generatedArtifacts
+   */
+  const generatePullRequestTransport = async (args, generatedArtifacts) => {
     /** @type {any} */
     const normalizedArgs = normalizeCombinedTitleBodyArgs(args);
     /** @type {any} */
     const entry = { ...normalizedArgs, type: "create_pull_request" };
+    delete entry.transport_artifact_id;
+    enforcePerTypeMax("create_pull_request");
     if (config.create_pull_request?.require_temporary_id === true && !entry.temporary_id) {
       return buildIntentErrorResponse(buildMissingTemporaryIdError("create_pull_request", "create-pull-request"));
     }
@@ -1124,7 +1156,9 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     const useBundle = patchFormat === "bundle";
 
     // Build common options for both patch and bundle generation
-    const transportOptions = { repoSlug: repoResult.repo };
+    entry.transport_artifact_id = crypto.randomBytes(16).toString("hex");
+    generatedArtifacts.push({ id: entry.transport_artifact_id, repo: repoResult.repo, branch: entry.branch });
+    const transportOptions = { repoSlug: repoResult.repo, artifactId: entry.transport_artifact_id };
     if (repoCwd) {
       transportOptions.cwd = repoCwd;
     }
@@ -1194,9 +1228,8 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     // prettier-ignore
     server.debug(`Patch generated successfully: ${patchResult.patchPath} (${patchResult.patchSize} bytes, ${patchResult.patchLines} lines)`);
 
-    // Patch/bundle paths are not transmitted via the safe-output entry: the
-    // privileged safe_outputs job re-derives them from the (validated) branch name
-    // using resolve_transport_paths.
+    // The privileged job derives paths from the branch, repository and invocation
+    // identifier rather than accepting paths from the safe-output entry.
 
     // Store the base commit SHA so the create_pull_request handler can use it
     // directly in the fallback path (the From <sha> header in format-patch output
@@ -1276,10 +1309,6 @@ function createHandlers(server, appendSafeOutput, config = {}) {
           };
         }
       }
-
-      // Bundle path is not transmitted via the safe-output entry: the privileged
-      // safe_outputs job re-derives it from the (validated) branch name using
-      // resolve_transport_paths.
 
       // Prefer the base_commit captured from format-patch generation (used by
       // patch-based fallback/apply paths). Only fall back to bundle base commit
