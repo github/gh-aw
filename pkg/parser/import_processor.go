@@ -90,7 +90,6 @@ type ImportsResult struct {
 	MergedModelPolicies           []map[string][]string // Merged model policy sets from all imports (models.allowed/blocked)
 	MergedModelCosts              []map[string]any      // Merged model pricing overlays (models.json provider structure) from all imports
 	MergedDefaultAiCreditsPricing map[string]any        // First models.default-ai-credits-pricing object found across all imports (first-wins)
-	MergedObservability           string                // Merged observability config (JSON) from all imports as an endpoint array (deduped by URL)
 	MergedEngineMCPToolTimeout    string                // First engine.mcp.tool-timeout found across all imports (Go duration string, e.g. "10m")
 	MergedEngineMCPSessionTimeout string                // First engine.mcp.session-timeout found across all imports (Go duration string, e.g. "4h")
 	MergedEngineModel             string                // First engine.model found in imports that have no engine.id (model preference without engine selection)

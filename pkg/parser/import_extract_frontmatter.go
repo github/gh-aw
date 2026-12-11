@@ -65,8 +65,8 @@ func (acc *importAccumulator) extractImportFields(content []byte, item importQue
 		return err
 	}
 
-	// Phase 7: Extract feature flags, model aliases, run-install-scripts, and observability.
-	acc.extractFeatureAndObservabilityFields(fm, item.fullPath)
+	// Phase 7: Extract feature flags, model aliases, run-install-scripts, and excluded-env.
+	acc.extractFeatureFields(fm, item.fullPath)
 
 	if includeOrderedSteps {
 		acc.extractOrderedStepFields(fm)

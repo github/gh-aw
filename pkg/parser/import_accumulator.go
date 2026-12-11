@@ -31,7 +31,6 @@ type importAccumulator struct {
 	jobsBuilder              strings.Builder   // Jobs from imported YAML workflows
 	envBuilder               strings.Builder   // env vars from imported workflows (JSON, one object per line)
 	envSources               map[string]string // env var name → source import path (for conflict detection and header listing)
-	observabilityConfigs     []string          // observability config JSON blobs from all imports (merged into endpoint array)
 	engines                  []string
 	enginePrerequisites      map[string]EnginePrerequisites
 	plugins                  []string
@@ -174,7 +173,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedModelPolicies:           acc.modelPolicies,
 		MergedModelCosts:              acc.modelCosts,
 		MergedDefaultAiCreditsPricing: acc.defaultAiCreditsPricing,
-		MergedObservability:           mergeObservabilityConfigs(acc.observabilityConfigs),
 		AgentFile:                     acc.agentFile,
 		SubAgentModels:                acc.subAgentModels,
 		SubAgents:                     acc.subAgents,

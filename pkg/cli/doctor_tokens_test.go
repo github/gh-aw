@@ -76,6 +76,49 @@ func TestDoctorTokensDiscoverImportedConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"staging"}, environments)
 }
 
+func TestDoctorTokensDiscoverImportedObservability(t *testing.T) {
+	t.Parallel()
+
+	t.Run("preserves authored YAML field names and survives main workflow opt-out", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-otlp.md\nobservability:\n  otlp: false\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "shared-otlp.md"), []byte("---\nobservability:\n  otlp:\n    endpoint: https://traces.example.com:4317\n    headers:\n      Authorization: Bearer ${{ secrets.OTLP_EXPORT_TOKEN }}\n      token: ${{ secrets.OTLP_HEADER_CREDENTIAL }}\n---\nShared\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"OTLP_EXPORT_TOKEN", "OTLP_HEADER_CREDENTIAL"}, names)
+	})
+
+	t.Run("reports secrets across multiple imports including duplicate endpoint URLs", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - otlp-first.md\n  - otlp-second.md\n  - otlp-third.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "otlp-first.md"), []byte("---\nobservability:\n  otlp:\n    endpoint: https://traces.example.com:4317\n    headers:\n      Authorization: Bearer ${{ secrets.FIRST_OTLP_TOKEN }}\n---\nFirst\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "otlp-second.md"), []byte("---\nobservability:\n  otlp:\n    endpoint:\n      url: https://traces.example.com:4317\n      headers:\n        token: ${{ secrets.SECOND_OTLP_CRED }}\n---\nSecond\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "otlp-third.md"), []byte("---\nobservability:\n  otlp:\n    endpoint:\n      - url: https://secondary.example.com:4317\n        headers:\n          Authorization: Bearer ${{ secrets.THIRD_OTLP_TOKEN }}\n---\nThird\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"FIRST_OTLP_TOKEN", "SECOND_OTLP_CRED", "THIRD_OTLP_TOKEN"}, names)
+	})
+
+	t.Run("preserves authored YAML field names in expression errors", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-otlp.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "shared-otlp.md"), []byte("---\nobservability:\n  otlp:\n    endpoint: https://traces.example.com:4317\n    metrics-endpoint: https://metrics.example.com/${{ secrets.BROKEN + }}\n---\nShared\n"), 0600))
+
+		_, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.Error(t, err)
+		require.ErrorContains(t, err, "field metrics-endpoint")
+		assert.NotContains(t, err.Error(), "BROKEN")
+	})
+}
+
 func TestDoctorTokenDiscoveryKeepsPartialResults(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
