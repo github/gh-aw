@@ -263,6 +263,21 @@ func (r Resolved) IsSuppressed() bool {
 	return r.Suppressed
 }
 
+// PrimaryEndpoint returns the first resolved OTLP endpoint, or the zero value
+// when observability is disabled, suppressed, or unresolved.
+func (r Resolved) PrimaryEndpoint() ResolvedEndpoint {
+	if r.Suppressed || r.State == StateDisabled || len(r.Endpoints) == 0 {
+		return ResolvedEndpoint{}
+	}
+	return r.Endpoints[0]
+}
+
+// NeedsDefaultCredentialsCheck reports whether the runtime check validating
+// enterprise default OTLP credentials should be emitted.
+func (r Resolved) NeedsDefaultCredentialsCheck() bool {
+	return !r.Suppressed && r.State != StateDisabled && r.UsesEnterpriseDefaults
+}
+
 // EncodeEndpoints serializes Endpoints as compact JSON for GH_AW_OTLP_ENDPOINTS.
 func (r Resolved) EncodeEndpoints() string {
 	return EncodeEndpoints(r.Endpoints)

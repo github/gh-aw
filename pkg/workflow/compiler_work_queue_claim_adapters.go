@@ -151,10 +151,7 @@ func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name s
 	preparationData := *data
 	preparationData.RawFrontmatter = nil
 	preparationData.ParsedFrontmatter = &FrontmatterConfig{}
-	preparationData.OTLPEndpoint = ""
-	preparationData.OTLPHeaders = ""
-	preparationData.OTLPEndpoints = ""
-	preparationData.OTLPUsesEnterpriseDefaults = false
+	preparationData.Slices.Observability = preparationData.Slices.Observability.DryRun()
 	preparationData.Env = ""
 	steps := c.buildSafeOutputsSetupSteps(&preparationData)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)

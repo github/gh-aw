@@ -802,7 +802,7 @@ func appendMCPGatewayConditionalEnvFlags(containerCmd *strings.Builder, workflow
 		containerCmd.WriteString(" -e GH_AW_MCP_SCRIPTS_PORT")
 		containerCmd.WriteString(" -e GH_AW_MCP_SCRIPTS_API_KEY")
 	}
-	if workflowData.OTLPEndpoint != "" {
+	if observabilityPrimaryEndpoint(workflowData).URL != "" {
 		containerCmd.WriteString(" -e GITHUB_AW_OTEL_TRACE_ID")
 		containerCmd.WriteString(" -e GITHUB_AW_OTEL_PARENT_SPAN_ID")
 		// Pass OTEL_EXPORTER_OTLP_HEADERS as an env var so that auth credentials
@@ -886,7 +886,7 @@ func buildAddedGatewayEnvVarSet(workflowData *WorkflowData, customGatewayEnvName
 		addedEnvVars["GH_AW_MCP_SCRIPTS_PORT"] = struct{}{}
 		addedEnvVars["GH_AW_MCP_SCRIPTS_API_KEY"] = struct{}{}
 	}
-	if workflowData.OTLPEndpoint != "" {
+	if observabilityPrimaryEndpoint(workflowData).URL != "" {
 		addedEnvVars["GITHUB_AW_OTEL_TRACE_ID"] = struct{}{}
 		addedEnvVars["GITHUB_AW_OTEL_PARENT_SPAN_ID"] = struct{}{}
 		addedEnvVars["OTEL_EXPORTER_OTLP_HEADERS"] = struct{}{}
