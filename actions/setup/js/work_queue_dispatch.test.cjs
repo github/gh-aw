@@ -225,7 +225,7 @@ describe("dispatcher controls", () => {
     expect(receipt).toEqual({ dispatch_id: dispatch.dispatch_id, state: "started" });
     const [{ inputs }] = client.rest.actions.createWorkflowDispatch.mock.calls[0];
     expect(Object.keys(inputs)).toEqual(["work_queue_assignment", "aw_context"]);
-    expect(JSON.parse(inputs.aw_context)).toMatchObject({ otel_trace_id: "a".repeat(32), otel_parent_span_id: "b".repeat(16), repo: "owner/repo", run_id: "100", workflow_id: DISPATCHER_REF });
+    expect(JSON.parse(inputs.aw_context)).toEqual({ otel_trace_id: "a".repeat(32), otel_parent_span_id: "b".repeat(16) });
     // The worker reads its assignment from the same inputs; the context adds no second source.
     expect(readInboundWorkQueueAssignment({ inputs })).toEqual({ version: 5, dispatch_id: dispatch.dispatch_id });
   });

@@ -206,7 +206,7 @@ describe("workqueue dispatcher telemetry", () => {
     expect(fake.posts).toHaveLength(2);
     for (const post of fake.posts) {
       expect(Object.keys(post.inputs)).toEqual(["work_queue_assignment", "aw_context"]);
-      expect(JSON.parse(post.inputs.aw_context)).toMatchObject({ otel_trace_id: TRACE_ID, otel_parent_span_id: PARENT_SPAN_ID, repo: "owner/repo", run_id: "100" });
+      expect(JSON.parse(post.inputs.aw_context)).toEqual({ otel_trace_id: TRACE_ID, otel_parent_span_id: PARENT_SPAN_ID });
     }
   });
 

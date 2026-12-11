@@ -3063,8 +3063,13 @@ jobs:
     - name: Install JavaScript test dependencies
       run: npm ci --prefix actions/setup/js --no-audit --no-fund
     - name: Compile LSP fixtures with gh-aw
-      # Fails if the compiled toolchain pins diverge from the runner set up above.
+      id: lsp-plan
       run: node scripts/lsp-integration.cjs plan go
+    - name: Set up compiled Go version
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
+      with:
+        go-version: ${{ steps.lsp-plan.outputs.go-version }}
+        cache: false
     - name: Provision pinned Go language server from compiled steps
       run: node scripts/lsp-integration.cjs provision go
     - name: Run required real-server tests

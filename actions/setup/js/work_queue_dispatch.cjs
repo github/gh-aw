@@ -205,7 +205,8 @@ function allowedWorkerWorkflows(config) {
  */
 function awContextInput(context, core) {
   try {
-    return { aw_context: JSON.stringify(buildAwContext(context)) };
+    const { otel_trace_id, otel_parent_span_id } = buildAwContext(context);
+    return { aw_context: JSON.stringify({ otel_trace_id, otel_parent_span_id }) };
   } catch {
     core?.warning?.("Work queue worker launched without trace context: context creation failed.");
     return {};
