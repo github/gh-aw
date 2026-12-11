@@ -306,15 +306,17 @@ sudo() {
       local name
       for name in RUNNER_TEMP GH_AW_NODE_BIN PATH; do
         if [[ "$names" == *,"$name",* ]]; then
-          preserved+=("$name=${!name}")
+          preserved+=("$name=$(printenv "$name")")
         fi
       done
       ;;
     *) return 90 ;;
   esac
-  [[ "$1" == /usr/bin/env && "$2" == "PATH=$PATH" && "$3" == /usr/local/bin/awf ]]
-  local path_assignment="$2"
-  shift 3
+  [[ "$1" == /usr/bin/env && "$2" == "PATH=$PATH" ]]
+  shift
+  while [[ "$1" == *=* ]]; do preserved+=("$1"); shift; done
+  [[ "$1" == /usr/local/bin/awf ]]
+  shift
   local forward_env=false
   while [[ "$1" != -- ]]; do
     if [[ "$1" == --env-all ]]; then forward_env=true; fi
@@ -322,7 +324,7 @@ sudo() {
   done
   shift
   [[ "$forward_env" == true ]]
-  /usr/bin/env -i "${preserved[@]}" "$path_assignment" "$@"
+  /usr/bin/env -i "${preserved[@]}" "$@"
 }
 set -o pipefail
 ` + invocation

@@ -614,6 +614,9 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	installSteps := engine.GetInstallationSteps(data)
+	if guard := generateMicroVMRunnerGuard(data); guard != nil {
+		installSteps = append([]GitHubActionStep{guard}, installSteps...)
+	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
 		plan, planErr := engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 		if planErr != nil {

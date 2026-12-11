@@ -217,6 +217,7 @@ esac
 	require.NoError(t, os.WriteFile(fixtureScriptPath, []byte(fixtureScript), 0o600))
 
 	env := []string{
+		"RUNNER_ENVIRONMENT=github-hosted",
 		"GH_AW_AWF_VERSION=v0.28.49",
 		"GH_AW_NVX_LAYER_SOURCE=" + layerDir,
 		"GH_AW_NVX_OPENVMM_SOURCE=" + filepath.Join(artifactsDir, "openvmm"),
@@ -255,6 +256,16 @@ func TestNVXHostPreflightExecutesAgainstFixtures(t *testing.T) {
 		"initramfs": []byte("fixture-initramfs"),
 	}
 	manifest := nvxPreflightFixtureManifest(artifactBytes)
+
+	t.Run("self-hosted stages verified files without changing KVM permissions", func(t *testing.T) {
+		scriptPath, env := setupNVXPreflightFixture(t, manifest)
+		output, err := runNVXPreflightFixture(t, scriptPath, append(env, "RUNNER_ENVIRONMENT=self-hosted", "NVX_TEST_ACL_FAIL=1"))
+		require.NoError(t, err, output)
+		githubEnv, err := os.ReadFile(filepath.Join(filepath.Dir(scriptPath), "github_env"))
+		require.NoError(t, err)
+		assert.Contains(t, string(githubEnv), "GH_AW_NVX_STAGE_DIR=")
+		assert.NotContains(t, string(githubEnv), "GH_AW_NVX_KVM_ACL_")
+	})
 
 	t.Run("verified files are staged before attestation", func(t *testing.T) {
 		scriptPath, env := setupNVXPreflightFixture(t, manifest)
