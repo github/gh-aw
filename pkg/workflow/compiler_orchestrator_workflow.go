@@ -403,6 +403,9 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.validateConnectorInferenceConsumers(ctx.workflowData); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
+	if err := validateSubagentModelRouting(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID()); err != nil {
+		return c.formatEngineSetupError(ctx, err)
+	}
 	return nil
 }
 

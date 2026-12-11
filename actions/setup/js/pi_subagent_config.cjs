@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { canonicalProviderName } = require("./awf_reflect.cjs");
-const { RESERVED_SUBAGENT_NAME, ROUTING_REASONING_EFFORTS, canUseAWFMainModelSelector, getAWFSelectorConstraints, selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
+const { RESERVED_SUBAGENT_NAME, ROUTING_REASONING_EFFORTS, canUseAWFMainModelSelector, getAWFSelectorConstraints, isReservedRouterModelName, selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
 const { filterAutomaticallySelectable, isModelCatalogDisabled, loadBuiltinModelAliases, ModelAliasResolutionError, recordModelResolution, resolveConfiguredModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -176,7 +176,7 @@ async function preparePiSubagents(options) {
     const requested = agent.declaredModel || parentModel;
     const { base, params } = splitModelIdentifier(requested);
     if (!base || /[\s*$[\]]/.test(base)) throw new Error(`Pi sub-agent "${agent.name}" model must be a literal model or alias`);
-    if (agent.declaredModel && !catalogDisabled) {
+    if (agent.declaredModel && (!catalogDisabled || isReservedRouterModelName(agent.declaredModel))) {
       let selected;
       try {
         selected = await selectSubagentModelFromAWF({
@@ -186,7 +186,7 @@ async function preparePiSubagents(options) {
           provider: scopedProvider,
           aliasMap: aliases,
           reflectData,
-          enabled: canSelectFromAWF,
+          enabled: canSelectFromAWF && !catalogDisabled,
           env,
           logger,
           fetchImpl: options.fetchSelectModel,

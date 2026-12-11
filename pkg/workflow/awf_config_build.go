@@ -37,6 +37,9 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	if err := validateModelRouting(config.WorkflowData, config.EngineName); err != nil {
 		return "", err
 	}
+	if err := validateSubagentModelRouting(config.WorkflowData, config.EngineName); err != nil {
+		return "", err
+	}
 	if err := validateEngineFallbackModels(config.WorkflowData); err != nil {
 		return "", err
 	}
@@ -44,7 +47,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	awfConfig := AWFConfigFile{
 		Schema: buildAWFConfigSchemaURL(firewallConfig),
 	}
-	if isModelRoutingEnabled(config.WorkflowData) {
+	if hasAWFRouterSidecar(config.WorkflowData) {
 		awfConfig.Experimental = &AWFExperimentalConfig{ModelRouting: true}
 	}
 	if config.WorkflowData != nil {
@@ -177,12 +180,18 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		}
 		apiProxy.Routing = &AWFModelRoutingConfig{
 			Provider:            modelRoutingNativeProvider(config.EngineName, config.WorkflowData),
-			Objective:           AWFModelRoutingObjective{Goal: routing.Goal, Mode: routing.Mode},
-			Task:                AWFModelRoutingTask{ConversationFile: modelRoutingConversationFile},
+			Objective:           &AWFModelRoutingObjective{Goal: routing.Goal, Mode: routing.Mode},
+			Task:                &AWFModelRoutingTask{ConversationFile: modelRoutingConversationFile},
 			Endpoints:           endpoints,
 			SupportedEfforts:    supportedEfforts,
 			AdaptiveSummaryFile: adaptiveSummaryFile,
 		}
+	}
+	if hasRoutedInlineSubAgents(config.WorkflowData) {
+		if apiProxy.Routing == nil {
+			apiProxy.Routing = &AWFModelRoutingConfig{}
+		}
+		apiProxy.Routing.SubagentsFile = awfRoutingSubagentsRuntimePathExpr
 	}
 	if hostedWeb := buildHostedWebConfig(config.EngineName, config.EngineRuntimeID, config.WorkflowData, firewallConfig); hostedWeb != nil {
 		apiProxy.HostedWeb = hostedWeb
