@@ -331,7 +331,7 @@ illustrative
 
 #### Summary
 
-A factory is a process, not a pile of agents: start from the simplest factory, one person writing and another reviewing, then add one role per step (a review agent, agentic reviewers with the PR Sous Chef, Copilot turning intent into code, daily improvers on runners) until one repository is right, and then it buds copies that stay joined in one graph, 2, 4 and on to 128 repositories, each a nested subgraph; each copy mutates a little (agent roles cloned or lost, engines swapped, the daily improver fan and the feedback loop remixed) so no two factories are alike, yet every merge is still made by a person.
+A factory is a process, not a pile of agents: start from the simplest factory, one person writing and another reviewing, then add one role per step (a review agent, agentic reviewers with the PR Sous Chef, Copilot turning intent into code, daily improvers on runners) until one repository is right, and then it buds copies that stay joined in one graph, one repository at a time and faster and faster, to 128 repositories, each a nested subgraph; each copy mutates a little (agent roles cloned or lost, engines swapped, the daily improver fan and the feedback loop remixed) so no two factories are alike, yet every merge is still made by a person.
 
 #### Keywords
 
