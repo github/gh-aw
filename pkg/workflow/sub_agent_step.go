@@ -32,5 +32,12 @@ func generateRestoreInlineSubAgentsStep(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("        env:\n")
 	fmt.Fprintf(yaml, "          GH_AW_SUB_AGENT_DIR: \"%s\"\n", subAgentDir)
 	fmt.Fprintf(yaml, "          GH_AW_SUB_AGENT_EXT: \"%s\"\n", subAgentExt)
+	if hasRoutedInlineSubAgents(data) {
+		if provider, err := subagentRoutingProvider(data, engineID); err == nil {
+			yaml.WriteString("          GH_AW_ROUTING_SUBAGENTS_FILE: \"${{ runner.temp }}/awf-routing-subagents.json\"\n")
+			fmt.Fprintf(yaml, "          GH_AW_ROUTING_SUBAGENTS_PROVIDER: \"%s\"\n", provider)
+			fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", strings.ToLower(engineID))
+		}
+	}
 	yaml.WriteString("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/restore_inline_sub_agents.sh\"\n")
 }

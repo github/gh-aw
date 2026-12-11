@@ -131,6 +131,11 @@ const AWFRoutingSupportedEffortsMinVersion Version = "v0.29.22"
 // adaptive selector with the last_ok incumbent guard and minimal v2 summaries.
 const AWFAdaptiveRoutingMinVersion Version = "v0.29.24"
 
+// AWFSubagentModelRoutingMinVersion is the first AWF release supporting host-staged
+// sub-agent startup classification (apiProxy.routing.subagentsFile) and role-aware
+// router-backed POST /select-model selection.
+const AWFSubagentModelRoutingMinVersion Version = "v0.29.25"
+
 // AWFCloudHypervisorModelRoutingMinVersion is the first AWF release whose
 // primary-agent model routing supports the cloud-hypervisor runtime.
 const AWFCloudHypervisorModelRoutingMinVersion Version = "v0.29.12"

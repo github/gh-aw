@@ -1076,4 +1076,138 @@ describe("AWF POST /select-model tier selector core", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("selectSubagentModelFromAWF resolves explicit router values with objective+role and fails closed when unavailable or invalid", async () => {
+    const { selectSubagentModelFromAWF, parseRouterModelSelector, hasAWFRouterBackedSelector } = require("./awf_model_routing.cjs");
+    expect(parseRouterModelSelector("router")).toMatchObject({ objective: "auto", isRouter: true });
+    expect(parseRouterModelSelector("router/economy")).toMatchObject({ objective: "economy", isRouter: true });
+    expect(parseRouterModelSelector("router/balanced")).toMatchObject({ objective: "balanced", isRouter: true });
+    expect(parseRouterModelSelector("router/robust")).toMatchObject({ objective: "robust", isRouter: true });
+    expect(parseRouterModelSelector("router/economy?effort=high")).toBeNull();
+    expect(parseRouterModelSelector("router/fast")).toBeNull();
+    expect(parseRouterModelSelector("Router/Economy")).toBeNull();
+
+    const routerReflect = { model_selector: { endpoint: "/select-model", method: "POST", router_backed: true } };
+    const plainReflect = { model_selector: { endpoint: "/select-model", method: "POST" } };
+    expect(hasAWFRouterBackedSelector(routerReflect)).toBe(true);
+    expect(hasAWFRouterBackedSelector(plainReflect)).toBe(false);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-subagent-router-"));
+    try {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir, GH_AW_PHASE: "agent" };
+      const recordPath = path.join(tmpDir, "agent", "model-resolution.json");
+
+      /** @type {any[]} */
+      const bodies = [];
+      const handle = await selectSubagentModelFromAWF({
+        engine: "codex",
+        role: "failure-classifier",
+        configuredModel: "router/economy",
+        provider: "openai",
+        reflectData: routerReflect,
+        allowNoEffort: false,
+        env,
+        fetchImpl: async (_url, init) => {
+          bodies.push(JSON.parse(String(init?.body || "{}")));
+          return /** @type {any} */ {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "selected",
+              provider: "openai",
+              wire_model: "gpt-5.4-mini",
+              endpoint: "/responses",
+              effort: "low",
+              tier: "lightweight",
+              selection_source: "router",
+            }),
+          };
+        },
+      });
+      expect(handle.status).toBe("selected");
+      expect(bodies).toEqual([
+        expect.objectContaining({
+          provider: "openai",
+          endpoints: ["/responses"],
+          objective: "economy",
+          role: "failure-classifier",
+          allow_no_effort: false,
+        }),
+      ]);
+      if (handle.status === "selected") {
+        expect(handle.selection.selection_source).toBe("router");
+        expect(handle.publish("resolved")).toBe(true);
+      }
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+        expect.objectContaining({
+          engine: "codex",
+          role: "failure-classifier",
+          configured_model: "router/economy",
+          resolved_model: "gpt-5.4-mini",
+          selection_source: "router",
+          status: "resolved",
+        }),
+      ]);
+
+      // Without router_backed: true, explicit router value fails closed (never skips).
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectSubagentModelFromAWF({
+          engine: "codex",
+          role: "failure-classifier",
+          configuredModel: "router/economy",
+          provider: "openai",
+          reflectData: plainReflect,
+          env,
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "failure-classifier", configured_model: "router/economy", status: "failed", cause: "catalog_unavailable", selection_source: "router" }]);
+
+      // unsupported_provider fails closed for explicit router values rather than falling through.
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectSubagentModelFromAWF({
+          engine: "codex",
+          role: "failure-classifier",
+          configuredModel: "router",
+          provider: "openai",
+          reflectData: routerReflect,
+          env,
+          fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "unsupported_provider", provider: "openai" }) }),
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "model_unavailable" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "failure-classifier", configured_model: "router", status: "failed", cause: "model_unavailable", selection_source: "router" }]);
+
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectSubagentModelFromAWF({
+          engine: "codex",
+          role: "failure-classifier",
+          configuredModel: "router/economy",
+          provider: "openai",
+          reflectData: routerReflect,
+          env,
+          fetchImpl: async () => Response.error(),
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "failure-classifier", configured_model: "router/economy", status: "failed", cause: "catalog_unavailable", selection_source: "router" }]);
+
+      // Query params and unknown router values fail closed without fetching.
+      const unexpectedFetch = vi.fn();
+      await expect(
+        selectSubagentModelFromAWF({
+          engine: "codex",
+          role: "failure-classifier",
+          configuredModel: "router/economy?effort=high",
+          provider: "openai",
+          reflectData: routerReflect,
+          env,
+          fetchImpl: unexpectedFetch,
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "model_unavailable" });
+      expect(unexpectedFetch).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
