@@ -77,7 +77,7 @@ tools:
     - "*"
 runtimes:
   go:
-    version: "1.27.4"
+    version: "1.27.5"
 checkout:
   fetch: ["*"]
   fetch-depth: 0
