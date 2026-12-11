@@ -3,7 +3,8 @@
 
 /**
  * Host-side staging for routed inline sub-agents (`model: router`, `router/economy`,
- * `router/balanced`, `router/robust`).
+ * `router/balanced`, `router/robust`, and unshadowed `auto` / `<provider>/auto` when
+ * `includeAuto` / `GH_AW_ROUTING_SUBAGENTS_AUTO=1` is enabled).
  *
  * Invoked by `restore_inline_sub_agents.sh` after inline sub-agents are restored and
  * before AWF starts. Reads staged inline sub-agent files from the activation artifact,
@@ -16,13 +17,10 @@ const path = require("node:path");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { extractFrontmatterAndBody } = require("./frontmatter_hash_pure.cjs");
 const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
-const { isReservedRouterModelName, parseRouterModelSelector } = require("./awf_model_routing.cjs");
+const { isReservedRouterModelName, isValidRoutingSubagentRole, parseAutomaticModelSelector, parseRouterModelSelector, ROUTING_SUBAGENT_PROVIDERS } = require("./awf_model_routing.cjs");
 
 const MAX_SUBAGENTS_FILE_BYTES = 1_048_576;
 const MAX_SUBAGENT_ROLES = 16;
-const MAX_SUBAGENT_ROLE_LENGTH = 128;
-const SUBAGENT_ROLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/;
-const SUBAGENT_PROVIDERS = new Set(["copilot", "openai", "anthropic"]);
 
 /**
  * Build the static user prompt text from a sub-agent's description and body.
@@ -53,6 +51,7 @@ function buildSubagentPromptText(role, rawDescription, rawBody) {
  *   outputFile: string,
  *   provider: string,
  *   engineId?: string,
+ *   includeAuto?: boolean,
  * }} options
  * @returns {Record<string, { provider: string, conversation: Array<{ role: "user", parts: Array<{ text: string }> }> }>}
  */
@@ -64,7 +63,7 @@ function stageRoutingSubagents(options) {
   const provider = String(options.provider || "")
     .trim()
     .toLowerCase();
-  if (!SUBAGENT_PROVIDERS.has(provider)) {
+  if (!ROUTING_SUBAGENT_PROVIDERS.has(provider)) {
     throw new Error(`Unsupported routed sub-agent provider ${JSON.stringify(provider)}; expected copilot, openai, or anthropic`);
   }
   const ext = String(options.ext || ".agent.md");
@@ -75,6 +74,7 @@ function stageRoutingSubagents(options) {
   const engineId = String(options.engineId || "")
     .trim()
     .toLowerCase();
+  const includeAuto = options.includeAuto === true;
 
   let entries;
   try {
@@ -83,12 +83,16 @@ function stageRoutingSubagents(options) {
     throw new Error(`Cannot read staged inline sub-agents directory ${srcDir}: ${getErrorMessage(error)}`, { cause: error });
   }
 
-  /** @type {Record<string, { provider: string, conversation: Array<{ role: "user", parts: Array<{ text: string }> }> }>} */
-  const payload = Object.create(null);
-  let roleCount = 0;
+  /** @type {Array<{ filePath: string, role: string, rawModel: string, description: unknown, body: string, explicit: boolean }>} */
+  const explicitAgents = [];
+  /** @type {Array<{ filePath: string, role: string, rawModel: string, description: unknown, body: string, explicit: boolean }>} */
+  const autoAgents = [];
+  /** @type {Map<string, number>} */
+  const roleCounts = new Map();
 
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isFile() || !entry.name.endsWith(ext)) continue;
+  // Sort by codepoint order on filename stem to match Go's deterministic cap order.
+  const sortedEntries = entries.filter(entry => entry.isFile() && entry.name.endsWith(ext)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const entry of sortedEntries) {
     const filePath = path.join(srcDir, entry.name);
     const content = fs.readFileSync(filePath, "utf8");
     const frontmatter = readMarkdownMetadata("agent", content).value;
@@ -96,30 +100,53 @@ function stageRoutingSubagents(options) {
       throw new Error(`Inline sub-agent ${filePath} frontmatter must be a mapping`);
     }
     const rawModel = typeof frontmatter.model === "string" ? frontmatter.model.trim() : "";
-    if (!rawModel || !isReservedRouterModelName(rawModel)) continue;
-    if (!parseRouterModelSelector(rawModel)) {
-      throw new Error(`Inline sub-agent ${filePath} declares invalid router value ${JSON.stringify(rawModel)}`);
-    }
-
     const stem = entry.name.slice(0, -ext.length);
     const role = engineId === "codex" ? stem : typeof frontmatter.name === "string" && frontmatter.name.trim() ? frontmatter.name.trim() : stem;
-    if (!role || role.length > MAX_SUBAGENT_ROLE_LENGTH || !SUBAGENT_ROLE_PATTERN.test(role) || role.toLowerCase() === "main") {
-      throw new Error(`Invalid routed sub-agent role name ${JSON.stringify(role)} in ${filePath}`);
-    }
-    if (Object.prototype.hasOwnProperty.call(payload, role)) {
-      throw new Error(`Duplicate routed sub-agent role ${JSON.stringify(role)} in ${filePath}`);
-    }
-    if (++roleCount > MAX_SUBAGENT_ROLES) {
-      throw new Error(`Too many routed inline sub-agents (maximum is ${MAX_SUBAGENT_ROLES})`);
-    }
-
+    roleCounts.set(role, (roleCounts.get(role) || 0) + 1);
+    if (!rawModel) continue;
     const body = extractFrontmatterAndBody(content).markdown;
-    const text = buildSubagentPromptText(role, frontmatter.description, body);
-    if (!text) {
-      throw new Error(`Routed inline sub-agent ${JSON.stringify(role)} has no description or instructions for startup classification`);
+    if (isReservedRouterModelName(rawModel)) {
+      explicitAgents.push({ filePath, role, rawModel, description: frontmatter.description, body, explicit: true });
+    } else if (includeAuto) {
+      const autoMatch = parseAutomaticModelSelector(rawModel, { engineProvider: provider, allowEmpty: false });
+      if (autoMatch && (!autoMatch.providerPrefix || autoMatch.providerPrefix === provider)) {
+        autoAgents.push({ filePath, role, rawModel, description: frontmatter.description, body, explicit: false });
+      }
     }
+  }
 
-    payload[role] = {
+  /** @type {Record<string, { provider: string, conversation: Array<{ role: "user", parts: Array<{ text: string }> }> }>} */
+  const payload = Object.create(null);
+  let roleCount = 0;
+  const needsBody = engineId !== "pi";
+
+  // Stage explicit router sub-agents before auto sub-agents so explicit roles
+  // take priority under the 16-role cap; invalid explicit declarations throw
+  // while ineligible auto declarations skip cleanly.
+  for (const agent of [...explicitAgents, ...autoAgents]) {
+    if (agent.explicit && !parseRouterModelSelector(agent.rawModel)) {
+      throw new Error(`Inline sub-agent ${agent.filePath} declares invalid router value ${JSON.stringify(agent.rawModel)}`);
+    }
+    if (!isValidRoutingSubagentRole(agent.role)) {
+      if (agent.explicit) throw new Error(`Invalid routed sub-agent role name ${JSON.stringify(agent.role)} in ${agent.filePath}`);
+      continue;
+    }
+    if ((roleCounts.get(agent.role) || 0) > 1) {
+      if (agent.explicit) throw new Error(`Duplicate routed sub-agent role ${JSON.stringify(agent.role)} in ${agent.filePath}`);
+      continue;
+    }
+    if (roleCount >= MAX_SUBAGENT_ROLES) {
+      if (agent.explicit) throw new Error(`Too many routed inline sub-agents (maximum is ${MAX_SUBAGENT_ROLES})`);
+      break;
+    }
+    if (!agent.explicit && needsBody && !String(agent.body || "").trim()) continue;
+    const text = buildSubagentPromptText(agent.role, agent.description, agent.body);
+    if (!text) {
+      if (agent.explicit) throw new Error(`Routed inline sub-agent ${JSON.stringify(agent.role)} has no description or instructions for startup classification`);
+      continue;
+    }
+    roleCount++;
+    payload[agent.role] = {
       provider,
       conversation: [{ role: "user", parts: [{ text }] }],
     };
@@ -166,6 +193,7 @@ if (require.main === module) {
       outputFile: process.env.GH_AW_ROUTING_SUBAGENTS_FILE || "",
       provider: process.env.GH_AW_ROUTING_SUBAGENTS_PROVIDER || "",
       engineId: process.env.GH_AW_ENGINE_ID || "",
+      includeAuto: process.env.GH_AW_ROUTING_SUBAGENTS_AUTO === "1",
     });
     const roles = Object.keys(staged);
     process.stdout.write(`[stage-routing-subagents] staged ${roles.length} routed sub-agent(s): ${roles.join(", ")}\n`);

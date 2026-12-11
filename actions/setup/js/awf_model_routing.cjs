@@ -510,6 +510,21 @@ const ROUTER_MODEL_OBJECTIVES = Object.freeze({
   "router/robust": "robust",
 });
 
+const MAX_ROUTING_SUBAGENT_ROLE_LENGTH = 128;
+const ROUTING_SUBAGENT_ROLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/;
+const ROUTING_SUBAGENT_PROVIDERS = new Set(["copilot", "openai", "anthropic"]);
+
+/**
+ * Report whether `role` is a valid AWF sub-agent role name (1..128 chars, not
+ * reserved `main`, matching `^[A-Za-z0-9][A-Za-z0-9_.:/-]*$`).
+ * @param {unknown} role
+ * @returns {boolean}
+ */
+function isValidRoutingSubagentRole(role) {
+  if (typeof role !== "string") return false;
+  return role.length > 0 && role.length <= MAX_ROUTING_SUBAGENT_ROLE_LENGTH && role.toLowerCase() !== RESERVED_SUBAGENT_NAME && ROUTING_SUBAGENT_ROLE_PATTERN.test(role);
+}
+
 /**
  * Report whether `configuredModel` uses the reserved `router` or `router/*` namespace
  * (any case, with or without query parameters). Expressions are not reserved.
@@ -810,12 +825,12 @@ async function selectModelFromAWF(options) {
   if (options.objective) {
     requestBody.objective = options.objective;
   }
-  if (options.sendRole === true && role && role !== RESERVED_SUBAGENT_NAME) {
+  if (options.sendRole === true && isValidRoutingSubagentRole(role)) {
     requestBody.role = role;
   }
 
   /** @type {"tier_fallback" | "router"} */
-  let selectionSource = options.objective && isReservedRouterModelName(configuredModel) ? "router" : "tier_fallback";
+  let selectionSource = options.objective ? "router" : "tier_fallback";
   const recordOutcome = (/** @type {any} */ fields) => {
     if (options.record === false) return;
     const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: selectionSource, ...fields };
@@ -1016,7 +1031,6 @@ async function selectSubagentModelFromAWF(options) {
   const engineProvider = canonicalProviderName(options.provider);
   const rawConfigured = String(options.configuredModel || "").trim();
   const isRouter = isReservedRouterModelName(rawConfigured);
-  const requestedSelectionSource = isRouter ? "router" : "tier_fallback";
   const selectorEnabled = options.enabled !== false && canUseAWFMainModelSelector(options.reflectData, env);
   /**
    * @param {string} provider
@@ -1034,7 +1048,7 @@ async function selectSubagentModelFromAWF(options) {
         provider: canonicalProviderName(provider) || null,
         status: "failed",
         cause,
-        ...(isRouter ? { selection_source: requestedSelectionSource } : {}),
+        ...(isRouter ? { selection_source: "router" } : {}),
       },
       env
     );
@@ -1059,7 +1073,7 @@ async function selectSubagentModelFromAWF(options) {
     if (!selectorEnabled || !hasAWFRouterBackedSelector(options.reflectData)) {
       failPreflight(engineProvider, "catalog_unavailable", `Sub-agent model '${rawConfigured}' requires AWF router-backed /select-model (model_selector.router_backed: true) with the model catalogue enabled.`);
     }
-    if (!["copilot", "openai", "anthropic"].includes(engineProvider)) {
+    if (!ROUTING_SUBAGENT_PROVIDERS.has(engineProvider)) {
       failPreflight(engineProvider, "model_unavailable", `Sub-agent model '${rawConfigured}' is not supported for provider '${engineProvider || "(unknown)"}'; supported providers are copilot, openai, and anthropic.`);
     }
     auto = routerMatch;
@@ -1079,17 +1093,21 @@ async function selectSubagentModelFromAWF(options) {
       const prefix = slash > 0 ? base.slice(0, slash).trim().toLowerCase() : "";
       const id = (slash > 0 ? base.slice(slash + 1) : base).trim().toLowerCase();
       const parsedProvider = prefix ? canonicalProviderName(prefix) : "";
-      if (id === "auto" && ["copilot", "openai", "anthropic"].includes(parsedProvider) && parsedProvider !== engineProvider) {
+      if (id === "auto" && ROUTING_SUBAGENT_PROVIDERS.has(parsedProvider) && parsedProvider !== engineProvider) {
         mismatchedProvider = parsedProvider;
       }
     }
     if (mismatchedProvider) {
       failPreflight(mismatchedProvider, "model_unavailable", `Sub-agent model '${rawConfigured}' names provider '${mismatchedProvider}', but ${options.engine} is provisioned for '${engineProvider}'.`);
     }
+    if (auto && hasAWFRouterBackedSelector(options.reflectData) && env.GH_AW_MODEL_ROUTING_DISABLED !== "1" && ROUTING_SUBAGENT_PROVIDERS.has(engineProvider)) {
+      auto = { ...auto, objective: "auto" };
+    }
   }
   if (!auto) {
     return { status: "skipped" };
   }
+  const requestedSelectionSource = auto.objective ? "router" : "tier_fallback";
 
   /** @type {Partial<Parameters<typeof selectModelFromAWF>[0]>} */
   let extraRequest = {};
@@ -1363,6 +1381,8 @@ module.exports = {
   hasAuthoredDefaultAlias,
   isAutoAliasShadowed,
   isReservedRouterModelName,
+  isValidRoutingSubagentRole,
+  ROUTING_SUBAGENT_PROVIDERS,
   parseAutomaticModelSelector,
   parseRouterModelSelector,
   getAWFMainModelIntent,

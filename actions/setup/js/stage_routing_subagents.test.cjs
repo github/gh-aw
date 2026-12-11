@@ -153,4 +153,67 @@ describe("stageRoutingSubagents", () => {
       },
     });
   });
+
+  it("stages eligible unshadowed auto sub-agents when includeAuto is true and skips ineligible ones", () => {
+    const root = makeTempDir("stage-routing-auto-");
+    const srcDir = path.join(root, "src");
+    fs.mkdirSync(srcDir, { recursive: true });
+
+    writeAgentFile(path.join(srcDir, "triage.agent.md"), "---\nname: triage\nmodel: router/economy\n---\nClassify failures.\n");
+    writeAgentFile(path.join(srcDir, "helper.agent.md"), "---\nname: helper\ndescription: Helper\nmodel: auto\n---\nSummarize diffs.\n");
+    writeAgentFile(path.join(srcDir, "scoped.agent.md"), "---\nname: scoped\nmodel: copilot/auto?effort=high\n---\nInspect deeply.\n");
+    writeAgentFile(path.join(srcDir, "wrong-provider.agent.md"), "---\nname: wrong-provider\nmodel: openai/auto\n---\nShould skip.\n");
+    writeAgentFile(path.join(srcDir, "empty-body.agent.md"), "---\nname: empty-body\ndescription: No body\nmodel: auto\n---\n");
+    writeAgentFile(path.join(srcDir, "bad-role.agent.md"), "---\nname: _bad\nmodel: auto\n---\nBad role.\n");
+    writeAgentFile(path.join(srcDir, "pinned.agent.md"), "---\nname: pinned\nmodel: claude-haiku-4.5\n---\nPinned.\n");
+
+    const outputFile = path.join(root, "awf-routing-subagents.json");
+    const staged = stageRoutingSubagents({
+      srcDir,
+      ext: ".agent.md",
+      outputFile,
+      provider: "copilot",
+      engineId: "copilot",
+      includeAuto: true,
+    });
+
+    expect(Object.keys(staged).sort()).toEqual(["helper", "scoped", "triage"]);
+    expect(staged.helper).toEqual({
+      provider: "copilot",
+      conversation: [{ role: "user", parts: [{ text: "Helper\n\nSummarize diffs." }] }],
+    });
+    expect(staged.scoped).toEqual({
+      provider: "copilot",
+      conversation: [{ role: "user", parts: [{ text: "Inspect deeply." }] }],
+    });
+  });
+
+  it("prioritizes explicit router roles over auto roles under the 16-role cap", () => {
+    const root = makeTempDir("stage-routing-cap-");
+    const srcDir = path.join(root, "src");
+    fs.mkdirSync(srcDir, { recursive: true });
+
+    const autoContent = "---\nmodel: auto\n---\nAuto task.\n";
+    const routerContent = "---\nmodel: router/economy\n---\nRouter task.\n";
+    prepareMarkdownFixtures(autoContent);
+    prepareMarkdownFixtures(routerContent);
+    for (let i = 0; i < 16; i++) {
+      fs.writeFileSync(path.join(srcDir, `a-auto-${String(i).padStart(2, "0")}.md`), autoContent, "utf8");
+    }
+    fs.writeFileSync(path.join(srcDir, "z-explicit.md"), routerContent, "utf8");
+
+    const outputFile = path.join(root, "awf-routing-subagents.json");
+    const staged = stageRoutingSubagents({
+      srcDir,
+      ext: ".md",
+      outputFile,
+      provider: "openai",
+      engineId: "codex",
+      includeAuto: true,
+    });
+
+    expect(Object.keys(staged)).toHaveLength(16);
+    expect(staged["z-explicit"]).toBeDefined();
+    expect(staged["a-auto-15"]).toBeUndefined();
+  });
 });

@@ -61,6 +61,12 @@ func applyModelRoutingEnv(env map[string]string, data *WorkflowData) {
 	if isModelRoutingDynamic(data) {
 		env[modelRoutingModeEnvVar] = "${{ " + modelRoutingModeDownstream + " }}"
 	}
+	// Signal an explicit model-routing: false opt-out when the router sidecar is
+	// still started (e.g. for an explicit router/* sub-agent), so model: auto
+	// sub-agents stay on tier-only selection instead of routing through awf-router.
+	if data != nil && data.EngineConfig != nil && data.EngineConfig.ModelRoutingDisabled && hasAWFRouterSidecar(data) {
+		env["GH_AW_MODEL_ROUTING_DISABLED"] = "1"
+	}
 }
 
 func validModelRoutingCandidate(model string) bool {
@@ -77,9 +83,13 @@ func subAgentModelPolicyWarnings(data *WorkflowData, allowed, blocked []string) 
 	if len(allowed) == 0 && len(blocked) == 0 {
 		return nil
 	}
+	routedRoles := routedInlineSubAgentRoles(data)
 	var warnings []string
 	for _, agent := range data.SubAgentModels {
 		if isReservedRouterModelName(agent.Model) {
+			continue
+		}
+		if _, routed := routedRoles[agent.Name]; routed {
 			continue
 		}
 		if !subAgentModelAllowedByPolicy(agent.Model, data, allowed, blocked) {
@@ -194,8 +204,12 @@ func modelRoutingCompileWarnings(data *WorkflowData) []string {
 		return warnings
 	}
 	namespace := modelRoutingNamespace(data, data.EngineConfig.ID)
+	routedRoles := routedInlineSubAgentRoles(data)
 	for _, agent := range data.SubAgentModels {
 		if isReservedRouterModelName(agent.Model) {
+			continue
+		}
+		if _, routed := routedRoles[agent.Name]; routed {
 			continue
 		}
 		for _, model := range expandSubagentModelPatterns(agent.Model, data, namespace) {

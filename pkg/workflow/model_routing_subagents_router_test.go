@@ -324,3 +324,207 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 		require.NotContains(t, configJSON, `"task"`)
 	})
 }
+
+func TestInlineSubAgentAutoModel_UnifiedRouterStaging(t *testing.T) {
+	tests := []struct {
+		name           string
+		frontmatter    string
+		subagentBlock  string
+		wantProvider   string
+		wantEngineID   string
+		wantMainRouted bool
+		wantRoleName   string
+	}{
+		{
+			name:           "copilot cli pinned main with bare auto sub-agent",
+			frontmatter:    "model: gpt-5.4\nengine: copilot\n",
+			subagentBlock:  "## agent: `triage`\n---\nmodel: auto\ndescription: Classifies failures\n---\nClassify the failure.\n",
+			wantProvider:   "copilot",
+			wantEngineID:   "copilot",
+			wantMainRouted: false,
+		},
+		{
+			name:           "copilot cli routed main with copilot/auto?effort=medium and explicit name",
+			frontmatter:    "model: router\nengine: copilot\n",
+			subagentBlock:  "## agent: `review`\n---\nname: reviewer\nmodel: copilot/auto?effort=medium\n---\nReview the diff.\n",
+			wantProvider:   "copilot",
+			wantEngineID:   "copilot",
+			wantMainRouted: true,
+			wantRoleName:   "reviewer",
+		},
+		{
+			name:           "copilot sdk native openai pinned main with openai/auto?effort=high",
+			frontmatter:    "model: gpt-5.4\nengine:\n  id: copilot\n  copilot-sdk: true\n  model-provider: openai\n",
+			subagentBlock:  "## agent: `reviewer`\n---\nmodel: openai/auto?effort=high\n---\nReview the diff.\n",
+			wantProvider:   "openai",
+			wantEngineID:   "copilot",
+			wantMainRouted: false,
+		},
+		{
+			name:           "claude native anthropic routed main with anthropic/auto",
+			frontmatter:    "model: router\nengine: claude\n",
+			subagentBlock:  "## agent: `classifier`\n---\nmodel: anthropic/auto\n---\nClassify.\n",
+			wantProvider:   "anthropic",
+			wantEngineID:   "claude",
+			wantMainRouted: true,
+		},
+		{
+			name:           "codex native openai pinned main with auto?effort=low",
+			frontmatter:    "model: gpt-5.4\nengine: codex\n",
+			subagentBlock:  "## agent: `checker`\n---\nmodel: auto?effort=low\n---\nCheck output.\n",
+			wantProvider:   "openai",
+			wantEngineID:   "codex",
+			wantMainRouted: false,
+		},
+		{
+			name:           "pi copilot pinned main with auto sub-agent",
+			frontmatter:    "model: copilot/claude-sonnet-5\nengine: pi\n",
+			subagentBlock:  "## agent: `helper`\n---\nmodel: auto\ndescription: Helps with analysis\n---\nAnalyze files.\n",
+			wantProvider:   "copilot",
+			wantEngineID:   "pi",
+			wantMainRouted: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			source := routerValueBase + tc.frontmatter + "---\n# Main task\nDelegate to sub-agent.\n\n" + tc.subagentBlock
+			compiled := compileDefaultRoutingSource(t, source)
+			require.NoError(t, compiled.err)
+
+			configs := compiled.awfConfigs(t)
+			require.Len(t, configs, 1)
+			cfg := configs[0]
+			require.Equal(t, true, cfg["experimental"].(map[string]any)["modelRouting"])
+
+			routing := cfg["apiProxy"].(map[string]any)["routing"].(map[string]any)
+			require.Equal(t, awfRoutingSubagentsRuntimePathExpr, routing["subagentsFile"])
+			if tc.wantMainRouted {
+				require.Contains(t, routing, "objective")
+				require.Contains(t, routing, "task")
+			} else {
+				require.NotContains(t, routing, "objective")
+				require.NotContains(t, routing, "task")
+			}
+
+			images := cfg["container"].(map[string]any)["images"].(map[string]any)
+			require.Contains(t, images, awfImageRoleRouter, "router image must be included for auto-routed sub-agents")
+
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "`+tc.wantProvider+`"`)
+			require.Contains(t, compiled.lock, `GH_AW_ENGINE_ID: "`+tc.wantEngineID+`"`)
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "1"`)
+			require.NotContains(t, compiled.lock, `GH_AW_MODEL_ROUTING_DISABLED`)
+			if tc.wantRoleName != "" {
+				require.Contains(t, compiled.lock, `\"name\":\"`+tc.wantRoleName+`\"`)
+			}
+			require.NotContains(t, compiled.stderr, "may be incompatible with the")
+		})
+	}
+}
+
+func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
+	const autoHelper = "\n## agent: `helper`\n---\nmodel: auto\ndescription: Helper\n---\nDo work.\n"
+	const pinnedDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "model-routing false opts out",
+			source: routerValueBase + "model-routing: false\nmodel: gpt-5.4\nengine: copilot\n---\nMain.\n" + autoHelper,
+		},
+		{
+			name:   "shadowed models.auto alias",
+			source: routerValueBase + "model: gpt-5.4\nengine: copilot\nmodels:\n  auto: [claude-haiku-4.5]\n---\nMain.\n" + autoHelper,
+		},
+		{
+			name:   "sandbox disabled",
+			source: "---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: read\nfeatures:\n  dangerously-disable-sandbox-agent: true\nsandbox:\n  agent: false\nmodel: gpt-5.4\nengine: copilot\n---\nMain.\n" + autoHelper,
+		},
+		{
+			name:   "model catalog disabled",
+			source: routerValueBase + "model: gpt-5.4\nengine:\n  id: copilot\n  model-catalog: false\n---\nMain.\n" + autoHelper,
+		},
+		{
+			name:   "older AWF pin v0.29.24",
+			source: routerValueBase + "model: gpt-5.4\nengine: copilot\nsandbox:\n  agent:\n    id: awf\n    version: v0.29.24\n---\nMain.\n" + autoHelper,
+		},
+		{
+			name: "closed sandbox.agent.images without router role",
+			source: routerValueBase + "model: gpt-5.4\nengine: copilot\nsandbox:\n  agent:\n    id: awf\n    images:\n" +
+				"      squid: registry.example.com/awf/squid:v0.29.25@sha256:" + pinnedDigest + "\n" +
+				"      agent: registry.example.com/awf/agent:v0.29.25@sha256:" + pinnedDigest + "\n" +
+				"      api-proxy: registry.example.com/awf/api-proxy:v0.29.25@sha256:" + pinnedDigest + "\n" +
+				"      cli-proxy: registry.example.com/awf/cli-proxy:v0.29.25@sha256:" + pinnedDigest + "\n" +
+				"---\nMain.\n" + autoHelper,
+		},
+		{
+			name:   "unsupported google provider on Pi",
+			source: routerValueBase + "model: google/gemini-2.5-pro\nengine: pi\n---\nMain.\n" + autoHelper,
+		},
+		{
+			name:   "workflow COPILOT_PROVIDER_WIRE_MODEL env override",
+			source: routerValueBase + "model: gpt-5.4\nengine: copilot\nenv:\n  COPILOT_PROVIDER_WIRE_MODEL: gpt-5.4\n---\nMain.\n" + autoHelper,
+		},
+		{
+			name:   "mismatched provider prefix openai/auto on copilot",
+			source: routerValueBase + "model: gpt-5.4\nengine: copilot\n---\nMain.\n\n## agent: `helper`\n---\nmodel: openai/auto\n---\nDo work.\n",
+		},
+		{
+			name:   "empty body on copilot auto sub-agent",
+			source: routerValueBase + "model: gpt-5.4\nengine: copilot\n---\nMain.\n\n## agent: `helper`\n---\nmodel: auto\ndescription: Helper\n---\n",
+		},
+		{
+			name:   "invalid role name on auto sub-agent",
+			source: routerValueBase + "model: gpt-5.4\nengine: copilot\n---\nMain.\n\n## agent: `helper`\n---\nname: _helper\nmodel: auto\n---\nDo work.\n",
+		},
+		{
+			name:   "legacy AWF --image-registry selector conflicts with synthesized router manifest",
+			source: routerValueBase + "model: gpt-5.4\nengine: copilot\nsandbox:\n  agent:\n    id: awf\n    args: ['--image-registry', 'registry.example.com/awf']\n---\nMain.\n" + autoHelper,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			compiled := compileDefaultRoutingSource(t, tc.source)
+			require.NoError(t, compiled.err, "ineligible or opted-out auto sub-agent must compile without error")
+			require.NotContains(t, compiled.lock, "GH_AW_ROUTING_SUBAGENTS_FILE")
+			require.NotContains(t, compiled.lock, "GH_AW_ROUTING_SUBAGENTS_AUTO")
+			require.NotContains(t, compiled.lock, "subagentsFile")
+		})
+	}
+
+	t.Run("overriding models.large alone does not shadow built-in models.auto", func(t *testing.T) {
+		source := routerValueBase + "model: gpt-5.4\nengine: copilot\nmodels:\n  large: [gpt-5.4]\n---\nMain.\n" + autoHelper
+		compiled := compileDefaultRoutingSource(t, source)
+		require.NoError(t, compiled.err)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "1"`)
+	})
+
+	t.Run("17 shuffled auto sub-agents admit first 16 by filename stem matching host stager", func(t *testing.T) {
+		var blocks strings.Builder
+		for i := 16; i >= 0; i-- {
+			fmt.Fprintf(&blocks, "\n## agent: `agent-%02d`\n---\nname: role-%02d\nmodel: auto\n---\nWork %d.\n", i, i, i)
+		}
+		source := routerValueBase + "model: gpt-5.4\nengine: copilot\n---\nMain.\n" + blocks.String()
+		compiled := compileDefaultRoutingSource(t, source)
+		require.NoError(t, compiled.err)
+		require.Contains(t, compiled.lock, `\"name\":\"role-00\"`, "lexicographically first stem must be admitted under its runtime role")
+		require.Contains(t, compiled.lock, `\"name\":\"role-15\"`, "16th stem must be admitted under its runtime role")
+		require.NotContains(t, compiled.lock, `\"name\":\"role-16\"`, "17th stem beyond cap must not be admitted")
+	})
+
+	t.Run("model-routing false with explicit router sub-agent signals opt-out for auto siblings", func(t *testing.T) {
+		source := routerValueBase + "model-routing: false\nmodel: gpt-5.4\nengine: copilot\n---\nMain.\n\n" +
+			"## agent: `routed`\n---\nmodel: router/economy\n---\nClassify.\n\n" +
+			"## agent: `auto-sibling`\n---\nmodel: auto\n---\nSummarize.\n"
+		compiled := compileDefaultRoutingSource(t, source)
+		require.NoError(t, compiled.err)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
+		require.NotContains(t, compiled.lock, "GH_AW_ROUTING_SUBAGENTS_AUTO")
+		require.Contains(t, compiled.lock, "GH_AW_MODEL_ROUTING_DISABLED: 1")
+	})
+}
