@@ -192,7 +192,7 @@ func resolvePRCheckoutToken(safeOutputs *SafeOutputsConfig, checkoutMgr *Checkou
 		// When the global app-token minting step may be absent (ignore-if-missing, or no
 		// enabled handler consuming the global app), keep a fallback so the expression
 		// still resolves to a usable token instead of an empty string.
-		if safeOutputs.GitHubApp.shouldIgnoreMissingKey() || !safeOutputsGlobalAppTokenMinted(safeOutputs) {
+		if safeOutputs.GitHubApp.ShouldIgnoreMissingKey() || !safeOutputsGlobalAppTokenMinted(safeOutputs) {
 			fallback := resolveSafeOutputGitHubToken("")
 			if safeOutputs.GitHubToken != "" {
 				fallback = combineTokenExpressions(safeOutputs.GitHubToken, fallback)
