@@ -82,3 +82,37 @@ func TestNewWorkflowDependencyModuleUsesGoBaseline(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, lines, "go "+string(constants.DefaultGoVersion))
 }
+
+func TestGoLSPIntegrationUsesCompiledRuntime(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "cgo.yml"))
+	require.NoError(t, err)
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID   string            `yaml:"id"`
+				Uses string            `yaml:"uses"`
+				Run  string            `yaml:"run"`
+				With map[string]string `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &workflow))
+	steps := workflow.Jobs["lsp-integration-go"].Steps
+	plan, setup, provision := -1, -1, -1
+	for i, step := range steps {
+		switch {
+		case step.ID == "lsp-plan":
+			plan = i
+			require.Equal(t, "node scripts/lsp-integration.cjs plan go", step.Run)
+		case step.With["go-version"] == "${{ steps.lsp-plan.outputs.go-version }}":
+			setup = i
+			require.True(t, strings.HasPrefix(step.Uses, "actions/setup-go@"))
+		case step.Run == "node scripts/lsp-integration.cjs provision go":
+			provision = i
+		}
+	}
+	require.GreaterOrEqual(t, plan, 0)
+	require.Greater(t, setup, plan)
+	require.Greater(t, provision, setup)
+}
