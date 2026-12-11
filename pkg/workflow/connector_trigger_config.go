@@ -47,9 +47,8 @@ type ConnectorRemediationFailure struct {
 	Properties []string `json:"properties,omitempty"`
 }
 
-// ConnectorRemediationMetadata is the machine-readable payload recorded in the
-// gh-aw-manifest "connector_remediation" field when a trigger configuration
-// fails its schema.
+// ConnectorRemediationMetadata is the machine-readable payload returned by
+// gh aw compile --json when a trigger configuration fails its schema.
 type ConnectorRemediationMetadata struct {
 	CompilerVersion string                        `json:"compiler_version,omitempty"`
 	Workflow        string                        `json:"workflow,omitempty"`
@@ -99,8 +98,7 @@ func (e *ConnectorTriggerConfigError) Error() string {
 }
 
 // RenderConnectorRemediation prints each connector-provided remediation prompt
-// once per connector trigger, followed by a "# gh-aw-manifest:" header whose
-// connector_remediation field carries the payloads for downstream tooling.
+// once per connector trigger.
 func RenderConnectorRemediation(payloads []ConnectorRemediationMetadata) string {
 	var output strings.Builder
 	printed := map[string]bool{}
@@ -115,41 +113,7 @@ func RenderConnectorRemediation(payloads []ConnectorRemediationMetadata) string 
 			output.WriteString("  " + promptLine + "\n")
 		}
 	}
-	if header := connectorRemediationManifestHeader(payloads); header != "" {
-		output.WriteString(header + "\n")
-	}
 	return output.String()
-}
-
-// connectorRemediationManifestHeader renders a failed compilation's manifest.
-// Only fields known without a successful compilation are emitted, so absent
-// secrets, actions, and admission are not misreported as empty.
-func connectorRemediationManifestHeader(payloads []ConnectorRemediationMetadata) string {
-	if len(payloads) == 0 {
-		return ""
-	}
-	data, err := json.Marshal(struct {
-		Version              int                            `json:"version"`
-		ConnectorRemediation []ConnectorRemediationMetadata `json:"connector_remediation"`
-	}{currentGHAWManifestVersion, payloads})
-	if err != nil {
-		return ""
-	}
-	return "# gh-aw-manifest: " + string(data)
-}
-
-// ExtractConnectorRemediation mines connector remediation payloads from every
-// "# gh-aw-manifest:" header in compiler output or a log.
-func ExtractConnectorRemediation(content string) ([]ConnectorRemediationMetadata, error) {
-	var payloads []ConnectorRemediationMetadata
-	for _, match := range ghawManifestPattern.FindAllString(content, -1) {
-		manifest, err := ExtractGHAWManifestFromLockFile(match)
-		if err != nil {
-			return nil, err
-		}
-		payloads = append(payloads, manifest.ConnectorRemediation...)
-	}
-	return payloads, nil
 }
 
 // connectorTriggerConfigFailure validates a selected trigger subtree against

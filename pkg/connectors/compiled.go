@@ -270,6 +270,14 @@ func (p *Plan) TriggerNames() []string {
 	return names
 }
 
+func (p *Plan) TriggerConfig(name string) (map[string]any, bool) {
+	trigger, ok := p.spec.Triggers[name]
+	if !ok || trigger.ConfigSchema == nil {
+		return nil, false
+	}
+	return maps.Clone(trigger.Config), true
+}
+
 func (p *Plan) Inputs(capability, name string) (map[string]Input, error) {
 	op, ok := selectedOperation(p.spec, capability, name)
 	if !ok {

@@ -90,10 +90,7 @@ func TestConnectorTriggerConfigSchemaReportsLocatedDiagnostics(t *testing.T) {
 	require.Contains(t, message, "connector-config.md:4:")
 	require.Contains(t, message, "Remediation for connector \"tracker\" trigger \"issue-created\"")
 	require.Equal(t, 1, strings.Count(message, "\n  Set project to an uppercase Jira key"), "remediation is printed once per trigger")
-
-	extracted, extractErr := ExtractConnectorRemediation(message)
-	require.NoError(t, extractErr)
-	require.Equal(t, payloads, extracted)
+	require.NotContains(t, message, "# gh-aw-manifest:")
 }
 
 func TestConnectorTriggerConfigSchemaRequiresConfigurationForBareSelections(t *testing.T) {
@@ -130,23 +127,16 @@ func TestConnectorTriggerConfigErrorDeduplicatesRemediation(t *testing.T) {
 	other.Trigger = "issue-updated"
 	message := (&ConnectorTriggerConfigError{Triggers: []ConnectorRemediationMetadata{payload, payload, other}}).Error()
 	require.Equal(t, 2, strings.Count(message, "Remediation for connector"))
-	extracted, err := ExtractConnectorRemediation(message)
-	require.NoError(t, err)
-	require.Len(t, extracted, 3, "every failure keeps its machine-readable payload")
-	require.Equal(t, 1, strings.Count(message, "# gh-aw-manifest: "), "payloads share one manifest header")
+	require.NotContains(t, message, "# gh-aw-manifest:")
 	require.NotContains(t, message, "gh-aw-metadata")
 }
 
-func TestExtractConnectorRemediationReadsManifestPayloads(t *testing.T) {
-	content := "# gh-aw-metadata: {\"schema_version\":\"v3\",\"frontmatter_hash\":\"abc\"}\n" +
-		"# gh-aw-manifest: {\"version\":1,\"secrets\":[],\"actions\":[],\"mcp_servers\":[],\"admission\":false,\"agent_metadata\":{}}\n" +
-		"# gh-aw-manifest: {\"version\":1,\"connector_remediation\":[{\"connector\":{\"alias\":\"jira\",\"id\":\"aw.github.com/jira\"},\"trigger\":\"issue-created\",\"path\":\"/on/jira-issue-created\",\"failures\":[]}]}\n"
-	payloads, err := ExtractConnectorRemediation(content)
+func TestCollectConnectorConfigsForManifest(t *testing.T) {
+	data, err := parseConnectorConfigWorkflow(t, "on:\n  tracker-issue-created:\n    project: ENG\n")
 	require.NoError(t, err)
-	require.Len(t, payloads, 1)
-	require.Equal(t, "jira", payloads[0].Connector.Alias)
 
-	manifest, err := ExtractGHAWManifestFromLockFile(strings.SplitN(content, "\n", 3)[2])
-	require.NoError(t, err)
-	require.Len(t, manifest.ConnectorRemediation, 1, "the standard manifest parser decodes the payload")
+	configs := collectConnectorConfigsForManifest(data)
+	require.Equal(t, []GHAWManifestConnectorConfig{{
+		Alias: "tracker", Trigger: "issue-created", Config: map[string]any{"project": "ENG"},
+	}}, configs)
 }

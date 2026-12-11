@@ -682,7 +682,13 @@ validate the same subtree.
 
 On success, the compiler freezes the options that are not filters into
 the compiler-owned internal `config` field of the frozen `ConnectorSpec`
-trigger. Authors MUST NOT declare `config`. On failure, the compiler:
+trigger. Authors MUST NOT declare `config`. On successful compilation, the
+parsed values are also recorded in the `connector_configs` field of the
+generated `gh-aw-manifest`, keyed by connector alias and trigger. This field
+contains the parsed configuration only, not the schema or remediation prompt,
+so CAO can parse it downstream.
+
+On failure, the compiler:
 
 1. Reports every violation, up to 32 per trigger, with the YAML line and
    column, the JSON Pointer property path, the violated keyword, and its
@@ -690,25 +696,20 @@ trigger. Authors MUST NOT declare `config`. On failure, the compiler:
 2. Prints the connector's `remediation` prompt verbatim once per connector
    trigger, no matter how many failures or aliases refer to it. The compiler
    MUST NOT execute or interpret the prompt.
-3. Emits one `# gh-aw-manifest:` line, in the same single-line JSON header
-   format as lock files, with `version` and a `connector_remediation` array
-   holding one payload per failing trigger. The compiler MUST NOT emit a
-   `# gh-aw-metadata:` line for these failures. The same array appears in
-   `gh aw compile --json` results as `connector_remediation`. The payload is
-   produced even though no lock file is written.
-
-The failure manifest omits fields that need a successful compilation, such
-as `secrets`, `actions` and `admission`. Manifest extractors MUST treat
-`connector_remediation` as optional. Each payload's fields are `compiler_version`, `workflow`,
-`connector` (`alias`, `id`, `api_version`, and the `digest` of the frozen
-spec, which serves as the connector version), `trigger`, `path`, `failures`,
-and `remediation`. Each failure carries a stable diagnostic `id`
-(`GHAW-CTC-` followed by 12 hex characters derived from the connector ID,
-trigger, violation path, and schema path), plus `path`, `line`, `column`,
-`keyword`, `schema_path`, `message`, and, for unknown properties, the offending
-property names. Messages derive only from schema constraints. IDs are stable
-across values and across qualified and gateway syntax, so downstream tooling
-can mine recurring failures across compilation attempts.
+3. Emits the diagnostics through the standard compiler error API and does not
+   write a lock file or a failure manifest. The machine-readable remediation
+   payload appears in `gh aw compile --json` results as
+   `connector_remediation`. Each payload's fields are `compiler_version`,
+   `workflow`, `connector` (`alias`, `id`, `api_version`, and the `digest` of
+   the frozen spec, which serves as the connector version), `trigger`, `path`,
+   `failures`, and `remediation`. Each failure carries a stable diagnostic `id`
+   (`GHAW-CTC-` followed by 12 hex characters derived from the connector ID,
+   trigger, violation path, and schema path), plus `path`, `line`, `column`,
+   `keyword`, `schema_path`, `message`, and, for unknown properties, the
+   offending property names. Messages derive only from schema constraints.
+   IDs are stable across values and across qualified and gateway syntax, so
+   downstream tooling can mine recurring failures across compilation
+   attempts.
 
 ## 9. Minimal declaration and consumer
 
@@ -1216,9 +1217,8 @@ sections 4–8; this specification defines no new public error-code registry.
   can define trigger configuration without changes to the compiler's built-in schema.
 - Required located, value-free schema diagnostics and remediation prompts
   printed once per connector trigger.
-- Added the `connector_remediation` gh-aw-manifest field with stable
-  diagnostic IDs, emitted as a `# gh-aw-manifest:` compiler output line and as
-  `connector_remediation` in JSON results, including on failed compilation.
+- Added parsed connector trigger configuration to the `connector_configs`
+  gh-aw-manifest field for CAO, and stable diagnostic IDs in JSON results.
 
 ### Version 1.5.0 (Experimental Working Draft) — 2026-11-28
 

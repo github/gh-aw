@@ -21,8 +21,7 @@ type WorkflowFailure struct {
 	Path          string   // File path of the workflow
 	ErrorCount    int      // Number of errors in this workflow
 	ErrorMessages []string // Actual error messages to display to the user
-	// ConnectorRemediation holds connector trigger remediation payloads to
-	// print, with their "# gh-aw-metadata:" headers, after the errors.
+	// ConnectorRemediation holds connector trigger prompts to print after errors.
 	ConnectorRemediation []workflow.ConnectorRemediationMetadata
 }
 

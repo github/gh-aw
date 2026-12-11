@@ -34,6 +34,8 @@ connectors:
           subject: /issue/id
         verificationProfile: example.com/hmac-sha256
         resourceOrigins: [https://api.example.com]
+        resources:
+          /issue/id: issues
         configSchema:
           type: object
           additionalProperties: false
@@ -45,6 +47,8 @@ connectors:
         remediation: |
           Read connector_remediation from gh aw compile --json.
           Set project to an uppercase project key, then recompile.
+    resources:
+      issues: [ISSUE-1]
 ---
 Shared tracker connector.
 `
@@ -71,7 +75,7 @@ func TestCompileConnectorTriggerConfigFailurePersistsRemediation(t *testing.T) {
 		require.NotContains(t, issue.Message, "lowercase-key")
 	}
 
-	// The JSON document carries the same payload as the "# gh-aw-manifest:" connector_remediation field.
+	// The compile JSON document carries structured remediation diagnostics.
 	encoded, err := json.Marshal(result.validationResult)
 	require.NoError(t, err)
 	var decoded struct {
@@ -85,4 +89,31 @@ func TestCompileConnectorTriggerConfigFailurePersistsRemediation(t *testing.T) {
 	require.Equal(t, "triage.md", payload.Workflow)
 	require.Contains(t, payload.Remediation, "uppercase project key")
 	require.NotContains(t, string(encoded), "lowercase-key", "configuration values are never recorded")
+}
+
+func TestCompileConnectorTriggerConfigStoresParsedConfigInManifest(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, initTestGitRepo(root))
+	enableWebhookTriggers(t, root)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "tracker.md"), []byte(connectorTriggerConfigShared), 0o600))
+	path := filepath.Join(root, "triage.md")
+	source := "---\non:\n  tracker-issue-created:\n    project: ENG\nimports:\n  - tracker.md\npermissions:\n  contents: read\nengine: copilot\n---\nTriage issues.\n"
+	require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+
+	result := compileWorkflowFile(context.Background(), workflow.NewCompiler(), path, compileWorkflowFileOptions{})
+	require.True(t, result.success, "%+v", result.validationResult.Errors)
+
+	lockContent, err := os.ReadFile(filepath.Join(root, "triage.lock.yml"))
+	require.NoError(t, err)
+	manifest, err := workflow.ExtractGHAWManifestFromLockFile(string(lockContent))
+	require.NoError(t, err)
+	require.Equal(t, []workflow.GHAWManifestConnectorConfig{{
+		Alias: "tracker", Trigger: "issue-created", Config: map[string]any{"project": "ENG"},
+	}}, manifest.ConnectorConfigs)
+
+	manifestJSON, err := json.Marshal(manifest)
+	require.NoError(t, err)
+	require.NotContains(t, string(manifestJSON), "configSchema")
+	require.NotContains(t, string(manifestJSON), "remediation")
+	require.NotContains(t, string(manifestJSON), "connector_remediation")
 }
