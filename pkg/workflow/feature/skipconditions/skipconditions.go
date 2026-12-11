@@ -5,6 +5,8 @@ package skipconditions
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -89,14 +91,24 @@ func decodeOnMap(onMap map[string]any) (Config, error) {
 		}
 		cfg.IfCheckFailing = checkFailing
 	}
-	if raw, exists := onMap["skip-roles"]; exists && raw != nil {
-		cfg.Roles = parseOptionalStringSlice(raw)
+	var err error
+	if raw, exists := onMap["skip-roles"]; exists {
+		cfg.Roles, err = decodeOptionalStringSlice(raw, "on.skip-roles")
+		if err != nil {
+			return Config{}, err
+		}
 	}
-	if raw, exists := onMap["skip-bots"]; exists && raw != nil {
-		cfg.Bots = parseOptionalStringSlice(raw)
+	if raw, exists := onMap["skip-bots"]; exists {
+		cfg.Bots, err = decodeOptionalStringSlice(raw, "on.skip-bots")
+		if err != nil {
+			return Config{}, err
+		}
 	}
-	if raw, exists := onMap["skip-author-associations"]; exists && raw != nil {
-		cfg.AuthorAssociations = decodeAuthorAssociations(raw)
+	if raw, exists := onMap["skip-author-associations"]; exists {
+		cfg.AuthorAssociations, err = decodeAuthorAssociations(raw)
+		if err != nil {
+			return Config{}, err
+		}
 	}
 	return cfg, nil
 }
@@ -255,14 +267,17 @@ func decodeStrictStringList(raw any, notListMsg, badItemFmt string) ([]string, e
 	}
 }
 
-func decodeAuthorAssociations(raw any) map[string][]string {
+func decodeAuthorAssociations(raw any) (map[string][]string, error) {
 	rawMap, ok := raw.(map[string]any)
 	if !ok {
-		return nil
+		return nil, fmt.Errorf("on.skip-author-associations must be an object, got %T", raw)
 	}
 	result := make(map[string][]string)
-	for eventName, associationsValue := range rawMap {
-		associations := parseOptionalStringSlice(associationsValue)
+	for _, eventName := range slices.Sorted(maps.Keys(rawMap)) {
+		associations, err := decodeOptionalStringSlice(rawMap[eventName], "on.skip-author-associations."+eventName)
+		if err != nil {
+			return nil, err
+		}
 		if len(associations) == 0 {
 			continue
 		}
@@ -279,37 +294,30 @@ func decodeAuthorAssociations(raw any) map[string][]string {
 		result[eventName] = sliceutil.Deduplicate(normalized)
 	}
 	if len(result) == 0 {
-		return nil
+		return nil, nil
 	}
-	return result
+	return result, nil
 }
 
-func parseOptionalStringSlice(raw any) []string {
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil
+func decodeOptionalStringSlice(raw any, field string) ([]string, error) {
+	if value, ok := raw.(string); ok {
+		if value == "" {
+			return nil, nil
 		}
-		return []string{v}
-	case []string:
-		var out []string
-		for _, item := range v {
-			if item != "" {
-				out = append(out, item)
-			}
-		}
-		return out
-	case []any:
-		var out []string
-		for _, item := range v {
-			if s, ok := item.(string); ok && s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
-	default:
-		return nil
+		return []string{value}, nil
 	}
+	values, err := decodeStrictStringList(raw,
+		fmt.Sprintf("%s must be a string or list of strings, got %T", field, raw),
+		field+" list items must be strings, got %T",
+	)
+	if err != nil {
+		return nil, err
+	}
+	values = slices.DeleteFunc(values, func(value string) bool { return value == "" })
+	if len(values) == 0 {
+		return nil, nil
+	}
+	return values, nil
 }
 
 func mergeUniqueOptional(top, imported []string) []string {

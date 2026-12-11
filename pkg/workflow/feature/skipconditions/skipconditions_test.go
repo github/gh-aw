@@ -195,6 +195,26 @@ func TestDecodeRolesBotsAndAuthorAssociations(t *testing.T) {
 	}, cfg.AuthorAssociations)
 }
 
+func TestDecodeRejectsMalformedSkipFilters(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		on   map[string]any
+		err  string
+	}{
+		{"roles mixed list", map[string]any{"skip-roles": []any{"admin", 42}}, "on.skip-roles list items must be strings, got int"},
+		{"bots boolean", map[string]any{"skip-bots": true}, "on.skip-bots must be a string or list of strings, got bool"},
+		{"bots mixed list", map[string]any{"skip-bots": []any{"dependabot[bot]", 42}}, "on.skip-bots list items must be strings, got int"},
+		{"associations list", map[string]any{"skip-author-associations": []any{"OWNER"}}, "on.skip-author-associations must be an object, got []interface {}"},
+		{"association null", map[string]any{"skip-author-associations": map[string]any{"issues": nil}}, "on.skip-author-associations.issues must be a string or list of strings, got <nil>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := Decode(tc.on)
+			require.EqualError(t, err, tc.err)
+			assert.Equal(t, Config{}, cfg)
+		})
+	}
+}
+
 func TestResolveMergesAndExpandsBotAliases(t *testing.T) {
 	t.Run("zero value stays zero", func(t *testing.T) {
 		assert.Equal(t, Config{}, Resolve(Config{}, nil, nil))
