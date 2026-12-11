@@ -476,7 +476,7 @@ engine: copilot
 			require.NotNil(t, result)
 
 			if tt.expectedName != "" {
-				assert.Equal(t, tt.expectedName, result.frontmatterName)
+				assert.Equal(t, tt.expectedName, result.parsedFrontmatter.Name)
 			}
 		})
 	}
@@ -662,7 +662,7 @@ tracker-id: TEST-123
 	require.NoError(t, err)
 	require.NotNil(t, result)
 
-	assert.Equal(t, "TEST-123", result.trackerID, "Tracker ID should be extracted")
+	assert.Equal(t, "TEST-123", result.parsedFrontmatter.TrackerID, "Tracker ID should be extracted")
 }
 
 // TestProcessToolsAndMarkdown_CustomEngineNoTools tests that codex engine rejects restricted bash allowlists

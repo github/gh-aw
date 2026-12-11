@@ -37,11 +37,24 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	if err != nil {
 		return nil, &frontmatterConfigError{field: "github-app", cause: err}
 	}
+	if value, exists := frontmatter["tracker-id"]; exists {
+		if _, ok := value.(string); !ok {
+			frontmatterTypesLog.Printf("Invalid tracker-id type: %T", value)
+			return nil, &frontmatterConfigError{
+				field: "tracker-id",
+				cause: fmt.Errorf("tracker-id must be a string, got %T. Example: tracker-id: \"my-tracker-123\"", value),
+			}
+		}
+	}
 	normalized := normalizeFrontmatterConfig(frontmatter)
 	config, err := decodeFrontmatterConfig(normalized)
 	if err != nil {
 		return nil, err
 	}
+	config.Description = strings.TrimSpace(config.Description)
+	config.Intent = strings.TrimSpace(config.Intent)
+	config.Source = strings.TrimSpace(config.Source)
+	config.Redirect = strings.TrimSpace(config.Redirect)
 	if err := validateParsedFrontmatterConfig(config, frontmatter); err != nil {
 		return nil, err
 	}
@@ -54,6 +67,16 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	config.GitHubApp = githubApp
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
 	return config, nil
+}
+
+// decodeFrontmatterRedirect decodes and trims only the redirect field for
+// redirect-only placeholder detection before full workflow validation.
+func decodeFrontmatterRedirect(frontmatter map[string]any) string {
+	redirect, ok := frontmatter["redirect"].(string)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(redirect)
 }
 
 func decodeFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, error) {
@@ -198,6 +221,13 @@ func describeExpectedJSONType(t reflect.Type) string {
 }
 
 func validateParsedFrontmatterConfig(config *FrontmatterConfig, frontmatter map[string]any) error {
+	if _, exists := frontmatter["tracker-id"]; exists {
+		trackerID, err := validateTrackerID(config.TrackerID)
+		if err != nil {
+			return &frontmatterConfigError{field: "tracker-id", cause: err}
+		}
+		config.TrackerID = trackerID
+	}
 	if err := validateFrontmatterCacheShape(config.Cache); err != nil {
 		return &frontmatterConfigError{field: "cache", cause: err}
 	}
@@ -211,6 +241,27 @@ func validateParsedFrontmatterConfig(config *FrontmatterConfig, frontmatter map[
 		return wrapFrontmatterFieldError("runs-on-slim", err)
 	}
 	return validateSafeOutputRunsOn(frontmatter["safe-outputs"])
+}
+
+func validateTrackerID(raw string) (string, error) {
+	trackerID := strings.TrimSpace(raw)
+	if len(trackerID) < 8 {
+		frontmatterTypesLog.Printf("tracker-id too short: %d characters", len(trackerID))
+		return "", fmt.Errorf("tracker-id is %d characters long, expected at least 8 characters. Example: tracker-id: \"my-tracker-123\"", len(trackerID))
+	}
+	if len(trackerID) > 128 {
+		frontmatterTypesLog.Printf("tracker-id too long: %d characters", len(trackerID))
+		return "", fmt.Errorf("tracker-id is %d characters long, expected at most 128 characters. Example: tracker-id: \"my-tracker-123\"", len(trackerID))
+	}
+	for i, char := range trackerID {
+		if (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') &&
+			(char < '0' || char > '9') && char != '-' && char != '_' {
+			frontmatterTypesLog.Printf("Invalid character in tracker-id at position %d", i+1)
+			return "", fmt.Errorf("tracker-id has unsupported character '%c' at position %d, expected only alphanumeric characters, hyphens, and underscores. Example: tracker-id: \"my-tracker-123\"", char, i+1)
+		}
+	}
+	frontmatterTypesLog.Printf("Successfully validated tracker-id: %s", trackerID)
+	return trackerID, nil
 }
 
 func wrapFrontmatterFieldError(field string, err error) error {
