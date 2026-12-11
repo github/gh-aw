@@ -10,7 +10,7 @@ sidebar:
 **Version**: 0.1.0  
 **Status**: Working Draft  
 **Date**: 2026-05-10  
-**Last Updated**: 2026-12-06<br>
+**Last Updated**: 2026-12-11<br>
 **Editors**: GitHub gh-aw Team
 
 ---
@@ -162,6 +162,8 @@ The following fields previously existed in schema but were missed in spec CLI ma
 AWF v0.29.17 restricts `apiProxy.routing.objective.goal` to `cost`. Its backward-compatible reader accepts legacy routing-table bundles, not `cost-speed` requests. gh-aw restricts `apiProxy.routing.objective.goal` to `cost` in both compiler validation and the embedded schema across all AWF versions (including older pins). Existing feature minimums remain unchanged.
 
 AWF v0.29.24 packages v3 cost-only routing tables and removes legacy `cost-speed` table loading. gh-aw already emits only `goal: cost` and uses the release-pinned router image, so no config migration or minimum-version change is required. The published schema, runtime schema, and release schema asset add optional `apiProxy.steering.deadlineMs` for an absolute advisory deadline; gh-aw does not emit it, so generation and the embedded schema remain unchanged. Exposing it requires a version gate and a timestamp derived from the Actions step start, not AWF agent start. Adaptive routing accepts older summaries without `last_ok` and ignores legacy suspension/share fields; aligning gh-aw's learning summaries with the new selector remains follow-up work. Native Unified Agent Session JSONL evidence is emitted by AWF without a new compiler config field.
+
+AWF v0.29.25 adds optional `apiProxy.routing.subagentsFile` for routing sub-agents with or without a main-agent task. gh-aw does not emit this field. Its main-agent routing config still supplies both `task` and `objective`, so the embedded schema and feature minimums need no change.
 
 The v0.29.17 published schema, runtime schema, and release schema asset also add optional `apiProxy.routing.topK` (integer, 1–32). gh-aw does not emit this field; exposing ranked routing options remains follow-up work. The upstream spec additionally documents CLI-only `--home` and the optional Azure Foundry provider port; neither requires a new compiler-emitted config field.
 
