@@ -186,10 +186,20 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 	if err := validateRouterModelAliases(data, modelList); err != nil {
 		return err
 	}
+	inlineNames := inlineSubAgentNames(data)
 	for _, agent := range data.SubAgentModels {
-		if isReservedRouterModelName(agent.Model) {
-			return otherJob(fmt.Sprintf("sub-agent %q model", agent.Name), agent.Model)
+		if !isReservedRouterModelName(agent.Model) {
+			continue
 		}
+		field := fmt.Sprintf("sub-agent %q model", agent.Name)
+		if _, isInline := inlineNames[agent.Name]; isInline {
+			if _, err := routerModelMode(field, agent.Model); err != nil {
+				return err
+			}
+			continue
+		}
+		return NewValidationError(field, agent.Model, "router values on sub-agents are supported only on inline sub-agents",
+			"Declare the sub-agent inline with ## agent: `name` to use "+validRouterModelValues()+", or pin a concrete model here.")
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && isReservedRouterModelName(data.SafeOutputs.ThreatDetection.Model) {
 		return otherJob("safe-outputs.threat-detection.model", data.SafeOutputs.ThreatDetection.Model)

@@ -8,9 +8,9 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.17.0\
+**Version**: 1.18.0\
 **Status**: Draft\
-**Publication Date**: 2026-11-30\
+**Publication Date**: 2026-12-11\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [model-alias-specification](/gh-aw/specs/model-alias-specification/)\
 **Latest Published Version**: This document
@@ -630,13 +630,13 @@ The builtin alias set does NOT define a `""` entry. When a workflow also omits `
 | `router/balanced` | Model routing with `goal: cost` and `mode: balanced` |
 | `router/robust` | Model routing with `goal: cost` and `mode: robust` |
 
-A router value is accepted only as the main agent's model (top-level `model`, `engine.model`, or an imported workflow's model). The compiler MUST normalize it into the equivalent `engine.model-routing` configuration and MUST NOT pass it to the engine as a model identifier. Implementations MUST reject:
+A router value is accepted as the main agent's model (top-level `model`, `engine.model`, or an imported workflow's model) and in inline sub-agent frontmatter (`## agent:`) on eligible built-in engines (Copilot, Claude, Codex, and Pi; see [Automatic Model Selection Specification §8.3](/gh-aw/specs/automatic-model-selection-specification/#83-sub-agents)). For the main agent, the compiler MUST normalize it into the equivalent `engine.model-routing` configuration; for inline sub-agents, the compiler stages host-side startup classification and resolves each child through AWF's router-backed `POST /select-model` endpoint. In all cases, implementations MUST NOT pass a router value upstream as a literal model identifier. Implementations MUST reject:
 
 - any other identifier in the reserved namespace (for example `router/fast` or `router/Economy`), listing the valid router values;
 - router values with parameters, such as `router/economy?effort=high`;
 - a `models:` alias named `router`, and router values in alias entries, `models.allowed`, `models.blocked`, `engine.model-routing.allowed-models`, or `engine.fallback-models`;
-- router values for sub-agents, threat detection, evals, or other jobs;
-- a router value combined with `engine.model-routing` or `engine.fallback-models`.
+- router values for non-inline sub-agent files, threat detection, evals, enclaves, or other jobs;
+- a main-agent router value combined with `engine.model-routing` or `engine.fallback-models`.
 
 Routing behavior, shortlists (`model-routing.allowed-models`), top-level opt-out (`model-routing: false`), `cost-speed` rejection, and runtime expression resolution of router values are specified in the [Automatic Model Selection Specification §6](/gh-aw/specs/automatic-model-selection-specification/#6-routed-selection). See also [Model Routing](/gh-aw/reference/model-routing/).
 
@@ -1071,6 +1071,10 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.18.0 (Draft)
+
+- **Added**: §9.4 documents acceptance of explicit `router`, `router/economy`, `router/balanced`, and `router/robust` values in inline sub-agent frontmatter on eligible built-in engines with AWF and `apiProxy` v0.29.25+, including router-backed `POST /select-model` resolution and rejection of unsupported router values or parameters.
 
 ### Version 1.17.0 (Draft)
 

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -348,38 +349,57 @@ func TestFormal_CustomAttributesResourceAttributesIndependent(t *testing.T) {
 }
 
 // P18 — MergePrecedenceBaseWinsOverOverride
-// mergeOTLPStringMaps must give base values priority over override values when
+// Merging attributes must give main values priority over imported values when
 // the same key exists in both maps. Disjoint keys from both maps must appear in
 // the result.
 func TestFormal_MergePrecedenceBaseWinsOverOverride(t *testing.T) {
-	base := map[string]string{
-		"shared.key":    "base-value",
-		"base-only.key": "base-only-value",
-	}
-	override := map[string]string{
-		"shared.key":        "override-value",
-		"override-only.key": "override-only-value",
-	}
-
-	merged := mergeOTLPStringMaps(base, override)
+	resolved, err := observability.Resolve(
+		observability.Config{
+			State: observability.StateConfigured,
+			Attributes: map[string]string{
+				"shared.key":    "base-value",
+				"base-only.key": "base-only-value",
+			},
+		},
+		[]observability.Config{{
+			State: observability.StateConfigured,
+			Attributes: map[string]string{
+				"shared.key":        "override-value",
+				"override-only.key": "override-only-value",
+			},
+		}},
+		nil,
+	)
+	require.NoError(t, err)
 
 	// Base wins on collision.
-	assert.Equal(t, "base-value", merged["shared.key"])
+	assert.Equal(t, "base-value", resolved.Attributes["shared.key"])
 	// Disjoint keys from both sides are present.
-	assert.Equal(t, "base-only-value", merged["base-only.key"])
-	assert.Equal(t, "override-only-value", merged["override-only.key"])
-	assert.Len(t, merged, 3)
+	assert.Equal(t, "base-only-value", resolved.Attributes["base-only.key"])
+	assert.Equal(t, "override-only-value", resolved.Attributes["override-only.key"])
+	assert.Len(t, resolved.Attributes, 3)
 }
 
 // P19 — MergeOfEmptyMapsYieldsNil
-// mergeOTLPStringMaps must return nil (not an allocated empty map) when both
-// inputs are nil or empty, so callers can rely on nil as a sentinel for
-// "no attributes configured".
+// Merging nil or empty attribute maps must return nil (not an allocated empty
+// map), so callers can rely on nil as a sentinel for "no attributes configured".
 func TestFormal_MergeOfEmptyMapsYieldsNil(t *testing.T) {
-	assert.Nil(t, mergeOTLPStringMaps(nil, nil))
-	assert.Nil(t, mergeOTLPStringMaps(map[string]string{}, nil))
-	assert.Nil(t, mergeOTLPStringMaps(nil, map[string]string{}))
-	assert.Nil(t, mergeOTLPStringMaps(map[string]string{}, map[string]string{}))
+	for _, tc := range []struct {
+		main, imp map[string]string
+	}{
+		{nil, nil},
+		{map[string]string{}, nil},
+		{nil, map[string]string{}},
+		{map[string]string{}, map[string]string{}},
+	} {
+		resolved, err := observability.Resolve(
+			observability.Config{State: observability.StateConfigured, Attributes: tc.main},
+			[]observability.Config{{State: observability.StateConfigured, Attributes: tc.imp}},
+			nil,
+		)
+		require.NoError(t, err)
+		assert.Nil(t, resolved.Attributes)
+	}
 }
 
 // P20 — MetricResourceCardinalityBound

@@ -79,6 +79,9 @@ func subAgentModelPolicyWarnings(data *WorkflowData, allowed, blocked []string) 
 	}
 	var warnings []string
 	for _, agent := range data.SubAgentModels {
+		if isReservedRouterModelName(agent.Model) {
+			continue
+		}
 		if !subAgentModelAllowedByPolicy(agent.Model, data, allowed, blocked) {
 			warnings = append(warnings, fmt.Sprintf("sub-agent %q model %q is outside models.allowed or models.blocked (or resolves to no models); AWF will reject its requests", agent.Name, agent.Model))
 		}
@@ -192,6 +195,9 @@ func modelRoutingCompileWarnings(data *WorkflowData) []string {
 	}
 	namespace := modelRoutingNamespace(data, data.EngineConfig.ID)
 	for _, agent := range data.SubAgentModels {
+		if isReservedRouterModelName(agent.Model) {
+			continue
+		}
 		for _, model := range expandSubagentModelPatterns(agent.Model, data, namespace) {
 			if !modelRoutingEngineSupportsModel(data.EngineConfig.ID, model) {
 				warnings = append(warnings, fmt.Sprintf("sub-agent %q model %q may be incompatible with the %s engine's model-routing API", agent.Name, agent.Model, data.EngineConfig.ID))
