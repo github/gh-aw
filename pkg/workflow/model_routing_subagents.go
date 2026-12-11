@@ -1,6 +1,8 @@
 // This file implements compiler-side eligibility, provider resolution, and AWF
-// router-sidecar wiring for inline sub-agents that declare explicit router
-// values (`router`, `router/economy`, `router/balanced`, `router/robust`).
+// router-sidecar wiring for routed inline sub-agents: explicit router values
+// (`router`, `router/economy`, `router/balanced`, `router/robust`) and
+// unshadowed `auto` (including matching `<provider>/auto` and `auto?effort=...`)
+// on eligible workflows without `model-routing: false`.
 
 package workflow
 
@@ -28,6 +30,48 @@ type inlineSubAgentRoutingInfo struct {
 	model       string
 	description string
 	body        string
+}
+
+func canonicalSubagentProvider(prefix string) string {
+	switch strings.ToLower(strings.TrimSpace(prefix)) {
+	case "github", "copilot", "github-copilot", "github_models":
+		return "copilot"
+	case "openai", "codex":
+		return "openai"
+	case "anthropic":
+		return "anthropic"
+	default:
+		return ""
+	}
+}
+
+// isMatchingAutoSubagentModel reports whether model is an unprefixed `auto` or
+// `<provider>/auto` matching the sub-agent's effective AWF provider (with
+// optional query parameters such as `?effort=high`).
+func isMatchingAutoSubagentModel(model, provider string) bool {
+	trimmed := strings.TrimSpace(model)
+	if trimmed == "" || containsExpression(trimmed) || isReservedRouterModelName(trimmed) {
+		return false
+	}
+	if provider != "copilot" && provider != "openai" && provider != "anthropic" {
+		return false
+	}
+	base, _, _ := strings.Cut(trimmed, "?")
+	prefix, id, hasSlash := strings.Cut(base, "/")
+	if !hasSlash {
+		return strings.EqualFold(strings.TrimSpace(base), "auto")
+	}
+	return strings.EqualFold(strings.TrimSpace(id), "auto") && canonicalSubagentProvider(prefix) == provider
+}
+
+func isValidRoutedSubAgentRole(role string) bool {
+	return role != "" && !strings.EqualFold(role, "main") && len(role) <= maxRoutedSubAgentRoleLength && routedSubAgentRolePattern.MatchString(role)
+}
+
+func hasRoutedSubAgentPrompt(agent inlineSubAgentRoutingInfo, engineID string) bool {
+	// Activation replaces the description on Copilot and Claude; Codex requires a body at launch.
+	needsBody := !strings.EqualFold(engineID, string(constants.PiEngine))
+	return agent.body != "" || (!needsBody && agent.description != "")
 }
 
 // inlineSubAgentRoutingMetadata includes pinned agents so validation can detect
@@ -61,15 +105,115 @@ func inlineSubAgentRoutingMetadata(data *WorkflowData) []inlineSubAgentRoutingIn
 	return agents
 }
 
-// hasRoutedInlineSubAgents reports whether any inline sub-agent declares a
-// router model value.
-func hasRoutedInlineSubAgents(data *WorkflowData) bool {
+// hasExplicitRoutedInlineSubAgents reports whether any inline sub-agent declares
+// an explicit router model value (`router` or `router/*`).
+func hasExplicitRoutedInlineSubAgents(data *WorkflowData) bool {
 	for _, agent := range inlineSubAgentRoutingMetadata(data) {
 		if isReservedRouterModelName(agent.model) {
 			return true
 		}
 	}
 	return false
+}
+
+// isDirectAutoAliasUnshadowed reports whether models.auto itself was not
+// overridden (matching runtime isAutoAliasShadowed: overriding models.large
+// alone does not shadow built-in auto).
+func isDirectAutoAliasUnshadowed(mappings map[string][]string) bool {
+	entries, exists := mappings["auto"]
+	if !exists {
+		return true
+	}
+	return slices.Equal(entries, getBuiltinOnlyAliasMap()["auto"])
+}
+
+// autoRoutedInlineSubAgents returns inline sub-agents declaring unshadowed
+// `auto` (including matching `<provider>/auto` and `auto?effort=...`) that are
+// eligible for host-staged router classification. Opted-out (`model-routing:
+// false`), shadowed `models.auto`, or ineligible workflows/roles roll back
+// cleanly by returning nil without error.
+func autoRoutedInlineSubAgents(data *WorkflowData) []inlineSubAgentRoutingInfo {
+	if data == nil || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled {
+		return nil
+	}
+	if !isDirectAutoAliasUnshadowed(data.ModelMappings) {
+		return nil
+	}
+	agents := inlineSubAgentRoutingMetadata(data)
+	if len(agents) == 0 {
+		return nil
+	}
+	provider, err := subagentRoutingWorkflowEligibility(data, data.EngineConfig.ID, nil)
+	if err != nil {
+		return nil
+	}
+	roleCounts := make(map[string]int, len(agents))
+	explicitCount := 0
+	for _, agent := range agents {
+		roleCounts[agent.role]++
+		if isReservedRouterModelName(agent.model) {
+			explicitCount++
+		}
+	}
+	remaining := maxRoutedSubAgentRoles - explicitCount
+	if remaining <= 0 {
+		return nil
+	}
+	// If auto sub-agents are what would activate the router sidecar, verify the
+	// synthesized image manifest first so legacy image selectors (--image-registry,
+	// ssl-bump, unpinned AWF versions) roll back cleanly instead of failing compile.
+	if !isModelRoutingEnabled(data) && explicitCount == 0 {
+		if err := validateSandboxAgentImagesForSidecar(data, true); err != nil {
+			return nil
+		}
+	}
+	// Sort by filename stem (agent.name) to match stage_routing_subagents.cjs
+	// deterministically under the 16-role cap.
+	slices.SortFunc(agents, func(a, b inlineSubAgentRoutingInfo) int {
+		return strings.Compare(a.name, b.name)
+	})
+	var autoRouted []inlineSubAgentRoutingInfo
+	for _, agent := range agents {
+		if len(autoRouted) >= remaining {
+			break
+		}
+		if !isMatchingAutoSubagentModel(agent.model, provider) {
+			continue
+		}
+		if !isValidRoutedSubAgentRole(agent.role) || roleCounts[agent.role] > 1 || !hasRoutedSubAgentPrompt(agent, data.EngineConfig.ID) {
+			continue
+		}
+		autoRouted = append(autoRouted, agent)
+	}
+	return autoRouted
+}
+
+func hasAutoRoutedInlineSubAgents(data *WorkflowData) bool {
+	return len(autoRoutedInlineSubAgents(data)) > 0
+}
+
+// hasRoutedInlineSubAgents reports whether any inline sub-agent is staged for
+// router-backed selection (explicit router values or eligible unshadowed auto).
+func hasRoutedInlineSubAgents(data *WorkflowData) bool {
+	return hasExplicitRoutedInlineSubAgents(data) || hasAutoRoutedInlineSubAgents(data)
+}
+
+func routedInlineSubAgentRoles(data *WorkflowData) map[string]string {
+	roles := make(map[string]string)
+	autoProvider := ""
+	if data.EngineConfig != nil && !data.EngineConfig.ModelRoutingDisabled &&
+		isDirectAutoAliasUnshadowed(data.ModelMappings) && hasAWFRouterSidecar(data) {
+		if provider, err := subagentRoutingProvider(data, data.EngineConfig.ID); err == nil {
+			autoProvider = provider
+		}
+	}
+	for _, agent := range inlineSubAgentRoutingMetadata(data) {
+		if isReservedRouterModelName(agent.model) ||
+			(autoProvider != "" && isMatchingAutoSubagentModel(agent.model, autoProvider) && isValidRoutedSubAgentRole(agent.role)) {
+			roles[agent.name] = agent.role
+		}
+	}
+	return roles
 }
 
 // hasAWFRouterSidecar reports whether the workflow needs the AWF router
@@ -216,20 +360,16 @@ func effectiveSubagentEnv(data *WorkflowData, workflowEnv map[string]any, key st
 			return strings.TrimSpace(value)
 		}
 	}
+	if workflowEnv == nil && data != nil && data.Env != "" {
+		workflowEnv = parseEnvYAMLSection(data.Env)
+	}
 	if value := workflowEnv[key]; value != nil {
 		return strings.TrimSpace(fmt.Sprint(value))
 	}
 	return ""
 }
 
-func validateSubagentRoutingEnv(data *WorkflowData, workflowEnv map[string]any) error {
-	if !hasRoutedInlineSubAgents(data) {
-		return nil
-	}
-	provider, err := subagentRoutingProvider(data, data.EngineConfig.ID)
-	if err != nil {
-		return err
-	}
+func validateSubagentRoutingEnvValues(data *WorkflowData, provider string, workflowEnv map[string]any) error {
 	effective := func(key string) string { return effectiveSubagentEnv(data, workflowEnv, key) }
 	const wireModel = "COPILOT_PROVIDER_WIRE_MODEL"
 	if effective(wireModel) != "" {
@@ -254,6 +394,109 @@ func validateSubagentRoutingEnv(data *WorkflowData, workflowEnv map[string]any) 
 	return nil
 }
 
+func validateSubagentRoutingEnv(data *WorkflowData, workflowEnv map[string]any) error {
+	if !hasExplicitRoutedInlineSubAgents(data) {
+		return nil
+	}
+	provider, err := subagentRoutingProvider(data, data.EngineConfig.ID)
+	if err != nil {
+		return err
+	}
+	return validateSubagentRoutingEnvValues(data, provider, workflowEnv)
+}
+
+// subagentRoutingWorkflowEligibility validates workflow-level eligibility for
+// host-staged sub-agent routing and returns the canonical AWF provider.
+func subagentRoutingWorkflowEligibility(data *WorkflowData, engineName string, workflowEnv map[string]any) (string, error) {
+	if data == nil || data.EngineConfig == nil {
+		return "", NewValidationError("engine", "", "sub-agent model routing requires a built-in engine configuration",
+			"Set engine to copilot, claude, codex, or pi, or pin concrete sub-agent models.")
+	}
+	if engineName == "" {
+		engineName = data.EngineConfig.ID
+	}
+	engineID := strings.ToLower(engineName)
+	switch engineID {
+	case string(constants.CopilotEngine), string(constants.ClaudeEngine), string(constants.CodexEngine), string(constants.PiEngine):
+	default:
+		return "", NewValidationError("engine", engineName,
+			"sub-agent model routing is supported only by the built-in Copilot, Claude, Codex, and Pi engines",
+			"Use copilot, claude, codex, or pi, or pin concrete sub-agent models.")
+	}
+	if !isFirewallEnabled(data) {
+		return "", NewValidationError("sandbox.agent", "",
+			"sub-agent model routing requires the AWF firewall",
+			"Enable the AWF sandbox, or pin concrete sub-agent models.")
+	}
+	if data.EngineConfig.ModelCatalogDisabled {
+		return "", NewValidationError("engine.model-catalog", "false",
+			"sub-agent model routing requires the live model catalogue, which engine.model-catalog: false disables",
+			"Remove engine.model-catalog: false, or pin concrete sub-agent models.")
+	}
+	if !apiProxySupportsSubagentModelRouting(data) {
+		version := getAWFImageTag(getFirewallConfig(data))
+		return "", NewValidationError("sandbox.agent.version", version,
+			fmt.Sprintf("sub-agent model routing requires AWF and an apiProxy image at %s or newer", constants.AWFSubagentModelRoutingMinVersion),
+			fmt.Sprintf("Use AWF %s or newer (and a matching apiProxy image pin in sandbox.agent.images if configured), or pin concrete sub-agent models.", constants.AWFSubagentModelRoutingMinVersion))
+	}
+	if agent := getAgentConfig(data); agent != nil {
+		if agent.Command != "" {
+			return "", NewValidationError("sandbox.agent.command", agent.Command,
+				"sub-agent model routing requires the managed AWF launcher",
+				"Remove sandbox.agent.command, or pin concrete sub-agent models.")
+		}
+		if _, ok := agent.Images[awfImageRoleRouter]; len(agent.Images) > 0 && !ok {
+			return "", NewValidationError("sandbox.agent.images", awfImageRoleRouter,
+				"sub-agent model routing requires a router entry when sandbox.agent.images is configured",
+				"Add a digest-pinned sandbox.agent.images.router entry, or remove sandbox.agent.images to use the default pinned AWF images.")
+		}
+	}
+	if conflict := modelRoutingRuntimeCompatibility(data); conflict != nil {
+		return "", NewValidationError(conflict.Field, conflict.Value, conflict.Reason,
+			fmt.Sprintf("%s Sub-agent model routing supports the default Docker (runc) runtime and cloud-hypervisor with AWF %s or newer, on a Linux host without Docker-in-Docker or agent Docker socket access. Pin concrete sub-agent models otherwise.",
+				conflict.Detail, constants.AWFCloudHypervisorModelRoutingMinVersion))
+	}
+	if usesTokenBrokerInference(data) {
+		return "", NewValidationError("sandbox.agent", "copilot-token-broker",
+			"sub-agent model routing cannot be combined with Copilot token-broker authentication",
+			"AWF rejects experimental.modelRouting with Copilot token-broker authentication. Pin concrete sub-agent models or use standard Copilot authentication.")
+	}
+	if usesConnectorInference(data) {
+		return "", NewValidationError("engine.env.COPILOT_PROVIDER_WIRE_MODEL", "",
+			"sub-agent model routing cannot be combined with connector inference or COPILOT_PROVIDER_WIRE_MODEL overrides",
+			"Remove the wire-model override or connector inference, or pin concrete sub-agent models.")
+	}
+	args := customAWFArgs(data)
+	if hasEnabledAWFArg(args, "--enable-dind") || slices.ContainsFunc(args, func(arg string) bool {
+		name, _, _ := strings.Cut(arg, "=")
+		return name == "--container-runtime"
+	}) {
+		return "", NewValidationError("sandbox.agent.args", "", "sub-agent model routing does not support custom runtime or Docker-in-Docker arguments",
+			"Use sandbox.agent.runtime to select a supported runtime, or pin concrete sub-agent models.")
+	}
+	config := data.EngineConfig
+	if config.IsInlineDefinition || config.InlineProviderID != "" || config.InlineProviderAuth != nil || config.InlineProviderRequest != nil ||
+		config.Command != "" || config.HarnessScript != "" || config.InlineDriver != nil {
+		return "", NewValidationError("engine", engineName,
+			"sub-agent model routing requires the built-in engine launcher",
+			"Remove custom engine commands, harnesses, inline providers, or drivers, or pin concrete sub-agent models.")
+	}
+	if config.Driver != "" && (engineID != string(constants.PiEngine) ||
+		(config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs")) {
+		return "", NewValidationError("engine.driver", config.Driver,
+			"sub-agent model routing requires a built-in engine driver",
+			"Remove engine.driver (or use Pi's built-in CLI, SDK, or RPC driver), or pin concrete sub-agent models.")
+	}
+	provider, err := subagentRoutingProvider(data, engineID)
+	if err != nil {
+		return "", err
+	}
+	if err := validateSubagentRoutingEnvValues(data, provider, workflowEnv); err != nil {
+		return "", err
+	}
+	return provider, nil
+}
+
 // validateSubagentModelRouting enforces the single compiler-side eligibility
 // contract for inline sub-agents that declare `router` or `router/*`.
 func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
@@ -276,87 +519,11 @@ func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
 	if len(routed) == 0 {
 		return nil
 	}
-	if data.EngineConfig == nil {
-		return NewValidationError("engine", "", "sub-agent model routing requires a built-in engine configuration",
-			"Set engine to copilot, claude, codex, or pi, or pin concrete sub-agent models.")
+	if _, err := subagentRoutingWorkflowEligibility(data, engineName, nil); err != nil {
+		return err
 	}
 	if engineName == "" {
 		engineName = data.EngineConfig.ID
-	}
-	engineID := strings.ToLower(engineName)
-	switch engineID {
-	case string(constants.CopilotEngine), string(constants.ClaudeEngine), string(constants.CodexEngine), string(constants.PiEngine):
-	default:
-		return NewValidationError("engine", engineName,
-			"sub-agent model routing is supported only by the built-in Copilot, Claude, Codex, and Pi engines",
-			"Use copilot, claude, codex, or pi, or pin concrete sub-agent models.")
-	}
-	if !isFirewallEnabled(data) {
-		return NewValidationError("sandbox.agent", "",
-			"sub-agent model routing requires the AWF firewall",
-			"Enable the AWF sandbox, or pin concrete sub-agent models.")
-	}
-	if data.EngineConfig.ModelCatalogDisabled {
-		return NewValidationError("engine.model-catalog", "false",
-			"sub-agent model routing requires the live model catalogue, which engine.model-catalog: false disables",
-			"Remove engine.model-catalog: false, or pin concrete sub-agent models.")
-	}
-	if !apiProxySupportsSubagentModelRouting(data) {
-		version := getAWFImageTag(getFirewallConfig(data))
-		return NewValidationError("sandbox.agent.version", version,
-			fmt.Sprintf("sub-agent model routing requires AWF and an apiProxy image at %s or newer", constants.AWFSubagentModelRoutingMinVersion),
-			fmt.Sprintf("Use AWF %s or newer (and a matching apiProxy image pin in sandbox.agent.images if configured), or pin concrete sub-agent models.", constants.AWFSubagentModelRoutingMinVersion))
-	}
-	if agent := getAgentConfig(data); agent != nil {
-		if agent.Command != "" {
-			return NewValidationError("sandbox.agent.command", agent.Command,
-				"sub-agent model routing requires the managed AWF launcher",
-				"Remove sandbox.agent.command, or pin concrete sub-agent models.")
-		}
-		if _, ok := agent.Images[awfImageRoleRouter]; len(agent.Images) > 0 && !ok {
-			return NewValidationError("sandbox.agent.images", awfImageRoleRouter,
-				"sub-agent model routing requires a router entry when sandbox.agent.images is configured",
-				"Add a digest-pinned sandbox.agent.images.router entry, or remove sandbox.agent.images to use the default pinned AWF images.")
-		}
-	}
-	if conflict := modelRoutingRuntimeCompatibility(data); conflict != nil {
-		return NewValidationError(conflict.Field, conflict.Value, conflict.Reason,
-			fmt.Sprintf("%s Sub-agent model routing supports the default Docker (runc) runtime and cloud-hypervisor with AWF %s or newer, on a Linux host without Docker-in-Docker or agent Docker socket access. Pin concrete sub-agent models otherwise.",
-				conflict.Detail, constants.AWFCloudHypervisorModelRoutingMinVersion))
-	}
-	if usesTokenBrokerInference(data) {
-		return NewValidationError("sandbox.agent", "copilot-token-broker",
-			"sub-agent model routing cannot be combined with Copilot token-broker authentication",
-			"AWF rejects experimental.modelRouting with Copilot token-broker authentication. Pin concrete sub-agent models or use standard Copilot authentication.")
-	}
-	if usesConnectorInference(data) {
-		return NewValidationError("engine.env.COPILOT_PROVIDER_WIRE_MODEL", "",
-			"sub-agent model routing cannot be combined with connector inference or COPILOT_PROVIDER_WIRE_MODEL overrides",
-			"Remove the wire-model override or connector inference, or pin concrete sub-agent models.")
-	}
-	args := customAWFArgs(data)
-	if hasEnabledAWFArg(args, "--enable-dind") || slices.ContainsFunc(args, func(arg string) bool {
-		name, _, _ := strings.Cut(arg, "=")
-		return name == "--container-runtime"
-	}) {
-		return NewValidationError("sandbox.agent.args", "", "sub-agent model routing does not support custom runtime or Docker-in-Docker arguments",
-			"Use sandbox.agent.runtime to select a supported runtime, or pin concrete sub-agent models.")
-	}
-	config := data.EngineConfig
-	if config.IsInlineDefinition || config.InlineProviderID != "" || config.InlineProviderAuth != nil || config.InlineProviderRequest != nil ||
-		config.Command != "" || config.HarnessScript != "" || config.InlineDriver != nil {
-		return NewValidationError("engine", engineName,
-			"sub-agent model routing requires the built-in engine launcher",
-			"Remove custom engine commands, harnesses, inline providers, or drivers, or pin concrete sub-agent models.")
-	}
-	if config.Driver != "" && (engineID != string(constants.PiEngine) ||
-		(config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs")) {
-		return NewValidationError("engine.driver", config.Driver,
-			"sub-agent model routing requires a built-in engine driver",
-			"Remove engine.driver (or use Pi's built-in CLI, SDK, or RPC driver), or pin concrete sub-agent models.")
-	}
-	if _, err := subagentRoutingProvider(data, engineID); err != nil {
-		return err
 	}
 	if len(routed) > maxRoutedSubAgentRoles {
 		return NewValidationError("sub-agents", strconv.Itoa(len(routed)),
@@ -383,9 +550,7 @@ func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
 				fmt.Sprintf("duplicate routed sub-agent role name %q", agent.role),
 				"Give each routed inline sub-agent a distinct name.")
 		}
-		// Activation replaces the description on Copilot and Claude; Codex requires a body at launch.
-		needsBody := engineID != string(constants.PiEngine)
-		if agent.body == "" && (needsBody || agent.description == "") {
+		if !hasRoutedSubAgentPrompt(agent, engineName) {
 			return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.model,
 				"routed inline sub-agents require non-empty instructions for startup classification",
 				"Add instructions after the sub-agent's frontmatter, or pin a concrete model.")

@@ -330,23 +330,18 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 	case "claude", "codex":
 		provider = claudeCodexSubagentProvider(data, engineID)
 	}
-	routedRoles := make(map[string]string)
-	for _, agent := range inlineSubAgentRoutingMetadata(data) {
-		if isReservedRouterModelName(agent.model) {
-			routedRoles[agent.name] = agent.role
-		}
-	}
+	routedRoles := routedInlineSubAgentRoles(data)
 	for _, agent := range data.SubAgentModels {
 		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, data.Experiments)
 		if inActivation {
 			model = RewriteActivationOutputsToLocalStepOutputs(model, data.Experiments)
 		}
 		name := agent.Name
+		if role, ok := routedRoles[agent.Name]; ok && role != "" {
+			name = role
+		}
 		var patterns []string
 		if isReservedRouterModelName(agent.Model) {
-			if role, ok := routedRoles[agent.Name]; ok && role != "" {
-				name = role
-			}
 			patterns = []string{}
 		} else if engineID == "claude" || engineID == "codex" {
 			patterns = expandSubagentModelPatternsWith(agent.Model, data, provider, func(model string) string {
