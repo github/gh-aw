@@ -9,7 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/botalias"
 	"github.com/goccy/go-yaml"
@@ -452,14 +451,10 @@ func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext)
 	if ctx.workflowData.ConcurrencyJobDiscriminator == "" {
 		ctx.workflowData.ConcurrencyJobDiscriminator = ctx.engineSetup.importsResult.MergedJobDiscriminator
 	}
-	c.mergeImportedObservability(ctx.workflowData, ctx.engineSetup.importsResult.MergedObservability)
 	if err := validateOTLPWorkloadIdentity(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	if err := validateOTLPMetricsURLs(ctx.workflowData); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
-	if err := resolveOTLPMetadataReferences(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	if err := c.mergeWorkflowEnv(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
@@ -475,109 +470,6 @@ func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext)
 	}
 	ctx.workflowData.Features = mergedFeatures
 	return nil
-}
-
-// mergeImportedObservability merges imported OTLP config into raw frontmatter with main precedence.
-func (c *Compiler) mergeImportedObservability(workflowData *WorkflowData, mergedObservability string) {
-	if mergedObservability == "" || isOTLPDisabled(workflowData.RawFrontmatter) {
-		return
-	}
-	var importedObs map[string]any
-	if err := jsonutil.UnmarshalString(mergedObservability, &importedObs); err != nil {
-		orchestratorWorkflowLog.Printf("Skipping imported observability merge: invalid JSON: %v", err)
-		return
-	}
-	mainObs := extractRawObservabilityMap(workflowData.RawFrontmatter)
-	mergedEndpoints, mainCount, importAdded := mergeRawOTLPEndpoints(mainObs, importedObs)
-	mergedAttrs := mergeOTLPStringMaps(
-		extractOTLPCustomAttributesFromObsMap(mainObs),
-		extractOTLPCustomAttributesFromObsMap(importedObs),
-	)
-	mergedResourceAttrs := mergeOTLPStringMaps(
-		extractOTLPResourceAttributesFromObsMap(mainObs),
-		extractOTLPResourceAttributesFromObsMap(importedObs),
-	)
-	githubApp := extractRawOTLPGitHubAppMap(mainObs)
-	if githubApp == nil {
-		githubApp = extractRawOTLPGitHubAppMap(importedObs)
-	}
-	applyMergedRawObservability(
-		workflowData.RawFrontmatter,
-		mergedEndpoints,
-		mergedAttrs,
-		mergedResourceAttrs,
-		githubApp,
-		mainCount,
-		importAdded,
-	)
-}
-
-func extractRawObservabilityMap(rawFrontmatter map[string]any) map[string]any {
-	if rawFrontmatter == nil {
-		return nil
-	}
-	obs, ok := rawFrontmatter["observability"].(map[string]any)
-	if !ok {
-		return nil
-	}
-	return obs
-}
-
-func mergeRawOTLPEndpoints(mainObs map[string]any, importedObs map[string]any) (mergedEndpoints []any, mainCount int, importAdded int) {
-	seen := make(map[string]struct {
-	})
-	for _, ep := range extractRawOTLPEndpointMaps(mainObs) {
-		if url, ok := ep["url"].(string); ok && url != "" && !setutil.Contains(seen, url) {
-			seen[url] = struct {
-			}{}
-			mergedEndpoints = append(mergedEndpoints, ep)
-		}
-	}
-	mainCount = len(mergedEndpoints)
-	for _, ep := range extractRawOTLPEndpointMaps(importedObs) {
-		if url, ok := ep["url"].(string); ok && url != "" && !setutil.Contains(seen, url) {
-			seen[url] = struct {
-			}{}
-			mergedEndpoints = append(mergedEndpoints, ep)
-			importAdded++
-		}
-	}
-	return mergedEndpoints, mainCount, importAdded
-}
-
-func applyMergedRawObservability(
-	rawFrontmatter map[string]any,
-	mergedEndpoints []any,
-	mergedAttrs map[string]string,
-	mergedResourceAttrs map[string]string,
-	githubApp map[string]any,
-	mainCount int,
-	importAdded int,
-) {
-	if len(mergedEndpoints) == 0 && len(mergedAttrs) == 0 && len(mergedResourceAttrs) == 0 && githubApp == nil {
-		return
-	}
-	newOTLP := map[string]any{}
-	if len(mergedEndpoints) > 0 {
-		newOTLP["endpoint"] = mergedEndpoints
-	}
-	if len(mergedAttrs) > 0 {
-		newOTLP["attributes"] = mergedAttrs
-	}
-	if len(mergedResourceAttrs) > 0 {
-		newOTLP["resource-attributes"] = mergedResourceAttrs
-	}
-	if githubApp != nil {
-		newOTLP["github-app"] = githubApp
-	}
-	rawFrontmatter["observability"] = map[string]any{"otlp": newOTLP}
-	orchestratorWorkflowLog.Printf("Merged OTLP endpoints into RawFrontmatter: %d from main workflow, %d from imports (%d total)", mainCount, importAdded, len(mergedEndpoints))
-	if len(mergedAttrs) > 0 {
-		orchestratorWorkflowLog.Printf("Merged %d custom OTLP attributes into RawFrontmatter", len(mergedAttrs))
-	}
-	if len(mergedResourceAttrs) > 0 {
-		orchestratorWorkflowLog.Printf("Merged %d OTLP resource attributes into RawFrontmatter", len(mergedResourceAttrs))
-	}
 }
 
 func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {

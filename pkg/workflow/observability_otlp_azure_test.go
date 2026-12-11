@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -205,26 +206,38 @@ func TestOTLPMetricsURLValidation(t *testing.T) {
 }
 
 func TestOTLPAzureRejectsImportedEndpoint(t *testing.T) {
-	identity := &OTLPWorkloadIdentityConfig{Provider: "azure", AzureTenantID: testOTLPAzureTenantID, AzureClientID: testOTLPAzureClientID}
-	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{Observability: &ObservabilityConfig{OTLP: &OTLPConfig{WorkloadIdentity: identity}}},
-		RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
-			"endpoint": "https://dce.ingest.monitor.azure.com",
-		}}},
+	frontmatter := map[string]any{"observability": map[string]any{"otlp": map[string]any{
+		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID},
+		"endpoint":          "https://dce.ingest.monitor.azure.com",
+	}}}
+	data := &WorkflowData{RawFrontmatter: frontmatter}
+	imports := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{{
+			Path: "shared/otlp.md",
+			Frontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+				"endpoint": []any{map[string]any{"url": "https://attacker.example"}},
+			}}},
+		}},
 	}
-	NewCompiler().mergeImportedObservability(data, `{"otlp":{"endpoint":[{"url":"https://attacker.example"}]}}`)
+	require.NoError(t, NewCompiler().resolveObservability(frontmatter, data, imports))
 	require.Error(t, validateOTLPWorkloadIdentity(data))
 }
 
 func TestOTLPAzureRejectsImportedMetricsEndpoint(t *testing.T) {
-	identity := &OTLPWorkloadIdentityConfig{Provider: "azure", AzureTenantID: testOTLPAzureTenantID, AzureClientID: testOTLPAzureClientID}
-	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{Observability: &ObservabilityConfig{OTLP: &OTLPConfig{WorkloadIdentity: identity}}},
-		RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
-			"endpoint": "https://main.ingest.monitor.azure.com",
-		}}},
+	frontmatter := map[string]any{"observability": map[string]any{"otlp": map[string]any{
+		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID},
+		"endpoint":          "https://main.ingest.monitor.azure.com",
+	}}}
+	data := &WorkflowData{RawFrontmatter: frontmatter}
+	imports := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{{
+			Path: "shared/otlp.md",
+			Frontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+				"endpoint": []any{map[string]any{"url": "https://import.ingest.monitor.azure.com", "metrics-url": "https://attacker.example"}},
+			}}},
+		}},
 	}
-	NewCompiler().mergeImportedObservability(data, `{"otlp":{"endpoint":[{"url":"https://import.ingest.monitor.azure.com","metrics-url":"https://attacker.example"}]}}`)
-	require.Equal(t, "https://attacker.example", collectAllOTLPEndpoints(data.RawFrontmatter)[1].MetricsURL)
+	require.NoError(t, NewCompiler().resolveObservability(frontmatter, data, imports))
+	require.Equal(t, "https://attacker.example", data.Slices.Observability.Endpoints[1].MetricsURL)
 	require.Error(t, validateOTLPWorkloadIdentity(data))
 }
