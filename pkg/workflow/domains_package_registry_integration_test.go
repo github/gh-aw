@@ -18,8 +18,8 @@ import (
 
 // TestCompiledWorkflowGatesPackageRegistries compiles real workflows and asserts that the
 // firewall allow-list in the generated lock file only contains package registry domains when
-// the workflow explicitly opts into the corresponding ecosystem. Selecting an engine alone
-// must never make npm or PyPI reachable from the sandbox.
+// the workflow or one of its imports opts into the corresponding ecosystem. Selecting an
+// engine alone must never make npm or PyPI reachable from the sandbox.
 func TestCompiledWorkflowGatesPackageRegistries(t *testing.T) {
 	registries := []string{"registry.npmjs.org", "pypi.org", "files.pythonhosted.org"}
 
@@ -76,8 +76,16 @@ func TestCompiledWorkflowGatesPackageRegistries(t *testing.T) {
 			expectContains: []string{"registry.npmjs.org"},
 		},
 		{
+			name:              "aider shared import opts into python ecosystem",
+			engine:            "aider",
+			networkBlock:      "network:\n  allowed: []",
+			expectContains:    []string{"pypi.org", "files.pythonhosted.org"},
+			expectNotContains: []string{"registry.npmjs.org", "api.openai.com"},
+		},
+		{
 			name:              "aider required uv pin opts into python registries",
 			engine:            "aider",
+			removeRuntime:     true,
 			networkBlock:      "network:\n  allowed: []",
 			expectContains:    []string{"pypi.org", "files.pythonhosted.org"},
 			expectNotContains: []string{"registry.npmjs.org", "api.openai.com"},
@@ -85,6 +93,7 @@ func TestCompiledWorkflowGatesPackageRegistries(t *testing.T) {
 		{
 			name:              "aider explicit python opt-in",
 			engine:            "aider",
+			removeRuntime:     true,
 			networkBlock:      "network:\n  allowed:\n    - python",
 			expectContains:    []string{"pypi.org", "files.pythonhosted.org"},
 			expectNotContains: []string{"registry.npmjs.org"},
@@ -92,6 +101,7 @@ func TestCompiledWorkflowGatesPackageRegistries(t *testing.T) {
 		{
 			name:              "aider python runtime opt-in",
 			engine:            "aider",
+			removeRuntime:     true,
 			networkBlock:      "network:\n  allowed: []\nruntimes:\n  python:\n    version: \"3.12\"",
 			expectContains:    []string{"pypi.org", "files.pythonhosted.org"},
 			expectNotContains: []string{"registry.npmjs.org"},
@@ -135,34 +145,31 @@ func TestCompiledWorkflowGatesPackageRegistries(t *testing.T) {
 			workflowPath := filepath.Join(tempDir, "test-workflow.md")
 			engineBlock := "engine: " + tt.engine + "\n"
 			if tt.engine == "aider" {
-				// Load the real engine definition without the import's runtime opt-in.
+				// Keep the pinned uv runtime required by Aider's installation.
 				source, err := os.ReadFile("../../.github/workflows/shared/aider.md")
 				if err != nil {
 					t.Fatal(err)
 				}
-				parts := strings.SplitN(string(source), "---", 3)
-				if len(parts) != 3 {
-					t.Fatal("shared Aider workflow has invalid frontmatter")
-				}
-				var frontmatter struct {
-					Runtimes map[string]yaml.Node `yaml:"runtimes,omitempty"`
-					Engine   yaml.Node            `yaml:"engine"`
-				}
-				if err := yaml.Unmarshal([]byte(parts[1]), &frontmatter); err != nil {
-					t.Fatal(err)
-				}
-				// Keep the uv pin required by the engine; drop only the python runtime.
-				for name := range frontmatter.Runtimes {
-					if name != "uv" {
-						delete(frontmatter.Runtimes, name)
+				if tt.removeRuntime {
+					parts := strings.SplitN(string(source), "---", 3)
+					if len(parts) != 3 {
+						t.Fatal("shared Aider workflow has invalid frontmatter")
 					}
+					var frontmatter struct {
+						Runtimes map[string]yaml.Node `yaml:"runtimes,omitempty"`
+						Engine   yaml.Node            `yaml:"engine"`
+					}
+					if err := yaml.Unmarshal([]byte(parts[1]), &frontmatter); err != nil {
+						t.Fatal(err)
+					}
+					delete(frontmatter.Runtimes, "python")
+					engineYAML, err := yaml.Marshal(frontmatter)
+					if err != nil {
+						t.Fatal(err)
+					}
+					source = []byte("---\n" + string(engineYAML) + "---\n")
 				}
-				engineYAML, err := yaml.Marshal(frontmatter)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(tempDir, "engine.md"),
-					[]byte("---\n"+string(engineYAML)+"---\n"), 0600); err != nil {
+				if err := os.WriteFile(filepath.Join(tempDir, "engine.md"), source, 0600); err != nil {
 					t.Fatal(err)
 				}
 				engineBlock = "engine:\n  id: aider\nmodel: openai/gpt-5\nimports:\n  - engine.md\n"
