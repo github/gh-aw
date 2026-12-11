@@ -482,7 +482,7 @@ func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 		},
 		{
 			name:   "legacy AWF --image-registry selector conflicts with synthesized router manifest",
-			source: routerValueBase + "model: gpt-5.4\nengine: copilot\nsandbox:\n  agent:\n    id: awf\n    args: ['--image-registry', 'registry.example.com/awf']\n---\nMain.\n" + autoHelper,
+			source: routerValueBase + "strict: false\nmodel: gpt-5.4\nengine: copilot\nsandbox:\n  agent:\n    id: awf\n    args: ['--image-registry', 'registry.example.com/awf']\n---\nMain.\n" + autoHelper,
 		},
 	}
 
