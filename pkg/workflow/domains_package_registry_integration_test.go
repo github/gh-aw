@@ -76,10 +76,11 @@ func TestCompiledWorkflowGatesPackageRegistries(t *testing.T) {
 			expectContains: []string{"registry.npmjs.org"},
 		},
 		{
-			name:              "aider without imported python runtime",
+			name:              "aider required uv pin opts into python registries",
 			engine:            "aider",
 			networkBlock:      "network:\n  allowed: []",
-			expectNotContains: append(registries, "api.openai.com"),
+			expectContains:    []string{"pypi.org", "files.pythonhosted.org"},
+			expectNotContains: []string{"registry.npmjs.org", "api.openai.com"},
 		},
 		{
 			name:              "aider explicit python opt-in",
@@ -144,10 +145,17 @@ func TestCompiledWorkflowGatesPackageRegistries(t *testing.T) {
 					t.Fatal("shared Aider workflow has invalid frontmatter")
 				}
 				var frontmatter struct {
-					Engine yaml.Node `yaml:"engine"`
+					Runtimes map[string]yaml.Node `yaml:"runtimes,omitempty"`
+					Engine   yaml.Node            `yaml:"engine"`
 				}
 				if err := yaml.Unmarshal([]byte(parts[1]), &frontmatter); err != nil {
 					t.Fatal(err)
+				}
+				// Keep the uv pin required by the engine; drop only the python runtime.
+				for name := range frontmatter.Runtimes {
+					if name != "uv" {
+						delete(frontmatter.Runtimes, name)
+					}
 				}
 				engineYAML, err := yaml.Marshal(frontmatter)
 				if err != nil {
