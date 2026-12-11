@@ -376,7 +376,7 @@ func TestSpec_Variables_ErrNotGitRepository(t *testing.T) {
 	_, err := gitutil.FindGitRootFrom(isolated)
 	require.Error(t, err,
 		"FindGitRootFrom should error when startDir is not inside a git repository")
-	assert.True(t, err == gitutil.ErrNotGitRepository,
+	assert.Same(t, gitutil.ErrNotGitRepository, err,
 		"FindGitRootFrom should return the documented sentinel without wrapping")
 }
 
@@ -391,6 +391,8 @@ func TestSpec_PublicAPI_FindGitRootFrom_Markers(t *testing.T) {
 	}{
 		{name: "git directory", directory: true, valid: true},
 		{name: "worktree marker", marker: "gitdir: /example/worktree\n", valid: true},
+		{name: "leading space", marker: " gitdir: /example/worktree\n"},
+		{name: "leading newline", marker: "\ngitdir: /example/worktree\n"},
 		{name: "unrelated git file", marker: "not a worktree marker\n"},
 	}
 	for _, tt := range tests {

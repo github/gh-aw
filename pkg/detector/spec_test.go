@@ -33,10 +33,10 @@ func TestSpec_PublicAPI_ThresholdEvaluation(t *testing.T) {
 		{name: "absolute above threshold is detected", config: detector.ThresholdConfig{Mode: detector.Absolute, Direction: detector.Above, Threshold: 3, MinSamples: 1}, current: []float64{4}, wantStatus: detector.Detected, wantCurrent: 1},
 		{name: "absolute below threshold is detected", config: detector.ThresholdConfig{Mode: detector.Absolute, Direction: detector.Below, Threshold: 3, MinSamples: 1}, current: []float64{2}, wantStatus: detector.Detected, wantCurrent: 1},
 		{name: "relative requires both cohorts", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Above, Threshold: 0.5, MinSamples: 2}, baseline: []float64{2}, current: []float64{4, 4}, wantStatus: detector.Insufficient, wantCurrent: 2, wantBaseline: 1},
-		{name: "relative equality is clear", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Above, Threshold: 0.5, MinSamples: 1}, baseline: []float64{2}, current: []float64{3}, wantStatus: detector.Clear, wantScore: value(0.5), wantCurrent: 1, wantBaseline: 1},
-		{name: "relative increase is detected", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Above, Threshold: 0.5, MinSamples: 1}, baseline: []float64{2}, current: []float64{4}, wantStatus: detector.Detected, wantScore: value(1), wantCurrent: 1, wantBaseline: 1},
-		{name: "relative decrease is detected", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Below, Threshold: 0.5, MinSamples: 1}, baseline: []float64{2}, current: []float64{0}, wantStatus: detector.Detected, wantScore: value(1), wantCurrent: 1, wantBaseline: 1},
-		{name: "relative uses absolute baseline", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Above, Threshold: 0.5, MinSamples: 1}, baseline: []float64{-2}, current: []float64{0}, wantStatus: detector.Detected, wantScore: value(1), wantCurrent: 1, wantBaseline: 1},
+		{name: "relative equality is clear", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Above, Threshold: 0.5, MinSamples: 1}, baseline: []float64{2}, current: []float64{3}, wantStatus: detector.Clear, wantScore: new(0.5), wantCurrent: 1, wantBaseline: 1},
+		{name: "relative increase is detected", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Above, Threshold: 0.5, MinSamples: 1}, baseline: []float64{2}, current: []float64{4}, wantStatus: detector.Detected, wantScore: new(1.0), wantCurrent: 1, wantBaseline: 1},
+		{name: "relative decrease is detected", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Below, Threshold: 0.5, MinSamples: 1}, baseline: []float64{2}, current: []float64{0}, wantStatus: detector.Detected, wantScore: new(1.0), wantCurrent: 1, wantBaseline: 1},
+		{name: "relative uses absolute baseline", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Above, Threshold: 0.5, MinSamples: 1}, baseline: []float64{-2}, current: []float64{0}, wantStatus: detector.Detected, wantScore: new(1.0), wantCurrent: 1, wantBaseline: 1},
 		{name: "relative zero baseline is insufficient", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Above, Threshold: 0, MinSamples: 1}, baseline: []float64{0}, current: []float64{1}, wantStatus: detector.Insufficient, wantCurrent: 1, wantBaseline: 1},
 		{name: "relative unrepresentable score is insufficient", config: detector.ThresholdConfig{Mode: detector.Relative, Direction: detector.Above, Threshold: 0, MinSamples: 1}, baseline: []float64{math.SmallestNonzeroFloat64}, current: []float64{1}, wantStatus: detector.Insufficient, wantCurrent: 1, wantBaseline: 1},
 		{name: "confidence requires both cohorts", config: detector.ThresholdConfig{Mode: detector.Confidence, Direction: detector.Above, MinSamples: 1, Bounds: &detector.Bounds{Lower: 0, Upper: 1}, Alpha: 0.05}, current: []float64{1}, wantStatus: detector.Insufficient, wantCurrent: 1},
@@ -47,10 +47,10 @@ func TestSpec_PublicAPI_ThresholdEvaluation(t *testing.T) {
 			threshold, err := detector.NewThreshold(tt.config)
 			require.NoError(t, err, "documented configuration should be accepted")
 			for _, v := range tt.baseline {
-				require.NoError(t, threshold.Observe(detector.Observation{Cohort: detector.Baseline, Value: value(v)}), "baseline observation should be accepted")
+				require.NoError(t, threshold.Observe(detector.Observation{Cohort: detector.Baseline, Value: new(v)}), "baseline observation should be accepted")
 			}
 			for _, v := range tt.current {
-				require.NoError(t, threshold.Observe(detector.Observation{Cohort: detector.Current, Value: value(v)}), "current observation should be accepted")
+				require.NoError(t, threshold.Observe(detector.Observation{Cohort: detector.Current, Value: new(v)}), "current observation should be accepted")
 			}
 			if tt.missing {
 				require.NoError(t, threshold.Observe(detector.Observation{Cohort: detector.Current}), "nil value should record a missing observation")
@@ -63,7 +63,8 @@ func TestSpec_PublicAPI_ThresholdEvaluation(t *testing.T) {
 			if tt.missing {
 				assert.Equal(t, uint64(1), evidence.Current.Missing, "missing observation should be counted separately")
 			}
-			if tt.wantScore != nil && evidence.Score != nil {
+			if tt.wantScore != nil {
+				require.NotNil(t, evidence.Score, "score should be present when the comparison is evaluated")
 				assert.InDelta(t, *tt.wantScore, *evidence.Score, 1e-12, "score should follow the documented comparison")
 			}
 		})
@@ -112,13 +113,13 @@ func TestSpec_PublicAPI_Observe(t *testing.T) {
 	threshold, err := detector.NewThreshold(config)
 	require.NoError(t, err, "confidence configuration should be accepted")
 	for _, v := range []float64{0, 1} {
-		require.NoError(t, threshold.Observe(detector.Observation{Cohort: detector.Current, Value: value(v)}), "inclusive bounds should accept %v", v)
+		require.NoError(t, threshold.Observe(detector.Observation{Cohort: detector.Current, Value: new(v)}), "inclusive bounds should accept %v", v)
 	}
 	before, err := threshold.Snapshot()
 	require.NoError(t, err, "snapshot should succeed")
 	for _, v := range []float64{-1, 2, math.Inf(1), math.NaN()} {
-		err := threshold.Observe(detector.Observation{Cohort: detector.Current, Value: value(v)})
-		assert.Error(t, err, "out-of-bounds or nonfinite observation %v should be rejected", v)
+		err := threshold.Observe(detector.Observation{Cohort: detector.Current, Value: new(v)})
+		require.Error(t, err, "out-of-bounds or nonfinite observation %v should be rejected", v)
 		after, err := threshold.Snapshot()
 		require.NoError(t, err, "snapshot after rejected observation should succeed")
 		assert.JSONEq(t, string(before), string(after), "rejected observation should not alter state")
@@ -128,7 +129,7 @@ func TestSpec_PublicAPI_Observe(t *testing.T) {
 	require.NoError(t, err, "absolute configuration should be accepted")
 	before, err = absolute.Snapshot()
 	require.NoError(t, err, "snapshot should succeed")
-	assert.Error(t, absolute.Observe(detector.Observation{Cohort: detector.Baseline, Value: value(1)}), "absolute mode should reject baseline observations")
+	require.Error(t, absolute.Observe(detector.Observation{Cohort: detector.Baseline, Value: new(1.0)}), "absolute mode should reject baseline observations")
 	after, err := absolute.Snapshot()
 	require.NoError(t, err, "snapshot after rejected baseline should succeed")
 	assert.JSONEq(t, string(before), string(after), "rejected baseline should not alter state")
@@ -142,8 +143,8 @@ func TestSpec_PublicAPI_SnapshotRestoreMerge(t *testing.T) {
 	require.NoError(t, err, "first detector should be created")
 	second, err := detector.NewThreshold(config)
 	require.NoError(t, err, "second detector should be created")
-	require.NoError(t, first.Observe(detector.Observation{Cohort: detector.Current, Value: value(1)}), "first shard observation should succeed")
-	require.NoError(t, second.Observe(detector.Observation{Cohort: detector.Current, Value: value(5)}), "second shard observation should succeed")
+	require.NoError(t, first.Observe(detector.Observation{Cohort: detector.Current, Value: new(1.0)}), "first shard observation should succeed")
+	require.NoError(t, second.Observe(detector.Observation{Cohort: detector.Current, Value: new(5.0)}), "second shard observation should succeed")
 	firstSnapshot, err := first.Snapshot()
 	require.NoError(t, err, "first snapshot should succeed")
 	secondSnapshot, err := second.Snapshot()
@@ -159,9 +160,8 @@ func TestSpec_PublicAPI_SnapshotRestoreMerge(t *testing.T) {
 	assert.Equal(t, detector.Detected, merged.Status, "merged mean of 1 and 5 should exceed threshold 2")
 	evidence := thresholdEvidence(t, merged)
 	assert.Equal(t, uint64(2), evidence.Current.Count, "merge should combine shard counts")
-	if evidence.Current.Mean != nil {
-		assert.InDelta(t, 3, *evidence.Current.Mean, 1e-12, "merge should combine shard means")
-	}
+	require.NotNil(t, evidence.Current.Mean, "merged observations should have a mean")
+	assert.InDelta(t, 3, *evidence.Current.Mean, 1e-12, "merge should combine shard means")
 	require.NoError(t, first.Restore(firstSnapshot), "restore should accept a matching snapshot")
 	assert.Equal(t, detector.Clear, first.Evaluate().Status, "restore should replace the merged state")
 
@@ -189,7 +189,7 @@ func TestSpec_PublicAPI_SnapshotRestoreMerge(t *testing.T) {
 				t.Run(operation.name, func(t *testing.T) {
 					before, err := first.Snapshot()
 					require.NoError(t, err, "snapshot before failed operation should succeed")
-					assert.Error(t, operation.run(tt.raw), "invalid snapshot should be rejected")
+					require.Error(t, operation.run(tt.raw), "invalid snapshot should be rejected")
 					after, err := first.Snapshot()
 					require.NoError(t, err, "snapshot after failed operation should succeed")
 					assert.JSONEq(t, string(before), string(after), "failed operation should not alter state")
@@ -197,10 +197,6 @@ func TestSpec_PublicAPI_SnapshotRestoreMerge(t *testing.T) {
 			}
 		})
 	}
-}
-
-func value(v float64) *float64 {
-	return &v
 }
 
 func thresholdEvidence(t *testing.T, evaluation detector.Evaluation) detector.ThresholdEvidence {
