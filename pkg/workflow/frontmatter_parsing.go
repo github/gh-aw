@@ -84,15 +84,7 @@ func decodeFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, er
 func formatFrontmatterDecodeError(frontmatter map[string]any, err error) error {
 	var typeErr *json.UnmarshalTypeError
 	if errors.As(err, &typeErr) {
-		fieldPath := typeErr.Field
-		topField, _, _ := strings.Cut(fieldPath, ".")
-		if topField == "" {
-			fieldPath, _ = findFailingFrontmatterField(frontmatter)
-		} else if _, exists := frontmatter[topField]; !exists {
-			if failingKey, _ := findFailingFrontmatterField(frontmatter); failingKey != "" && !strings.HasPrefix(fieldPath, failingKey) {
-				fieldPath = failingKey + "." + fieldPath
-			}
-		}
+		fieldPath := normalizeDecodeErrorFieldPath(frontmatter, typeErr.Field)
 		if fieldPath != "" {
 			return &frontmatterConfigError{
 				field: fieldPath,
@@ -108,13 +100,53 @@ func formatFrontmatterDecodeError(frontmatter map[string]any, err error) error {
 			msg = fieldErr.Error()
 		}
 		msg = strings.ReplaceAll(msg, "<field>", field)
-		if !strings.HasPrefix(msg, field) && !strings.HasPrefix(msg, "'"+field+"'") {
+		if !messageStartsWithField(msg, field) {
 			msg = fmt.Sprintf("'%s': %s", field, msg)
 		}
 		return &frontmatterConfigError{field: field, msg: msg, cause: err}
 	}
 
 	return &frontmatterConfigError{cause: fmt.Errorf("failed to decode frontmatter settings: %w", err)}
+}
+
+func normalizeDecodeErrorFieldPath(frontmatter map[string]any, rawField string) string {
+	topField, rest, hasDot := strings.Cut(rawField, ".")
+	if topField == "" {
+		failingKey, _ := findFailingFrontmatterField(frontmatter)
+		return failingKey
+	}
+	if _, exists := frontmatter[topField]; exists {
+		return rawField
+	}
+	failingKey, _ := findFailingFrontmatterField(frontmatter)
+	if failingKey == "" {
+		return rawField
+	}
+	if strings.EqualFold(topField, failingKey) {
+		if hasDot {
+			return failingKey + "." + rest
+		}
+		return failingKey
+	}
+	return failingKey + "." + rawField
+}
+
+func messageStartsWithField(msg, field string) bool {
+	if strings.HasPrefix(msg, "'"+field+"'") {
+		return true
+	}
+	if !strings.HasPrefix(msg, field) {
+		return false
+	}
+	if len(msg) == len(field) {
+		return true
+	}
+	switch msg[len(field)] {
+	case '.', ':', ' ', '[':
+		return true
+	default:
+		return false
+	}
 }
 
 func findFailingFrontmatterField(frontmatter map[string]any) (string, error) {

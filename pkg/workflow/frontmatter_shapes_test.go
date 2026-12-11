@@ -229,6 +229,7 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 		{"strict", "yes", []string{"'strict'", "expected boolean", "got string"}, []string{"alias."}},
 		{"observability", map[string]any{"otlp": map[string]any{"if-missing": 123}}, []string{"'observability.otlp.if-missing'", "expected string", "got number"}, []string{"alias."}},
 		{"network", map[string]any{"hosted-web": true}, []string{"network.hosted-web"}, nil},
+		{"network", map[string]any{"hosted-web": map[string]any{"max-uses": "bad"}}, []string{"'network.max-uses'", "expected integer", "got string"}, []string{"network.network"}},
 		{"github-app", "invalid", []string{"github-app", "expected an object"}, nil},
 	} {
 		t.Run(fmt.Sprintf("%s/%v", tc.field, tc.value), func(t *testing.T) {
@@ -243,6 +244,12 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("normalizes case-mismatched decoder field names without duplicating key", func(t *testing.T) {
+		assert.Equal(t, "labels", normalizeDecodeErrorFieldPath(map[string]any{"labels": "bad"}, "Labels"))
+		assert.Equal(t, "observability.OTLP", normalizeDecodeErrorFieldPath(map[string]any{"observability": "bad"}, "Observability.OTLP"))
+		assert.Equal(t, "network.max-uses", normalizeDecodeErrorFieldPath(map[string]any{"network": map[string]any{"hosted-web": map[string]any{"max-uses": "bad"}}}, "max-uses"))
+	})
 }
 
 func TestCompileFrontmatterDecodeFailureStopsCompile(t *testing.T) {
