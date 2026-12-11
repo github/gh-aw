@@ -1161,9 +1161,7 @@ describe("AWF POST /select-model tier selector core", () => {
           env,
         })
       ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
-      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([
-        { role: "failure-classifier", configured_model: "router/economy", status: "failed", cause: "catalog_unavailable", selection_source: "router" },
-      ]);
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "failure-classifier", configured_model: "router/economy", status: "failed", cause: "catalog_unavailable", selection_source: "router" }]);
 
       // unsupported_provider fails closed for explicit router values rather than falling through.
       fs.unlinkSync(recordPath);
@@ -1178,9 +1176,7 @@ describe("AWF POST /select-model tier selector core", () => {
           fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "unsupported_provider", provider: "openai" }) }),
         })
       ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "model_unavailable" });
-      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([
-        { role: "failure-classifier", configured_model: "router", status: "failed", cause: "model_unavailable", selection_source: "router" },
-      ]);
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "failure-classifier", configured_model: "router", status: "failed", cause: "model_unavailable", selection_source: "router" }]);
 
       fs.unlinkSync(recordPath);
       await expect(
@@ -1194,9 +1190,7 @@ describe("AWF POST /select-model tier selector core", () => {
           fetchImpl: async () => Response.error(),
         })
       ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
-      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([
-        { role: "failure-classifier", configured_model: "router/economy", status: "failed", cause: "catalog_unavailable", selection_source: "router" },
-      ]);
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ role: "failure-classifier", configured_model: "router/economy", status: "failed", cause: "catalog_unavailable", selection_source: "router" }]);
 
       // Query params and unknown router values fail closed without fetching.
       const unexpectedFetch = vi.fn();
