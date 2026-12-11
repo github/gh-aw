@@ -1,7 +1,7 @@
 # ADR-87408: Read Observability Auth and Dry-Run Settings Through the Slice Adapter
 
 **Date**: 2026-12-11\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87406](https://github.com/github/gh-aw/issues/87406), [PR #87408](https://github.com/github/gh-aw/pull/87408), [PR #87393](https://github.com/github/gh-aw/pull/87393), [ADR-87346](./87346-resolve-observability-settings-in-observability-slice.md), [ADR-87393](./87393-switch-observability-readers-to-slice-adapter.md)
 
@@ -21,7 +21,8 @@ Issue #87406 asks for these readers to use the slice through the compiler adapte
 
 1. Auth-step, permission, and job-level telemetry readers query the resolved slice through the compiler adapter `resolvedObservability(data)`. This covers `hasOTLPGitHubOIDCAuth(data)`, `requiresOTLPUserIDTokenPermission(data)`, the OTLP OIDC mint step generation, and the observability branch of secrets-serialization validation (`observabilitySecretsSerializationExpressions`).
 2. Dry runs and work-queue claim preparation swap `Slices.Observability` to its `DryRun()` state instead of stripping cloned raw or parsed frontmatter maps. The final dry-run pass that removes telemetry environment variables authored outside `observability` stays compiler-owned.
-3. Remove the temporary projection and its state: `Resolved.ProjectRaw`, `Resolved.ImportsContributed`, `Resolved.rawEndpoints`, `fillTypedObservability`, `validateOTLPWorkloadIdentity`, and the raw-map helpers `isOTLPDisabled`, `isOTLPEnabled`, and `isOTLPLocalTelemetryEnabled`. Resolution no longer writes an `observability` projection into `RawFrontmatter`.
+3. Remove the temporary raw projection, its backing state, and the central typed observability fields. Workload identity validation and job-level telemetry checks remain, but read through the observability adapter instead of raw frontmatter.
+4. Programmatic `CompileToYAML` calls that bypass normal slice wiring can still resolve caller-provided settings through the adapter. Validation does not populate or mutate `Slices.Observability`, as in ADR-87393.
 
 ## Alternatives Considered
 
@@ -35,13 +36,12 @@ Issue #87406 asks for these readers to use the slice through the compiler adapte
 - Auth-step, permission, and telemetry readers share one source of truth with the environment and domain readers migrated in ADR-87393.
 - Dry-run suppression is a single state transition (`Slices.Observability.DryRun()`). Slice accessors (`GitHubAppCredentials`, `ActiveGitHubAppOIDC`, `HasGitHubOIDCAuth`, `RequiresUserIDTokenPermission`) replace raw-map inspection.
 - The raw projection and its typed fallbacks are removed, so there is no second read path to keep in sync.
-- The PR body reports zero lock-file drift across 378 repository workflows and passing Wasm golden tests. This is the author's report and was not independently re-verified in this gate.
+- No workflow lock files or Wasm goldens change.
 
 **Negative**
-- Suppression now depends on every cloned build path swapping the slice to `DryRun()`. A future clone that skips the swap could reintroduce telemetry auth steps in dry-run or claim-preparation output. `TestDryRunTelemetryConfiguration` covers the dry-run path.
-- Any future code that reads `RawFrontmatter["observability"]` will see no settings and fail silently rather than at compile time.
-- The change spans about 30 files across the compiler and slice packages, so review scope is broad.
+- Build paths that must omit telemetry still need to opt into `DryRun()`. Tests cover both dry runs and the work-queue claim preparation job.
+- `RawFrontmatter` no longer carries merged observability settings, so future compiler readers must use the adapter rather than inspecting the authored raw map.
 
 ---
 
-*Drafted by the Design Decision Gate for PR #87408. Requires author review before merge.*
+*Drafted by the Design Decision Gate for PR #87408 and reviewed by the PR author.*
