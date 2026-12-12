@@ -11,7 +11,7 @@ const { observationRefreshBudget } = require("./work_queue_limits.cjs");
 const { cloneState, openClaim } = require("./work_queue_replay.cjs");
 const { fifoCompare, planDispatch } = require("./work_queue_scheduler.cjs");
 const { loadQueue, publishRequest, releaseOperations } = require("./work_queue_binding.cjs");
-const { normalizeDispatchParameters, normalizeSubmitParameters, readStagedIntentBatch, validatePreparedPlanIntentBatch } = require("./work_queue_intents.cjs");
+const { normalizeDispatchParameters, normalizeSubmitParameters, readStagedIntentBatch, validatePreparedPlanIntentBatch, workerSubmitAllowed } = require("./work_queue_intents.cjs");
 const { launchFailureReason, launchedRunEvidence, postQueueDispatch } = require("./work_queue_native.cjs");
 const { dependencyKey, resolveDependencies, resolveExternalEdges } = require("./work_queue_dependency_resolver.cjs");
 const { DEFAULT_INTENT_PATH } = require("./work_queue_mcp_server.cjs");
@@ -113,6 +113,10 @@ async function resolveAdmissionResources(options, works) {
   return works;
 }
 
+function requireSubmitAllowed(runtime) {
+  if (runtime.role === "worker" && !workerSubmitAllowed()) throw queueError("work_queue_worker_submit_disabled", "tools.work-queue.allow-submit is false for this worker");
+}
+
 /**
  * Commit staged Work. Existing Work IDs are idempotent no-ops; the pool's pending
  * Work (available or claimed) may not exceed the policy env pending_limit.
@@ -120,6 +124,7 @@ async function resolveAdmissionResources(options, works) {
  * @returns {Promise<ControlReceipt & {request_id: string, status: "committed"}>}
  */
 async function submitIntent(options, runtime, intent) {
+  requireSubmitAllowed(runtime);
   const policy = requirePolicy(options);
   const latest = await loadQueue({ ...queueTarget(options, runtime.role), policy });
   const works = await resolveAdmissionResources(options, normalizeSubmitParameters(inheritWorkerSubmission(latest.state, runtime, options.context, intent.parameters), policy));
@@ -344,8 +349,10 @@ async function processParsedWorkQueueIntents(options, intents, errors) {
         const receipt = await dispatchQueueIntent({ ...options, remainingDispatches: remaining, message: { intent_id: intent.intent_id, ...intent.parameters } });
         remaining -= receipt.dispatches ?? 0;
         receipts.push(receipt);
-      } else if (staged(options)) receipts.push({ intent_id: intent.intent_id, status: "committed" });
-      else receipts.push(await submitIntent(options, runtime, intent));
+      } else if (staged(options)) {
+        requireSubmitAllowed(runtime);
+        receipts.push({ intent_id: intent.intent_id, status: "committed" });
+      } else receipts.push(await submitIntent(options, runtime, intent));
       committed ||= !staged(options);
     } catch (error) {
       log.failure("intent.process.blocked", error, true);

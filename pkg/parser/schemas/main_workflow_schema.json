@@ -5644,6 +5644,11 @@
                   "type": "boolean",
                   "description": "Declare this workflow as a work-queue worker. Every pool may route Claims to it; it receives work_queue_assignment {version: 5, dispatch_id} when dispatched."
                 },
+                "allow-submit": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Allow a worker to submit child Work. Set to false for a leaf worker that can read the queue and finish its Claim but cannot submit Work. Requires worker: true."
+                },
                 "schedule-pool": {
                   "type": "string",
                   "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",

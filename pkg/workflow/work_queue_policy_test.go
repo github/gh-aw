@@ -120,6 +120,29 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 	}
 }
 
+func TestWorkQueueWorkerAllowSubmit(t *testing.T) {
+	config := map[string]any{"allow-submit": false}
+	data := &WorkflowData{Tools: map[string]any{"work-queue": config}}
+	require.ErrorContains(t, validateWorkQueueConfiguration(data), "worker: true")
+	config["worker"] = true
+	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.Equal(t, []string{"work_queue_read", "work_queue_claim_finish"}, workQueueMCPToolNames(data))
+	steps, err := NewCompiler().buildWorkQueueControlProcessingStep(data)
+	require.NoError(t, err)
+	require.Contains(t, strings.Join(steps, ""), `GH_AW_WORK_QUEUE_ALLOW_SUBMIT: "false"`)
+	for _, format := range []string{"json", "toml"} {
+		var output strings.Builder
+		renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: format, IncludeCopilotFields: true})
+		renderer.RenderWorkQueueMCP(&output, data)
+		require.Contains(t, output.String(), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
+		require.NotContains(t, output.String(), "work_queue_submit")
+	}
+	config["allow-submit"] = true
+	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.Contains(t, workQueueMCPToolNames(data), "work_queue_submit")
+	require.NotContains(t, strings.Join(workQueuePolicyEnvironment(data), ""), "GH_AW_WORK_QUEUE_ALLOW_SUBMIT")
+}
+
 func TestWorkQueueWorkerRunNameUsesDispatchCorrelation(t *testing.T) {
 	data := &WorkflowData{
 		Tools:          map[string]any{"work-queue": map[string]any{"worker": true}},

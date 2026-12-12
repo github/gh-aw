@@ -11,7 +11,12 @@ const workQueueWorkerRunName = `run-name: "${{ github.event_name == 'workflow_di
 // WorkQueuePolicyConfig holds the compiled per-invocation queue policy. PolicyJSON
 // is the v5 GH_AW_WORK_QUEUE_POLICY value for participants and empty for observers.
 type WorkQueuePolicyConfig struct {
-	PolicyJSON string
+	PolicyJSON    string
+	DisableSubmit bool
+}
+
+func workQueueSubmitDisabled(data *WorkflowData) bool {
+	return data != nil && data.WorkQueuePolicy != nil && data.WorkQueuePolicy.DisableSubmit
 }
 
 func validateWorkQueueConfiguration(data *WorkflowData) error {
@@ -46,7 +51,15 @@ func validateWorkQueueConfiguration(data *WorkflowData) error {
 	if isWorkQueueParticipant(data) && data.Slices.ActivationFeedback.StatusComment.Enabled() {
 		return errors.New("work-queue: status-comment writes are unscoped; use a Claim-scoped add-comment output")
 	}
+	policy := &WorkQueuePolicyConfig{}
 	if config, ok := value.(map[string]any); ok {
+		if value, exists := config["allow-submit"]; exists {
+			allow, ok := value.(bool)
+			if !ok || !isWorkQueueWorker(data) {
+				return errors.New("tools.work-queue.allow-submit: requires a boolean and worker: true")
+			}
+			policy.DisableSubmit = !allow
+		}
 		if required, exists := config["require-assignment"]; exists && required == false && isWorkQueueWorker(data) {
 			return errors.New("tools.work-queue.require-assignment: queue workers cannot disable assignment validation")
 		}
@@ -65,7 +78,7 @@ func validateWorkQueueConfiguration(data *WorkflowData) error {
 			}
 		}
 	}
-	data.WorkQueuePolicy = &WorkQueuePolicyConfig{}
+	data.WorkQueuePolicy = policy
 	if workQueueRuntimeRole(data) == "observer" {
 		return nil
 	}
@@ -146,6 +159,9 @@ func workQueuePolicyEnvironment(data *WorkflowData) []string {
 		"        env:\n",
 		"          GH_AW_WORK_QUEUE_ENABLED: \"true\"\n",
 		"          GH_AW_WORK_QUEUE_ROLE: " + fmt.Sprintf("%q", workQueueRuntimeRole(data)) + "\n",
+	}
+	if workQueueSubmitDisabled(data) {
+		lines = append(lines, "          GH_AW_WORK_QUEUE_ALLOW_SUBMIT: \"false\"\n")
 	}
 	if data.WorkQueuePolicy.PolicyJSON != "" {
 		lines = append(lines, workQueuePolicyJSONEnvironment(data.WorkQueuePolicy.PolicyJSON)...)

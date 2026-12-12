@@ -11,7 +11,7 @@ const { newState, replayTransactionLog } = require("./work_queue_replay.cjs");
 const { dependencyStatus } = require("./work_queue_graph.cjs");
 const { eligibleWork, fifoCompare } = require("./work_queue_scheduler.cjs");
 const { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, closed, identity, integer, parseStrictJSON, utf8Compare } = require("./work_queue_codec.cjs");
-const { INTENT_VERSION, normalizeDispatchParameters, stageFinishIntent, stageIntent, validateStagedNode } = require("./work_queue_intents.cjs");
+const { INTENT_VERSION, normalizeDispatchParameters, stageFinishIntent, stageIntent, validateStagedNode, workerSubmitAllowed } = require("./work_queue_intents.cjs");
 const { normalizeAssignment } = require("./work_queue_claim_scope.cjs");
 const { sanitizeContinuationMessage } = require("./request_continuation_routes.cjs");
 
@@ -259,6 +259,7 @@ function createWorkQueueSubmitTool(snapshot, options = {}) {
       additionalProperties: false,
     },
     handler: args => {
+      if (snapshot.role === "worker" && !workerSubmitAllowed()) throw new Error("work_queue_worker_submit_disabled");
       closed(args, ["nodes"], ["claim_handle"], "work_queue_submit");
       if (!Array.isArray(args.nodes) || args.nodes.length < 1 || args.nodes.length > 256) throw new TypeError("submission must contain 1 to 256 nodes");
       for (const node of args.nodes) validateStagedNode(node);
@@ -267,12 +268,15 @@ function createWorkQueueSubmitTool(snapshot, options = {}) {
   };
 }
 
-/** Observers read; dispatchers submit and dispatch; workers submit children and finish Claims. */
+/** Observers read; dispatchers submit and dispatch; workers finish Claims and optionally submit children. */
 function createWorkQueueTools(snapshot, options = {}) {
   /** @type {import("./mcp_server_core.cjs").Tool[]} */
   const tools = [createWorkQueueStateTool(snapshot)];
   if (snapshot.role === "dispatcher") tools.push(createWorkQueueSubmitTool(snapshot, options), createWorkQueueDispatchTool(snapshot, options));
-  if (snapshot.role === "worker") tools.push(createWorkQueueSubmitTool(snapshot, options), createWorkQueueFinishTool(snapshot, options));
+  if (snapshot.role === "worker") {
+    if (workerSubmitAllowed()) tools.push(createWorkQueueSubmitTool(snapshot, options));
+    tools.push(createWorkQueueFinishTool(snapshot, options));
+  }
   return tools;
 }
 
