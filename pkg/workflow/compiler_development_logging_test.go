@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
@@ -18,7 +19,6 @@ import (
 
 func TestDryRunMutationLogging(t *testing.T) {
 	if os.Getenv("GH_AW_TEST_DRY_RUN_LOGGING") == "1" {
-		credits := "25"
 		data := &WorkflowData{
 			On: "on: push\n", Roles: []string{"all"}, Bots: []string{"trusted-bot"},
 			LockForAgent: true, LabelCommandRemoveLabel: true,
@@ -32,6 +32,10 @@ func TestDryRunMutationLogging(t *testing.T) {
 					Type:             reactions.TypeEyes,
 					RemoveOnComplete: true,
 				},
+				DailyAICredits: dailyaicredits.Resolved{
+					Limit:    "25",
+					Explicit: true,
+				},
 			},
 			Env:               "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
 			EnvSources:        map[string]string{"OTEL_SERVICE_NAME": "private-source-canary"},
@@ -40,7 +44,6 @@ func TestDryRunMutationLogging(t *testing.T) {
 				"observability":        map[string]any{"endpoint": "private-config-canary"},
 				"max-daily-ai-credits": 25,
 			},
-			MaxDailyAICredits: &credits, MaxDailyAICreditsExplicit: true,
 			EngineConfig:      &EngineConfig{},
 			Tools:             map[string]any{"github": true, "work-queue": true},
 			SafeOutputs:       &SafeOutputsConfig{NoOp: &NoOpConfig{}},
@@ -68,7 +71,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 	for _, path := range []string{
 		"DryRun", "Roles", "Bots", "Slices.Reactions.Type", "Slices.Reactions.RemoveOnComplete", "LockForAgent", "LabelCommandRemoveLabel",
 		"AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
-		"MaxDailyAICredits", "EngineConfig.MaxAICredits", "Tools.github", "Tools.work-queue",
+		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Tools.work-queue",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",
 		"CacheMemoryConfig.Caches[0].RestoreOnly", "DriveMemoryConfig.Drives[0].RestoreOnly",
 		"OTEL_SERVICE_NAME", "RawFrontmatter.on", "push_custom",

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,14 +24,13 @@ func TestResolveActivationEngineID(t *testing.T) {
 
 func TestBuildDailyAICActivationJobEnv(t *testing.T) {
 	data := &WorkflowData{
-		MaxDailyAICredits: strPtr("25"),
-		RawFrontmatter:    map[string]any{},
+		Slices: FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Limit: "25"}},
 	}
 	env := buildDailyAICActivationJobEnv(data)
 	require.NotNil(t, env)
 	assert.Equal(t, `"25"`, env[maxDailyAICreditsEnvVar])
 
-	data.MaxDailyAICredits = strPtr("${{ vars.MAX_DAILY_AICREDITS }}")
+	data.Slices.DailyAICredits.Limit = "${{ vars.MAX_DAILY_AICREDITS }}"
 	env = buildDailyAICActivationJobEnv(data)
 	require.NotNil(t, env)
 	assert.Equal(t, "${{ vars.MAX_DAILY_AICREDITS }}", env[maxDailyAICreditsEnvVar])

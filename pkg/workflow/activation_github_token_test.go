@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -264,7 +265,7 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 	newCtx := func(app *GitHubAppConfig) *activationJobBuildContext {
 		return &activationJobBuildContext{data: &WorkflowData{
 			ActivationGitHubApp: app,
-			RawFrontmatter:      map[string]any{maxDailyAICreditsField: -1},
+			Slices:              FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Disabled: true}},
 		}}
 	}
 	app := &GitHubAppConfig{AppID: "1", PrivateKey: "key"}
@@ -326,7 +327,7 @@ func TestActivationJobNeedsAppToken(t *testing.T) {
 			name: "daily guardrail triggers app token",
 			ctx:  newCtx(app),
 			config: func(ctx *activationJobBuildContext) {
-				ctx.data.RawFrontmatter = nil
+				ctx.data.Slices.DailyAICredits.Disabled = false
 			},
 			want: true,
 		},

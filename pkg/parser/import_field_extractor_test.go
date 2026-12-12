@@ -450,7 +450,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-runs":              3,
 		"max-turn-cache-misses": 4,
 		"max-ai-credits":        1234,
-		"max-daily-ai-credits":  4096,
 		"mcp-servers":           map[string]any{"server-a": map[string]any{"url": "https://a.example.com"}},
 		"safe-outputs":          map[string]any{"enabled": true},
 		"mcp-scripts":           map[string]any{"setup": "echo first"},
@@ -465,7 +464,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-runs":              88,
 		"max-turn-cache-misses": 99,
 		"max-ai-credits":        55,
-		"max-daily-ai-credits":  66,
 		"mcp-servers":           map[string]any{"server-b": map[string]any{"url": "https://b.example.com"}},
 		"safe-outputs":          map[string]any{"mode": "strict"},
 		"mcp-scripts":           map[string]any{"teardown": "echo second"},
@@ -484,7 +482,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	assert.Equal(t, "3", acc.mergedMaxRuns, "max-runs should be first-wins")
 	assert.Equal(t, "4", acc.mergedMaxTurnCacheMisses, "max-turn-cache-misses should be first-wins")
 	assert.Equal(t, "1234", acc.mergedMaxAICredits, "max-ai-credits should be first-wins")
-	assert.Equal(t, "4096", acc.mergedMaxDailyAICredits, "max-daily-ai-credits should be first-wins")
 
 	assert.Len(t, acc.safeOutputs, 2, "safe-outputs should accumulate across imports")
 	assert.Len(t, acc.mcpScripts, 2, "mcp-scripts should accumulate across imports")
