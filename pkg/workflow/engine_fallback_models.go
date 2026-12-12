@@ -188,10 +188,14 @@ func isAutomaticFallbackRetryModel(model string) bool {
 }
 
 func validateEngineFallbackModels(data *WorkflowData) error {
-	return validateEngineFallbackModelsWithCache(data, nil)
+	return validateEngineFallbackModelsWithPins(data, actionPinServices{})
 }
 
-func validateEngineFallbackModelsWithCache(data *WorkflowData, cache *ActionCache) error {
+func (c *Compiler) validateEngineFallbackModels(data *WorkflowData) error {
+	return validateEngineFallbackModelsWithPins(data, c.pinServices())
+}
+
+func validateEngineFallbackModelsWithPins(data *WorkflowData, pins actionPinServices) error {
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
 	}
@@ -210,5 +214,5 @@ func validateEngineFallbackModelsWithCache(data *WorkflowData, cache *ActionCach
 			return fmt.Errorf("%s", errs[0])
 		}
 	}
-	return validateAWFFallbackModelsWithCache(data, cache)
+	return validateAWFFallbackModelsWithPins(data, pins)
 }

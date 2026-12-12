@@ -174,7 +174,7 @@ func TestAuxiliaryWorkflowPermissionComments(t *testing.T) {
 	require.NoError(t, err)
 	commands, err := buildCentralSlashCommandWorkflowYAML(nil, nil, map[string]map[string]struct{}{
 		"issue_comment": {}, "pull_request": {}, "discussion": {},
-	}, "ubuntu-latest", "./actions/setup", nil, true, false)
+	}, "ubuntu-latest", "./actions/setup", nil, nil, true, false)
 	require.NoError(t, err)
 	queue, err := buildWorkQueueEventWorkflowYAML(ActionModeDev, "./actions/setup", nil, false, "")
 	require.NoError(t, err)

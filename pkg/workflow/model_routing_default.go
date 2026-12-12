@@ -453,7 +453,7 @@ func modelRoutingValidationFailure(c *Compiler, data *WorkflowData, formatErr fu
 		func() error { return validateModelRoutingWithCache(data, engineID, c.actionCache) },
 		func() error { return validateSandboxAgentImagesWithCache(data, c.actionCache) },
 		func() error { return c.validatePiEngineConfig(data) },
-		func() error { return validateEngineFallbackModelsWithCache(data, c.actionCache) },
+		func() error { return c.validateEngineFallbackModels(data) },
 	}
 	for _, validate := range validators {
 		if err := validate(); err != nil {

@@ -22,18 +22,18 @@ func nativeAWFFallbackModels(data *WorkflowData) []string {
 	return models
 }
 
-func validateAWFFallbackModelsWithCache(data *WorkflowData, cache *ActionCache) error {
+func validateAWFFallbackModelsWithPins(data *WorkflowData, pins actionPinServices) error {
 	if !isFirewallEnabled(data) {
 		return errors.New("engine.fallback-models requires AWF request-level recovery; enable sandbox.agent")
 	}
 	if !awfVersionAtLeast(getFirewallConfig(data), constants.AWFFallbackModelsMinVersion) {
 		return fmt.Errorf("engine.fallback-models requires AWF %s or newer; update sandbox.agent.version", constants.AWFFallbackModelsMinVersion)
 	}
-	image := getSandboxAgentImagesWithCache(data, cache)[awfImageRoleAPIProxy]
+	image := getSandboxAgentImagesWithCache(data, pins.effectiveCache())[awfImageRoleAPIProxy]
 	if image == "" {
 		image = defaultAWFImageForRole(awfImageRoleAPIProxy, getAWFImageTag(getFirewallConfig(data)))
 	}
-	image = resolveContainerImageWithPins(image, data, actionPinServices{cache: cache})
+	image = resolveContainerImageWithPins(image, data, pins)
 	tag, found := imageReferenceTag(image)
 	if !found || !versionAtLeast(tag, "", string(constants.AWFFallbackModelsMinVersion)) {
 		return fmt.Errorf("engine.fallback-models requires an API-proxy image tagged %s or newer, got %q; update sandbox.agent.images.api-proxy", constants.AWFFallbackModelsMinVersion, image)

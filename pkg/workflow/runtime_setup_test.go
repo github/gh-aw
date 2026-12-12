@@ -570,6 +570,22 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 	}
 }
 
+func TestCompilerGenerateRuntimeSetupStepsUsesCachedCustomAction(t *testing.T) {
+	const repo = "octo-org/custom-setup-node"
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	compiler := NewCompiler()
+	compiler.gitRoot = t.TempDir()
+	require.True(t, compiler.GetSharedActionCache().Set(repo, "v9", sha))
+	runtime := *findRuntimeByID("node")
+	runtime.ActionRepo = repo
+	runtime.ActionVersion = "v9"
+	runtime.actionVersionExplicit = true
+
+	steps := compiler.GenerateRuntimeSetupSteps([]RuntimeRequirement{{Runtime: &runtime, Version: "22"}}, &WorkflowData{})
+	require.Len(t, steps, 1)
+	require.Contains(t, steps[0], "        uses: "+formatActionReference(repo, sha, "v9"))
+}
+
 func TestNodeSetupSteps_ActionPins(t *testing.T) {
 	const repo = "actions/setup-node"
 	const version = "v999.0.0"

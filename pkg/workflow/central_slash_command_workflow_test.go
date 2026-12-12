@@ -604,6 +604,7 @@ func TestBatchCompileAndCentralSlashCommandSharePinsAndWarnings(t *testing.T) {
 
 	const setupSHA = "0123456789abcdef0123456789abcdef01234567"
 	const mirrorCheckoutSHA = "1111111111111111111111111111111111111111"
+	const githubScriptSHA = "2222222222222222222222222222222222222222"
 	checkoutKey := "actions/checkout@" + latestActionVersionForRepo(t, "actions/checkout")
 	repoConfig := &RepoConfig{
 		ActionPins: map[string]string{
@@ -632,6 +633,7 @@ func TestBatchCompileAndCentralSlashCommandSharePinsAndWarnings(t *testing.T) {
 	cache := compiler.GetSharedActionCache()
 	require.True(t, cache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA))
 	require.True(t, cache.Set("mirror/checkout", "v9", mirrorCheckoutSHA))
+	require.True(t, cache.Set("actions/github-script", latestActionVersionForRepo(t, "actions/github-script"), githubScriptSHA))
 
 	var workflowDataList []*WorkflowData
 	stderr := captureStderrOutput(t, func() {
@@ -663,6 +665,7 @@ func TestBatchCompileAndCentralSlashCommandSharePinsAndWarnings(t *testing.T) {
 		text := string(raw)
 		require.Contains(t, text, "github/gh-aw-actions/setup@"+setupSHA+" # v1.2.3", lockPath)
 		require.Contains(t, text, "mirror/checkout@"+mirrorCheckoutSHA, lockPath)
+		require.Contains(t, text, "actions/github-script@"+githubScriptSHA, lockPath)
 	}
 
 	// The action-pin mapping notice is deduplicated once across both workflows and the

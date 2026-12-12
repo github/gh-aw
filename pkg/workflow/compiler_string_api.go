@@ -68,6 +68,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 		return nil, err
 	}
 	ctx.workflowData.stringSource = true
+	c.attachSharedActionResolver(ctx.workflowData)
 	if err := c.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}

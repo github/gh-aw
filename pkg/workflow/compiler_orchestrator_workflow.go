@@ -53,6 +53,7 @@ func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error)
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
+	c.attachSharedActionResolver(ctx.workflowData)
 	if err := c.validateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
@@ -266,7 +267,7 @@ func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData
 		c.validatePlaywrightMode,
 		c.validateLSPSupport,
 		c.validateEngineHarnessScript,
-		func(d *WorkflowData) error { return validateEngineFallbackModelsWithCache(d, c.actionCache) },
+		c.validateEngineFallbackModels,
 		c.validateEngineDriver,
 		c.validateEngineMCPSessionTimeout,
 		c.validateEngineMCPToolTimeout,
@@ -320,7 +321,6 @@ func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext)
 
 // populateWorkflowBuildContext merges imported configuration and finalizes workflow data.
 func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error {
-	c.attachSharedActionResolver(ctx.workflowData)
 	if err := c.extractYAMLSections(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}

@@ -21,6 +21,12 @@ func GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, data *Workflow
 	return generateRuntimeSetupStepsWithPins(requirements, data, actionPinServices{})
 }
 
+// GenerateRuntimeSetupSteps generates setup steps using the compiler's shared action pins.
+func (c *Compiler) GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, data *WorkflowData) []GitHubActionStep {
+	c.ensureSharedActionCacheAndResolver()
+	return generateRuntimeSetupStepsWithPins(requirements, data, c.pinServices())
+}
+
 func generateRuntimeSetupStepsWithPins(requirements []RuntimeRequirement, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	runtimeStepGeneratorLog.Printf("Generating runtime setup steps: requirement_count=%d", len(requirements))
 	runtimeSetupLog.Printf("Generating runtime setup steps for %d requirements", len(requirements))

@@ -25,6 +25,7 @@ Forces on the design:
 2. **Services are passed explicitly as a value.** An internal `actionPinServices` struct carries the cache, resolver, shared warnings, and the active request context into pin-resolution helpers. Compiler methods such as `c.getActionPinWithData` and `c.applyActionPinToTypedStep` obtain those values from `c.pinServices()`, preserving cancellation without storing the context on `WorkflowData`.
 3. **Standalone generators receive services through their options.** The slash-command, maintenance, dispatcher, and queue-event generators take the resolver and warning map as options. The generators do not depend on the compiler, and the wrappers in `pkg/cli` pull the services from the compiler at the call site.
 4. **Engines use optional internal interfaces.** Engines that need pin services implement optional interfaces (`actionPinInstallEngine`, `actionPinExecEngine`, `actionPinMCPEngine`, `actionPinPluginEngine`, `actionPinDurableEngine`). Helpers such as `getEngineInstallationStepsWithPins` type-assert for them. The public `CodingAgentEngine` methods remain as wrappers that pass an empty `actionPinServices{}`.
+5. **Programmatic builders can opt into shared pins.** Callers can use `Compiler.GenerateRuntimeSetupSteps` or supply an AWF configuration produced by `AWFCommandConfig.WithCompilerActionPins` when they need the same cached pins as the compiler.
 
 ## Alternatives Considered
 

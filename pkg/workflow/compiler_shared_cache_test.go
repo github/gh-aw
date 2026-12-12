@@ -274,21 +274,28 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 		}
 	}
 
-	t.Run("main-agent implicit routing uses cache-only API-proxy pin", func(t *testing.T) {
+	t.Run("first file parse and fresh compile use cache-only routing pins", func(t *testing.T) {
 		tmpDir := testutil.TempDir(t, "cache-only-main-routing")
 		wfPath := filepath.Join(tmpDir, "routed.md")
-		content := "---\non: workflow_dispatch\nengine: copilot\npermissions:\n  copilot-requests: write\nsandbox:\n  agent:\n    id: awf\n    version: v" + syntheticTag + "\n---\n\nRun main task.\n"
+		content := "---\non: workflow_dispatch\nengine: copilot\nmodel: router\npermissions:\n  copilot-requests: write\nsandbox:\n  agent:\n    id: awf\n    version: v" + syntheticTag + "\n---\n\nRun main task.\n"
 		require.NoError(t, os.WriteFile(wfPath, []byte(content), 0o600))
+
+		seed := NewCompiler()
+		seed.gitRoot = tmpDir
+		seedAWFRouterPins(seed)
+		require.NoError(t, seed.GetSharedActionCache().Save())
 
 		compiler := NewCompiler()
 		compiler.gitRoot = tmpDir
 		compiler.SetSkipValidation(true)
-		seedAWFRouterPins(compiler)
 
 		data, err := compiler.ParseWorkflowFile(wfPath)
 		require.NoError(t, err)
-		require.True(t, isModelRoutingEnabled(data), "implicit model routing should stay enabled when AWF pins exist only in compiler cache")
+		require.True(t, isModelRoutingEnabled(data))
 
+		compiler = NewCompiler()
+		compiler.gitRoot = tmpDir
+		compiler.SetSkipValidation(true)
 		yamlOut, err := compiler.CompileToYAML(data, wfPath)
 		require.NoError(t, err)
 		configs := defaultRoutingCompilation{lock: yamlOut}.awfConfigs(t)
@@ -297,6 +304,13 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 		images := configs[0]["container"].(map[string]any)["images"].(map[string]any)
 		require.Contains(t, images[awfImageRoleAPIProxy], defaultAWFImageForRole(awfImageRoleAPIProxy, syntheticTag)+"@sha256:")
 		require.Contains(t, images[awfImageRoleRouter], defaultAWFImageForRole(awfImageRoleRouter, syntheticTag)+"@sha256:")
+
+		standalone := NewCompiler()
+		standalone.gitRoot = tmpDir
+		config := (AWFCommandConfig{EngineName: "copilot", WorkflowData: data}).WithCompilerActionPins(standalone)
+		rawConfig, err := BuildAWFConfigJSON(config)
+		require.NoError(t, err)
+		require.Contains(t, rawConfig, defaultAWFImageForRole(awfImageRoleAPIProxy, syntheticTag)+"@sha256:")
 	})
 
 	t.Run("sub-agent-only auto routing activates router sidecar with cache-only pins", func(t *testing.T) {

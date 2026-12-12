@@ -41,7 +41,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	if err := validateSubagentModelRouting(config.WorkflowData, config.EngineName); err != nil {
 		return "", err
 	}
-	if err := validateEngineFallbackModelsWithCache(config.WorkflowData, actionCache); err != nil {
+	if err := validateEngineFallbackModelsWithPins(config.WorkflowData, config.actionPins); err != nil {
 		return "", err
 	}
 

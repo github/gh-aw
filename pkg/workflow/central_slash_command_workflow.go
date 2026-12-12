@@ -94,6 +94,7 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 		mergedEvents,
 		resolveCentralSlashRunsOn(workflowDataList),
 		setupActionRef,
+		resolver,
 		helpCommands,
 		helpCommandEnabled,
 		shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),
@@ -347,6 +348,7 @@ func buildCentralSlashCommandWorkflowYAML(
 	mergedEvents map[string]map[string]struct{},
 	runsOn string,
 	setupActionRef string,
+	resolver SHAResolver,
 	helpCommands []helpCommandEntry,
 	helpCommandEnabled bool,
 	logo bool,
@@ -394,7 +396,7 @@ jobs:
 	b.WriteString(`
     steps:
       - name: Checkout repository
-        uses: ` + getActionPin("actions/checkout") + `
+        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
         with:
           persist-credentials: false
 
@@ -404,7 +406,7 @@ jobs:
           destination: ` + SetupActionDestination + `
 
       - name: Route slash command
-        uses: ` + getActionPin("actions/github-script") + `
+        uses: ` + getCachedActionPinFromResolver("actions/github-script", resolver) + `
         # runner-guard:ignore RGS-016 -- routing tables below contain emoji variation selectors (U+FE0F) and zero-width joiners (U+200D) used to render standard emoji sequences, not steganographic payloads.
         env:
           GH_AW_SLASH_ROUTING: '` + escapeYAMLSingleQuoted(string(slashRoutesJSON)) + `'

@@ -122,6 +122,14 @@ type AWFCommandConfig struct {
 	ProtectLogCapture bool
 }
 
+// WithCompilerActionPins returns a config that shares the compiler's cache and
+// warning deduplication when used with BuildAWFCommand or BuildAWFConfigJSON.
+func (config AWFCommandConfig) WithCompilerActionPins(compiler *Compiler) AWFCommandConfig {
+	compiler.ensureSharedActionCacheAndResolver()
+	config.actionPins = compiler.pinServices()
+	return config
+}
+
 func shouldUseWorkflowCallNetworkAllowedInput(data *WorkflowData) bool {
 	result := data != nil &&
 		data.NetworkPermissions != nil &&
