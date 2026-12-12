@@ -1026,7 +1026,7 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 			compiler.compileState.generatedActionRefs = map[string]struct{}{reference: {}}
 			data := &WorkflowData{Jobs: tc.jobs}
 			if tc.failure.Repo != "" {
-				data.ActionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
+				compiler.compileState.actionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
 			}
 			_, got := compiler.compilerGeneratedActionRefs(data)[reference]
 			require.Equal(t, tc.want, got)

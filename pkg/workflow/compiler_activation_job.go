@@ -433,7 +433,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		// checkout is only attempted for same-repo invocations where GITHUB_TOKEN works.
 		// For cross-repo scenarios, users can enable the checkout by configuring
 		// activation-github-token or activation-github-app in the workflow frontmatter.
-		if activationTokenMayUseGitHubToken(data) {
+		if data.Slices.ActivationCredentials.MayUseGitHubToken() {
 			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
 			checkoutSteps = addSameRepoIfConditionToSteps(checkoutSteps)
 		}
@@ -613,15 +613,6 @@ func addSameRepoIfConditionToSteps(steps []string) []string {
 		result = append(result, injectIfConditionAfterName(step, sameRepoCondition))
 	}
 	return result
-}
-
-// activationTokenMayUseGitHubToken reports whether activation authentication can
-// resolve to the repository-scoped GITHUB_TOKEN at runtime.
-func activationTokenMayUseGitHubToken(data *WorkflowData) bool {
-	if data.ActivationGitHubApp != nil {
-		return data.ActivationGitHubApp.ShouldIgnoreMissingKey()
-	}
-	return data.ActivationGitHubToken == "" || data.ActivationGitHubToken == "${{ secrets.GITHUB_TOKEN }}"
 }
 
 // injectIfConditionAfterName inserts an "if:" field immediately after the "- name:"

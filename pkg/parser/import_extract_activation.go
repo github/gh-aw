@@ -3,15 +3,12 @@ package parser
 import "github.com/github/gh-aw/pkg/jsonutil"
 
 // extractActivationFields extracts activation and authentication-related fields from
-// the frontmatter map: bots, on.github-token, on.github-app,
-// top-level github-app, and checkout.
+// the frontmatter map: bots, top-level github-app, and checkout.
 //
-// Side effects: acc.bots, acc.botsSet,
-// acc.activationGitHubToken, acc.activationGitHubApp, acc.topLevelGitHubApp, acc.checkouts.
+// Side effects: acc.bots, acc.botsSet, acc.topLevelGitHubApp, acc.checkouts.
 func (acc *importAccumulator) extractActivationFields(fm map[string]any, item importQueueItem) {
 	acc.mergeBots(fm)
-	acc.extractActivationGitHubToken(fm, item.fullPath)
-	acc.extractActivationGitHubAppFields(fm, item.fullPath)
+	acc.extractTopLevelGitHubAppField(fm, item.fullPath)
 	acc.extractCheckoutField(fm, item.fullPath)
 }
 func (acc *importAccumulator) mergeBots(fm map[string]any) {
@@ -41,29 +38,7 @@ func mergeJSONStringListField(
 		}
 	}
 }
-func (acc *importAccumulator) extractActivationGitHubToken(fm map[string]any, fullPath string) {
-	if acc.activationGitHubToken != "" {
-		return
-	}
-	tokenJSON, tokenErr := extractOnSectionAnyFieldFromMap(fm, "github-token")
-	if tokenErr != nil || tokenJSON == "" || tokenJSON == "null" {
-		return
-	}
-	var token string
-	if jsonErr := jsonutil.UnmarshalString(tokenJSON, &token); jsonErr == nil && token != "" {
-		acc.activationGitHubToken = token
-		parserLog.Printf("Extracted on.github-token from import: %s", fullPath)
-	}
-}
-func (acc *importAccumulator) extractActivationGitHubAppFields(fm map[string]any, fullPath string) {
-	if acc.activationGitHubApp == "" {
-		if appJSON, appErr := extractOnSectionAnyFieldFromMap(fm, "github-app"); appErr == nil {
-			if validated := validateGitHubAppJSON(appJSON); validated != "" {
-				acc.activationGitHubApp = validated
-				parserLog.Printf("Extracted on.github-app from import: %s", fullPath)
-			}
-		}
-	}
+func (acc *importAccumulator) extractTopLevelGitHubAppField(fm map[string]any, fullPath string) {
 	if acc.topLevelGitHubApp == "" {
 		if appJSON, appErr := extractFieldJSONFromMap(fm, "github-app", ""); appErr == nil {
 			if validated := validateGitHubAppJSON(appJSON); validated != "" {

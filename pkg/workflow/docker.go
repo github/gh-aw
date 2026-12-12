@@ -247,11 +247,13 @@ func applyContainerPinsWithPins(images []string, workflowData *WorkflowData, pin
 			if idx := strings.LastIndex(img, ":"); idx >= 0 {
 				repo, tag = img[:idx], img[idx+1:]
 			}
-			workflowData.ActionResolutionFailures = append(workflowData.ActionResolutionFailures, GHAWManifestResolutionFailure{
-				Repo:      repo,
-				Ref:       tag,
-				ErrorType: "container_pin_not_found",
-			})
+			if pins.recordResolutionFailure != nil {
+				pins.recordResolutionFailure(GHAWManifestResolutionFailure{
+					Repo:      repo,
+					Ref:       tag,
+					ErrorType: "container_pin_not_found",
+				})
+			}
 		}
 	}
 

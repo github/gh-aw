@@ -1032,6 +1032,263 @@ Do a basic task.
 	assert.Equal(t, freshOutput, reusedOutput, "reused compiler must match fresh compiler output without scratch leaks")
 }
 
+func TestCompileResult_ExplicitHandoffAndSafeUpdateDynamicSecrets(t *testing.T) {
+	tmpDir := t.TempDir()
+	workflowsDir := filepath.Join(tmpDir, constants.GetWorkflowDir())
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+
+	workflowPath := filepath.Join(workflowsDir, "dynamic-secret.md")
+	workflowContent := `---
+on:
+  workflow_dispatch:
+    inputs:
+      secret_name:
+        type: string
+        required: true
+engine: copilot
+strict: true
+steps:
+  - name: Check python
+    run: python3 --version
+jobs:
+  helper:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Use dynamic secret
+        env:
+          DYNAMIC_TOKEN: ${{ secrets[inputs.secret_name] }}
+        run: echo "ok"
+---
+
+# Dynamic Secret Workflow
+
+Check runtime setup.
+`
+	require.NoError(t, os.WriteFile(workflowPath, []byte(workflowContent), 0o600))
+
+	lockPath := filepath.Join(workflowsDir, "dynamic-secret.lock.yml")
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+	compiler.SetQuiet(true)
+	compiler.gitRoot = tmpDir
+	compiler.SetPriorManifests(map[string]*GHAWManifest{
+		filepath.Clean(lockPath): {Version: currentGHAWManifestVersion},
+	})
+
+	data, err := compiler.ParseWorkflowFile(workflowPath)
+	require.NoError(t, err)
+
+	first, err := compiler.CompileWorkflowDataWithResult(data, workflowPath)
+	require.NoError(t, err)
+	require.NotNil(t, first)
+	assert.Contains(t, first.DynamicSecretReferences, "${{ secrets[inputs.secret_name] }}")
+	assert.Equal(t, GetCompiledVersionForEmission(compiler.version), first.CompiledVersion)
+	var hasPython bool
+	for _, req := range first.RuntimeRequirements {
+		if req.Runtime != nil && req.Runtime.ID == "python" {
+			hasPython = true
+		}
+	}
+	assert.True(t, hasPython, "CompileResult.RuntimeRequirements should include detected python runtime")
+	assert.Equal(t, compileState{}, compiler.compileState, "compileState must be cleared after compilation")
+
+	// Safe update must detect the newly introduced computed secret selector via CompileResult.
+	expectedSelectorHash := normalizeDynamicSecretReferences([]string{"${{ secrets[inputs.secret_name] }}"})[0]
+	warnings := compiler.GetSafeUpdateWarnings()
+	require.NotEmpty(t, warnings, "safe update should warn on newly introduced computed secret selector")
+	assert.Contains(t, strings.Join(warnings, "\n"), expectedSelectorHash)
+
+	// Recompiling the same WorkflowData returns the same results without leaking state.
+	second, err := compiler.CompileWorkflowDataWithResult(data, workflowPath)
+	require.NoError(t, err)
+	assert.Equal(t, first, second)
+
+	// Dry-run compilation also returns computed secret selectors directly without copy-back.
+	dryRunCompiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+	dryRunCompiler.SetQuiet(true)
+	dryRunCompiler.SetDryRun(true)
+	dryRunCompiler.gitRoot = tmpDir
+	dryRunCompiler.SetPriorManifests(map[string]*GHAWManifest{
+		filepath.Clean(lockPath): {Version: currentGHAWManifestVersion},
+	})
+
+	dryRunResult, err := dryRunCompiler.CompileWorkflowDataWithResult(data, workflowPath)
+	require.NoError(t, err)
+	require.NotNil(t, dryRunResult)
+	assert.Contains(t, dryRunResult.DynamicSecretReferences, "${{ secrets[inputs.secret_name] }}")
+	assert.Equal(t, GetCompiledVersionForEmission(dryRunCompiler.version), dryRunResult.CompiledVersion)
+	dryRunWarnings := dryRunCompiler.GetSafeUpdateWarnings()
+	require.NotEmpty(t, dryRunWarnings, "dry-run safe update should still warn on newly introduced computed secret selector")
+	assert.Contains(t, strings.Join(dryRunWarnings, "\n"), expectedSelectorHash)
+	assert.Empty(t, dryRunResult.RuntimeRequirements, "dry-run removes authored steps so python runtime is not rendered")
+
+	// Toggling schema/package validation must not alter dry-run CompileResult.RuntimeRequirements.
+	dryRunValidatedCompiler := NewCompiler(WithNoEmit(true), WithSkipValidation(false))
+	dryRunValidatedCompiler.SetQuiet(true)
+	dryRunValidatedCompiler.SetDryRun(true)
+	dryRunValidatedCompiler.gitRoot = tmpDir
+	dryRunValidatedCompiler.SetPriorManifests(map[string]*GHAWManifest{
+		filepath.Clean(lockPath): {Version: currentGHAWManifestVersion},
+	})
+	dryRunValidatedResult, err := dryRunValidatedCompiler.CompileWorkflowDataWithResult(data, workflowPath)
+	require.NoError(t, err)
+	assert.Equal(t, dryRunResult.RuntimeRequirements, dryRunValidatedResult.RuntimeRequirements, "dry-run runtime inventory must not change when validation is enabled")
+}
+
+func TestCompileResult_ParseActionFailuresStayScopedToParsedWorkflow(t *testing.T) {
+	tmpDir := t.TempDir()
+	workflowsDir := filepath.Join(tmpDir, constants.GetWorkflowDir())
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+
+	unpinnedPath := filepath.Join(workflowsDir, "unpinned.md")
+	cleanPath := filepath.Join(workflowsDir, "clean.md")
+	require.NoError(t, os.WriteFile(unpinnedPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+steps:
+  - name: Unpinned step
+    uses: unknown-org/unpinned-action@v1
+---
+
+# Unpinned
+`), 0o600))
+	require.NoError(t, os.WriteFile(cleanPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+---
+
+# Clean
+`), 0o600))
+
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+	compiler.SetQuiet(true)
+	compiler.gitRoot = tmpDir
+	compiler.actionCache = NewActionCache(tmpDir)
+	compiler.actionResolver = NewActionResolver(compiler.actionCache)
+	compiler.actionResolver.offline = true
+
+	// Parse both workflows before compiling either.
+	unpinnedData, err := compiler.ParseWorkflowFile(unpinnedPath)
+	require.NoError(t, err)
+	cleanData, err := compiler.ParseWorkflowFile(cleanPath)
+	require.NoError(t, err)
+
+	// Compile unpinned first, then clean.
+	unpinnedRes, err := compiler.CompileWorkflowDataWithResult(unpinnedData, unpinnedPath)
+	require.NoError(t, err)
+	require.NotEmpty(t, unpinnedRes.ActionResolutionFailures, "unpinned workflow must retain its parse-time pin failure after another parse")
+	assert.Equal(t, "unknown-org/unpinned-action", unpinnedRes.ActionResolutionFailures[0].Repo)
+
+	cleanRes, err := compiler.CompileWorkflowDataWithResult(cleanData, cleanPath)
+	require.NoError(t, err)
+	assert.Empty(t, cleanRes.ActionResolutionFailures, "clean workflow must not inherit failures from another workflow")
+
+	// Parse in the reverse order (clean first, unpinned second) and compile clean first.
+	cleanData2, err := compiler.ParseWorkflowFile(cleanPath)
+	require.NoError(t, err)
+	unpinnedData2, err := compiler.ParseWorkflowFile(unpinnedPath)
+	require.NoError(t, err)
+
+	cleanRes2, err := compiler.CompileWorkflowDataWithResult(cleanData2, cleanPath)
+	require.NoError(t, err)
+	assert.Empty(t, cleanRes2.ActionResolutionFailures, "clean workflow compiled after parsing an unpinned workflow must have no failures")
+
+	unpinnedRes2, err := compiler.CompileWorkflowDataWithResult(unpinnedData2, unpinnedPath)
+	require.NoError(t, err)
+	require.NotEmpty(t, unpinnedRes2.ActionResolutionFailures)
+	assert.Equal(t, "unknown-org/unpinned-action", unpinnedRes2.ActionResolutionFailures[0].Repo)
+}
+
+func TestCompileResult_SafeOutputActionFailuresSurviveRecompile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "safe-action.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+safe-outputs:
+  actions:
+    custom-output:
+      uses: unknown-org/unpinned-action@v1
+    another-output:
+      uses: unknown-org/another-action@v1
+---
+
+# Safe Output Action
+`), 0o600))
+
+	compiler := NewCompiler(WithSkipValidation(true))
+	compiler.SetQuiet(true)
+	compiler.gitRoot = dir
+	compiler.actionCache = NewActionCache(dir)
+	compiler.actionResolver = NewActionResolver(compiler.actionCache)
+	compiler.actionResolver.offline = true
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	require.Len(t, data.SafeOutputs.Actions, 2)
+	for _, action := range data.SafeOutputs.Actions {
+		action.Inputs = map[string]*ActionYAMLInput{}
+	}
+
+	for range 2 {
+		result, err := compiler.CompileWorkflowDataWithResult(data, path)
+		require.NoError(t, err)
+		lock, err := os.ReadFile(filepath.Join(dir, "safe-action.lock.yml"))
+		require.NoError(t, err)
+		manifest, err := ExtractGHAWManifestFromLockFile(string(lock))
+		require.NoError(t, err)
+		require.NotNil(t, manifest)
+		var failures []GHAWManifestResolutionFailure
+		for _, failure := range result.ActionResolutionFailures {
+			if strings.HasPrefix(failure.Repo, "unknown-org/") {
+				failures = append(failures, failure)
+			}
+		}
+		assert.Equal(t, []GHAWManifestResolutionFailure{
+			{Repo: "unknown-org/another-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
+			{Repo: "unknown-org/unpinned-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
+		}, failures)
+		for _, failure := range failures {
+			assert.Contains(t, manifest.ResolutionFailures, failure)
+		}
+		for _, action := range data.SafeOutputs.Actions {
+			assert.Empty(t, action.ResolvedRef, "compilation must not store fallback refs on parsed actions")
+		}
+	}
+}
+
+func TestCompileResult_RuntimeSetupPreservesParsedSteps(t *testing.T) {
+	compiler := NewCompiler(WithSkipValidation(true))
+	compiler.SetQuiet(true)
+	const filename = "runtime-setup.md"
+	data, err := compiler.ParseWorkflowString(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+steps:
+  - uses: actions/setup-node@v4
+    with:
+      cache: npm
+  - run: node --version
+---
+# Runtime setup
+`, filename)
+	require.NoError(t, err)
+	steps := data.CustomSteps
+
+	first, err := compiler.CompileToYAML(data, filename)
+	require.NoError(t, err)
+	const npmCacheLine = `(?m)^[ \t]+cache: ['"]?npm['"]?[ \t]*$`
+	assert.Regexp(t, npmCacheLine, first)
+	require.Equal(t, steps, data.CustomSteps)
+
+	second, err := compiler.CompileToYAML(data, filename)
+	require.NoError(t, err)
+	assert.Regexp(t, npmCacheLine, second)
+	assert.Equal(t, steps, data.CustomSteps)
+}
+
 func TestCompileCaches_IsolatedAcrossCompiles(t *testing.T) {
 	compiler := NewCompiler(
 		WithNoEmit(true),

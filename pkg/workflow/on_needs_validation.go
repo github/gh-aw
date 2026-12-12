@@ -25,7 +25,7 @@ func (c *Compiler) validateOnNeeds(data *WorkflowData) error {
 		return nil
 	}
 
-	onNeedsValidationLog.Printf("Validating on.needs: %d target(s), %d job(s)", len(data.OnNeeds), len(data.Jobs))
+	onNeedsValidationLog.Printf("Validating on.needs: %d target(s), %d job(s)", len(data.Slices.ActivationHooks.Needs), len(data.Jobs))
 
 	if err := validateOnNeedsTargets(data); err != nil {
 		return err
@@ -83,7 +83,7 @@ func (c *Compiler) validatePromptNeedsAvailableBeforeActivation(data *WorkflowDa
 
 func (c *Compiler) activationDependencySetForPromptNeeds(data *WorkflowData) map[string]struct{} {
 	allowed := make(map[string]struct{})
-	for _, jobName := range data.OnNeeds {
+	for _, jobName := range data.Slices.ActivationHooks.Needs {
 		allowed[jobName] = struct{}{}
 	}
 	for _, jobName := range c.getCustomJobsDependingOnPreActivation(data.Jobs) {
@@ -114,7 +114,8 @@ func extractNeedsJobReferencesFromPrompt(promptContent string) []string {
 }
 
 func validateOnNeedsTargets(data *WorkflowData) error {
-	if len(data.OnNeeds) == 0 {
+	onNeeds := data.Slices.ActivationHooks.Needs
+	if len(onNeeds) == 0 {
 		return nil
 	}
 
@@ -128,7 +129,7 @@ func validateOnNeedsTargets(data *WorkflowData) error {
 		}{}
 	}
 
-	for _, need := range data.OnNeeds {
+	for _, need := range onNeeds {
 		if isReservedOnNeedsTarget(need, data.Jobs) {
 			return fmt.Errorf(
 				"on.needs: built-in job %q is not allowed. Expected one of the workflow's custom jobs. Example: on.needs: [secrets_fetcher]",
@@ -152,71 +153,22 @@ func validateOnNeedsTargets(data *WorkflowData) error {
 		}
 	}
 
-	onNeedsValidationLog.Printf("Validated %d on.needs dependency target(s)", len(data.OnNeeds))
-	return nil
-}
-
-func (c *Compiler) validateOnGitHubAppNeedsExpressions(data *WorkflowData) error {
-	if data == nil || data.ActivationGitHubApp == nil {
-		return nil
-	}
-
-	allowed := make(map[string]struct {
-	}, len(data.OnNeeds))
-	for _, j := range data.OnNeeds {
-		allowed[j] = struct {
-		}{}
-	}
-	for _, j := range c.getCustomJobsDependingOnPreActivation(data.Jobs) {
-		allowed[j] = struct {
-		}{}
-	}
-	for _, j := range c.getCustomJobsReferencedInPromptWithNoActivationDep(data) {
-		allowed[j] = struct {
-		}{}
-	}
-
-	onNeedsValidationLog.Printf("Validating on.github-app needs expressions against %d allowed pre-activation job(s)", len(allowed))
-
-	fields := map[string]string{
-		"client-id":   data.ActivationGitHubApp.AppID,
-		"private-key": data.ActivationGitHubApp.PrivateKey,
-	}
-
-	for fieldName, value := range fields {
-		jobName, ok := extractNeedsJobFromOutputExpression(value)
-		if !ok {
-			continue
-		}
-
-		if isReservedOnNeedsTarget(jobName, data.Jobs) {
-			return fmt.Errorf("on.github-app.%s: built-in job %q is not allowed in needs expressions", fieldName, jobName)
-		}
-		if _, exists := data.Jobs[jobName]; !exists {
-			return fmt.Errorf("on.github-app.%s: unknown job %q in needs expression", fieldName, jobName)
-		}
-		if !setutil.Contains(allowed, jobName) {
-			return fmt.Errorf(
-				"on.github-app.%s references needs.%s.outputs.* but job %q is not available before activation. Add it to on.needs (example: on.needs: [%s])",
-				fieldName,
-				jobName,
-				jobName,
-				jobName,
-			)
-		}
-	}
-
+	onNeedsValidationLog.Printf("Validated %d on.needs dependency target(s)", len(onNeeds))
 	return nil
 }
 
 func (c *Compiler) validateOnNeedsDependencyChains(data *WorkflowData) error {
-	if data == nil || len(data.OnNeeds) == 0 {
+	if data == nil {
+		return nil
+	}
+	onNeeds := data.Slices.ActivationHooks.Needs
+	if len(onNeeds) == 0 {
 		return nil
 	}
 
 	onNeedsSet := make(map[string]struct {
-	}, len(data.OnNeeds))
-	for _, job := range data.OnNeeds {
+	}, len(onNeeds))
+	for _, job := range onNeeds {
 		onNeedsSet[job] = struct {
 		}{}
 	}
@@ -228,13 +180,13 @@ func (c *Compiler) validateOnNeedsDependencyChains(data *WorkflowData) error {
 		}{}
 	}
 
-	onNeedsValidationLog.Printf("Validating on.needs dependency chains for %d root job(s)", len(data.OnNeeds))
+	onNeedsValidationLog.Printf("Validating on.needs dependency chains for %d root job(s)", len(onNeeds))
 
 	visited := make(map[string]struct {
 	}, len(data.Jobs))
 	visiting := make(map[string]struct {
 	}, len(data.Jobs))
-	for _, root := range data.OnNeeds {
+	for _, root := range onNeeds {
 		if err := validateOnNeedsDependencyChain(root, root, data.Jobs, onNeedsSet, promptReferencedSet, visiting, visited); err != nil {
 			return err
 		}

@@ -355,10 +355,6 @@ func parseFrontmatterTriggers(config *FrontmatterConfig) {
 	if len(config.On) == 0 {
 		return
 	}
-	if onNeeds, err := parseOnNeedsConfig(config.On); err == nil {
-		config.OnNeeds = onNeeds
-		frontmatterTypesLog.Printf("Parsed typed on.needs config with %d entries", len(onNeeds))
-	}
 	// Invalid stop-after values are revalidated by extractStopAfterFromOn where consumed.
 	if stopAfter, err := parseOnStopAfterValue(config.On); err == nil {
 		config.OnStopAfter = stopAfter
@@ -410,10 +406,6 @@ func parseModelPolicyList(value any) []string {
 		return nil
 	}
 	return result
-}
-
-func parseOnNeedsConfig(on map[string]any) ([]string, error) {
-	return parseOnNeedsValues(on)
 }
 
 // parseRuntimesConfig converts a map[string]any to RuntimesConfig

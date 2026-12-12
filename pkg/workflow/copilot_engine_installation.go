@@ -147,7 +147,7 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *WorkflowData, pins ac
 	// The "Copy Copilot CLI to daemon-visible path" step in nodejs.go only copies
 	// when the CLI is not already at the daemon-visible destination where AWF expects it.
 	rootless := useRootlessCLIInstallation(workflowData)
-	compiledVersion := workflowData.CompiledVersion
+	compiledVersion := pins.compiledVersion
 	npmSteps := generateCopilotInstallerSteps(copilotVersion, "Install GitHub Copilot CLI", rootless, compiledVersion, string(constants.CopilotSessionIDMinVersion), getNVXGuestLibc(workflowData), checksumsSHA256, resolveEngineCooldownDays(workflowData))
 	if len(inlineDriverWriteStep) > 0 {
 		npmSteps = append(npmSteps, inlineDriverWriteStep)
