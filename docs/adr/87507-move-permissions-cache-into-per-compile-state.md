@@ -1,7 +1,7 @@
 # ADR-87507: Move Cached Permissions and Scope-Name Validation from Workflow Data into Per-Compile State
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87501](https://github.com/github/gh-aw/issues/87501), [PR #87507](https://github.com/github/gh-aw/pull/87507), [ADR-87476](87476-move-compile-scratch-data-into-per-compile-state.md)
 
@@ -24,8 +24,6 @@ Forces on the design:
 - The PR is meant to stay small. The remaining compile caches on `WorkflowData` move in a sibling PR, so this change should not touch them.
 - Permission consumers read the parsed value, and some of them mutate it (for example, the GitHub App override path). Any shared cached value must be protected from in-place mutation.
 
-Not inferable from the PR evidence: measured compile-time impact of the change. The PR does not include benchmarks.
-
 ## Decision
 
 1. **Remove the three permissions cache fields from `WorkflowData`.** Parsing no longer populates them, and `threat_detection_external.go` no longer copies them.
@@ -36,7 +34,7 @@ Not inferable from the PR evidence: measured compile-time impact of the change. 
 
 ## Alternatives Considered
 
-1. **Keep the caches on `WorkflowData` and reset them at the start of each compile.** This is the smallest change. It keeps the cross-compile leak and the bookkeeping fields that the issue asks to remove.
+1. **Keep the caches on `WorkflowData` and reset them at the start of each compile.** This could avoid stale reads, but it would still mutate the caller's parsed data and keep the bookkeeping fields that the issue asks to remove.
 2. **Parse on every call with no memoization.** This removes all cache state and is the simplest model. It repeats YAML parsing across the many permission checks in one compile. The PR already does this for `hasCopilotRequestsWritePermission`, which no longer reads a cache.
 3. **Use a package-level or global cache keyed by the raw permissions string.** This would avoid changing signatures, but it creates shared mutable state across compiler instances, adds concurrency hazards, and grows without bound. It is rejected.
 4. **Pass a parsed `*Permissions` explicitly through every call site.** This keeps state out of the compiler, but it changes many function signatures at once and expands the PR beyond the issue's scope. It is rejected for this PR.
@@ -58,3 +56,5 @@ Not inferable from the PR evidence: measured compile-time impact of the change. 
 - Memoized `*Permissions` values are shared within a compile. Mutating one without calling `Clone()` would corrupt later reads, so this depends on caller discipline.
 - The sibling PR still has to move the remaining compile caches. Until it lands, compile-scoped state is split across `WorkflowData` and `compileState`.
 - The updated tests inspect `compiler.compileState` directly, so they are coupled to internal field names.
+
+Reviewed by the PR author (`rabeckett`).
