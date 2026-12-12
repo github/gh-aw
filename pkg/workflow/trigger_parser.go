@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -12,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
-	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 var triggerParserLog = logger.New("workflow:trigger_parser")
@@ -709,184 +707,57 @@ func parseDeploymentTrigger(input string) (*TriggerIR, error) {
 	}, nil
 }
 
-func mergeCommandOtherEvents(existing map[string]any, incoming map[string]any) map[string]any {
-	if len(existing) == 0 {
-		return incoming
-	}
-	if len(incoming) == 0 {
-		return existing
-	}
-	merged := maps.Clone(existing)
-	for eventName, incomingValue := range incoming {
-		if existingValue, hasExisting := merged[eventName]; hasExisting {
-			merged[eventName] = mergeEventConfig(existingValue, incomingValue)
-			continue
-		}
-		merged[eventName] = incomingValue
-	}
-	return merged
-}
-
-func mergeEventConfig(existing any, incoming any) any {
-	existingMap, existingOK := existing.(map[string]any)
-	incomingMap, incomingOK := incoming.(map[string]any)
-	if !existingOK || !incomingOK {
-		return incoming
-	}
-	merged := maps.Clone(existingMap)
-	maps.Copy(merged, incomingMap)
-
-	existingTypes, existingTypesOK := parseEventTypes(existingMap["types"])
-	incomingTypes, incomingTypesOK := parseEventTypes(incomingMap["types"])
-	if existingTypesOK && incomingTypesOK {
-		combined := sliceutil.MergeUnique(existingTypes, incomingTypes...)
-		merged["types"] = combined
-	}
-
-	return merged
-}
-
-func parseEventTypes(value any) ([]string, bool) {
-	switch typed := value.(type) {
-	case []string:
-		return typed, true
-	case []any:
-		out := make([]string, 0, len(typed))
-		for _, entry := range typed {
-			entryStr, ok := entry.(string)
-			if !ok {
-				return nil, false
-			}
-			out = append(out, entryStr)
-		}
-		return out, true
-	default:
-		return nil, false
-	}
-}
-
-// parseOnSection handles parsing of the "on" section from frontmatter, extracting command triggers,
-// reactions, and stop-after configurations while detecting conflicts with other event types.
+// parseOnSection handles parsing of the "on" section from frontmatter, resolving command triggers
+// and trigger-dependent features while detecting conflicts with other event types.
 func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *WorkflowData, markdownPath string) error {
 	triggerParserLog.Printf("Parsing on section: workflow=%s, markdownPath=%s", workflowData.Name, markdownPath)
-	var hasCommand bool
-	var hasLabelCommand bool
+	var onMap map[string]any
+	if workflowData.ParsedFrontmatter != nil {
+		onMap = workflowData.ParsedFrontmatter.On
+	}
 	var otherEvents map[string]any
-
-	if onMap := workflowData.ParsedFrontmatter.On; onMap != nil {
-		var err error
-		hasCommand, err = parseCommandTriggerFromOnMap(onMap, workflowData, markdownPath)
-		if err != nil {
-			return err
-		}
-		hasLabelCommand, err = parseLabelCommandFromOnMap(onMap, workflowData, markdownPath)
-		if err != nil {
-			return err
-		}
+	if onMap != nil {
 		otherEvents = excludeMapKeys(onMap, "slash_command", "command", "label_command", "reaction", "status-comment", "stop-after", "github-token", "github-app", "needs", "activation-context")
 	}
 
-	if err := c.resolveTriggerFeatures(workflowData, hasCommand || hasLabelCommand); err != nil {
+	if err := c.resolveCommands(onMap, otherEvents, workflowData, markdownPath); err != nil {
 		return err
 	}
 
-	c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, workflowData.Slices.RunGating.StopAfterDeclared, otherEvents, frontmatter)
+	hasCommandTrigger := workflowData.Slices.Commands.HasAny()
+	if err := c.resolveTriggerFeatures(workflowData, hasCommandTrigger); err != nil {
+		return err
+	}
+
+	c.finalizeNonCommandOnSection(workflowData, hasCommandTrigger, workflowData.Slices.RunGating.StopAfterDeclared, otherEvents, frontmatter)
 	return nil
 }
 
-// parseCommandTriggerFromOnMap detects slash_command (or deprecated command) in the on-map,
-// sets the command name, validates for event conflicts, and clears On so applyDefaults
-// will generate the command trigger events.
-func parseCommandTriggerFromOnMap(onMap map[string]any, workflowData *WorkflowData, markdownPath string) (bool, error) {
-	triggerKey := ""
-	if _, has := onMap["slash_command"]; has {
-		triggerKey = "slash_command"
-	} else if _, has := onMap["command"]; has {
-		triggerKey = "command"
-	}
-	if triggerKey == "" {
-		return false, nil
-	}
-	if len(workflowData.Command) == 0 {
-		baseName := strings.TrimSuffix(filepath.Base(markdownPath), ".md")
-		workflowData.Command = []string{baseName}
-	}
-	// Centralized mode allows slash and non-slash events to coexist.
-	if !workflowData.CommandCentralized {
-		conflictingEvents := []string{"issues", "issue_comment", "pull_request", "pull_request_review_comment"}
-		for _, eventName := range conflictingEvents {
-			if eventValue, hasConflict := onMap[eventName]; hasConflict {
-				if (eventName == "issues" || eventName == "pull_request") && parser.IsNonConflictingCommandEvent(eventValue) {
-					continue
-				}
-				return false, fmt.Errorf("'%s' and '%s' triggers are mutually exclusive in the same workflow. Remove one of them, or use centralized command mode", triggerKey, eventName)
-			}
-		}
-	}
-	workflowData.On = ""
-	return true, nil
-}
-
-// parseLabelCommandFromOnMap detects label_command in the on-map, sets the label name,
-// validates for event conflicts, and clears On so applyDefaults will generate the trigger events.
-func parseLabelCommandFromOnMap(onMap map[string]any, workflowData *WorkflowData, markdownPath string) (bool, error) {
-	if _, hasLabelCommandKey := onMap["label_command"]; !hasLabelCommandKey {
-		return false, nil
-	}
-	if len(workflowData.LabelCommand) == 0 {
-		baseName := strings.TrimSuffix(filepath.Base(markdownPath), ".md")
-		workflowData.LabelCommand = []string{baseName}
-	}
-	// Decentralized mode allows label and non-label events to coexist.
-	if !workflowData.LabelCommandDecentralized {
-		labelConflictingEvents := []string{"issues", "pull_request", "discussion"}
-		for _, eventName := range labelConflictingEvents {
-			if eventValue, hasConflict := onMap[eventName]; hasConflict {
-				if !parser.IsLabelOnlyEvent(eventValue) {
-					return false, fmt.Errorf("'label_command' requires only labeled/unlabeled event types, but '%s' trigger uses a non-label type. Remove this trigger or use only labeled/unlabeled types", eventName)
-				}
-			}
-		}
-	}
-	workflowData.On = ""
-	return true, nil
-}
-
-// finalizeCommandTriggerState applies post-parse state updates: clears fields for absent triggers
-// and stores other events for applyDefaults.
-func (c *Compiler) finalizeCommandTriggerState(
+// finalizeNonCommandOnSection re-renders the filtered on: section for non-command workflows
+// that declare gh-aw on.* extensions (reaction, status-comment, or stop-after) alongside events.
+func (c *Compiler) finalizeNonCommandOnSection(
 	workflowData *WorkflowData,
-	hasCommand, hasLabelCommand, hasStopAfter bool,
+	hasCommandTrigger, hasStopAfter bool,
 	otherEvents map[string]any,
 	frontmatter map[string]any,
 ) {
-	if !hasCommand {
-		workflowData.Command = nil
-	}
-	if !hasLabelCommand {
-		workflowData.LabelCommand = nil
-		workflowData.LabelCommandEvents = nil
-		workflowData.LabelCommandDecentralized = false
+	if hasCommandTrigger || len(otherEvents) == 0 {
+		return
 	}
 	hasReaction := workflowData.Slices.ActivationFeedback.Reaction.Configured()
 	hasStatusComment := workflowData.Slices.ActivationFeedback.StatusComment.Configured()
-	if hasCommand && len(otherEvents) > 0 {
-		workflowData.On = ""
-		workflowData.CommandOtherEvents = mergeCommandOtherEvents(workflowData.CommandOtherEvents, otherEvents)
-	} else if hasLabelCommand && len(otherEvents) > 0 {
-		workflowData.On = ""
-		workflowData.LabelCommandOtherEvents = otherEvents
-	} else if (hasReaction || hasStopAfter || hasStatusComment) && len(otherEvents) > 0 {
-		addDisplayImportedSkipSearchGates(otherEvents, workflowData)
-		onEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": otherEvents}, yaml.IndentSequence(true))
-		if err == nil {
-			yamlStr := strings.TrimSuffix(string(onEventsYAML), "\n")
-			yamlStr = parser.QuoteCronExpressions(yamlStr)
-			yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
-			yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
-			workflowData.On = yamlStr
-		} else {
-			workflowData.On = c.extractTopLevelYAMLSection(frontmatter, "on")
-		}
+	if !hasReaction && !hasStopAfter && !hasStatusComment {
+		return
+	}
+	addDisplayImportedSkipSearchGates(otherEvents, workflowData)
+	onEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": otherEvents}, yaml.IndentSequence(true))
+	if err == nil {
+		yamlStr := strings.TrimSuffix(string(onEventsYAML), "\n")
+		yamlStr = parser.QuoteCronExpressions(yamlStr)
+		yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
+		yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
+		workflowData.On = yamlStr
+	} else {
+		workflowData.On = c.extractTopLevelYAMLSection(frontmatter, "on")
 	}
 }

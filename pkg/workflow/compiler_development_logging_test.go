@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
@@ -44,6 +45,12 @@ func TestDryRunMutationLogging(t *testing.T) {
 				DailyAICredits: dailyaicredits.Resolved{
 					Limit:    "25",
 					Explicit: true,
+				},
+				Commands: commands.Config{
+					Label: commands.LabelConfig{
+						Names:       []string{"triage"},
+						RemoveLabel: true,
+					},
 				},
 			},
 			Env:               "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
@@ -79,7 +86,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 	require.NoError(t, err, string(output))
 	for _, path := range []string{
 		"DryRun", "Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
-		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "LabelCommandRemoveLabel",
+		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "Slices.Commands.Label.RemoveLabel", "LabelCommandRemoveLabel",
 		"AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
 		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Tools.work-queue",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",

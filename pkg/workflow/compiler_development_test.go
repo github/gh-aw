@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,6 +43,12 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 				LockForAgent:  true,
 			},
+			Commands: commands.Config{
+				Label: commands.LabelConfig{
+					Names:       []string{"triage"},
+					RemoveLabel: true,
+				},
+			},
 		},
 		LabelCommandRemoveLabel: true,
 		AdaptiveRouting:         true,
@@ -61,6 +68,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.Equal(t, activationfeedback.ReactionNone, result.Slices.ActivationFeedback.Reaction.Type)
 	assert.False(t, result.Slices.ActivationFeedback.StatusComment.Enabled())
 	assert.False(t, result.Slices.ActivationFeedback.LockForAgent)
+	assert.False(t, result.Slices.Commands.Label.RemoveLabel)
 	assert.False(t, result.LabelCommandRemoveLabel)
 	assert.False(t, result.Slices.ActivationChecks.ReportBlockedVersionEnabled())
 	assert.True(t, result.Slices.ActivationChecks.UpdateCheckEnabled())
@@ -86,6 +94,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.Equal(t, activationfeedback.ReactionEyes, data.Slices.ActivationFeedback.Reaction.Type)
 	assert.True(t, data.Slices.ActivationFeedback.StatusComment.Started())
 	assert.True(t, data.Slices.ActivationFeedback.LockForAgent)
+	assert.True(t, data.Slices.Commands.Label.RemoveLabel)
 	assert.True(t, data.LabelCommandRemoveLabel)
 	assert.True(t, isWorkQueueEnabled(data))
 	assert.False(t, data.CacheMemoryConfig.Caches[0].RestoreOnly)

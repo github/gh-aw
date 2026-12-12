@@ -32,7 +32,7 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	before := result
 	defer logDryRunWorkflowChanges(&before, &result)
 	result.Slices.TriggerAccess = result.Slices.TriggerAccess.DryRun()
-	result.LabelCommandRemoveLabel = false
+	applyDryRunCommands(&result)
 	result.Slices.ActivationChecks = result.Slices.ActivationChecks.DryRun()
 	result.AdaptiveRouting = false
 	result.Tools = maps.Clone(data.Tools)

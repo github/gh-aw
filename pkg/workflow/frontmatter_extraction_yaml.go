@@ -1,13 +1,10 @@
 package workflow
 
 import (
-	"fmt"
-	"os"
 	"strings"
 
 	"github.com/goccy/go-yaml"
 
-	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 )
@@ -218,118 +215,4 @@ func (c *Compiler) extractExpressionFromIfString(ifString string) string {
 
 	// Return the string as-is (it's just the expression)
 	return ifString
-}
-
-// extractCommandConfig extracts command configuration from frontmatter including name, events,
-// centralized routing strategy, and optional footer placeholder for slash_command.
-func (c *Compiler) extractCommandConfig(frontmatter map[string]any) (commandNames []string, commandEvents []string, commandCentralized bool, commandPlaceholder string) {
-	frontmatterLog.Print("Extracting command configuration from frontmatter")
-	// Check new format: on.slash_command or on.slash_command.name (preferred)
-	// Also check legacy format: on.command or on.command.name (deprecated)
-	commandValue, hasCommand := extractOnTriggerValue(frontmatter, "slash_command")
-	isDeprecated := false
-	if !hasCommand {
-		commandValue, hasCommand = extractOnTriggerValue(frontmatter, "command")
-		isDeprecated = hasCommand
-	}
-	if hasCommand {
-		// Show deprecation warning if using old field name
-		if isDeprecated {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("The 'command:' trigger field is deprecated. Please use 'slash_command:' instead."))
-			c.IncrementWarningCount()
-		}
-
-		// Check if command is a string (shorthand format)
-		if commandStr, ok := commandValue.(string); ok {
-			frontmatterLog.Printf("Extracted command name (shorthand): %s", commandStr)
-			return []string{commandStr}, nil, false, "" // nil means default (all events)
-		}
-		// Check if command is a map with a name key (object format)
-		if commandMap, ok := commandValue.(map[string]any); ok {
-			var events []string
-			centralized := false
-			placeholder := ""
-			names := normalizeStringOrStringSlice(commandMap["name"])
-
-			// Extract events field
-			if eventsValue, hasEvents := commandMap["events"]; hasEvents {
-				events = ParseCommandEvents(eventsValue)
-			}
-
-			if strategyRaw, hasStrategy := commandMap["strategy"]; hasStrategy {
-				if strategy, ok := strategyRaw.(string); ok && strings.EqualFold(strings.TrimSpace(strategy), "centralized") {
-					centralized = true
-				}
-			}
-
-			// Extract optional placeholder for footer hint text
-			if placeholderRaw, hasPlaceholder := commandMap["placeholder"]; hasPlaceholder {
-				if placeholderStr, ok := placeholderRaw.(string); ok {
-					if trimmed := strings.TrimSpace(placeholderStr); trimmed != "" {
-						placeholder = trimmed
-					}
-				}
-			}
-
-			frontmatterLog.Printf("Extracted command config: names=%v, events=%v, centralized=%v, placeholder=%q", names, events, centralized, placeholder)
-			return names, events, centralized, placeholder
-		}
-	}
-
-	return nil, nil, false, ""
-}
-
-// extractLabelCommandConfig extracts the label-command configuration from frontmatter
-// including label name(s), the events field, strategy, and the remove_label flag.
-// It reads on.label_command which can be:
-//   - a string: label name directly (e.g. label_command: "deploy")
-//   - a map with "name" or "names", optional "events", optional "strategy", and optional "remove_label" fields
-//
-// Returns (labelNames, labelEvents, decentralized, removeLabel) where labelEvents is nil for default (all events)
-// and removeLabel defaults to true when not specified.
-func (c *Compiler) extractLabelCommandConfig(frontmatter map[string]any) (labelNames []string, labelEvents []string, decentralized bool, removeLabel bool) {
-	frontmatterLog.Print("Extracting label-command configuration from frontmatter")
-	labelCommandValue, hasLabelCommand := extractOnTriggerValue(frontmatter, "label_command")
-	if !hasLabelCommand {
-		return nil, nil, false, true
-	}
-
-	// Simple string form: label_command: "my-label"
-	if nameStr, ok := labelCommandValue.(string); ok {
-		frontmatterLog.Printf("Extracted label-command name (shorthand): %s", nameStr)
-		return []string{nameStr}, nil, false, true
-	}
-
-	// Map form: label_command: {name: "...", names: [...], events: [...], remove_label: bool}
-	if lcMap, ok := labelCommandValue.(map[string]any); ok {
-		var events []string
-		decentralized := false
-		removeLabelVal := true // default to true
-		names := normalizeStringOrStringSlice(lcMap["name"])
-
-		if namesVal, hasNames := lcMap["names"]; hasNames {
-			names = append(names, normalizeStringOrStringSlice(namesVal)...)
-		}
-
-		if eventsVal, hasEvents := lcMap["events"]; hasEvents {
-			events = ParseCommandEvents(eventsVal)
-		}
-
-		if strategyVal, hasStrategy := lcMap["strategy"]; hasStrategy {
-			if strategy, ok := strategyVal.(string); ok && strings.EqualFold(strings.TrimSpace(strategy), "decentralized") {
-				decentralized = true
-			}
-		}
-
-		if removeLabelField, hasRemoveLabel := lcMap["remove_label"]; hasRemoveLabel {
-			if b, ok := removeLabelField.(bool); ok {
-				removeLabelVal = b
-			}
-		}
-
-		frontmatterLog.Printf("Extracted label-command config: names=%v, events=%v, decentralized=%v, remove_label=%v", names, events, decentralized, removeLabelVal)
-		return names, events, decentralized, removeLabelVal
-	}
-
-	return nil, nil, false, true
 }
