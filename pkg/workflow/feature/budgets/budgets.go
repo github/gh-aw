@@ -109,6 +109,9 @@ type Config struct {
 	MaxTurnCacheMisses int
 	MaxToolDenials     string
 	MaxToolCalls       string
+
+	zeroImportedMaxTurns       bool
+	zeroImportedMaxToolDenials bool
 }
 
 // Options carries engine-level overrides that participate in budget resolution
@@ -174,6 +177,7 @@ func DecodeImport(section Section) Config {
 	var cfg Config
 	if v, err := DecodeMaxTurns(section.MaxTurns); err == nil {
 		cfg.MaxTurns = v
+		cfg.zeroImportedMaxTurns = section.MaxTurns != nil && v == ""
 	}
 	if v, err := decodeMaxRuns(section.MaxRuns); err == nil {
 		cfg.MaxRuns = v
@@ -186,6 +190,7 @@ func DecodeImport(section Section) Config {
 	}
 	if v, err := decodeIntOrExpression(section.MaxToolDenials, FieldMaxToolDenials, true); err == nil {
 		cfg.MaxToolDenials = v
+		cfg.zeroImportedMaxToolDenials = section.MaxToolDenials != nil && v == ""
 	}
 	if v, err := decodeIntOrExpression(section.MaxToolCalls, FieldMaxToolCalls, false); err == nil {
 		cfg.MaxToolCalls = v
@@ -274,9 +279,12 @@ func Resolve(main Config, imports []Config, opts Options) Config {
 		resolved.MaxRuns = main.MaxRuns
 	}
 
+	// An imported zero retains the default but still claims the first import slot.
+	var zeroImportedMaxTurns, zeroImportedMaxToolDenials bool
 	for _, imp := range imports {
-		if resolved.MaxTurns == "" && imp.MaxTurns != "" {
+		if resolved.MaxTurns == "" && !zeroImportedMaxTurns {
 			resolved.MaxTurns = imp.MaxTurns
+			zeroImportedMaxTurns = imp.zeroImportedMaxTurns
 		}
 		if resolved.MaxRuns == 0 && imp.MaxRuns > 0 {
 			resolved.MaxRuns = imp.MaxRuns
@@ -287,8 +295,9 @@ func Resolve(main Config, imports []Config, opts Options) Config {
 		if resolved.MaxTurnCacheMisses == 0 && imp.MaxTurnCacheMisses > 0 {
 			resolved.MaxTurnCacheMisses = imp.MaxTurnCacheMisses
 		}
-		if resolved.MaxToolDenials == "" && imp.MaxToolDenials != "" {
+		if resolved.MaxToolDenials == "" && !zeroImportedMaxToolDenials {
 			resolved.MaxToolDenials = imp.MaxToolDenials
+			zeroImportedMaxToolDenials = imp.zeroImportedMaxToolDenials
 		}
 		if resolved.MaxToolCalls == "" && imp.MaxToolCalls != "" {
 			resolved.MaxToolCalls = imp.MaxToolCalls

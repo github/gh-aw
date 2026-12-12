@@ -92,6 +92,40 @@ Run with expression budget.
 	assert.Zero(t, data.EngineConfig.MaxAICredits)
 }
 
+func TestBudgetsSlice_ImportedZeroPreservesDefaults(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "first.md"), []byte(`---
+max-turns: 0
+max-tool-denials: 0
+---
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "second.md"), []byte(`---
+max-turns: 15
+max-tool-denials: 9
+max-tool-calls: 100
+---
+`), 0o600))
+	mainPath := filepath.Join(dir, "workflow.md")
+	require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine:
+  id: copilot
+  copilot-sdk: true
+imports:
+  - first.md
+  - second.md
+---
+
+Run with budget defaults.
+`), 0o600))
+
+	data, err := NewCompiler().ParseWorkflowFile(mainPath)
+	require.NoError(t, err)
+	assert.Empty(t, data.Slices.Budgets.MaxTurns)
+	assert.Empty(t, data.Slices.Budgets.MaxToolDenials)
+	assert.Equal(t, "100", data.Slices.Budgets.MaxToolCalls)
+}
+
 func TestBudgetsSlice_InvalidMainMaxAICreditsFailsWithLocation(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "bad-credits.md")
