@@ -1,9 +1,9 @@
 # ADR-87737: Resolve `lsp` Settings Only in the LSP Feature Slice
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
-**Related**: [Issue #87725](https://github.com/github/gh-aw/issues/87725), [PR #87737](https://github.com/github/gh-aw/pull/87737), [ADR-87583](docs/adr/87583-move-workflow-policy-into-feature-slice.md)
+**Related**: [Issue #87725](https://github.com/github/gh-aw/issues/87725), [PR #87737](https://github.com/github/gh-aw/pull/87737), [ADR-87583](./87583-move-workflow-policy-into-feature-slice.md)
 
 ## Context
 
@@ -18,7 +18,7 @@ Forces on the design:
 - Precedence and validation rules for `lsp` and `tools.lsp` (single declaration only, server-command and file-extension requirements, MCP runner constraints, structural-diff glob syntax) must stay byte-for-byte compatible. Existing error messages are asserted in tests.
 - Install-step generation, action pinning, and compiler-service checks need file and network-adjacent services. The issue requires these to stay in the compiler adapter.
 - Downstream builders still read the nine existing compatibility fields. The follow-up reader cutover is out of scope for this PR.
-- The repository's 379 workflows must recompile with no lock-file drift.
+- The repository's workflows must recompile with no lock-file drift.
 
 ## Decision
 
@@ -26,7 +26,7 @@ Create `pkg/workflow/feature/lsp` as a standalone feature slice that owns LSP co
 
 - `Decode(Section) (Config, error)` decodes either legacy top-level `lsp` or `tools.lsp`, rejects both being declared together, and rejects null values.
 - `Resolve(Config) (Resolved, error)` and `ResolveToolConfig(ToolConfig) (Resolved, error)` validate the configuration and produce the resolved agent servers, analysis servers, MCP extensions and backends, structural-diff settings, and the agent config path.
-- The slice holds the built-in server table (`builtInSpecs`) and exposes `BuiltIn`, `BuiltInKeys`, and `SupportedLanguages`. It has no file or network I/O. Its imports are limited to `encoding/json`, `errors`, `fmt`, `maps`, `regexp`, `slices`, `strings`, the project logger, `sliceutil`, and `validationerror`.
+- The slice holds the built-in server table and exposes `BuiltIn`, `BuiltInKeys`, and `SupportedLanguages`. It performs no file or network I/O and does not import the compiler or parser package.
 - `InstallPins.Validate` checks pin syntax and that each pin targets an active consumer. It does not resolve pins to install steps.
 - The compiler adapter (`resolveWorkflowLSP` and the `lsp_*.go` files) calls `lsp.Decode` and `lsp.Resolve` once, stores the result in `toolsProcessingResult.lsp` and `mergedToolsData.lsp`, and populates the existing `WorkflowData` compatibility fields (`LSP`, `lspAgentConfigPath`, and the rest) from it. The adapter keeps install-step generation, action pinning, and compiler-service checks. Legacy raw `lsp` decoding outside the slice is removed.
 
@@ -40,7 +40,7 @@ Create `pkg/workflow/feature/lsp` as a standalone feature slice that owns LSP co
 
 **Positive**
 
-- One decoder and one resolver now own `lsp` and `tools.lsp`. The slice has unit tests (`lsp_test.go`, 515 lines) for server configs, analysis servers, structural diffs, MCP backend selection, and validation errors.
+- One decoder and one resolver now own `lsp` and `tools.lsp`. The slice has unit tests for server configs, analysis servers, structural diffs, MCP backend selection, and validation errors.
 - The built-in server table lives in one place. Structural-diff analysis commands and the isolated C# arguments are defined once and reused by the slice and its tests.
 - The slice performs no I/O, so its behavior can be tested without a compiler or network.
 - Existing workflow data stays populated identically, so downstream builders need no changes in this PR.
@@ -54,4 +54,4 @@ Create `pkg/workflow/feature/lsp` as a standalone feature slice that owns LSP co
 
 ---
 
-*ADR drafted by the Design Decision Gate and pending review by the PR author.*
+*ADR drafted by the Design Decision Gate and reviewed by the PR author.*
