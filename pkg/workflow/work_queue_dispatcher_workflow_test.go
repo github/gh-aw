@@ -85,7 +85,7 @@ func TestWorkQueueDispatcherWorkflowPerPool(t *testing.T) {
 
 	require.Regexp(t, `cron: "\d+ \d+ \* \* \*"  # daily`, readDispatcherWorkflow(t, directory, "nightly"))
 	require.Contains(t, readDispatcherWorkflow(t, directory, "fixed"), `cron: "0 */3 * * *"  # 0 */3 * * *`, "a cron frequency is used as written")
-	require.Contains(t, readDispatcherWorkflow(t, directory, "default"), `\"pool\":\"default\",\"parallel\":1,\"retry\":1,\"frequency\":\"every 1h\"`, "the implicit default pool dispatches hourly")
+	require.Contains(t, readDispatcherWorkflow(t, directory, "default"), `\"pool\":\"default\",\"parallel\":16,\"retry\":3,\"frequency\":\"every 1h\"`, "the implicit default pool dispatches hourly")
 
 	again := t.TempDir()
 	require.NoError(t, generateWorkQueueDispatchers(t, again, workQueue, policy))

@@ -48,11 +48,11 @@ type PoolSettings struct {
 // DefaultFrequency schedules a pool's dispatcher when aw.json omits frequency.
 const DefaultFrequency = "every 1h"
 
-// defaultSettings runs one worker at a time and never retries: max_attempts counts the first try.
+// max_attempts includes the first try, so the default permits two retries.
 func defaultSettings() Settings {
 	return Settings{
-		Concurrency: 1, PendingLimit: 4096,
-		Retry: SettingsRetry{MaxAttempts: 1},
+		Concurrency: 16, PendingLimit: 4096,
+		Retry: SettingsRetry{MaxAttempts: 3},
 		Pools: map[string]PoolSettings{}, Mode: ModeIssue,
 	}
 }
