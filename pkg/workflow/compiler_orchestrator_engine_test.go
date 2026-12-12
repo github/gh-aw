@@ -1033,9 +1033,10 @@ func TestSetupEngineAndImports_SandboxConfiguration(t *testing.T) {
 on: push
 engine: copilot
 sandbox:
-  enabled: true
-  mounts:
-    - /tmp
+  agent:
+    id: awf
+    mounts:
+      - /tmp:/tmp:ro
 ---
 
 # Test Workflow
@@ -1054,8 +1055,11 @@ sandbox:
 	require.NoError(t, err)
 	require.NotNil(t, result)
 
-	// Sandbox config should be extracted
-	assert.NotNil(t, result.sandboxConfig)
+	// Sandbox slice should decode the configured agent and mounts
+	require.True(t, result.sandboxSlice.Configured())
+	require.NotNil(t, result.sandboxSlice.Agent)
+	assert.Equal(t, "awf", result.sandboxSlice.Agent.ID)
+	assert.Equal(t, []string{"/tmp:/tmp:ro"}, result.sandboxSlice.Agent.Mounts)
 }
 
 // TestSetupEngineAndImports_MultipleEngineConflict tests error when multiple engines specified

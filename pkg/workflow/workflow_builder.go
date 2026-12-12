@@ -42,6 +42,11 @@ func (c *Compiler) buildInitialWorkflowData(
 	parsedFrontmatter := toolsResult.parsedFrontmatter
 	skillRefs := extractFrontmatterSkillReferences(parsedFrontmatter)
 	pluginRefs := mergeFrontmatterPluginReferences(parsedFrontmatter, importsResult.MergedPlugins, importsResult.MergedPluginObjects)
+	var sandboxEngineID string
+	if engineSetup.engineConfig != nil {
+		sandboxEngineID = engineSetup.engineConfig.ID
+	}
+	resolvedSandbox := engineSetup.sandboxSlice.WithDefaults(sandboxEngineID)
 
 	workflowData := &WorkflowData{
 		Name:                      toolsResult.workflowName,
@@ -97,7 +102,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		AgentImportSpec:           agentImportSpec,
 		RepositoryImports:         importsResult.RepositoryImports,
 		NetworkPermissions:        engineSetup.networkPermissions,
-		SandboxConfig:             applySandboxDefaults(engineSetup.sandboxConfig, engineSetup.engineConfig),
+		SandboxConfig:             sandboxConfigFromSlice(resolvedSandbox),
 		RunnerConfig:              extractRunnerConfig(result.Frontmatter),
 		Enclaves:                  extractEnclavesConfig(result.Frontmatter),
 		NeedsTextOutput:           toolsResult.needsTextOutput,
@@ -116,8 +121,11 @@ func (c *Compiler) buildInitialWorkflowData(
 		ActionMode:                c.actionMode,
 		InlinedImports:            policy.InlinedImports,
 		TopLevelGitHubApp:         policy.GitHubApp,
-		Slices:                    FeatureSlices{WorkflowPolicy: policy},
-		EngineConfigSteps:         engineSetup.configSteps,
+		Slices: FeatureSlices{
+			WorkflowPolicy: policy,
+			Sandbox:        resolvedSandbox,
+		},
+		EngineConfigSteps: engineSetup.configSteps,
 	}
 	if importsResult.MergedConcurrency != "" && !hasExplicitConcurrencyGroup(result.Frontmatter) {
 		var importedConcurrency any

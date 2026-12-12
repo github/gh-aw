@@ -5,23 +5,7 @@
 
 package workflow
 
-import (
-	"fmt"
-)
-
-// internalSandboxFieldError returns a standardised strict-mode error for an
-// internal sandbox field that must not be configured by end users.
-func internalSandboxFieldError(fieldPath string) error {
-	return fmt.Errorf(
-		"strict mode: '%s' is not allowed because it is an internal implementation detail. "+
-			"Remove '%s' or set 'strict: false' to disable strict mode. "+
-			"See: https://github.github.com/gh-aw/reference/sandbox/",
-		fieldPath, fieldPath,
-	)
-}
-
-// validateStrictSandboxCustomization refuses internal sandbox customization fields in strict mode
-// and warns about the privileged docker-sudo-iptables runtime profile in non-strict mode.
+// validateStrictSandboxCustomization refuses internal sandbox customization fields in strict mode.
 //
 // The following fields are considered internal implementation/debugging details and
 // are not allowed in strict mode:
@@ -47,36 +31,10 @@ func (c *Compiler) validateStrictSandboxCustomization(sandboxConfig *SandboxConf
 			strictModeValidationLog.Printf("sandbox.agent has no id/type in strict mode, defaulting to awf")
 			agent.Type = SandboxTypeAWF
 		}
-
-		if agent.Command != "" {
-			return internalSandboxFieldError("sandbox.agent.command")
-		}
-		if len(agent.Args) > 0 {
-			return internalSandboxFieldError("sandbox.agent.args")
-		}
-		if len(agent.Env) > 0 {
-			return internalSandboxFieldError("sandbox.agent.env")
-		}
 	}
 
-	// Check MCP gateway internal fields
-	if mcp := sandboxConfig.MCP; mcp != nil {
-		strictModeValidationLog.Print("Checking sandbox.mcp internal fields against strict mode restrictions")
-		if mcp.Container != "" {
-			return internalSandboxFieldError("sandbox.mcp.container")
-		}
-		if mcp.Version != "" {
-			return internalSandboxFieldError("sandbox.mcp.version")
-		}
-		if mcp.Entrypoint != "" {
-			return internalSandboxFieldError("sandbox.mcp.entrypoint")
-		}
-		if len(mcp.Args) > 0 {
-			return internalSandboxFieldError("sandbox.mcp.args")
-		}
-		if len(mcp.EntrypointArgs) > 0 {
-			return internalSandboxFieldError("sandbox.mcp.entrypoint-args")
-		}
+	if err := sandboxSliceFromConfig(sandboxConfig).ValidateStrictCustomization(); err != nil {
+		return err
 	}
 
 	strictModeValidationLog.Printf("Sandbox customization validation passed")

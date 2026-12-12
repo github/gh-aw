@@ -67,7 +67,6 @@ type ImportsResult struct {
 	MergedRunInstallScripts       bool                  // true if any imported workflow sets runtimes.node.run-install-scripts: true
 	MergedServices                string                // Merged services configuration from all imports
 	MergedNetwork                 string                // Merged network configuration from all imports
-	MergedSandboxAgentMounts      []string              // Merged sandbox.agent.mounts from all imports (union, deduplicated)
 	MergedPermissions             string                // Merged permissions configuration from all imports
 	MergedPostSteps               string                // Merged post-steps configuration from all imports (appended in order)
 	ActionPinSourceVersions       map[string]string     // Inline labels for imported SHA-pinned action references

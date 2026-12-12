@@ -10,7 +10,6 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 // sandboxRuntimeProfile describes the effective sandbox behavior for one runtime.
@@ -77,13 +76,6 @@ var supportedAgentRuntimes = []AgentRuntime{
 	AgentRuntimeDockerSudoIptables,
 	AgentRuntimeCloudHypervisor,
 	AgentRuntimeNVX,
-}
-
-// supportedAgentRuntimeNames returns the supported runtime values as strings.
-func supportedAgentRuntimeNames() []string {
-	return sliceutil.Map(supportedAgentRuntimes, func(runtime AgentRuntime) string {
-		return string(runtime)
-	})
 }
 
 // isSupportedAgentRuntime reports whether the given runtime value is supported.

@@ -531,7 +531,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		return err
 	}
 	workflowData.CacheMemoryConfig = cacheMemoryConfig
-	ensureCacheMemoryWritePaths(workflowData.SandboxConfig, cacheMemoryConfig)
+	applySandboxCacheMemoryWritePaths(workflowData, cacheMemoryConfig)
 
 	// Extract experimental drive-memory config and check for errors.
 	toolsConfig, err := ParseToolsConfig(tools)
@@ -556,7 +556,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		return err
 	}
 	workflowData.RepoMemoryConfig = repoMemoryConfig
-	ensureRepoMemoryWritePaths(workflowData.SandboxConfig, repoMemoryConfig)
+	applySandboxRepoMemoryWritePaths(workflowData, repoMemoryConfig)
 	workflowData.LedgerConfig = toolsConfig.Ledger
 	if workflowData.LedgerConfig != nil && workflowData.LedgerConfig.Enabled() {
 		if workflowData.CheckoutDisabled || workflowData.CheckoutSkipDefault || workflowData.Permissions == "permissions: {}" {

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 var orchestratorEngineLog = logger.New("workflow:compiler_orchestrator_engine")
@@ -23,7 +24,7 @@ type engineSetupResult struct {
 	engineConfig       *EngineConfig
 	agenticEngine      CodingAgentEngine
 	networkPermissions *NetworkPermissions
-	sandboxConfig      *SandboxConfig
+	sandboxSlice       sandbox.Config
 	importsResult      *parser.ImportsResult
 	configSteps        []map[string]any // steps returned by RenderConfig (may be nil)
 	// modelChoiceDeclared is true when the workflow or its resolved imports choose a
@@ -46,7 +47,6 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	}
 	preservedMaxTurns, preservedMaxAICredits, preservedMaxRuns, preservedMaxTurnCacheMisses := extractEngineBudgetLimits(engineConfig)
 	networkPermissions := defaultNetworkPermissions(c.extractNetworkPermissions(result.Frontmatter))
-	sandboxConfig := c.extractSandboxConfig(result.Frontmatter)
 	if err := c.runStrictFrontmatterValidations(result.Frontmatter, networkPermissions); err != nil {
 		return nil, err
 	}
@@ -59,7 +59,10 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err != nil {
 		return nil, err
 	}
-	sandboxConfig = mergeImportedSandboxAgentMounts(sandboxConfig, importsResult.MergedSandboxAgentMounts)
+	sandboxSlice, err := c.resolveSandbox(result.Frontmatter, importsResult)
+	if err != nil {
+		return nil, err
+	}
 	engineSetting, engineConfig, model, importedEngineDefinitions, err := c.resolveEngineFromIncludesAndImports(result, markdownDir, importsResult, engineSetting, engineConfig, model)
 	if err != nil {
 		return nil, err
@@ -94,7 +97,8 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if _, ok := agenticEngine.(*AgyEngine); ok && model == "" {
 		model = constants.AgyDefaultModel
 	}
-	if err := c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, networkPermissions, sandboxConfig, agenticEngine, importsResult); err != nil {
+	sandboxSlice, err = c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, networkPermissions, sandboxSlice, agenticEngine, importsResult)
+	if err != nil {
 		return nil, err
 	}
 	c.emitGeminiDeprecationNotice(agenticEngine)
@@ -104,7 +108,7 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		engineConfig:        engineConfig,
 		agenticEngine:       agenticEngine,
 		networkPermissions:  networkPermissions,
-		sandboxConfig:       sandboxConfig,
+		sandboxSlice:        sandboxSlice,
 		importsResult:       importsResult,
 		configSteps:         configSteps,
 		modelChoiceDeclared: modelChoiceDeclared,
@@ -768,10 +772,11 @@ func (c *Compiler) runPostEngineValidations(
 	engineSetting string,
 	engineConfig *EngineConfig,
 	networkPermissions *NetworkPermissions,
-	sandboxConfig *SandboxConfig,
+	sandboxSlice sandbox.Config,
 	agenticEngine CodingAgentEngine,
 	importsResult *parser.ImportsResult,
-) error {
+) (sandbox.Config, error) {
+	sandboxConfig := sandboxConfigFromSlice(sandboxSlice)
 	enableFirewallByDefaultForCopilot(engineSetting, networkPermissions, sandboxConfig)
 	enableFirewallByDefaultForClaude(engineSetting, networkPermissions, sandboxConfig)
 	enableFirewallByDefaultForPi(engineSetting, networkPermissions, sandboxConfig)
@@ -780,12 +785,12 @@ func (c *Compiler) runPostEngineValidations(
 		enableFirewallByDefaultForEngine(engineSetting, networkPermissions, sandboxConfig)
 	}
 	if err := validateMaxToolCallsConfig(engineConfig, agenticEngine); err != nil {
-		return err
+		return sandboxSlice, err
 	}
 	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{SandboxConfig: sandboxConfig, NetworkPermissions: networkPermissions}); err != nil {
-		return err
+		return sandboxSlice, err
 	}
-	return c.withEffectiveStrictMode(frontmatter, func() error {
+	err := c.withEffectiveStrictMode(frontmatter, func() error {
 		if err := validateEngineCooldown(engineConfig); err != nil {
 			return err
 		}
@@ -795,9 +800,14 @@ func (c *Compiler) runPostEngineValidations(
 			return err
 		}
 		orchestratorEngineLog.Printf("Validating strict sandbox customization (strict=%v)", c.strictMode)
-		if err := c.validateStrictSandboxCustomization(sandboxConfig); err != nil {
-			orchestratorEngineLog.Printf("Strict sandbox customization validation failed: %v", err)
-			return err
+		if c.strictMode {
+			if err := sandboxSlice.ValidateStrictCustomization(); err != nil {
+				orchestratorEngineLog.Printf("Strict sandbox customization validation failed: %v", err)
+				return err
+			}
+			// Persist the strict-mode bare-agent default (for example sandbox: awf
+			// combined with imported mounts) onto the resolved slice.
+			sandboxSlice = sandboxSlice.WithStrictAgentDefault()
 		}
 		if err := c.checkNetworkSupport(agenticEngine, networkPermissions); err != nil {
 			orchestratorEngineLog.Printf("Network support check failed: %v", err)
@@ -815,6 +825,7 @@ func (c *Compiler) runPostEngineValidations(
 		}
 		return nil
 	})
+	return sandboxSlice, err
 }
 
 func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, data *WorkflowData) error {

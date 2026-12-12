@@ -12,65 +12,24 @@ package workflow
 
 import (
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 var sandboxValidationLog = logger.New("workflow:sandbox_validation")
 
 var githubActionsExpressionPattern = actionslanguageservice.Pattern{}
-var mcpGatewayEnvNamePattern = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
+var mcpGatewayEnvNamePattern = sandbox.MCPGatewayEnvNamePattern
 
 // validateMountsSyntax validates that mount strings follow the correct syntax
 // Expected format: "source:destination:mode" where mode is either "ro" or "rw"
 func validateMountsSyntax(mounts []string) error {
-	return validateMountEntries(mounts, func(i int, parts mountParts) {
-		sandboxValidationLog.Printf("Validated mount %d: source=%s, dest=%s, mode=%s", i, parts.source, parts.dest, parts.mode)
-	}, func(i int, mount string, parts mountParts, kind mountValidationKind) error {
-		switch kind {
-		case mountValidationFormatError:
-			return NewValidationError(
-				fmt.Sprintf("sandbox.mounts[%d]", i),
-				mount,
-				"mount syntax must follow 'source:destination:mode' format with exactly 3 colon-separated parts",
-				fmt.Sprintf("Use the format 'source:destination:mode'.\n\nExample:\nsandbox:\n  mounts:\n    - \"/host/path:/container/path:ro\"\n\nSee: %s", constants.DocsSandboxURL),
-			)
-		case mountValidationModeError:
-			return NewValidationError(
-				fmt.Sprintf("sandbox.mounts[%d].mode", i),
-				parts.mode,
-				"mount mode must be 'ro' (read-only) or 'rw' (read-write)",
-				fmt.Sprintf("Change the mount mode to either 'ro' or 'rw'.\n\nExample:\nsandbox:\n  mounts:\n    - \"/host/path:/container/path:ro\"  # read-only\n    - \"/host/path:/container/path:rw\"  # read-write\n\nSee: %s", constants.DocsSandboxURL),
-			)
-		case mountValidationEmptySource:
-			return NewValidationError(
-				fmt.Sprintf("sandbox.mounts[%d].source", i),
-				mount,
-				"source path cannot be empty",
-				fmt.Sprintf("Provide a valid source path.\n\nExample:\nsandbox:\n  mounts:\n    - \"/host/path:/container/path:ro\"\n\nSee: %s", constants.DocsSandboxURL),
-			)
-		case mountValidationEmptyDestination:
-			return NewValidationError(
-				fmt.Sprintf("sandbox.mounts[%d].destination", i),
-				mount,
-				"destination path cannot be empty",
-				fmt.Sprintf("Provide a valid destination path.\n\nExample:\nsandbox:\n  mounts:\n    - \"/host/path:/container/path:ro\"\n\nSee: %s", constants.DocsSandboxURL),
-			)
-		default:
-			return NewValidationError(
-				fmt.Sprintf("sandbox.mounts[%d]", i),
-				mount,
-				fmt.Sprintf("internal error: sandbox mount validation kind %d is not supported", kind),
-				fmt.Sprintf("Expected one of: invalid-format, too-few-parts, too-many-parts, empty-host-path, empty-destination.\n\nExample:\nsandbox:\n  mounts:\n    - \"/host/path:/container/path:ro\"\n\nSee: %s", constants.DocsSandboxURL),
-			)
-		}
-	})
+	return wrapSandboxValidationError(sandbox.ValidateMounts(mounts))
 }
 
 // validateSandboxConfig validates the sandbox configuration
@@ -211,19 +170,13 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 	}
 
 	// Validate config structure if provided (deprecated - was only for SRT)
-	if sandboxConfig.Config != nil {
-		// Config is no longer used - SRT removed
-		return NewConfigurationError(
-			"sandbox.config",
-			"deprecated",
-			"custom sandbox config is deprecated (was only for Sandbox Runtime which has been removed)",
-			"Remove sandbox.config from your workflow. AWF (Agent Workflow Firewall) is the only supported sandbox and does not use this configuration.",
-		)
+	if err := wrapSandboxValidationError(sandbox.ValidateDeprecatedConfig(sandboxConfig.Config)); err != nil {
+		return err
 	}
 
 	// Validate MCP gateway port if configured
 	if sandboxConfig.MCP != nil && sandboxConfig.MCP.Port != 0 {
-		if err := validateIntRange(sandboxConfig.MCP.Port, constants.MinNetworkPort, constants.MaxNetworkPort, "sandbox.mcp.port"); err != nil {
+		if err := wrapSandboxValidationError(sandbox.ValidateMCPPort(sandboxConfig.MCP.Port)); err != nil {
 			return err
 		}
 		sandboxValidationLog.Printf("Validated MCP gateway port: %d", sandboxConfig.MCP.Port)
@@ -247,23 +200,8 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 	}
 
 	if sandboxConfig.MCP != nil {
-		for _, name := range sliceutil.SortedKeys(sandboxConfig.MCP.Env) {
-			if isReservedMCPGatewayEnvVar(name) {
-				return NewValidationError(
-					"sandbox.mcp.env."+name,
-					name,
-					"environment variable names in the GH_AW_MCP_GATEWAY_ namespace are reserved for internal transport",
-					"Choose a different name that does not start with GH_AW_MCP_GATEWAY_. Example:\n\nsandbox:\n  mcp:\n    env:\n      API_TOKEN: value",
-				)
-			}
-			if !mcpGatewayEnvNamePattern.MatchString(name) {
-				return NewValidationError(
-					"sandbox.mcp.env."+name,
-					name,
-					fmt.Sprintf("environment variable names should match %s", mcpGatewayEnvNamePattern),
-					"Use uppercase letters, digits, and underscores, starting with a letter or underscore. Example:\n\nsandbox:\n  mcp:\n    env:\n      API_TOKEN: value",
-				)
-			}
+		if err := wrapSandboxValidationError(sandbox.ValidateMCPGatewayEnv(sandboxConfig.MCP.Env)); err != nil {
+			return err
 		}
 	}
 
@@ -329,46 +267,13 @@ func validateMicroVMRunner(data *WorkflowData, runtime AgentRuntime) error {
 	return nil
 }
 
-// memoryLimitPattern matches valid memory limit strings.
-// The value must start with a non-zero digit, optionally followed by more digits,
-// and end with one of: b, k, m, g (case-insensitive). Leading zeros and bare-zero
-// values (e.g. "0m") are rejected because AWF rejects them at startup.
-// Examples of valid values: "512m", "2g", "1024k", "1b", "128M".
-var memoryLimitPattern = regexp.MustCompile(`^[1-9][0-9]*[bkmgBKMG]$`)
-
 // validateAgentMemoryLimit checks that a sandbox.agent.memory string has the correct format.
 func validateAgentMemoryLimit(memory string) error {
-	if !memoryLimitPattern.MatchString(memory) {
-		return NewValidationError(
-			"sandbox.agent.memory",
-			memory,
-			"memory value is not a valid limit. Expected a positive integer without leading zeros followed by a unit: b, k, m, or g (e.g. \"4g\", \"512m\")",
-			fmt.Sprintf("Use a valid memory limit format:\n\nsandbox:\n  agent:\n    memory: 4g  # examples: 512m, 4g, 8g\n\nSee: %s", constants.DocsSandboxURL),
-		)
-	}
-	return nil
+	return wrapSandboxValidationError(sandbox.ValidateMemoryLimit(memory))
 }
 
 func validateAllowHostPorts(ports []int) error {
-	for _, port := range ports {
-		if port < minPort || port > maxPort {
-			return NewValidationError(
-				"sandbox.agent.allow-host-ports",
-				strconv.Itoa(port),
-				"allow-host-ports value "+strconv.Itoa(port)+" is out of range",
-				"Expected a TCP port between 1 and 65535.\n\nExample: allow-host-ports: [9000]",
-			)
-		}
-		if service, dangerous := awfDangerousHostPorts[port]; dangerous {
-			return NewValidationError(
-				"sandbox.agent.allow-host-ports",
-				strconv.Itoa(port),
-				"allow-host-ports value "+strconv.Itoa(port)+" maps to blocked service "+service,
-				fmt.Sprintf("Blocked service ports remain unreachable under allow-host-ports even with the %s runtime; expose the service via GitHub Actions services: with sandbox.agent.runtime: %s instead.\n\nExample:\n# Do not list blocked service ports under allow-host-ports\nsandbox:\n  agent:\n    runtime: %s\nservices:\n  db:\n    image: postgres\n    ports: [\"5432:5432\"]", AgentRuntimeDockerSudoIptables, AgentRuntimeDockerSudoIptables, AgentRuntimeDockerSudoIptables),
-			)
-		}
-	}
-	return nil
+	return wrapSandboxValidationError(sandbox.ValidateAllowHostPorts(ports))
 }
 
 // validateSandboxRuntimeProfile validates sandbox.agent.runtime and the properties
@@ -378,13 +283,8 @@ func validateSandboxRuntimeProfile(workflowData *WorkflowData, agentConfig *Agen
 		return nil
 	}
 
-	if !isSupportedAgentRuntime(agentConfig.Runtime) {
-		return NewValidationError(
-			"sandbox.agent.runtime",
-			string(agentConfig.Runtime),
-			"unsupported sandbox runtime: must be one of "+strings.Join(supportedAgentRuntimeNames(), ", "),
-			fmt.Sprintf("Choose one of the supported runtime profiles:\n\nsandbox:\n  agent:\n    runtime: %s\n\nSee: %s", AgentRuntimeDocker, constants.DocsSandboxURL),
-		)
+	if err := wrapSandboxValidationError(sandbox.ValidateAgentRuntime(agentConfig.Runtime, agentConfig.AllowHostPorts)); err != nil {
+		return err
 	}
 
 	profile := resolveSandboxRuntimeProfile(agentConfig)
@@ -393,15 +293,6 @@ func validateSandboxRuntimeProfile(workflowData *WorkflowData, agentConfig *Agen
 	// connectivity) requires the privileged iptables profile.
 	if profile.SupportsHostAccess {
 		return nil
-	}
-
-	if len(agentConfig.AllowHostPorts) > 0 {
-		return NewValidationError(
-			"sandbox.agent.allow-host-ports",
-			joinPorts(agentConfig.AllowHostPorts),
-			fmt.Sprintf("sandbox.agent.allow-host-ports requires sandbox.agent.runtime: %s (current runtime: %s)", AgentRuntimeDockerSudoIptables, profile.Runtime),
-			fmt.Sprintf("Host access is only available in the %s runtime profile:\n\nsandbox:\n  agent:\n    runtime: %s\n    allow-host-ports: [9000]\n\nSee: %s", AgentRuntimeDockerSudoIptables, AgentRuntimeDockerSudoIptables, constants.DocsSandboxURL),
-		)
 	}
 
 	if workflowData != nil && workflowData.ServicePortExpressions != "" {
