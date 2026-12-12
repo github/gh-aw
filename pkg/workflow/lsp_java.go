@@ -1,9 +1,12 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/constants"
+import (
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+)
 
 const (
-	javaLSPCommand = "gh-aw-jdtls"
+	javaLSPCommand = lsp.JavaCommand
 	javaLSPBinDir  = constants.GhAwRootDirShell + "/engine-cli/java-lsp/bin"
 )
 

@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
@@ -20,7 +21,7 @@ var orchestratorToolsLog = logger.New("workflow:compiler_orchestrator_tools")
 
 // toolsProcessingResult holds the results of tools and markdown processing
 type toolsProcessingResult struct {
-	lsp                     resolvedWorkflowLSP
+	lsp                     lsp.Resolved
 	tools                   map[string]any
 	resolvedMCPServers      map[string]any // fully merged mcp-servers from main workflow and all imports
 	runtimes                map[string]any
@@ -150,7 +151,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 // markdown include expansion. It carries the effective tools map, fully merged
 // mcp-servers map, include metadata, and derived timeout/tool flags.
 type mergedToolsData struct {
-	lsp                   resolvedWorkflowLSP
+	lsp                   lsp.Resolved
 	tools                 map[string]any
 	resolvedMCPServers    map[string]any
 	includedToolFiles     []string
@@ -231,25 +232,25 @@ func (c *Compiler) resolveToolsConfiguration(
 		orchestratorToolsLog.Printf("Tools merge failed: %v", err)
 		return nil, fmt.Errorf("failed to merge tools: %w", err)
 	}
-	lsp, err := resolveWorkflowLSP(result.Frontmatter, tools)
+	resolvedLSP, err := resolveWorkflowLSP(result.Frontmatter, tools)
 	if err != nil {
 		return nil, err
 	}
-	if lspConfig, ok := tools["lsp"].(map[string]any); ok && lspConfig["agent"] == true {
+	if resolvedLSP.WarnDeprecatedAgentTrue {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."))
 		c.IncrementWarningCount()
 	}
-	if len(lsp.mcpExtensions) > 0 && hasLSPMCP {
+	if resolvedLSP.MCPEnabled() && hasLSPMCP {
 		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
 	}
-	if len(lsp.mcpExtensions) > 0 {
-		if err := validateLSPMCPRunner(result.Frontmatter["runs-on"], lsp.mcpBackends); err != nil {
+	if resolvedLSP.MCPEnabled() {
+		if err := validateLSPMCPRunner(result.Frontmatter["runs-on"], resolvedLSP.MCPBackends); err != nil {
 			return nil, err
 		}
 	}
-	delete(tools, "lsp")
+	delete(tools, lsp.FieldName)
 	if hasLSPMCP {
-		tools["lsp"] = lspMCP
+		tools[lsp.FieldName] = lspMCP
 	}
 	if err := validateMCPServerNames(tools); err != nil {
 		return nil, err
@@ -283,7 +284,7 @@ func (c *Compiler) resolveToolsConfiguration(
 		return nil, err
 	}
 	return &mergedToolsData{
-		lsp:                   lsp,
+		lsp:                   resolvedLSP,
 		tools:                 tools,
 		resolvedMCPServers:    resolvedMCPServers,
 		includedToolFiles:     includedToolFiles,

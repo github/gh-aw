@@ -4,6 +4,7 @@ import (
 	"maps"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 )
 
 const lspAnalysisDir = constants.GhAwRootDirShell + "/lsp-analysis"
@@ -17,7 +18,8 @@ func buildLSPAnalysisSetupSteps(data *WorkflowData) []GitHubActionStep {
 	}
 	manager := NewLSPManager(data.LSPAnalysisServers)
 	maps.DeleteFunc(manager.servers, func(key string, _ LSPServerConfig) bool {
-		return lspInstallSpecs[key].AnalysisCommand == ""
+		caps, ok := lsp.BuiltIn(key)
+		return !ok || !caps.AnalysisSupported
 	})
 	steps := GenerateRuntimeSetupSteps(manager.RuntimeRequirements(), nil)
 	return append(steps, manager.generateInstallSteps(nil, true, data.lspPins)...)

@@ -25,9 +25,6 @@ func lspMCPTools(data *WorkflowData) []string {
 	return lspMCPNavigationTools
 }
 
-// lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
-const lspMCPLanguageList = "csharp, go, java, javascript, markdown, python, rust, typescript, or yaml"
-
 // goplsVersion pins gopls for native, structural, and read-only MCP Go backends. It must build with the default Go toolchain.
 const goplsVersion = "0.24.0"
 const goplsMCPDir = constants.GhAwRootDirShell + "/lsp-mcp/go"

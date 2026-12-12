@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
@@ -63,6 +64,8 @@ type FeatureSlices struct {
 	WorkflowPolicy workflowpolicy.Resolved
 
 	MCPScripts mcpscripts.Config
+
+	LSP lsp.Resolved
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

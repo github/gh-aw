@@ -7,21 +7,13 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 )
 
 var lspManagerLog = logger.New("workflow:lsp_manager")
 
 // LSPServerConfig describes a language server and its file selectors.
-type LSPServerConfig struct {
-	Command        string            `json:"command,omitempty"`
-	Args           []string          `json:"args,omitempty"`
-	FileExtensions map[string]string `json:"fileExtensions,omitempty"`
-	// Version pins the package version for the language server. When set, it overrides the
-	// built-in default version for known LSP servers that support overrides. Has no effect
-	// for custom servers not in the built-in install spec table. TypeScript and Markdown
-	// only support their pinned versions.
-	Version string `json:"version,omitempty"`
-}
+type LSPServerConfig = lsp.ServerConfig
 
 // LSPManager handles LSP configuration normalization, validation, and generation.
 type LSPManager struct {
@@ -29,32 +21,7 @@ type LSPManager struct {
 }
 
 func NewLSPManager(servers map[string]LSPServerConfig) *LSPManager {
-	// Sort keys for deterministic normalization order so that when two keys
-	// collapse to the same lowercase value (e.g. "TypeScript" and "typescript"),
-	// the lexicographically first original key always wins and the duplicate is
-	// logged rather than silently lost.
-	keys := make([]string, 0, len(servers))
-	for k := range servers {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-
-	normalized := make(map[string]LSPServerConfig, len(servers))
-	for _, key := range keys {
-		language := strings.TrimSpace(strings.ToLower(key))
-		if language == "" {
-			lspManagerLog.Printf("Skipping invalid LSP language key: %q", key)
-			continue
-		}
-		if _, exists := normalized[language]; exists {
-			lspManagerLog.Printf("Duplicate LSP language key %q (normalizes to %q): entry ignored", key, language)
-			continue
-		}
-		config := servers[key]
-		config.Command = strings.TrimSpace(config.Command)
-		normalized[language] = config
-	}
-	return &LSPManager{servers: normalized}
+	return &LSPManager{servers: lsp.NormalizeServers(servers)}
 }
 
 func (m *LSPManager) HasServers() bool {
@@ -69,16 +36,7 @@ func (m *LSPManager) validateAt(field string) error {
 	if !m.HasServers() {
 		return nil
 	}
-	for _, language := range slices.Sorted(maps.Keys(m.servers)) {
-		config := m.servers[language]
-		if config.Command == "" {
-			return fmt.Errorf("%s.%s.command is required", field, language)
-		}
-		if len(config.FileExtensions) == 0 {
-			return fmt.Errorf("%s.%s.fileExtensions must define at least one file extension mapping", field, language)
-		}
-	}
-	return nil
+	return lsp.ValidateServers(m.servers, field)
 }
 
 func (m *LSPManager) CopilotLSPServers() map[string]LSPServerConfig {
@@ -128,7 +86,8 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 	var steps []GitHubActionStep
 	for _, language := range slices.Sorted(maps.Keys(m.servers)) {
 		spec, ok := lspInstallSpecs[language]
-		if !ok || isolated && spec.AnalysisCommand == "" || !isolated && spec.AgentUnsupported {
+		builtIn, hasBuiltIn := lsp.BuiltIn(language)
+		if !ok || !hasBuiltIn || isolated && !builtIn.AnalysisSupported || !isolated && !builtIn.AgentSupported {
 			continue
 		}
 
@@ -282,84 +241,44 @@ func (m *LSPManager) RuntimeRequirements() []RuntimeRequirement {
 }
 
 type lspInstallSpec struct {
-	Command            string
-	Args               []string
-	AnalysisCommand    string                       // absolute command inside the isolated analysis container
-	AnalysisArgs       []string                     // optional override of Args in the analysis container
-	AnalysisNpmArgs    []string                     // additional flags for isolated npm installs
-	Languages          map[string]map[string]string // selectable language ID -> extension -> LSP language ID
+	AnalysisNpmArgs    []string // additional flags for isolated npm installs
 	StepName           string
 	NpmPackages        []string          // Non-nil: install these packages globally via npm (respects RunInstallScripts + cooldown)
 	NpmPackageVersions map[string]string // Default pinned version for each npm package; key = package name
 	DefaultVersion     string            // Default pinned version for non-npm installs
 	RuntimeID          string            // runtime manager ID for the runtime needed to run this LSP server
-	AgentUnsupported   bool              // never offered to the agent as a native LSP server
 }
 
 var lspInstallSpecs = map[string]lspInstallSpec{
-	// Roslyn would load repository projects and run MSBuild for the agent, so C# is available only
-	// to isolated consumers that disable project loading.
 	"csharp": {
-		AnalysisCommand:  "/usr/bin/env",
-		AnalysisArgs:     csharpAnalysisArgs,
-		Languages:        map[string]map[string]string{"csharp": {".cs": "csharp"}},
-		StepName:         "Install pinned Roslyn C# language server",
-		AgentUnsupported: true,
+		StepName: "Install pinned Roslyn C# language server",
 	},
 	"go": {
-		Command:         "gopls",
-		AnalysisCommand: "/tools/bin/gopls",
-		Languages:       map[string]map[string]string{"go": {".go": "go"}},
-		StepName:        "Install Go LSP dependencies",
-		DefaultVersion:  goplsVersion,
-		RuntimeID:       "go",
+		StepName:       "Install Go LSP dependencies",
+		DefaultVersion: goplsVersion,
+		RuntimeID:      "go",
 	},
 	"java": {
-		Command:   javaLSPCommand,
-		Languages: map[string]map[string]string{"java": {".java": "java"}},
-		StepName:  "Install Java LSP dependencies",
+		StepName: "Install Java LSP dependencies",
 	},
 	"markdown": {
-		Command:         "marksman",
-		Args:            []string{"server"},
-		AnalysisCommand: "/tools/bin/marksman",
-		Languages:       map[string]map[string]string{"markdown": {".md": "markdown", ".markdown": "markdown"}},
-		StepName:        "Install Markdown LSP dependencies",
+		StepName: "Install Markdown LSP dependencies",
 	},
 	"python": {
-		Command: "pyright-langserver",
-		Args:    []string{"--stdio"},
-		// Pyright otherwise looks up a Python interpreter on PATH.
-		AnalysisCommand:    "/usr/bin/env",
-		AnalysisArgs:       []string{"PATH=/nonexistent", "/usr/local/bin/node", "/tools/bin/pyright-langserver", "--stdio"},
 		AnalysisNpmArgs:    []string{"--omit=optional"},
-		Languages:          map[string]map[string]string{"python": {".py": "python", ".pyi": "python"}},
 		StepName:           "Install Python LSP dependencies",
 		NpmPackages:        []string{"pyright"},
 		NpmPackageVersions: map[string]string{"pyright": "1.1.399"},
 		RuntimeID:          "node",
 	},
 	"rust": {
-		Command:   "rust-analyzer",
-		Languages: map[string]map[string]string{"rust": {".rs": "rust"}},
 		StepName:  "Install Rust LSP dependencies",
 		RuntimeID: "", // Rust is not in knownRuntimes; runtime setup is done via rustup
 	},
 	"typescript": {
-		Command:         "typescript-language-server",
-		Args:            []string{"--stdio"},
-		AnalysisCommand: "/typescript/node_modules/.bin/typescript-language-server",
-		Languages: map[string]map[string]string{
-			"javascript": {".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".cjs": "javascript"},
-			"typescript": {".ts": "typescript", ".tsx": "typescriptreact", ".mts": "typescript", ".cts": "typescript"},
-		},
 		RuntimeID: "node",
 	},
 	"yaml": {
-		Command:            "yaml-language-server",
-		Args:               []string{"--stdio"},
-		AnalysisCommand:    "/tools/bin/yaml-language-server",
-		Languages:          map[string]map[string]string{"yaml": {".yaml": "yaml", ".yml": "yaml"}},
 		StepName:           "Install YAML LSP dependencies",
 		NpmPackages:        []string{"yaml-language-server"},
 		NpmPackageVersions: map[string]string{"yaml-language-server": "1.15.0"},
