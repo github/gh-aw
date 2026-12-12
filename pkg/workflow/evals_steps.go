@@ -74,7 +74,7 @@ func (c *Compiler) buildEvalsDecisionData(data *WorkflowData) *WorkflowData {
 		Permissions:  data.Permissions,
 		IsEvalsRun:   true,
 	}
-	inheritTokenBrokerConfig(data, result)
+	result.Slices.TokenBroker = data.Slices.TokenBroker
 	return result
 }
 

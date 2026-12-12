@@ -154,13 +154,6 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	ctx.workflowData.Connectors = connectorConfigs
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
 	ctx.workflowData.SourceDocument = ctx.document
-	if tokenBroker := ctx.workflowData.ParsedFrontmatter.TokenBroker; tokenBroker != nil {
-		ctx.workflowData.TokenBrokerCopilotRequest = tokenBroker.CopilotRequest
-		ctx.workflowData.TokenBrokerCopilotTask = tokenBroker.CopilotTask
-		ctx.workflowData.TokenBrokerEnabled = tokenBroker.CopilotRequest || tokenBroker.CopilotTask
-	}
-	ctx.workflowData.TokenBrokerEnabled = ctx.workflowData.TokenBrokerEnabled ||
-		usesTokenBrokerGitHubTool(ctx.workflowData) || usesTokenBrokerSafeOutputs(ctx.workflowData)
 	return nil
 }
 
@@ -359,6 +352,9 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 			return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 		}
 		return err
+	}
+	if err := c.resolveTokenBroker(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
+		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
 		return err
@@ -722,8 +718,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// Apply the top-level github-app as a fallback for all nested github-app token minting operations.
 	// This runs last so that all section-specific configurations have been resolved first.
 	applyTopLevelGitHubAppFallbacks(workflowData)
-	workflowData.TokenBrokerEnabled = workflowData.TokenBrokerEnabled ||
-		usesTokenBrokerGitHubTool(workflowData) || usesTokenBrokerSafeOutputs(workflowData)
 
 	frontmatter, err = mergeImportedExperimentBrokerSettings(frontmatter, importsResult.MergedExperiments)
 	if err != nil {

@@ -142,7 +142,7 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 			},
 		},
 	}
-	inheritTokenBrokerConfig(data, detectionData)
+	detectionData.Slices.TokenBroker = data.Slices.TokenBroker
 	if isOTLPEnabled(data) {
 		detectionData.Slices.ExcludedEnv = detectionData.Slices.ExcludedEnv.Append(otlpSandboxExcludedEnvVarNames...)
 	}
