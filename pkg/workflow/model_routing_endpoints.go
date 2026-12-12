@@ -145,6 +145,10 @@ const (
 // apiProxySupportsVersion reports whether the workflow's effective AWF release
 // and api-proxy image are at least minVersion (rejecting unpinned "latest").
 func apiProxySupportsVersion(data *WorkflowData, minVersion constants.Version, check apiProxyFeatureCheck) bool {
+	return apiProxySupportsVersionWithCache(data, minVersion, check, nil)
+}
+
+func apiProxySupportsVersionWithCache(data *WorkflowData, minVersion constants.Version, check apiProxyFeatureCheck, cache *ActionCache) bool {
 	if check == apiProxyCheckRoutedImage && !isModelRoutingEnabled(data) {
 		return false
 	}
@@ -155,7 +159,7 @@ func apiProxySupportsVersion(data *WorkflowData, minVersion constants.Version, c
 	}
 	var image string
 	if check == apiProxyCheckRoutedImage {
-		image = getSandboxAgentImages(data)[awfImageRoleAPIProxy]
+		image = getSandboxAgentImagesWithCache(data, cache)[awfImageRoleAPIProxy]
 	} else if agentConfig := getAgentConfig(data); agentConfig != nil {
 		image = agentConfig.Images[awfImageRoleAPIProxy]
 	}
@@ -175,7 +179,11 @@ func apiProxySupportsModelSelector(data *WorkflowData) bool {
 }
 
 func apiProxySupportsRoutingEfforts(data *WorkflowData) bool {
-	return apiProxySupportsVersion(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckRoutedImage)
+	return apiProxySupportsRoutingEffortsWithCache(data, nil)
+}
+
+func apiProxySupportsRoutingEffortsWithCache(data *WorkflowData, cache *ActionCache) bool {
+	return apiProxySupportsVersionWithCache(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckRoutedImage, cache)
 }
 
 // apiProxySupportsRoutingFallback reports whether the workflow's effective AWF
@@ -189,5 +197,9 @@ func apiProxySupportsRoutingFallback(data *WorkflowData) bool {
 // apiProxySupportsRoutingEndpoints reports whether both the effective AWF release
 // and its apiProxy image support apiProxy.routing.endpoints (AWF v0.29.21+).
 func apiProxySupportsRoutingEndpoints(data *WorkflowData) bool {
-	return apiProxySupportsVersion(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckRoutedImage)
+	return apiProxySupportsRoutingEndpointsWithCache(data, nil)
+}
+
+func apiProxySupportsRoutingEndpointsWithCache(data *WorkflowData, cache *ActionCache) bool {
+	return apiProxySupportsVersionWithCache(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckRoutedImage, cache)
 }

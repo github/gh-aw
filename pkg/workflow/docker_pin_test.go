@@ -97,16 +97,16 @@ func TestApplyContainerPins(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var workflowData *WorkflowData
+			var pins actionPinServices
 			if tt.pins != nil {
 				cache := NewActionCache(t.TempDir())
 				for k, v := range tt.pins {
 					cache.SetContainerPin(k, v.Digest, v.PinnedImage)
 				}
-				workflowData = &WorkflowData{ActionCache: cache}
+				pins = actionPinServices{cache: cache}
 			}
 
-			refs, pinEntries := applyContainerPins(tt.images, workflowData)
+			refs, pinEntries := applyContainerPinsWithPins(tt.images, nil, pins)
 			require.Len(t, refs, len(tt.expectedRefs), "refs length")
 			require.Len(t, pinEntries, len(tt.expectedDigests), "pin entries length")
 			for i, img := range refs {
@@ -503,7 +503,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	t.Run("cached digest", func(t *testing.T) {
 		cache := NewActionCache(t.TempDir())
 		cache.SetContainerPin(image, "sha256:"+strings.Repeat("a", 64), pinned)
-		assert.Equal(t, pinned, resolveMCPGatewayContainerImage(image, &WorkflowData{ActionCache: cache}))
+		assert.Equal(t, pinned, resolveMCPGatewayContainerImageWithPins(image, &WorkflowData{}, actionPinServices{cache: cache}))
 	})
 	t.Run("embedded digest", func(t *testing.T) {
 		pin, ok := getEmbeddedContainerPin(constants.DefaultGhAwNodeImage)

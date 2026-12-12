@@ -282,7 +282,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		logMessage string
 		validateFn func() error
 	}{
-		{logMessage: "Validating sandbox configuration", validateFn: func() error { return validateSandboxConfig(workflowData) }},
+		{logMessage: "Validating sandbox configuration", validateFn: func() error { return validateSandboxConfigWithCache(workflowData, c.actionCache) }},
 		{logMessage: "Validating GitHub CLI proxy version", validateFn: func() error { return validateGitHubCLIProxyVersion(workflowData) }},
 		{logMessage: "Validating safe-outputs target fields", validateFn: func() error { return validateSafeOutputsTarget(workflowData.SafeOutputs) }},
 		{logMessage: "Validating create-pull-request review credentials", validateFn: func() error { return validateCreatePullRequestReview(workflowData.SafeOutputs) }},

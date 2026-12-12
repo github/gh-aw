@@ -19,7 +19,10 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 		WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
 	}}
 
-	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, nil))
+	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      dir,
+	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.NoError(t, err)
 	require.Contains(t, string(content), "name: Agentic Workqueue")
@@ -36,9 +39,12 @@ func TestGenerateWorkQueueEventWorkflowRemovesWhenIssueMirroringIsUnused(t *test
 	path := filepath.Join(dir, workQueueEventWorkflowFilename)
 	require.NoError(t, os.WriteFile(path, []byte("stale"), 0o600))
 
-	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), []*WorkflowData{{
-		Tools: map[string]any{"work-queue": true},
-	}}, dir, nil))
+	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+		WorkflowDataList: []*WorkflowData{{
+			Tools: map[string]any{"work-queue": true},
+		}},
+		WorkflowDir: dir,
+	}))
 	_, err := os.Stat(path)
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
@@ -53,7 +59,10 @@ func TestGenerateWorkQueueEventWorkflowDoesNotSubscribeToWorkerCompletions(t *te
 		worker("Daily AIC Consumption Report (Sentry + Grafana OTel)"), worker("Worker * + [special]"), nil,
 		{Name: "Observer", Tools: map[string]any{"work-queue": true}},
 	}
-	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, nil))
+	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      dir,
+	}))
 	_, err := os.Stat(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
@@ -67,7 +76,10 @@ func TestGenerateWorkQueueEventWorkflowSeparatesIssueAndRunEvents(t *testing.T) 
 			"require-assignment": true, "issues": true,
 		}},
 	}}
-	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, nil))
+	require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      dir,
+	}))
 	content, err := os.ReadFile(filepath.Join(dir, workQueueEventWorkflowFilename))
 	require.NoError(t, err)
 	require.NotContains(t, string(content), "workflow_run")

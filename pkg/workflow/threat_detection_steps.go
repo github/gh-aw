@@ -182,7 +182,7 @@ func (c *Compiler) buildDetectionSecretRedactionStep(data *WorkflowData, secretC
 	step.WriteString("      - name: Redact secrets in detection " + strings.TrimPrefix(id, "redact_detection_") + "\n")
 	step.WriteString("        id: " + id + "\n")
 	step.WriteString("        if: " + detectionStepCondition + "\n")
-	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	secretReferences := CollectSecretReferences(secretContext)
 	if len(secretReferences) > 0 {
 		step.WriteString("        env:\n")
@@ -392,7 +392,7 @@ func (c *Compiler) buildDetectionConclusionStep(data *WorkflowData) []string {
 	}
 
 	steps = append(steps, []string{
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		"          RUN_DETECTION: ${{ steps.detection_guard.outputs.run_detection }}\n",
 		"          DETECTION_AGENTIC_EXECUTION_OUTCOME: ${{ steps.detection_agentic_execution.outcome }}\n",
@@ -417,7 +417,7 @@ func (c *Compiler) buildDetectionTokenUsageSummaryStep(data *WorkflowData) []str
 		"        id: parse_detection_token_usage\n",
 		"        if: " + detectionLogsRedactedCondition + "\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		"          GH_AW_TOKEN_USAGE_SUMMARY_TITLE: Threat Detection Token Usage\n",
 		"          GH_AW_PHASE: detection\n",
@@ -445,7 +445,7 @@ func (c *Compiler) buildThreatDetectionAnalysisStep(data *WorkflowData) []string
 		"      - name: Setup threat detection\n",
 		"        id: detection_setup\n",
 		fmt.Sprintf("        if: %s\n", detectionPreparedCondition),
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 	}...)
 	steps = append(steps, c.buildThreatDetectionContextEnvVars(data, continueOnError, continueOnErrorExpr)...)
@@ -664,7 +664,7 @@ func (c *Compiler) buildRenderDetectionLogStep(data *WorkflowData) []string {
 		"      - name: Render detection log\n",
 		"        if: " + detectionArtifactsRedactedCondition + "\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",

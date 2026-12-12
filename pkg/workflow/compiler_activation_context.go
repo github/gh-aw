@@ -78,7 +78,7 @@ func (c *Compiler) newActivationJobBuildContext(
 	if err := c.addActivationSetupAndWorkflowCallSteps(ctx, setupActionRef); err != nil {
 		return nil, err
 	}
-	webhookSteps, err := buildWebhookValidationStep(data)
+	webhookSteps, err := c.buildWebhookValidationStep(data)
 	if err != nil {
 		return nil, err
 	}

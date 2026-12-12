@@ -83,7 +83,7 @@ func (c *Compiler) buildEvalsDecisionSteps(data, decisionsData *WorkflowData) []
 		"      - name: Execute BinEval Decisions\n",
 		"        id: evals_decisions_execution\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 	}
 	var questions []EvalDefinition
@@ -128,7 +128,7 @@ func (c *Compiler) buildRoutingJudgeStep(data, decisionsData *WorkflowData) []st
 		"      - name: Ask the routing judge\n",
 		"        id: routing_judge\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 	}
 	steps = appendEvalsDecisionEnvLines(steps, decisionsData)
@@ -148,7 +148,7 @@ func (c *Compiler) buildParseEvalsResultsStep(data *WorkflowData, model string) 
 		"      - name: Parse BinEval results\n",
 		"        if: always()\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(data.Evals.Questions))),
 	}
@@ -172,7 +172,7 @@ func (c *Compiler) buildRedactEvalsSecretsStep(data *WorkflowData, model string)
 		"      - name: Redact secrets in evals results\n",
 		"        id: redact_evals_results\n",
 		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 	}
 	refs := collectEvalsSecretReferences(data, model)
 	if len(refs) > 0 {
@@ -202,7 +202,7 @@ func (c *Compiler) buildRenderEvalsSummaryStep(data *WorkflowData) []string {
 		"      - name: Render evals results to step summary\n",
 		"        if: always() && steps.redact_evals_results.outcome == 'success'\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",
@@ -219,7 +219,7 @@ func (c *Compiler) buildUploadEvalsArtifactStep(data *WorkflowData) []string {
 		"        id: parse_evals_token_usage\n",
 		"        if: always()\n",
 		"        continue-on-error: true\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        with:\n",
 		"          script: |\n",
 		"            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n",

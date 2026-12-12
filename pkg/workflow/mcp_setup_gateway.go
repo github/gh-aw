@@ -30,7 +30,11 @@ var optionalPRHeadEnvVars = []string{
 	"GH_AW_PR_HEAD_REPO",
 }
 
-func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string) error { //nolint:largefunc // Existing setup generation preserves emitted step ordering.
+func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string) error {
+	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, safeOutputsInputEnvVars, actionPinServices{})
+}
+
+func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error { //nolint:largefunc // Existing setup generation preserves emitted step ordering.
 	for _, name := range mcpTools {
 		config, ok := tools[name].(map[string]any)
 		if !ok {
@@ -103,6 +107,7 @@ func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpToo
 		tools:                   tools,
 		safeOutputsInputEnvVars: safeOutputsInputEnvVars,
 		customGatewayEnvNames:   customGatewayEnvNames,
+		actionPins:              pins,
 	})
 	yaml.WriteString("          MCP_GATEWAY_UID=$(id -u 2>/dev/null || echo '0')\n")
 	yaml.WriteString("          MCP_GATEWAY_GID=$(id -g 2>/dev/null || echo '0')\n")
@@ -114,7 +119,7 @@ func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpToo
 	cmdWithExpandableVars := buildDockerCommandWithExpandableVars(containerCmd)
 	yaml.WriteString("          export MCP_GATEWAY_DOCKER_COMMAND=" + cmdWithExpandableVars + "\n")
 	yaml.WriteString("          \n")
-	return engine.RenderMCPConfig(yaml, tools, mcpTools, workflowData)
+	return renderEngineMCPConfigWithPins(engine, yaml, tools, mcpTools, workflowData, pins)
 }
 
 func writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string, customEnvVarNames []string, configuredAgentID string) {
@@ -433,6 +438,7 @@ type buildMCPGatewayContainerCommandOptions struct {
 	tools                   map[string]any
 	safeOutputsInputEnvVars map[string]string
 	customGatewayEnvNames   []string
+	actionPins              actionPinServices
 }
 
 func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions) string { //nolint:largefunc // Existing docker command assembly keeps flag ordering stable.
@@ -453,7 +459,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	} else {
 		containerImage += ":" + effectiveMCPGatewayVersion(workflowData)
 	}
-	containerImage = resolveContainerImage(containerImage, workflowData)
+	containerImage = resolveContainerImageWithPins(containerImage, workflowData, opts.actionPins)
 	var containerCmd strings.Builder
 	// Pre-size the builder to avoid reallocations. The base flags from
 	// appendMCPGatewayBaseEnvFlags alone write ~2KB of -e flags; allocating

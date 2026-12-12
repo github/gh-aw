@@ -26,7 +26,6 @@ type importAccumulator struct {
 	servicesBuilder          strings.Builder
 	networkBuilder           strings.Builder
 	permissionsBuilder       strings.Builder
-	secretMaskingBuilder     strings.Builder
 	postStepsBuilder         strings.Builder
 	jobsBuilder              strings.Builder   // Jobs from imported YAML workflows
 	envBuilder               strings.Builder   // env vars from imported workflows (JSON, one object per line)
@@ -151,7 +150,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedNetwork:                 acc.networkBuilder.String(),
 		MergedSandboxAgentMounts:      acc.sandboxAgentMounts,
 		MergedPermissions:             acc.permissionsBuilder.String(),
-		MergedSecretMasking:           acc.secretMaskingBuilder.String(),
 		MergedBots:                    acc.bots,
 		MergedPostSteps:               acc.postStepsBuilder.String(),
 		MergedLabels:                  acc.labels,

@@ -201,7 +201,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 		resolvedRef = config.Uses // local paths stay as-is
 	} else {
 		// Pin the action ref for security.
-		pinned, pinErr := getActionPinWithData(c.requestContext(), ref.Repo, ref.Ref, data)
+		pinned, pinErr := c.getActionPinWithData(ref.Repo, ref.Ref, data)
 		var fetchRef string
 		if pinErr != nil {
 			if exactMapped {
@@ -227,7 +227,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 		}
 
 		if !inputsFromFrontmatter {
-			actionYAML = fetchActionYAMLFromCacheOrRemote(actionName, config, metadataRef, fetchRef, resolvedRef, data)
+			actionYAML = c.fetchActionYAMLFromCacheOrRemote(actionName, config, metadataRef, fetchRef, resolvedRef)
 		}
 	}
 
@@ -266,13 +266,13 @@ func applyResolvedActionYAML(config *SafeOutputActionConfig, resolvedRef string,
 	}
 }
 
-func fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef, resolvedRef string, data *WorkflowData) *actionYAMLFile {
-	if data != nil && data.ActionCache != nil {
-		if cachedInputs, ok := data.ActionCache.GetInputs(metadataRef.Repo, metadataRef.Ref); ok {
+func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef, resolvedRef string) *actionYAMLFile {
+	if c != nil && c.actionCache != nil {
+		if cachedInputs, ok := c.actionCache.GetInputs(metadataRef.Repo, metadataRef.Ref); ok {
 			safeOutputActionsLog.Printf("Using cached inputs for %q (%s@%s)", actionName, metadataRef.Repo, metadataRef.Ref)
 			config.Inputs = cachedInputs
 		}
-		if cachedDesc, ok := data.ActionCache.GetActionDescription(metadataRef.Repo, metadataRef.Ref); ok {
+		if cachedDesc, ok := c.actionCache.GetActionDescription(metadataRef.Repo, metadataRef.Ref); ok {
 			config.ActionDescription = cachedDesc
 		}
 	}
@@ -284,7 +284,7 @@ func fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActio
 	if err != nil {
 		safeOutputActionsLog.Printf("Warning: failed to fetch action.yml for %q (%s): %v", actionName, config.Uses, err)
 	}
-	if actionYAML == nil || data == nil || data.ActionCache == nil {
+	if actionYAML == nil || c == nil || c.actionCache == nil {
 		return actionYAML
 	}
 
@@ -293,12 +293,12 @@ func fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActio
 		seedSHA = extractSHAFromPinnedRef(resolvedRef)
 	}
 	if gitutil.IsValidFullSHA(seedSHA) {
-		data.ActionCache.Set(metadataRef.Repo, metadataRef.Ref, seedSHA)
+		c.actionCache.Set(metadataRef.Repo, metadataRef.Ref, seedSHA)
 	}
 	if actionYAML.Inputs != nil {
-		data.ActionCache.SetInputs(metadataRef.Repo, metadataRef.Ref, actionYAML.Inputs)
+		c.actionCache.SetInputs(metadataRef.Repo, metadataRef.Ref, actionYAML.Inputs)
 	}
-	data.ActionCache.SetActionDescription(metadataRef.Repo, metadataRef.Ref, actionYAML.Description)
+	c.actionCache.SetActionDescription(metadataRef.Repo, metadataRef.Ref, actionYAML.Description)
 	return actionYAML
 }
 

@@ -694,7 +694,7 @@ func (c *Compiler) generateExperimentRepoSteps(data *WorkflowData, experimentNam
 	steps = append(steps,
 		"      - name: Restore experiment state from git\n",
 		"        id: restore-experiment-state\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_FILE: %s\n", experimentStateFile),
 		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_DIR: %s\n", experimentsCacheDir),
@@ -719,7 +719,7 @@ func (c *Compiler) generatePickExperimentStep(data *WorkflowData, experimentName
 	return []string{
 		"      - name: Pick experiment variants\n",
 		"        id: pick-experiment\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_EXPERIMENT_SPEC: '%s'\n", strings.ReplaceAll(specJSON, "'", "''")),
 		fmt.Sprintf("          GH_AW_EXPERIMENT_STATE_FILE: %s\n", experimentStateFile),
@@ -1003,7 +1003,7 @@ func (c *Compiler) buildPushExperimentsStateSteps(data *WorkflowData) []string {
 	steps = append(steps, buildPushExperimentsStateCheckoutStep())
 	steps = append(steps, c.generateGitConfigurationStepsWithToken("${{ github.token }}", "${{ github.repository }}")...)
 	steps = append(steps, c.buildPushExperimentsStateDownloadStep(data))
-	steps = append(steps, buildPushExperimentsStateScriptStep(data))
+	steps = append(steps, c.buildPushExperimentsStateScriptStep(data))
 	if c.actionMode.IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
@@ -1046,13 +1046,13 @@ func (c *Compiler) buildPushExperimentsStateDownloadStep(data *WorkflowData) str
 	return downloadStep.String()
 }
 
-func buildPushExperimentsStateScriptStep(data *WorkflowData) string {
+func (c *Compiler) buildPushExperimentsStateScriptStep(data *WorkflowData) string {
 	branchName := experimentsBranchName(data.WorkflowID)
 	var pushStep strings.Builder
 	pushStep.WriteString("      - name: Push experiment state to git\n")
 	pushStep.WriteString("        id: push_experiments_state\n")
 	pushStep.WriteString("        if: always()\n")
-	pushStep.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	pushStep.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	pushStep.WriteString("        env:\n")
 	pushStep.WriteString("          GH_TOKEN: ${{ github.token }}\n")
 	pushStep.WriteString("          GITHUB_RUN_ID: ${{ github.run_id }}\n")

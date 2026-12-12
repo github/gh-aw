@@ -44,7 +44,7 @@ func (c *Compiler) generateCooldownCheck(data *WorkflowData, steps []string) []s
 	compilerActivationJobsLog.Printf("Adding cooldown check step: cooldown=%s", data.Cooldown)
 	steps = append(steps, "      - name: Check workflow cooldown\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCooldownStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	cooldownSeconds := int64((data.Cooldown + time.Second - time.Nanosecond) / time.Second)
 	steps = append(steps, fmt.Sprintf("          GH_AW_COOLDOWN_SECONDS: \"%d\"\n", cooldownSeconds))

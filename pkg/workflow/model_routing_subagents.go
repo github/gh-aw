@@ -132,7 +132,7 @@ func isDirectAutoAliasUnshadowed(mappings map[string][]string) bool {
 // eligible for host-staged router classification. Opted-out (`model-routing:
 // false`), shadowed `models.auto`, or ineligible workflows/roles roll back
 // cleanly by returning nil without error.
-func autoRoutedInlineSubAgents(data *WorkflowData) []inlineSubAgentRoutingInfo {
+func autoRoutedInlineSubAgentsWithCache(data *WorkflowData, cache *ActionCache) []inlineSubAgentRoutingInfo {
 	if data == nil || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled {
 		return nil
 	}
@@ -163,7 +163,7 @@ func autoRoutedInlineSubAgents(data *WorkflowData) []inlineSubAgentRoutingInfo {
 	// synthesized image manifest first so legacy image selectors (--image-registry,
 	// ssl-bump, unpinned AWF versions) roll back cleanly instead of failing compile.
 	if !isModelRoutingEnabled(data) && explicitCount == 0 {
-		if err := validateSandboxAgentImagesForSidecar(data, true); err != nil {
+		if err := validateSandboxAgentImagesForSidecarWithCache(data, true, cache); err != nil {
 			return nil
 		}
 	}
@@ -188,21 +188,25 @@ func autoRoutedInlineSubAgents(data *WorkflowData) []inlineSubAgentRoutingInfo {
 	return autoRouted
 }
 
-func hasAutoRoutedInlineSubAgents(data *WorkflowData) bool {
-	return len(autoRoutedInlineSubAgents(data)) > 0
+func hasAutoRoutedInlineSubAgentsWithCache(data *WorkflowData, cache *ActionCache) bool {
+	return len(autoRoutedInlineSubAgentsWithCache(data, cache)) > 0
 }
 
-// hasRoutedInlineSubAgents reports whether any inline sub-agent is staged for
+// hasRoutedInlineSubAgentsWithCache reports whether any inline sub-agent is staged for
 // router-backed selection (explicit router values or eligible unshadowed auto).
-func hasRoutedInlineSubAgents(data *WorkflowData) bool {
-	return hasExplicitRoutedInlineSubAgents(data) || hasAutoRoutedInlineSubAgents(data)
+func hasRoutedInlineSubAgentsWithCache(data *WorkflowData, cache *ActionCache) bool {
+	return hasExplicitRoutedInlineSubAgents(data) || hasAutoRoutedInlineSubAgentsWithCache(data, cache)
 }
 
 func routedInlineSubAgentRoles(data *WorkflowData) map[string]string {
+	return routedInlineSubAgentRolesWithCache(data, nil)
+}
+
+func routedInlineSubAgentRolesWithCache(data *WorkflowData, cache *ActionCache) map[string]string {
 	roles := make(map[string]string)
 	autoProvider := ""
 	if data.EngineConfig != nil && !data.EngineConfig.ModelRoutingDisabled &&
-		isDirectAutoAliasUnshadowed(data.ModelMappings) && hasAWFRouterSidecar(data) {
+		isDirectAutoAliasUnshadowed(data.ModelMappings) && hasAWFRouterSidecarWithCache(data, cache) {
 		if provider, err := subagentRoutingProvider(data, data.EngineConfig.ID); err == nil {
 			autoProvider = provider
 		}
@@ -220,7 +224,11 @@ func routedInlineSubAgentRoles(data *WorkflowData) map[string]string {
 // sidecar and its closed router image pin (either for the main agent or for
 // routed inline sub-agents).
 func hasAWFRouterSidecar(data *WorkflowData) bool {
-	return isModelRoutingEnabled(data) || hasRoutedInlineSubAgents(data)
+	return hasAWFRouterSidecarWithCache(data, nil)
+}
+
+func hasAWFRouterSidecarWithCache(data *WorkflowData, cache *ActionCache) bool {
+	return isModelRoutingEnabled(data) || hasRoutedInlineSubAgentsWithCache(data, cache)
 }
 
 func inlineSubAgentNames(data *WorkflowData) map[string]struct{} {

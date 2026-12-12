@@ -28,31 +28,32 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 
 	// Resolve firewall config once — used for both the schema URL and the container image tag.
 	firewallConfig := getFirewallConfig(config.WorkflowData)
+	actionCache := config.actionPins.effectiveCache()
 	if err := validateHostGitHubTokenConfig(config.WorkflowData); err != nil {
 		return "", err
 	}
-	if err := validateDefaultDockerEnclaveImagePins(config.WorkflowData); err != nil {
+	if err := validateDefaultDockerEnclaveImagePinsWithCache(config.WorkflowData, actionCache); err != nil {
 		return "", err
 	}
-	if err := validateModelRouting(config.WorkflowData, config.EngineName); err != nil {
+	if err := validateModelRoutingWithCache(config.WorkflowData, config.EngineName, actionCache); err != nil {
 		return "", err
 	}
 	if err := validateSubagentModelRouting(config.WorkflowData, config.EngineName); err != nil {
 		return "", err
 	}
-	if err := validateEngineFallbackModels(config.WorkflowData); err != nil {
+	if err := validateEngineFallbackModelsWithPins(config.WorkflowData, config.actionPins); err != nil {
 		return "", err
 	}
 
 	awfConfig := AWFConfigFile{
 		Schema: buildAWFConfigSchemaURL(firewallConfig),
 	}
-	if hasAWFRouterSidecar(config.WorkflowData) {
+	if hasAWFRouterSidecarWithCache(config.WorkflowData, actionCache) {
 		awfConfig.Experimental = &AWFExperimentalConfig{ModelRouting: true}
 	}
 	if config.WorkflowData != nil {
 		awfConfig.Enclaves = buildAWFEnclavesConfig(config.WorkflowData.Enclaves)
-		if err := validateEnclaveDiagnostics(config.WorkflowData); err != nil {
+		if err := validateEnclaveDiagnosticsWithCache(config.WorkflowData, actionCache); err != nil {
 			return "", err
 		}
 		if len(awfConfig.Enclaves) > 0 && awfVersionAtLeast(firewallConfig, constants.AWFDockerEnclaveSetupMinVersion) {
@@ -167,11 +168,11 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	if isModelRoutingEnabled(config.WorkflowData) {
 		routing := config.WorkflowData.EngineConfig.ModelRouting
 		var endpoints []string
-		if apiProxySupportsRoutingEndpoints(config.WorkflowData) {
+		if apiProxySupportsRoutingEndpointsWithCache(config.WorkflowData, actionCache) {
 			endpoints = modelRoutingEngineEndpointsForWorkflow(config.EngineName, config.WorkflowData)
 		}
 		var supportedEfforts []string
-		if apiProxySupportsRoutingEfforts(config.WorkflowData) {
+		if apiProxySupportsRoutingEffortsWithCache(config.WorkflowData, actionCache) {
 			supportedEfforts = modelRoutingEngineSupportedEffortsForWorkflow(config.EngineName, config.WorkflowData)
 		}
 		var adaptiveSummaryFile string
@@ -187,7 +188,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 			AdaptiveSummaryFile: adaptiveSummaryFile,
 		}
 	}
-	if hasRoutedInlineSubAgents(config.WorkflowData) {
+	if hasRoutedInlineSubAgentsWithCache(config.WorkflowData, actionCache) {
 		if apiProxy.Routing == nil {
 			apiProxy.Routing = &AWFModelRoutingConfig{}
 		}
@@ -335,11 +336,11 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 	allowedModels, disallowedModels := resolveModelPolicyForAWFConfig(config.WorkflowData)
 	if isModelRoutingEnabled(config.WorkflowData) {
-		candidates, err := modelRoutingAWFCandidates(config.WorkflowData, config.EngineName, allowedModels, disallowedModels)
+		candidates, err := modelRoutingAWFCandidatesWithCache(config.WorkflowData, config.EngineName, allowedModels, disallowedModels, actionCache)
 		if err != nil {
 			return "", err
 		}
-		if apiProxySupportsRoutingCandidateModels(config.WorkflowData) {
+		if apiProxySupportsRoutingCandidateModelsWithCache(config.WorkflowData, actionCache) {
 			// The model policy alone is the request policy; candidates only limit the router's pick.
 			apiProxy.Routing.CandidateModels = candidates
 		} else {
@@ -368,7 +369,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	awfConfig.APIProxy = apiProxy
 
 	// ── Container section ─────────────────────────────────────────────────────
-	awfImageTag, containerImages := resolveAWFContainerImages(config.WorkflowData, firewallConfig)
+	awfImageTag, containerImages := resolveAWFContainerImages(config.WorkflowData, firewallConfig, actionCache)
 	agentTimeout := resolveAWFAgentTimeoutMinutes(config.WorkflowData, firewallConfig)
 	if awfImageTag != "" || isArcDindTopology(config.WorkflowData) || agentTimeout > 0 || len(containerImages) > 0 || isNVXRuntime(config.WorkflowData) {
 		container := &AWFContainerConfig{
@@ -456,15 +457,15 @@ func buildAWFAllowDomains(domains []string) []string {
 
 // resolveAWFContainerImages returns the container image tag (with pinned digests)
 // and the custom image manifest for the AWF container section.
-func resolveAWFContainerImages(workflowData *WorkflowData, firewallConfig *FirewallConfig) (string, map[string]string) {
+func resolveAWFContainerImages(workflowData *WorkflowData, firewallConfig *FirewallConfig, cache *ActionCache) (string, map[string]string) {
 	// A custom image manifest (sandbox.agent.images) is a closed set of digest-pinned
 	// references. AWF rejects it alongside imageTag, which would select a different
 	// effective image, so the compiler-owned tag is suppressed when it is configured.
-	containerImages := getSandboxAgentImages(workflowData)
+	containerImages := getSandboxAgentImagesWithCache(workflowData, cache)
 	if len(containerImages) > 0 {
 		return "", containerImages
 	}
-	return buildAWFImageTagWithDigests(getAWFImageTag(firewallConfig), workflowData), nil
+	return buildAWFImageTagWithDigestsWithCache(getAWFImageTag(firewallConfig), workflowData, cache), nil
 }
 
 // marshalAWFConfigJSON serializes an AWF config as compact JSON and, when the

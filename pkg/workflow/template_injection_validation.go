@@ -454,10 +454,8 @@ func validateAuthoredShellCodeEvaluation(data *WorkflowData) error {
 			runBlocks = append(runBlocks, extractRunBlocks(detection.PostSteps)...)
 		}
 	}
-	if data.SecretMasking != nil {
-		for _, step := range data.SecretMasking.Steps {
-			runBlocks = append(runBlocks, extractRunBlocks(step)...)
-		}
+	for _, step := range secretMaskingSteps(data) {
+		runBlocks = append(runBlocks, extractRunBlocks(step)...)
 	}
 	for _, steps := range []string{data.CustomSteps, data.PreSteps, data.PreAgentSteps, data.PostSteps} {
 		walkRunBlocks(steps, func(run string) bool {

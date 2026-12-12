@@ -194,15 +194,13 @@ Body
 
 	// Plugin resolution reads the compiler context directly and returns the cancellation error.
 	pluginData := &WorkflowData{
-		Plugins:        []string{"octo-org/canceled-plugin@v1"},
-		ActionResolver: c.GetSharedActionResolver(),
+		Plugins: []string{"octo-org/canceled-plugin@v1"},
 	}
 	err = c.resolveFrontmatterPluginRefs(pluginData)
 	require.ErrorIs(t, err, context.Canceled)
 
 	// Skill resolution reads the compiler context directly and warns without invoking gh.
 	skillData := newTestSkillWorkflowData([]string{"octo-org/canceled-skill@v1"})
-	skillData.ActionResolver = c.GetSharedActionResolver()
 	stderr := withCapturedStderr(t, func() {
 		c.resolveFrontmatterSkillRefs(skillData, "canceled.md")
 	})
@@ -213,9 +211,8 @@ Body
 	retentionCfg := &RepoConfig{ActionPins: map[string]string{"actions/upload-artifact@v4": "internal/canceled-upload@v1"}}
 	retentionData := &WorkflowData{
 		ActionPinMappings: retentionCfg.ActionPins,
-		ActionResolver:    c.GetSharedActionResolver(),
 	}
-	_, err = resolvedArtifactRetentionConfig(canceledCtx, retentionCfg, retentionData)
+	_, err = resolvedArtifactRetentionConfigWithPins(retentionCfg, retentionData, c.pinServices())
 	require.Error(t, err)
 
 	logAfterCanceled, err := os.ReadFile(logFile)

@@ -103,6 +103,8 @@ func generateMaintenanceWorkflowWrapper(
 		ActionTag:        compiler.GetActionTag(),
 		RepoConfig:       repoConfig,
 		RepoSlug:         compiler.GetRepositorySlug(),
+		Resolver:         compiler.GetSharedActionResolver(),
+		PinWarnings:      compiler.GetSharedActionPinWarnings(),
 		NoLogo:           noLogo,
 	}); err != nil {
 		if strict {
@@ -137,15 +139,20 @@ func generateWorkQueueDispatcherWorkflowsWrapper(ctx context.Context, compiler *
 		ActionTag:                compiler.GetActionTag(),
 		RepoConfig:               repoConfig,
 		RepoSlug:                 compiler.GetRepositorySlug(),
+		Resolver:                 compiler.GetSharedActionResolver(),
+		PinWarnings:              compiler.GetSharedActionPinWarnings(),
 		NoLogo:                   noLogo,
 		RequireSelfHostedRunners: requireSelfHosted,
 	})
 }
 
-func generateWorkQueueEventWorkflowWrapper(ctx context.Context, workflowDataList []*workflow.WorkflowData, workflowsDir string, gitRoot string, strict bool, noLogo bool) error {
+func generateWorkQueueEventWorkflowWrapper(ctx context.Context, compiler *workflow.Compiler, workflowDataList []*workflow.WorkflowData, workflowsDir string, gitRoot string, strict bool, noLogo bool) error {
 	compilePostProcessingLog.Print("Generating work queue event workflow")
 	if !workflow.WorkQueueIssueMirroringEnabled(workflowDataList) {
-		return workflow.GenerateWorkQueueEventWorkflow(ctx, workflowDataList, workflowsDir, nil)
+		return workflow.GenerateWorkQueueEventWorkflow(ctx, workflow.GenerateWorkQueueEventWorkflowOptions{
+			WorkflowDataList: workflowDataList,
+			WorkflowDir:      workflowsDir,
+		})
 	}
 
 	repoConfig, err := workflow.LoadRepoConfig(gitRoot)
@@ -156,7 +163,20 @@ func generateWorkQueueEventWorkflowWrapper(ctx context.Context, workflowDataList
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Failed to load repo config for work queue event workflow: %v", err)))
 		repoConfig = nil
 	}
-	if err := workflow.GenerateWorkQueueEventWorkflow(ctx, workflowDataList, workflowsDir, repoConfig, noLogo); err != nil {
+	var resolver workflow.SHAResolver
+	var pinWarnings map[string]bool
+	if compiler != nil {
+		resolver = compiler.GetSharedActionResolver()
+		pinWarnings = compiler.GetSharedActionPinWarnings()
+	}
+	if err := workflow.GenerateWorkQueueEventWorkflow(ctx, workflow.GenerateWorkQueueEventWorkflowOptions{
+		WorkflowDataList: workflowDataList,
+		WorkflowDir:      workflowsDir,
+		RepoConfig:       repoConfig,
+		Resolver:         resolver,
+		PinWarnings:      pinWarnings,
+		NoLogo:           noLogo,
+	}); err != nil {
 		if strict {
 			return fmt.Errorf("failed to generate work queue event workflow: %w", err)
 		}
@@ -169,6 +189,7 @@ func generateWorkQueueEventWorkflowWrapper(ctx context.Context, workflowDataList
 // slash-command trigger workflow for all participating workflows.
 func generateCentralSlashCommandWorkflowWrapper(
 	ctx context.Context,
+	compiler *workflow.Compiler,
 	workflowDataList []*workflow.WorkflowData,
 	workflowsDir string,
 	gitRoot string,
@@ -187,7 +208,20 @@ func generateCentralSlashCommandWorkflowWrapper(
 		repoConfig = nil
 	}
 
-	if err := workflow.GenerateCentralSlashCommandWorkflow(ctx, workflowDataList, workflowsDir, repoConfig, noLogo); err != nil {
+	var resolver workflow.SHAResolver
+	var pinWarnings map[string]bool
+	if compiler != nil {
+		resolver = compiler.GetSharedActionResolver()
+		pinWarnings = compiler.GetSharedActionPinWarnings()
+	}
+	if err := workflow.GenerateCentralSlashCommandWorkflow(ctx, workflow.GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: workflowDataList,
+		WorkflowDir:      workflowsDir,
+		RepoConfig:       repoConfig,
+		Resolver:         resolver,
+		PinWarnings:      pinWarnings,
+		NoLogo:           noLogo,
+	}); err != nil {
 		if strict {
 			return fmt.Errorf("failed to generate centralized slash-command workflow: %w", err)
 		}

@@ -105,7 +105,8 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	// For matching engines, ModelMappings is propagated so the detection awf-config.json includes the alias map
 	// (apiProxy.models). Without it, copilot_harness.cjs cannot resolve alias model names
 	// (e.g. "small") to concrete ids before spawning the Copilot CLI in the detection job.
-	threatDetectionData := buildThreatDetectionWorkflowData(data, engineSetting)
+	pins := c.pinServices()
+	threatDetectionData := buildThreatDetectionWorkflowDataWithPins(data, engineSetting, pins)
 	threatDetectionData.Tools = map[string]any{
 		"bash": []any{"*"},
 	}
@@ -127,7 +128,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 
 	// Install the engine in the detection job. The detection job runs on a separate fresh
 	// runner where the agent's installed tools are not available, so we must install them here.
-	installSteps := applyNodeSetupOverrides(c.requestContext(), c.engineInstallationSteps(engine, threatDetectionData), data)
+	installSteps := applyNodeSetupOverridesWithPins(getEngineInstallationStepsWithPins(engine, threatDetectionData, pins), data, pins)
 
 	// Ensure node is on PATH when the engine's execution wraps the CLI with a harness
 	// script (see engineRequiresNodeHarness). The detection job does not go through
@@ -137,7 +138,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	// JobManager.ValidateDuplicateSteps and hard-fail the compile.
 	if engineRequiresNodeHarness(engine) && !installStepsContainNodeSetup(installSteps) {
 		threatLog.Print("Injecting Node.js setup step for detection engine harness")
-		for _, line := range generateNodeJsSetupStepForWorkflowWithContext(c.requestContext(), data) {
+		for _, line := range generateNodeJsSetupStepForWorkflowWithPins(data, pins) {
 			steps = append(steps, line+"\n")
 		}
 	}
@@ -165,7 +166,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 
 	steps = append(steps, c.buildTokenBrokerRequestStep(threatDetectionData, detectionExecutionCondition)...)
 	logFile := constants.ThreatDetectionLogPath
-	executionSteps := engine.GetExecutionSteps(threatDetectionData, logFile)
+	executionSteps := getEngineExecutionStepsWithPins(engine, threatDetectionData, logFile, pins)
 	for _, step := range executionSteps {
 		// Determine whether this is the AWF engine execution step so we can inject the
 		// GITHUB_STEP_SUMMARY env override. The override is needed because the AWF

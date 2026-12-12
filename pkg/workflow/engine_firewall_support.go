@@ -97,7 +97,11 @@ func (c *Compiler) checkFirewallDisable(networkPermissions *NetworkPermissions) 
 }
 
 // generateSquidLogsUploadStep creates a GitHub Actions step to upload Squid logs as artifact.
-func generateSquidLogsUploadStep(workflowName string, workflowData *WorkflowData) GitHubActionStep {
+func generateSquidLogsUploadStep(workflowName string, workflowData *WorkflowData, pins ...actionPinServices) GitHubActionStep {
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
 	sanitizedName := strings.ToLower(SanitizeWorkflowName(workflowName))
 	artifactName := "firewall-logs-" + sanitizedName
 	// Firewall logs location: /tmp/gh-aw on standard runners, ${{ runner.temp }}/gh-aw on ARC/DinD.
@@ -111,7 +115,7 @@ func generateSquidLogsUploadStep(workflowName string, workflowData *WorkflowData
 		"      - name: Upload Firewall Logs",
 		"        if: always()",
 		"        continue-on-error: true",
-		"        uses: " + getActionPinForData("actions/upload-artifact", workflowData),
+		"        uses: " + getActionPinForDataWithPins("actions/upload-artifact", workflowData, activePins),
 		"        with:",
 		"          name: " + artifactName,
 		"          path: " + firewallLogsDir,
@@ -154,14 +158,14 @@ func generateFirewallLogParsingStep(workflowName string, workflowData *WorkflowD
 // defaultGetSquidLogsSteps returns the steps for uploading and parsing Squid logs after
 // secret redaction. It is shared across engines (Claude, Codex, Copilot) whose
 // GetSquidLogsSteps implementations are otherwise identical save for the logger used.
-func defaultGetSquidLogsSteps(workflowData *WorkflowData, debugLog *logger.Logger) []GitHubActionStep {
+func defaultGetSquidLogsSteps(workflowData *WorkflowData, debugLog *logger.Logger, pins ...actionPinServices) []GitHubActionStep {
 	var steps []GitHubActionStep
 
 	// Only add upload and parsing steps if firewall is enabled
 	if isFirewallEnabled(workflowData) {
 		debugLog.Printf("Adding Squid logs upload and parsing steps for workflow: %s", workflowData.Name)
 
-		squidLogsUpload := generateSquidLogsUploadStep(workflowData.Name, workflowData)
+		squidLogsUpload := generateSquidLogsUploadStep(workflowData.Name, workflowData, pins...)
 		steps = append(steps, squidLogsUpload)
 
 		// Add firewall log parsing step to create step summary

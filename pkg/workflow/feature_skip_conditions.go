@@ -172,32 +172,32 @@ func appendSkipConditionsActivatedConditions(conditions []ConditionNode, data *W
 	return appendPreActivationCondition(conditions, len(s.Bots) > 0, constants.CheckSkipBotsStepID, constants.SkipBotsOkOutput)
 }
 
-func appendSkipConditionsPreActivationSteps(data *WorkflowData, steps []string, skipIfToken string) []string {
+func (c *Compiler) appendSkipConditionsPreActivationSteps(data *WorkflowData, steps []string, skipIfToken string) []string {
 	s := data.Slices.SkipConditions
 	if s.IfMatch != nil {
 		compilerActivationJobsLog.Printf("Adding skip-if-match check step: query=%s, max=%d", s.IfMatch.Query, s.IfMatch.Max)
-		steps = appendSkipIfMatchStep(data, s.IfMatch, steps, skipIfToken)
+		steps = c.appendSkipIfMatchStep(data, s.IfMatch, steps, skipIfToken)
 	}
 	if s.IfNoMatch != nil {
 		compilerActivationJobsLog.Printf("Adding skip-if-no-match check step: query=%s, min=%d", s.IfNoMatch.Query, s.IfNoMatch.Min)
-		steps = appendSkipIfNoMatchStep(data, s.IfNoMatch, steps, skipIfToken)
+		steps = c.appendSkipIfNoMatchStep(data, s.IfNoMatch, steps, skipIfToken)
 	}
 	if s.IfCheckFailing != nil {
-		steps = appendSkipIfCheckFailingStep(data, s.IfCheckFailing, steps)
+		steps = c.appendSkipIfCheckFailingStep(data, s.IfCheckFailing, steps)
 	}
 	if len(s.Roles) > 0 {
-		steps = appendSkipRolesStep(data, s.Roles, steps)
+		steps = c.appendSkipRolesStep(data, s.Roles, steps)
 	}
 	if len(s.Bots) > 0 {
-		steps = appendSkipBotsStep(data, s.Bots, steps)
+		steps = c.appendSkipBotsStep(data, s.Bots, steps)
 	}
 	return steps
 }
 
-func appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions.MatchConfig, steps []string, skipIfToken string) []string {
+func (c *Compiler) appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions.MatchConfig, steps []string, skipIfToken string) []string {
 	steps = append(steps, "      - name: Check skip-if-match query\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfMatchStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", cfg.Query))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
@@ -213,10 +213,10 @@ func appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions.MatchConfig, 
 	return append(steps, generateGitHubScriptWithRequire("check_skip_if_match.cjs"))
 }
 
-func appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditions.NoMatchConfig, steps []string, skipIfToken string) []string {
+func (c *Compiler) appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditions.NoMatchConfig, steps []string, skipIfToken string) []string {
 	steps = append(steps, "      - name: Check skip-if-no-match query\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfNoMatchStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", cfg.Query))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
@@ -232,11 +232,11 @@ func appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditions.NoMatchConf
 	return append(steps, generateGitHubScriptWithRequire("check_skip_if_no_match.cjs"))
 }
 
-func appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipconditions.CheckFailingConfig, steps []string) []string {
+func (c *Compiler) appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipconditions.CheckFailingConfig, steps []string) []string {
 	compilerActivationJobsLog.Printf("Adding skip-if-check-failing check step: include=%v, exclude=%v", cfg.Include, cfg.Exclude)
 	steps = append(steps, "      - name: Check skip-if-check-failing\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfCheckFailingStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	if len(cfg.Include) > 0 || len(cfg.Exclude) > 0 || cfg.Branch != "" || cfg.AllowPending {
 		steps = append(steps, "        env:\n")
 		if len(cfg.Include) > 0 {
@@ -259,10 +259,10 @@ func appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipconditions.CheckF
 	return append(steps, generateGitHubScriptWithRequire("check_skip_if_check_failing.cjs"))
 }
 
-func appendSkipRolesStep(data *WorkflowData, roles []string, steps []string) []string {
+func (c *Compiler) appendSkipRolesStep(data *WorkflowData, roles []string, steps []string) []string {
 	steps = append(steps, "      - name: Check skip-roles\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipRolesStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_ROLES: %q\n", strings.Join(roles, ",")))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
@@ -272,10 +272,10 @@ func appendSkipRolesStep(data *WorkflowData, roles []string, steps []string) []s
 	return append(steps, generateGitHubScriptWithRequire("check_skip_roles.cjs"))
 }
 
-func appendSkipBotsStep(data *WorkflowData, bots []string, steps []string) []string {
+func (c *Compiler) appendSkipBotsStep(data *WorkflowData, bots []string, steps []string) []string {
 	steps = append(steps, "      - name: Check skip-bots\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipBotsStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_BOTS: %q\n", strings.Join(bots, ",")))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))

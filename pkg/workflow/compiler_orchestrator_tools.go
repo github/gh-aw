@@ -37,7 +37,6 @@ type toolsProcessingResult struct {
 	workflowName            string
 	needsTextOutput         bool
 	safeOutputs             *SafeOutputsConfig
-	secretMasking           *SecretMaskingConfig
 	explicitlyDisabledTools map[string]struct{}
 	parsedFrontmatter       *FrontmatterConfig
 	subAgentModels          []parser.SubAgentModel
@@ -45,19 +44,18 @@ type toolsProcessingResult struct {
 }
 
 // toolsAndConfigData holds the pre-markdown-expansion configuration resolved
-// from frontmatter: safe outputs, secret masking, tools/mcp-servers, and
-// runtimes. It is an intermediate result used by processToolsAndMarkdown.
+// from frontmatter: safe outputs, tools/mcp-servers, and runtimes. It is an
+// intermediate result used by processToolsAndMarkdown.
 type toolsAndConfigData struct {
 	effectiveMarkdown string
 	safeOutputs       *SafeOutputsConfig
-	secretMasking     *SecretMaskingConfig
 	toolsData         *mergedToolsData
 	runtimes          map[string]any
 	runInstallScripts bool
 }
 
-// resolveToolsAndConfig resolves safe outputs, secret masking, tools/mcp-servers,
-// and runtimes configuration ahead of markdown include expansion.
+// resolveToolsAndConfig resolves safe outputs, tools/mcp-servers, and runtimes
+// configuration ahead of markdown include expansion.
 func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markdownDir string,
 	agenticEngine CodingAgentEngine, engineSetting string, importsResult *parser.ImportsResult) (*toolsAndConfigData, error) {
 	if err := validateUnsupportedSandboxedRunSteps(result.Frontmatter, importsResult); err != nil {
@@ -72,10 +70,6 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	if safeOutputs != nil && safeOutputs.claimAdaptersParseError != nil {
 		return nil, safeOutputs.claimAdaptersParseError
 	}
-	secretMasking, err := c.resolveSecretMasking(result.Frontmatter, importsResult)
-	if err != nil {
-		return nil, err
-	}
 	toolsData, err := c.resolveToolsConfiguration(result, effectiveMarkdown, markdownDir, importsResult, agenticEngine, engineSetting)
 	if err != nil {
 		return nil, err
@@ -87,7 +81,6 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	return &toolsAndConfigData{
 		effectiveMarkdown: effectiveMarkdown,
 		safeOutputs:       safeOutputs,
-		secretMasking:     secretMasking,
 		toolsData:         toolsData,
 		runtimes:          runtimes,
 		runInstallScripts: runInstallScripts,
@@ -96,7 +89,7 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 
 // processToolsAndMarkdown processes tools configuration, runtimes, and markdown content.
 // This function handles:
-// - Safe outputs and secret masking configuration
+// - Safe outputs configuration
 // - Tools and MCP servers merging
 // - Runtimes merging
 // - MCP validations
@@ -145,7 +138,6 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 		workflowName:            markdownData.workflowName,
 		needsTextOutput:         needsTextOutput,
 		safeOutputs:             config.safeOutputs,
-		secretMasking:           config.secretMasking,
 		explicitlyDisabledTools: explicitlyDisabledTools,
 		parsedFrontmatter:       parsedFrontmatter,
 		subAgentModels:          subAgentModels,
@@ -198,20 +190,6 @@ func (c *Compiler) extractEffectiveMarkdown(importsResult *parser.ImportsResult,
 		c.IncrementWarningCount()
 	}
 	return effectiveMarkdown, nil
-}
-
-func (c *Compiler) resolveSecretMasking(frontmatter map[string]any, importsResult *parser.ImportsResult) (*SecretMaskingConfig, error) {
-	secretMasking := c.extractSecretMaskingConfig(frontmatter)
-	if importsResult.MergedSecretMasking == "" {
-		return secretMasking, nil
-	}
-	orchestratorToolsLog.Printf("Merging secret-masking from imports")
-	merged, err := c.MergeSecretMasking(secretMasking, importsResult.MergedSecretMasking)
-	if err != nil {
-		orchestratorToolsLog.Printf("Secret-masking merge failed: %v", err)
-		return nil, fmt.Errorf("failed to merge secret-masking: %w", err)
-	}
-	return merged, nil
 }
 
 func (c *Compiler) resolveToolsConfiguration(

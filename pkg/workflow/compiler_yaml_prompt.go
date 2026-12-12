@@ -133,7 +133,7 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	c.generateInterpolationAndTemplateStep(yaml, allExpressionMappings, data, hasRuntimeImports)
 
 	if len(allExpressionMappings) > 0 {
-		generatePlaceholderSubstitutionStep(yaml, allExpressionMappings, "      ", data)
+		generatePlaceholderSubstitutionStep(yaml, allExpressionMappings, "      ", data, c.pinServices())
 	}
 
 	if len(data.DeferredPromptExpressions) > 0 {

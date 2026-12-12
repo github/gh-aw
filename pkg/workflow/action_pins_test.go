@@ -23,7 +23,7 @@ const checkoutLatestExpectedUsesPlaceholder = "__checkout_latest__"
 func expectedPinnedUses(t *testing.T, repo, version string) string {
 	t.Helper()
 
-	result, err := getActionPinWithData(t.Context(), repo, version, &WorkflowData{})
+	result, err := getActionPinWithData(repo, version, &WorkflowData{})
 	if err != nil {
 		t.Fatalf("getActionPinWithData(%s, %s) returned error: %v", repo, version, err)
 	}
@@ -262,7 +262,7 @@ func TestApplyActionPinToStep(t *testing.T) {
 			}
 
 			// Apply action pinning using typed version
-			pinnedStep, pinErr := applyActionPinToTypedStep(t.Context(), typedStep, data)
+			pinnedStep, pinErr := applyActionPinToTypedStep(typedStep, data)
 			if pinErr != nil {
 				t.Fatalf("applyActionPinToTypedStep() returned error: %v", pinErr)
 			}
@@ -513,7 +513,7 @@ func TestApplyActionPinToTypedStep(t *testing.T) {
 			// Create a test WorkflowData
 			data := &WorkflowData{}
 
-			result, err := applyActionPinToTypedStep(t.Context(), tt.step, data)
+			result, err := applyActionPinToTypedStep(tt.step, data)
 
 			if tt.step == nil {
 				if err != nil {
@@ -595,7 +595,7 @@ func TestApplyActionPinToTypedStep_Immutability(t *testing.T) {
 	originalUses := originalStep.Uses
 
 	data := &WorkflowData{}
-	result, err := applyActionPinToTypedStep(t.Context(), originalStep, data)
+	result, err := applyActionPinToTypedStep(originalStep, data)
 	if err != nil {
 		t.Fatalf("applyActionPinToTypedStep() returned error: %v", err)
 	}
@@ -678,7 +678,7 @@ func TestGetActionPinWithData_SemverPreference(t *testing.T) {
 				StrictMode: tt.strictMode,
 			}
 
-			result, err := getActionPinWithData(t.Context(), tt.repo, tt.requestedVer, data)
+			result, err := getActionPinWithData(tt.repo, tt.requestedVer, data)
 
 			if err != nil {
 				t.Fatalf("getActionPinWithData(%s, %s) returned error: %v", tt.repo, tt.requestedVer, err)
@@ -754,7 +754,7 @@ func TestGetActionPinWithData_AlreadySHA(t *testing.T) {
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			result, err := getActionPinWithData(t.Context(), tt.repo, tt.sha, data)
+			result, err := getActionPinWithData(tt.repo, tt.sha, data)
 
 			w.Close()
 			os.Stderr = oldStderr
@@ -892,7 +892,7 @@ func TestApplyActionPinsToTypedSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := applyActionPinsToTypedSteps(t.Context(), tt.steps, data)
+			got, err := applyActionPinsToTypedSteps(tt.steps, data)
 
 			if tt.wantErr {
 				if err == nil {
@@ -965,7 +965,7 @@ func TestGetActionPinWithData_V7Fallback(t *testing.T) {
 		StrictMode: false,
 	}
 
-	result, err := getActionPinWithData(t.Context(), "actions/upload-artifact", "v7", data)
+	result, err := getActionPinWithData("actions/upload-artifact", "v7", data)
 
 	if err != nil {
 		t.Fatalf("getActionPinWithData returned error: %v", err)
@@ -1037,12 +1037,14 @@ func TestGetActionPinWithData_ExactVersionResolution(t *testing.T) {
 			}
 
 			data := &WorkflowData{
-				StrictMode:     false,
-				ActionResolver: resolver,
-				ActionCache:    cache,
+				StrictMode: false,
+			}
+			pins := actionPinServices{
+				cache:    cache,
+				resolver: resolver,
 			}
 
-			result, err := getActionPinWithData(t.Context(), tt.repo, tt.requestedVer, data)
+			result, err := resolveActionPinWithPins(tt.repo, tt.requestedVer, data, false, pins)
 
 			if err != nil {
 				t.Fatalf("getActionPinWithData returned error: %v", err)
@@ -1099,7 +1101,7 @@ func TestFallbackVersionUsesResolvedVersionInComment(t *testing.T) {
 				StrictMode: false,
 			}
 
-			result, err := getActionPinWithData(t.Context(), tt.repo, tt.requestedVer, data)
+			result, err := getActionPinWithData(tt.repo, tt.requestedVer, data)
 			if err != nil {
 				t.Fatalf("getActionPinWithData(%s, %s) returned error: %v", tt.repo, tt.requestedVer, err)
 			}
@@ -1152,11 +1154,11 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create a shared WorkflowData with the warning cache
+			// Create a compiler with the shared warning cache
+			c := NewCompiler()
 			data := &WorkflowData{
-				StrictMode:        false,
-				AllowActionRefs:   true,
-				ActionPinWarnings: make(map[string]bool),
+				StrictMode:      false,
+				AllowActionRefs: true,
 			}
 
 			// Capture stderr to count warnings
@@ -1166,7 +1168,7 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 
 			// Call getActionPinWithData multiple times
 			for range tt.callCount {
-				_, _ = getActionPinWithData(t.Context(), tt.repo, tt.version, data)
+				_, _ = c.getActionPinWithData(tt.repo, tt.version, data)
 			}
 
 			w.Close()
@@ -1186,7 +1188,7 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 
 			// Verify the cache was populated
 			cacheKey := tt.repo + "@" + tt.version
-			if !data.ActionPinWarnings[cacheKey] {
+			if !c.GetSharedActionPinWarnings()[cacheKey] {
 				t.Errorf("Expected cache to be populated for %s, but it wasn't", cacheKey)
 			}
 		})
@@ -1196,11 +1198,11 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 // TestActionPinWarningDeduplicationAcrossDifferentVersions tests that warnings
 // for different versions of the same action are NOT deduplicated (each version warns once)
 func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
-	// Create a shared WorkflowData with the warning cache
+	// Create a compiler with the shared warning cache
+	c := NewCompiler()
 	data := &WorkflowData{
-		StrictMode:        false,
-		AllowActionRefs:   true,
-		ActionPinWarnings: make(map[string]bool),
+		StrictMode:      false,
+		AllowActionRefs: true,
 	}
 
 	// Capture stderr
@@ -1209,12 +1211,12 @@ func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
 	os.Stderr = w
 
 	// Call with v1.0.0 twice
-	_, _ = getActionPinWithData(t.Context(), "unknown/action", "v1.0.0", data)
-	_, _ = getActionPinWithData(t.Context(), "unknown/action", "v1.0.0", data)
+	_, _ = c.getActionPinWithData("unknown/action", "v1.0.0", data)
+	_, _ = c.getActionPinWithData("unknown/action", "v1.0.0", data)
 
 	// Call with v2.0.0 twice
-	_, _ = getActionPinWithData(t.Context(), "unknown/action", "v2.0.0", data)
-	_, _ = getActionPinWithData(t.Context(), "unknown/action", "v2.0.0", data)
+	_, _ = c.getActionPinWithData("unknown/action", "v2.0.0", data)
+	_, _ = c.getActionPinWithData("unknown/action", "v2.0.0", data)
 
 	w.Close()
 	os.Stderr = oldStderr
@@ -1231,10 +1233,10 @@ func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
 	}
 
 	// Verify both cache keys are populated
-	if !data.ActionPinWarnings["unknown/action@v1.0.0"] {
+	if !c.GetSharedActionPinWarnings()["unknown/action@v1.0.0"] {
 		t.Errorf("Cache should contain key for v1.0.0")
 	}
-	if !data.ActionPinWarnings["unknown/action@v2.0.0"] {
+	if !c.GetSharedActionPinWarnings()["unknown/action@v2.0.0"] {
 		t.Errorf("Cache should contain key for v2.0.0")
 	}
 }
@@ -1393,7 +1395,7 @@ func TestMapToStepWithActionPinning(t *testing.T) {
 			}
 
 			// Apply action pinning using typed version
-			pinnedStep, pinErr := applyActionPinToTypedStep(t.Context(), typedStep, data)
+			pinnedStep, pinErr := applyActionPinToTypedStep(typedStep, data)
 			if pinErr != nil {
 				t.Fatalf("applyActionPinToTypedStep() returned error: %v", pinErr)
 			}
@@ -1500,7 +1502,7 @@ func TestSliceToStepsWithActionPinning(t *testing.T) {
 			}
 
 			// Apply action pinning using typed version
-			pinnedSteps, pinErr := applyActionPinsToTypedSteps(t.Context(), typedSteps, data)
+			pinnedSteps, pinErr := applyActionPinsToTypedSteps(typedSteps, data)
 			if pinErr != nil {
 				t.Fatalf("applyActionPinsToTypedSteps() returned unexpected error: %v", pinErr)
 			}
@@ -1932,9 +1934,10 @@ func TestWarnIfOutdatedActionVersion_NilDataDoesNotWarn(t *testing.T) {
 // TestWarnIfOutdatedActionVersion_Deduplication verifies the warning fires only once per repo@version.
 func TestWarnIfOutdatedActionVersion_Deduplication(t *testing.T) {
 	data := &WorkflowData{}
+	pins := actionPinServices{warnings: make(map[string]bool)}
 	output := captureStderrOutput(t, func() {
-		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", data)
-		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", data)
+		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
+		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
 	})
 
 	count := strings.Count(output, "⚠ Action actions/checkout@")
@@ -1961,7 +1964,7 @@ func TestApplyActionPinToTypedStep_OutdatedWarning(t *testing.T) {
 	data := &WorkflowData{}
 	var pinErr error
 	output := captureStderrOutput(t, func() {
-		_, pinErr = applyActionPinToTypedStep(t.Context(), step, data)
+		_, pinErr = applyActionPinToTypedStep(step, data)
 	})
 
 	if pinErr != nil {
@@ -1990,7 +1993,7 @@ func TestApplyActionPinToTypedStep_NoOutdatedWarningForCurrentVersion(t *testing
 	data := &WorkflowData{}
 	var pinErr error
 	output := captureStderrOutput(t, func() {
-		_, pinErr = applyActionPinToTypedStep(t.Context(), step, data)
+		_, pinErr = applyActionPinToTypedStep(step, data)
 	})
 
 	if pinErr != nil {
@@ -2209,7 +2212,7 @@ func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {
 	}
 	step := &WorkflowStep{Uses: "actions/github-script@v9"}
 
-	_, err := applyActionPinToTypedStep(t.Context(), step, data)
+	_, err := applyActionPinToTypedStep(step, data)
 	if err == nil {
 		t.Fatal("expected unresolved exact mapping to fail")
 	}

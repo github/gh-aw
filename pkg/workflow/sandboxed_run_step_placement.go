@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
 )
@@ -14,20 +13,38 @@ import (
 // access, so validateNoSandboxedRunSteps rejects them (fail closed).
 const sandboxedRunStepSupportedSections = "pre-steps, steps, pre-agent-steps, post-steps, or a custom job's pre-steps/steps"
 
+func validateNoSandboxedRunStep(sectionName string, index int, step map[string]any) error {
+	if !isSandboxedRunStep(step) && !containsSandboxedRunStep(step["parallel"]) {
+		return nil
+	}
+
+	sandboxedRunStepLog.Printf("Rejecting sandboxed run step %d in unsupported section %s", index, sectionName)
+	return fmt.Errorf("%s[%d]: %w", sectionName, index, NewValidationError("network", sectionName,
+		"step-level 'network'/'sandbox' is not supported in '"+sectionName+"'; the step would run without AWF",
+		"Move the step to "+sandboxedRunStepSupportedSections+", or remove 'network'/'sandbox'."))
+}
+
 // validateNoSandboxedRunSteps rejects step-level `network:`/`sandbox:` in a
 // step list that does not support sandboxed run steps, including steps nested
 // in `parallel:` groups.
 func validateNoSandboxedRunSteps(sectionName string, steps []any) error {
 	for i, raw := range steps {
 		step, ok := raw.(map[string]any)
-		if !ok || (!isSandboxedRunStep(step) && !containsSandboxedRunStep(step["parallel"])) {
+		if !ok {
 			continue
 		}
+		if err := validateNoSandboxedRunStep(sectionName, i, step); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
-		sandboxedRunStepLog.Printf("Rejecting sandboxed run step %d in unsupported section %s", i, sectionName)
-		return fmt.Errorf("%s[%d]: %w", sectionName, i, NewValidationError("network", sectionName,
-			"step-level 'network'/'sandbox' is not supported in '"+sectionName+"'; the step would run without AWF",
-			"Move the step to "+sandboxedRunStepSupportedSections+", or remove 'network'/'sandbox'."))
+func validateNoSandboxedRunStepMaps(sectionName string, steps []map[string]any) error {
+	for i, step := range steps {
+		if err := validateNoSandboxedRunStep(sectionName, i, step); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -63,9 +80,6 @@ func validateUnsupportedSandboxedRunSteps(frontmatter map[string]any, imports *p
 	if err := validateSafeOutputs(frontmatter["safe-outputs"]); err != nil {
 		return err
 	}
-	if err := validate("secret-masking", frontmatter["secret-masking"]); err != nil {
-		return err
-	}
 	if imports == nil {
 		return nil
 	}
@@ -73,14 +87,6 @@ func validateUnsupportedSandboxedRunSteps(frontmatter map[string]any, imports *p
 		var output map[string]any
 		if json.Unmarshal([]byte(raw), &output) == nil {
 			if err := validateSafeOutputs(output); err != nil {
-				return err
-			}
-		}
-	}
-	for raw := range strings.SplitSeq(imports.MergedSecretMasking, "\n") {
-		var masking map[string]any
-		if json.Unmarshal([]byte(raw), &masking) == nil {
-			if err := validate("secret-masking", masking); err != nil {
 				return err
 			}
 		}

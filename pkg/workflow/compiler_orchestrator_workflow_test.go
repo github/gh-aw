@@ -74,7 +74,6 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 		toolsStartupTimeout:  "60",
 		needsTextOutput:      true,
 		safeOutputs:          &SafeOutputsConfig{},
-		secretMasking:        &SecretMaskingConfig{},
 	}
 
 	// Mock engine setup result
@@ -546,11 +545,9 @@ func TestProcessAndMergeSteps_MainStepsOnly(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "steps-main-only")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
-	actionResolver := NewActionResolver(actionCache)
-	workflowData := &WorkflowData{
-		ActionCache:    actionCache,
-		ActionResolver: actionResolver,
-	}
+	compiler.actionCache = actionCache
+	compiler.actionResolver = NewActionResolver(actionCache)
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"steps": []any{
@@ -575,11 +572,9 @@ func TestProcessAndMergeSteps_WithImportedSteps(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "steps-with-imports")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
-	actionResolver := NewActionResolver(actionCache)
-	workflowData := &WorkflowData{
-		ActionCache:    actionCache,
-		ActionResolver: actionResolver,
-	}
+	compiler.actionCache = actionCache
+	compiler.actionResolver = NewActionResolver(actionCache)
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"steps": []any{
@@ -621,11 +616,9 @@ func TestProcessAndMergeSteps_WithCopilotSetupSteps(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "steps-copilot-setup")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
-	actionResolver := NewActionResolver(actionCache)
-	workflowData := &WorkflowData{
-		ActionCache:    actionCache,
-		ActionResolver: actionResolver,
-	}
+	compiler.actionCache = actionCache
+	compiler.actionResolver = NewActionResolver(actionCache)
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"steps": []any{
@@ -666,11 +659,9 @@ func TestProcessAndMergeSteps_AllStepTypes(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "steps-all-types")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
-	actionResolver := NewActionResolver(actionCache)
-	workflowData := &WorkflowData{
-		ActionCache:    actionCache,
-		ActionResolver: actionResolver,
-	}
+	compiler.actionCache = actionCache
+	compiler.actionResolver = NewActionResolver(actionCache)
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"steps": []any{
@@ -729,11 +720,9 @@ func TestProcessAndMergePostSteps_WithPostSteps(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "post-steps-defined")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
-	actionResolver := NewActionResolver(actionCache)
-	workflowData := &WorkflowData{
-		ActionCache:    actionCache,
-		ActionResolver: actionResolver,
-	}
+	compiler.actionCache = actionCache
+	compiler.actionResolver = NewActionResolver(actionCache)
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"post-steps": []any{
@@ -1908,9 +1897,9 @@ steps:
 	require.NoError(t, err)
 	require.NotNil(t, workflowData)
 
-	// Verify action cache and resolver are set
-	assert.NotNil(t, workflowData.ActionCache, "ActionCache should be set")
-	assert.NotNil(t, workflowData.ActionResolver, "ActionResolver should be set")
+	// Verify action cache and resolver are initialized on the compiler
+	assert.NotNil(t, compiler.GetSharedActionCache(), "ActionCache should be set on compiler")
+	assert.NotNil(t, compiler.GetSharedActionResolver(), "ActionResolver should be set on compiler")
 }
 
 // TestExtractYAMLSections_PartialSections tests extraction with only some sections present
@@ -1980,11 +1969,9 @@ func TestProcessAndMergeSteps_InvalidYAML_MergedSteps(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "invalid-merged-steps-yaml")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
-	actionResolver := NewActionResolver(actionCache)
-	workflowData := &WorkflowData{
-		ActionCache:    actionCache,
-		ActionResolver: actionResolver,
-	}
+	compiler.actionCache = actionCache
+	compiler.actionResolver = NewActionResolver(actionCache)
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"steps": []any{
@@ -2008,11 +1995,9 @@ func TestProcessAndMergePreSteps_InvalidYAML(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "invalid-pre-steps-yaml")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
-	actionResolver := NewActionResolver(actionCache)
-	workflowData := &WorkflowData{
-		ActionCache:    actionCache,
-		ActionResolver: actionResolver,
-	}
+	compiler.actionCache = actionCache
+	compiler.actionResolver = NewActionResolver(actionCache)
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{
@@ -2029,11 +2014,9 @@ func TestProcessAndMergePreAgentSteps_InvalidYAML(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "invalid-pre-agent-steps-yaml")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
-	actionResolver := NewActionResolver(actionCache)
-	workflowData := &WorkflowData{
-		ActionCache:    actionCache,
-		ActionResolver: actionResolver,
-	}
+	compiler.actionCache = actionCache
+	compiler.actionResolver = NewActionResolver(actionCache)
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{
@@ -2050,11 +2033,9 @@ func TestProcessAndMergePostSteps_InvalidYAML(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "invalid-post-steps-yaml")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
-	actionResolver := NewActionResolver(actionCache)
-	workflowData := &WorkflowData{
-		ActionCache:    actionCache,
-		ActionResolver: actionResolver,
-	}
+	compiler.actionCache = actionCache
+	compiler.actionResolver = NewActionResolver(actionCache)
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{
@@ -2116,7 +2097,6 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 		tools:                map[string]any{"tool1": "config1"},
 		runtimes:             map[string]any{"runtime1": "v1"},
 		safeOutputs:          &SafeOutputsConfig{},
-		secretMasking:        &SecretMaskingConfig{},
 	}
 
 	engineSetup := &engineSetupResult{

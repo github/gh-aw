@@ -27,7 +27,7 @@ func (c *Compiler) generateDailyAICRepoMemoryLedgerSteps(data *WorkflowData, has
 		steps = append(steps, c.buildRepoMemoryAppTokenMintStep(entry, PermissionRead, pushRepoMemoryJobName, "always()")...)
 	}
 	steps = append(steps, buildDailyAICRepoMemoryHydrationSteps(entry, ledgerDir, hydrationDir)...)
-	steps = append(steps, buildDailyAICRepoMemoryAppendStep(data, ledgerDir))
+	steps = append(steps, c.buildDailyAICRepoMemoryAppendStep(data, ledgerDir))
 	return steps
 }
 
@@ -76,12 +76,12 @@ func buildDailyAICRepoMemoryHydrationSteps(entry RepoMemoryEntry, ledgerDir, hyd
 	}
 }
 
-func buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledgerDir string) string {
+func (c *Compiler) buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledgerDir string) string {
 	var builder strings.Builder
 	builder.WriteString("      - name: Append daily AIC repo-memory ledger\n")
 	builder.WriteString("        if: always()\n")
 	builder.WriteString("        continue-on-error: true\n")
-	fmt.Fprintf(&builder, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&builder, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	builder.WriteString("        env:\n")
 	for _, line := range buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, data.MaxDailyAICredits) {
 		builder.WriteString(line)
