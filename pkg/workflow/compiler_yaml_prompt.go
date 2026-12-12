@@ -77,6 +77,7 @@ func splitContentIntoChunks(content string) []string {
 }
 
 func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, preActivationJobCreated bool, beforeActivationJobs []string) error {
+	defer func() { c.compileState.mainWorkflowPromptPath = "" }()
 	yaml := &strings.Builder{}
 	compilerYamlPromptLog.Printf("Generating prompt for workflow: %s (markdown size: %d bytes)", data.Name, len(data.MarkdownContent))
 
@@ -107,7 +108,7 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	}
 	data.CompiledPromptMarkdown = append(data.CompiledPromptMarkdown, strings.Join(userPromptChunks, "\n"))
 	promptMarkdown := data.MarkdownContent + "\n" + data.PromptMarkdown + "\n" + data.ImportedMarkdown + "\n" + c.collectRuntimeImportMarkdownForPromptExpressions(data)
-	expressionMappings, data.DeferredPromptExpressions = rewriteDeferredPromptExpressions(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
+	expressionMappings, c.compileState.deferredPromptExpressions = rewriteDeferredPromptExpressions(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
 	expressionMappings = filterPromptExpressionsForActivation(expressionMappings, data.Jobs, beforeActivationJobs, promptMarkdown)
 
 	// Enhance entity number expressions with || inputs.item_number fallback when the
@@ -136,11 +137,11 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 		generatePlaceholderSubstitutionStep(yaml, allExpressionMappings, "      ", data, c.pinServices())
 	}
 
-	if len(data.DeferredPromptExpressions) > 0 {
+	if len(c.compileState.deferredPromptExpressions) > 0 {
 		yaml.WriteString("      - name: Validate prompt placeholders\n        env:\n")
 		fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFileExpr) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		var placeholders []string
-		for _, mapping := range data.DeferredPromptExpressions {
+		for _, mapping := range c.compileState.deferredPromptExpressions {
 			placeholders = append(placeholders, "__"+mapping.EnvVar+"__")
 		}
 		fmt.Fprintf(yaml, "          GH_AW_DEFERRED_PLACEHOLDERS: '%s'\n", strings.Join(placeholders, " ")) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
@@ -194,7 +195,7 @@ func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappin
 // In inline mode it embeds the markdown directly; otherwise it emits a runtime-import macro.
 // Any expression mappings extracted from inline markdown are appended to expressionMappings.
 func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptChunks []string, expressionMappings []*ExpressionMapping) ([]string, []*ExpressionMapping, error) {
-	data.MainWorkflowPromptPath = ""
+	c.compileState.mainWorkflowPromptPath = ""
 	if c.usesInlinePrompt(data) || data.InlinedImports {
 		promptMarkdown := data.PromptMarkdown
 		if promptMarkdown == "" {
@@ -232,7 +233,7 @@ func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptC
 		workflowFilePath = filepath.Base(c.markdownPath)
 	}
 	runtimeImportMacro := fmt.Sprintf("{{#runtime-import %s}}", workflowFilePath)
-	data.MainWorkflowPromptPath = workflowFilePath
+	c.compileState.mainWorkflowPromptPath = workflowFilePath
 	compilerYamlPromptLog.Printf("Using runtime-import for main workflow markdown: %s", workflowFilePath)
 	return append(userPromptChunks, runtimeImportMacro), expressionMappings, nil
 }

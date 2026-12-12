@@ -112,10 +112,11 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
 
-	// Reset job manager for this compilation
+	// Reset job manager and per-compile scratch state for this compilation
 	c.jobManager = NewJobManager()
 	c.prCheckoutLintBlock = ""
 	c.agentCheckoutLintBlocks = nil
+	c.compileState = compileState{}
 
 	// Build all jobs
 	if err := c.validateDryRunEffects(data); err != nil {
@@ -232,6 +233,14 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 }
 
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
+	// Clear emit-time scratch on return so direct generateYAML callers cannot leak
+	// state into later helper calls; generatedActionRefs stays until linting finishes.
+	defer func() {
+		c.compileState.compiledMarkdownMetadata = nil
+		c.compileState.durableExecutionPlan = nil
+		c.compileState.deferredPromptExpressions = nil
+		c.compileState.mainWorkflowPromptPath = ""
+	}()
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
 	frontmatterYAML := data.FrontmatterYAML
 	if data.ResolvedFrontmatterYAML != "" {
@@ -351,15 +360,13 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if adaptiveActive && routingGenerationHash(data) == "" {
 		return "", nil, nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
-	data.generatedActionRefs = make(map[string]struct{})
 	sourceData := data
 	data = workflowDataWithArtifactRetention(data, repoConfig)
 	data, err = c.prepareDryRunWorkflowData(data)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	// Appending failures can replace a slice's backing array; generatedActionRefs
-	// is a shared map and needs no copy-back.
+	// Appending failures or secret references can replace a slice's backing array.
 	defer func() {
 		sourceData.ActionResolutionFailures = data.ActionResolutionFailures
 		sourceData.dynamicSecretReferences = data.dynamicSecretReferences
@@ -370,7 +377,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 	}
 	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(data)
-	data.compiledMarkdownMetadata = fullMetadata
+	c.compileState.compiledMarkdownMetadata = fullMetadata
 	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return "", nil, nil, err
 	}

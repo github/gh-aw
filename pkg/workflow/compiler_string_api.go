@@ -24,6 +24,7 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 	}()
 
 	c.resetForCompile(workflowData, markdownPath)
+	defer c.clearCompileState()
 
 	prevSkipHeader := c.skipHeader
 	c.skipHeader = true

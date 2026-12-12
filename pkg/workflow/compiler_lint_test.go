@@ -1022,13 +1022,15 @@ func TestCompilerGeneratedActionRefsOwnership(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			data := &WorkflowData{generatedActionRefs: map[string]struct{}{reference: {}}, Jobs: tc.jobs}
+			compiler := NewCompiler()
+			compiler.compileState.generatedActionRefs = map[string]struct{}{reference: {}}
+			data := &WorkflowData{Jobs: tc.jobs}
 			if tc.failure.Repo != "" {
 				data.ActionResolutionFailures = []GHAWManifestResolutionFailure{tc.failure}
 			}
-			_, got := compilerGeneratedActionRefs(data)[reference]
+			_, got := compiler.compilerGeneratedActionRefs(data)[reference]
 			require.Equal(t, tc.want, got)
-			require.Contains(t, data.generatedActionRefs, reference, "filtering must not mutate rendering state")
+			require.Contains(t, compiler.compileState.generatedActionRefs, reference, "filtering must not mutate rendering state")
 		})
 	}
 }
