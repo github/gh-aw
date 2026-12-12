@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // TestValidateStrictSandboxCustomization tests that internal sandbox fields are
@@ -167,10 +169,7 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.strictMode = true
-
-			err := compiler.validateStrictSandboxCustomization(tt.sandbox)
+			_, err := resolveStrictSandbox(sandboxSliceFromConfig(tt.sandbox), true)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -188,9 +187,6 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 // TestValidateStrictSandboxCustomizationNonStrictMode verifies that internal fields
 // are not rejected when strict mode is disabled.
 func TestValidateStrictSandboxCustomizationNonStrictMode(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.strictMode = false
-
 	sandbox := &SandboxConfig{
 		Agent: &AgentSandboxConfig{
 			ID:      "awf",
@@ -207,7 +203,7 @@ func TestValidateStrictSandboxCustomizationNonStrictMode(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateStrictSandboxCustomization(sandbox)
+	_, err := resolveStrictSandbox(sandboxSliceFromConfig(sandbox), false)
 	if err != nil {
 		t.Errorf("Expected non-strict mode to allow all sandbox fields, got error: %v", err)
 	}
@@ -232,17 +228,11 @@ func TestValidateStrictSandboxCustomizationSetsAWFDefault(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.strictMode = true
-
-			sandbox := &SandboxConfig{Agent: tt.agent}
-			err := compiler.validateStrictSandboxCustomization(sandbox)
-			if err != nil {
-				t.Errorf("Expected validation to succeed but it failed: %v", err)
-			}
-			if sandbox.Agent.Type != SandboxTypeAWF {
-				t.Errorf("Expected sandbox.agent.Type to be %q after strict mode validation, got %q", SandboxTypeAWF, sandbox.Agent.Type)
-			}
+			cfg := sandboxSliceFromConfig(&SandboxConfig{Agent: tt.agent})
+			resolved, err := resolveStrictSandbox(cfg, true)
+			require.NoError(t, err)
+			require.Equal(t, SandboxTypeAWF, sandboxConfigFromSlice(resolved).Agent.Type)
+			require.Empty(t, cfg.Agent.Type, "defaulting must not mutate the input")
 		})
 	}
 }
@@ -262,15 +252,8 @@ func TestValidateStrictSandboxCustomizationRuntimeProfiles(t *testing.T) {
 					},
 				}
 
-				compiler := NewCompiler()
-				compiler.strictMode = strict
-				initialWarnings := compiler.GetWarningCount()
-
-				if err := compiler.validateStrictSandboxCustomization(sandbox); err != nil {
+				if _, err := resolveStrictSandbox(sandboxSliceFromConfig(sandbox), strict); err != nil {
 					t.Errorf("Expected no error for runtime %q (strict=%v), got: %v", runtime, strict, err)
-				}
-				if compiler.GetWarningCount() != initialWarnings {
-					t.Errorf("Expected no warnings for runtime %q (strict=%v)", runtime, strict)
 				}
 			})
 		}

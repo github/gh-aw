@@ -33,6 +33,16 @@ func (c *Compiler) resolveSandbox(
 	return sandbox.Resolve(mainCfg, importedCfgs), nil
 }
 
+func resolveStrictSandbox(cfg sandbox.Config, strict bool) (sandbox.Config, error) {
+	if !strict {
+		return cfg, nil
+	}
+	if err := cfg.ValidateStrictCustomization(); err != nil {
+		return cfg, err
+	}
+	return cfg.WithStrictAgentDefault(), nil
+}
+
 func applySandboxCacheMemoryWritePaths(workflowData *WorkflowData, cacheMemoryConfig *CacheMemoryConfig) {
 	if workflowData == nil || cacheMemoryConfig == nil || len(cacheMemoryConfig.Caches) == 0 {
 		return

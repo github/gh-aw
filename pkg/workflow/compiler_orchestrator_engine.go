@@ -800,15 +800,12 @@ func (c *Compiler) runPostEngineValidations(
 			return err
 		}
 		orchestratorEngineLog.Printf("Validating strict sandbox customization (strict=%v)", c.strictMode)
-		if c.strictMode {
-			if err := sandboxSlice.ValidateStrictCustomization(); err != nil {
-				orchestratorEngineLog.Printf("Strict sandbox customization validation failed: %v", err)
-				return err
-			}
-			// Persist the strict-mode bare-agent default (for example sandbox: awf
-			// combined with imported mounts) onto the resolved slice.
-			sandboxSlice = sandboxSlice.WithStrictAgentDefault()
+		resolvedSandbox, err := resolveStrictSandbox(sandboxSlice, c.strictMode)
+		if err != nil {
+			orchestratorEngineLog.Printf("Strict sandbox customization validation failed: %v", err)
+			return err
 		}
+		sandboxSlice = resolvedSandbox
 		if err := c.checkNetworkSupport(agenticEngine, networkPermissions); err != nil {
 			orchestratorEngineLog.Printf("Network support check failed: %v", err)
 			return err
