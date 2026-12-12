@@ -38,8 +38,6 @@ type importAccumulator struct {
 	gradersBuilder           strings.Builder
 	experimentsBuilder       strings.Builder
 	mcpScripts               []string
-	bots                     []string
-	botsSet                  map[string]bool
 	labels                   []string
 	labelsSet                map[string]bool
 	sandboxAgentMounts       []string
@@ -91,11 +89,10 @@ type importAccumulator struct {
 }
 
 // newImportAccumulator creates and initializes a new importAccumulator.
-// Maps (botsSet, etc.) are explicitly initialized to prevent nil map panics
+// Maps (labelsSet, etc.) are explicitly initialized to prevent nil map panics
 // during deduplication. Slices are left as nil, which is valid for append operations.
 func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
-		botsSet:                 make(map[string]bool),
 		labelsSet:               make(map[string]bool),
 		importInputs:            make(map[string]any),
 		envSources:              make(map[string]string),
@@ -107,8 +104,8 @@ func newImportAccumulator() *importAccumulator {
 // toImportsResult converts the accumulated state to a final ImportsResult.
 // topologicalOrder is the result from topologicalSortImports.
 func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *ImportsResult {
-	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d, engines=%d, bots=%d, labels=%d",
-		len(topologicalOrder), len(acc.importPaths), len(acc.engines), len(acc.bots), len(acc.labels))
+	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d, engines=%d, labels=%d",
+		len(topologicalOrder), len(acc.importPaths), len(acc.engines), len(acc.labels))
 	result := acc.buildImportsResult()
 	result.ImportedFiles = topologicalOrder
 	return result
@@ -145,7 +142,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedNetwork:                 acc.networkBuilder.String(),
 		MergedSandboxAgentMounts:      acc.sandboxAgentMounts,
 		MergedPermissions:             acc.permissionsBuilder.String(),
-		MergedBots:                    acc.bots,
 		MergedPostSteps:               acc.postStepsBuilder.String(),
 		MergedLabels:                  acc.labels,
 		MergedCaches:                  acc.caches,

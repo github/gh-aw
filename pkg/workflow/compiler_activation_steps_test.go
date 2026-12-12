@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -493,7 +494,7 @@ func TestActivationStepsAddTextOutputStep(t *testing.T) {
 	t.Run("adds text output step", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			NeedsTextOutput: true,
-			Bots:            []string{"dependabot[bot]"},
+			Slices:          FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]"}}},
 			EngineConfig:    &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"docs.example.com"},

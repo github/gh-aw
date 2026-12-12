@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 )
 
 // FeatureSlices holds resolved per-feature slice state on WorkflowData.
@@ -51,12 +52,17 @@ type FeatureSlices struct {
 	ActivationHooks activationhooks.Config
 
 	TokenBroker tokenbroker.Resolved
+
+	TriggerAccess triggeraccess.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
 // workflow and ordered imports before environment merging and trigger lowering.
 func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	if err := c.resolveTriggerAccess(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
 	if err := c.resolveActivationCredentials(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {

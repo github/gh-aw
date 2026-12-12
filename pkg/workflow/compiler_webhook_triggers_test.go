@@ -203,7 +203,7 @@ func TestWebhookMinimumRolesCannotBeBypassedByPreparsedData(t *testing.T) {
 		t.Run(fmt.Sprint(roles), func(t *testing.T) {
 			data, err := newWebhookCompiler().ParseWorkflowString(webhookWorkflow("strict: false\non:\n  gateway-dispatch:\n    projects-items: {project_id: PVT_example}\n"), "preparsed-roles.md")
 			require.NoError(t, err)
-			data.Roles = roles
+			data.Slices.TriggerAccess.Roles = roles
 			_, err = newWebhookCompiler().CompileToYAML(data, "preparsed-roles.md")
 			require.ErrorContains(t, err, "require on.roles with write access or higher")
 			path := filepath.Join(t.TempDir(), "preparsed-roles.md")

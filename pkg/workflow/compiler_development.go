@@ -31,16 +31,7 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	result := *c.dryRunConclusionData(data)
 	before := result
 	defer logDryRunWorkflowChanges(&before, &result)
-	result.Roles = nil
-	for _, role := range data.Roles {
-		if role == "admin" || role == "maintainer" || role == "maintain" {
-			result.Roles = append(result.Roles, role)
-		}
-	}
-	if len(result.Roles) == 0 {
-		result.Roles = []string{"admin", "maintainer"}
-	}
-	result.Bots = nil
+	result.Slices.TriggerAccess = result.Slices.TriggerAccess.DryRun()
 	result.LabelCommandRemoveLabel = false
 	result.Slices.ActivationChecks = result.Slices.ActivationChecks.DryRun()
 	result.AdaptiveRouting = false

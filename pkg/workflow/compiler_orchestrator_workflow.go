@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
-	"github.com/github/gh-aw/pkg/workflow/botalias"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/goccy/go-yaml"
 )
@@ -580,11 +579,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		workflowData.Jobs = mergedJobs
 	}
 
-	workflowData.Roles = c.extractRoles(frontmatter)
-	workflowData.Bots = botalias.Expand(mergeBots(c.extractBots(frontmatter), importsResult.MergedBots))
 	workflowData.LabelNames = c.extractLabelNames(frontmatter)
-	workflowData.RateLimit = c.extractRateLimitConfig(frontmatter)
-	workflowData.AllowBotAuthoredTriggerComment = c.extractAllowBotAuthoredTriggerComment(frontmatter)
 	workflowData.TopLevelGitHubApp = resolveTopLevelGitHubApp(frontmatter, importsResult)
 
 	// Use the already extracted output configuration

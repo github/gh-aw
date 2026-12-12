@@ -352,8 +352,8 @@ func (c *Compiler) computeActivationSanitizationDomains(data *WorkflowData) (str
 
 func buildActivationTextOutputEnvLines(data *WorkflowData, domainsStr string) []string {
 	var envLines []string
-	if len(data.Bots) > 0 {
-		envLines = append(envLines, formatYAMLEnv("          ", "GH_AW_ALLOWED_BOTS", strings.Join(data.Bots, ",")))
+	if len(data.Slices.TriggerAccess.Bots) > 0 {
+		envLines = append(envLines, formatYAMLEnv("          ", "GH_AW_ALLOWED_BOTS", strings.Join(data.Slices.TriggerAccess.Bots, ",")))
 	}
 	if domainsStr != "" {
 		envLines = append(envLines, formatYAMLEnv("          ", "GH_AW_ALLOWED_DOMAINS", domainsStr))

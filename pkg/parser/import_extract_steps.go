@@ -76,9 +76,20 @@ func (acc *importAccumulator) extractFeatureFields(fm map[string]any, fullPath s
 	acc.extractRunInstallScripts(fm, fullPath)
 }
 func (acc *importAccumulator) mergeLabels(fm map[string]any) {
-	mergeJSONStringListField(fm, "labels", "[]", acc.labelsSet, &acc.labels, func(m map[string]any, field string) (string, error) {
-		return extractFieldJSONFromMap(m, field, "[]")
-	})
+	content, err := extractFieldJSONFromMap(fm, "labels", "[]")
+	if err != nil || content == "" || content == "[]" {
+		return
+	}
+	var imported []string
+	if jsonErr := jsonutil.UnmarshalString(content, &imported); jsonErr != nil {
+		return
+	}
+	for _, value := range imported {
+		if !acc.labelsSet[value] {
+			acc.labelsSet[value] = true
+			acc.labels = append(acc.labels, value)
+		}
+	}
 }
 func (acc *importAccumulator) appendCacheField(fm map[string]any) {
 	if cacheContent, err := extractFieldJSONFromMap(fm, "cache", "{}"); err == nil && cacheContent != "" && cacheContent != "{}" {

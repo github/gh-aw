@@ -11,7 +11,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRateLimitProgrammaticEventsMatchJavaScript(t *testing.T) {
@@ -29,7 +31,10 @@ func TestRateLimitProgrammaticEventsMatchJavaScript(t *testing.T) {
 	if err := json.Unmarshal(match[1], &javascriptEvents); err != nil {
 		t.Fatal(err)
 	}
-	assert.Equal(t, rateLimitProgrammaticEvents, javascriptEvents)
+	cfg, err := triggeraccess.Decode(nil, map[string]any{})
+	require.NoError(t, err)
+	require.NotNil(t, cfg.RateLimit)
+	assert.Equal(t, cfg.RateLimit.Events, javascriptEvents)
 }
 
 // TestRoleMembershipUsesGitHubToken tests that the role membership check
@@ -210,114 +215,18 @@ Test that on.roles supports a single string permission value.`
 	assert.NotContains(t, compiledStr, `GH_AW_REQUIRED_ROLES: "admin,maintainer,write"`, "Compiled workflow should not fall back to default role list when a single role string is provided")
 }
 
-func TestInferEventsFromTriggers(t *testing.T) {
-	c := &Compiler{}
-
-	tests := []struct {
-		name        string
-		frontmatter map[string]any
-		expected    []string
-	}{
-		{
-			name: "infer from map with multiple triggers",
-			frontmatter: map[string]any{
-				"on": map[string]any{
-					"issues":            map[string]any{"types": []any{"opened"}},
-					"issue_comment":     map[string]any{"types": []any{"created"}},
-					"workflow_dispatch": nil,
-				},
-			},
-			expected: []string{"issue_comment", "issues", "workflow_dispatch"},
-		},
-		{
-			name: "infer only programmatic triggers",
-			frontmatter: map[string]any{
-				"on": map[string]any{
-					"push":     map[string]any{},
-					"issues":   map[string]any{},
-					"schedule": "daily",
-				},
-			},
-			expected: []string{"issues"},
-		},
-		{
-			name: "no recognized triggers falls back to all programmatic triggers",
-			frontmatter: map[string]any{
-				"on": map[string]any{
-					"push":     map[string]any{},
-					"schedule": "daily",
-				},
-			},
-			expected: []string{
-				"discussion",
-				"discussion_comment",
-				"issue_comment",
-				"issues",
-				"pull_request",
-				"pull_request_review",
-				"pull_request_review_comment",
-				"repository_dispatch",
-				"workflow_dispatch",
-			},
-		},
-		{
-			name:        "missing on section",
-			frontmatter: map[string]any{},
-			expected: []string{
-				"discussion",
-				"discussion_comment",
-				"issue_comment",
-				"issues",
-				"pull_request",
-				"pull_request_review",
-				"pull_request_review_comment",
-				"repository_dispatch",
-				"workflow_dispatch",
-			},
-		},
-		{
-			name: "all programmatic triggers",
-			frontmatter: map[string]any{
-				"on": map[string]any{
-					"workflow_dispatch":           nil,
-					"repository_dispatch":         nil,
-					"issues":                      map[string]any{},
-					"issue_comment":               map[string]any{},
-					"pull_request":                map[string]any{},
-					"pull_request_review":         map[string]any{},
-					"pull_request_review_comment": map[string]any{},
-					"discussion":                  map[string]any{},
-					"discussion_comment":          map[string]any{},
-				},
-			},
-			expected: []string{
-				"discussion",
-				"discussion_comment",
-				"issue_comment",
-				"issues",
-				"pull_request",
-				"pull_request_review",
-				"pull_request_review_comment",
-				"repository_dispatch",
-				"workflow_dispatch",
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := c.inferEventsFromTriggers(tt.frontmatter)
-			// Events should be sorted alphabetically
-			assert.Equal(t, tt.expected, result, "Inferred events should match expected (in sorted order)")
-		})
-	}
-}
-
 func TestExtractRateLimitConfig(t *testing.T) {
 	c := &Compiler{}
 
+	resolveRateLimit := func(t *testing.T, fm map[string]any) *triggeraccess.RateLimitConfig {
+		t.Helper()
+		data := &WorkflowData{}
+		require.NoError(t, c.resolveTriggerAccess(fm, data, nil))
+		return data.Slices.TriggerAccess.RateLimit
+	}
+
 	t.Run("extracts user-rate-limit config", func(t *testing.T) {
-		cfg := c.extractRateLimitConfig(map[string]any{
+		cfg := resolveRateLimit(t, map[string]any{
 			"user-rate-limit": map[string]any{
 				"max-runs-per-window": 3,
 				"window":              45,
@@ -335,7 +244,7 @@ func TestExtractRateLimitConfig(t *testing.T) {
 	})
 
 	t.Run("ignores legacy max-runs alias", func(t *testing.T) {
-		cfg := c.extractRateLimitConfig(map[string]any{
+		cfg := resolveRateLimit(t, map[string]any{
 			"user-rate-limit": map[string]any{
 				"max-runs": 4,
 			},
@@ -347,7 +256,7 @@ func TestExtractRateLimitConfig(t *testing.T) {
 	})
 
 	t.Run("ignores legacy max alias", func(t *testing.T) {
-		cfg := c.extractRateLimitConfig(map[string]any{
+		cfg := resolveRateLimit(t, map[string]any{
 			"user-rate-limit": map[string]any{
 				"max": 2,
 			},
@@ -359,7 +268,7 @@ func TestExtractRateLimitConfig(t *testing.T) {
 	})
 
 	t.Run("legacy rate-limit key is ignored", func(t *testing.T) {
-		cfg := c.extractRateLimitConfig(map[string]any{
+		cfg := resolveRateLimit(t, map[string]any{
 			"rate-limit": map[string]any{
 				"max-runs": 3,
 				"window":   45,
