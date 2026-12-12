@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 )
 
 // FeatureSlices holds resolved per-feature slice state on WorkflowData.
@@ -30,6 +31,8 @@ type FeatureSlices struct {
 	SecretMasking secretmasking.Config
 
 	DailyAICredits dailyaicredits.Resolved
+
+	SkipIfDecision skipifdecision.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
@@ -50,7 +53,10 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveSecretMasking(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
-	return c.resolveDailyAICredits(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
+	if err := c.resolveDailyAICredits(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	return c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine)
 }
 
 // resolveTriggerFeatures resolves trigger-dependent feature slices after
