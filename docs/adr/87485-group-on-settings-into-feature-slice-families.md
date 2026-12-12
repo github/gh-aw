@@ -1,7 +1,7 @@
 # ADR-87485: Group `on.*` Feature Settings into Slice Families and Share Generic Resolve Helpers
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [PR #87485](https://github.com/github/gh-aw/pull/87485), [Issue #87482](https://github.com/github/gh-aw/issues/87482), [ADR-87097](./87097-introduce-feature-slices-with-pre-activation-skip-conditions.md), [ADR-87437](./87437-move-excluded-env-into-feature-slice.md)
 
@@ -10,7 +10,7 @@
 Compiler features live in standalone slice packages under `pkg/workflow/feature/<name>/`. ADR-87097 introduced the pattern, and ADR-87437 moved `excluded-env` into a slice as the first agent-side example. Issue #87482 and PR #87485 identify three gaps before the next migration waves copy this pattern:
 
 - **Granularity is undocumented.** Contributors and coding agents cannot tell whether a small `on:` option should join a cohesive family slice or get its own single-field package.
-- **Early slices repeat boilerplate.** Each imported slice has its own decode-and-import loop and resolve wrapper. The PR body estimates that a simple imported feature needed a roughly 50-line adapter file, thin nil-check wrappers, and a new ADR. Threat detection also changed `excluded-env` data by direct slice mutation in compiler helpers, which weakens the slice boundary.
+- **Early slices repeat boilerplate.** Each imported slice has its own decode-and-import loop and resolve wrapper. Even a simple imported feature could need an adapter file, thin nil-check wrappers, and a new ADR. Threat detection also changed `excluded-env` data by direct slice mutation in compiler helpers, which weakens the slice boundary.
 - **Per-migration ADRs repeat the same pattern.** ADR-87097 already records the slice pattern.
 
 PR evidence: the diff adds `decodeSection`, `resolveImportedSection`, and `resolveImportedSectionValue` to `pkg/workflow/feature_slices.go`. It moves `ambient-folders`, `daily-ai-credits`, `secret-masking`, and `excluded-env` onto those helpers. It adds `Append` and `Prepend` to `excludedenv.Config`, deletes `pkg/workflow/feature_excluded_env.go` and its helper functions, and switches `awf_env.go`, `codex_config.go`, and the threat-detection builders to read `Slices.ExcludedEnv` through the slice. It documents the rules in `.github/agents/developer.instructions.md`, `.github/skills/developer-internals/SKILL.md`, and `DEVGUIDE.md`.
@@ -31,7 +31,7 @@ PR evidence: the diff adds `decodeSection`, `resolveImportedSection`, and `resol
    | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
    | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
 
-   Every other top-level workflow key gets one slice per key.
+   Other top-level features that migrate to slices use one slice per key. Core compiler subsystems are outside this decision.
 
 3. **Shared resolve helpers.** Slice adapters use `decodeSection`, `resolveImportedSection`, and `resolveImportedSectionValue` in `pkg/workflow/feature_slices.go` instead of hand-written decode and import loops. The helpers receive each slice's decode and resolve functions as values, so the slice packages still do not import `pkg/parser`.
 
@@ -52,12 +52,12 @@ PR evidence: the diff adds `decodeSection`, `resolveImportedSection`, and `resol
 
 **Positive**
 - Simple imported slices resolve in one generic helper call. The `excluded-env` adapter file is removed.
-- Consumers read slice values through immutable methods, so updates do not alias backing arrays. Unit tests in `excludedenv_test.go` and `feature_slices_test.go` cover non-aliasing.
+- Threat detection updates exclusions through immutable methods, so updates do not alias backing arrays. Slice unit tests cover non-aliasing.
 - Contributors get one answer for where an `on.*` option belongs, and the Go package boundary still enforces isolation.
 
 **Negative**
 - Family slices share one package. A change to one setting, such as `triggeraccess`, touches code that other settings in the same family use.
 - The family table is documentation, not tooling. Only the package import boundary is enforced by the compiler.
-- Helper names removed from ADR-87437 (`excludedEnvNames`, `appendExcludedEnvNames`, `inheritExcludedEnvNames`) need updates in any out-of-tree code that uses them. Within this repository, the PR updates the callers.
 - The developer instructions are limited to the 7,500-byte prefix budget, so detailed rules live in `developer-internals` and `DEVGUIDE.md`.
-- The PR acceptance criteria (no lock-file changes on recompile, Wasm golden tests passing) are not verified by this draft.
+
+Reviewed by the PR author.
