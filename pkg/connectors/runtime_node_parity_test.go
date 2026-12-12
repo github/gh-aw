@@ -23,6 +23,8 @@ func connectorNodeRuntime(t *testing.T) (string, string) {
 }
 
 func TestConnectorNodeDecodesGoPhaseSnapshots(t *testing.T) {
+	t.Parallel()
+
 	node, runtime := connectorNodeRuntime(t)
 	full := fixturePlan(t, "https://api.example.com")
 	for _, phase := range []string{"agent", "context", "safe-output"} {
@@ -49,6 +51,8 @@ process.stdout.write(plan.digest);
 }
 
 func TestConnectorNodeStagesGoSafeOutputSnapshot(t *testing.T) {
+	t.Parallel()
+
 	node, runtime := connectorNodeRuntime(t)
 	full := fixturePlan(t, "https://api.example.com")
 	plan, err := full.ForPhase("safe-output")

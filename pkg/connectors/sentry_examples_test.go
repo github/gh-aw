@@ -8,8 +8,12 @@ import (
 
 // These artifact checks do not replace compilation with the new shared compiler.
 func TestSentryWorkflowSelectionArtifacts(t *testing.T) {
+	t.Parallel()
+
 	for _, file := range []string{"legacy/workflow.yaml", "legacy/workflow-tools-only.yaml", "legacy/workflow-ingress-unavailable.yaml"} {
 		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+
 			data, err := os.ReadFile("testdata/providers/sentry/" + file)
 			if err != nil {
 				t.Fatal(err)

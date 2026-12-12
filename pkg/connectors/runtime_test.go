@@ -62,6 +62,8 @@ func testRuntime(client *http.Client, origin, phase string) Runtime {
 }
 
 func TestRuntimeFourCapabilities(t *testing.T) {
+	t.Parallel()
+
 	requests := 0
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
@@ -114,6 +116,8 @@ func TestRuntimeFourCapabilities(t *testing.T) {
 }
 
 func TestRuntimeDenyBeforeCredentials(t *testing.T) {
+	t.Parallel()
+
 	plan := fixturePlan(t, "https://api.example.com")
 	calls := 0
 	runtime := Runtime{Phase: "agent", AllowedOrigins: []string{"https://api.example.com"}, ResolveSecret: func(context.Context, string, string) (string, error) {
@@ -138,8 +142,12 @@ func TestRuntimeDenyBeforeCredentials(t *testing.T) {
 }
 
 func TestRuntimeResponseBoundsAndFailures(t *testing.T) {
+	t.Parallel()
+
 	for _, body := range []string{strings.Repeat("x", 65537), `{"ok":false}`, `{"ok":true,"secret":"omit"}`} {
 		t.Run(body[:8], func(t *testing.T) {
+			t.Parallel()
+
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, err := io.WriteString(w, body)
 				if err != nil {
@@ -165,6 +173,8 @@ func TestRuntimeResponseBoundsAndFailures(t *testing.T) {
 }
 
 func TestRedirectAndWriteFailuresNeverRetry(t *testing.T) {
+	t.Parallel()
+
 	destinations := 0
 	destination := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		destinations++
@@ -196,6 +206,8 @@ func TestRedirectAndWriteFailuresNeverRetry(t *testing.T) {
 }
 
 func TestRemoteMCPAndGatewayAdapter(t *testing.T) {
+	t.Parallel()
+
 	upstream := mcp.NewServer(&mcp.Implementation{Name: "provider", Version: "1"}, nil)
 	calls := 0
 	upstream.AddTool(&mcp.Tool{Name: "get_issue", InputSchema: map[string]any{"type": "object"}}, func(_ context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -264,6 +276,8 @@ func TestRemoteMCPAndGatewayAdapter(t *testing.T) {
 }
 
 func TestDecodeToolArgumentsOptionalObject(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name string
 		args json.RawMessage
@@ -276,6 +290,8 @@ func TestDecodeToolArgumentsOptionalObject(t *testing.T) {
 		{name: "invalid JSON", args: json.RawMessage(`{`)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			args, err := decodeToolArguments(&mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Arguments: test.args}})
 			if test.ok {
 				if err != nil || args == nil || len(args) != 0 {
