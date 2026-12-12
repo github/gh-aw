@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
@@ -68,6 +69,8 @@ type FeatureSlices struct {
 	MCPScripts mcpscripts.Config
 
 	Runner runner.Config
+
+	LSP lsp.Resolved
 
 	Commands commands.Config
 
