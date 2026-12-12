@@ -6,23 +6,6 @@ import (
 
 var frontmatterTypesLog = logger.New("workflow:frontmatter_types")
 
-type RunnerTopology string
-
-// RunnerTopologyArcDind is the topology value for ARC runners with Docker-in-Docker sidecars.
-const RunnerTopologyArcDind RunnerTopology = "arc-dind"
-
-// RunnerConfig represents runner configuration from the workflow frontmatter.
-// The topology field is the single stable contract between gh-aw and AWF for runner
-// environment detection — AWF resolves all internal details (network isolation, sysroot
-// image, path-prefix probes, tool cache validation) from this signal.
-type RunnerConfig struct {
-	// Topology identifies the runner execution topology.
-	// Supported values: "arc-dind" (ARC with Docker-in-Docker sidecar).
-	Topology RunnerTopology `json:"topology,omitempty" yaml:"topology,omitempty"`
-	// Installation selects the privilege used to install the Copilot CLI.
-	Installation string `json:"installation,omitempty" yaml:"installation,omitempty"`
-}
-
 // RuntimeConfig represents the configuration for a single runtime
 type RuntimeConfig struct {
 	Version           string `json:"version,omitempty"`             // Version of the runtime (e.g., "24" for Node, "3.11" for Python)

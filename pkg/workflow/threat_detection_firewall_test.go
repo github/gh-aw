@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/require"
 )
 
@@ -118,7 +119,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 
 	t.Run("arc-dind topology copies from runner_temp paths", func(t *testing.T) {
 		data := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},

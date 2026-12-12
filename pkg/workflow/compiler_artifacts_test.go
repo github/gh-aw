@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -55,7 +56,7 @@ func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 		t.Run(map[bool]string{false: "standard", true: "arc-dind"}[arcDind], func(t *testing.T) {
 			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}
 			if arcDind {
-				data.RunnerConfig = &RunnerConfig{Topology: RunnerTopologyArcDind}
+				data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
 			}
 			compiler := NewCompiler()
 			paths := compiler.collectArtifactPaths(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil)
@@ -1073,7 +1074,7 @@ Body.
 	var arcDindAdaptive strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
 		AdaptiveRouting: true,
-		RunnerConfig:    &RunnerConfig{Topology: RunnerTopologyArcDind},
+		Slices:          FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 	}, "", false)
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/routing-refusal.json")
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/upstream-errors-fallback.jsonl")

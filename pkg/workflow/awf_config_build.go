@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 var awfConfigLog = logger.New("workflow:awf_config")
@@ -699,14 +700,14 @@ func extractModelCostProviders(workflowData *WorkflowData) map[string]any {
 
 // getRunnerTopology extracts the runner topology from WorkflowData.
 // Returns an empty string when no topology is configured.
-func getRunnerTopology(workflowData *WorkflowData) RunnerTopology {
-	if workflowData == nil || workflowData.RunnerConfig == nil {
+func getRunnerTopology(workflowData *WorkflowData) runner.Topology {
+	if workflowData == nil {
 		return ""
 	}
-	return workflowData.RunnerConfig.Topology
+	return workflowData.Slices.Runner.Topology
 }
 
 // isArcDindTopology returns true when the workflow targets ARC/DinD runners.
 func isArcDindTopology(workflowData *WorkflowData) bool {
-	return getRunnerTopology(workflowData) == RunnerTopologyArcDind
+	return workflowData != nil && workflowData.Slices.Runner.IsArcDind()
 }
