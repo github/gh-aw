@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
@@ -47,6 +48,8 @@ type FeatureSlices struct {
 
 	ActivationHooks activationhooks.Config
 
+	RunGating rungating.Resolved
+
 	TokenBroker tokenbroker.Resolved
 }
 
@@ -60,6 +63,9 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	if err := c.resolveActivationChecks(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
+		return err
+	}
+	if err := c.resolveRunGating(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
 		return err
 	}
 	if err := c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {

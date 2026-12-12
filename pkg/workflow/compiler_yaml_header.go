@@ -98,7 +98,7 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		}
 		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
 		agentInfo.AgentImageRunner = resolveAgentImageRunnerIdentifier(data.RawFrontmatter)
-		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.StopTime, c.effectiveStrictMode(data.RawFrontmatter), agentInfo)
+		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.effectiveStrictMode(data.RawFrontmatter), agentInfo)
 		metadata.Docs = data.Docs
 		metadata.DryRun = data.DryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
@@ -135,7 +135,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
 	manifest.MCPServers = collectMCPServersForManifest(data)
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
-	manifest.Admission = data.AdmissionEnabled
+	manifest.Admission = data.Slices.RunGating.Admission
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
@@ -288,16 +288,16 @@ func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, ac
 
 func generateApprovalHeader(yaml *strings.Builder, data *WorkflowData) {
 	// Add stop-time comment if configured
-	if data.StopTime != "" {
+	if data.Slices.RunGating.HasStopTime() {
 		yaml.WriteString("#\n")
-		cleanStopTime := stringutil.StripANSI(data.StopTime)
+		cleanStopTime := stringutil.StripANSI(data.Slices.RunGating.StopTime)
 		fmt.Fprintf(yaml, "# Effective stop-time: %s\n", cleanStopTime) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 
 	// Add manual-approval comment if configured
-	if data.ManualApproval != "" {
+	if data.Slices.RunGating.HasManualApproval() {
 		yaml.WriteString("#\n")
-		cleanManualApproval := stringutil.StripANSI(data.ManualApproval)
+		cleanManualApproval := stringutil.StripANSI(data.Slices.RunGating.ManualApproval)
 		fmt.Fprintf(yaml, "# Manual approval required: environment '%s'\n", cleanManualApproval) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 

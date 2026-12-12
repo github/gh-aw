@@ -87,17 +87,17 @@ func TestAuthorizationCompilerRejectsUncontrolledInputs(t *testing.T) {
 
 	for _, stop := range []string{"+48h", "2030-01-02 03:04:05"} {
 		compiler := NewAuthorizationVerificationCompiler(root)
-		data := &WorkflowData{StopTime: stop}
+		data := &WorkflowData{}
 		// A forged lock's timestamp must not be used as a compiler input.
 		require.NoError(t, os.WriteFile(filepath.Join(root, "workflow.lock.yml"), []byte("# gh-aw-metadata: {\"stop_time\":\"2099-12-31 00:00:00\"}\n"), 0o600))
-		err := compiler.resolveAndApplyStopTime(data, path, stop)
 		if stop == "+48h" {
 			require.NoError(t, os.WriteFile(path, []byte("---\non:\n  workflow_dispatch:\n  stop-after: +48h\npermissions:\n  contents: read\n---\n# Test\nDo nothing.\n"), 0o600))
 			_, _, err = compiler.CompileAuthorizationSnapshot(path)
 			require.ErrorContains(t, err, "absolute")
 		} else {
+			err := compiler.resolveRunGating(map[string]any{"on": map[string]any{"stop-after": stop}}, data, path)
 			require.NoError(t, err)
-			require.Equal(t, stop, data.StopTime)
+			require.Equal(t, stop, data.Slices.RunGating.StopTime)
 		}
 	}
 	_, _, err = NewCompiler().CompileAuthorizationSnapshot(path)

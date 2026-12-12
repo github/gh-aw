@@ -55,11 +55,7 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 	if err := validateAuthorizationActionMetadata(data); err != nil {
 		return nil, "", err
 	}
-	stopAfter, err := c.extractStopAfterFromOn(data.RawFrontmatter, data)
-	if err != nil {
-		return nil, "", err
-	}
-	if isRelativeStopTime(stopAfter) {
+	if data.Slices.RunGating.AuthoredRelativeStopAfter {
 		return nil, "", errors.New("protected verification requires an absolute or expression stop-after value")
 	}
 	var generated string

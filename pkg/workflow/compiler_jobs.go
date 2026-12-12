@@ -510,18 +510,13 @@ func jobStepsMintOTLPOIDCToken(job *Job) bool {
 // buildPreActivationAndActivationJobs builds the pre-activation and activation jobs if needed.
 // Returns whether each job was created.
 func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, frontmatter map[string]any, lockFilename string) (preActivationJobCreated bool, activationJobCreated bool, err error) {
-	data.Cooldown, err = extractCooldown(frontmatter)
-	if err != nil {
-		return
-	}
-
 	// Determine if permission checks or stop-time checks are needed
 	needsPermissionCheck := c.needsRoleCheck(data, frontmatter)
-	hasStopTime := data.StopTime != ""
+	hasStopTime := data.Slices.RunGating.HasStopTime()
 	hasSkipConditions := skipConditionsRequirePreActivationJob(data)
 	hasCommandTrigger := len(data.Command) > 0
 	hasRateLimit := data.RateLimit != nil
-	hasCooldown := data.Cooldown > 0
+	hasCooldown := data.Slices.RunGating.HasCooldown()
 	hasOnSteps := len(data.Slices.ActivationHooks.Steps) > 0
 	hasOnNeeds := len(data.Slices.ActivationHooks.Needs) > 0
 	hasLabelNames := len(data.LabelNames) > 0

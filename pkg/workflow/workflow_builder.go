@@ -49,7 +49,6 @@ func (c *Compiler) buildInitialWorkflowData(
 
 	workflowData := &WorkflowData{
 		Name:                      toolsResult.workflowName,
-		AdmissionEnabled:          c.isAdmissionEnabled(result.Frontmatter),
 		FrontmatterName:           parsedFrontmatter.Name,
 		FrontmatterEmoji:          parsedFrontmatter.Emoji,
 		FrontmatterYAML:           strings.Join(result.FrontmatterLines, "\n"),

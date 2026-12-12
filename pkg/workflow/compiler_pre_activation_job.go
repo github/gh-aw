@@ -20,7 +20,7 @@ var compilerActivationJobsLog = logger.New("workflow:compiler_activation_jobs")
 // buildPreActivationJob creates a unified pre-activation job that combines membership checks and stop-time validation.
 // This job exposes a single "activated" output that indicates whether the workflow should proceed.
 func (c *Compiler) buildPreActivationJob(data *WorkflowData, needsPermissionCheck bool) (*Job, error) {
-	compilerActivationJobsLog.Printf("Building pre-activation job: needsPermissionCheck=%v, hasStopTime=%v", needsPermissionCheck, data.StopTime != "")
+	compilerActivationJobsLog.Printf("Building pre-activation job: needsPermissionCheck=%v, hasStopTime=%v", needsPermissionCheck, data.Slices.RunGating.HasStopTime())
 
 	// Extract custom steps and outputs from jobs.pre-activation if present.
 	customSteps, customOutputs, err := c.extractPreActivationCustomFields(data.Jobs)
@@ -95,7 +95,7 @@ func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupAction
 		perms = NewPermissionsContentsRead()
 	}
 	// Add actions: read permission if run history checks are configured.
-	if data.RateLimit != nil || data.Cooldown > 0 {
+	if data.RateLimit != nil || data.Slices.RunGating.HasCooldown() {
 		if perms == nil {
 			perms = NewPermissions()
 		}
@@ -143,22 +143,22 @@ func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []stri
 	if data.RateLimit != nil {
 		steps = c.generateRateLimitCheck(data, steps)
 	}
-	if data.Cooldown > 0 {
+	if data.Slices.RunGating.HasCooldown() {
 		steps = c.generateCooldownCheck(data, steps)
 	}
 	if usesPreActivationWorkQueueBackoff(data) {
 		steps = c.generateWorkQueueBackoffCheck(data, steps)
 	}
-	if data.StopTime == "" {
+	if !data.Slices.RunGating.HasStopTime() {
 		return steps
 	}
 
-	compilerActivationJobsLog.Printf("Adding stop-time check step: stop_time=%s", data.StopTime)
+	compilerActivationJobsLog.Printf("Adding stop-time check step: stop_time=%s", data.Slices.RunGating.StopTime)
 	steps = append(steps, "      - name: Check stop-time limit\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckStopTimeStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_STOP_TIME: %q\n", stringutil.StripANSI(data.StopTime)))
+	steps = append(steps, fmt.Sprintf("          GH_AW_STOP_TIME: %q\n", stringutil.StripANSI(data.Slices.RunGating.StopTime)))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          script: |\n")
@@ -206,9 +206,9 @@ func buildPreActivationMembershipAndTimeConditions(data *WorkflowData, needsPerm
 			BuildStringLiteral("true"),
 		))
 	}
-	conditions = appendPreActivationCondition(conditions, data.StopTime != "", constants.CheckStopTimeStepID, constants.StopTimeOkOutput)
+	conditions = appendPreActivationCondition(conditions, data.Slices.RunGating.HasStopTime(), constants.CheckStopTimeStepID, constants.StopTimeOkOutput)
 	conditions = appendPreActivationCondition(conditions, data.RateLimit != nil, constants.CheckRateLimitStepID, constants.RateLimitOkOutput)
-	conditions = appendPreActivationCondition(conditions, data.Cooldown > 0, constants.CheckCooldownStepID, constants.CooldownOkOutput)
+	conditions = appendPreActivationCondition(conditions, data.Slices.RunGating.HasCooldown(), constants.CheckCooldownStepID, constants.CooldownOkOutput)
 	return appendPreActivationCondition(conditions, usesPreActivationWorkQueueBackoff(data), constants.CheckWorkQueueBackoffStepID, constants.WorkQueueBackoffOkOutput)
 }
 

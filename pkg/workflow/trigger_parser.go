@@ -771,13 +771,12 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 	triggerParserLog.Printf("Parsing on section: workflow=%s, markdownPath=%s", workflowData.Name, markdownPath)
 	var hasCommand bool
 	var hasLabelCommand bool
-	var hasStopAfter bool
 	var hasStatusComment bool
 	var otherEvents map[string]any
 
 	if onMap := workflowData.ParsedFrontmatter.On; onMap != nil {
 		var err error
-		hasStopAfter, hasStatusComment, err = parseOnMapPreamble(onMap, workflowData)
+		hasStatusComment, err = parseOnMapPreamble(onMap, workflowData)
 		if err != nil {
 			return err
 		}
@@ -796,23 +795,20 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 		return err
 	}
 
-	return c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, workflowData.Slices.Reactions.Configured(), hasStopAfter, hasStatusComment, otherEvents, frontmatter)
+	return c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, workflowData.Slices.Reactions.Configured(), workflowData.Slices.RunGating.StopAfterDeclared, hasStatusComment, otherEvents, frontmatter)
 }
 
-// parseOnMapPreamble parses the stop-after, status-comment, and lock-for-agent fields
-// from the on-section map, returning the has-* flags for stop-after and status-comment.
-func parseOnMapPreamble(onMap map[string]any, workflowData *WorkflowData) (hasStopAfter, hasStatusComment bool, err error) {
-	if _, hasStopAfterKey := onMap["stop-after"]; hasStopAfterKey {
-		hasStopAfter = true
-	}
+// parseOnMapPreamble parses the status-comment and lock-for-agent fields
+// from the on-section map, returning whether status-comment was explicitly set.
+func parseOnMapPreamble(onMap map[string]any, workflowData *WorkflowData) (hasStatusComment bool, err error) {
 	if statusCommentValue, hasStatusCommentField := onMap["status-comment"]; hasStatusCommentField {
 		hasStatusComment = true
 		if parseErr := parseStatusCommentFromOnMap(statusCommentValue, workflowData); parseErr != nil {
-			return false, false, parseErr
+			return false, parseErr
 		}
 	}
 	parseLockForAgentFromOnMap(onMap, workflowData)
-	return hasStopAfter, hasStatusComment, nil
+	return hasStatusComment, nil
 }
 
 // parseCommandTriggerFromOnMap detects slash_command (or deprecated command) in the on-map,

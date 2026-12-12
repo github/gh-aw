@@ -62,7 +62,6 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	if err := parseFrontmatterCheckout(config); err != nil {
 		return nil, &frontmatterConfigError{field: "checkout", cause: err}
 	}
-	parseFrontmatterTriggers(config)
 	parseFrontmatterReferences(config, frontmatter)
 	config.GitHubApp = githubApp
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
@@ -349,17 +348,6 @@ func parseFrontmatterCheckout(config *FrontmatterConfig) error {
 	config.CheckoutConfigs = checkoutConfigs
 	frontmatterTypesLog.Printf("Parsed checkout config: %d entries", len(checkoutConfigs))
 	return nil
-}
-
-func parseFrontmatterTriggers(config *FrontmatterConfig) {
-	if len(config.On) == 0 {
-		return
-	}
-	// Invalid stop-after values are revalidated by extractStopAfterFromOn where consumed.
-	if stopAfter, err := parseOnStopAfterValue(config.On); err == nil {
-		config.OnStopAfter = stopAfter
-		frontmatterTypesLog.Printf("Parsed typed on.stop-after config: %q", stopAfter)
-	}
 }
 
 func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) {
