@@ -345,11 +345,11 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices: FeatureSlices{
 			TokenBroker: tokenbroker.Resolved{CopilotTask: true},
+			Evals:       evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}},
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			AssignToAgent: &AssignToAgentConfig{},
 		},
-		Slices: FeatureSlices{Evals: evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}}},
 	}
 	require.True(t, usesTokenBrokerTasks(data))
 	assert.False(t, usesTokenBrokerTasks(compiler.buildEvalsDecisionData(data)))
