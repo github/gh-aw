@@ -14,25 +14,22 @@ import (
 // It is created once by newActivationJobBuildContext, then incrementally mutated by
 // helper methods in buildActivationJob, and discarded after the final Job is assembled.
 type activationJobBuildContext struct {
-	data                     *WorkflowData
-	preActivationJob         bool
-	workflowRunRepoSafety    string
-	lockFilename             string
-	steps                    []string
-	outputs                  map[string]string
-	engine                   CodingAgentEngine
-	hasReaction              bool
-	reactionIssues           bool
-	reactionPullRequests     bool
-	reactionDiscussions      bool
-	hasStatusComment         bool
-	statusCommentIssues      bool
-	statusCommentPRs         bool
-	statusCommentDiscussions bool
-	hasLabelCommand          bool
-	shouldRemoveLabel        bool
-	filteredLabelEvents      []string
-	needsAppTokenForAccess   bool
+	data                   *WorkflowData
+	preActivationJob       bool
+	workflowRunRepoSafety  string
+	lockFilename           string
+	steps                  []string
+	outputs                map[string]string
+	engine                 CodingAgentEngine
+	hasReaction            bool
+	reactionIssues         bool
+	reactionPullRequests   bool
+	reactionDiscussions    bool
+	hasStatusComment       bool
+	hasLabelCommand        bool
+	shouldRemoveLabel      bool
+	filteredLabelEvents    []string
+	needsAppTokenForAccess bool
 
 	customJobsBeforeActivation []string
 	activationNeeds            []string
@@ -99,22 +96,19 @@ func (c *Compiler) newActivationJobBuildContext(
 
 func newActivationBuildContext(data *WorkflowData, preActivationJobCreated bool, workflowRunRepoSafety, lockFilename string) *activationJobBuildContext {
 	ctx := &activationJobBuildContext{
-		data:                     data,
-		preActivationJob:         preActivationJobCreated,
-		workflowRunRepoSafety:    workflowRunRepoSafety,
-		lockFilename:             lockFilename,
-		outputs:                  map[string]string{},
-		hasReaction:              data.Slices.Reactions.Active(),
-		reactionIssues:           data.Slices.Reactions.IncludesIssues(),
-		reactionPullRequests:     data.Slices.Reactions.IncludesPullRequests(),
-		reactionDiscussions:      data.Slices.Reactions.IncludesDiscussions(),
-		hasStatusComment:         usesStartedStatusComment(data),
-		statusCommentIssues:      shouldIncludeIssueStatusComments(data),
-		statusCommentPRs:         shouldIncludePullRequestStatusComments(data),
-		statusCommentDiscussions: shouldIncludeDiscussionStatusComments(data),
-		hasLabelCommand:          len(data.LabelCommand) > 0,
-		filteredLabelEvents:      FilterLabelCommandEvents(data.LabelCommandEvents),
-		needsAppTokenForAccess:   data.Slices.ActivationCredentials.GitHubApp != nil && data.Slices.ActivationChecks.StaleCheckEnabled(),
+		data:                   data,
+		preActivationJob:       preActivationJobCreated,
+		workflowRunRepoSafety:  workflowRunRepoSafety,
+		lockFilename:           lockFilename,
+		outputs:                map[string]string{},
+		hasReaction:            data.Slices.Reactions.Active(),
+		reactionIssues:         data.Slices.Reactions.IncludesIssues(),
+		reactionPullRequests:   data.Slices.Reactions.IncludesPullRequests(),
+		reactionDiscussions:    data.Slices.Reactions.IncludesDiscussions(),
+		hasStatusComment:       data.Slices.ActivationFeedback.StatusComment.Started(),
+		hasLabelCommand:        len(data.LabelCommand) > 0,
+		filteredLabelEvents:    FilterLabelCommandEvents(data.LabelCommandEvents),
+		needsAppTokenForAccess: data.Slices.ActivationCredentials.GitHubApp != nil && data.Slices.ActivationChecks.StaleCheckEnabled(),
 	}
 	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.LabelCommandRemoveLabel
 	return ctx

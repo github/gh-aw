@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -760,8 +761,8 @@ func TestBuildConsolidatedSafeOutputsJobNeedsIncludesConfiguredDependencies(t *t
 	compiler.jobManager = NewJobManager()
 
 	workflowData := &WorkflowData{
-		Name:         "Test Workflow",
-		LockForAgent: true,
+		Name:   "Test Workflow",
+		Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				TitlePrefix: "[Test] ",

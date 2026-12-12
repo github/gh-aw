@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -101,9 +102,14 @@ Check the triggering item.
 
 			if tt.routed {
 				assert.Contains(t, status.If, "github.event_name == 'workflow_dispatch'", "notification must recognize routed dispatches")
-				mode := true
 				workflow := &WorkflowData{
-					WorkflowID: "check", Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}}, StatusComment: &mode, StatusCommentFailureOnly: true,
+					WorkflowID: "check",
+					Slices: FeatureSlices{
+						Reactions: reactions.Config{Type: reactions.TypeEyes},
+						ActivationFeedback: activationfeedback.Config{
+							StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentFailureOnly},
+						},
+					},
 				}
 				if tt.slash {
 					workflow.Command, workflow.CommandCentralized = []string{"check"}, true

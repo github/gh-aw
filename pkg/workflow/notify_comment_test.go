@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
@@ -514,11 +515,14 @@ func TestDefaultCheckoutUsesTriggerRef(t *testing.T) {
 func TestConclusionJobIntegration(t *testing.T) {
 	// Test that the job is properly integrated with activation job outputs
 	compiler := NewCompiler()
-	statusCommentTrue := true
 	workflowData := &WorkflowData{
-		Name:          "Test Workflow",
-		Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-		StatusComment: &statusCommentTrue, // Explicitly enable status comments
+		Name: "Test Workflow",
+		Slices: FeatureSlices{
+			Reactions: reactions.Config{Type: reactions.TypeEyes},
+			ActivationFeedback: activationfeedback.Config{
+				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+			},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -579,11 +583,14 @@ func TestConclusionJobIntegration(t *testing.T) {
 func TestConclusionJobSafeOutputsResult(t *testing.T) {
 	// Test that GH_AW_SAFE_OUTPUTS_RESULT env var is emitted when safe_outputs is in safeOutputJobNames
 	compiler := NewCompiler()
-	statusCommentTrue := true
 	workflowData := &WorkflowData{
-		Name:          "Test Workflow",
-		Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-		StatusComment: &statusCommentTrue,
+		Name: "Test Workflow",
+		Slices: FeatureSlices{
+			Reactions: reactions.Config{Type: reactions.TypeEyes},
+			ActivationFeedback: activationfeedback.Config{
+				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+			},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -638,7 +645,6 @@ func TestConclusionJobActivationCommentLinks(t *testing.T) {
 	// The conclusion job re-renders the activation comment, so it must receive the links
 	// (e.g. created pull requests) that the safe_outputs job appended to that comment.
 	compiler := NewCompiler()
-	statusCommentTrue := true
 	envVarDeclaration := "GH_AW_ACTIVATION_COMMENT_LINKS: ${{ needs.safe_outputs.outputs.activation_comment_links }}"
 
 	tests := []struct {
@@ -666,10 +672,14 @@ func TestConclusionJobActivationCommentLinks(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:          "Test Workflow",
-				Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-				StatusComment: &statusCommentTrue,
-				SafeOutputs:   tt.safeOutputs,
+				Name: "Test Workflow",
+				Slices: FeatureSlices{
+					Reactions: reactions.Config{Type: reactions.TypeEyes},
+					ActivationFeedback: activationfeedback.Config{
+						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+					},
+				},
+				SafeOutputs: tt.safeOutputs,
 			}
 			job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{"safe_outputs"})
 			if err != nil {
@@ -689,11 +699,14 @@ func TestConclusionJobActivationCommentLinks(t *testing.T) {
 func TestConclusionJobWithMessages(t *testing.T) {
 	// Test that the conclusion job includes custom messages when configured
 	compiler := NewCompiler()
-	statusCommentTrue := true
 	workflowData := &WorkflowData{
-		Name:          "Test Workflow",
-		Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-		StatusComment: &statusCommentTrue, // Explicitly enable status comments
+		Name: "Test Workflow",
+		Slices: FeatureSlices{
+			Reactions: reactions.Config{Type: reactions.TypeEyes},
+			ActivationFeedback: activationfeedback.Config{
+				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+			},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -784,11 +797,14 @@ func TestConclusionJobWithoutMessages(t *testing.T) {
 func TestActivationJobWithMessages(t *testing.T) {
 	// Test that the activation job includes custom messages when configured
 	compiler := NewCompiler()
-	statusCommentTrue := true
 	workflowData := &WorkflowData{
-		Name:          "Test Workflow",
-		Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-		StatusComment: &statusCommentTrue, // Explicitly enable status comments
+		Name: "Test Workflow",
+		Slices: FeatureSlices{
+			Reactions: reactions.Config{Type: reactions.TypeEyes},
+			ActivationFeedback: activationfeedback.Config{
+				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+			},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -875,11 +891,15 @@ func TestActivationJobWithoutMessages(t *testing.T) {
 func TestConclusionJobWithGeneratedAssets(t *testing.T) {
 	compiler := NewCompiler()
 
-	statusCommentTrue := true
 	// Create workflow data with safe outputs configuration
 	workflowData := &WorkflowData{
-		Name:          "Test Workflow",
-		StatusComment: &statusCommentTrue, // Explicitly enable status comments
+		Name: "Test Workflow",
+		Slices: FeatureSlices{
+			Reactions: reactions.Config{Type: reactions.TypeEyes},
+			ActivationFeedback: activationfeedback.Config{
+				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+			},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -888,7 +908,6 @@ func TestConclusionJobWithGeneratedAssets(t *testing.T) {
 			},
 			NoOp: &NoOpConfig{},
 		},
-		Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 	}
 
 	// Define safe output jobs that should have URL outputs
@@ -1133,7 +1152,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 	tests := []struct {
 		name                     string
 		aiReaction               string
-		statusComment            *bool
+		statusComment            activationfeedback.StatusCommentMode
 		expectActivationComment  bool
 		expectConclusionUpdate   bool
 		expectActivationReaction bool
@@ -1142,7 +1161,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 		{
 			name:                     "ai-reaction without status-comment",
 			aiReaction:               "eyes",
-			statusComment:            nil,
+			statusComment:            activationfeedback.StatusCommentUnset,
 			expectActivationComment:  false,
 			expectConclusionUpdate:   false,
 			expectActivationReaction: true,
@@ -1151,7 +1170,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 		{
 			name:                     "both ai-reaction and status-comment enabled",
 			aiReaction:               "eyes",
-			statusComment:            boolPtr(true),
+			statusComment:            activationfeedback.StatusCommentEnabled,
 			expectActivationComment:  true,
 			expectConclusionUpdate:   true,
 			expectActivationReaction: true,
@@ -1160,7 +1179,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 		{
 			name:                     "ai-reaction with explicit status-comment: false",
 			aiReaction:               "eyes",
-			statusComment:            boolPtr(false),
+			statusComment:            activationfeedback.StatusCommentDisabled,
 			expectActivationComment:  false,
 			expectConclusionUpdate:   false,
 			expectActivationReaction: true,
@@ -1169,7 +1188,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 		{
 			name:                     "neither ai-reaction nor status-comment",
 			aiReaction:               "",
-			statusComment:            nil,
+			statusComment:            activationfeedback.StatusCommentUnset,
 			expectActivationComment:  false,
 			expectConclusionUpdate:   false,
 			expectActivationReaction: false,
@@ -1178,7 +1197,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 		{
 			name:                     "status-comment without ai-reaction",
 			aiReaction:               "",
-			statusComment:            boolPtr(true),
+			statusComment:            activationfeedback.StatusCommentEnabled,
 			expectActivationComment:  true,
 			expectConclusionUpdate:   true,
 			expectActivationReaction: false,
@@ -1187,7 +1206,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 		{
 			name:                     "status-comment with ai-reaction: none",
 			aiReaction:               "none",
-			statusComment:            boolPtr(true),
+			statusComment:            activationfeedback.StatusCommentEnabled,
 			expectActivationComment:  true,
 			expectConclusionUpdate:   true,
 			expectActivationReaction: false,
@@ -1201,9 +1220,13 @@ func TestStatusCommentDecoupling(t *testing.T) {
 
 			// Test activation job
 			workflowData := &WorkflowData{
-				Name:          "Test Workflow",
-				Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.Type(tt.aiReaction)}},
-				StatusComment: tt.statusComment,
+				Name: "Test Workflow",
+				Slices: FeatureSlices{
+					Reactions: reactions.Config{Type: reactions.Type(tt.aiReaction)},
+					ActivationFeedback: activationfeedback.Config{
+						StatusComment: activationfeedback.StatusCommentConfig{Mode: tt.statusComment},
+					},
+				},
 				SafeOutputs: &SafeOutputsConfig{
 					MissingTool: &MissingToolConfig{},
 				},

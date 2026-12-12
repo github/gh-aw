@@ -12,13 +12,16 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "central-slash-workflow-test")
-	statusComment := true
+	statusComment := activationfeedback.Config{
+		StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+	}
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	originalVersion := compilerVersion
 	originalIsRelease := isReleaseBuild
@@ -35,34 +38,30 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"issue_comment", "issues"},
 			CommandCentralized: true,
-			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}, ActivationFeedback: statusComment},
 			FrontmatterEmoji:   "🤖",
-			StatusComment:      &statusComment,
 		},
 		{
 			WorkflowID:         "triage-pr",
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"pull_request", "pull_request_comment"},
 			CommandCentralized: true,
-			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket}},
-			StatusComment:      &statusComment,
+			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket}, ActivationFeedback: statusComment},
 		},
 		{
 			WorkflowID:         "cloclo",
 			Command:            []string{"cloclo"},
 			CommandEvents:      []string{"discussion_comment"},
 			CommandCentralized: true,
-			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}},
-			StatusComment:      &statusComment,
+			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}, ActivationFeedback: statusComment},
 		},
 		{
 			WorkflowID:                "ci-doctor",
 			LabelCommand:              []string{"ci-doctor"},
 			LabelCommandEvents:        []string{"pull_request"},
 			LabelCommandDecentralized: true,
-			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}, ActivationFeedback: statusComment},
 			FrontmatterEmoji:          "🏷️",
-			StatusComment:             &statusComment,
 		},
 		{
 			WorkflowID:         "daily-summary",
@@ -317,44 +316,60 @@ func TestCollectCentralSlashCommandRoutes_UnionizesMergedEvents(t *testing.T) {
 }
 
 func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testing.T) {
-	disable := false
-	enable := true
 	data := []*WorkflowData{
 		{
-			WorkflowID:                "issue-only",
-			Command:                   []string{"triage"},
-			CommandEvents:             []string{"issue_comment", "pull_request_comment"},
-			CommandCentralized:        true,
-			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes, PullRequestsDisabled: true}},
-			StatusComment:             &enable,
-			StatusCommentIssues:       &enable,
-			StatusCommentPullRequests: &disable,
+			WorkflowID:         "issue-only",
+			Command:            []string{"triage"},
+			CommandEvents:      []string{"issue_comment", "pull_request_comment"},
+			CommandCentralized: true,
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeEyes, PullRequestsDisabled: true},
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{
+						Mode:                 activationfeedback.StatusCommentEnabled,
+						PullRequestsDisabled: true,
+					},
+				},
+			},
 		},
 		{
-			WorkflowID:                "pr-only-disabled",
-			Command:                   []string{"triage"},
-			CommandEvents:             []string{"pull_request_comment"},
-			CommandCentralized:        true,
-			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket, PullRequestsDisabled: true}},
-			StatusComment:             &enable,
-			StatusCommentPullRequests: &disable,
+			WorkflowID:         "pr-only-disabled",
+			Command:            []string{"triage"},
+			CommandEvents:      []string{"pull_request_comment"},
+			CommandCentralized: true,
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeRocket, PullRequestsDisabled: true},
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{
+						Mode:                 activationfeedback.StatusCommentEnabled,
+						PullRequestsDisabled: true,
+					},
+				},
+			},
 		},
 		{
-			WorkflowID:               "discussion-enabled",
-			Command:                  []string{"triage"},
-			CommandEvents:            []string{"discussion_comment"},
-			CommandCentralized:       true,
-			Slices:                   FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}},
-			StatusComment:            &enable,
-			StatusCommentDiscussions: &enable,
+			WorkflowID:         "discussion-enabled",
+			Command:            []string{"triage"},
+			CommandEvents:      []string{"discussion_comment"},
+			CommandCentralized: true,
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeHeart},
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 		},
 		{
 			WorkflowID:         "none-reaction",
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"issue_comment"},
 			CommandCentralized: true,
-			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeNone}},
-			StatusComment:      &enable,
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeNone},
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 		},
 	}
 

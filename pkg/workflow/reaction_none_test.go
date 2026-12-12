@@ -150,7 +150,7 @@ Test command workflow with default (eyes) reaction.
 	}
 
 	// Verify StatusComment defaults to true for command workflows
-	if workflowData.StatusComment == nil || !*workflowData.StatusComment {
+	if !workflowData.Slices.ActivationFeedback.StatusComment.Started() {
 		t.Error("Expected StatusComment to default to true for command workflows")
 	}
 
@@ -322,7 +322,7 @@ Test workflow triggered by issue template with "eyes" reaction.
 	}
 
 	// Verify lock-for-agent is set
-	if !workflowData.LockForAgent {
+	if !workflowData.Slices.ActivationFeedback.LockForAgent {
 		t.Error("Expected LockForAgent to be true")
 	}
 

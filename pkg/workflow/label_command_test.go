@@ -243,8 +243,7 @@ Deploy the application because label "deploy" was added.
 	assert.Equal(t, reactions.TypeEyes, workflowData.Slices.Reactions.Type, "reaction should default to 'eyes' for label_command workflows")
 
 	// Verify StatusComment defaults to true for label_command workflows
-	require.NotNil(t, workflowData.StatusComment, "StatusComment should not be nil for label_command workflows")
-	assert.True(t, *workflowData.StatusComment, "StatusComment should default to true for label_command workflows")
+	assert.True(t, workflowData.Slices.ActivationFeedback.StatusComment.Started(), "StatusComment should default to true for label_command workflows")
 
 	err = compiler.CompileWorkflow(workflowPath)
 	require.NoError(t, err, "CompileWorkflow() should not error")

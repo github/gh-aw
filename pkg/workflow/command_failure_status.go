@@ -11,10 +11,6 @@ import (
 
 const commandFailureStatusJob = "command_failure_status"
 
-func usesStartedStatusComment(data *WorkflowData) bool {
-	return data.StatusComment != nil && *data.StatusComment && !data.StatusCommentFailureOnly
-}
-
 func commandFailureStatusPermissions(data *WorkflowData) *Permissions {
 	perms := NewPermissions()
 	addEvent := func(event string) {
@@ -96,7 +92,7 @@ func commandFailureStatusNativeSlashEvents(data *WorkflowData) ConditionNode {
 }
 
 func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
-	if !data.StatusCommentFailureOnly || data.DryRun {
+	if !data.Slices.ActivationFeedback.StatusComment.FailureOnly() || data.DryRun {
 		return nil
 	}
 	if _, exists := data.Jobs[commandFailureStatusJob]; exists {

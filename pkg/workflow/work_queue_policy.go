@@ -43,7 +43,7 @@ func validateWorkQueueConfiguration(data *WorkflowData) error {
 		}
 		data.RunName = workQueueWorkerRunName
 	}
-	if isWorkQueueParticipant(data) && data.StatusComment != nil && *data.StatusComment {
+	if isWorkQueueParticipant(data) && data.Slices.ActivationFeedback.StatusComment.Enabled() {
 		return errors.New("work-queue: status-comment writes are unscoped; use a Claim-scoped add-comment output")
 	}
 	if config, ok := value.(map[string]any); ok {
