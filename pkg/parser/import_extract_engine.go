@@ -183,7 +183,6 @@ func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath st
 		}
 		acc.appendJSONBuilderField(map[string]any{"experiments": settings}, "experiments", "{}", &acc.experimentsBuilder)
 	}
-	acc.appendJSONSliceField(fm, "mcp-scripts", "{}", &acc.mcpScripts)
 	acc.appendJSONBuilderField(fm, "runtimes", "{}", &acc.runtimesBuilder)
 	acc.appendYAMLBuilderField(fm, "services", &acc.servicesBuilder)
 	acc.appendJSONBuilderField(fm, "network", "{}", &acc.networkBuilder)

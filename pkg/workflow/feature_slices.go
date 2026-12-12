@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
@@ -51,6 +52,8 @@ type FeatureSlices struct {
 	ActivationHooks activationhooks.Config
 
 	TokenBroker tokenbroker.Resolved
+
+	MCPScripts mcpscripts.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
@@ -99,6 +102,23 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	ctx.workflowData.Slices.Evals = evalsCfg
+	mcpScriptsCfg, err := resolveImportedSectionValue(
+		ctx.frontmatter.Frontmatter,
+		ctx.engineSetup.importsResult,
+		mcpscripts.FieldName,
+		mcpscripts.Decode,
+		mcpscripts.Resolve,
+	)
+	if err != nil {
+		return err
+	}
+	ctx.workflowData.Slices.MCPScripts = mcpScriptsCfg
+	if mcpScriptsCfg.Enabled() {
+		cfg := mcpScriptsCfg
+		ctx.workflowData.MCPScripts = &cfg
+	} else {
+		ctx.workflowData.MCPScripts = nil
+	}
 	return nil
 }
 
