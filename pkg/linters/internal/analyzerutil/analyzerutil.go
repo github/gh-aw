@@ -4,6 +4,7 @@ package analyzerutil
 import (
 	"go/ast"
 	"go/token"
+	"strings"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/passes/inspect"
@@ -66,4 +67,34 @@ func Preorder(pass *analysis.Pass, nodeFilter []ast.Node, fn func(ast.Node)) (an
 func IsSuppressed(position token.Position, generatedFiles filecheck.GeneratedIndex, noLintIndex nolint.DirectiveIndex, linterName string) bool {
 	return filecheck.ShouldSkipFilename(position.Filename, generatedFiles) ||
 		nolint.HasDirectiveForLinter(position, noLintIndex, linterName)
+}
+
+// LibraryCalls runs report for each call expression in library code that is
+// not suppressed. Command packages (main or cmd/), external test packages,
+// generated files, and calls with a nolint directive for linterName are
+// skipped.
+func LibraryCalls(pass *analysis.Pass, linterName string, report func(call *ast.CallExpr)) (any, error) {
+	if astutil.IsCommandPackage(pass) {
+		return nil, nil
+	}
+	if strings.HasSuffix(pass.Pkg.Path(), ".test") {
+		return nil, nil
+	}
+
+	noLintIndex, generatedFiles, err := Indexes(pass)
+	if err != nil {
+		return nil, err
+	}
+
+	return Preorder(pass, []ast.Node{(*ast.CallExpr)(nil)}, func(n ast.Node) {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return
+		}
+		position := pass.Fset.PositionFor(call.Pos(), false)
+		if IsSuppressed(position, generatedFiles, noLintIndex, linterName) {
+			return
+		}
+		report(call)
+	})
 }
