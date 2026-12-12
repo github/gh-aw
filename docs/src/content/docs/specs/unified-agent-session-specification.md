@@ -1360,7 +1360,7 @@ automatic model selections when present and are omitted on legacy records; on
 `failed` records `effort` and `tier` MUST be omitted or `null`.
 `unsupported_endpoint` means the model is live, but its `/reflect`
 `supported_endpoints` on the configured provider do not include the endpoint the
-engine calls (for example `/responses` for Codex sub-agents), or the alias
+engine calls (for example `/responses` for Codex), or the alias
 resolves only to such models. `no_eligible_candidate` means the provider's model
 catalogue is ready, but no available model satisfies the engine, policy,
 endpoint, effort, and preflight constraints (see [Automatic Model Selection Specification](/gh-aw/specs/automatic-model-selection-specification/)). Unknown source fields are
