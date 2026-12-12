@@ -3,14 +3,13 @@ package parser
 import "github.com/github/gh-aw/pkg/jsonutil"
 
 // extractActivationFields extracts activation and authentication-related fields from
-// the frontmatter map: bots, top-level ambient-folders, on.github-token, on.github-app,
+// the frontmatter map: bots, on.github-token, on.github-app,
 // top-level github-app, and checkout.
 //
-// Side effects: acc.bots, acc.botsSet, acc.ambientFolders, acc.ambientFoldersSet,
+// Side effects: acc.bots, acc.botsSet,
 // acc.activationGitHubToken, acc.activationGitHubApp, acc.topLevelGitHubApp, acc.checkouts.
 func (acc *importAccumulator) extractActivationFields(fm map[string]any, item importQueueItem) {
 	acc.mergeBots(fm)
-	acc.mergeAmbientFolders(fm)
 	acc.extractActivationGitHubToken(fm, item.fullPath)
 	acc.extractActivationGitHubAppFields(fm, item.fullPath)
 	acc.extractCheckoutField(fm, item.fullPath)
@@ -18,11 +17,6 @@ func (acc *importAccumulator) extractActivationFields(fm map[string]any, item im
 func (acc *importAccumulator) mergeBots(fm map[string]any) {
 	mergeJSONStringListField(fm, "bots", "[]", acc.botsSet, &acc.bots, func(m map[string]any, field string) (string, error) {
 		return extractOnSectionFieldFromMap(m, field)
-	})
-}
-func (acc *importAccumulator) mergeAmbientFolders(fm map[string]any) {
-	mergeJSONStringListField(fm, "ambient-folders", "[]", acc.ambientFoldersSet, &acc.ambientFolders, func(m map[string]any, field string) (string, error) {
-		return extractFieldJSONFromMap(m, field, "[]")
 	})
 }
 func mergeJSONStringListField(
