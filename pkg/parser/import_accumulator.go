@@ -35,11 +35,7 @@ type importAccumulator struct {
 	gradersBuilder           strings.Builder
 	experimentsBuilder       strings.Builder
 	caches                   []string
-	models                   []map[string][]string // model alias maps from each imported file (appended in import order)
-	modelPolicies            []map[string][]string // model policy sets from each imported file (appended in import order)
-	modelCosts               []map[string]any      // model pricing overlays from each imported file (appended in import order)
-	defaultAiCreditsPricing  map[string]any        // first models.default-ai-credits-pricing object found in imports (first-wins)
-	runInstallScripts        bool                  // true if any imported workflow sets runtimes.node.run-install-scripts: true
+	runInstallScripts        bool // true if any imported workflow sets runtimes.node.run-install-scripts: true
 	agentFile                string
 	agentImportSpec          string
 	repositoryImports        []string
@@ -50,13 +46,10 @@ type importAccumulator struct {
 	// First engine.model found in imports that have no engine.id (first-wins strategy).
 	// These express a model preference without selecting a specific engine.
 	mergedEngineModel string
-	routerShortlists  [][]string
-	routerDisabled    bool
 	// engineModelChoiceDeclared records that an import declares a top-level model
 	// or a preference-only engine model choice, including empty values.
 	engineModelChoiceDeclared bool
 	runsOn                    any
-	mergedAdaptiveRouting     *bool
 	mergedConcurrency         string
 	mergedJobDiscriminator    string
 	// Best-effort sub-agent frontmatter warnings collected during BFS traversal.
@@ -90,44 +83,40 @@ func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *Import
 // ImportedFiles which is populated separately from the topological sort order.
 func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 	result := &ImportsResult{
-		Frontmatters:                  acc.frontmatters,
-		Connectors:                    acc.connectors,
-		MergedEngines:                 acc.engines,
-		EnginePrerequisites:           acc.enginePrerequisites,
-		MergedPlugins:                 acc.plugins,
-		MergedPluginObjects:           acc.pluginObjects,
-		MergedSafeOutputs:             acc.safeOutputs,
-		MergedGraders:                 acc.gradersBuilder.String(),
-		MergedExperiments:             acc.experimentsBuilder.String(),
-		MergedMarkdown:                acc.markdownBuilder.String(),
-		ImportPaths:                   acc.importPaths,
-		PromptImports:                 acc.promptImports,
-		MergedSteps:                   acc.stepsBuilder.String(),
-		CopilotSetupSteps:             acc.copilotSetupStepsBuilder.String(),
-		ActionPinSourceVersions:       acc.actionPinSourceVersions,
-		MergedPreSteps:                acc.preStepsBuilder.String(),
-		MergedPreAgentSteps:           acc.preAgentStepsBuilder.String(),
-		MergedRuntimes:                acc.runtimesBuilder.String(),
-		MergedRunsOn:                  acc.runsOn,
-		MergedRunInstallScripts:       acc.runInstallScripts,
-		MergedServices:                acc.servicesBuilder.String(),
-		MergedPermissions:             acc.permissionsBuilder.String(),
-		MergedPostSteps:               acc.postStepsBuilder.String(),
-		MergedCaches:                  acc.caches,
-		MergedJobs:                    acc.jobsBuilder.String(),
-		MergedEnv:                     acc.envBuilder.String(),
-		MergedEnvSources:              acc.envSources,
-		MergedModels:                  acc.models,
-		MergedModelPolicies:           acc.modelPolicies,
-		MergedModelCosts:              acc.modelCosts,
-		MergedDefaultAiCreditsPricing: acc.defaultAiCreditsPricing,
-		AgentFile:                     acc.agentFile,
-		SubAgentModels:                acc.subAgentModels,
-		SubAgents:                     acc.subAgents,
-		AgentImportSpec:               acc.agentImportSpec,
-		RepositoryImports:             acc.repositoryImports,
-		ImportInputs:                  acc.importInputs,
-		Warnings:                      acc.warnings,
+		Frontmatters:            acc.frontmatters,
+		Connectors:              acc.connectors,
+		MergedEngines:           acc.engines,
+		EnginePrerequisites:     acc.enginePrerequisites,
+		MergedPlugins:           acc.plugins,
+		MergedPluginObjects:     acc.pluginObjects,
+		MergedSafeOutputs:       acc.safeOutputs,
+		MergedGraders:           acc.gradersBuilder.String(),
+		MergedExperiments:       acc.experimentsBuilder.String(),
+		MergedMarkdown:          acc.markdownBuilder.String(),
+		ImportPaths:             acc.importPaths,
+		PromptImports:           acc.promptImports,
+		MergedSteps:             acc.stepsBuilder.String(),
+		CopilotSetupSteps:       acc.copilotSetupStepsBuilder.String(),
+		ActionPinSourceVersions: acc.actionPinSourceVersions,
+		MergedPreSteps:          acc.preStepsBuilder.String(),
+		MergedPreAgentSteps:     acc.preAgentStepsBuilder.String(),
+		MergedRuntimes:          acc.runtimesBuilder.String(),
+		MergedRunsOn:            acc.runsOn,
+		MergedRunInstallScripts: acc.runInstallScripts,
+		MergedServices:          acc.servicesBuilder.String(),
+		MergedPermissions:       acc.permissionsBuilder.String(),
+		MergedPostSteps:         acc.postStepsBuilder.String(),
+		MergedCaches:            acc.caches,
+		MergedJobs:              acc.jobsBuilder.String(),
+		MergedEnv:               acc.envBuilder.String(),
+		MergedEnvSources:        acc.envSources,
+		AgentFile:               acc.agentFile,
+		SubAgentModels:          acc.subAgentModels,
+		SubAgents:               acc.subAgents,
+		AgentImportSpec:         acc.agentImportSpec,
+		RepositoryImports:       acc.repositoryImports,
+		ImportInputs:            acc.importInputs,
+		Warnings:                acc.warnings,
 	}
 	acc.populateImportsResultScalars(result)
 	return result
@@ -136,10 +125,7 @@ func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult
 	result.MergedEngineMCPToolTimeout = acc.mergedEngineMCPToolTimeout
 	result.MergedEngineMCPSessionTimeout = acc.mergedEngineMCPSessionTimeout
 	result.MergedEngineModel = acc.mergedEngineModel
-	result.RouterShortlists = acc.routerShortlists
-	result.RouterDisabled = acc.routerDisabled
 	result.EngineModelChoiceDeclared = acc.engineModelChoiceDeclared
-	result.MergedAdaptiveRouting = acc.mergedAdaptiveRouting
 	result.MergedConcurrency = acc.mergedConcurrency
 	result.MergedJobDiscriminator = acc.mergedJobDiscriminator
 }

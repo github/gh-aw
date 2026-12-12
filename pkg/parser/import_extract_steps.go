@@ -54,13 +54,12 @@ func (acc *importAccumulator) extractOrderedStepFields(fm map[string]any) {
 	}
 }
 
-// extractFeatureFields extracts cache, model aliases, and the
-// run-install-scripts flag from the frontmatter map.
+// extractFeatureFields extracts cache and the run-install-scripts flag from
+// the frontmatter map.
 //
-// Side effects: acc.caches, acc.models, acc.runInstallScripts.
+// Side effects: acc.caches, acc.runInstallScripts.
 func (acc *importAccumulator) extractFeatureFields(fm map[string]any, fullPath string) {
 	acc.appendCacheField(fm)
-	acc.appendModelsField(fm, fullPath)
 	acc.extractRunInstallScripts(fm, fullPath)
 }
 func (acc *importAccumulator) appendCacheField(fm map[string]any) {

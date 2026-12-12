@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
@@ -251,11 +252,11 @@ func (e *EngineConfig) GetMaxTurnCacheMisses() int {
 // ExtractEngineConfig extracts engine configuration from frontmatter, supporting both string and object formats.
 // It returns the resolved engine setting, the parsed engine configuration, and the resolved model string.
 func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string) {
-	return c.extractEngineConfig(frontmatter, decodeTopLevelBudgetsCompat(frontmatter))
+	return c.extractEngineConfig(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]), decodeTopLevelBudgetsCompat(frontmatter))
 }
 
-func (c *Compiler) extractEngineConfig(frontmatter map[string]any, resolvedBudgets budgets.Config) (string, *EngineConfig, string) {
-	topLevel := topLevelEngineConfigFromBudgets(frontmatter, resolvedBudgets)
+func (c *Compiler) extractEngineConfig(frontmatter map[string]any, topLevelModel string, resolvedBudgets budgets.Config) (string, *EngineConfig, string) {
+	topLevel := topLevelEngineConfigFromBudgets(topLevelModel, resolvedBudgets)
 	engine, exists := frontmatter["engine"]
 	if !exists {
 		return buildTopLevelOnlyEngineConfig(topLevel)
@@ -270,19 +271,16 @@ func (c *Compiler) extractEngineConfig(frontmatter map[string]any, resolvedBudge
 	return buildTopLevelOnlyEngineConfig(topLevel)
 }
 
-func topLevelEngineConfigFromBudgets(frontmatter map[string]any, resolved budgets.Config) engineTopLevelConfig {
-	topLevel := engineTopLevelConfig{
+func topLevelEngineConfigFromBudgets(topLevelModel string, resolved budgets.Config) engineTopLevelConfig {
+	return engineTopLevelConfig{
 		maxTurns:           resolved.MaxTurns,
 		maxToolDenials:     resolved.MaxToolDenials,
 		maxToolCalls:       resolved.MaxToolCalls,
 		maxAICredits:       resolved.MaxAICredits.Numeric,
 		maxTurnCacheMisses: resolved.MaxTurnCacheMisses,
 		maxRuns:            resolved.MaxRuns,
+		model:              topLevelModel,
 	}
-	if model, ok := frontmatter["model"].(string); ok {
-		topLevel.model = model
-	}
-	return topLevel
 }
 
 func extractStringEngineConfig(engineStr string, topLevel engineTopLevelConfig) (string, *EngineConfig, string) {

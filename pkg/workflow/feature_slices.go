@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
@@ -82,6 +83,8 @@ type FeatureSlices struct {
 	Commands commands.Config
 
 	Enclaves enclaves.Config
+
+	ModelPolicy modelpolicy.Resolved
 
 	Budgets budgets.Config
 }

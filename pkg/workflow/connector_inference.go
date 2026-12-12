@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 type ConnectorInferenceSelection struct {
@@ -162,7 +163,8 @@ func expandConnectorInference(frontmatter map[string]any, inference *ResolvedCon
 			return fmt.Errorf("engine.%s conflicts with connector-owned inference configuration", field)
 		}
 	}
-	if declaresTopLevelRoutingChoice(frontmatter) {
+	routingVal, hasRouting := frontmatter[modelpolicy.ModelRoutingFieldName]
+	if modelpolicy.DeclaresRoutingChoice(routingVal, hasRouting) {
 		return errors.New("model-routing conflicts with connector inference model grants")
 	}
 	for _, raw := range []any{engine["env"], frontmatter["env"]} {

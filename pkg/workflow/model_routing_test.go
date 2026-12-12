@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/require"
 	yamlv3 "go.yaml.in/yaml/v3"
@@ -1291,7 +1292,11 @@ func TestRecompileDefaultModelRouting_EligibleLocksOnly(t *testing.T) {
 		}
 		lock := string(lockContent)
 		name := filepath.Base(sourcePath)
-		explicitChoice := declaresModelOrRoutingChoice(result.Frontmatter, "", nil, "", false)
+		mainPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
+		require.NoError(t, mainPolicy.Validate())
+		resolvedPolicy, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
+		require.NoError(t, err)
+		explicitChoice := declaresModelOrRoutingChoice(result.Frontmatter, "", nil, "", false, resolvedPolicy)
 		guarded := strings.Contains(lock, "id: "+modelRoutingDecisionStepID)
 		// The dynamic decision step resolves a model expression the workflow declares.
 		if guarded && strings.Contains(lock, "GH_AW_MODEL_SELECTOR:") {
