@@ -105,7 +105,7 @@ graph TD
     F -->|Yes| H[GH_AW_ASSETS_* SET]
     G --> I[Empty String]
     H --> J[Defined Values]
-    I --> K[Template Expansion - Undefined Vars]
+    I --> K[Template Expansion - Defined Defaults]
     J --> K
 
     D --> L[MCP Server Environment]
@@ -130,25 +130,25 @@ graph TD
 
 #### GH_AW_ASSETS_* Variables
 1. **Source**: `${{ env.GH_AW_ASSETS_BRANCH }}`, `${{ env.GH_AW_ASSETS_MAX_SIZE_KB }}`, `${{ env.GH_AW_ASSETS_ALLOWED_EXTS }}`
-2. **Origin**: **UNDEFINED** - These variables are never set in the workflow
-3. **Expected Behavior**: Should only be set when `safe-outputs.upload-assets` is configured (per `pkg/workflow/safe_outputs.go:271-274`)
+2. **Origin**: Set by the compiler, with empty defaults when `upload-assets` is not configured
+3. **Expected Behavior**: Always set so the MCP gateway can validate its `${VAR}` references
 4. **Actual Behavior**: mcp-inspector.md does not configure `upload-assets`, only `create-discussion`
-5. **Runtime Value**: Empty string (undefined env var expands to "")
+5. **Runtime Value**: Empty defaults (`""`, `0`, `""`); asset uploads are not configured
 
 ### Security Assessment
 
-**Verdict**: ✅ **FALSE POSITIVE - NO SECURITY RISK (but has a bug)**
+**Verdict**: ✅ **FALSE POSITIVE - NO SECURITY RISK**
 
 **Rationale**:
 - `GH_AW_SAFE_OUTPUTS`: Set to a hardcoded path with no user input
-- `GH_AW_ASSETS_*`: Undefined variables that expand to empty strings
+- `GH_AW_ASSETS_*`: Empty defaults are provided so the MCP gateway can validate its references
 - No user-controlled data flows into any of these template expansions
-- The undefined variables are passed to the MCP server environment but never used (since upload-assets is not configured)
+- Asset-upload functionality is not configured in this workflow
 - Template injections require attacker-controlled input; these are workflow-controlled or empty
 
 **Risk Level**: None
 
-**Bug Found**: The compiler unconditionally references `GH_AW_ASSETS_*` environment variables in the "Setup MCPs" step even when `upload-assets` is not configured. This is harmless but indicates inconsistent code generation.
+**Configuration Note**: The compiler supplies empty defaults for `GH_AW_ASSETS_*` in the "Setup MCPs" step when `upload-assets` is not configured, so the MCP gateway can validate its `${VAR}` references. The workflow does not configure asset uploads.
 
 ---
 
@@ -158,27 +158,7 @@ graph TD
 **No action required** - This is a false positive with no security risk.
 
 ### For Finding 2: mcp-inspector.lock.yml:1129
-**Bug Fix Recommended** (non-security):
-
-The compiler should conditionally include the `GH_AW_ASSETS_*` environment variables only when `upload-assets` is configured in `safe-outputs`.
-
-**Current behavior** (`pkg/workflow/mcp-config.go` or similar):
-```go
-// Always includes ASSETS env vars
-env["GH_AW_ASSETS_BRANCH"] = "${{ env.GH_AW_ASSETS_BRANCH }}"
-```
-
-**Recommended behavior**:
-```go
-// Only include ASSETS env vars if upload-assets is configured
-if workflowData.SafeOutputs.UploadAssets != nil {
-    env["GH_AW_ASSETS_BRANCH"] = "${{ env.GH_AW_ASSETS_BRANCH }}"
-    env["GH_AW_ASSETS_MAX_SIZE_KB"] = "${{ env.GH_AW_ASSETS_MAX_SIZE_KB }}"
-    env["GH_AW_ASSETS_ALLOWED_EXTS"] = "${{ env.GH_AW_ASSETS_ALLOWED_EXTS }}"
-}
-```
-
-This would eliminate unnecessary undefined variable references and make the generated workflow cleaner.
+**No compiler change recommended**: The compiler provides empty defaults for these variables when `upload-assets` is not configured so the MCP gateway can validate its references.
 
 ---
 
@@ -198,7 +178,7 @@ This would eliminate unnecessary undefined variable references and make the gene
 6. ✅ Confirmed workflow trigger restrictions (schedule/workflow_dispatch only)
 
 ### Workflow Triggers
-Both workflows use secure trigger patterns with no external input:
+Neither workflow has issue, pull-request, or comment triggers.
 
 **copilot-session-insights.md**:
 ```yaml
@@ -222,7 +202,7 @@ Neither workflow accepts external input from issues, pull requests, or comments 
 
 ## Conclusion
 
-### Security Status: ✅ SAFE
+### Security Status: ✅ No exploitable template injection found
 
 Both zizmor template injection findings are **false positives**:
 1. Finding 1 uses workflow-controlled step outputs with hardcoded boolean values
