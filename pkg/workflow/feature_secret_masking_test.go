@@ -11,7 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
