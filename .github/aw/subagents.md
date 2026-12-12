@@ -41,7 +41,7 @@ Sub-agent frontmatter is preserved as authored. Use fields and model values supp
 |---|---|---|---|
 | `name` | Claude: yes | — | Claude's registered agent identifier. Use the same name as the inline heading. |
 | `description` | Claude: yes | — | Human-readable summary of the sub-agent's role |
-| `model` | No | Engine default | Engine-native model override. For Claude, `inherit` uses the parent model; `inherited` is not the inheritance sentinel. |
+| `model` | No | Engine default | Engine-native model override, or an eligible AWF router value. For Claude, `inherit` uses the parent model; `inherited` is not the inheritance sentinel. |
 
 For Claude, include both required fields and use its native inheritance value:
 
@@ -58,6 +58,21 @@ Read the requested file and return a concise summary.
 Claude silently skips project agent files without `name`, even when the filename matches the inline heading. See [Claude's sub-agent frontmatter reference](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields).
 
 Aliases such as `small` in the Copilot examples below are engine-specific, not portable substitutions. Other frontmatter fields are also preserved; native tool restrictions must use the engine's syntax. Sub-agents run within the parent's engine and network configuration.
+
+### AWF router models
+
+Inline sub-agents on Copilot, Claude, Codex, and Pi can set `model: router`, `router/economy`, `router/balanced`, or `router/robust`, even when the main agent uses a pinned model. Declare the value literally in the sub-agent frontmatter:
+
+```markdown
+## agent: `triage`
+---
+description: Classifies failures
+model: router/economy
+---
+Classify the reported failure and return the evidence.
+```
+
+This requires the AWF firewall, an enabled model catalogue, AWF and `apiProxy` v0.29.25 or newer, and a supported provider (`copilot`, `openai`, or `anthropic`). Use the managed AWF launcher and give each routed agent a distinct role name. Copilot, Claude, and Codex also require an instructions body. If `sandbox.agent.images` is configured, include its `router` image. Router values cannot use query parameters or experiment variants. See the [model routing reference](https://github.github.com/gh-aw/reference/model-routing/#sub-agents-and-threat-detection) for the full eligibility rules.
 
 ---
 
