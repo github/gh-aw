@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -107,7 +108,7 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 		{"mixed Docker", func(data *WorkflowData) {
 			data.Enclaves = append(data.Enclaves, &EnclaveConfig{Runtime: "docker", Agent: &AgentEnclaveConfig{Model: "gpt-5"}, Repos: enclaveTestRepos()})
 		}, "cannot be mixed"},
-		{"ARC DinD", func(data *WorkflowData) { data.RunnerConfig = &RunnerConfig{Topology: RunnerTopologyArcDind} }, "runner.topology: arc-dind"},
+		{"ARC DinD", func(data *WorkflowData) { data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind} }, "runner.topology: arc-dind"},
 		{"self-hosted with supported primary pin", func(data *WorkflowData) {
 			data.NetworkPermissions.Firewall.Version = string(constants.AWFSelfHostedMicroVMMinVersion)
 			data.ParsedFrontmatter = &FrontmatterConfig{RunsOn: "self-hosted"}

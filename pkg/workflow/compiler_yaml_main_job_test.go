@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -756,9 +757,7 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		RunnerConfig: &RunnerConfig{
-			Topology: RunnerTopologyArcDind,
-		},
+		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		ParsedTools: NewTools(nil),
 	}
 
@@ -797,9 +796,7 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		RunnerConfig: &RunnerConfig{
-			Topology: RunnerTopologyArcDind,
-		},
+		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		CustomSteps: customStepsWithCheckout,
 		ParsedTools: NewTools(nil),
 		Runtimes: map[string]any{
@@ -849,9 +846,7 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		RunnerConfig: &RunnerConfig{
-			Topology: RunnerTopologyArcDind,
-		},
+		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		CustomSteps: customStepsWithCheckout,
 		ParsedTools: NewTools(nil),
 		Runtimes: map[string]any{
@@ -900,9 +895,7 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		RunnerConfig: &RunnerConfig{
-			Topology: RunnerTopologyArcDind,
-		},
+		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		CustomSteps: customStepsWithCheckoutAndOwnedSetupNode,
 		ParsedTools: NewTools(nil),
 		Runtimes: map[string]any{
@@ -965,9 +958,7 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		RunnerConfig: &RunnerConfig{
-			Topology: RunnerTopologyArcDind,
-		},
+		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		ParsedTools: NewTools(nil),
 		Runtimes: map[string]any{
 			"node": map[string]any{},
@@ -1007,9 +998,7 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		RunnerConfig: &RunnerConfig{
-			Topology: RunnerTopologyArcDind,
-		},
+		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		CustomSteps: customStepsWithCheckout,
 		ParsedTools: NewTools(nil),
 		Runtimes: map[string]any{

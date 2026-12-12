@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 // TestFirewallArgsInCopilotEngine tests that custom firewall args are included in AWF command
@@ -292,10 +293,8 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			RunnerConfig: &RunnerConfig{
-				Topology: RunnerTopologyArcDind,
-			},
-			Tools: map[string]any{"github": map[string]any{}},
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			Tools:  map[string]any{"github": map[string]any{}},
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,

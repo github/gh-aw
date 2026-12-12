@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -324,7 +325,7 @@ func TestExpandSandboxedRunStepRequiresAWFHomeSupport(t *testing.T) {
 func TestExpandSandboxedRunStepRejectsArcDind(t *testing.T) {
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
-	data := &WorkflowData{RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind}}
+	data := &WorkflowData{Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}}}
 	_, err := expandSandboxedRunSteps(steps, "steps", data, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not supported on ARC/DinD runners")

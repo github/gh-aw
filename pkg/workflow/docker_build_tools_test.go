@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
@@ -23,7 +24,7 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 					Version: awfImageTag,
 				},
 			},
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -55,8 +56,8 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 
 	t.Run("excludes build-tools image when firewall is disabled even with arc-dind topology", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			AI:           "claude",
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			AI:     "claude",
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -78,7 +79,7 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 					Version: customTag,
 				},
 			},
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)

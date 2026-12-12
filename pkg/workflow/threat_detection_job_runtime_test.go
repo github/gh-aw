@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 func TestDockerImagePullPolicySteps(t *testing.T) {
@@ -160,9 +161,9 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "copilot on arc-dind",
 			data: &WorkflowData{
-				AI:           "copilot",
-				RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				AI:          "copilot",
+				Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep:      "Install GitHub Copilot CLI",
 			wantArcDindSetup:     true,
@@ -799,7 +800,7 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 func TestBuildThreatDetectionContainerImagesRequiresPinnedOptionalRoles(t *testing.T) {
 	const version = "1.2.3"
 	data := &WorkflowData{
-		RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: version},
 		},
@@ -820,10 +821,8 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 
 	t.Run("arc-dind includes build-tools image", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
-			RunnerConfig: &RunnerConfig{
-				Topology: RunnerTopologyArcDind,
-			},
+			AI:     "copilot",
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},

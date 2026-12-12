@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
@@ -63,6 +64,8 @@ type FeatureSlices struct {
 	WorkflowPolicy workflowpolicy.Resolved
 
 	MCPScripts mcpscripts.Config
+
+	Runner runner.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

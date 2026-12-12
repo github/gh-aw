@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -172,10 +173,8 @@ func TestBuildExternalDetectorPathSetup(t *testing.T) {
 		{
 			name: "copilot on arc-dind prepends PATH without host staging",
 			data: &WorkflowData{
-				AI: "copilot",
-				RunnerConfig: &RunnerConfig{
-					Topology: RunnerTopologyArcDind,
-				},
+				AI:     "copilot",
+				Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -317,10 +316,8 @@ func TestBuildExternalDetectorExecutionStepPropagatesRunnerTopology(t *testing.T
 
 	t.Run("arc-dind uses daemon-visible AWF paths", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
-			RunnerConfig: &RunnerConfig{
-				Topology: RunnerTopologyArcDind,
-			},
+			AI:     "copilot",
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},

@@ -44,6 +44,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 var sandboxedRunStepLog = logger.New("workflow:sandboxed_run_step")
@@ -181,7 +182,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, ste
 			fmt.Sprintf("The effective AWF version is %s. Set sandbox.agent.version or network.firewall.version to %s or newer, or remove 'network'/'sandbox' from the run step.", effectiveVersion, constants.AWFHomeMinVersion))
 	}
 	if isArcDindTopology(workflowData) {
-		return nil, NewValidationError("runner.topology", string(RunnerTopologyArcDind), "sandboxed run steps are not supported on ARC/DinD runners",
+		return nil, NewValidationError("runner.topology", string(runner.TopologyArcDind), "sandboxed run steps are not supported on ARC/DinD runners",
 			"AWF --home, which isolates sandboxed run steps from the runner home directory, requires a Compose agent without ARC/DinD. Remove 'network'/'sandbox' from the run step or use a non-ARC runner.")
 	}
 	if _, ok := step["run"].(string); !ok {

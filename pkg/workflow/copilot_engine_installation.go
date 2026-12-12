@@ -146,7 +146,7 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *WorkflowData, pins ac
 	// Pass --rootless so the script installs to ${RUNNER_TEMP}/gh-aw/bin without sudo.
 	// The "Copy Copilot CLI to daemon-visible path" step in nodejs.go only copies
 	// when the CLI is not already at the daemon-visible destination where AWF expects it.
-	rootless := useRootlessCLIInstallation(workflowData)
+	rootless := workflowData != nil && workflowData.Slices.Runner.UseRootlessCLIInstallation()
 	compiledVersion := pins.compiledVersion
 	npmSteps := generateCopilotInstallerSteps(copilotVersion, "Install GitHub Copilot CLI", rootless, compiledVersion, string(constants.CopilotSessionIDMinVersion), getNVXGuestLibc(workflowData), checksumsSHA256, resolveEngineCooldownDays(workflowData))
 	if len(inlineDriverWriteStep) > 0 {

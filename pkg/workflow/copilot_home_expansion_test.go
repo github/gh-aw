@@ -32,6 +32,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -384,10 +385,8 @@ func TestArcDind_ProducerConsumerHomeParity(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		RunnerConfig: &RunnerConfig{
-			Topology: RunnerTopologyArcDind,
-		},
-		Tools: map[string]any{"github": map[string]any{}},
+		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Tools:  map[string]any{"github": map[string]any{}},
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,

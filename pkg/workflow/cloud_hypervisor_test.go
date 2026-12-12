@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -419,7 +420,7 @@ func TestCloudHypervisorAWFConfigJSON(t *testing.T) {
 func TestCloudHypervisorValidationArcDindIncompatible(t *testing.T) {
 	workflowData := &WorkflowData{
 		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}},
-		RunnerConfig:  &RunnerConfig{Topology: RunnerTopologyArcDind},
+		Slices:        FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
 		},
