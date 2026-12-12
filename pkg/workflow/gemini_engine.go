@@ -119,12 +119,16 @@ func isGeminiVertexWIF(workflowData *WorkflowData) bool {
 }
 
 func (e *GeminiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *GeminiEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	geminiLog.Printf("Generating installation steps for Gemini engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		geminiLog.Printf("Skipping Gemini CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 	}
 
 	// Normalize engine config version when not explicitly set, so downstream consumers
@@ -134,14 +138,16 @@ func (e *GeminiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHub
 		geminiLog.Printf("No engine.version specified, using default Gemini CLI version: %s", workflowData.EngineConfig.Version)
 	}
 
-	npmSteps := BuildStandardNpmEngineInstallSteps(
+	npmSteps := buildStandardNpmEngineInstallSteps(
 		geminiNpmPackageName,
 		string(constants.DefaultGeminiVersion),
 		"Install Gemini CLI",
 		"gemini",
 		workflowData,
+		true,
+		pins,
 	)
-	return BuildNpmEngineInstallStepsWithAWF(npmSteps, workflowData)
+	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
 }
 
 // GetDeclaredOutputFiles returns the output files that Gemini may produce.
@@ -193,7 +199,11 @@ func (e *GeminiEngine) GetPreBundleSteps(workflowData *WorkflowData) []GitHubAct
 }
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Gemini
-func (e *GeminiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
+func (e *GeminiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+}
+
+func (e *GeminiEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
 	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name, isFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
@@ -292,6 +302,7 @@ func (e *GeminiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile str
 			// Exclude every env var whose step-env value is a secret so the agent
 			// cannot read raw token values via bash tools (env / printenv).
 			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetRequiredSecretNames(workflowData)),
+			actionPins:         pins,
 		})
 	} else {
 		command = fmt.Sprintf(`set -o pipefail

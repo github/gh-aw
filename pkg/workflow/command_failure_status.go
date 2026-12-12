@@ -123,7 +123,7 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 	}
 	steps = append(steps,
 		"      - name: Post command failure status comment\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 	)
 	env := &activationJobBuildContext{data: data}
 	addActivationSafeOutputMessagesEnv(env)

@@ -171,9 +171,13 @@ func generateCacheMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowD
 
 // generateCacheMemoryValidation generates validation steps for cache-memory file types
 // This should be called after agent execution to validate files before upload/save
-func generateCacheMemoryValidation(builder *strings.Builder, data *WorkflowData) {
+func generateCacheMemoryValidation(builder *strings.Builder, data *WorkflowData, pins ...actionPinServices) {
 	if data.CacheMemoryConfig == nil || len(data.CacheMemoryConfig.Caches) == 0 {
 		return
+	}
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
 	}
 
 	cacheLog.Printf("Generating cache-memory validation steps for %d caches", len(data.CacheMemoryConfig.Caches))
@@ -207,7 +211,7 @@ func generateCacheMemoryValidation(builder *strings.Builder, data *WorkflowData)
 		fmt.Fprintf(builder, "      - name: %s\n", stepName)
 		fmt.Fprintf(builder, "        id: %s\n", cacheMemoryValidationStepID(cache.ID))
 		builder.WriteString("        if: always()\n")
-		fmt.Fprintf(builder, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+		fmt.Fprintf(builder, "        uses: %s\n", getCachedActionPinWithPins("actions/github-script", data, activePins))
 		builder.WriteString("        env:\n")
 		fmt.Fprintf(builder, "          MEMORY_DIR: %s\n", cacheDir)
 		fmt.Fprintf(builder, "          MEMORY_ID: %s\n", cache.ID)
@@ -493,7 +497,7 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 			fmt.Fprintf(&validationStep, "      - name: Validate cache-memory before save (%s)\n", cache.ID)
 			fmt.Fprintf(&validationStep, "        id: %s\n", cacheMemoryValidationStepID(cache.ID))
 			fmt.Fprintf(&validationStep, "        if: steps.%s.outputs.has_content == 'true'\n", checkStepID)
-			fmt.Fprintf(&validationStep, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+			fmt.Fprintf(&validationStep, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
 			validationStep.WriteString("        env:\n")
 			fmt.Fprintf(&validationStep, "          MEMORY_DIR: %s\n", cacheDir)
 			fmt.Fprintf(&validationStep, "          MEMORY_ID: %s\n", cache.ID)

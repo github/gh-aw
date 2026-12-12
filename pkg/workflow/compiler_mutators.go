@@ -406,3 +406,28 @@ func (c *Compiler) GetSharedActionResolver() *ActionResolver {
 	_, resolver := c.ensureSharedActionCacheAndResolver()
 	return resolver
 }
+
+// GetSharedActionPinWarnings returns the shared action pin warning deduplication map
+// used by this compiler instance across all workflows in a batch compile.
+func (c *Compiler) GetSharedActionPinWarnings() map[string]bool {
+	if c.actionPinWarnings == nil {
+		c.actionPinWarnings = make(map[string]bool)
+	}
+	return c.actionPinWarnings
+}
+
+// pinServices returns the compiler's currently attached action-pinning services
+// without triggering lazy disk loading of the action cache.
+func (c *Compiler) pinServices() actionPinServices {
+	if c == nil {
+		return actionPinServices{}
+	}
+	if c.actionPinWarnings == nil {
+		c.actionPinWarnings = make(map[string]bool)
+	}
+	return actionPinServices{
+		cache:    c.actionCache,
+		resolver: c.actionResolver,
+		warnings: c.actionPinWarnings,
+	}
+}

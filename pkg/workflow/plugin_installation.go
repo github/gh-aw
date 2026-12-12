@@ -198,13 +198,17 @@ func (c *Compiler) generatePluginAuthTokenSteps(workflowData *WorkflowData) []Gi
 	return steps
 }
 
-func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInstallSpec) []GitHubActionStep {
+func generatePluginInstallationSteps(workflowData *WorkflowData, spec pluginInstallSpec, pins ...actionPinServices) []GitHubActionStep {
 	if workflowData == nil || len(workflowData.Plugins) == 0 {
 		return nil
 	}
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
 
 	steps := make([]GitHubActionStep, 0, pluginInstallationStepCapacity(len(workflowData.Plugins)))
-	checkoutAction := getActionPinForData("actions/checkout", workflowData)
+	checkoutAction := getActionPinForDataWithPins("actions/checkout", workflowData, activePins)
 	for i, plugin := range workflowData.Plugins {
 		parsed := parseSkillRefSpec(plugin)
 		if !parsed.isRemote || parsed.ref == "" {

@@ -79,6 +79,10 @@ func (e *AgyEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubAc
 }
 
 func (e *AgyEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *AgyEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	agyLog.Print("Generating Agy runtime installation steps")
-	return BuildNpmEngineInstallStepsWithAWF([]GitHubActionStep{generateNodeJsSetupStep(workflowData)}, workflowData)
+	return buildNpmEngineInstallStepsWithAWF([]GitHubActionStep{generateNodeJsSetupStepWithPins(workflowData, pins)}, workflowData, false, pins)
 }

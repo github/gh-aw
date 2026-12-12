@@ -20,7 +20,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 			workflowBuilderLog.Printf("Failed to unmarshal copilot-setup steps: %v", err)
 		} else {
 			var err error
-			copilotSetupSteps, err = expandSandboxedRunSteps(copilotSetupSteps, "steps", workflowData)
+			copilotSetupSteps, err = expandSandboxedRunSteps(copilotSetupSteps, "steps", workflowData, c.actionCache)
 			if err != nil {
 				return fmt.Errorf("copilot-setup steps: %w", err)
 			}
@@ -30,7 +30,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 				workflowBuilderLog.Printf("Failed to convert copilot-setup steps to typed steps: %v", err)
 			} else {
 				// Apply action pinning to copilot-setup steps
-				typedCopilotSteps, err = applyActionPinsToTypedSteps(typedCopilotSteps, workflowData)
+				typedCopilotSteps, err = c.applyActionPinsToTypedSteps(typedCopilotSteps, workflowData)
 				if err != nil {
 					return fmt.Errorf("copilot-setup steps: %w", err)
 				}
@@ -47,7 +47,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 			return fmt.Errorf("imported steps YAML is not recognized, expected a valid list of GitHub Actions steps: %w", err)
 		}
 		var err error
-		otherImportedSteps, err = expandSandboxedRunSteps(otherImportedSteps, "steps", workflowData)
+		otherImportedSteps, err = expandSandboxedRunSteps(otherImportedSteps, "steps", workflowData, c.actionCache)
 		if err != nil {
 			return fmt.Errorf("imported steps: %w", err)
 		}
@@ -57,7 +57,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 			return fmt.Errorf("imported steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)
 		}
 		// Apply action pinning to other imported steps
-		typedOtherSteps, err = applyActionPinsToTypedSteps(typedOtherSteps, workflowData)
+		typedOtherSteps, err = c.applyActionPinsToTypedSteps(typedOtherSteps, workflowData)
 		if err != nil {
 			return fmt.Errorf("imported steps: %w", err)
 		}
@@ -75,7 +75,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 		if mainStepsVal, hasSteps := mainStepsWrapper["steps"]; hasSteps {
 			if steps, ok := mainStepsVal.([]any); ok {
 				var err error
-				mainSteps, err = expandSandboxedRunSteps(steps, "steps", workflowData)
+				mainSteps, err = expandSandboxedRunSteps(steps, "steps", workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -85,7 +85,7 @@ func (c *Compiler) processAndMergeSteps(frontmatter map[string]any, workflowData
 					return fmt.Errorf("main steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)
 				}
 				// Apply action pinning to main steps
-				typedMainSteps, err = applyActionPinsToTypedSteps(typedMainSteps, workflowData)
+				typedMainSteps, err = c.applyActionPinsToTypedSteps(typedMainSteps, workflowData)
 				if err != nil {
 					return fmt.Errorf("steps: %w", err)
 				}
@@ -163,7 +163,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 			return fmt.Errorf("imported %s YAML is not recognized, expected a valid list of GitHub Actions steps: %w", sectionName, err)
 		}
 		var err error
-		importedSteps, err = expandSandboxedRunSteps(importedSteps, sectionName, workflowData)
+		importedSteps, err = expandSandboxedRunSteps(importedSteps, sectionName, workflowData, c.actionCache)
 		if err != nil {
 			return fmt.Errorf("imported %s: %w", sectionName, err)
 		}
@@ -171,7 +171,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 		if err != nil {
 			return fmt.Errorf("imported %s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
 		}
-		typedImported, err = applyActionPinsToTypedSteps(typedImported, workflowData)
+		typedImported, err = c.applyActionPinsToTypedSteps(typedImported, workflowData)
 		if err != nil {
 			return fmt.Errorf("imported %s: %w", sectionName, err)
 		}
@@ -187,7 +187,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 		if mainVal, ok := mainWrapper[sectionName]; ok {
 			if steps, ok := mainVal.([]any); ok {
 				var err error
-				mainSteps, err = expandSandboxedRunSteps(steps, sectionName, workflowData)
+				mainSteps, err = expandSandboxedRunSteps(steps, sectionName, workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -195,7 +195,7 @@ func (c *Compiler) processAndMergePreStepSection(frontmatter map[string]any, wor
 				if err != nil {
 					return fmt.Errorf("%s could not be converted to typed steps, expected each entry to be a valid step object: %w", sectionName, err)
 				}
-				typedMain, err = applyActionPinsToTypedSteps(typedMain, workflowData)
+				typedMain, err = c.applyActionPinsToTypedSteps(typedMain, workflowData)
 				if err != nil {
 					return fmt.Errorf("%s: %w", sectionName, err)
 				}
@@ -233,7 +233,7 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 			return fmt.Errorf("imported post-steps YAML is not recognized, expected a valid list of GitHub Actions steps: %w", err)
 		}
 		var err error
-		importedPostSteps, err = expandSandboxedRunSteps(importedPostSteps, "post-steps", workflowData)
+		importedPostSteps, err = expandSandboxedRunSteps(importedPostSteps, "post-steps", workflowData, c.actionCache)
 		if err != nil {
 			return fmt.Errorf("imported post-steps: %w", err)
 		}
@@ -241,7 +241,7 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 		if err != nil {
 			return fmt.Errorf("imported post-steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)
 		}
-		typedImported, err = applyActionPinsToTypedSteps(typedImported, workflowData)
+		typedImported, err = c.applyActionPinsToTypedSteps(typedImported, workflowData)
 		if err != nil {
 			return fmt.Errorf("imported post-steps: %w", err)
 		}
@@ -258,7 +258,7 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 		if mainVal, ok := mainWrapper["post-steps"]; ok {
 			if steps, ok := mainVal.([]any); ok {
 				var err error
-				mainPostSteps, err = expandSandboxedRunSteps(steps, "post-steps", workflowData)
+				mainPostSteps, err = expandSandboxedRunSteps(steps, "post-steps", workflowData, c.actionCache)
 				if err != nil {
 					return err
 				}
@@ -266,7 +266,7 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 				if err != nil {
 					return fmt.Errorf("post-steps could not be converted to typed steps, expected each entry to be a valid step object: %w", err)
 				}
-				typedMain, err = applyActionPinsToTypedSteps(typedMain, workflowData)
+				typedMain, err = c.applyActionPinsToTypedSteps(typedMain, workflowData)
 				if err != nil {
 					return fmt.Errorf("post-steps: %w", err)
 				}

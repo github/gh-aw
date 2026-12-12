@@ -63,12 +63,12 @@ func (c *Compiler) resolveSkillRefSpec(data *WorkflowData, markdownPath, spec st
 		return spec
 	}
 
-	if data.ActionResolver == nil {
+	if c.actionResolver == nil {
 		skillsFrontmatterLog.Printf("skills[%d]: no action resolver available, skipping SHA pinning for %q", idx, parsed.trimmed)
 		return spec
 	}
 
-	sha, err := data.ActionResolver.ResolveSHA(ctxutil.OrBackground(data.Ctx), parsed.repoPath, parsed.ref)
+	sha, err := c.actionResolver.ResolveSHA(ctxutil.OrBackground(data.Ctx), parsed.repoPath, parsed.ref)
 	if err != nil {
 		skillsFrontmatterLog.Printf("skills[%d]: failed to resolve ref %q for %q to a SHA: %v", idx, parsed.ref, parsed.repoPath, err)
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",

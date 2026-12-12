@@ -126,8 +126,18 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 				RepoConfig:       config,
 				NoLogo:           tt.noLogo,
 			}))
-			require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, dir, config, tt.noLogo))
-			require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, config, tt.noLogo))
+			require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+				WorkflowDataList: data,
+				WorkflowDir:      dir,
+				RepoConfig:       config,
+				NoLogo:           tt.noLogo,
+			}))
+			require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+				WorkflowDataList: data,
+				WorkflowDir:      dir,
+				RepoConfig:       config,
+				NoLogo:           tt.noLogo,
+			}))
 			for _, path := range paths {
 				content, err := os.ReadFile(filepath.Join(dir, path))
 				require.NoError(t, err)

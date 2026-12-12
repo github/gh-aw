@@ -19,6 +19,7 @@ func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, has
 		withFields: map[string]string{
 			"github-token": resolvedToken,
 		},
+		actionPins: c.pinServices(),
 	})
 	if err != nil {
 		mcpSetupGeneratorLog.Printf("Failed to resolve pinned setup-cli action reference for %s@%s: %v", actionRepo, cliVersion, err)

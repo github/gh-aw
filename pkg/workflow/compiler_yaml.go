@@ -374,7 +374,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return "", nil, nil, err
 	}
-	repoConfig, err = resolvedArtifactRetentionConfig(repoConfig, data)
+	repoConfig, err = resolvedArtifactRetentionConfigWithPins(repoConfig, data, c.pinServices())
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -447,10 +447,10 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	}
 
 	var pinResolver SHAResolver
-	if data.ActionResolver != nil {
-		pinResolver = data.ActionResolver
+	if c.actionResolver != nil {
+		pinResolver = c.actionResolver
 	}
-	bodyContent, err = mapPinnedUsesInYAML(bodyContent, data.ActionPinMappings, data.ActionPinPrefixes, data.ActionPinWarnings, pinResolver)
+	bodyContent, err = mapPinnedUsesInYAML(bodyContent, data.ActionPinMappings, data.ActionPinPrefixes, c.GetSharedActionPinWarnings(), pinResolver)
 	if err != nil {
 		return "", nil, nil, err
 	}

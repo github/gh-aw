@@ -160,8 +160,12 @@ func resolveWorkflowEngineProvider(data *WorkflowData, engineID string) (LLMProv
 // the install step and the execution step. Callers add step-specific overrides
 // (such as network permissions or mounts) on top of the returned value.
 func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *WorkflowData {
+	return buildExternalDetectorWorkflowDataWithPins(data, engineID, actionPinServices{})
+}
+
+func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID string, pins actionPinServices) *WorkflowData {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
-	d := buildThreatDetectionWorkflowData(data, engineID)
+	d := buildThreatDetectionWorkflowDataWithPins(data, engineID, pins)
 	// Preserve explicit policy only for bundled detection, alongside the shared
 	// builder's OTLP exclusions, without aliasing the source workflow's slice.
 	d.ExcludedEnv = append(slices.Clone(data.ExcludedEnv), d.ExcludedEnv...)

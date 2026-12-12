@@ -71,7 +71,10 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 
 	generatedPath := filepath.Join(tmpDir, centralSlashCommandWorkflowFilename)
 	content, err := os.ReadFile(generatedPath)
@@ -155,11 +158,14 @@ func TestGenerateCentralSlashCommandWorkflow_PinsSetupActionWithResolver(t *test
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"pull_request_comment"},
 			CommandCentralized: true,
-			ActionResolver:     resolver,
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+		Resolver:         resolver,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	text := string(content)
@@ -181,7 +187,10 @@ func TestGenerateCentralSlashCommandWorkflow_DeletesWhenUnused(t *testing.T) {
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	_, err := os.Stat(generatedPath)
 	require.Error(t, err)
 	require.True(t, os.IsNotExist(err))
@@ -198,7 +207,10 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesForDecentralizedLabelsOnly
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	text := string(content)
@@ -223,7 +235,10 @@ func TestGenerateCentralSlashCommandWorkflow_IncludesPullRequestsPermissionForIs
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	text := string(content)
@@ -388,7 +403,10 @@ func TestGenerateCentralSlashCommandWorkflow_UsesCentralizedRunsOnResolution(t *
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	require.Contains(t, string(content), "runs-on: self-hosted")
@@ -466,7 +484,11 @@ func TestGenerateCentralSlashCommandWorkflow_DisablesHelpCommandViaRepoConfig(t 
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, &RepoConfig{HelpCommand: &disabled}))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+		RepoConfig:       &RepoConfig{HelpCommand: &disabled},
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	require.Contains(t, string(content), `GH_AW_HELP_COMMAND_ENABLED: 'false'`)
@@ -553,11 +575,97 @@ func TestGenerateCentralSlashCommandWorkflow_CheckoutDoesNotPersistCredentials(t
 		},
 	}
 
-	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, tmpDir, nil))
+	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+		WorkflowDataList: data,
+		WorkflowDir:      tmpDir,
+	}))
 	content, err := os.ReadFile(filepath.Join(tmpDir, centralSlashCommandWorkflowFilename))
 	require.NoError(t, err)
 	text := string(content)
 
 	require.Contains(t, text, "      - name: Checkout repository\n        uses: "+getActionPin("actions/checkout")+"\n        with:\n          persist-credentials: false\n")
 	require.NotContains(t, text, "persist-credentials: true")
+}
+
+func TestBatchCompileAndCentralSlashCommandSharePinsAndWarnings(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "batch-compile-central-slash-shared-pins")
+	t.Setenv("GH_AW_ACTION_MODE", "action")
+	originalVersion := compilerVersion
+	originalIsRelease := isReleaseBuild
+	t.Cleanup(func() {
+		compilerVersion = originalVersion
+		isReleaseBuild = originalIsRelease
+	})
+	SetVersion("v1.2.3")
+	SetIsRelease(true)
+
+	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+
+	const setupSHA = "0123456789abcdef0123456789abcdef01234567"
+	const mirrorCheckoutSHA = "1111111111111111111111111111111111111111"
+	checkoutKey := "actions/checkout@" + latestActionVersionForRepo(t, "actions/checkout")
+	repoConfig := &RepoConfig{
+		ActionPins: map[string]string{
+			checkoutKey: "mirror/checkout@v9",
+		},
+	}
+
+	awJSON, err := json.Marshal(map[string]any{
+		"action_pins": repoConfig.ActionPins,
+	})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, RepoConfigFileName), awJSON, 0o600))
+
+	wfContent := func(name, cmd string) string {
+		return "---\nname: " + name + "\non:\n  slash_command:\n    name: " + cmd + "\n    strategy: centralized\nengine: copilot\n---\n\nRun " + cmd + ".\n"
+	}
+	wf1Path := filepath.Join(workflowsDir, "wf-one.md")
+	wf2Path := filepath.Join(workflowsDir, "wf-two.md")
+	require.NoError(t, os.WriteFile(wf1Path, []byte(wfContent("Workflow One", "one")), 0o600))
+	require.NoError(t, os.WriteFile(wf2Path, []byte(wfContent("Workflow Two", "two")), 0o600))
+
+	compiler := NewCompiler(WithVersion("v1.2.3"))
+	compiler.gitRoot = tmpDir
+	compiler.SetActionMode(ActionModeAction)
+	compiler.SetSkipValidation(true)
+	cache := compiler.GetSharedActionCache()
+	require.True(t, cache.Set("github/gh-aw-actions/setup", "v1.2.3", setupSHA))
+	require.True(t, cache.Set("mirror/checkout", "v9", mirrorCheckoutSHA))
+
+	var workflowDataList []*WorkflowData
+	stderr := captureStderrOutput(t, func() {
+		for _, wfPath := range []string{wf1Path, wf2Path} {
+			data, parseErr := compiler.ParseWorkflowFile(wfPath)
+			require.NoError(t, parseErr)
+			require.NoError(t, compiler.CompileWorkflowData(data, wfPath))
+			workflowDataList = append(workflowDataList, data)
+		}
+
+		require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+			WorkflowDataList: workflowDataList,
+			WorkflowDir:      workflowsDir,
+			RepoConfig:       repoConfig,
+			Resolver:         compiler.GetSharedActionResolver(),
+			PinWarnings:      compiler.GetSharedActionPinWarnings(),
+		}))
+	})
+
+	// Both compiled workflows and the centralized slash-command workflow reuse the
+	// cached setup and mapped checkout pins from the compiler's shared cache/resolver.
+	for _, lockPath := range []string{
+		filepath.Join(workflowsDir, "wf-one.lock.yml"),
+		filepath.Join(workflowsDir, "wf-two.lock.yml"),
+		filepath.Join(workflowsDir, centralSlashCommandWorkflowFilename),
+	} {
+		raw, readErr := os.ReadFile(lockPath)
+		require.NoError(t, readErr, lockPath)
+		text := string(raw)
+		require.Contains(t, text, "github/gh-aw-actions/setup@"+setupSHA+" # v1.2.3", lockPath)
+		require.Contains(t, text, "mirror/checkout@"+mirrorCheckoutSHA, lockPath)
+	}
+
+	// The action-pin mapping notice is deduplicated once across both workflows and the
+	// standalone centralized slash-command workflow generator.
+	require.Equal(t, 1, strings.Count(stderr, "Action pin mapping applied: "+checkoutKey+" →"), stderr)
 }

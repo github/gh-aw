@@ -16,6 +16,7 @@ type ghAwSetupStepConfig struct {
 	fallbackActionRefTag string
 	workflowData         *WorkflowData
 	withFields           map[string]string
+	actionPins           actionPinServices
 }
 
 func generateGhAwSetupStep(config ghAwSetupStepConfig) (GitHubActionStep, error) {
@@ -68,7 +69,7 @@ func resolveGhAwSetupActionRef(config ghAwSetupStepConfig) (reference string, er
 	defer func() { config.workflowData.recordGeneratedActionRef(reference) }()
 	if config.workflowData != nil {
 		actionRef := fmt.Sprintf("%s@%s", config.actionRepo, config.cliVersion)
-		pinnedRef, err := getGeneratedActionPinWithData(config.actionRepo, config.cliVersion, config.workflowData)
+		pinnedRef, err := resolveActionPinWithPins(config.actionRepo, config.cliVersion, config.workflowData, true, config.actionPins)
 		if err != nil {
 			return actionRef, err
 		}

@@ -171,20 +171,26 @@ func codexOIDCAuthMode(workflowData *WorkflowData) string {
 }
 
 func (e *CodexEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *CodexEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	codexEngineLog.Printf("Generating installation steps for Codex engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		codexEngineLog.Printf("Skipping Codex CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 	}
 
-	steps := BuildStandardNpmEngineInstallSteps(
+	steps := buildStandardNpmEngineInstallSteps(
 		codexNpmPackageName,
 		string(constants.DefaultCodexVersion),
 		"Install Codex CLI",
 		"codex",
 		workflowData,
+		true,
+		pins,
 	)
 	if isCloudHypervisorRuntime(workflowData) {
 		steps = append(steps, generateCodexMicroVMCLIInstallStep(workflowData))
@@ -235,7 +241,11 @@ func codexPluginMarketplaceName(index int) string {
 
 // GetPluginInstallationSteps checks out plugins before pre-agent steps.
 func (e *CodexEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{DeferRecording: true})
+	return e.getPluginInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *CodexEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{DeferRecording: true}, pins)
 }
 
 // GetPostConfigPluginInstallationSteps registers plugins in the execution home without
@@ -304,6 +314,10 @@ func (e *CodexEngine) GetHarnessScriptName() string {
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Codex
 func (e *CodexEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+}
+
+func (e *CodexEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
 	modelConfigured := workflowData.Model != "" && !isModelRoutingUnconditional(workflowData)
 	firewallEnabled := isFirewallEnabled(workflowData)
 	codexEngineLog.Printf("Building Codex execution steps: workflow=%s, modelConfigured=%v, firewall=%v",
@@ -314,7 +328,7 @@ func (e *CodexEngine) GetExecutionSteps(workflowData *WorkflowData, logFile stri
 	commandName := e.codexCommandName(workflowData)
 	harnessScriptName := e.codexHarnessScriptName(workflowData)
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar, structuredOutputParam)
-	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd, firewallEnabled)
+	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd, firewallEnabled, pins)
 	env := e.buildCodexExecutionEnv(workflowData, firewallEnabled, modelConfigured, modelEnvVar)
 	step := e.buildCodexExecutionStep(workflowData, command, env)
 	return []GitHubActionStep{step}
@@ -409,7 +423,7 @@ func codexArgsSelectModel(args []string) bool {
 	return false
 }
 
-func (e *CodexEngine) buildCodexExecutionCommand(workflowData *WorkflowData, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd string, firewallEnabled bool) string {
+func (e *CodexEngine) buildCodexExecutionCommand(workflowData *WorkflowData, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd string, firewallEnabled bool, pins actionPinServices) string {
 	if firewallEnabled {
 		var codexCommandWithSetup string
 		if harnessScriptName != "" {
@@ -435,6 +449,7 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *WorkflowData, log
 			AllowedDomains:     e.codexAllowedDomains(workflowData),
 			PathSetup:          e.codexPathSetup(workflowData, detectionSchemaWriteCmd),
 			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
+			actionPins:         pins,
 		})
 	}
 	schemaWritePrefix := ""

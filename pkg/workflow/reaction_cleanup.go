@@ -45,7 +45,7 @@ func (c *Compiler) buildReactionCleanupSteps(data *WorkflowData) []string {
 		"      - name: Remove trigger reaction on completion\n",
 		"        id: remove-trigger-reaction\n",
 		"        if: always() && needs.activation.outputs.reaction_id != ''\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_REACTION: %q\n", data.AIReaction),
 		"          GH_AW_REMOVE_REACTION_ID: ${{ needs.activation.outputs.reaction_id }}\n",

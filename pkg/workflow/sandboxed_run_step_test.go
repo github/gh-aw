@@ -21,7 +21,7 @@ func expandSingleSandboxedRunStep(t *testing.T, stepYAML string) (map[string]any
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte(stepYAML), &steps))
 	data := &WorkflowData{}
-	expanded, err := expandSandboxedRunSteps(steps, "steps", data)
+	expanded, err := expandSandboxedRunSteps(steps, "steps", data, nil)
 	if err != nil {
 		return nil, data, err
 	}
@@ -207,7 +207,7 @@ func TestSandboxedRunStepOnlyIncludesExplicitStepEnv(t *testing.T) {
 			},
 		},
 	}
-	expanded, hasSandboxed, err := expandCustomJobSandboxedRunSteps("prepare", configMap, workflowData)
+	expanded, hasSandboxed, err := expandCustomJobSandboxedRunSteps("prepare", configMap, workflowData, nil)
 	require.NoError(t, err)
 	require.True(t, hasSandboxed)
 	steps, ok := expanded["steps"].([]any)
@@ -231,7 +231,7 @@ func TestExpandSandboxedRunStepsRemovesHostWorkingDirectoryAndKeepsOtherSteps(t 
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo plain\n- run: ls\n  working-directory: web\n  network: {}\n"), &steps))
 	data := &WorkflowData{}
-	expanded, err := expandSandboxedRunSteps(steps, "post-steps", data)
+	expanded, err := expandSandboxedRunSteps(steps, "post-steps", data, nil)
 	require.NoError(t, err)
 	require.Len(t, expanded, 2)
 	assert.Equal(t, steps[0], expanded[0])
@@ -277,7 +277,7 @@ func TestInjectSandboxedRunAWFInstallFailsForUnemittedPrerequisiteSteps(t *testi
 func TestExpandSandboxedRunStepsAllowsSequentialStepsBesideParallelGroups(t *testing.T) {
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- parallel:\n    - run: a\n    - run: b\n- run: c\n  background: false\n  network: {}\n"), &steps))
-	expanded, err := expandSandboxedRunSteps(steps, "steps", &WorkflowData{})
+	expanded, err := expandSandboxedRunSteps(steps, "steps", &WorkflowData{}, nil)
 	require.NoError(t, err)
 	require.Len(t, expanded, 2)
 	assert.Equal(t, steps[0], expanded[0])
@@ -289,7 +289,7 @@ func expandSandboxedRunStepWithFirewallVersion(t *testing.T, version string) (ma
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
 	data := &WorkflowData{NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}}}
-	expanded, err := expandSandboxedRunSteps(steps, "steps", data)
+	expanded, err := expandSandboxedRunSteps(steps, "steps", data, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +325,7 @@ func TestExpandSandboxedRunStepRejectsArcDind(t *testing.T) {
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
 	data := &WorkflowData{RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind}}
-	_, err := expandSandboxedRunSteps(steps, "steps", data)
+	_, err := expandSandboxedRunSteps(steps, "steps", data, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not supported on ARC/DinD runners")
 }
@@ -334,7 +334,7 @@ func TestExpandSandboxedRunStepRejectsExpressionsInGeneratedEnv(t *testing.T) {
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
 	data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{"agent": "${{ vars.AGENT_IMAGE }}"}}}}
-	_, err := expandSandboxedRunSteps(steps, "steps", data)
+	_, err := expandSandboxedRunSteps(steps, "steps", data, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must not contain GitHub Actions expressions")
 }
@@ -569,7 +569,7 @@ jobs:
 func TestSandboxedRunStepsRejectedInCustomJobSetupSteps(t *testing.T) {
 	_, _, err := expandCustomJobSandboxedRunSteps("prepare", map[string]any{
 		"setup-steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}},
-	}, &WorkflowData{})
+	}, &WorkflowData{}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "jobs.prepare.setup-steps[0]")
 }

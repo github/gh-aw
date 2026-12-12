@@ -197,17 +197,33 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 	cache.Set("github/gh-aw-actions/setup-cli", "v0.72.1", sha)
 
 	data := &WorkflowData{
-		Ctx:            context.Background(),
-		ActionResolver: NewActionResolver(cache),
+		Ctx: context.Background(),
+	}
+	pins := actionPinServices{
+		cache:    cache,
+		resolver: NewActionResolver(cache),
 	}
 
-	steps := GenerateRuntimeSetupSteps([]RuntimeRequirement{{
+	steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 		Runtime: ghAwRuntime,
 		Version: "",
-	}}, data)
+	}}, data, pins)
 	require.NotEmpty(t, steps)
 
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "uses: github/gh-aw-actions/setup-cli@"+sha)
 	assert.Contains(t, content, "version: 'v0.72.1'")
+}
+
+func TestGenerateAgenticWorkflowsInstallStepUsesCompilerActionCache(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	compiler := NewCompiler(WithVersion("v1.2.3"))
+	compiler.SetActionMode(ActionModeRelease)
+	require.True(t, compiler.GetSharedActionCache().Set("github/gh-aw-actions/setup-cli", "v1.2.3", sha))
+
+	var yaml strings.Builder
+	generateAgenticWorkflowsInstallStep(compiler, &yaml, true, &WorkflowData{})
+
+	assert.Contains(t, yaml.String(), "uses: github/gh-aw-actions/setup-cli@"+sha+" # v1.2.3")
+	assert.NotContains(t, yaml.String(), "uses: github/gh-aw-actions/setup-cli@v1.2.3")
 }

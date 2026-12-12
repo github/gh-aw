@@ -9,6 +9,10 @@ import (
 var durableDependencyVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$`)
 
 func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
+	return e.getDurableExecutionPlan(data, logFile, actionPinServices{})
+}
+
+func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error) {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Durable == nil {
 		return e.BaseEngine.GetDurableExecutionPlan(data, logFile)
@@ -43,7 +47,7 @@ func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logF
 	if err != nil {
 		return nil, fmt.Errorf("engine %q behaviors.durable.files: %w", e.GetID(), err)
 	}
-	plan := &DurableExecutionPlan{Files: files, ExecutionSteps: engine.GetExecutionSteps(data, logFile)}
+	plan := &DurableExecutionPlan{Files: files, ExecutionSteps: engine.getExecutionSteps(data, logFile, pins)}
 	for _, dependency := range durable.Installation {
 		if dependency.PackageManager != "npm" || !durableDependencyVersion.MatchString(dependency.Version) ||
 			dependency.PackageName == "" || dependency.VerifyCommand == "" {
@@ -62,7 +66,7 @@ func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logF
 		if err != nil {
 			return nil, err
 		}
-		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.GetInstallationSteps(&depData)...)
+		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.getInstallationSteps(&depData, pins)...)
 	}
 	return plan, nil
 }

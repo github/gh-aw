@@ -1037,12 +1037,14 @@ func TestGetActionPinWithData_ExactVersionResolution(t *testing.T) {
 			}
 
 			data := &WorkflowData{
-				StrictMode:     false,
-				ActionResolver: resolver,
-				ActionCache:    cache,
+				StrictMode: false,
+			}
+			pins := actionPinServices{
+				cache:    cache,
+				resolver: resolver,
 			}
 
-			result, err := getActionPinWithData(tt.repo, tt.requestedVer, data)
+			result, err := resolveActionPinWithPins(tt.repo, tt.requestedVer, data, false, pins)
 
 			if err != nil {
 				t.Fatalf("getActionPinWithData returned error: %v", err)
@@ -1152,11 +1154,11 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create a shared WorkflowData with the warning cache
+			// Create a compiler with the shared warning cache
+			c := NewCompiler()
 			data := &WorkflowData{
-				StrictMode:        false,
-				AllowActionRefs:   true,
-				ActionPinWarnings: make(map[string]bool),
+				StrictMode:      false,
+				AllowActionRefs: true,
 			}
 
 			// Capture stderr to count warnings
@@ -1166,7 +1168,7 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 
 			// Call getActionPinWithData multiple times
 			for range tt.callCount {
-				_, _ = getActionPinWithData(tt.repo, tt.version, data)
+				_, _ = c.getActionPinWithData(tt.repo, tt.version, data)
 			}
 
 			w.Close()
@@ -1186,7 +1188,7 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 
 			// Verify the cache was populated
 			cacheKey := tt.repo + "@" + tt.version
-			if !data.ActionPinWarnings[cacheKey] {
+			if !c.GetSharedActionPinWarnings()[cacheKey] {
 				t.Errorf("Expected cache to be populated for %s, but it wasn't", cacheKey)
 			}
 		})
@@ -1196,11 +1198,11 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 // TestActionPinWarningDeduplicationAcrossDifferentVersions tests that warnings
 // for different versions of the same action are NOT deduplicated (each version warns once)
 func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
-	// Create a shared WorkflowData with the warning cache
+	// Create a compiler with the shared warning cache
+	c := NewCompiler()
 	data := &WorkflowData{
-		StrictMode:        false,
-		AllowActionRefs:   true,
-		ActionPinWarnings: make(map[string]bool),
+		StrictMode:      false,
+		AllowActionRefs: true,
 	}
 
 	// Capture stderr
@@ -1209,12 +1211,12 @@ func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
 	os.Stderr = w
 
 	// Call with v1.0.0 twice
-	_, _ = getActionPinWithData("unknown/action", "v1.0.0", data)
-	_, _ = getActionPinWithData("unknown/action", "v1.0.0", data)
+	_, _ = c.getActionPinWithData("unknown/action", "v1.0.0", data)
+	_, _ = c.getActionPinWithData("unknown/action", "v1.0.0", data)
 
 	// Call with v2.0.0 twice
-	_, _ = getActionPinWithData("unknown/action", "v2.0.0", data)
-	_, _ = getActionPinWithData("unknown/action", "v2.0.0", data)
+	_, _ = c.getActionPinWithData("unknown/action", "v2.0.0", data)
+	_, _ = c.getActionPinWithData("unknown/action", "v2.0.0", data)
 
 	w.Close()
 	os.Stderr = oldStderr
@@ -1231,10 +1233,10 @@ func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
 	}
 
 	// Verify both cache keys are populated
-	if !data.ActionPinWarnings["unknown/action@v1.0.0"] {
+	if !c.GetSharedActionPinWarnings()["unknown/action@v1.0.0"] {
 		t.Errorf("Cache should contain key for v1.0.0")
 	}
-	if !data.ActionPinWarnings["unknown/action@v2.0.0"] {
+	if !c.GetSharedActionPinWarnings()["unknown/action@v2.0.0"] {
 		t.Errorf("Cache should contain key for v2.0.0")
 	}
 }
@@ -1932,9 +1934,10 @@ func TestWarnIfOutdatedActionVersion_NilDataDoesNotWarn(t *testing.T) {
 // TestWarnIfOutdatedActionVersion_Deduplication verifies the warning fires only once per repo@version.
 func TestWarnIfOutdatedActionVersion_Deduplication(t *testing.T) {
 	data := &WorkflowData{}
+	pins := actionPinServices{warnings: make(map[string]bool)}
 	output := captureStderrOutput(t, func() {
-		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", data)
-		warnIfOutdatedActionVersion("actions/checkout", "v5.0.0", "v7.0.0", data)
+		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
+		warnIfOutdatedActionVersionWithPins("actions/checkout", "v5.0.0", "v7.0.0", data, pins)
 	})
 
 	count := strings.Count(output, "⚠ Action actions/checkout@")

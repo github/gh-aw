@@ -112,9 +112,13 @@ func generateDriveMemoryGitCommitSteps(builder *strings.Builder, data *WorkflowD
 	}
 }
 
-func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData) {
+func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData, pins ...actionPinServices) {
 	if data.DriveMemoryConfig == nil {
 		return
+	}
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
 	}
 	for _, drive := range data.DriveMemoryConfig.Drives {
 		if drive.RestoreOnly || !driveHasValidationStep(drive) {
@@ -124,7 +128,7 @@ func generateDriveMemoryValidation(builder *strings.Builder, data *WorkflowData)
 		fmt.Fprintf(builder, "      - name: Validate drive-memory file types (%s)\n", drive.ID)
 		fmt.Fprintf(builder, "        id: %s\n", driveMemoryValidationStepID(drive.ID))
 		builder.WriteString("        if: always()\n")
-		fmt.Fprintf(builder, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+		fmt.Fprintf(builder, "        uses: %s\n", getCachedActionPinWithPins("actions/github-script", data, activePins))
 		builder.WriteString("        env:\n")
 		fmt.Fprintf(builder, "          MEMORY_DIR: %s\n", driveMemoryDirFor(drive.ID))
 		fmt.Fprintf(builder, "          MEMORY_ID: %s\n", drive.ID)
@@ -263,7 +267,7 @@ func (c *Compiler) buildDriveMemoryUpdateSteps(data *WorkflowData, drive DriveMe
 		buildDriveMemoryClearStep(drive, mountPath),
 		c.buildDriveMemoryDownloadStep(data, drive, mountPath),
 	}
-	if validation := buildDriveMemoryUpdateValidationStep(data, drive, mountPath); validation != "" {
+	if validation := c.buildDriveMemoryUpdateValidationStep(data, drive, mountPath); validation != "" {
 		steps = append(steps, validation)
 	}
 	return append(steps, c.buildDriveMemoryUpdateCommitStep(drive, mountPath))
@@ -330,7 +334,7 @@ func (c *Compiler) buildDriveMemoryDownloadStep(data *WorkflowData, drive DriveM
 	return step.String()
 }
 
-func buildDriveMemoryUpdateValidationStep(data *WorkflowData, drive DriveMemoryEntry, mountPath string) string {
+func (c *Compiler) buildDriveMemoryUpdateValidationStep(data *WorkflowData, drive DriveMemoryEntry, mountPath string) string {
 	if !driveHasValidationStep(drive) {
 		return ""
 	}
@@ -338,7 +342,7 @@ func buildDriveMemoryUpdateValidationStep(data *WorkflowData, drive DriveMemoryE
 	var step strings.Builder
 	fmt.Fprintf(&step, "      - name: Validate drive-memory before commit (%s)\n", drive.ID)
 	fmt.Fprintf(&step, "        id: %s\n", driveMemoryValidationStepID(drive.ID))
-	fmt.Fprintf(&step, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+	fmt.Fprintf(&step, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
 	step.WriteString("        env:\n")
 	fmt.Fprintf(&step, "          MEMORY_DIR: ${{ github.workspace }}/%s\n", mountPath)
 	fmt.Fprintf(&step, "          MEMORY_ID: %s\n", drive.ID)

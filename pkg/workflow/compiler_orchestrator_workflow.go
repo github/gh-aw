@@ -228,7 +228,7 @@ func (c *Compiler) validateWorkflowBuildContext(ctx *workflowBuildContext) error
 	c.warnClaudeCopilotSettingsOverride(ctx.workflowData, ctx.cleanPath)
 	c.warnUnknownConfiguredModels(ctx.workflowData, ctx.cleanPath)
 	c.warnRoutedSubAgentModels(ctx.workflowData)
-	if err := validateModelRouting(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID()); err != nil {
+	if err := validateModelRoutingWithCache(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
 	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, ctx.workflowData); err != nil {
@@ -272,7 +272,7 @@ func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData
 		c.validatePlaywrightMode,
 		c.validateLSPSupport,
 		c.validateEngineHarnessScript,
-		validateEngineFallbackModels,
+		func(d *WorkflowData) error { return validateEngineFallbackModelsWithCache(d, c.actionCache) },
 		c.validateEngineDriver,
 		c.validateEngineMCPSessionTimeout,
 		c.validateEngineMCPToolTimeout,
@@ -409,11 +409,8 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 }
 
 func (c *Compiler) attachSharedActionResolver(workflowData *WorkflowData) {
-	actionCache, actionResolver := c.ensureSharedActionCacheAndResolver()
+	_, _ = c.ensureSharedActionCacheAndResolver()
 	workflowData.Ctx = c.ctx
-	workflowData.ActionCache = actionCache
-	workflowData.ActionResolver = actionResolver
-	workflowData.ActionPinWarnings = c.actionPinWarnings
 	workflowData.ActionPinMappings = c.getActionPinMappings()
 	workflowData.ActionPinPrefixes = c.getActionPinPrefixes()
 	workflowData.ContainerPinMappings = c.getContainerPinMappings()
@@ -892,7 +889,7 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 		}
 		typedSteps, convErr := SliceToSteps(anySteps)
 		if convErr == nil {
-			typedSteps, convErr = applyActionPinsToTypedSteps(typedSteps, workflowData)
+			typedSteps, convErr = c.applyActionPinsToTypedSteps(typedSteps, workflowData)
 			if convErr != nil {
 				return fmt.Errorf("on.steps: %w", convErr)
 			}

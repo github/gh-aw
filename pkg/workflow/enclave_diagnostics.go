@@ -21,6 +21,10 @@ func enclaveDiagnosticsEnabled(data *WorkflowData) bool {
 }
 
 func validateEnclaveDiagnostics(data *WorkflowData) error {
+	return validateEnclaveDiagnosticsWithCache(data, nil)
+}
+
+func validateEnclaveDiagnosticsWithCache(data *WorkflowData, cache *ActionCache) error {
 	if !enclaveDiagnosticsEnabled(data) {
 		return nil
 	}
@@ -44,7 +48,7 @@ func validateEnclaveDiagnostics(data *WorkflowData) error {
 	}
 	// Closed manifests need enclave executor roles, which AWF's public-debug
 	// policy rejects. Model routing also synthesizes a closed manifest.
-	if len(agent.Images) > 0 || hasAWFRouterSidecar(data) {
+	if len(agent.Images) > 0 || hasAWFRouterSidecarWithCache(data, cache) {
 		return reject("explicit or model-routing image manifests are ineligible")
 	}
 	for _, enclave := range data.Enclaves {
