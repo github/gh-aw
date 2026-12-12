@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
@@ -81,6 +82,8 @@ type FeatureSlices struct {
 	Commands commands.Config
 
 	Enclaves enclaves.Config
+
+	Budgets budgets.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

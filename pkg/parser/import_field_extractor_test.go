@@ -470,13 +470,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	acc.extractConfigFields(first, "first.md")
 	acc.extractConfigFields(second, "second.md")
 
-	assert.Equal(t, "10", acc.mergedMaxTurns, "max-turns should be first-wins")
-	assert.Equal(t, "5", acc.mergedMaxToolDenials, "max-tool-denials should be first-wins")
-	assert.Equal(t, "17", acc.mergedMaxToolCalls, "max-tool-calls should be first-wins")
-	assert.Equal(t, "3", acc.mergedMaxRuns, "max-runs should be first-wins")
-	assert.Equal(t, "4", acc.mergedMaxTurnCacheMisses, "max-turn-cache-misses should be first-wins")
-	assert.Equal(t, "1234", acc.mergedMaxAICredits, "max-ai-credits should be first-wins")
-
 	assert.Len(t, acc.safeOutputs, 2, "safe-outputs should accumulate across imports")
 	assert.Contains(t, acc.mcpServersBuilder.String(), "server-a")
 	assert.Contains(t, acc.mcpServersBuilder.String(), "server-b")

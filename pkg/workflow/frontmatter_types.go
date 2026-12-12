@@ -238,12 +238,6 @@ type FrontmatterConfig struct {
 	TrackerID                   string                       `json:"tracker-id,omitempty"`
 	ThreatDetectionSuppressions []ThreatDetectionSuppression `json:"threat-detection-suppress,omitempty"`
 	TimeoutMinutes              *TemplatableInt32            `json:"timeout-minutes,omitempty"`
-	MaxTurns                    *TemplatableInt32            `json:"max-turns,omitempty"`
-	MaxRuns                     *TemplatableInt32            `json:"max-runs,omitempty"` // Deprecated: top-level legacy alias for max-turns; migrate with 'gh aw fix'
-	MaxAICredits                *TemplatableInt32            `json:"max-ai-credits,omitempty"`
-	MaxTurnCacheMisses          *int32                       `json:"max-turn-cache-misses,omitempty"`
-	MaxToolDenials              *TemplatableInt32            `json:"max-tool-denials,omitempty"`
-	MaxToolCalls                *TemplatableInt32            `json:"max-tool-calls,omitempty"`
 	Strict                      *bool                        `json:"strict,omitempty"`  // Pointer to distinguish unset from false
 	Private                     *bool                        `json:"private,omitempty"` // If true, workflow cannot be added to other repositories
 	Labels                      []string                     `json:"labels,omitempty"`

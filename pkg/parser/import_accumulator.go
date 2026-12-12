@@ -57,19 +57,10 @@ type importAccumulator struct {
 	// engineModelChoiceDeclared records that an import declares a top-level model
 	// or a preference-only engine model choice, including empty values.
 	engineModelChoiceDeclared bool
-	// First top-level max-turns / max-runs / max-ai-credits found across imports (first-wins).
-	// Values are stored as JSON-encoded raw values so numeric literals and strings
-	// round-trip consistently through import processing.
-	mergedMaxTurns           string
-	runsOn                   any
-	mergedMaxToolDenials     string
-	mergedMaxToolCalls       string
-	mergedMaxRuns            string
-	mergedMaxTurnCacheMisses string
-	mergedMaxAICredits       string
-	mergedAdaptiveRouting    *bool
-	mergedConcurrency        string
-	mergedJobDiscriminator   string
+	runsOn                    any
+	mergedAdaptiveRouting     *bool
+	mergedConcurrency         string
+	mergedJobDiscriminator    string
 	// Best-effort sub-agent frontmatter warnings collected during BFS traversal.
 	warnings       []string
 	subAgentModels []SubAgentModel
@@ -152,12 +143,6 @@ func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult
 	result.RouterShortlists = acc.routerShortlists
 	result.RouterDisabled = acc.routerDisabled
 	result.EngineModelChoiceDeclared = acc.engineModelChoiceDeclared
-	result.MergedMaxTurns = acc.mergedMaxTurns
-	result.MergedMaxToolDenials = acc.mergedMaxToolDenials
-	result.MergedMaxToolCalls = acc.mergedMaxToolCalls
-	result.MergedMaxRuns = acc.mergedMaxRuns
-	result.MergedMaxTurnCacheMisses = acc.mergedMaxTurnCacheMisses
-	result.MergedMaxAICredits = acc.mergedMaxAICredits
 	result.MergedAdaptiveRouting = acc.mergedAdaptiveRouting
 	result.MergedConcurrency = acc.mergedConcurrency
 	result.MergedJobDiscriminator = acc.mergedJobDiscriminator

@@ -49,14 +49,6 @@ type Resolved struct {
 	GitHubApp       *githubapp.Config
 }
 
-// DryRunOverride carries a per-run max-ai-credits override derived from the
-// daily guardrail during dry-run compilation.
-type DryRunOverride struct {
-	Set     bool
-	Numeric int64
-	Raw     string
-}
-
 // GuardrailEnabled reports whether compiler guardrail wiring should be emitted.
 // The guardrail is enabled by default unless explicitly disabled in the main
 // workflow or suppressed for dry-run.
@@ -83,35 +75,9 @@ func (r Resolved) Validate(hasRepoMemory bool) error {
 	return nil
 }
 
-// DryRun returns the suppressed guardrail state for dry-run compilation and
-// any per-run credit limit override that should bound the dry-run agent.
-func (r Resolved) DryRun(hasPerRunLimit, perRunDisabled bool) (Resolved, DryRunOverride) {
-	suppressed := Resolved{Disabled: true}
-	if !r.HasLimit() || hasPerRunLimit {
-		return suppressed, DryRunOverride{}
-	}
-	if !r.Explicit {
-		if !perRunDisabled {
-			return suppressed, DryRunOverride{}
-		}
-		return suppressed, DryRunOverride{
-			Set:     true,
-			Numeric: constants.DefaultMaxAICredits,
-			Raw:     strconv.FormatInt(constants.DefaultMaxAICredits, 10),
-		}
-	}
-	limit := strings.TrimSpace(r.Limit)
-	if actionslanguageservice.IsWholeExpression(limit) {
-		return suppressed, DryRunOverride{
-			Set: true,
-			Raw: limit,
-		}
-	}
-	return suppressed, DryRunOverride{
-		Set:     true,
-		Numeric: parseNumericLimit(limit),
-		Raw:     limit,
-	}
+// DryRun returns the suppressed guardrail state for dry-run compilation.
+func (r Resolved) DryRun() Resolved {
+	return Resolved{Disabled: true}
 }
 
 // Decode decodes a workflow's max-daily-ai-credits section (scalar number,
@@ -270,14 +236,4 @@ func decodeLimitValue(raw any) (string, bool, error) {
 		return trimmed, false, nil
 	}
 	return "", false, nil
-}
-
-func parseNumericLimit(raw string) int64 {
-	if raw == "-1" {
-		return -1
-	}
-	if parsed, ok := typeutil.ParseInt64KMSuffix(raw); ok {
-		return parsed
-	}
-	return 0
 }
