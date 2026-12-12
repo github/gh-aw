@@ -62,7 +62,6 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 		return nil, err
 	}
 	parseTypedFrontmatterSections(config)
-	parseFrontmatterTriggers(config)
 	parseFrontmatterReferences(config, frontmatter)
 	config.GitHubApp = githubApp
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
@@ -325,17 +324,6 @@ func parseTypedFrontmatterSections(config *FrontmatterConfig) {
 			config.PermissionsTyped = permissions
 			frontmatterTypesLog.Print("Parsed typed permissions config")
 		}
-	}
-}
-
-func parseFrontmatterTriggers(config *FrontmatterConfig) {
-	if len(config.On) == 0 {
-		return
-	}
-	// Invalid stop-after values are revalidated by extractStopAfterFromOn where consumed.
-	if stopAfter, err := parseOnStopAfterValue(config.On); err == nil {
-		config.OnStopAfter = stopAfter
-		frontmatterTypesLog.Printf("Parsed typed on.stop-after config: %q", stopAfter)
 	}
 }
 

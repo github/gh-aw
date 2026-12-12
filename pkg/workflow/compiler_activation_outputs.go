@@ -366,9 +366,9 @@ func (c *Compiler) addActivationInfoArtifactUploadStep(ctx *activationJobBuildCo
 // buildActivationEnvironment prefers the manual-approval environment and otherwise
 // inherits the workflow environment so activation uses the configured protection rules.
 func (c *Compiler) buildActivationEnvironment(ctx *activationJobBuildContext) string {
-	if ctx.data.ManualApproval != "" {
+	if ctx.data.Slices.RunGating.HasManualApproval() {
 		compilerActivationJobLog.Print("Activation job uses manual-approval environment gate")
-		manualApproval := stringutil.StripANSI(ctx.data.ManualApproval)
+		manualApproval := stringutil.StripANSI(ctx.data.Slices.RunGating.ManualApproval)
 		var environmentConfig map[string]any
 		if err := yaml.Unmarshal([]byte(ctx.data.Environment), &environmentConfig); err == nil {
 			if environment, ok := environmentConfig["environment"].(map[string]any); ok {

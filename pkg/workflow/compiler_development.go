@@ -93,6 +93,7 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	}
 	result.Slices.Observability = result.Slices.Observability.DryRun()
 	result.Slices.ActivationFeedback = result.Slices.ActivationFeedback.DryRun()
+	result.Slices.RunGating = result.Slices.RunGating.DryRun()
 	result.RawFrontmatter = maps.Clone(data.RawFrontmatter)
 	frontmatter := *data.ParsedFrontmatter
 	result.ParsedFrontmatter = &frontmatter

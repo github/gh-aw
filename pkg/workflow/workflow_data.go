@@ -1,8 +1,6 @@
 package workflow
 
 import (
-	"time"
-
 	actionpins "github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -56,7 +54,6 @@ type WorkflowData struct {
 	ImportInputs                   map[string]any // input values from imports with inputs (for github.aw.inputs.* substitution)
 	On                             string
 	pullRequestTargetWarned        bool // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
-	AdmissionEnabled               bool // Effective compile-time setting for admission steps
 	WebhookSubscriptions           []WebhookSubscription
 	Connectors                     map[string]*WorkflowConnector
 	connectorInferenceAuth         *connectorInferenceAuthProvenance
@@ -103,15 +100,12 @@ type WorkflowData struct {
 	EngineConfig                   *EngineConfig   // Extended engine configuration
 	sandboxedRunStepSections       map[string]bool // Step sections containing run steps sandboxed by step-level network/sandbox
 	sandboxedRunStepCounter        int
-	engineDefinition               *EngineDefinition // Per-workflow metadata, retained across batch compiler registry resets
-	webFetchFallback               bool              // Resolved engine preference for MCP detection and manifest generation
-	AgentFile                      string            // Path to custom agent file (from imports)
-	AgentImportSpec                string            // Original import specification for agent file (e.g., "owner/repo/path@ref")
-	RepositoryImports              []string          // Repository-only imports (format: "owner/repo@ref") for .github folder merging
-	StopTime                       string
-	Cooldown                       time.Duration            // minimum time between completed runs that executed the agent job
+	engineDefinition               *EngineDefinition        // Per-workflow metadata, retained across batch compiler registry resets
+	webFetchFallback               bool                     // Resolved engine preference for MCP detection and manifest generation
+	AgentFile                      string                   // Path to custom agent file (from imports)
+	AgentImportSpec                string                   // Original import specification for agent file (e.g., "owner/repo/path@ref")
+	RepositoryImports              []string                 // Repository-only imports (format: "owner/repo@ref") for .github folder merging
 	Slices                         FeatureSlices            // resolved per-feature slice configurations
-	ManualApproval                 string                   // environment name for manual approval from on: section
 	Command                        []string                 // for /command trigger support - multiple command names
 	CommandEvents                  []string                 // events where command should be active (nil = all events)
 	CommandCentralized             bool                     // when true, slash_command uses centralized dispatch routing via workflow_dispatch

@@ -177,7 +177,7 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 		level, ok := permissions.Get(PermissionIdToken)
 		require.True(t, ok)
 		require.Equal(t, PermissionWrite, level)
-		data.AdmissionEnabled = true
+		data.Slices.RunGating.Admission = true
 		require.Equal(t, permissions.RenderToYAML(), computeConclusionJobPermissions(data).RenderToYAML())
 
 		data.Slices.Observability = observability.Resolved{

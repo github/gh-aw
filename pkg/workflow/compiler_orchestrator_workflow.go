@@ -787,16 +787,6 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 		return err
 	}
 
-	// Process stop-after configuration from the on: section
-	if err := c.processStopAfterConfiguration(frontmatter, workflowData, cleanPath); err != nil {
-		return err
-	}
-
-	// Process manual-approval configuration from the on: section
-	if err := c.processManualApprovalConfiguration(frontmatter, workflowData); err != nil {
-		return err
-	}
-
 	// Parse the "on" section for command triggers, reactions, and other events
 	if err := c.parseOnSection(frontmatter, workflowData, cleanPath); err != nil {
 		return err

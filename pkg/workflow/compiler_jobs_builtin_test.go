@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 )
 
 // ========================================
@@ -58,7 +59,7 @@ func TestBuildPreActivationJobWithStopTime(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		StopTime:    "2024-12-31T23:59:59Z",
+		Slices:      FeatureSlices{RunGating: rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"}},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 

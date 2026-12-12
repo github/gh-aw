@@ -771,12 +771,10 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 	triggerParserLog.Printf("Parsing on section: workflow=%s, markdownPath=%s", workflowData.Name, markdownPath)
 	var hasCommand bool
 	var hasLabelCommand bool
-	var hasStopAfter bool
 	var otherEvents map[string]any
 
 	if onMap := workflowData.ParsedFrontmatter.On; onMap != nil {
 		var err error
-		_, hasStopAfter = onMap["stop-after"]
 		hasCommand, err = parseCommandTriggerFromOnMap(onMap, workflowData, markdownPath)
 		if err != nil {
 			return err
@@ -792,7 +790,7 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 		return err
 	}
 
-	c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, hasStopAfter, otherEvents, frontmatter)
+	c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, workflowData.Slices.RunGating.StopAfterDeclared, otherEvents, frontmatter)
 	return nil
 }
 
