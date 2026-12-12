@@ -30,7 +30,7 @@ Create `pkg/workflow/feature/workflowpolicy` to own decoding and resolution of t
   - `strict`: CLI flag, then repository `aw.json`, then frontmatter, then the default of `true`.
   - `features`: main wins per key, then the first import in order. `MainFeatures` keeps main-only flags separately.
   - `UseSamples`: CLI flag, main `features.samples: true`, or any import with `features.samples: true`.
-  - `metadata.docs` and top-level `github-app`: main first, then the first import that supplies a usable value.
+  - `metadata.docs` and top-level `github-app`: main first, then the first import that supplies a usable value. Empty or whitespace-only GitHub App credentials do not reserve the fallback slot, matching activation credential resolution.
   - `inlined-imports` and `docker-image-pull-policy`: main workflow only.
 - The compiler adapter (`pkg/workflow/feature_workflow_policy.go`) builds sections from frontmatter and `ImportsResult.Frontmatters`, and passes the CLI strict flag and repository strict setting as options. The slice performs no file I/O.
 - The result is stored in `FeatureSlices.WorkflowPolicy`. `WorkflowData.Features` is populated from it for compatibility, and `buildInitialWorkflowData` reads `Docs`, `UseSamples`, and `InlinedImports` from it.
