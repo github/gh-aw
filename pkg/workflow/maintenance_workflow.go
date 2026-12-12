@@ -208,7 +208,9 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	// Scan workflows for expires fields and track the minimum expires value
 	hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(workflowDataList, repoConfig)
 	compactionLedgers := collectMaintenanceCompactionLedgers(workflowDataList)
-	hasWorkQueue := slices.ContainsFunc(workflowDataList, isWorkQueueEnabled)
+	hasWorkQueue := slices.ContainsFunc(workflowDataList, func(data *WorkflowData) bool {
+		return data != nil && data.Slices.WorkQueue.RequiresMaintenance()
+	})
 	hasSteering := slices.ContainsFunc(workflowDataList, isSteeringIssueEnabled)
 
 	if !hasExpires && len(compactionLedgers) == 0 && !hasWorkQueue && !hasSteering {

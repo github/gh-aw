@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 
@@ -19,7 +18,7 @@ var workQueueRepoConfigLog = logger.New("workflow:work_queue_repo_config")
 const workQueueRepositoryTemplate = "${{ github.repository }}"
 
 func (c *Compiler) applyRepositoryWorkQueueOptions(data *WorkflowData) error {
-	if !isWorkQueueEnabled(data) || data.workQueueRepoIssuesConfigured {
+	if !isWorkQueueEnabled(data) || data.Slices.WorkQueue.RepoIssuesConfigured {
 		return nil
 	}
 	config, err := c.loadRepoConfig()
@@ -43,37 +42,25 @@ func (c *Compiler) applyRepositoryWorkQueueOptions(data *WorkflowData) error {
 		c.warnLegacyWorkQueueIssues(data)
 		return nil
 	}
-	tool, ok := data.Tools["work-queue"].(map[string]any)
-	if !ok {
-		tool = map[string]any{}
-	}
-	if _, local := tool["issues"]; local {
-		return fmt.Errorf("tools.work-queue.issues conflicts with %s work_queue.issues; configure Issues and labels only in aw.json", RepoConfigFileName)
-	}
-	tool = maps.Clone(tool)
-	if tool == nil {
-		tool = map[string]any{}
-	}
 	var value any
 	if err := json.Unmarshal(issues, &value); err != nil {
 		return fmt.Errorf("%s work_queue.issues: %w", RepoConfigFileName, err)
 	}
+	updated, err := data.Slices.WorkQueue.ApplyRepoIssues(value, RepoConfigFileName)
+	if err != nil {
+		return err
+	}
 	workQueueRepoConfigLog.Printf("Applying work_queue.issues from %s to tools.work-queue", RepoConfigFileName)
-	tool["issues"] = value
-	data.Tools["work-queue"] = tool
-	data.workQueueRepoIssuesConfigured = true
+	data.Slices.WorkQueue = updated
 	return nil
 }
 
 func (c *Compiler) warnLegacyWorkQueueIssues(data *WorkflowData) {
-	tool, ok := data.Tools["work-queue"].(map[string]any)
-	if !ok {
+	if data == nil || !data.Slices.WorkQueue.Config.WorkflowIssuesDeclared {
 		return
 	}
-	if _, configured := tool["issues"]; configured {
-		fmt.Fprintln(os.Stderr, formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
-		c.IncrementWarningCount()
-	}
+	fmt.Fprintln(os.Stderr, formatCompilerMessage(RepoConfigFileName, "warning", "tools.work-queue.issues is deprecated; move global Issue projection and label settings to aw.json work_queue.issues"))
+	c.IncrementWarningCount()
 }
 
 // PrepareWorkQueuePolicy applies the aw.json work_queue settings to a parsed workflow and
@@ -92,7 +79,7 @@ func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath strin
 // configureAWWorkQueue compiles the v5 policy environment for queue participants
 // from aw.json scheduling settings and the worker workflows in the same directory.
 func (c *Compiler) configureAWWorkQueue(data *WorkflowData, markdownPath string) error {
-	if !isWorkQueueEnabled(data) || !isWorkQueueParticipant(data) || data.WorkQueuePolicy == nil {
+	if !isWorkQueueEnabled(data) || !isWorkQueueParticipant(data) || !data.Slices.WorkQueue.HasPolicy() {
 		return nil
 	}
 	config, err := c.loadRepoConfig()
@@ -132,7 +119,7 @@ func (c *Compiler) configureAWWorkQueue(data *WorkflowData, markdownPath string)
 	if err != nil {
 		return fmt.Errorf("work-queue: encode compiled policy: %w", err)
 	}
-	data.WorkQueuePolicy.PolicyJSON = string(encoded)
+	data.Slices.WorkQueue.PolicyJSON = string(encoded)
 	return nil
 }
 

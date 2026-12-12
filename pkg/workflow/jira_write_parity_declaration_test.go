@@ -36,7 +36,7 @@ func jiraParityPlan(t *testing.T, imports string) *connectors.Plan {
 	require.Contains(t, output, "jira_update_issue_summary")
 	require.Contains(t, output, "jira_update_issue_description")
 	require.NotContains(t, extractJobSection(output, "agent"), "JIRA_REST_BASIC_AUTH")
-	return data.Connectors["jira"].SafeOutputs
+	return data.Connectors.Resolved["jira"].SafeOutputs
 }
 
 func TestJiraWriteParitySparseDeclarations(t *testing.T) {

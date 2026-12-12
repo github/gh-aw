@@ -52,8 +52,8 @@ func TestConnectorTriggerConfigSchemaAcceptsValidSubtree(t *testing.T) {
 	} {
 		data, err := parseConnectorConfigWorkflow(t, on)
 		require.NoError(t, err, on)
-		require.Len(t, data.WebhookSubscriptions, 1)
-		encoded, err := data.Connectors["tracker"].Plan.EncodeJSON()
+		require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+		encoded, err := data.Connectors.Resolved["tracker"].Plan.EncodeJSON()
 		require.NoError(t, err)
 		require.Contains(t, encoded, `"project": "OPS"`, on)
 	}
@@ -169,7 +169,7 @@ func TestConnectorTriggerConfigSchemaPreservesExplicitEmptySchema(t *testing.T) 
 
 	data, err := compiler.ParseWorkflowString("---\n"+string(frontmatter)+"---\nRead approved event references only.\n", filepath.Join(root, ".github", "workflows", "connector-config.md"))
 	require.NoError(t, err)
-	config, ok := data.Connectors["tracker"].Plan.TriggerConfig("issue-created")
+	config, ok := data.Connectors.Resolved["tracker"].Plan.TriggerConfig("issue-created")
 	require.True(t, ok)
 	require.Equal(t, map[string]any{"project": json.Number("9007199254740993")}, config)
 }

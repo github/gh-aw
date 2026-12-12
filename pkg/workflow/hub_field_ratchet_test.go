@@ -14,7 +14,7 @@ import (
 // pkg/workflow/feature/<name>/. Separate constants with blank lines to avoid
 // gofmt rebase conflicts when parallel migration PRs tighten different caps.
 
-const maxWorkflowDataFields = 176
+const maxWorkflowDataFields = 171
 
 const maxFrontmatterConfigFields = 40
 

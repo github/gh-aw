@@ -39,8 +39,8 @@ func connectorInferenceAllowedDomains(data *WorkflowData) []string {
 		return nil
 	}
 	var domains []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		if config := data.Connectors[alias]; config != nil && config.Inference != nil {
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		if config := data.Connectors.Resolved[alias]; config != nil && config.Inference != nil {
 			domains = append(domains, config.Inference.AllowedDomains...)
 		}
 	}
@@ -217,7 +217,7 @@ func connectorInferenceEnvKey(key string) bool {
 
 func usesConnectorInference(data *WorkflowData) bool {
 	if data != nil {
-		for _, connector := range data.Connectors {
+		for _, connector := range data.Connectors.Resolved {
 			if connector.Inference != nil {
 				return true
 			}
@@ -233,16 +233,16 @@ type connectorInferenceAuthProvenance struct {
 
 // Only the effective auth installed by the selected profile can generate a grant.
 func usesConnectorInferenceOIDC(data *WorkflowData) bool {
-	if data == nil || data.EngineConfig == nil || data.connectorInferenceAuth == nil {
+	if data == nil || data.EngineConfig == nil || data.Connectors.inferenceAuth == nil {
 		return false
 	}
 	auth := data.EngineConfig.Auth
-	provenance := data.connectorInferenceAuth
+	provenance := data.Connectors.inferenceAuth
 	if auth == nil || auth != provenance.auth || auth.Type != "github-oidc" || auth.Provider != "azure" {
 		return false
 	}
 	inference := provenance.inference
-	connector := data.Connectors[inference.Selection.Connector]
+	connector := data.Connectors.Resolved[inference.Selection.Connector]
 	return connector != nil && connector.Inference == inference && inference.Auth != nil && *inference.Auth == *auth
 }
 
@@ -278,10 +278,10 @@ func (c *Compiler) validateConnectorInferenceConsumers(data *WorkflowData) error
 	return nil
 }
 
-func validateResolvedConnectorInference(data *WorkflowData, configs map[string]*WorkflowConnector, importedEnvSources map[string]string) error {
-	data.connectorInferenceAuth = nil
+func validateResolvedConnectorInference(data *WorkflowData, importedEnvSources map[string]string) error {
+	data.Connectors.inferenceAuth = nil
 	var selected *ResolvedConnectorInference
-	for alias, config := range configs {
+	for alias, config := range data.Connectors.Resolved {
 		inference := config.Inference
 		if inference == nil {
 			continue
@@ -322,7 +322,7 @@ func validateResolvedConnectorInference(data *WorkflowData, configs map[string]*
 		}
 	}
 	if selected != nil {
-		data.connectorInferenceAuth = &connectorInferenceAuthProvenance{inference: selected, auth: data.EngineConfig.Auth}
+		data.Connectors.inferenceAuth = &connectorInferenceAuthProvenance{inference: selected, auth: data.EngineConfig.Auth}
 	}
 	return nil
 }

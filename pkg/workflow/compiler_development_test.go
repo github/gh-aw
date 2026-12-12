@@ -50,6 +50,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 					RemoveLabel: true,
 				},
 			},
+			WorkQueue: workQueueObserverSlice(),
 			Memory: memory.Config{
 				Cache: &memory.CacheConfig{Caches: []memory.CacheEntry{{ID: "default"}}},
 				Drive: &memory.DriveConfig{Drives: []memory.DriveEntry{{ID: "default"}}},
@@ -57,7 +58,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 		},
 		LabelCommandRemoveLabel: true,
 		AdaptiveRouting:         true,
-		Tools:                   map[string]any{"work-queue": true, "github": true},
+		Tools:                   map[string]any{"github": true},
 		ParsedTools:             &Tools{GitHub: &GitHubToolConfig{}},
 		CacheMemoryConfig:       &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
 		DriveMemoryConfig:       &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default"}}},

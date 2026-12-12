@@ -10,13 +10,10 @@ import (
 var workflowDataLog = logger.New("workflow:workflow_data")
 
 type WorkflowData struct {
-	RepoProtectedFilesExclude      []string     // Repository-root path globs from aw.json, additive to handler exclusions
-	SourceDocument                 *aw.Document // Authored source before preprocessing, import merging, or defaults
-	WorkQueuePolicy                *WorkQueuePolicyConfig
-	workQueueRepoIssuesConfigured  bool
+	RepoProtectedFilesExclude      []string         // Repository-root path globs from aw.json, additive to handler exclusions
+	SourceDocument                 *aw.Document     // Authored source before preprocessing, import merging, or defaults
 	scheduleSources                []scheduleSource // on.schedule entries before scattering, in order
-	workQueueBackoff               *workQueueBackoff
-	DryRun                         bool // Disable compiler-managed GitHub mutations while retaining local diagnostics
+	DryRun                         bool             // Disable compiler-managed GitHub mutations while retaining local diagnostics
 	Name                           string
 	WorkflowID                     string            // workflow identifier derived from markdown filename (basename without extension)
 	TrialMode                      bool              // whether the workflow is running in trial mode
@@ -53,10 +50,8 @@ type WorkflowData struct {
 	IncludedFiles                  []string       // list of files included via @include directives (rendered as comment in lock file)
 	ImportInputs                   map[string]any // input values from imports with inputs (for github.aw.inputs.* substitution)
 	On                             string
-	pullRequestTargetWarned        bool // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
-	WebhookSubscriptions           []WebhookSubscription
-	Connectors                     map[string]*WorkflowConnector
-	connectorInferenceAuth         *connectorInferenceAuthProvenance
+	pullRequestTargetWarned        bool           // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
+	Connectors                     ConnectorState // Compiler-resolved connector plans, webhook subscriptions, and inference-auth provenance
 	Permissions                    string
 	Network                        string // top-level network permissions configuration
 	Concurrency                    string // workflow-level concurrency configuration

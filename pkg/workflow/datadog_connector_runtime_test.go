@@ -282,7 +282,7 @@ func TestDatadogConnectorExactIncidentEvidence(t *testing.T) {
 	source := strings.Replace(datadogFixture(t, "workflow.md"), "["+datadogIncidentID+"]", "["+datadogIncidentID+", "+otherID+"]", 1)
 	_, data, _, err := parseDatadogConsumer(t, source)
 	require.NoError(t, err)
-	config := data.Connectors["datadog"]
+	config := data.Connectors.Resolved["datadog"]
 	for _, test := range []struct {
 		plan       *connectors.Plan
 		phase      string
@@ -333,7 +333,7 @@ func TestDatadogConnectorExactNumericMonitorEvidence(t *testing.T) {
 	source := strings.Replace(datadogFixture(t, "workflow.md"), `["12345678"]`, `["12345678", "12345679", "999999999999999"]`, 1)
 	_, data, _, err := parseDatadogConsumer(t, source)
 	require.NoError(t, err)
-	encoded, err := data.Connectors["datadog"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["datadog"].Agent.Encode()
 	require.NoError(t, err)
 	reader, err := connectors.DecodePlan(encoded)
 	require.NoError(t, err)

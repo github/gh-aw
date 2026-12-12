@@ -85,6 +85,8 @@ func newWorkflowBuildContext(parseResult *frontmatterParseResult) *workflowBuild
 
 // setupWorkflowBuildContext initializes engine/tools processing and builds base workflow data.
 func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { //nolint:largefunc // Existing orchestration phase remains centralized.
+	// After schema validation, expand normalized connectors into native MCP
+	// servers, safe outputs, and engine config before downstream consumers run.
 	connectorConfigs, err := c.resolveWorkflowConnectors(ctx.frontmatter.Frontmatter)
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
@@ -153,11 +155,11 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err := c.validateResolvedEngineEnvSecrets(ctx); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
-	if err := validateResolvedConnectorInference(ctx.workflowData, connectorConfigs, engineSetup.importsResult.MergedEnvSources); err != nil {
+	ctx.workflowData.Connectors.Resolved = connectorConfigs
+	if err := validateResolvedConnectorInference(ctx.workflowData, engineSetup.importsResult.MergedEnvSources); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.Connectors = connectorConfigs
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
 	ctx.workflowData.SourceDocument = ctx.document
 	return nil
@@ -536,8 +538,11 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// Use the already extracted output configuration
 	workflowData.SafeOutputs = safeOutputs
 
-	// Extract safe-jobs from safe-outputs.jobs location
-	topSafeJobs := extractSafeJobsFromFrontmatter(frontmatter)
+	// Reuse the already-decoded top-level safe-jobs when merging imported/included jobs.
+	var topSafeJobs map[string]*SafeJobConfig
+	if workflowData.SafeOutputs != nil {
+		topSafeJobs = workflowData.SafeOutputs.Jobs
+	}
 
 	// Process @include directives to extract additional safe-outputs configurations
 	includedSafeOutputsConfigs, err := parser.ExpandIncludesForSafeOutputs(markdown, markdownDir, c.getSharedImportCache())
@@ -547,8 +552,8 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 
 	// Combine imported safe-outputs with included safe-outputs
 	var allSafeOutputsConfigs []string
-	if len(importsResult.MergedSafeOutputs) > 0 {
-		allSafeOutputsConfigs = append(allSafeOutputsConfigs, importsResult.MergedSafeOutputs...)
+	if importsResult != nil {
+		allSafeOutputsConfigs = append(allSafeOutputsConfigs, ExtractImportedSafeOutputs(importsResult.Frontmatters)...)
 	}
 	if len(includedSafeOutputsConfigs) > 0 {
 		allSafeOutputsConfigs = append(allSafeOutputsConfigs, includedSafeOutputsConfigs...)
@@ -580,16 +585,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		workflowData.SafeOutputs.GitHubApp = includedApp
 	}
 
-	// Merge safe-outputs types from imports.
-	// Pass the raw safe-outputs map from frontmatter so MergeSafeOutputs can distinguish
-	// between types the user explicitly configured and types that were auto-defaulted by
-	// extractSafeOutputsConfig. Without this, auto-defaults (e.g. threat-detection) would
-	// prevent imported configurations for those types from being merged.
-	rawSafeOutputsMap, ok := frontmatter["safe-outputs"].(map[string]any)
-	if !ok {
-		rawSafeOutputsMap = nil
-	}
-	mergedSafeOutputs, err := c.MergeSafeOutputs(workflowData.SafeOutputs, allSafeOutputsConfigs, rawSafeOutputsMap)
+	mergedSafeOutputs, err := c.MergeSafeOutputs(workflowData.SafeOutputs, allSafeOutputsConfigs, nil)
 	if err != nil {
 		return fmt.Errorf("failed to merge safe-outputs from imports: %w", err)
 	}

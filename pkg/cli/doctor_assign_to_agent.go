@@ -161,7 +161,7 @@ func readDoctorAssignmentConfig(file string, cache *parser.ImportCache, compiler
 			return nil, "", fmt.Errorf("failed to read safe outputs in %s: %w", file, err)
 		}
 	}
-	config, err = compiler.MergeSafeOutputs(config, append(imports.MergedSafeOutputs, included...), raw)
+	config, err = compiler.MergeSafeOutputs(config, append(workflow.ExtractImportedSafeOutputs(imports.Frontmatters), included...), raw)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to merge safe outputs in %s: %w", file, err)
 	}

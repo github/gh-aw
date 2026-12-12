@@ -109,20 +109,54 @@ func getSafeOutputTypeKeys() ([]string, error) {
 	})
 }
 
-// MergeSafeOutputs merges safe-outputs configurations from imports into the top-level safe-outputs.
-// Returns an error if a conflict is detected (same safe-output type defined in both main and imported).
-//
-// topRawSafeOutputs is the raw safe-outputs map from the main workflow's frontmatter (may be nil).
-// When provided, only keys explicitly present in the raw map are treated as "defined" in the main
-// workflow for the purpose of conflict detection. This prevents auto-defaults applied by
-// extractSafeOutputsConfig (e.g. threat-detection, noop, missing-tool) from blocking import
-// configurations for types the user never explicitly configured.
-// When nil, the processed topSafeOutputs config fields are used to determine defined types
-// (legacy behavior used by unit tests that construct configs directly).
+// ExtractImportedSafeOutputs returns JSON-encoded safe-outputs sections from
+// ordered imported frontmatters, skipping imports without a non-empty safe-outputs block.
+func ExtractImportedSafeOutputs(frontmatters []parser.ImportedFrontmatter) []string {
+	var configs []string
+	for _, imported := range frontmatters {
+		section, exists := imported.Frontmatter["safe-outputs"]
+		if !exists {
+			continue
+		}
+		encoded, err := json.Marshal(section)
+		if err != nil {
+			continue
+		}
+		content := strings.TrimSpace(string(encoded))
+		if content == "" || content == "{}" {
+			continue
+		}
+		configs = append(configs, content)
+	}
+	return configs
+}
+
+type safeOutputMergePresence struct {
+	keys      map[string]struct{}
+	prExpires bool
+	prDraft   bool
+}
+
+func captureSafeOutputMergePresence(config map[string]any) safeOutputMergePresence {
+	if config == nil {
+		return safeOutputMergePresence{}
+	}
+	presence := safeOutputMergePresence{keys: make(map[string]struct{}, len(config))}
+	for key := range config {
+		presence.keys[key] = struct{}{}
+	}
+	pr, _ := config["create-pull-request"].(map[string]any)
+	_, presence.prExpires = pr["expires"]
+	_, presence.prDraft = pr["draft"]
+	return presence
+}
+
+// MergeSafeOutputs merges imported configurations. Authored keys captured at
+// extraction distinguish explicit settings from auto-defaults. A raw map can
+// supply those keys for callers constructing the top-level config directly.
 //
 //nolint:largefunc // Existing import merge flow remains sequential to preserve conflict and precedence semantics.
 func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedSafeOutputsJSON []string, topRawSafeOutputs map[string]any) (*SafeOutputsConfig, error) {
-	topRawSafeOutputs = normalizeMissingReportKeys(topRawSafeOutputs)
 	importsLog.Print("Merging safe-outputs from imports")
 
 	if len(importedSafeOutputsJSON) == 0 {
@@ -136,16 +170,20 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 		return nil, fmt.Errorf("failed to get safe output type keys: %w", err)
 	}
 
-	// Collect all safe output types defined in the top-level config.
-	// When topRawSafeOutputs is provided (from raw frontmatter), use only keys that are
-	// explicitly present in the raw map to avoid counting auto-defaults as user-defined types.
-	// When nil, fall back to inspecting the processed config struct (legacy/test behaviour).
+	var authored safeOutputMergePresence
+	if topRawSafeOutputs != nil {
+		authored = captureSafeOutputMergePresence(normalizeMissingReportKeys(topRawSafeOutputs))
+	} else if topSafeOutputs != nil {
+		authored = topSafeOutputs.authored
+	}
+
+	// Configs constructed directly without authored metadata retain the legacy typed fallback.
 	topDefinedTypes := make(map[string]struct {
 	})
 	if topSafeOutputs != nil {
 		for _, key := range typeKeys {
-			if topRawSafeOutputs != nil {
-				if _, exists := topRawSafeOutputs[key]; exists {
+			if authored.keys != nil {
+				if _, exists := authored.keys[key]; exists {
 					topDefinedTypes[key] = struct {
 					}{}
 				}
@@ -161,6 +199,7 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	importedDefinedTypes := make(map[string]struct {
 	})
 	importedCreatePullRequestDefaults := make(map[string]any)
+	mainPRFields := map[string]bool{"expires": authored.prExpires, "draft": authored.prDraft}
 
 	// Collect all imported configs. This includes configs with only meta fields (like allowed-domains,
 	// staged, env, github-token, max-patch-size, runs-on) as well as those defining safe output types.
@@ -207,13 +246,9 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 			if _, exists := config[key]; exists {
 				if setutil.Contains(topDefinedTypes, key) {
 					if key == "create-pull-request" {
-						localConfig, ok := topRawSafeOutputs[key].(map[string]any)
-						if !ok || localConfig == nil {
-							localConfig = map[string]any{}
-						}
 						if importedConfig, ok := config[key].(map[string]any); ok {
 							for _, field := range []string{"expires", "draft"} {
-								if _, defined := localConfig[field]; defined {
+								if mainPRFields[field] {
 									continue
 								}
 								if value, defined := importedConfig[field]; defined {
@@ -245,10 +280,8 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 				}{}
 			}
 		}
-		if topRawSafeOutputs != nil {
-			if _, exists := topRawSafeOutputs["steer"]; exists {
-				delete(config, "steer")
-			}
+		if _, exists := authored.keys["steer"]; exists {
+			delete(config, "steer")
 		}
 
 		importedConfigs = append(importedConfigs, config)
@@ -277,19 +310,21 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 	}
 
 	// Track explicit settings so later imports cannot replace disables with defaults.
-	explicitSafeOutputs := make(map[string]any)
-	maps.Copy(explicitSafeOutputs, topRawSafeOutputs)
+	explicitSafeOutputs := make(map[string]struct{})
+	maps.Copy(explicitSafeOutputs, authored.keys)
 
 	// Merge each imported config
 	for _, config := range importedConfigs {
 		var err error
-		result, err = mergeSafeOutputConfig(result, config, explicitSafeOutputs, topRawSafeOutputs, c)
+		result, err = mergeSafeOutputConfig(result, config, explicitSafeOutputs, c)
 		if err != nil {
 			return nil, err
 		}
-		maps.Copy(explicitSafeOutputs, config)
+		for key := range config {
+			explicitSafeOutputs[key] = struct{}{}
+		}
 		// Imported require-agent-success values are OR-combined; only the main workflow can override them.
-		if _, defined := topRawSafeOutputs["require-agent-success"]; !defined {
+		if _, defined := authored.keys["require-agent-success"]; !defined {
 			delete(explicitSafeOutputs, "require-agent-success")
 		}
 	}
@@ -301,14 +336,10 @@ func (c *Compiler) MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedS
 			},
 		})
 		if importedConfig != nil && importedConfig.CreatePullRequests != nil {
-			localConfig, ok := topRawSafeOutputs["create-pull-request"].(map[string]any)
-			if !ok || localConfig == nil {
-				localConfig = map[string]any{}
-			}
-			if _, defined := localConfig["expires"]; !defined {
+			if !authored.prExpires {
 				result.CreatePullRequests.Expires = importedConfig.CreatePullRequests.Expires
 			}
-			if _, defined := localConfig["draft"]; !defined {
+			if !authored.prDraft {
 				result.CreatePullRequests.Draft = importedConfig.CreatePullRequests.Draft
 			}
 		}
@@ -376,7 +407,7 @@ func hasSafeOutputType(config *SafeOutputsConfig, key string) bool {
 	return hasSafeOutputFieldSet(config, handler.StructField)
 }
 
-func mergeAutoDefaultedSafeOutput[T any](result **T, imported *T, config, explicitSafeOutputs map[string]any, key string) {
+func mergeAutoDefaultedSafeOutput[T any](result **T, imported *T, config map[string]any, explicitSafeOutputs map[string]struct{}, key string) {
 	_, hasImported := config[key]
 	_, hasExplicit := explicitSafeOutputs[key]
 	if hasImported || (*result == nil && !hasExplicit && imported != nil) {
@@ -404,10 +435,9 @@ func preserveImportedSystemHandlers(config map[string]any) map[string]any {
 // mergeSafeOutputConfig merges a single imported config map into the result SafeOutputsConfig
 //
 //nolint:largefunc // Existing meta-field merge flow remains centralized for consistent import semantics.
-func mergeSafeOutputConfig(result *SafeOutputsConfig, config, explicitSafeOutputs, topRawSafeOutputs map[string]any, c *Compiler) (*SafeOutputsConfig, error) {
+func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, explicitSafeOutputs map[string]struct{}, c *Compiler) (*SafeOutputsConfig, error) {
 	config = normalizeMissingReportKeys(config)
 	config = preserveImportedSystemHandlers(config)
-	explicitSafeOutputs = normalizeMissingReportKeys(explicitSafeOutputs)
 	importsLog.Printf("Merging imported safe-output config: key_count=%d", len(config))
 	// Create a frontmatter-like structure for extractSafeOutputsConfig
 	frontmatter := map[string]any{
@@ -573,8 +603,8 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config, explicitSafeOutput
 		result.Steps = append(result.Steps, importedConfig.Steps...)
 	}
 
-	// NOTE: Jobs are NOT merged here. They are handled separately in compiler_orchestrator.go
-	// via mergeSafeJobsFromIncludedConfigs and extractSafeJobsFromFrontmatter.
+	// NOTE: Jobs are NOT merged here. They are handled separately in compiler_orchestrator_workflow.go
+	// via mergeSafeJobsFromIncludedConfigs.
 	// The Jobs field is managed independently from other safe-output types to support
 	// complex merge scenarios and conflict detection across multiple imports.
 

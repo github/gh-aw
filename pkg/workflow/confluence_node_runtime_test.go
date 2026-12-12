@@ -41,7 +41,7 @@ func TestConfluenceBundledNodeCompilation(t *testing.T) {
 	require.NotContains(t, data.Tools, "connector-confluence")
 	tool := data.Tools["confluence"].(map[string]any)
 	require.Equal(t, "node", tool["entrypoint"])
-	require.Equal(t, []string{"get-page"}, data.Connectors["confluence"].Agent.ToolNames())
+	require.Equal(t, []string{"get-page"}, data.Connectors.Resolved["confluence"].Agent.ToolNames())
 	require.Contains(t, fmt.Sprint(tool["entrypointArgs"]), "/actions/connector_runtime.cjs serve")
 	for operation, qualified := range map[string]string{
 		"create-runbook": "confluence_create_runbook", "add-review-comment": "confluence_add_review_comment",
@@ -76,7 +76,7 @@ new (require("node:vm").Script)(source);
 func TestConfluenceBundledNodeSafeOutputs(t *testing.T) {
 	_, data, _, err := confluencePublicWorkflow(t, confluencePublicImport, confluencePublicSelections)
 	require.NoError(t, err)
-	plan := data.Connectors["confluence"].SafeOutputs
+	plan := data.Connectors.Resolved["confluence"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	for _, operation := range []string{"create-runbook", "add-review-comment"} {
@@ -152,7 +152,7 @@ executeConnector(input.encoded, "safe-output", input.operation, input.args,
 func TestConfluenceBundledNodeMCP(t *testing.T) {
 	_, data, _, err := confluencePublicWorkflow(t, confluencePublicImport, "tools:\n  confluence: [get-page]\n")
 	require.NoError(t, err)
-	encoded, err := data.Connectors["confluence"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["confluence"].Agent.Encode()
 	require.NoError(t, err)
 	response, err := os.ReadFile("../connectors/testdata/providers/confluence/pages-response.json")
 	require.NoError(t, err)
@@ -203,7 +203,7 @@ serve(input.encoded, Readable.from(messages.map(value => JSON.stringify(value)+"
 func TestConfluenceBundledNodeResponseGuards(t *testing.T) {
 	_, data, _, err := confluencePublicWorkflow(t, confluencePublicImport, "tools:\n  confluence: [get-page]\n")
 	require.NoError(t, err)
-	encoded, err := data.Connectors["confluence"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["confluence"].Agent.Encode()
 	require.NoError(t, err)
 	fixture, err := os.ReadFile("../connectors/testdata/providers/confluence/pages-response.json")
 	require.NoError(t, err)
@@ -242,7 +242,7 @@ const {executeConnector} = require(process.argv[1]);
 func TestConfluenceBundledNodeDeniesBeforeCredentials(t *testing.T) {
 	_, data, _, err := confluencePublicWorkflow(t, confluencePublicImport, confluencePublicSelections)
 	require.NoError(t, err)
-	encoded, err := data.Connectors["confluence"].SafeOutputs.Encode()
+	encoded, err := data.Connectors.Resolved["confluence"].SafeOutputs.Encode()
 	require.NoError(t, err)
 	output := confluenceNodeCommand(t, `
 const assert = require("node:assert/strict");

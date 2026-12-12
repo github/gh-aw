@@ -170,7 +170,7 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 	for _, worker := range []bool{false, true} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
 		if worker {
-			data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
+			data.Slices.WorkQueue = workQueueWorkerSlice()
 		}
 
 		permissions := computeConclusionJobPermissions(data)
@@ -248,8 +248,8 @@ func TestConclusionIssueReportingCompatibility(t *testing.T) {
 		want string
 	}{
 		{"steering", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steer: true}}, "steer"},
-		{"issue queue worker", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}}}, "work queue"},
-		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}, ""},
+		{"issue queue worker", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": true, "issues": true})}}, "work queue"},
+		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}, ""},
 		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}}}}, "status comments"},
 		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}}}, "reaction cleanup"},
 	}

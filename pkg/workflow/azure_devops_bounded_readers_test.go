@@ -51,7 +51,7 @@ func azureBoundedReaderPlan(t *testing.T) *connectors.Plan {
 	t.Helper()
 	_, data, _, err := parseAzureWorkItemParity(t, azureBoundedReaderGrants, azureBoundedReaderSelection)
 	require.NoError(t, err)
-	encoded, err := data.Connectors["azure-devops"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["azure-devops"].Agent.Encode()
 	require.NoError(t, err)
 	plan, err := connectors.DecodePlan(encoded)
 	require.NoError(t, err)
@@ -379,7 +379,7 @@ func TestAzureBoundedReadersGoResponseEvidence(t *testing.T) {
 func TestAzureBoundedReadersIndependentSelectionAndCredentials(t *testing.T) {
 	_, registered, _, err := parseAzureWorkItemParity(t, "", "")
 	require.NoError(t, err)
-	require.Empty(t, registered.Connectors)
+	require.Empty(t, registered.Connectors.Resolved)
 	for _, fixture := range azureBoundedReaderFixtures(t) {
 		t.Run(fixture.Operation, func(t *testing.T) {
 			selection := "tools:\n  azure-devops: [" + fixture.Operation + "]\n"
@@ -387,9 +387,9 @@ func TestAzureBoundedReadersIndependentSelectionAndCredentials(t *testing.T) {
 			require.Error(t, err, "writer specimen grants and unrelated reader credentials cannot enable new readers")
 			compiler, data, path, err := parseAzureWorkItemParity(t, azureBoundedReaderGrants, selection)
 			require.NoError(t, err)
-			plan := data.Connectors["azure-devops"].Agent
+			plan := data.Connectors.Resolved["azure-devops"].Agent
 			require.Equal(t, []string{fixture.Secret}, plan.Secrets())
-			require.Nil(t, data.Connectors["azure-devops"].SafeOutputs)
+			require.Nil(t, data.Connectors.Resolved["azure-devops"].SafeOutputs)
 			output, err := compiler.CompileToYAML(data, path)
 			require.NoError(t, err)
 			require.Contains(t, output, "${{ secrets."+fixture.Secret+" }}")

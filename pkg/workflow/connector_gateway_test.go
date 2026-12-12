@@ -43,8 +43,8 @@ func TestConnectorGatewayCompilation(t *testing.T) {
 	} {
 		compiler, data, err := parseConnectorGateway(t, on, true)
 		require.NoError(t, err)
-		require.Len(t, data.WebhookSubscriptions, 1)
-		subscription := data.WebhookSubscriptions[0]
+		require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+		subscription := data.Connectors.WebhookSubscriptions[0]
 		require.NotNil(t, subscription.Connector)
 		require.Equal(t, "example.com/hmac-sha256", subscription.Connector.VerificationProfile)
 		require.Equal(t, []string{"https://api.example.com"}, subscription.Connector.Origins)
@@ -85,9 +85,9 @@ func TestConnectorGatewayFlatSelectionsAndNativeEvents(t *testing.T) {
 	on := "on:\n  gateway-dispatch:\n    tracker: [issue-created]\n    projects-items:\n      project_id: PVT_example\n      types: [edited]\n"
 	_, data, err := parseConnectorGateway(t, on, true)
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 2)
-	require.Equal(t, "projects_v2_item", data.WebhookSubscriptions[0].Event)
-	require.NotNil(t, data.WebhookSubscriptions[1].Connector)
+	require.Len(t, data.Connectors.WebhookSubscriptions, 2)
+	require.Equal(t, "projects_v2_item", data.Connectors.WebhookSubscriptions[0].Event)
+	require.NotNil(t, data.Connectors.WebhookSubscriptions[1].Connector)
 }
 
 func TestConnectorGatewayRejectsWrapperAndReservedAliases(t *testing.T) {
@@ -117,14 +117,14 @@ func TestConnectorGatewayMultipleFlatAliases(t *testing.T) {
 	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
 	data, err := compiler.ParseWorkflowString("---\n"+string(content)+"---\nInspect approved references.\n", filepath.Join(root, "two.md"))
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 2)
-	require.NotEqual(t, data.WebhookSubscriptions[0].Event, data.WebhookSubscriptions[1].Event)
+	require.Len(t, data.Connectors.WebhookSubscriptions, 2)
+	require.NotEqual(t, data.Connectors.WebhookSubscriptions[0].Event, data.Connectors.WebhookSubscriptions[1].Event)
 }
 
 func TestConnectorGatewayGoToNodeRelay(t *testing.T) {
 	_, data, err := parseConnectorGateway(t, "on:\n  gateway-dispatch:\n    tracker: [issue-created]\n", true)
 	require.NoError(t, err)
-	payload, err := json.Marshal(data.WebhookSubscriptions)
+	payload, err := json.Marshal(data.Connectors.WebhookSubscriptions)
 	require.NoError(t, err)
 	node, err := exec.LookPath("node")
 	require.NoError(t, err)
@@ -238,9 +238,9 @@ func TestConnectorGatewayImportedProviderSubscriptions(t *testing.T) {
 			require.NoError(t, err)
 			data, err := c.ParseWorkflowString("---\n"+string(consumer)+"---\nRead only event references.\n", filepath.Join(root, ".github", "workflows", "gateway.md"))
 			require.NoError(t, err)
-			require.Len(t, data.WebhookSubscriptions, len(triggers))
-			require.Nil(t, data.Connectors[provider].Agent)
-			require.Nil(t, data.Connectors[provider].SafeOutputs)
+			require.Len(t, data.Connectors.WebhookSubscriptions, len(triggers))
+			require.Nil(t, data.Connectors.Resolved[provider].Agent)
+			require.Nil(t, data.Connectors.Resolved[provider].SafeOutputs)
 		})
 	}
 }
