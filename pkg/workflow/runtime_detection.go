@@ -20,12 +20,8 @@ func cloneRuntimeRequirements(requirements []RuntimeRequirement) []RuntimeRequir
 	cloned := make([]RuntimeRequirement, len(requirements))
 	copy(cloned, requirements)
 	for i, req := range cloned {
-		if req.ExtraFields == nil {
-			continue
-		}
-		extraFields := make(map[string]any, len(req.ExtraFields))
-		maps.Copy(extraFields, req.ExtraFields)
-		cloned[i].ExtraFields = extraFields
+		cloned[i].Runtime = cloneRuntime(req.Runtime)
+		cloned[i].ExtraFields = maps.Clone(req.ExtraFields)
 	}
 	return cloned
 }

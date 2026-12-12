@@ -1200,6 +1200,49 @@ strict: false
 	assert.Equal(t, "unknown-org/unpinned-action", unpinnedRes2.ActionResolutionFailures[0].Repo)
 }
 
+func TestCompileResult_SafeOutputActionFailuresSurviveRecompile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "safe-action.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+safe-outputs:
+  actions:
+    custom-output:
+      uses: unknown-org/unpinned-action@v1
+---
+
+# Safe Output Action
+`), 0o600))
+
+	compiler := NewCompiler(WithSkipValidation(true))
+	compiler.SetQuiet(true)
+	compiler.gitRoot = dir
+	compiler.actionCache = NewActionCache(dir)
+	compiler.actionResolver = NewActionResolver(compiler.actionCache)
+	compiler.actionResolver.offline = true
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	action := data.SafeOutputs.Actions["custom-output"]
+	require.NotNil(t, action)
+	action.Inputs = map[string]*ActionYAMLInput{}
+
+	for range 2 {
+		result, err := compiler.CompileWorkflowDataWithResult(data, path)
+		require.NoError(t, err)
+		lock, err := os.ReadFile(filepath.Join(dir, "safe-action.lock.yml"))
+		require.NoError(t, err)
+		manifest, err := ExtractGHAWManifestFromLockFile(string(lock))
+		require.NoError(t, err)
+		require.NotNil(t, manifest)
+		failure := GHAWManifestResolutionFailure{Repo: "unknown-org/unpinned-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"}
+		assert.Contains(t, result.ActionResolutionFailures, failure)
+		assert.Contains(t, manifest.ResolutionFailures, failure)
+		assert.Empty(t, action.ResolvedRef, "compilation must not store fallback refs on parsed actions")
+	}
+}
+
 func TestPermissionsCache_PerCompileStateAndErrorPreservation(t *testing.T) {
 	compiler := NewCompiler(WithSkipValidation(true))
 	compiler.SetQuiet(true)

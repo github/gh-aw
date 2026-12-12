@@ -58,9 +58,11 @@ func TestDetectRuntimeRequirementsCached_CacheHitReturnsDeepCopy(t *testing.T) {
 
 	first := compiler.detectRuntimeRequirementsCached(workflowData)
 	require.Len(t, first, 1, "cache hit should return the cached runtime requirements")
+	require.NotSame(t, compiler.compileState.runtimeRequirements[0].Runtime, first[0].Runtime)
 
 	first[0].Version = "mutated-version"
 	first[0].ExtraFields["cache"] = "mutated-cache"
+	first[0].Runtime.Commands[0] = "mutated-command"
 
 	require.Equal(t, "24", compiler.compileState.runtimeRequirements[0].Version, "mutating a cache-hit result must not change the cached version")
 	require.Equal(t, "npm", compiler.compileState.runtimeRequirements[0].ExtraFields["cache"], "mutating a cache-hit result must not change cached extra fields")
@@ -69,6 +71,7 @@ func TestDetectRuntimeRequirementsCached_CacheHitReturnsDeepCopy(t *testing.T) {
 	require.Len(t, second, 1, "subsequent cache hits should continue to return one cached runtime requirement")
 	require.Equal(t, "24", second[0].Version, "subsequent cache hits should return the original cached version")
 	require.Equal(t, "npm", second[0].ExtraFields["cache"], "subsequent cache hits should return a deep-cloned extra-fields map")
+	require.Equal(t, "node", second[0].Runtime.Commands[0])
 
 	// A distinct WorkflowData (for example original vs dry-run copy) must neither
 	// inherit nor overwrite the rendered workflow's cached requirements.

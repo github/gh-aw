@@ -291,6 +291,18 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		requireSelfHostedRunners = requireSelfHostedRunners || repoConfig.RequireSelfHostedRunners
 	}
 
+	if outputs := workflowData.SafeOutputs; outputs != nil && len(outputs.Actions) > 0 {
+		// Resolved action metadata belongs to this compile, including any fallback refs.
+		working := *outputs
+		working.Actions = make(map[string]*SafeOutputActionConfig, len(outputs.Actions))
+		for name, action := range outputs.Actions {
+			config := *action
+			working.Actions[name] = &config
+		}
+		workflowData.SafeOutputs = &working
+		defer func() { workflowData.SafeOutputs = outputs }()
+	}
+
 	// Generate the YAML content along with the collected body secrets and action refs
 	// (returned to avoid a second scan of the full YAML in the caller for safe update enforcement).
 	yamlContent, bodySecrets, bodyActions, err := c.generateYAML(workflowData, markdownPath)
