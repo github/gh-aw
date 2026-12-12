@@ -97,6 +97,7 @@ func (c *Compiler) resetForParse(markdownPath string) {
 // needed by compilation (such as custom engine registrations) and long-lived
 // compiler options/caches intact.
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
+	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
 	c.stepOrderTracker = NewStepOrderTracker()
 	c.wildcardAppTokenSteps = nil

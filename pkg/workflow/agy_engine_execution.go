@@ -8,6 +8,10 @@ import (
 )
 
 func (e *AgyEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+}
+
+func (e *AgyEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
 	firewallEnabled := isFirewallEnabled(workflowData)
 	commandName := "agy"
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
@@ -15,7 +19,7 @@ func (e *AgyEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string
 	}
 	engineCommand := fmt.Sprintf("%s %s %s", nodeRuntimeResolutionCommand,
 		path.Join(SetupActionDestinationShell, e.GetHarnessScriptName()), shellEscapeArg(commandName))
-	command := e.buildExecutionCommand(workflowData, logFile, engineCommand, firewallEnabled)
+	command := e.buildExecutionCommand(workflowData, logFile, engineCommand, firewallEnabled, pins)
 	env := e.buildExecutionEnv(workflowData, firewallEnabled)
 	step := []string{
 		"      - name: Execute experimental Agy CLI",
@@ -29,7 +33,7 @@ func (e *AgyEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string
 	}
 }
 
-func (e *AgyEngine) buildExecutionCommand(workflowData *WorkflowData, logFile, engineCommand string, firewallEnabled bool) string {
+func (e *AgyEngine) buildExecutionCommand(workflowData *WorkflowData, logFile, engineCommand string, firewallEnabled bool, pins actionPinServices) string {
 	if !firewallEnabled {
 		return fmt.Sprintf("set -o pipefail\nexport no_proxy=\"${NO_PROXY:-}\"\nprintf '%%s' \"$(date +%%s%%3N)\" > %s\ntouch %s\n%s 2>&1 | tee -a %s",
 			AgentCLIStartMsPath, AgentStepSummaryPath, engineCommand, logFile)
@@ -52,6 +56,7 @@ func (e *AgyEngine) buildExecutionCommand(workflowData *WorkflowData, logFile, e
 		PathSetup:          "touch " + AgentStepSummaryPath,
 		AllowedDomains:     allowedDomains,
 		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetRequiredSecretNames(workflowData)),
+		actionPins:         pins,
 	})
 }
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -106,20 +107,24 @@ func TestRepoMemoryDailyAICWriterFilterExemption(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		backend   string
-		credits   *string
+		credits   string
 		memoryIDs []string
 		writerID  string
 	}{
 		{name: "ordinary memory", memoryIDs: []string{"default"}},
-		{name: "artifact backend", credits: strPtr("10000"), memoryIDs: []string{"default"}},
-		{name: "default selected", backend: maxDailyAICBackendRepoMemory, memoryIDs: []string{"other", "default"}, writerID: "default"},
-		{name: "first selected", backend: maxDailyAICBackendRepoMemory, memoryIDs: []string{"first", "other"}, writerID: "first"},
+		{name: "artifact backend", credits: "10000", memoryIDs: []string{"default"}},
+		{name: "default selected", backend: dailyaicredits.BackendRepoMemory, memoryIDs: []string{"other", "default"}, writerID: "default"},
+		{name: "first selected", backend: dailyaicredits.BackendRepoMemory, memoryIDs: []string{"first", "other"}, writerID: "first"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				MaxDailyAICBackend: tc.backend,
-				MaxDailyAICredits:  tc.credits,
-				RepoMemoryConfig:   &RepoMemoryConfig{},
+				Slices: FeatureSlices{
+					DailyAICredits: dailyaicredits.Resolved{
+						Backend: tc.backend,
+						Limit:   tc.credits,
+					},
+				},
+				RepoMemoryConfig: &RepoMemoryConfig{},
 			}
 			for _, id := range tc.memoryIDs {
 				data.RepoMemoryConfig.Memories = append(data.RepoMemoryConfig.Memories, RepoMemoryEntry{ID: id})

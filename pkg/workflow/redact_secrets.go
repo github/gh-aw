@@ -217,7 +217,7 @@ func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlConten
 	secretMaskingLog.Printf("Generating redaction step for %d secret(s)", len(secretReferences))
 	yaml.WriteString("      - name: Redact secrets in logs\n")
 	yaml.WriteString("        if: always()\n")
-	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	durableCopilot := stagedDurableFiles && data.durableExecutionPlan != nil && data.EngineConfig != nil && data.EngineConfig.ID == "copilot"
@@ -236,11 +236,11 @@ func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlConten
 	}
 
 	// Inject custom secret masking steps if configured
-	if data.SecretMasking != nil && len(data.SecretMasking.Steps) > 0 {
-		secretMaskingLog.Printf("Injecting %d custom secret masking steps", len(data.SecretMasking.Steps))
+	if steps := secretMaskingSteps(data); len(steps) > 0 {
+		secretMaskingLog.Printf("Injecting %d custom secret masking steps", len(steps))
 		for i, id := range customSecretMaskingStepIDs(data) {
-			if i >= 0 && i < len(data.SecretMasking.Steps) {
-				trackedStep := maps.Clone(data.SecretMasking.Steps[i])
+			if i >= 0 && i < len(steps) {
+				trackedStep := maps.Clone(steps[i])
 				trackedStep["id"] = id
 				c.generateCustomSecretMaskingStep(yaml, trackedStep, data)
 			}
@@ -254,7 +254,7 @@ func writeSecretRedactionScript(yaml *strings.Builder, data *WorkflowData, durab
 	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/redact_secrets.cjs');\n")
 
 	var options []string
-	if data.SecretMasking != nil && len(data.SecretMasking.Steps) > 0 {
+	if hasSecretMaskingSteps(data) {
 		options = append(options, "prepareForCustomMasking: true")
 	}
 	if durableCopilot {
@@ -288,12 +288,13 @@ func writeSecretRedactionEnvironment(yaml *strings.Builder, secretReferences, dy
 // customSecretMaskingStepIDs preserves explicit IDs and assigns stable, non-conflicting
 // IDs to unnamed hooks so their actual outcomes can gate artifact uploads.
 func customSecretMaskingStepIDs(data *WorkflowData) []string {
-	if data.SecretMasking == nil {
+	steps := secretMaskingSteps(data)
+	if len(steps) == 0 {
 		return nil
 	}
-	ids := make([]string, 0, len(data.SecretMasking.Steps))
+	ids := make([]string, 0, len(steps))
 	used := map[string]struct{}{"redact_secrets": {}}
-	for _, step := range data.SecretMasking.Steps {
+	for _, step := range steps {
 		id := ""
 		if configuredID, ok := step["id"].(string); ok {
 			id = configuredID

@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"context"
 	"fmt"
 	"path"
 	"slices"
@@ -16,24 +15,6 @@ const (
 	detectionExecutionEvidencePath = constants.ThreatDetectionDir + "/execution.json"
 	evalsExecutionEvidencePath     = constants.TmpGhAwDirSlash + "evals/execution.json"
 )
-
-func (c *Compiler) engineInstallationSteps(engine CodingAgentEngine, data *WorkflowData) []GitHubActionStep {
-	if ctxEngine, ok := engine.(interface {
-		getInstallationSteps(context.Context, *WorkflowData) []GitHubActionStep
-	}); ok {
-		return ctxEngine.getInstallationSteps(c.requestContext(), data)
-	}
-	return engine.GetInstallationSteps(data)
-}
-
-func (c *Compiler) engineDurableExecutionPlan(engine CodingAgentEngine, data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
-	if ctxEngine, ok := engine.(interface {
-		getDurableExecutionPlan(context.Context, *WorkflowData, string) (*DurableExecutionPlan, error)
-	}); ok {
-		return ctxEngine.getDurableExecutionPlan(c.requestContext(), data, logFile)
-	}
-	return engine.GetDurableExecutionPlan(data, logFile)
-}
 
 func (c *Compiler) generateAgentRateLimitSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) {
 	if data == nil {
@@ -51,7 +32,7 @@ func (c *Compiler) generateAgentRateLimitSnapshotStep(yaml *strings.Builder, dat
 		yaml.WriteString("        if: always()\n")
 	}
 	yaml.WriteString("        continue-on-error: true\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        with:\n")
 	fmt.Fprintf(yaml, "          github-token: %s\n", token) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("          script: |\n")
@@ -214,7 +195,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 		return
 	}
 
-	steps := engine.GetExecutionSteps(data, logFile)
+	steps := getEngineExecutionStepsWithPins(engine, data, logFile, c.pinServices())
 	if data.durableExecutionPlan != nil {
 		steps = data.durableExecutionPlan.ExecutionSteps
 	}
@@ -299,7 +280,7 @@ func (c *Compiler) generateLogParsing(yaml *strings.Builder, data *WorkflowData,
 	yaml.WriteString("      - name: Parse agent logs for step summary\n")
 	fmt.Fprintf(yaml, "        if: %s\n", logParsingCondition(engine)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString(protectedSessionCaptureParserID(engine))
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        env:\n")
 	fmt.Fprintf(yaml, "          GH_AW_AGENT_OUTPUT: %s\n", logFileForParsing) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	if behaviorEngine, ok := engine.(*BehaviorDefinedEngine); ok && behaviorEngine.protectedSessionCaptureEnabled() {
@@ -356,7 +337,7 @@ func (c *Compiler) generateMCPScriptsLogParsing(yaml *strings.Builder, data *Wor
 
 	yaml.WriteString("      - name: Parse MCP Scripts logs for step summary\n")
 	yaml.WriteString("        if: always()\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 
@@ -374,8 +355,8 @@ func (c *Compiler) generateMCPGatewayLogParsing(yaml *strings.Builder, data *Wor
 
 	yaml.WriteString("      - name: Parse MCP Gateway logs for step summary\n")
 	yaml.WriteString("        if: always()\n")
-	fmt.Fprintf(yaml, "        id: %s\n", constants.ParseMCPGatewayStepID)                     //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        id: %s\n", constants.ParseMCPGatewayStepID)                       //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 
@@ -399,7 +380,7 @@ func (c *Compiler) generateObservabilitySummary(yaml *strings.Builder, data *Wor
 
 	yaml.WriteString("      - name: Generate observability summary\n")
 	yaml.WriteString("        if: always()\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
@@ -501,7 +482,7 @@ func (c *Compiler) generateTokenUsageSummary(yaml *strings.Builder, data *Workfl
 			fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: %q\n", data.EngineConfig.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
 	}
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
@@ -524,7 +505,7 @@ func (c *Compiler) generateAWFReflectSummary(yaml *strings.Builder, data *Workfl
 	yaml.WriteString("        id: awf_reflect_summary\n")
 	yaml.WriteString("        if: always()\n")
 	yaml.WriteString("        continue-on-error: true\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
@@ -563,7 +544,7 @@ func (c *Compiler) generateDetectAgentErrorsStep(yaml *strings.Builder, data *Wo
 	if internalLogsDir := engine.GetInternalLogsDir(); internalLogsDir != "" {
 		fmt.Fprintf(yaml, "          GH_AW_ENGINE_INTERNAL_LOGS_DIR: %s\n", internalLogsDir) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
@@ -617,12 +598,13 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	}
 
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
-	installSteps := c.engineInstallationSteps(engine, data)
+	pins := c.pinServices()
+	installSteps := getEngineInstallationStepsWithPins(engine, data, pins)
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
 	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
-		plan, planErr := c.engineDurableExecutionPlan(engine, data, constants.AgentStdioLogPath)
+		plan, planErr := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 		if planErr != nil {
 			return nil, planErr
 		}
@@ -650,7 +632,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		}
 	}
 
-	if pluginInstaller, ok := engine.(PluginInstallationProvider); ok {
+	if _, ok := engine.(PluginInstallationProvider); ok {
 		pluginAuthSteps := c.generatePluginAuthTokenSteps(data)
 		compilerYamlLog.Printf("Adding %d plugin auth token steps for %s", len(pluginAuthSteps), engine.GetID())
 		for _, step := range pluginAuthSteps {
@@ -660,7 +642,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 			}
 		}
 
-		pluginInstallSteps := pluginInstaller.GetPluginInstallationSteps(data)
+		pluginInstallSteps := getEnginePluginInstallationStepsWithPins(engine, data, pins)
 		for i, ref := range data.PluginReferences {
 			if ref.GitHubApp == nil {
 				continue
@@ -741,7 +723,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	// This step runs AFTER the base-branch restore so the engine-specific agent directory
 	// is not clobbered. Inline sub-agents are enabled by default.
 	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) {
-		generateRestoreInlineSubAgentsStep(yaml, data, c.engineRegistry)
+		generateRestoreInlineSubAgentsStep(yaml, data, c.engineRegistry, c.actionCache)
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
@@ -826,7 +808,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	}
 
 	generateModelRoutingConversationStep(yaml, data)
-	generatePrepareAdaptiveRoutingStep(yaml, data)
+	c.generatePrepareAdaptiveRoutingStep(yaml, data)
 
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
 	// the compiler starts a difc-proxy container on the host that AWF's cli-proxy sidecar

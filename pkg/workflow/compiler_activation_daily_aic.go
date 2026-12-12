@@ -93,11 +93,11 @@ func appendDailyAICAppRepositories(steps []string, repositories []string) []stri
 }
 
 // resolveDailyAICToken returns the GitHub token to use for daily AIC guardrail steps.
-// When a dedicated MaxDailyAICreditsGitHubApp is configured, it references the
+// When a dedicated DailyAICredits.GitHubApp is configured, it references the
 // minted token from that step. Otherwise it falls back to the activation token.
 func (c *Compiler) resolveDailyAICToken(data *WorkflowData) string {
-	if data.MaxDailyAICreditsGitHubApp != nil {
-		if data.MaxDailyAICreditsGitHubApp.ShouldIgnoreMissingKey() {
+	if app := data.Slices.DailyAICredits.GitHubApp; app != nil {
+		if app.ShouldIgnoreMissingKey() {
 			return combineTokenExpressions(
 				fmt.Sprintf("${{ steps.%s.outputs.token }}", dailyAICAppTokenStepID),
 				c.resolveActivationToken(data),
@@ -109,27 +109,28 @@ func (c *Compiler) resolveDailyAICToken(data *WorkflowData) string {
 }
 
 func (c *Compiler) buildActivationDailyAICGuardrailStep(data *WorkflowData) []string {
-	compilerActivationJobLog.Printf("Building daily AIC guardrail step: dedicated_app=%t, cache_enabled=%t", data.MaxDailyAICreditsGitHubApp != nil, data.WorkflowID != "")
+	daily := data.Slices.DailyAICredits
+	compilerActivationJobLog.Printf("Building daily AIC guardrail step: dedicated_app=%t, cache_enabled=%t", daily.GitHubApp != nil, data.WorkflowID != "")
 	var steps []string
 	// When a dedicated GitHub App is configured for the daily AIC guardrail, mint
 	// its token first so the subsequent steps can reference it.
-	if data.MaxDailyAICreditsGitHubApp != nil {
+	if daily.GitHubApp != nil {
 		compilerActivationJobLog.Print("Prepending dedicated daily-AIC app-token mint step")
-		steps = append(steps, c.buildDailyAICAppTokenMintStep(data.MaxDailyAICreditsGitHubApp)...)
+		steps = append(steps, c.buildDailyAICAppTokenMintStep(daily.GitHubApp)...)
 	}
 	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
 		steps = append(steps, c.buildDailyAICRepoMemoryCloneStep(entry)...)
 	}
 	// Only restore observations from a verified workflow-run artifact. Actions
 	// cache restore-key matches do not establish producer provenance or freshness.
-	if data.WorkflowID != "" && data.MaxDailyAICBackend != maxDailyAICBackendRepoMemory {
+	if data.WorkflowID != "" && !daily.UsesRepoMemory() {
 		steps = append(steps, c.buildDailyAICScanObservationRestoreStep(data)...)
 	}
 	steps = append(steps, "      - name: Check daily workflow token guardrail\n")
 	steps = append(steps, "        id: daily-ai-credits-workflow-guardrail\n")
 	steps = append(steps, fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr))
 	steps = appendDailyAICContinueOnError(steps, data)
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID))
@@ -138,11 +139,11 @@ func (c *Compiler) buildActivationDailyAICGuardrailStep(data *WorkflowData) []st
 	steps = append(steps, fmt.Sprintf("          GH_AW_HAS_SLASH_COMMAND: %q\n", strconv.FormatBool(len(data.Command) > 0)))
 	steps = append(steps, fmt.Sprintf("          GH_AW_HAS_LABEL_COMMAND: %q\n", strconv.FormatBool(len(data.LabelCommand) > 0)))
 	steps = append(steps, fmt.Sprintf("          GH_AW_GITHUB_TOKEN: %s\n", c.resolveDailyAICToken(data)))
-	steps = append(steps, buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, data.MaxDailyAICredits)...)
-	if data.MaxDailyAICBackend != "" {
-		steps = append(steps, fmt.Sprintf("          %s: %q\n", maxDailyAICBackendEnvVar, data.MaxDailyAICBackend))
+	steps = append(steps, buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, dailyAICLimitPtr(data))...)
+	if daily.Backend != "" {
+		steps = append(steps, fmt.Sprintf("          %s: %q\n", maxDailyAICBackendEnvVar, daily.Backend))
 	}
-	if data.MaxDailyAICBackend == maxDailyAICBackendRepoMemory {
+	if daily.UsesRepoMemory() {
 		steps = append(steps, "          GH_AW_DAILY_AIC_REPO_MEMORY_TRUSTED: ${{ steps.daily-aic-repo-memory-clone.outputs.cloned == 'true' }}\n          GH_AW_ALLOW_INSECURE_REPO_MEMORY_AIC: ${{ vars.GH_AW_ALLOW_INSECURE_REPO_MEMORY_AIC || 'false' }}\n          GH_AW_DAILY_AIC_REPO_MEMORY_BRANCH_MISSING: ${{ steps.daily-aic-repo-memory-clone.outcome == 'success' && steps.daily-aic-repo-memory-clone.outputs.cloned == 'false' }}\n")
 	}
 	if entry, ok := dailyAICRepoMemoryEntry(data); ok {
@@ -156,11 +157,11 @@ func (c *Compiler) buildActivationDailyAICGuardrailStep(data *WorkflowData) []st
 	steps = append(steps, "            setupGlobals(core, github, context, exec, io, getOctokit);\n")
 	steps = append(steps, "            const { main } = require('"+SetupActionDestination+"/check_daily_aic_workflow_guardrail.cjs');\n")
 	steps = append(steps, "            await main();\n")
-	if data.WorkflowID != "" && data.MaxDailyAICBackend != maxDailyAICBackendRepoMemory {
+	if data.WorkflowID != "" && !daily.UsesRepoMemory() {
 		steps = append(steps, "      - name: Publish daily AIC scan observations\n")
 		steps = append(steps, "        if: always() && env.GH_AW_ADMISSION_RESULT != 'admitted' && env.GH_AW_MAX_DAILY_AI_CREDITS != ''\n")
 		steps = append(steps, "        continue-on-error: true\n")
-		steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/upload-artifact", data)))
+		steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/upload-artifact", data)))
 		steps = append(steps, "        with:\n")
 		steps = append(steps, "          name: aic-usage-scan-v2\n")
 		steps = append(steps, "          path: /tmp/gh-aw/agentic-workflow-usage-scan-v2.jsonl\n")
@@ -176,7 +177,7 @@ func (c *Compiler) buildDailyAICScanObservationRestoreStep(data *WorkflowData) [
 		"      - name: Restore daily AIC scan observations\n",
 		"        id: restore-daily-aic-cache-fallback\n",
 		fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr),
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_HAS_SLASH_COMMAND: %q\n", strconv.FormatBool(len(data.Command) > 0)),
 		fmt.Sprintf("          GH_AW_HAS_LABEL_COMMAND: %q\n", strconv.FormatBool(len(data.LabelCommand) > 0)),
@@ -194,7 +195,7 @@ func (c *Compiler) buildDailyAICScanObservationRestoreStep(data *WorkflowData) [
 // daily AIC backend. It prefers the memory with id "default" and otherwise
 // falls back to the first configured memory.
 func dailyAICRepoMemoryEntry(data *WorkflowData) (RepoMemoryEntry, bool) {
-	if data == nil || data.MaxDailyAICBackend != maxDailyAICBackendRepoMemory || data.RepoMemoryConfig == nil {
+	if data == nil || !data.Slices.DailyAICredits.UsesRepoMemory() || data.RepoMemoryConfig == nil {
 		return RepoMemoryEntry{}, false
 	}
 	for _, memory := range data.RepoMemoryConfig.Memories {
@@ -268,7 +269,7 @@ func (c *Compiler) buildDailyAICRepoMemoryCloneStep(memory RepoMemoryEntry) []st
 }
 
 func appendDailyAICContinueOnError(steps []string, data *WorkflowData) []string {
-	if data.MaxDailyAICContinueOnError {
+	if data.Slices.DailyAICredits.ContinueOnError {
 		return append(steps, "        continue-on-error: true\n")
 	}
 	return steps
@@ -285,7 +286,7 @@ func buildDailyAICActivationJobEnv(data *WorkflowData) map[string]string {
 	if !hasMaxDailyAICGuardrail(data) || !hasMaxDailyAICFrontmatterConfig(data) {
 		return nil
 	}
-	value := strings.TrimSpace(*data.MaxDailyAICredits)
+	value := strings.TrimSpace(data.Slices.DailyAICredits.Limit)
 	if value == "" {
 		compilerActivationJobLog.Print("Daily AIC guardrail configured but max-daily-ai-credits value is empty; omitting activation job env")
 		return nil
@@ -302,7 +303,7 @@ func buildDailyAICActivationJobEnv(data *WorkflowData) map[string]string {
 // activation. Warning mode is fail-open and keeps the condition unchanged.
 // Returns nil when the condition is unchanged and empty.
 func dailyAICQuotaStepCondition(data *WorkflowData, condition ConditionNode) ConditionNode {
-	if !hasMaxDailyAICGuardrail(data) || data.MaxDailyAICContinueOnError {
+	if !hasMaxDailyAICGuardrail(data) || data.Slices.DailyAICredits.ContinueOnError {
 		return condition
 	}
 	guard := &ExpressionNode{Expression: "steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'"}

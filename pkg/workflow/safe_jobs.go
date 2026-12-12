@@ -467,7 +467,7 @@ func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool
 					}
 
 					// Apply action pinning using type-safe version
-					pinnedStep, err := applyActionPinToTypedStep(c.requestContext(), typedStep, data)
+					pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 					if err != nil {
 						return nil, fmt.Errorf("failed to pin action for step in safe job %s: %w", normalizedJobName, err)
 					}

@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -43,7 +42,7 @@ func workflowDataWithArtifactRetention(data *WorkflowData, config *RepoConfig) *
 	return &renderData
 }
 
-func resolvedArtifactRetentionConfig(ctx context.Context, config *RepoConfig, data *WorkflowData) (*RepoConfig, error) {
+func resolvedArtifactRetentionConfigWithPins(config *RepoConfig, data *WorkflowData, pins actionPinServices) (*RepoConfig, error) {
 	if config == nil || len(config.ActionPins) == 0 {
 		return config, nil
 	}
@@ -53,7 +52,7 @@ func resolvedArtifactRetentionConfig(ctx context.Context, config *RepoConfig, da
 		if !strings.EqualFold(extractActionRepo(source), "actions/upload-artifact") {
 			continue
 		}
-		pin, err := actionpins.ResolveActionPin(extractActionRepo(source), extractActionVersion(source), pinContextWithContext(ctx, data))
+		pin, err := actionpins.ResolveActionPin(extractActionRepo(source), extractActionVersion(source), pins.pinContext(data))
 		if err != nil {
 			return nil, fmt.Errorf("cannot resolve artifact retention action mapping for %s: %w", source, err)
 		}

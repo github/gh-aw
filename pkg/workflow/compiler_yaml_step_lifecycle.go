@@ -220,14 +220,14 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	if harness := copilotEngineHarness(engineID, data); harness != "" {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_ENGINE_HARNESS: \"%s\"\n", harness)
 	}
-	if modelConfigJSON, budget := buildAwInfoModelConfig(data); modelConfigJSON != "" {
+	if modelConfigJSON, budget := buildAwInfoModelConfigWithCache(data, c.actionCache); modelConfigJSON != "" {
 		modelConfigValue := modelConfigJSON
 		if isModelRoutingDynamic(data) {
 			// The activation job records the routing mode its decision step chose.
-			modelConfigValue = dynamicRoutingAwInfoModelConfig(data)
+			modelConfigValue = dynamicRoutingAwInfoModelConfig(data, c.actionCache)
 		} else if isModelRoutingRuntimeGuarded(data) {
 			// The activation job records routing only when it applies to this run.
-			plainModelConfigJSON, _ := buildAwInfoModelConfig(withoutModelRouting(data))
+			plainModelConfigJSON, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), c.actionCache)
 			modelConfigValue = fmt.Sprintf("${{ %s && '%s' || '%s' }}", modelRoutingActiveInActivation,
 				strings.ReplaceAll(modelConfigJSON, "'", "''"), strings.ReplaceAll(plainModelConfigJSON, "'", "''"))
 		}
@@ -305,8 +305,8 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 			compilerYamlStepLifecycleLog.Printf("Failed to marshal skills for GH_AW_INFO_SKILLS, engine will not receive skill list: %v", err)
 		}
 	}
-	writeSubagentModelDeclarations(yaml, data, engineID, true)
-	writeFormattedYAML(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+	writeSubagentModelDeclarations(yaml, data, engineID, true, c.actionCache)
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
@@ -315,7 +315,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("            await main(core, context);\n")
 }
 
-func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool) {
+func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool, cache *ActionCache) {
 	if len(data.SubAgentModels) == 0 || (engineID != "pi" && engineID != "copilot" && engineID != "claude" && engineID != "codex") {
 		return
 	}
@@ -330,7 +330,7 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 	case "claude", "codex":
 		provider = claudeCodexSubagentProvider(data, engineID)
 	}
-	routedRoles := routedInlineSubAgentRoles(data)
+	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
 	for _, agent := range data.SubAgentModels {
 		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, data.Experiments)
 		if inActivation {
@@ -437,7 +437,7 @@ func (c *Compiler) generateOutputCollectionStep(yaml *strings.Builder, data *Wor
 		condition += " && steps.parse_agent_logs.outcome == 'success'"
 	}
 	yaml.WriteString("        if: " + condition + "\n")
-	writeFormattedYAML(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
 
 	// Add environment variables for JSONL validation
 	yaml.WriteString("        env:\n")

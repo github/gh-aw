@@ -282,47 +282,6 @@ imports:
 	assert.Contains(t, importsResult.MergedGraders, "lower_is_better", "MergedGraders should contain grader metadata")
 }
 
-func TestAmbientFoldersExtractedFromMdImport(t *testing.T) {
-	tmpDir := t.TempDir()
-
-	sharedDir := filepath.Join(tmpDir, "shared")
-	require.NoError(t, os.MkdirAll(sharedDir, 0755), "Failed to create shared dir")
-	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "first.md"), []byte(`---
-ambient-folders:
-  - .squad
-  - .github/agents
----
-
-# First shared workflow
-`), 0644), "Failed to write first shared file")
-	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "second.md"), []byte(`---
-ambient-folders:
-  - .squad
-  - .config/agents
----
-
-# Second shared workflow
-`), 0644), "Failed to write second shared file")
-
-	mainContent := `---
-name: Main Workflow
-on: issue_comment
-imports:
-  - shared/first.md
-  - shared/second.md
----
-
-# Main Workflow
-`
-	result, err := ExtractFrontmatterFromContent(mainContent)
-	require.NoError(t, err, "ExtractFrontmatterFromContent should succeed")
-
-	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
-	require.NoError(t, err, "ProcessImportsFromFrontmatterWithSource should succeed")
-
-	assert.Equal(t, []string{".squad", ".github/agents", ".config/agents"}, importsResult.MergedAmbientFolders)
-}
-
 // TestEnvFieldConflictBetweenImports verifies that defining the same env var in two different
 // imports produces a compilation error.
 func TestEnvFieldConflictBetweenImports(t *testing.T) {
@@ -491,14 +450,12 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-runs":              3,
 		"max-turn-cache-misses": 4,
 		"max-ai-credits":        1234,
-		"max-daily-ai-credits":  4096,
 		"mcp-servers":           map[string]any{"server-a": map[string]any{"url": "https://a.example.com"}},
 		"safe-outputs":          map[string]any{"enabled": true},
 		"mcp-scripts":           map[string]any{"setup": "echo first"},
 		"runtimes":              map[string]any{"node": map[string]any{"version": "24"}},
 		"network":               map[string]any{"allow": []any{"github.com"}},
 		"permissions":           map[string]any{"contents": "read"},
-		"secret-masking":        map[string]any{"enabled": true},
 	}
 	second := map[string]any{
 		"max-turns":             99,
@@ -506,14 +463,12 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-runs":              88,
 		"max-turn-cache-misses": 99,
 		"max-ai-credits":        55,
-		"max-daily-ai-credits":  66,
 		"mcp-servers":           map[string]any{"server-b": map[string]any{"url": "https://b.example.com"}},
 		"safe-outputs":          map[string]any{"mode": "strict"},
 		"mcp-scripts":           map[string]any{"teardown": "echo second"},
 		"runtimes":              map[string]any{"python": map[string]any{"version": "3.12"}},
 		"network":               map[string]any{"allow": []any{"api.github.com"}},
 		"permissions":           map[string]any{"issues": "write"},
-		"secret-masking":        map[string]any{"log-mask": true},
 	}
 
 	acc.extractConfigFields(first, "first.md")
@@ -525,7 +480,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	assert.Equal(t, "3", acc.mergedMaxRuns, "max-runs should be first-wins")
 	assert.Equal(t, "4", acc.mergedMaxTurnCacheMisses, "max-turn-cache-misses should be first-wins")
 	assert.Equal(t, "1234", acc.mergedMaxAICredits, "max-ai-credits should be first-wins")
-	assert.Equal(t, "4096", acc.mergedMaxDailyAICredits, "max-daily-ai-credits should be first-wins")
 
 	assert.Len(t, acc.safeOutputs, 2, "safe-outputs should accumulate across imports")
 	assert.Len(t, acc.mcpScripts, 2, "mcp-scripts should accumulate across imports")
@@ -537,8 +491,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	assert.Contains(t, acc.networkBuilder.String(), "api.github.com")
 	assert.Contains(t, acc.permissionsBuilder.String(), "contents")
 	assert.Contains(t, acc.permissionsBuilder.String(), "issues")
-	assert.Contains(t, acc.secretMaskingBuilder.String(), "enabled")
-	assert.Contains(t, acc.secretMaskingBuilder.String(), "log-mask")
 }
 
 func TestAppendModelsField_ExtractsModelPolicySets(t *testing.T) {

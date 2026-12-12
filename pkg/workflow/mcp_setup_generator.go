@@ -113,7 +113,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 	ensureDefaultMCPGatewayConfig(workflowData)
 
 	// Collect all Docker images that will be used and generate download step
-	dockerImages := collectDockerImages(tools, workflowData, c.actionMode)
+	dockerImages := collectDockerImagesWithPins(tools, workflowData, c.actionMode, c.pinServices())
 	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData))
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
@@ -153,7 +153,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 	// "No remote refs available for merge-base calculation" when using a
 	// dynamic base-branch.
 	workflowData.SafeOutputsInputEnvVars = extractSafeOutputsInputEnvVars(safeOutputConfig)
-	return generateMCPGatewaySetup(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, workflowData.SafeOutputsInputEnvVars)
+	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, workflowData.SafeOutputsInputEnvVars, c.pinServices())
 }
 
 func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowData) map[string]any {

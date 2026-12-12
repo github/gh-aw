@@ -79,7 +79,7 @@ func withoutConnectorGatewaySelections(on map[string]any, connectors map[string]
 	return on, nil
 }
 
-func buildWebhookValidationStep(data *WorkflowData) ([]string, error) {
+func (c *Compiler) buildWebhookValidationStep(data *WorkflowData) ([]string, error) {
 	if len(data.WebhookSubscriptions) == 0 {
 		return nil, nil
 	}
@@ -94,7 +94,7 @@ func buildWebhookValidationStep(data *WorkflowData) ([]string, error) {
 		"      - name: Validate webhook relay\n",
 		"        id: validate-webhook\n",
 		"        if: " + webhookTriggerExpression(data) + "\n",
-		"        uses: " + getCachedActionPin("actions/github-script", data) + "\n",
+		"        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n",
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_WEBHOOK_SUBSCRIPTIONS", string(subscriptions)),
 		"          GH_AW_WEBHOOK_EVENT_NAME: ${{ github.event_name }}\n",

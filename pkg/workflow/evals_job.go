@@ -179,7 +179,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	steps = append(steps, downloadArtifactInputLines(evalsArtifactName, downloadAction)...)
 	steps = append(steps, fmt.Sprintf("          path: %s\n", evalsStateDir))
 
-	steps = append(steps, buildPushEvalsStateScript(data)...)
+	steps = append(steps, c.buildPushEvalsStateScript(data)...)
 
 	if c.actionMode.IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
@@ -212,12 +212,12 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 // buildPushEvalsStateScript builds the step that pushes evals.jsonl to the evals state
 // branch. push_evals_state.cjs skips not-evaluated input (evals_status.json) before the
 // generic state writer runs, so the branch keeps answer history only.
-func buildPushEvalsStateScript(data *WorkflowData) []string {
+func (c *Compiler) buildPushEvalsStateScript(data *WorkflowData) []string {
 	return []string{
 		"      - name: Push evals results to git\n",
 		"        id: push_evals_state\n",
 		"        if: always()\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		"          GH_TOKEN: ${{ github.token }}\n",
 		"          GITHUB_RUN_ID: ${{ github.run_id }}\n",

@@ -224,7 +224,7 @@ func (c *Compiler) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]stri
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert safe-outputs step at index %d to typed step: %w", i, err)
 		}
-		pinnedStep, err := applyActionPinToTypedStep(c.requestContext(), typedStep, data)
+		pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to pin action for safe-outputs step at index %d: %w", i, err)
 		}

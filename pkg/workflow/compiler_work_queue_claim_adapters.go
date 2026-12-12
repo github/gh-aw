@@ -262,7 +262,7 @@ func (c *Compiler) renderWorkQueuePreparedCustomSteps(data *WorkflowData, name s
 		if err != nil {
 			return nil, err
 		}
-		pinned, err := applyActionPinToTypedStep(c.requestContext(), typed, data)
+		pinned, err := c.applyActionPinToTypedStep(typed, data)
 		if err != nil {
 			return nil, err
 		}

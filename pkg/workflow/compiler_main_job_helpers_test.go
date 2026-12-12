@@ -13,13 +13,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 )
 
-// disableAICGuardrailFrontmatter returns a frontmatter map that disables the daily-AIC guardrail
-// (max-daily-ai-credits: -1). Use this in tests that want to inspect conditions without the
+// disableAICGuardrailSlices returns FeatureSlices with the daily-AIC guardrail
+// disabled. Use this in tests that want to inspect conditions without the
 // guardrail expression being appended.
-func disableAICGuardrailFrontmatter() map[string]any {
-	return map[string]any{"max-daily-ai-credits": -1}
+func disableAICGuardrailSlices() FeatureSlices {
+	return FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Disabled: true}}
 }
 
 // TestBuildMainJobCondition tests the job condition helper across the key decision branches.
@@ -28,7 +29,7 @@ func TestBuildMainJobCondition(t *testing.T) {
 		name                 string
 		dataIf               string
 		activationJobCreated bool
-		rawFrontmatter       map[string]any // nil = guardrail enabled (default)
+		disableGuardrail     bool
 		jobs                 map[string]any
 		continueOnError      bool
 		want                 string
@@ -36,13 +37,13 @@ func TestBuildMainJobCondition(t *testing.T) {
 		{
 			name:                 "no activation, no if — empty condition",
 			activationJobCreated: false,
-			rawFrontmatter:       disableAICGuardrailFrontmatter(),
+			disableGuardrail:     true,
 			want:                 "",
 		},
 		{
 			name:                 "activation, no if, guardrail disabled — cleared to empty",
 			activationJobCreated: true,
-			rawFrontmatter:       disableAICGuardrailFrontmatter(),
+			disableGuardrail:     true,
 			want:                 "",
 		},
 		{
@@ -60,14 +61,14 @@ func TestBuildMainJobCondition(t *testing.T) {
 			name:                 "no activation, with if — condition is preserved",
 			dataIf:               "github.event_name == 'push'",
 			activationJobCreated: false,
-			rawFrontmatter:       disableAICGuardrailFrontmatter(),
+			disableGuardrail:     true,
 			want:                 "github.event_name == 'push'",
 		},
 		{
 			name:                 "activation, with if (no custom job refs), guardrail disabled — condition cleared",
 			dataIf:               "github.event_name == 'push'",
 			activationJobCreated: true,
-			rawFrontmatter:       disableAICGuardrailFrontmatter(),
+			disableGuardrail:     true,
 			want:                 "",
 		},
 	}
@@ -76,11 +77,14 @@ func TestBuildMainJobCondition(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler()
 			data := &WorkflowData{
-				If:             tt.dataIf,
-				Jobs:           tt.jobs,
-				RawFrontmatter: tt.rawFrontmatter,
-
-				MaxDailyAICContinueOnError: tt.continueOnError,
+				If:   tt.dataIf,
+				Jobs: tt.jobs,
+				Slices: FeatureSlices{
+					DailyAICredits: dailyaicredits.Resolved{
+						Disabled:        tt.disableGuardrail,
+						ContinueOnError: tt.continueOnError,
+					},
+				},
 			}
 			got := c.buildMainJobCondition(data, tt.activationJobCreated)
 			assert.Equal(t, tt.want, got)

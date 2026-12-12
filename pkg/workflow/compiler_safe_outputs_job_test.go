@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -2403,9 +2404,9 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 						GitHubToken:      "${{ secrets.MERGE_TOKEN }}",
 					},
 					Tools: map[string]any{},
-					SecretMasking: &SecretMaskingConfig{Steps: []map[string]any{
+					Slices: FeatureSlices{SecretMasking: secretmasking.Config{Steps: []map[string]any{
 						{"id": "mask_custom", "run": "echo masking"},
-					}},
+					}}},
 				}
 				staged := TemplatableBool("true")
 				if mode == "handler-staged" {

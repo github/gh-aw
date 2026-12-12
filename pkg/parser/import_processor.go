@@ -70,9 +70,7 @@ type ImportsResult struct {
 	MergedNetwork                 string                // Merged network configuration from all imports
 	MergedSandboxAgentMounts      []string              // Merged sandbox.agent.mounts from all imports (union, deduplicated)
 	MergedPermissions             string                // Merged permissions configuration from all imports
-	MergedSecretMasking           string                // Merged secret-masking steps from all imports
 	MergedBots                    []string              // Merged bots list from all imports (union of bot names)
-	MergedAmbientFolders          []string              // Merged top-level ambient-folders list from all imports (union, deduplicated)
 	MergedActivationGitHubToken   string                // GitHub token from on.github-token in first imported workflow that defines it
 	MergedActivationGitHubApp     string                // JSON-encoded on.github-app from first imported workflow that defines it
 	MergedTopLevelGitHubApp       string                // JSON-encoded top-level github-app from first imported workflow that defines it
@@ -102,7 +100,6 @@ type ImportsResult struct {
 	MergedMaxRuns                 string                // First max-runs value found across all imports (JSON-encoded, first-wins)
 	MergedMaxTurnCacheMisses      string                // First max-turn-cache-misses value found across all imports (JSON-encoded, first-wins)
 	MergedMaxAICredits            string                // First max-ai-credits value found across all imports (JSON-encoded, first-wins)
-	MergedMaxDailyAICredits       string                // First max-daily-ai-credits value found across all imports (JSON-encoded, first-wins)
 	MergedAdaptiveRouting         *bool                 // First model-routing.adaptive value found across all imports
 	MergedConcurrency             string                // First import-safe concurrency.group value found across all imports (JSON-encoded, first-wins)
 	MergedJobDiscriminator        string                // First concurrency.job-discriminator found across all imports (first-wins)

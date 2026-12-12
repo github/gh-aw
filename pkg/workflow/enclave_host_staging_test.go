@@ -64,9 +64,9 @@ func TestDefaultDockerEnclaveMissingRolePin(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 30)
 			data.NetworkPermissions.Firewall.Version = "v0.29.5"
 			image := constants.DefaultFirewallRegistry + "/" + role + ":0.29.5"
-			data.ActionCache = &ActionCache{ContainerPins: map[string]ContainerPin{image: {Image: image}}}
-			require.ErrorContains(t, validateDefaultDockerEnclaveImagePins(data), image)
-			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+			cache := &ActionCache{ContainerPins: map[string]ContainerPin{image: {Image: image}}}
+			require.ErrorContains(t, validateDefaultDockerEnclaveImagePinsWithCache(data, cache), image)
+			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data, actionPins: actionPinServices{cache: cache}})
 			require.ErrorContains(t, err, image)
 		})
 	}

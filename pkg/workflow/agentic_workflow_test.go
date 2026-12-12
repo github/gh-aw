@@ -51,7 +51,7 @@ func TestAgenticWorkflowsWriteToolsRendering(t *testing.T) {
 					data := workflowDataWithAgenticWorkflows()
 					data.ActionMode = mode
 					data.Tools["agentic-workflows"] = map[string]any{"allow-write-tools": allow}
-					renderer := buildMCPRendererFactory(data, format, false, false)(true)
+					renderer := buildMCPRendererFactory(data, format, false, false, actionPinServices{})(true)
 					var output strings.Builder
 					renderer.RenderAgenticWorkflowsMCP(&output)
 					if allow {

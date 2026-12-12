@@ -126,7 +126,7 @@ func (c *Compiler) buildGitHubBrokerTokenStep(data *WorkflowData, stepID string)
 	return []string{
 		"      - name: Request brokered GitHub App credential\n",
 		"        id: " + stepID + "\n",
-		"        uses: " + getCachedActionPin("actions/github-script", data) + "\n",
+		"        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n",
 		"        env:\n",
 		"          " + tokenBrokerURLEnv + ": " + tokenBrokerURLExpression + "\n",
 		"        with:\n",
@@ -175,7 +175,7 @@ func (c *Compiler) buildTokenBrokerRequestStep(data *WorkflowData, condition str
 		step = append(step, "        if: "+condition+"\n")
 	}
 	step = append(step,
-		"        uses: "+getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+c.getCachedActionPin("actions/github-script", data)+"\n",
 		"        env:\n",
 		"          "+tokenBrokerURLEnv+": "+tokenBrokerURLExpression+"\n",
 		"        with:\n",
@@ -201,7 +201,7 @@ func (c *Compiler) buildBrokerInvalidationStep(data *WorkflowData) []string {
 	return []string{
 		"      - name: " + name + "\n",
 		"        if: always()\n",
-		"        uses: " + getCachedActionPin("actions/github-script", data) + "\n",
+		"        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n",
 		"        env:\n",
 		"          " + tokenBrokerURLEnv + ": " + tokenBrokerURLExpression + "\n",
 		"        with:\n",

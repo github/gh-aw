@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"path"
@@ -215,16 +214,16 @@ func (e *PiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubAct
 // If engine.extensions is configured, additional `pi install <extension>` steps are emitted
 // after the main CLI install step.
 func (e *PiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getInstallationSteps(context.Background(), workflowData)
+	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *PiEngine) getInstallationSteps(ctx context.Context, workflowData *WorkflowData) []GitHubActionStep {
+func (e *PiEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	piLog.Printf("Generating installation steps for Pi engine: workflow=%s", workflowData.Name)
 
 	var steps []GitHubActionStep
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		piLog.Printf("Skipping Pi CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		steps = buildNpmEngineInstallStepsWithAWF(ctx, nil, workflowData, false)
+		steps = buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 	} else {
 		version := string(constants.DefaultPiVersion)
 		if workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
@@ -258,7 +257,7 @@ func (e *PiEngine) getInstallationSteps(ctx context.Context, workflowData *Workf
 			))
 		}
 
-		steps = buildNpmEngineInstallStepsWithAWF(ctx, npmSteps, workflowData, false)
+		steps = buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
 		steps = append(steps, GitHubActionStep{
 			"      - name: Record Pi package location",
 			"        run: | # zizmor: ignore[github-env] - value is derived from npm root -g and a constant package name, not user input.",
@@ -328,6 +327,10 @@ func hasPiCustomAPITarget(data *WorkflowData) bool {
 // The prompt is piped to Pi via stdin; streaming JSON events are written to
 // PiStreamingLogFile for post-run analysis and step summary rendering.
 func (e *PiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+}
+
+func (e *PiEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
 	modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
 	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.ModelMappings[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
 	if workflowData.Model == "" && !hasDeferredDefaultAlias {
@@ -374,7 +377,7 @@ func (e *PiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string)
 	piArgs := e.buildPiArgs(workflowData)
 	piModelsJSONSetup, piArgs := e.buildPiModelsJSONSetup(workflowData, profile, backend, piArgs, firewallEnabled, modelConfigured, driverConfigured)
 	piCommand := e.buildPiCommand(workflowData, commandName, piArgs, piModelsJSONSetup, driverConfigured)
-	command := e.buildPiExecutionCommand(workflowData, logFile, piCommand, firewallEnabled, modelConfigured, profile)
+	command := e.buildPiExecutionCommand(workflowData, logFile, piCommand, firewallEnabled, modelConfigured, profile, pins)
 	env := e.buildPiExecutionEnv(workflowData, profile, backend, firewallEnabled, modelConfigured, piModelsJSONSetup != "")
 	applyDurableExecutionEnv(env, workflowData)
 	step := e.buildPiExecutionStep(workflowData, command, env)
@@ -622,7 +625,7 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 	return getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + "mkdir -p " + constants.TmpSandboxAgentLogsDir + " && " + piCommand
 }
 
-func (e *PiEngine) buildPiExecutionCommand(workflowData *WorkflowData, logFile, piCommand string, firewallEnabled, modelConfigured bool, profile universalLLMBackendProfile) string {
+func (e *PiEngine) buildPiExecutionCommand(workflowData *WorkflowData, logFile, piCommand string, firewallEnabled, modelConfigured bool, profile universalLLMBackendProfile, pins actionPinServices) string {
 	if firewallEnabled {
 		piCommandWithPath := fmt.Sprintf("%s && %s", GetNpmBinPathSetup(), piCommand)
 		if microVMCLIPath := GetMicroVMNpmCLIPathSetup(workflowData); microVMCLIPath != "" {
@@ -643,6 +646,7 @@ func (e *PiEngine) buildPiExecutionCommand(workflowData *WorkflowData, logFile, 
 			AllowedDomains:     e.piAllowedDomains(workflowData, modelConfigured),
 			PathSetup:          pathSetup,
 			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetSupportedEnvVarKeys()),
+			actionPins:         pins,
 		})
 	}
 	// Even without AWF, a Cloud Hypervisor runtime can be configured

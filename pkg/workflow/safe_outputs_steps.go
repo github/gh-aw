@@ -185,7 +185,7 @@ func (c *Compiler) buildGitHubScriptStepCommon(data *WorkflowData, config GitHub
 	if config.StepCondition != "" {
 		steps = append(steps, fmt.Sprintf("        if: %s\n", config.StepCondition))
 	}
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 
 	// Environment variables section
 	steps = append(steps, "        env:\n")

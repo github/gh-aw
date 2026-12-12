@@ -53,6 +53,7 @@ func (c *Compiler) ParseWorkflowFile(markdownPath string) (*WorkflowData, error)
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
+	c.attachSharedActionResolver(ctx.workflowData)
 	if err := c.validateWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
@@ -159,7 +160,6 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	}
 	ctx.workflowData.TokenBrokerEnabled = ctx.workflowData.TokenBrokerEnabled ||
 		usesTokenBrokerGitHubTool(ctx.workflowData) || usesTokenBrokerSafeOutputs(ctx.workflowData)
-	resolveMaxDailyAICBackendIntoWorkflowData(ctx.workflowData, ctx.frontmatter.Frontmatter, engineSetup.importsResult.MergedMaxDailyAICredits)
 	return nil
 }
 
@@ -222,7 +222,7 @@ func (c *Compiler) validateWorkflowBuildContext(ctx *workflowBuildContext) error
 	c.warnClaudeCopilotSettingsOverride(ctx.workflowData, ctx.cleanPath)
 	c.warnUnknownConfiguredModels(ctx.workflowData, ctx.cleanPath)
 	c.warnRoutedSubAgentModels(ctx.workflowData)
-	if err := validateModelRouting(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID()); err != nil {
+	if err := validateModelRoutingWithCache(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID(), c.actionCache); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
 	if err := c.validateWorkflowEngineSettings(ctx.cleanPath, ctx.workflowData); err != nil {
@@ -266,7 +266,7 @@ func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData
 		c.validatePlaywrightMode,
 		c.validateLSPSupport,
 		c.validateEngineHarnessScript,
-		validateEngineFallbackModels,
+		c.validateEngineFallbackModels,
 		c.validateEngineDriver,
 		c.validateEngineMCPSessionTimeout,
 		c.validateEngineMCPToolTimeout,
@@ -320,7 +320,6 @@ func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext)
 
 // populateWorkflowBuildContext merges imported configuration and finalizes workflow data.
 func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error {
-	c.attachSharedActionResolver(ctx.workflowData)
 	if err := c.extractYAMLSections(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
@@ -367,11 +366,6 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := validateSkipIfDecisionEngine(ctx.engineSetup.agenticEngine, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	ambientFolders, err := resolveAmbientFolders(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult)
-	if err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
-	ctx.workflowData.AmbientFolders = ambientFolders
 	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
 		return err
 	}
@@ -403,10 +397,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 }
 
 func (c *Compiler) attachSharedActionResolver(workflowData *WorkflowData) {
-	actionCache, actionResolver := c.ensureSharedActionCacheAndResolver()
-	workflowData.ActionCache = actionCache
-	workflowData.ActionResolver = actionResolver
-	workflowData.ActionPinWarnings = c.actionPinWarnings
+	_, _ = c.ensureSharedActionCacheAndResolver()
 	workflowData.ActionPinMappings = c.getActionPinMappings()
 	workflowData.ActionPinPrefixes = c.getActionPinPrefixes()
 	workflowData.ContainerPinMappings = c.getContainerPinMappings()
@@ -885,7 +876,7 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 		}
 		typedSteps, convErr := SliceToSteps(anySteps)
 		if convErr == nil {
-			typedSteps, convErr = applyActionPinsToTypedSteps(c.requestContext(), typedSteps, workflowData)
+			typedSteps, convErr = c.applyActionPinsToTypedSteps(typedSteps, workflowData)
 			if convErr != nil {
 				return fmt.Errorf("on.steps: %w", convErr)
 			}

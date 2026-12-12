@@ -450,10 +450,10 @@ func argsMayChooseModel(args []string) bool {
 func modelRoutingValidationFailure(c *Compiler, data *WorkflowData, formatErr func(error) string) string {
 	engineID := data.EngineConfig.ID
 	validators := []func() error{
-		func() error { return validateModelRouting(data, engineID) },
-		func() error { return validateSandboxAgentImages(data) },
+		func() error { return validateModelRoutingWithCache(data, engineID, c.actionCache) },
+		func() error { return validateSandboxAgentImagesWithCache(data, c.actionCache) },
 		func() error { return c.validatePiEngineConfig(data) },
-		func() error { return validateEngineFallbackModels(data) },
+		func() error { return c.validateEngineFallbackModels(data) },
 	}
 	for _, validate := range validators {
 		if err := validate(); err != nil {
@@ -463,7 +463,7 @@ func modelRoutingValidationFailure(c *Compiler, data *WorkflowData, formatErr fu
 			return err.Error()
 		}
 	}
-	if warnings := modelRoutingCompileWarnings(data); len(warnings) > 0 {
+	if warnings := modelRoutingCompileWarningsWithCache(data, c.actionCache); len(warnings) > 0 {
 		return strings.Join(warnings, "; ")
 	}
 	return ""

@@ -77,9 +77,7 @@ func canRestoreAgentConfigFolders(data *WorkflowData) bool {
 
 func resolveAgentManifestPaths(registry *EngineRegistry, data *WorkflowData) (folders, files []string) {
 	folders = []string{".agents", ".github"}
-	if data != nil {
-		folders = append(folders, data.AmbientFolders...)
-	}
+	folders = append(folders, ambientFolders(data)...)
 	files = []string{"AGENTS.md"}
 
 	if registry != nil {
@@ -199,12 +197,16 @@ func (c *Compiler) generatePRReadyForReviewCheckout(yaml *strings.Builder, data 
 		BuildEventTypeEquals("workflow_dispatch"),
 	)
 	RenderConditionAsIf(yaml, condition, "          ")
-	writePRReadyForReviewCheckoutAction(yaml, data, useRequire)
+	writePRReadyForReviewCheckoutAction(yaml, data, useRequire, c.pinServices())
 }
 
-func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowData, useRequire bool) {
+func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowData, useRequire bool, pins ...actionPinServices) {
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
 	// Use actions/github-script instead of shell script
-	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	yaml.WriteString("        uses: " + getCachedActionPinWithPins("actions/github-script", data, activePins) + "\n")
 
 	// Add env section with GH_TOKEN for gh CLI
 	// Use safe-outputs github-token if available, otherwise default token

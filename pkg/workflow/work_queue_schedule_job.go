@@ -58,7 +58,7 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	steps = append(steps,
 		"      - name: Submit scheduled work\n",
 		"        id: work_queue_schedule\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
 		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),

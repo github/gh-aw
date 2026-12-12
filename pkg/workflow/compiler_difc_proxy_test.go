@@ -543,8 +543,8 @@ Test that DIFC proxy is injected by default when min-integrity is set with custo
 	image := constants.DefaultMCPGatewayContainer + ":" + effectiveMCPGatewayVersion(data)
 	digest := "sha256:" + strings.Repeat("a", 64)
 	pinnedImage := image + "@" + digest
-	data.ActionCache = &ActionCache{ContainerPins: make(map[string]ContainerPin)}
-	data.ActionCache.SetContainerPin(image, digest, pinnedImage)
+	compiler.actionCache = &ActionCache{ContainerPins: make(map[string]ContainerPin)}
+	compiler.actionCache.SetContainerPin(image, digest, pinnedImage)
 
 	result, err := compiler.CompileToYAML(data, "test-workflow.md")
 	require.NoError(t, err, "compilation should succeed")
@@ -1233,22 +1233,23 @@ func TestProxyContainerImagePins(t *testing.T) {
 						Version:   "v1.2.3",
 					},
 				},
-				ActionCache: &ActionCache{ContainerPins: make(map[string]ContainerPin)},
 			}
+			cache := &ActionCache{ContainerPins: make(map[string]ContainerPin)}
 			if tt.pinned {
-				data.ActionCache.SetContainerPin(image, digest, pinnedImage)
+				cache.SetContainerPin(image, digest, pinnedImage)
 			}
 			if tt.mapped {
 				data.ContainerPinMappings = map[string]string{image: mappedImage}
 			}
 
-			c := &Compiler{}
+			c := &Compiler{actionCache: cache}
 			assert.Contains(t, c.buildStartDIFCProxyStepYAML(data), "DIFC_PROXY_IMAGE: '"+tt.expected+"'")
 			assert.Contains(t, c.buildStartCliProxyStepYAML(data), "CLI_PROXY_IMAGE: '"+tt.expected+"'")
 			gatewayCommand := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 				engine:        NewCopilotEngine(),
 				workflowData:  data,
 				gatewayConfig: data.SandboxConfig.MCP,
+				actionPins:    c.pinServices(),
 			})
 			assert.Contains(t, gatewayCommand, " "+tt.expected)
 		})

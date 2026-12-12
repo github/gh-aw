@@ -176,16 +176,16 @@ func walkModelPatterns(request string, aliases map[string][]string, defaultProvi
 }
 
 func (c *Compiler) warnRoutedSubAgentModels(data *WorkflowData) {
-	for _, warning := range modelRoutingCompileWarnings(data) {
+	for _, warning := range modelRoutingCompileWarningsWithCache(data, c.actionCache) {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
 		c.IncrementWarningCount()
 	}
 }
 
-// modelRoutingCompileWarnings returns the compile-time warnings for a routed
+// modelRoutingCompileWarningsWithCache returns the compile-time warnings for a routed
 // main agent: fixed model overrides, allowed-models excluded by policy, and
 // sub-agent model compatibility.
-func modelRoutingCompileWarnings(data *WorkflowData) []string {
+func modelRoutingCompileWarningsWithCache(data *WorkflowData, cache *ActionCache) []string {
 	if !isModelRoutingEnabled(data) {
 		return nil
 	}
@@ -195,7 +195,7 @@ func modelRoutingCompileWarnings(data *WorkflowData) []string {
 	}
 	allowed, blocked := resolveModelPolicyForAWFConfig(data)
 	if groups, err := resolveModelRoutingCandidateGroups(data, data.EngineConfig.ID); err == nil && len(groups) > 0 {
-		_, excluded, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModels(data))
+		_, excluded, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModelsWithCache(data, cache))
 		if err == nil && len(excluded) > 0 {
 			warnings = append(warnings, "engine.model-routing.allowed-models entries excluded by models.allowed or models.blocked will not be selected: "+strings.Join(excluded, ", "))
 		}
@@ -204,7 +204,7 @@ func modelRoutingCompileWarnings(data *WorkflowData) []string {
 		return warnings
 	}
 	namespace := modelRoutingNamespace(data, data.EngineConfig.ID)
-	routedRoles := routedInlineSubAgentRoles(data)
+	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
 	for _, agent := range data.SubAgentModels {
 		if isReservedRouterModelName(agent.Model) {
 			continue
@@ -224,7 +224,7 @@ func modelRoutingCompileWarnings(data *WorkflowData) []string {
 		return append(warnings, fmt.Sprintf("sub-agent models are limited to engine.model-routing.allowed-models with AWF %s; use AWF %s or newer to apply models.allowed and models.blocked instead",
 			getAWFImageTag(firewall), constants.AWFRoutingCandidateModelsMinVersion))
 	}
-	if !apiProxySupportsRoutingCandidateModels(data) {
+	if !apiProxySupportsRoutingCandidateModelsWithCache(data, cache) {
 		warnings = append(warnings, "sub-agent model routing requires an AWF apiProxy image with routing.candidateModels support (v0.28.33+); the configured image is older or its version is unknown. Pin a compatible image in sandbox.agent.images.")
 	}
 	return append(warnings, subAgentModelPolicyWarnings(data, allowed, blocked)...)
@@ -423,6 +423,10 @@ func modelRoutingProvider(engineName string, data *WorkflowData) LLMProvider {
 }
 
 func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
+	return apiProxySupportsRoutingCandidateModelsWithCache(data, nil)
+}
+
+func apiProxySupportsRoutingCandidateModelsWithCache(data *WorkflowData, cache *ActionCache) bool {
 	if !isModelRoutingEnabled(data) {
 		return false
 	}
@@ -430,7 +434,7 @@ func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
 	if !awfVersionAtLeast(firewall, constants.AWFRoutingCandidateModelsMinVersion) {
 		return false
 	}
-	image := getSandboxAgentImages(data)[awfImageRoleAPIProxy]
+	image := getSandboxAgentImagesWithCache(data, cache)[awfImageRoleAPIProxy]
 	tag, found := imageReferenceTag(image)
 	return found && !strings.EqualFold(tag, "latest") &&
 		versionAtLeast(tag, "", string(constants.AWFRoutingCandidateModelsMinVersion))
@@ -463,6 +467,10 @@ func matchesModelPolicy(model, qualifiedModel string, rules []string) bool {
 }
 
 func validateModelRouting(workflowData *WorkflowData, engineName string) error {
+	return validateModelRoutingWithCache(workflowData, engineName, nil)
+}
+
+func validateModelRoutingWithCache(workflowData *WorkflowData, engineName string, cache *ActionCache) error {
 	if !isModelRoutingEnabled(workflowData) {
 		return nil
 	}
@@ -491,11 +499,11 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	if err := validateModelRoutingProviderTarget(workflowData, engineName); err != nil {
 		return err
 	}
-	if declarativeName != "" && !apiProxySupportsRoutingEfforts(workflowData) {
+	if declarativeName != "" && !apiProxySupportsRoutingEffortsWithCache(workflowData, cache) {
 		return NewValidationError("model", routing.requested, fmt.Sprintf("%s task-level routing requires AWF and an apiProxy image at %s or newer", declarativeName, constants.AWFRoutingSupportedEffortsMinVersion),
 			"Use matching AWF and apiProxy pins that support both routing endpoints and reasoning efforts, or choose a non-routed model.")
 	}
-	if routing.requested != "" && len(routing.AllowedModels) > 0 && !apiProxySupportsRoutingCandidateModels(workflowData) {
+	if routing.requested != "" && len(routing.AllowedModels) > 0 && !apiProxySupportsRoutingCandidateModelsWithCache(workflowData, cache) {
 		return NewValidationError("model-routing.allowed-models", "", "the configured firewall cannot restrict only the router's candidates",
 			fmt.Sprintf("Use AWF and an apiProxy image with routing.candidateModels support (%s or newer).", constants.AWFRoutingCandidateModelsMinVersion))
 	}
@@ -523,14 +531,14 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 			return NewValidationError("engine.model-routing.allowed-models", candidate, "incompatible model-routing candidate", message)
 		}
 	}
-	if len(groups) == 0 && !apiProxySupportsRoutingCandidateModels(workflowData) {
+	if len(groups) == 0 && !apiProxySupportsRoutingCandidateModelsWithCache(workflowData, cache) {
 		return NewValidationError("engine.model-routing.allowed-models", "", "missing model-routing candidates",
 			fmt.Sprintf("AWF versions before %s, or an apiProxy image without routing.candidateModels support, route only over engine.model-routing.allowed-models. List the candidate models, or use AWF %s or newer.",
 				constants.AWFRoutingCandidateModelsMinVersion, constants.AWFRoutingCandidateModelsMinVersion))
 	}
 	allowed, blocked := resolveModelPolicyForAWFConfig(workflowData)
 	if len(groups) > 0 {
-		if _, _, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModels(workflowData)); err != nil {
+		if _, _, err := intersectModelRoutingPolicy(groups, allowed, blocked, !apiProxySupportsRoutingCandidateModelsWithCache(workflowData, cache)); err != nil {
 			return NewValidationError("engine.model-routing.allowed-models", strings.Join(routing.AllowedModels, ", "), "model-routing candidates violate model policy", err.Error())
 		}
 	} else if err := modelRoutingDefaultCandidatesPolicyError(engineName, modelRoutingNamespace(workflowData, engineName), allowed, blocked); err != nil {

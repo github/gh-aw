@@ -26,7 +26,6 @@ type importAccumulator struct {
 	servicesBuilder          strings.Builder
 	networkBuilder           strings.Builder
 	permissionsBuilder       strings.Builder
-	secretMaskingBuilder     strings.Builder
 	postStepsBuilder         strings.Builder
 	jobsBuilder              strings.Builder   // Jobs from imported YAML workflows
 	envBuilder               strings.Builder   // env vars from imported workflows (JSON, one object per line)
@@ -43,8 +42,6 @@ type importAccumulator struct {
 	botsSet                  map[string]bool
 	labels                   []string
 	labelsSet                map[string]bool
-	ambientFolders           []string
-	ambientFoldersSet        map[string]bool
 	sandboxAgentMounts       []string
 	sandboxAgentMountsSet    map[string]bool
 	caches                   []string
@@ -77,8 +74,7 @@ type importAccumulator struct {
 	// engineModelChoiceDeclared records that an import declares a top-level model
 	// or a preference-only engine model choice, including empty values.
 	engineModelChoiceDeclared bool
-	// First top-level max-turns / max-runs / max-ai-credits /
-	// max-daily-ai-credits found across imports (first-wins).
+	// First top-level max-turns / max-runs / max-ai-credits found across imports (first-wins).
 	// Values are stored as JSON-encoded raw values so numeric literals and strings
 	// round-trip consistently through import processing.
 	mergedMaxTurns           string
@@ -88,7 +84,6 @@ type importAccumulator struct {
 	mergedMaxRuns            string
 	mergedMaxTurnCacheMisses string
 	mergedMaxAICredits       string
-	mergedMaxDailyAICredits  string
 	mergedAdaptiveRouting    *bool
 	mergedConcurrency        string
 	mergedJobDiscriminator   string
@@ -105,7 +100,6 @@ func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
 		botsSet:                 make(map[string]bool),
 		labelsSet:               make(map[string]bool),
-		ambientFoldersSet:       make(map[string]bool),
 		importInputs:            make(map[string]any),
 		envSources:              make(map[string]string),
 		sandboxAgentMountsSet:   make(map[string]bool),
@@ -154,9 +148,7 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedNetwork:                 acc.networkBuilder.String(),
 		MergedSandboxAgentMounts:      acc.sandboxAgentMounts,
 		MergedPermissions:             acc.permissionsBuilder.String(),
-		MergedSecretMasking:           acc.secretMaskingBuilder.String(),
 		MergedBots:                    acc.bots,
-		MergedAmbientFolders:          acc.ambientFolders,
 		MergedPostSteps:               acc.postStepsBuilder.String(),
 		MergedLabels:                  acc.labels,
 		MergedCaches:                  acc.caches,
@@ -197,7 +189,6 @@ func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult
 	result.MergedMaxRuns = acc.mergedMaxRuns
 	result.MergedMaxTurnCacheMisses = acc.mergedMaxTurnCacheMisses
 	result.MergedMaxAICredits = acc.mergedMaxAICredits
-	result.MergedMaxDailyAICredits = acc.mergedMaxDailyAICredits
 	result.MergedAdaptiveRouting = acc.mergedAdaptiveRouting
 	result.MergedConcurrency = acc.mergedConcurrency
 	result.MergedJobDiscriminator = acc.mergedJobDiscriminator

@@ -48,9 +48,9 @@ func copilotEngineHarness(engineID string, data *WorkflowData) string {
 	return "copilot-cli"
 }
 
-// buildAwInfoModelConfig returns the JSON model configuration and the budget value
+// buildAwInfoModelConfigWithCache returns the JSON model configuration and the budget value
 // (a literal or a GitHub Actions expression) for the aw_info step.
-func buildAwInfoModelConfig(data *WorkflowData) (string, string) {
+func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (string, string) {
 	config := awInfoModelConfig{}
 	if isModelRoutingEnabled(data) {
 		routing := data.EngineConfig.ModelRouting
@@ -76,7 +76,7 @@ func buildAwInfoModelConfig(data *WorkflowData) (string, string) {
 			}
 		}
 		policyAllowed, policyBlocked := resolveModelPolicyForAWFConfig(data)
-		if candidates, err := modelRoutingAWFCandidates(data, data.EngineConfig.ID, policyAllowed, policyBlocked); err == nil &&
+		if candidates, err := modelRoutingAWFCandidatesWithCache(data, data.EngineConfig.ID, policyAllowed, policyBlocked, cache); err == nil &&
 			!slices.ContainsFunc(candidates, containsExpression) {
 			config.Routing.CandidateModels = candidates
 		}

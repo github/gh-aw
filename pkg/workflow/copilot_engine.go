@@ -132,6 +132,10 @@ func (e *CopilotEngine) GetSupportedEnvVarKeys() []string {
 
 // GetPluginInstallationSteps installs pinned Agent Plugins through the Copilot CLI.
 func (e *CopilotEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getPluginInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *CopilotEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	commandName := "copilot"
 	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		commandName = workflowData.EngineConfig.Command
@@ -140,7 +144,7 @@ func (e *CopilotEngine) GetPluginInstallationSteps(workflowData *WorkflowData) [
 		Command:     commandName,
 		InstallArgs: []string{"plugin", "install"},
 		Diagnostics: true,
-	})
+	}, pins)
 }
 
 // GetInstallationSteps is implemented in copilot_engine_installation.go
