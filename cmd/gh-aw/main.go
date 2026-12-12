@@ -345,7 +345,6 @@ When called without workflow arguments, this command enters interactive mode and
 - Input collection with validation
 - Command display for future reference
 
-This command accepts one or more workflow IDs.
 The workflows must have been compiled into GitHub Actions YAML files.
 
 This command only works with workflows that have workflow_dispatch triggers.
@@ -361,10 +360,10 @@ See https://github.github.com/gh-aw/setup/cli/#run-from-a-feature-branch
   ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --ref feature/my-change  # Run branch workflow content
   ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --repeat 3  # Run 4 times total (1 initial + 3 repeats)
   ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --enable-if-needed  # Enable if disabled, run, then restore state
-  ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --auto-merge-prs  # Auto-merge any PRs created during execution
+  ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --auto-merge-prs  # Enable auto-merge on PRs the workflow creates
   ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --raw-field name=value --raw-field env=prod  # Pass workflow inputs
   ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --push  # Commit, push, and dispatch the workflow
-  ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --dry-run  # Preview without triggering workflow runs
+  ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --dry-run  # Preview dispatch; preparation can still compile, enable, or push workflows
   ` + string(constants.CLIExtensionPrefix) + ` run daily-perf-improver --json  # Output results in JSON format`,
 	Args: cobra.ArbitraryArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {

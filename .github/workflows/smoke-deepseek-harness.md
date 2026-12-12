@@ -65,9 +65,9 @@ safe-outputs:
     allowed: [smoke-deepseek-harness]
   messages:
     footer: "> *[{workflow_name}]({run_url}) — Powered by DeepSeek Harness*{ai_credits_suffix}{history_link}"
-    run-started: "DeepSeek Harness initializing... [{workflow_name}]({run_url}) begins on this {event_type}..."
-    run-success: "[{workflow_name}]({run_url}) DeepSeek Harness delivered."
-    run-failure: "[{workflow_name}]({run_url}) {status}. DeepSeek Harness encountered an unexpected failure."
+    run-started: "[{workflow_name}]({run_url}) started on this {event_type}."
+    run-success: "[{workflow_name}]({run_url}) completed. Per-test results are in the smoke test issue."
+    run-failure: "[{workflow_name}]({run_url}) {status}. See the run logs for details."
 timeout-minutes: 15
 features:
   gh-aw-detection: false
