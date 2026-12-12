@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -18,7 +19,7 @@ type ghAwSetupStepConfig struct {
 	withFields           map[string]string
 }
 
-func generateGhAwSetupStep(config ghAwSetupStepConfig) (GitHubActionStep, error) {
+func generateGhAwSetupStep(ctx context.Context, config ghAwSetupStepConfig) (GitHubActionStep, error) {
 	ghAwSetupLog.Printf("Generating gh-aw setup step: action_mode=%s, action_repo=%s, cli_version=%s, with_field_count=%d",
 		config.actionMode, config.actionRepo, config.cliVersion, len(config.withFields))
 	if config.actionMode == ActionModeDev {
@@ -41,7 +42,7 @@ func generateGhAwSetupStep(config ghAwSetupStepConfig) (GitHubActionStep, error)
 
 	// Pinning errors are non-fatal: we still emit a valid step with the fallback
 	// action reference so compilation and workflow execution can continue.
-	actionRef, pinErr := resolveGhAwSetupActionRef(config)
+	actionRef, pinErr := resolveGhAwSetupActionRef(ctx, config)
 	if pinErr != nil {
 		ghAwSetupLog.Printf("Action ref resolution returned non-fatal error: %v (using fallback ref %s)", pinErr, actionRef)
 	} else {
@@ -64,11 +65,11 @@ func generateGhAwSetupStep(config ghAwSetupStepConfig) (GitHubActionStep, error)
 //  1. Use workflow-aware pin resolution when WorkflowData exists.
 //  2. Otherwise use the static pin table (getActionPin) when available.
 //  3. Otherwise fall back to repo@tag, then repo with no ref as a final fallback.
-func resolveGhAwSetupActionRef(config ghAwSetupStepConfig) (reference string, err error) {
+func resolveGhAwSetupActionRef(ctx context.Context, config ghAwSetupStepConfig) (reference string, err error) {
 	defer func() { config.workflowData.recordGeneratedActionRef(reference) }()
 	if config.workflowData != nil {
 		actionRef := fmt.Sprintf("%s@%s", config.actionRepo, config.cliVersion)
-		pinnedRef, err := getGeneratedActionPinWithData(config.actionRepo, config.cliVersion, config.workflowData)
+		pinnedRef, err := getGeneratedActionPinWithData(ctx, config.actionRepo, config.cliVersion, config.workflowData)
 		if err != nil {
 			return actionRef, err
 		}

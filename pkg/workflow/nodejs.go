@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"unicode"
@@ -86,16 +87,16 @@ func resolveNodeSetupVersion(data *WorkflowData) string {
 // resolveNodeSetupActionRef returns the `uses:` reference for the Setup Node.js
 // step when a runtimes.node.action-repo / action-version override is configured,
 // mirroring generateSetupStep, including workflow-aware default action pins.
-func resolveNodeSetupActionRef(data *WorkflowData) string {
+func resolveNodeSetupActionRef(ctx context.Context, data *WorkflowData) string {
 	actionRepo, actionVersion := resolveNodeSetupActionOverride(data)
 	if actionRepo == "" && actionVersion == "" {
-		return getActionPinForData("actions/setup-node", data)
+		return getActionPinForDataWithContext(ctx, "actions/setup-node", data)
 	}
 	runtime := cloneRuntimeWithActionOverrides(findRuntimeByID("node"), actionRepo, actionVersion)
 	if runtime == nil {
 		return ""
 	}
-	return resolveRuntimeSetupActionRef(runtime, data)
+	return resolveRuntimeSetupActionRef(ctx, runtime, data)
 }
 
 // generateNodeJsSetupStepForWorkflow creates the Setup Node.js step for jobs that
@@ -103,7 +104,11 @@ func resolveNodeSetupActionRef(data *WorkflowData) string {
 // the runtimes.node version and action overrides the same way
 // the main agent job does (see applyRuntimeOverrides and generateSetupStep).
 func generateNodeJsSetupStepForWorkflow(data *WorkflowData) GitHubActionStep {
-	return rewriteNodeSetupStep(generateNodeJsSetupStep(data), resolveNodeSetupActionRef(data), resolveNodeSetupVersion(data))
+	return generateNodeJsSetupStepForWorkflowWithContext(context.Background(), data)
+}
+
+func generateNodeJsSetupStepForWorkflowWithContext(ctx context.Context, data *WorkflowData) GitHubActionStep {
+	return rewriteNodeSetupStep(generateNodeJsSetupStep(data), resolveNodeSetupActionRef(ctx, data), resolveNodeSetupVersion(data))
 }
 
 // rewriteNodeSetupStep returns a copy of step with its action and version overrides.
@@ -142,8 +147,8 @@ func quoteYAMLSingleQuotedString(value string) (string, bool) {
 
 // applyNodeSetupOverrides rewrites the action and version of any "Setup Node.js"
 // step to honor runtimes.node overrides.
-func applyNodeSetupOverrides(steps []GitHubActionStep, data *WorkflowData) []GitHubActionStep {
-	actionRef := resolveNodeSetupActionRef(data)
+func applyNodeSetupOverrides(ctx context.Context, steps []GitHubActionStep, data *WorkflowData) []GitHubActionStep {
+	actionRef := resolveNodeSetupActionRef(ctx, data)
 	version := resolveNodeSetupVersion(data)
 	if actionRef == "" && version == "" {
 		return steps
@@ -194,10 +199,11 @@ func GenerateNpmInstallSteps(packageName, version, stepName, cacheKeyPrefix stri
 
 // BuildStandardNpmEngineInstallSteps honors engine.cooldown, defaulting to three days.
 func BuildStandardNpmEngineInstallSteps(packageName, defaultVersion, stepName, cacheKeyPrefix string, workflowData *WorkflowData) []GitHubActionStep {
-	return buildStandardNpmEngineInstallSteps(packageName, defaultVersion, stepName, cacheKeyPrefix, workflowData, true)
+	return buildStandardNpmEngineInstallSteps(context.Background(), packageName, defaultVersion, stepName, cacheKeyPrefix, workflowData, true)
 }
 
 func buildStandardNpmEngineInstallSteps(
+	ctx context.Context,
 	packageName string,
 	defaultVersion string,
 	stepName string,
@@ -236,7 +242,7 @@ func buildStandardNpmEngineInstallSteps(
 			CooldownDays:      configuredDays,
 		},
 	)
-	steps = append([]GitHubActionStep{generateNodeJsSetupStepForWorkflow(workflowData)}, steps...)
+	steps = append([]GitHubActionStep{generateNodeJsSetupStepForWorkflowWithContext(ctx, workflowData)}, steps...)
 	if isNVXRuntime(workflowData) {
 		steps = append(steps, GenerateMicroVMNpmCLIInstallStep(
 			packageName, version, stepName+" in microVM path", cacheKeyPrefix, false, cooldownEnabled, days,
@@ -260,16 +266,16 @@ func buildStandardNpmEngineInstallSteps(
 // Returns:
 //   - []GitHubActionStep: First npm step, AWF (if enabled), remaining npm steps
 func BuildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData *WorkflowData) []GitHubActionStep {
-	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false)
+	return buildNpmEngineInstallStepsWithAWF(context.Background(), npmSteps, workflowData, false)
 }
 
-func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData *WorkflowData, stageCopilotCLI bool) []GitHubActionStep {
+func buildNpmEngineInstallStepsWithAWF(ctx context.Context, npmSteps []GitHubActionStep, workflowData *WorkflowData, stageCopilotCLI bool) []GitHubActionStep {
 	var steps []GitHubActionStep
 
 	if len(npmSteps) > 0 {
 		firstStep := npmSteps[0]
 		if extractStepName(strings.Join(firstStep, "\n")) == "Setup Node.js" {
-			firstStep = rewriteNodeSetupStep(firstStep, resolveNodeSetupActionRef(workflowData), resolveNodeSetupVersion(workflowData))
+			firstStep = rewriteNodeSetupStep(firstStep, resolveNodeSetupActionRef(ctx, workflowData), resolveNodeSetupVersion(workflowData))
 		}
 		steps = append(steps, firstStep)
 	}

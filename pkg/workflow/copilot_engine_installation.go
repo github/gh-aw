@@ -16,6 +16,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -110,13 +111,17 @@ func (e *CopilotEngine) GetSecretFailureMessage(workflowData *WorkflowData) stri
 // standard Copilot CLI installation. When firewall is enabled, it still returns AWF
 // runtime installation steps required for harness execution.
 func (e *CopilotEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(context.Background(), workflowData)
+}
+
+func (e *CopilotEngine) getInstallationSteps(ctx context.Context, workflowData *WorkflowData) []GitHubActionStep {
 	copilotInstallLog.Printf("Generating installation steps for Copilot engine: workflow=%s", workflowData.Name)
 	inlineDriverWriteStep := buildInlineCopilotSDKDriverWriteStep(workflowData)
 	sdkInstallStep := buildCopilotSDKInstallStep(workflowData)
 
 	// Skip standard Copilot CLI installation if custom command is specified.
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
-		return getCustomCopilotCommandInstallationSteps(workflowData, inlineDriverWriteStep, sdkInstallStep)
+		return getCustomCopilotCommandInstallationSteps(ctx, workflowData, inlineDriverWriteStep, sdkInstallStep)
 	}
 
 	// Keep EngineConfig unchanged so detection/eval clones resolve the same default.
@@ -151,10 +156,10 @@ func (e *CopilotEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHu
 	if len(sdkInstallStep) > 0 {
 		npmSteps = append(npmSteps, sdkInstallStep)
 	}
-	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, true)
+	return buildNpmEngineInstallStepsWithAWF(ctx, npmSteps, workflowData, true)
 }
 
-func getCustomCopilotCommandInstallationSteps(workflowData *WorkflowData, inlineDriverWriteStep, sdkInstallStep GitHubActionStep) []GitHubActionStep {
+func getCustomCopilotCommandInstallationSteps(ctx context.Context, workflowData *WorkflowData, inlineDriverWriteStep, sdkInstallStep GitHubActionStep) []GitHubActionStep {
 	var steps []GitHubActionStep
 	if len(inlineDriverWriteStep) > 0 {
 		steps = append(steps, inlineDriverWriteStep)
@@ -165,7 +170,7 @@ func getCustomCopilotCommandInstallationSteps(workflowData *WorkflowData, inline
 
 	if isFirewallEnabled(workflowData) {
 		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping AWF runtime installation because firewall is enabled", workflowData.EngineConfig.Command)
-		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(ctx, steps, workflowData, false)
 	}
 	if len(sdkInstallStep) > 0 {
 		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping Copilot SDK install step", workflowData.EngineConfig.Command)
