@@ -8,7 +8,7 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.10.0\
+**Version**: 1.11.0\
 **Status**: Draft\
 **Publication Date**: 2026-12-11\
 **Editor**: GitHub Agentic Workflows Team\
@@ -232,7 +232,7 @@ When the compatibility gate in Section 5.2 is satisfied, the selector helper bui
 | `objective` | Optional | Selection objective (`auto`, `economy`, `balanced`, `robust`) when routing-backed selection is requested |
 | `role` | Optional | Sub-agent role name for cached startup classification lookup and proxy-side `subagent_selection` audit logging (AWF v0.29.25+ when `model_selector.router_backed: true`) |
 
-For non-routed `auto` selection without `objective`, `role` is omitted from the AWF request body for compatibility with pre-v0.29.25 proxies. For explicit router values (`router`, `router/economy`, `router/balanced`, `router/robust`) on sub-agents, both `objective` and `role` MUST be sent when `model_selector.router_backed: true`.
+For non-routed `auto` selection without `objective`, `role` is omitted from the AWF request body for compatibility with pre-v0.29.25 proxies. For explicit router values (`router`, `router/economy`, `router/balanced`, `router/robust`) and router-backed `auto` selection on sub-agents when `model_selector.router_backed: true`, `objective` MUST be sent alongside `role` whenever the role name satisfies the AWF sub-agent role grammar (1 to 128 characters, not `main`, matching `[A-Za-z0-9][A-Za-z0-9_.:/-]*`).
 
 ### 7.2 Answer Validation and Failure Handling
 
@@ -304,6 +304,7 @@ Shared bypasses and compatibility paths follow Sections 5.1 and 5.2. Automatic s
 - **Gating and scoping**: Enforces the Section 5.2 gate, `models.auto` shadowing, and provider-prefix matching against the parent's configured provider before calling AWF.
 - **Answer validation and deferred provenance**: Applies Section 7.2 validation on every answer and lets each engine supply only its request constraints, apply the selected model and effort to the child definition, and publish `resolved` provenance (preserving AWF's `selection_source`, `"router"` or `"tier_fallback"`) under `role: <child-name>` only after applying or staging succeeds.
 - **Explicit router values on inline sub-agents (AWF v0.29.25+)**: Inline sub-agents on built-in engines (`copilot` CLI and SDK, `claude`, `codex`, and `pi`) MAY declare `router` (`objective: "auto"`), `router/economy` (`"economy"`), `router/balanced` (`"balanced"`), or `router/robust` (`"robust"`). The compiler MUST enforce AWF sandboxing, an enabled model catalogue, AWF and `apiProxy` v0.29.25+, compatible runtime/auth/provider/launcher (excluding token-broker auth, connector inference wire-model overrides, custom native targets, unsupported providers, and custom launchers), a closed `sandbox.agent.images` `router` role when configured, non-empty prompt content, at most 16 distinct non-`main` roles, and rejection of query parameters or unknown `router/*` values. The existing inline sub-agent host setup step stages each routed inline sub-agent's static prompt conversation and effective provider (`copilot`, `openai`, or `anthropic`) into a private host file referenced by `apiProxy.routing.subagentsFile` with `experimental.modelRouting: true`, whether the main agent is routed or pinned. At launch, `selectSubagentModelFromAWF` MUST recognize explicit router values before engine provider-prefix checks, require `model_selector.router_backed: true` with an enabled catalogue and supported provider, send `objective` and `role` to `POST /select-model`, and fail closed (including on `unsupported_provider` or disabled selector) rather than forwarding a literal `router/...` string upstream. When `awf-router` is already active, repository-tracked sub-agents declaring explicit router values MAY use router-backed `POST /select-model` without enabling `experimental.modelRouting` at compile time, while Claude repository agents MUST remain warned and skipped.
+- **Unifying `model: auto` on sub-agents with router selection (AWF v0.29.25+)**: On eligible workflows without `model-routing: false` and without a shadowed `models.auto` alias, unshadowed `auto` (including matching `<provider>/auto` and `auto?effort=...`) on inline sub-agents follows the same router-backed path as `model: router`: the compiler enables `experimental.modelRouting: true`, stages eligible `auto` sub-agents' static prompt conversations and providers in `apiProxy.routing.subagentsFile` (after any explicit router sub-agents within the 16-role cap), and `selectSubagentModelFromAWF` sends `objective: "auto"`, valid `role`, and any `effort_override` to `POST /select-model` when `model_selector.router_backed: true` and `model-routing: false` is not set. When `model-routing: false` is set, `models.auto` is shadowed, or the workflow or role is ineligible for sub-agent routing, the compiler MUST roll back cleanly to non-routed `auto` behavior without compilation errors, and runtime selection MUST omit `objective` and `role` when `model-routing: false` is active or `model_selector.router_backed` is not true. When `awf-router` is already active and `model-routing: false` is not set, repository-tracked sub-agents declaring unshadowed `auto` MUST also send `objective: "auto"` (and `role` when valid) without enabling `experimental.modelRouting` at compile time, while Claude repository agents MUST remain warned and skipped.
 
 ---
 
@@ -502,6 +503,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.11.0 (Draft)
+
+- **Changed**: Unified unshadowed `model: auto` (including matching `<provider>/auto` and `auto?effort=...`) on inline and repository-tracked sub-agents with router-backed `POST /select-model` (`objective: "auto"` and valid `role`) on eligible AWF v0.29.25+ workflows without `model-routing: false`, with clean rollback to tier-only or compatibility behavior when opted out, shadowed, or ineligible (§7.1, §8.3).
 
 ### Version 1.10.0 (Draft)
 

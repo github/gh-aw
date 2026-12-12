@@ -133,7 +133,7 @@ func buildEvalsJobPermissions(data, decisionsData *WorkflowData) string {
 	if brokeredInference {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
-	if hasOTLPGitHubOIDCAuth(data.ParsedFrontmatter, data.RawFrontmatter) {
+	if hasOTLPGitHubOIDCAuth(data) {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
 	return perms.RenderToYAML()

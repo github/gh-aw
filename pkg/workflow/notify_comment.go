@@ -234,7 +234,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
-	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.LSPStructuralDiffs, c.getActionPin, usageEnv...)...)
+	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.LSPStructuralDiffs, data.structuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
 	if !data.GHES {
 		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
@@ -623,10 +623,10 @@ func buildUsageSafeJobResultsEnv(safeJobNames []string, jobs map[string]*SafeJob
 }
 
 func buildUsageActivityGenerationStep(hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, extraEnv ...string) []string {
-	return buildUsageActivityGenerationStepWithCondition("always()", hasAdmission, hasDailyAICGuardrail, reuseJobDurations, false, pinAction, extraEnv...)
+	return buildUsageActivityGenerationStepWithCondition("always()", hasAdmission, hasDailyAICGuardrail, reuseJobDurations, false, false, pinAction, extraEnv...)
 }
 
-func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmission, hasDailyAICGuardrail, reuseJobDurations, structuralDiffs bool, pinAction func(string) string, extraEnv ...string) []string {
+func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmission, hasDailyAICGuardrail, reuseJobDurations, structuralDiffs, crossRunFingerprints bool, pinAction func(string) string, extraEnv ...string) []string {
 	steps := []string{
 		"      - name: Generate usage activity summary and unified session\n",
 		"        id: generate_usage\n",
@@ -671,7 +671,11 @@ func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmissio
 		fmt.Sprintf("            const { main } = require('%s/generate_usage_artifacts.cjs');\n", SetupActionDestination),
 	)
 	if structuralDiffs {
-		return append(steps, "            await main({ structuralDiffs: { directory: process.env.GH_AW_STRUCTURAL_DIFFS_DIRECTORY } });\n")
+		crossRunOption := ""
+		if crossRunFingerprints {
+			crossRunOption = ", crossRunFingerprints: true"
+		}
+		return append(steps, "            await main({ structuralDiffs: { directory: process.env.GH_AW_STRUCTURAL_DIFFS_DIRECTORY"+crossRunOption+" } });\n")
 	}
 	steps = append(steps, "            await main();\n")
 	return steps

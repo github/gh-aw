@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -228,12 +229,13 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 				"github-app": map[string]any{"audience": "collector"},
 			}},
 		},
-		ParsedFrontmatter: &FrontmatterConfig{Observability: &ObservabilityConfig{OTLP: &OTLPConfig{
-			Endpoint:  "https://traces.example.com",
-			GitHubApp: &OTLPGitHubAppConfig{Audience: "collector"},
-		}}},
-		OTLPEndpoint: "https://traces.example.com", OTLPHeaders: "Authorization=private",
-		OTLPEndpoints: `[{"url":"https://traces.example.com"}]`, OTLPUsesEnterpriseDefaults: true,
+		ParsedFrontmatter: &FrontmatterConfig{},
+		Slices: FeatureSlices{Observability: observability.Resolved{
+			State:                  observability.StateConfigured,
+			Endpoints:              []observability.ResolvedEndpoint{{URL: "https://traces.example.com", Headers: "Authorization=private"}},
+			UsesEnterpriseDefaults: true,
+			GitHubApp:              &observability.GitHubAppAuth{Audience: "collector"},
+		}},
 		Env: "env:\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}\n  GH_AW_OTLP_ATTRIBUTES: '{}'\n  TRACEPARENT: private-parent\n  KEEP: preserved\n",
 		EnvSources: map[string]string{
 			"OTEL_EXPORTER_OTLP_HEADERS": "(main workflow)",
@@ -250,12 +252,15 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	compiler.SetDryRun(true)
 	result, err := compiler.prepareDryRunWorkflowData(data)
 	require.NoError(t, err)
-	assert.Empty(t, result.OTLPEndpoint)
-	assert.Empty(t, result.OTLPHeaders)
-	assert.Empty(t, result.OTLPEndpoints)
-	assert.False(t, result.OTLPUsesEnterpriseDefaults)
-	assert.NotContains(t, result.RawFrontmatter, "observability")
-	assert.Nil(t, result.ParsedFrontmatter.Observability)
+	assert.True(t, result.Slices.Observability.IsSuppressed())
+	assert.Empty(t, observabilityPrimaryEndpoint(result).URL)
+	assert.Empty(t, observabilityPrimaryEndpoint(result).Headers)
+	assert.Empty(t, result.Slices.Observability.EncodeEndpoints())
+	assert.False(t, isOTLPDefaultCredentialsCheckNeeded(result))
+	assert.False(t, hasOTLPGitHubOIDCAuth(result))
+	assert.Nil(t, result.Slices.Observability.GitHubAppCredentials())
+	assert.Empty(t, compiler.generateOTLPOIDCMintStep(result))
+	assert.False(t, isOTLPLocalTelemetryEnabled(result))
 	assert.False(t, isOTLPHeadersPresent(result))
 	assert.False(t, isOTLPAttributesPresent(result))
 	assert.False(t, isOTLPEnabled(result))
@@ -264,8 +269,9 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.Equal(t, map[string]string{"ENGINE_KEEP": "preserved"}, result.EngineConfig.Env)
 	assert.Len(t, data.EngineConfig.Env, 3)
 	assert.Contains(t, data.RawFrontmatter, "observability")
-	assert.NotNil(t, data.ParsedFrontmatter.Observability)
-	assert.Equal(t, "https://traces.example.com", data.OTLPEndpoint)
+	assert.False(t, data.Slices.Observability.IsSuppressed())
+	assert.Equal(t, "https://traces.example.com", data.Slices.Observability.PrimaryEndpoint().URL)
+	assert.True(t, hasOTLPGitHubOIDCAuth(data))
 	assert.True(t, isOTLPHeadersPresent(data))
 	assert.True(t, isOTLPAttributesPresent(data))
 	assert.Len(t, data.EnvSources, 4)

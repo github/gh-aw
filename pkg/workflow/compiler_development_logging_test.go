@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,8 +21,13 @@ func TestDryRunMutationLogging(t *testing.T) {
 		data := &WorkflowData{
 			On: "on: push\n", Roles: []string{"all"}, Bots: []string{"trusted-bot"},
 			AIReaction: "eyes", LockForAgent: true, LabelCommandRemoveLabel: true,
-			AdaptiveRouting:   true,
-			OTLPEndpoint:      "private-endpoint-canary",
+			AdaptiveRouting: true,
+			Slices: FeatureSlices{
+				Observability: observability.Resolved{
+					State:     observability.StateConfigured,
+					Endpoints: []observability.ResolvedEndpoint{{URL: "private-endpoint-canary"}},
+				},
+			},
 			Env:               "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
 			EnvSources:        map[string]string{"OTEL_SERVICE_NAME": "private-source-canary"},
 			ParsedFrontmatter: &FrontmatterConfig{},
@@ -56,7 +62,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 	require.NoError(t, err, string(output))
 	for _, path := range []string{
 		"DryRun", "Roles", "Bots", "AIReaction", "LockForAgent", "LabelCommandRemoveLabel",
-		"AdaptiveRouting", "OTLPEndpoint", "RawFrontmatter.observability", "RawFrontmatter.max-daily-ai-credits",
+		"AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
 		"MaxDailyAICredits", "EngineConfig.MaxAICredits", "Tools.github", "Tools.work-queue",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",
 		"CacheMemoryConfig.Caches[0].RestoreOnly", "DriveMemoryConfig.Drives[0].RestoreOnly",

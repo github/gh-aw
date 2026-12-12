@@ -1346,6 +1346,135 @@ describe("Cross-engine automatic sub-agent out-of-constraint consistency", () =>
       expect.objectContaining({ engine: "copilot", role: "deep", configured_model: "router/robust", resolved_model: "gpt-6.1-sol", selection_source: "router", status: "resolved" }),
     ]);
   });
+
+  it("unifies unshadowed auto with router objective+role across Codex, Claude, and Copilot (including repository auto agents)", async () => {
+    const routerReflect = {
+      models_fetch_complete: true,
+      model_selector: { endpoint: "/select-model", method: "POST", router_backed: true, supported_providers: ["copilot", "openai", "anthropic"] },
+      endpoints: [
+        { provider: "copilot", configured: true, models: ["claude-haiku-5.5", "gpt-5.4-mini"] },
+        { provider: "openai", configured: true, models: ["gpt-5.4-mini"] },
+      ],
+    };
+
+    // 1. Codex: inline auto?effort=low sends objective="auto", role, and effort_override="low".
+    const codexRun = layout();
+    const codexHome = path.join(codexRun.dir, "codex-home");
+    stageInline(codexRun, "codex", { checker: "---\ndescription: Checks outputs\nmodel: auto?effort=low\n---\nCheck outputs.\n" });
+    /** @type {any[]} */
+    const codexBodies = [];
+    const codexOutcome = await applyCodexSubagentModels({
+      reflectData: routerReflect,
+      provider: "openai",
+      codexHome,
+      agentsBaseDir: codexRun.agentsBaseDir,
+      fetchSelectModel: vi.fn(async (_url, init) => {
+        codexBodies.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({
+          status: "selected",
+          provider: "openai",
+          wire_model: "gpt-5.4-mini",
+          endpoint: "/responses",
+          effort: "low",
+          tier: "lightweight",
+          selection_source: "router",
+        });
+      }),
+      env: codexRun.env,
+      logger: codexRun.logger,
+    });
+    expect(codexOutcome.ok).toBe(true);
+    expect(codexBodies).toEqual([expect.objectContaining({ provider: "openai", objective: "auto", role: "checker", effort_override: "low" })]);
+    expect(readSessionResolutions(codexRun.env.GH_AW_TMP_DIR, "codex")).toEqual([
+      expect.objectContaining({ engine: "codex", role: "checker", configured_model: "auto?effort=low", resolved_model: "gpt-5.4-mini", selection_source: "router", status: "resolved" }),
+    ]);
+
+    // 2. Claude: inline auto routes via objective="auto"+role; repository auto remains warned and skipped.
+    const claudeRun = layout();
+    const claudeCmd = path.join(claudeRun.dir, "claude");
+    fs.writeFileSync(claudeCmd, "#!/bin/sh\nprintf '2.1.328 (Claude Code)\\n'\n", { mode: 0o700 });
+    stageInline(claudeRun, "claude", { triage: "---\nname: triage\nmodel: auto\n---\nClassify.\n" });
+    const repoClaudeDir = path.join(claudeRun.workspaceDir, ".claude", "agents");
+    fs.mkdirSync(repoClaudeDir, { recursive: true });
+    const repoClaudeContent = "---\nname: repo-auto\nmodel: auto\n---\nRepo helper.\n";
+    prepareMarkdownFixtures(repoClaudeContent);
+    fs.writeFileSync(path.join(repoClaudeDir, "repo-auto.md"), repoClaudeContent);
+    /** @type {any[]} */
+    const claudeBodies = [];
+    const claudeOutcome = await applyClaudeSubagentModels({
+      reflectData: routerReflect,
+      provider: "github",
+      workspaceDir: claudeRun.workspaceDir,
+      agentsBaseDir: claudeRun.agentsBaseDir,
+      claudeCommand: claudeCmd,
+      fetchSelectModel: vi.fn(async (_url, init) => {
+        claudeBodies.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({
+          status: "selected",
+          provider: "copilot",
+          wire_model: "claude-haiku-5.5",
+          endpoint: "/v1/messages",
+          effort: "low",
+          tier: "lightweight",
+          selection_source: "router",
+        });
+      }),
+      env: claudeRun.env,
+      logger: claudeRun.logger,
+    });
+    expect(claudeOutcome.ok).toBe(true);
+    expect(claudeBodies).toEqual([expect.objectContaining({ provider: "copilot", objective: "auto", role: "triage" })]);
+    expect(claudeRun.logs.some(line => line.includes("repo-auto") && line.includes("automatic"))).toBe(true);
+
+    // 3. Copilot CLI: repository auto agent sends objective="auto" when router is active and omits it when GH_AW_MODEL_ROUTING_DISABLED=1.
+    const copilotRun = layout();
+    /** @type {any[]} */
+    const copilotBodies = [];
+    const copilotResolutions = await resolveCopilotSubagentModels({
+      agents: [{ name: "repo-helper", model: "auto", declared: false }],
+      reflectData: routerReflect,
+      cliSession: { args: [], wireApi: "responses" },
+      fetchSelectModel: vi.fn(async (_url, init) => {
+        copilotBodies.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({
+          status: "selected",
+          provider: "copilot",
+          wire_model: "gpt-5.4-mini",
+          endpoint: "/responses",
+          effort: "medium",
+          tier: "lightweight",
+          selection_source: "router",
+        });
+      }),
+      env: { ...copilotRun.env, GH_AW_LLM_PROVIDER: "github", COPILOT_MODEL: "gpt-6.1-sol" },
+      logger: copilotRun.logger,
+    });
+    expect(copilotResolutions).toHaveLength(1);
+    expect(copilotBodies).toEqual([expect.objectContaining({ provider: "copilot", objective: "auto", role: "repo-helper" })]);
+
+    copilotBodies.length = 0;
+    await resolveCopilotSubagentModels({
+      agents: [{ name: "repo-helper", model: "auto", declared: false }],
+      reflectData: routerReflect,
+      cliSession: { args: [], wireApi: "responses" },
+      fetchSelectModel: vi.fn(async (_url, init) => {
+        copilotBodies.push(JSON.parse(String(init?.body || "{}")));
+        return Response.json({
+          status: "selected",
+          provider: "copilot",
+          wire_model: "gpt-5.4-mini",
+          endpoint: "/responses",
+          effort: "medium",
+          tier: "standard",
+          selection_source: "tier_fallback",
+        });
+      }),
+      env: { ...copilotRun.env, GH_AW_LLM_PROVIDER: "github", COPILOT_MODEL: "gpt-6.1-sol", GH_AW_MODEL_ROUTING_DISABLED: "1" },
+      logger: copilotRun.logger,
+    });
+    expect(copilotBodies[0].objective).toBeUndefined();
+    expect(copilotBodies[0].role).toBeUndefined();
+  });
 });
 
 describe("Codex sub-agent endpoint compatibility (purelock run 39601756922)", () => {

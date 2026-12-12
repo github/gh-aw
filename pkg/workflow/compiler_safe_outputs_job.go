@@ -72,7 +72,7 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 	permissions := ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addPRLifecycleReadPermission(data, permissions)
 	// OIDC auth mints the OTLP token from the safe-outputs job.
-	if hasOTLPGitHubOIDCAuth(data.ParsedFrontmatter, data.RawFrontmatter) {
+	if hasOTLPGitHubOIDCAuth(data) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	// Ledger compaction dispatches the Agentic Maintenance workflow.

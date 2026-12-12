@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -239,9 +240,11 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 			data := &WorkflowData{
 				Name: "configured", WorkflowID: "configured",
 				WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}},
-				ParsedFrontmatter: &FrontmatterConfig{
-					Observability: &ObservabilityConfig{
-						OTLP: &OTLPConfig{GitHubApp: &OTLPGitHubAppConfig{Audience: "https://example.com/collector"}},
+				Slices: FeatureSlices{
+					Observability: observability.Resolved{
+						State:     observability.StateConfigured,
+						Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
+						GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
 					},
 				},
 			}

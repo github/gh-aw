@@ -89,15 +89,19 @@ var awfPinnedImagePattern = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[
 
 // getSandboxAgentImages returns the configured sandbox.agent.images manifest, or nil.
 func getSandboxAgentImages(workflowData *WorkflowData) map[string]string {
+	return getSandboxAgentImagesForSidecar(workflowData, hasAWFRouterSidecar(workflowData))
+}
+
+func getSandboxAgentImagesForSidecar(workflowData *WorkflowData, routerSidecar bool) map[string]string {
 	agentConfig := getAgentConfig(workflowData)
-	if (agentConfig == nil || len(agentConfig.Images) == 0) && !hasAWFRouterSidecar(workflowData) {
+	if (agentConfig == nil || len(agentConfig.Images) == 0) && !routerSidecar {
 		return nil
 	}
 	images := make(map[string]string)
 	if agentConfig != nil {
 		maps.Copy(images, agentConfig.Images)
 	}
-	if hasAWFRouterSidecar(workflowData) {
+	if routerSidecar {
 		defaultImages, _ := modelRoutingDefaultImages(workflowData, images)
 		for role, image := range defaultImages {
 			if _, exists := images[role]; !exists {
@@ -149,8 +153,12 @@ func isKnownAWFImageRole(role string) bool {
 // requiredAWFImageRoles returns the image roles that must be present in the
 // manifest for the workflow's enabled feature set.
 func requiredAWFImageRoles(workflowData *WorkflowData) []string {
+	return requiredAWFImageRolesForSidecar(workflowData, hasAWFRouterSidecar(workflowData))
+}
+
+func requiredAWFImageRolesForSidecar(workflowData *WorkflowData, routerSidecar bool) []string {
 	required := []string{awfImageRoleSquid, awfImageRoleAgent, awfImageRoleAPIProxy}
-	if hasAWFRouterSidecar(workflowData) {
+	if routerSidecar {
 		required = appendUniqueRole(required, awfImageRoleRouter)
 	}
 	args := customAWFArgs(workflowData)
@@ -262,12 +270,16 @@ func appendUniqueRole(roles []string, role string) []string {
 // every required role, the AWF minimum version, and the absence of conflicting
 // image selectors.
 func validateSandboxAgentImages(workflowData *WorkflowData) error {
-	images := getSandboxAgentImages(workflowData)
+	return validateSandboxAgentImagesForSidecar(workflowData, hasAWFRouterSidecar(workflowData))
+}
+
+func validateSandboxAgentImagesForSidecar(workflowData *WorkflowData, routerSidecar bool) error {
+	images := getSandboxAgentImagesForSidecar(workflowData, routerSidecar)
 	if images == nil {
 		return nil
 	}
 
-	if hasAWFRouterSidecar(workflowData) {
+	if routerSidecar {
 		configuredImages := map[string]string(nil)
 		if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
 			configuredImages = agentConfig.Images
@@ -305,7 +317,7 @@ func validateSandboxAgentImages(workflowData *WorkflowData) error {
 		}
 	}
 
-	if err := validateAWFImageManifestCoverage(workflowData, images, roles); err != nil {
+	if err := validateAWFImageManifestCoverage(workflowData, images, roles, routerSidecar); err != nil {
 		return err
 	}
 
@@ -325,9 +337,9 @@ func validateSandboxAgentImages(workflowData *WorkflowData) error {
 // validateAWFImageManifestCoverage ensures the manifest covers every image role
 // required by the enabled feature set: AWF fails closed rather than falling back
 // to the official registry.
-func validateAWFImageManifestCoverage(workflowData *WorkflowData, images map[string]string, roles []string) error {
+func validateAWFImageManifestCoverage(workflowData *WorkflowData, images map[string]string, roles []string, routerSidecar bool) error {
 	var missing []string
-	for _, role := range requiredAWFImageRoles(workflowData) {
+	for _, role := range requiredAWFImageRolesForSidecar(workflowData, routerSidecar) {
 		if _, ok := images[role]; !ok {
 			missing = append(missing, role)
 		}

@@ -1924,12 +1924,19 @@
         }
       ]
     },
+    "StructuralDiffCrossRunFingerprint": {
+      "type": "object",
+      "properties": { "version": { "type": "number", "const": 1 }, "sha256": { "$ref": "#/definitions/StructuralDiffSHA256" } },
+      "required": ["version", "sha256"],
+      "additionalProperties": false
+    },
     "StructuralDiffEdit": {
       "type": "object",
       "properties": {
         "op": { "$ref": "#/definitions/StructuralDiffOperation" },
         "fp": { "$ref": "#/definitions/StructuralDiffFingerprint" },
-        "ev": { "type": "array", "items": { "$ref": "#/definitions/StructuralDiffFeature" }, "maxItems": 4, "uniqueItems": true }
+        "ev": { "type": "array", "items": { "$ref": "#/definitions/StructuralDiffFeature" }, "maxItems": 4, "uniqueItems": true },
+        "xfp": { "$ref": "#/definitions/StructuralDiffCrossRunFingerprint" }
       },
       "required": ["op", "fp", "ev"],
       "additionalProperties": false
@@ -1973,6 +1980,7 @@
     },
     "StructuralDiffOperation": { "type": "string", "enum": ["added", "deleted", "modified"] },
     "StructuralDiffPathId": { "type": "string", "pattern": "^p1:[a-f0-9]{64}(?![\\s\\S])" },
+    "StructuralDiffSHA256": { "type": "string", "pattern": "^[a-f0-9]{64}(?![\\s\\S])" },
     "StructuralDiffSummary": {
       "type": "object",
       "properties": {
