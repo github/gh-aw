@@ -39,8 +39,8 @@ func (c *Compiler) buildPreActivationJob(data *WorkflowData, needsPermissionChec
 
 	// Emit a single unified GitHub App token mint step if on.github-app is configured
 	// and any skip-if check is present. Both checks share the same minted token.
-	if hasSkipConditionsSearchGate(data) && data.ActivationGitHubApp != nil {
-		steps = append(steps, c.buildPreActivationAppTokenMintStep(data.ActivationGitHubApp)...)
+	if hasSkipConditionsSearchGate(data) && data.Slices.ActivationCredentials.GitHubApp != nil {
+		steps = append(steps, c.buildPreActivationAppTokenMintStep(data.Slices.ActivationCredentials.GitHubApp)...)
 	}
 
 	// Resolve the token expression to use for skip-if checks (app token > custom token > default).
@@ -575,25 +575,6 @@ func (c *Compiler) buildPreActivationAppTokenMintStep(app *GitHubAppConfig) []st
 		"Generate GitHub App token for skip-if checks",
 		string(constants.PreActivationAppTokenStepID),
 	)
-}
-
-// resolvePreActivationSkipIfToken returns the GitHub token expression to use for skip-if check
-// steps in the pre-activation job. Priority: App token > custom github-token > empty (default).
-// When non-empty, callers should emit `with.github-token: <value>` in the step.
-func (c *Compiler) resolvePreActivationSkipIfToken(data *WorkflowData) string {
-	if data.ActivationGitHubApp != nil {
-		if data.ActivationGitHubApp.ShouldIgnoreMissingKey() {
-			return combineTokenExpressions(
-				fmt.Sprintf("${{ steps.%s.outputs.token }}", constants.PreActivationAppTokenStepID),
-				"${{ secrets.GITHUB_TOKEN }}",
-			)
-		}
-		return fmt.Sprintf("${{ steps.%s.outputs.token }}", constants.PreActivationAppTokenStepID)
-	}
-	if data.ActivationGitHubToken != "" {
-		return data.ActivationGitHubToken
-	}
-	return ""
 }
 
 // referencesPreActivationOutputs returns true if the condition references the pre_activation job's

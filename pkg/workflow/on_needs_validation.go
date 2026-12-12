@@ -157,60 +157,6 @@ func validateOnNeedsTargets(data *WorkflowData) error {
 	return nil
 }
 
-func (c *Compiler) validateOnGitHubAppNeedsExpressions(data *WorkflowData) error {
-	if data == nil || data.ActivationGitHubApp == nil {
-		return nil
-	}
-
-	onNeeds := data.Slices.ActivationHooks.Needs
-	allowed := make(map[string]struct {
-	}, len(onNeeds))
-	for _, j := range onNeeds {
-		allowed[j] = struct {
-		}{}
-	}
-	for _, j := range c.getCustomJobsDependingOnPreActivation(data.Jobs) {
-		allowed[j] = struct {
-		}{}
-	}
-	for _, j := range c.getCustomJobsReferencedInPromptWithNoActivationDep(data) {
-		allowed[j] = struct {
-		}{}
-	}
-
-	onNeedsValidationLog.Printf("Validating on.github-app needs expressions against %d allowed pre-activation job(s)", len(allowed))
-
-	fields := map[string]string{
-		"client-id":   data.ActivationGitHubApp.AppID,
-		"private-key": data.ActivationGitHubApp.PrivateKey,
-	}
-
-	for fieldName, value := range fields {
-		jobName, ok := extractNeedsJobFromOutputExpression(value)
-		if !ok {
-			continue
-		}
-
-		if isReservedOnNeedsTarget(jobName, data.Jobs) {
-			return fmt.Errorf("on.github-app.%s: built-in job %q is not allowed in needs expressions", fieldName, jobName)
-		}
-		if _, exists := data.Jobs[jobName]; !exists {
-			return fmt.Errorf("on.github-app.%s: unknown job %q in needs expression", fieldName, jobName)
-		}
-		if !setutil.Contains(allowed, jobName) {
-			return fmt.Errorf(
-				"on.github-app.%s references needs.%s.outputs.* but job %q is not available before activation. Add it to on.needs (example: on.needs: [%s])",
-				fieldName,
-				jobName,
-				jobName,
-				jobName,
-			)
-		}
-	}
-
-	return nil
-}
-
 func (c *Compiler) validateOnNeedsDependencyChains(data *WorkflowData) error {
 	if data == nil {
 		return nil

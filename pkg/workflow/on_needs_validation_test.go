@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/stretchr/testify/require"
 )
@@ -126,10 +127,14 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ needs.secrets_fetcher.outputs.app_id }}",
-				PrivateKey: "${{ needs.secrets_fetcher.outputs.private_key }}",
+			Slices: FeatureSlices{
+				ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}},
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ needs.secrets_fetcher.outputs.app_id }}",
+						PrivateKey: "${{ needs.secrets_fetcher.outputs.private_key }}",
+					},
+				},
 			},
 		}
 
@@ -143,9 +148,13 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ needs.missing_job.outputs.app_id }}",
-				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+			Slices: FeatureSlices{
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ needs.missing_job.outputs.app_id }}",
+						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+					},
+				},
 			},
 		}
 
@@ -161,9 +170,13 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ needs.secrets_fetcher.outputs.app_id }}",
-				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+			Slices: FeatureSlices{
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ needs.secrets_fetcher.outputs.app_id }}",
+						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+					},
+				},
 			},
 		}
 
