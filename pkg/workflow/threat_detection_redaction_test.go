@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,7 @@ import (
 
 func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 	for _, external := range []bool{false, true} {
-		for _, topology := range []RunnerTopology{"", RunnerTopologyArcDind} {
+		for _, topology := range []runner.Topology{"", runner.TopologyArcDind} {
 			t.Run(map[bool]string{false: "inline", true: "external"}[external]+"/"+string(topology), func(t *testing.T) {
 				data := &WorkflowData{
 					AI:               "copilot",
@@ -34,7 +35,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 				}
 				if topology != "" {
-					data.RunnerConfig = &RunnerConfig{Topology: topology}
+					data.Slices.Runner = runner.Config{Topology: topology}
 				}
 				content := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
 				var parsed struct {

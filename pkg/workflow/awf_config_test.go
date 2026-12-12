@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -403,7 +404,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+				Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			},
 		}
 

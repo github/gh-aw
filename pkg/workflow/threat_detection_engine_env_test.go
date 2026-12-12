@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -712,10 +713,8 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 
 	t.Run("arc-dind: emits daemon-visible staging step and uses RUNNER_TEMP copilot path", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
-			RunnerConfig: &RunnerConfig{
-				Topology: RunnerTopologyArcDind,
-			},
+			AI:     "copilot",
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -748,7 +747,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 	t.Run("non-arc-dind: resolves activated Copilot CLI binary", func(t *testing.T) {
 		data := &WorkflowData{
 			AI: "copilot",
-			// RunnerConfig is nil → default topology
+			// Slices.Runner is zero → default topology
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},

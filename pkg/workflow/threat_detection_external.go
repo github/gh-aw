@@ -130,7 +130,6 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 		Permissions:          data.Permissions,
 		ParsedFrontmatter:    data.ParsedFrontmatter,
 		IsDetectionRun:       true,
-		RunnerConfig:         data.RunnerConfig,
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
 		ContainerPinMappings: maps.Clone(data.ContainerPinMappings),
 		SandboxConfig: &SandboxConfig{
@@ -144,6 +143,7 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	}
 	detectionData.Slices.RunGating = rungating.Resolved{Admission: admissionBudgetOutputsEnabled(data)}
 	detectionData.Slices.TokenBroker = data.Slices.TokenBroker
+	detectionData.Slices.Runner = data.Slices.Runner
 	if isOTLPEnabled(data) {
 		detectionData.Slices.ExcludedEnv = detectionData.Slices.ExcludedEnv.Append(otlpSandboxExcludedEnvVarNames...)
 	}

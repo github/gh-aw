@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -82,7 +83,7 @@ func TestEvalsDecisionsIndependentOfSandboxTopology(t *testing.T) {
 	compiler := NewCompiler()
 	data := evalsTestData()
 	expected := strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), "")
-	data.RunnerConfig = &RunnerConfig{Topology: RunnerTopologyArcDind}
+	data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
 	data.Runtimes = map[string]any{"node": map[string]any{"version": "24.21.0"}}
 	assert.Equal(t, expected, strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), ""))
 }
