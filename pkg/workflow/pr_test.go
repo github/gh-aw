@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -522,8 +523,10 @@ func TestResolveAgentManifestPaths(t *testing.T) {
 
 	t.Run("includes ambient folders without duplicates", func(t *testing.T) {
 		folders, files := resolveAgentManifestPaths(NewEngineRegistry(), &WorkflowData{
-			EngineConfig:   &EngineConfig{ID: "codex"},
-			AmbientFolders: []string{".squad", ".agents"},
+			EngineConfig: &EngineConfig{ID: "codex"},
+			Slices: FeatureSlices{
+				AmbientFolders: ambientfolders.Config{Folders: []string{".squad", ".agents"}},
+			},
 		})
 
 		assert.Equal(t, []string{".agents", ".codex", ".github", ".squad"}, folders)

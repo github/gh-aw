@@ -198,7 +198,7 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	}
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/"+constants.GithubRateLimitsFilename.String()+"\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/base\n")
-	if len(ctx.data.AmbientFolders) > 0 {
+	if hasAmbientFolders(ctx.data) {
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/ambient-folders\n")
 	}
 	// Include the engine-specific sub-agent staging directory only when inline agents are enabled.
