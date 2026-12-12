@@ -1065,12 +1065,25 @@ The expression system (`expressions.go`) demonstrates cohesive design:
 
 #### 5. Feature Slices
 
-New compiler features live in standalone packages under `pkg/workflow/feature/<name>/` and wire into `pkg/workflow` through one adapter. See `pkg/workflow/feature/skipconditions` and `pkg/workflow/feature_skip_conditions.go` for the reference implementation:
+New compiler features live in standalone packages under `pkg/workflow/feature/<name>/`. See `pkg/workflow/feature/excludedenv` for a lean slice resolved directly with no adapter file, and `pkg/workflow/feature/skipconditions` + `pkg/workflow/feature_skip_conditions.go` for a slice with YAML rendering and cross-feature checks:
 
-- **Isolated package**: Never import `pkg/workflow` or `pkg/parser`, avoid file or network access, and decode only the feature's own settings section (`Decode(section)`).
+- **Uniform isolated package**: Keep one standalone-package rule for all features (no plain-file exceptions) so the Go compiler enforces isolation. Never import `pkg/workflow` or `pkg/parser`, avoid file or network access, and decode only the feature's own settings section (`Decode(section)`).
+- **Granularity (`on.*` families vs. top-level keys)**: Group `on.*` options into cohesive named families instead of single-field packages, and use one slice per top-level workflow key for all other top-level keys:
+
+  | Family slice | Settings owned |
+  |---|---|
+  | `skipconditions` | `on.skip-if-match`, `on.skip-if-no-match`, `on.skip-if-check-failing`, `on.skip-roles`, `on.skip-bots`, `on.skip-author-associations` |
+  | `activationfeedback` | `on.reaction`, `on.status-comment`, `on.issues.lock-for-agent`, `on.issue_comment.lock-for-agent` |
+  | `activationchecks` | `check-for-updates` (top-level), `on.report-blocked-version`, `on.stale-check`, `on.activation-context` |
+  | `activationcredentials` | `on.github-token`, `on.github-app` |
+  | `activationhooks` | `on.steps`, `on.permissions`, `on.restore-memory`, `on.needs` |
+  | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
+  | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
+
 - **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
+- **Lean adapters and shared ADR**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `resolveImportedSection`, `resolveImportedSectionValue`) instead of hand-written decode/import loops. Put query and immutable-update methods on `Config` instead of thin nil-check wrapper functions or direct mutation in adapters, skip creating an adapter file when there is no YAML rendering or cross-feature logic, avoid deprecated alias re-exports unless external packages import them, and share the single pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`) instead of adding a new ADR per migration PR.
 - **Single storage and phase wiring**: Add one field to `FeatureSlices` (`pkg/workflow/feature_slices.go`, separated by blank lines) and one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
-- **Ordered imports through the adapter**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` so slices stay decoupled from `pkg/parser`.
+- **Ordered imports**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` or `resolveImportedSection*` so slices stay decoupled from `pkg/parser`.
 - **No hub growth**: Never add flattened fields to `WorkflowData`, per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
 
 ### File Organization Best Practices

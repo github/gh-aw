@@ -82,3 +82,23 @@ func Resolve(main Config, imports []Config) Config {
 	slices.Sort(merged)
 	return Config{Names: merged}
 }
+
+// Append returns a Config with names appended after c.Names without mutating
+// c's backing array. When names is non-empty, the returned slice has a fresh
+// backing array that aliases neither c.Names nor names.
+func (c Config) Append(names ...string) Config {
+	if len(names) == 0 {
+		return c
+	}
+	return Config{Names: slices.Concat(c.Names, names)}
+}
+
+// Prepend returns a Config with names placed ahead of c.Names without mutating
+// c's backing array. When names is non-empty, the returned slice has a fresh
+// backing array that aliases neither names nor c.Names.
+func (c Config) Prepend(names ...string) Config {
+	if len(names) == 0 {
+		return c
+	}
+	return Config{Names: slices.Concat(names, c.Names)}
+}
