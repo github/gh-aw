@@ -184,7 +184,7 @@ func compileWorkflowFile(
 
 	// Compile the workflow
 	// Per-file actionlint is always disabled here; actionlint runs in batch after all files are compiled.
-	if err := CompileWorkflowDataWithValidation(ctx, compiler, workflowData, resolvedFile, CompileValidationOptions{
+	compileResult, err := compileWorkflowDataWithValidation(ctx, compiler, workflowData, resolvedFile, CompileValidationOptions{
 		Verbose:            opts.verbose && !opts.jsonOutput,
 		NoEmit:             opts.noEmit,
 		RunZizmorPerFile:   opts.zizmor && !opts.noEmit,
@@ -192,7 +192,8 @@ func compileWorkflowFile(
 		Strict:             opts.strict,
 		ValidateActionSHAs: opts.validate && !opts.noEmit,
 		FailOnWarnings:     opts.failOnWarnings,
-	}); err != nil {
+	})
+	if err != nil {
 		// Don't print error here - it will be displayed in the compilation summary
 		// The error is stored in ValidationResult for JSON output and summary display
 		result.validationResult.Valid = false
@@ -210,6 +211,7 @@ func compileWorkflowFile(
 	}
 	result.success = true
 	result.validationResult.workflowData = workflowData
+	result.validationResult.compileResult = compileResult
 	if !opts.noEmit {
 		result.validationResult.CompiledFile = lockFile
 	}
