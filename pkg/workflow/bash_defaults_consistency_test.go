@@ -93,7 +93,7 @@ func TestBashDefaultsConsistency(t *testing.T) {
 			copilotTools = compiler.applyDefaultTools(copilotTools, tt.safeOutputs, nil, nil)
 
 			// Extract cache-memory config for Claude
-			cacheMemoryConfig, _ := compiler.extractCacheMemoryConfigFromMap(claudeTools)
+			cacheMemoryConfig, _ := testDecodeCacheMemory(claudeTools)
 
 			workflowData := &WorkflowData{
 				Tools:       copilotTools,

@@ -391,8 +391,7 @@ func TestClaudeEngineComputeAllowedTools(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Extract cache-memory config from tools if present
-			compiler := NewCompiler()
-			cacheMemoryConfig, _ := compiler.extractCacheMemoryConfigFromMap(tt.tools)
+			cacheMemoryConfig, _ := testDecodeCacheMemory(tt.tools)
 			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tt.tools, nil, cacheMemoryConfig, nil, nil, nil, false)
 
 			// Parse expected and actual results into sets for comparison
@@ -457,7 +456,7 @@ func TestClaudeEngineComputeAllowedToolsDeduplicatesNormalizedBashEntries(t *tes
 		"bash": []any{"jq *", "jq"},
 	}
 
-	cacheMemoryConfig, err := NewCompiler().extractCacheMemoryConfigFromMap(tools)
+	cacheMemoryConfig, err := testDecodeCacheMemory(tools)
 	if err != nil {
 		t.Fatalf("extract cache-memory config: %v", err)
 	}
@@ -548,8 +547,7 @@ func TestClaudeEngineComputeAllowedToolsWithSafeOutputs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Extract cache-memory config from tools if present
-			compiler := NewCompiler()
-			cacheMemoryConfig, _ := compiler.extractCacheMemoryConfigFromMap(tt.tools)
+			cacheMemoryConfig, _ := testDecodeCacheMemory(tt.tools)
 			result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(tt.tools, tt.safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
 
 			// Split both expected and result into slices and check each tool is present
@@ -583,7 +581,7 @@ func TestClaudeEngineComputeAllowedToolsWithSafeOutputs(t *testing.T) {
 
 func TestClaudeEngineComputeAllowedToolsWithSandboxAllowWrite(t *testing.T) {
 	engine := NewClaudeEngine()
-	cacheMemoryConfig, err := NewCompiler().extractCacheMemoryConfigFromMap(map[string]any{})
+	cacheMemoryConfig, err := testDecodeCacheMemory(map[string]any{})
 	if err != nil {
 		t.Fatalf("extract cache-memory config: %v", err)
 	}
@@ -608,7 +606,7 @@ func TestClaudeEngineComputeAllowedToolsWithSandboxAllowWrite(t *testing.T) {
 
 func TestClaudeEngineSandboxAllowWriteNarrowsDefaultTmpAccess(t *testing.T) {
 	engine := NewClaudeEngine()
-	cacheMemoryConfig, err := NewCompiler().extractCacheMemoryConfigFromMap(map[string]any{})
+	cacheMemoryConfig, err := testDecodeCacheMemory(map[string]any{})
 	if err != nil {
 		t.Fatalf("extract cache-memory config: %v", err)
 	}
@@ -635,7 +633,7 @@ func TestClaudeEngineSandboxAllowWriteNarrowsDefaultTmpAccess(t *testing.T) {
 
 func TestClaudeEngineAddsTmpByDefault(t *testing.T) {
 	engine := NewClaudeEngine()
-	cacheMemoryConfig, err := NewCompiler().extractCacheMemoryConfigFromMap(map[string]any{})
+	cacheMemoryConfig, err := testDecodeCacheMemory(map[string]any{})
 	if err != nil {
 		t.Fatalf("extract cache-memory config: %v", err)
 	}

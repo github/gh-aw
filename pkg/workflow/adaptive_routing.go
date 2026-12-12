@@ -21,17 +21,15 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 )
 
 var adaptiveRoutingLog = logger.New("workflow:adaptive_routing")
 
 const (
-	// routingHistoryBranchRoot is reserved for the routing histories; no repo-memory
-	// entry may write it, so the agent can never edit its own record.
-	routingHistoryBranchRoot = "memory/adaptive-routing"
 	// RoutingHistoryBranchPrefix is the prefix of per-workflow routing history branches.
-	RoutingHistoryBranchPrefix = routingHistoryBranchRoot + "/"
+	RoutingHistoryBranchPrefix = memory.RoutingHistoryBranchPrefix
 
 	prepareRoutingHistoryStepID          = "prepare_routing_history"
 	verifyRoutingTrustStepID             = "verify_routing_trust"
@@ -472,24 +470,6 @@ func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions string
 		return permissions
 	}
 	return filterJobLevelPermissions(parsed.RenderToYAML())
-}
-
-// validateRepoMemoryBranchesNotReserved rejects repo-memory branches inside the routing
-// histories' namespace, which only push_routing_history and gh aw routing reset write.
-func validateRepoMemoryBranchesNotReserved(config *RepoMemoryConfig) error {
-	if config == nil {
-		return nil
-	}
-	for _, memory := range config.Memories {
-		if memory.Wiki {
-			continue
-		}
-		if memory.BranchName == routingHistoryBranchRoot || strings.HasPrefix(memory.BranchName, RoutingHistoryBranchPrefix) {
-			return NewValidationError("tools.repo-memory.branch-name", memory.BranchName, RoutingHistoryBranchPrefix+" is reserved for adaptive routing histories",
-				"Choose another branch name or branch-prefix for this repo-memory entry.")
-		}
-	}
-	return nil
 }
 
 // addPushRoutingHistoryJob adds the job that records the run in its routing history.
