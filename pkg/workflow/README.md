@@ -712,7 +712,6 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 | `ExportSBOM` | `func(lock []byte, name string) ([]byte, error)` | Exports an SBOM from the supplied lock bytes without reading a checkout, resolving mutable references, or substituting current compiler versions. |
 | `SBOMWorkflowHash` | `func(lock []byte) string` | Returns the authored workflow body hash recorded in the lock, or an empty string when unavailable. The exact lock digest also binds generated instructions. |
 | `WithSBOMMetadata` | `func(lock []byte, data *WorkflowData, result *CompileResult) ([]byte, error)` | Adds allowlisted effective compiler dependency metadata to the lock for reproducible SBOM export; does not copy environment variables, headers, or arbitrary arguments. |
-| `ParseActivationContextCurrent` | `func(frontmatter map[string]any) bool` | Reports whether `on.activation-context` is `current`; other values, including the default `base`, retain the pull-request base SHA pin. |
 | `RoutingHistoryBranchName` | `func(workflowID string) (string, bool)` | Returns the routing history branch for a valid workflow ID; invalid IDs return false. |
 | `WithLint` | `func(enabled bool) CompilerOption` | Enables or disables built-in AST linting independently of compiler validation. |
 | `WorkQueueIssueMirroringEnabled` | `func(workflowDataList []*WorkflowData) bool` | Reports whether any compiled workflow enables work queue Issue mirroring. |

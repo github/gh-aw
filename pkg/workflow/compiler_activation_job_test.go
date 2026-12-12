@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -191,7 +192,12 @@ func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
 }
 
 func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *testing.T) {
-	data := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}, StaleCheckDisabled: true}
+	data := &WorkflowData{
+		Tools: map[string]any{"work-queue": map[string]any{"worker": true}},
+		Slices: FeatureSlices{
+			ActivationChecks: activationchecks.Config{StaleCheck: activationchecks.StaleCheckDisabled},
+		},
+	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	job, err := NewCompiler().buildActivationJob(data, false, "", "worker.lock.yml")
 	require.NoError(t, err)
@@ -427,11 +433,19 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 			c := NewCompiler(WithVersion("dev"))
 			c.SetActionMode(ActionModeDev)
 
+			var activationContext activationchecks.ActivationContext
+			if tt.activationCurrent {
+				activationContext = activationchecks.ActivationContextCurrent
+			}
 			data := &WorkflowData{
-				On:                       tt.onSection,
-				Features:                 tt.features,
-				InlinedImports:           tt.inlinedImports,
-				ActivationContextCurrent: tt.activationCurrent,
+				On:             tt.onSection,
+				Features:       tt.features,
+				InlinedImports: tt.inlinedImports,
+				Slices: FeatureSlices{
+					ActivationChecks: activationchecks.Config{
+						ActivationContext: activationContext,
+					},
+				},
 			}
 
 			result := c.generateCheckoutGitHubFolderForActivation(data, false)
