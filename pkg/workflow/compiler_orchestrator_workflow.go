@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/jsonutil"
@@ -523,47 +522,8 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 ) error {
 	orchestratorWorkflowLog.Print("Extracting additional configurations")
 
-	if repoMemory, ok := tools["repo-memory"]; ok && containsLegacyRepoMemoryLedger(repoMemory) {
-		return errors.New("tools.repo-memory.ledger is no longer supported; migrate to tools.ledger")
-	}
-
-	// Extract cache-memory config and check for errors
-	cacheMemoryConfig, err := c.extractCacheMemoryConfigFromMap(tools)
-	if err != nil {
+	if err := c.resolveMemory(tools, markdownDir, workflowData); err != nil {
 		return err
-	}
-	workflowData.CacheMemoryConfig = cacheMemoryConfig
-	applySandboxCacheMemoryWritePaths(workflowData, cacheMemoryConfig)
-
-	// Extract experimental drive-memory config and check for errors.
-	toolsConfig, err := ParseToolsConfig(tools)
-	if err != nil {
-		return err
-	}
-	if err := resolveLedgerSchemas(toolsConfig.Ledger, markdownDir); err != nil {
-		return err
-	}
-	driveMemoryConfig, err := c.extractDriveMemoryConfig(toolsConfig)
-	if err != nil {
-		return err
-	}
-	workflowData.DriveMemoryConfig = driveMemoryConfig
-
-	// Extract repo-memory config and check for errors
-	repoMemoryConfig, err := c.extractRepoMemoryConfig(toolsConfig, workflowData.WorkflowID)
-	if err != nil {
-		return err
-	}
-	if err := validateRepoMemoryBranchesNotReserved(repoMemoryConfig); err != nil {
-		return err
-	}
-	workflowData.RepoMemoryConfig = repoMemoryConfig
-	applySandboxRepoMemoryWritePaths(workflowData, repoMemoryConfig)
-	workflowData.LedgerConfig = toolsConfig.Ledger
-	if workflowData.LedgerConfig != nil && workflowData.LedgerConfig.Enabled() {
-		if workflowData.CheckoutDisabled || workflowData.CheckoutSkipDefault || workflowData.Permissions == "permissions: {}" {
-			return errors.New("tools.ledger requires the workflow repository checkout and contents: read permission")
-		}
 	}
 
 	// Extract and process jobs and safe-outputs
@@ -582,25 +542,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 
 	// Use the already extracted output configuration
 	workflowData.SafeOutputs = safeOutputs
-
-	// comment-memory belongs under tools: next to cache-memory and repo-memory.
-	workflowData.CommentMemoryConfig = c.extractCommentMemoryConfig(toolsConfig)
-	if workflowData.LedgerConfig.hasCommentStorage() {
-		if workflowData.CommentMemoryConfig == nil {
-			return errors.New("tools.ledger storage: comment-memory requires tools.comment-memory")
-		}
-		target := workflowData.CommentMemoryConfig.Target
-		if target != "" && target != "triggering" && target != "*" {
-			number, err := strconv.Atoi(target)
-			if err != nil || number <= 0 {
-				return fmt.Errorf("tools.comment-memory.target value %q is not supported for comment-backed ledgers. Expected triggering, '*', or a literal positive issue/PR number. Example:\ntools:\n  comment-memory:\n    target: 42", target)
-			}
-			workflowData.CommentMemoryConfig.Target = strconv.Itoa(number)
-		}
-		if strings.Contains(workflowData.CommentMemoryConfig.TargetRepoSlug, "${{") {
-			return fmt.Errorf("tools.comment-memory.target-repo value %q uses an expression. Expected a literal owner/repo for comment-backed ledgers. Example:\ntools:\n  comment-memory:\n    target-repo: github/gh-aw", workflowData.CommentMemoryConfig.TargetRepoSlug)
-		}
-	}
 
 	// Extract safe-jobs from safe-outputs.jobs location
 	topSafeJobs := extractSafeJobsFromFrontmatter(frontmatter)

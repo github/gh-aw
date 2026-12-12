@@ -320,16 +320,20 @@ The command will:
 }
 
 // buildFrontmatterFromWorkflowData constructs a fully resolved frontmatter map from WorkflowData.
-// It uses RawFrontmatter as the base (for safe-outputs, mcp-scripts, on, etc.) and overlays the
-// fully merged tools and mcp-servers so that configurations from imported workflows are included.
-// This is critical for `mcp inspect` to display all MCP servers from the main workflow and imports.
+// It uses the immutable SourceDocument as the base (for safe-outputs, mcp-scripts, on, etc.) and
+// overlays the fully merged tools and mcp-servers so that configurations from imported workflows
+// are included. This is critical for `mcp inspect` to display all MCP servers from the main
+// workflow and imports.
 func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[string]any {
 	frontmatter := make(map[string]any)
 
-	// Start from RawFrontmatter to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
-	// Guard against nil (maps.Copy is safe with a nil source, but explicit is clearer).
-	if workflowData.RawFrontmatter != nil {
-		maps.Copy(frontmatter, workflowData.RawFrontmatter)
+	// Start from immutable SourceDocument to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
+	if workflowData != nil && workflowData.SourceDocument != nil {
+		maps.Copy(frontmatter, workflowData.SourceDocument.FrontmatterResult().Frontmatter)
+	}
+
+	if workflowData == nil {
+		return frontmatter
 	}
 
 	// Override tools with the fully merged result (includes built-in tools from imports such as

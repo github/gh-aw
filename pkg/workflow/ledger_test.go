@@ -11,6 +11,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -63,7 +64,7 @@ func TestLedgerPersistenceRequiresSuccessfulSafeOutputs(t *testing.T) {
 }
 
 func TestParseStandaloneLedgerForms(t *testing.T) {
-	single, err := parseLedgerToolConfig(map[string]any{
+	single, err := testDecodeLedger(map[string]any{
 		"schema":        map[string]any{"type": "object", "properties": map[string]any{"message": map[string]any{"type": "string"}}},
 		"max-record-kb": 16,
 	})
@@ -72,7 +73,7 @@ func TestParseStandaloneLedgerForms(t *testing.T) {
 	require.Equal(t, "ledgers/default", single.Ledgers[0].BranchName)
 	require.NotNil(t, single.Ledgers[0].Schema)
 
-	multiple, err := parseLedgerToolConfig(map[string]any{
+	multiple, err := testDecodeLedger(map[string]any{
 		"findings":    map[string]any{"schema": ".github/schemas/findings.json"},
 		"experiments": map[string]any{},
 	})
@@ -80,13 +81,13 @@ func TestParseStandaloneLedgerForms(t *testing.T) {
 	require.Len(t, multiple.Ledgers, 2)
 	require.Equal(t, []string{"experiments", "findings"}, []string{multiple.Ledgers[0].Name, multiple.Ledgers[1].Name})
 
-	namedReplay, err := parseLedgerToolConfig(map[string]any{"replay": map[string]any{}})
+	namedReplay, err := testDecodeLedger(map[string]any{"replay": map[string]any{}})
 	require.NoError(t, err)
 	require.Equal(t, "replay", namedReplay.Ledgers[0].Name)
 }
 
 func TestCommentBackedLedgerConfiguration(t *testing.T) {
-	config, err := parseLedgerToolConfig(map[string]any{"storage": "comment-memory", "type": "map"})
+	config, err := testDecodeLedger(map[string]any{"storage": "comment-memory", "type": "map"})
 	require.NoError(t, err)
 	require.True(t, config.hasCommentStorage())
 	require.Empty(t, config.Ledgers[0].BranchName)
@@ -97,10 +98,10 @@ func TestCommentBackedLedgerConfiguration(t *testing.T) {
 		{"storage": "comment-memory", "compaction": true},
 		{"storage": "comment-memory", "compaction": map[string]any{"schedule": "manual"}},
 	} {
-		_, err := parseLedgerToolConfig(invalid)
+		_, err := testDecodeLedger(invalid)
 		require.Error(t, err)
 	}
-	_, err = parseLedgerToolConfig(map[string]any{"storage": "comment-memory", "compaction": false})
+	_, err = testDecodeLedger(map[string]any{"storage": "comment-memory", "compaction": false})
 	require.NoError(t, err)
 
 	root := t.TempDir()
@@ -252,7 +253,7 @@ func TestLedgerPersistenceConcurrencyQueue(t *testing.T) {
 			{name: "disabled", features: map[string]any{"group-concurrency-queue": false}},
 		} {
 			t.Run(storage.name+"/"+queue.name, func(t *testing.T) {
-				config, err := parseLedgerToolConfig(storage.declaration)
+				config, err := testDecodeLedger(storage.declaration)
 				require.NoError(t, err)
 				job, err := NewCompiler().buildPushLedgerChangesJob(&WorkflowData{
 					LedgerConfig: config, CommentMemoryConfig: &CommentMemoryConfig{},
@@ -277,7 +278,7 @@ func TestLedgerPersistenceConcurrencyQueue(t *testing.T) {
 }
 
 func TestMixedLedgerStoragePreservesGitCompactionAndPermissions(t *testing.T) {
-	config, err := parseLedgerToolConfig(map[string]any{
+	config, err := testDecodeLedger(map[string]any{
 		"local":  map[string]any{"storage": "comment-memory", "type": "notes"},
 		"global": map[string]any{"type": "log"},
 	})
@@ -305,7 +306,7 @@ func TestMixedLedgerStoragePreservesGitCompactionAndPermissions(t *testing.T) {
 }
 
 func TestCommentMemoryLedgerTokenSource(t *testing.T) {
-	config, err := parseLedgerToolConfig(map[string]any{"storage": "comment-memory"})
+	config, err := testDecodeLedger(map[string]any{"storage": "comment-memory"})
 	require.NoError(t, err)
 	for _, tc := range []struct {
 		token  string
@@ -410,7 +411,7 @@ func assertLedgerStepOrderInSection(t *testing.T, section string, orderedSteps .
 }
 
 func TestBuiltinLedgerDeclarations(t *testing.T) {
-	named, err := parseLedgerToolConfig(map[string]any{
+	named, err := testDecodeLedger(map[string]any{
 		"type": map[string]any{},
 		"key":  map[string]any{},
 	})
@@ -423,7 +424,7 @@ func TestBuiltinLedgerDeclarations(t *testing.T) {
 				declaration["key"] = "id"
 				declaration["schema"] = map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}}
 			}
-			cfg, err := parseLedgerToolConfig(map[string]any{"records": declaration})
+			cfg, err := testDecodeLedger(map[string]any{"records": declaration})
 			require.NoError(t, err)
 			require.Equal(t, kind, cfg.Ledgers[0].Type)
 			section := buildLedgerPromptSection(cfg)
@@ -446,13 +447,13 @@ func TestBuiltinLedgerDeclarations(t *testing.T) {
 		{"type": "notes", "schema": map[string]any{"type": "object"}},
 		{"type": "notes", "key": "note_id"},
 	} {
-		_, err := parseLedgerToolConfig(map[string]any{"records": declaration})
+		_, err := testDecodeLedger(map[string]any{"records": declaration})
 		require.Error(t, err)
 	}
 }
 
 func TestNotesLedgerToolConfiguration(t *testing.T) {
-	config, err := parseLedgerToolConfig(map[string]any{
+	config, err := testDecodeLedger(map[string]any{
 		"alpha": map[string]any{"type": "notes"},
 		"beta":  map[string]any{"type": "notes"},
 		"cache": map[string]any{"type": "map"},
@@ -550,18 +551,18 @@ func TestNotesLedgerToolConfiguration(t *testing.T) {
 }
 
 func TestStandaloneLedgerRejectsUnsafeSchemas(t *testing.T) {
-	_, err := parseLedgerToolConfig(map[string]any{
+	_, err := testDecodeLedger(map[string]any{
 		"schema": map[string]any{"properties": map[string]any{"${{ inputs.name }}": map[string]any{}}},
 	})
 	require.ErrorContains(t, err, "expressions")
 
-	_, err = parseLedgerToolConfig(map[string]any{"schema": "../schema.json"})
+	_, err = testDecodeLedger(map[string]any{"schema": "../schema.json"})
 	require.ErrorContains(t, err, "repository-relative")
 
-	_, err = parseLedgerToolConfig(map[string]any{"schema": map[string]any{"oneOf": true}})
+	_, err = testDecodeLedger(map[string]any{"schema": map[string]any{"oneOf": true}})
 	require.ErrorContains(t, err, "invalid JSON Schema")
 
-	_, err = parseLedgerToolConfig(map[string]any{"schema": map[string]any{"oneOf": []any{map[string]any{"type": "string", "description": "${{ inputs.x }}"}}}})
+	_, err = testDecodeLedger(map[string]any{"schema": map[string]any{"oneOf": []any{map[string]any{"type": "string", "description": "${{ inputs.x }}"}}}})
 	require.ErrorContains(t, err, "expressions")
 }
 
@@ -572,18 +573,18 @@ func TestResolveLedgerSchemas(t *testing.T) {
 	schemaPath := filepath.Join(root, ".github", "schemas", "ledger.json")
 	require.NoError(t, os.WriteFile(schemaPath, []byte(`{"type":"object","required":["subject"],"properties":{"subject":{"type":"string"}}}`), 0o600))
 
-	config, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{"schema": ".github/schemas/ledger.json"}})
+	config, err := memory.DecodeLedger(map[string]any{"findings": map[string]any{"schema": ".github/schemas/ledger.json"}})
 	require.NoError(t, err)
 	require.NoError(t, resolveLedgerSchemas(config, filepath.Join(root, ".github", "workflows")))
 	require.Equal(t, "string", config.Ledgers[0].Schema["properties"].(map[string]any)["subject"].(map[string]any)["type"])
 
-	config, err = parseLedgerToolConfig(map[string]any{"findings": map[string]any{"schema": ".github/schemas/missing.json"}})
+	config, err = memory.DecodeLedger(map[string]any{"findings": map[string]any{"schema": ".github/schemas/missing.json"}})
 	require.NoError(t, err)
 	require.ErrorContains(t, resolveLedgerSchemas(config, filepath.Join(root, ".github", "workflows")), "cannot resolve")
 }
 
 func TestImportLedgerFromSharedWorkflow(t *testing.T) {
-	singleLedgerConfig, err := parseLedgerToolConfig(map[string]any{})
+	singleLedgerConfig, err := testDecodeLedger(map[string]any{})
 	require.NoError(t, err)
 	require.Len(t, singleLedgerConfig.Ledgers, 1)
 
@@ -633,7 +634,7 @@ Inspect findings.
 }
 
 func TestStandaloneLedgerPrompt(t *testing.T) {
-	config, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{}})
+	config, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 	require.NoError(t, err)
 	section := buildLedgerPromptSection(config)
 	require.NotNil(t, section)
@@ -653,7 +654,7 @@ func TestLedgerSchemaPromptPreservesUTF8(t *testing.T) {
 }
 
 func TestStandaloneLedgerReplayConfiguration(t *testing.T) {
-	config, err := parseLedgerToolConfig(map[string]any{
+	config, err := testDecodeLedger(map[string]any{
 		"findings":    map[string]any{"type": "log"},
 		"experiments": map[string]any{},
 	})
@@ -682,7 +683,7 @@ func TestStandaloneLedgerReplayConfiguration(t *testing.T) {
 			{"findings": map[string]any{"replay": replay}},
 			{"type": "log", "replay": replay},
 		} {
-			_, err := parseLedgerToolConfig(declaration)
+			_, err := testDecodeLedger(declaration)
 			require.ErrorContains(t, err, "replay is no longer supported")
 		}
 	}
@@ -887,7 +888,7 @@ func TestLedgerConfigEncodingEnforcesEnvironmentLimit(t *testing.T) {
 }
 
 func TestLegacyRepoMemoryLedgerDetection(t *testing.T) {
-	require.True(t, containsLegacyRepoMemoryLedger(map[string]any{"ledger": map[string]any{}}))
-	require.False(t, containsLegacyRepoMemoryLedger(map[string]any{"schema": "record.json"}))
-	require.False(t, containsLegacyRepoMemoryLedger(map[string]any{"default": map[string]any{"schema": "record.json"}}))
+	require.True(t, memory.ContainsLegacyRepoMemoryLedger(map[string]any{"ledger": map[string]any{}}))
+	require.False(t, memory.ContainsLegacyRepoMemoryLedger(map[string]any{"schema": "record.json"}))
+	require.False(t, memory.ContainsLegacyRepoMemoryLedger(map[string]any{"default": map[string]any{"schema": "record.json"}}))
 }

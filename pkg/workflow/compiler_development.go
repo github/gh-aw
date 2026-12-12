@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 var compilerDevelopmentLog = logger.New("workflow:compiler_development")
@@ -55,27 +54,8 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		}
 		result.ParsedTools = &tools
 	}
-	setDryRunMemoryRestoreOnly(&result, data)
+	applyDryRunMemory(&result)
 	return &result
-}
-
-func setDryRunMemoryRestoreOnly(result, original *WorkflowData) {
-	if original.CacheMemoryConfig != nil {
-		config := *original.CacheMemoryConfig
-		config.Caches = sliceutil.Map(config.Caches, func(cache CacheMemoryEntry) CacheMemoryEntry {
-			cache.RestoreOnly = true
-			return cache
-		})
-		result.CacheMemoryConfig = &config
-	}
-	if original.DriveMemoryConfig != nil {
-		config := *original.DriveMemoryConfig
-		config.Drives = sliceutil.Map(config.Drives, func(drive DriveMemoryEntry) DriveMemoryEntry {
-			drive.RestoreOnly = true
-			return drive
-		})
-		result.DriveMemoryConfig = &config
-	}
 }
 
 func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
