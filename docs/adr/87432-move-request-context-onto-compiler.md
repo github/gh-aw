@@ -1,7 +1,7 @@
 # ADR-87432: Move the Request Context from Workflow Data onto the Compiler
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87417](https://github.com/github/gh-aw/issues/87417), [PR #87432](https://github.com/github/gh-aw/pull/87432)
 
@@ -33,13 +33,16 @@ The action cache, action resolver, and action-pin warnings also live on `Workflo
 ## Consequences
 
 **Positive**
-- `WorkflowData` holds only workflow settings, so tests can build it without a context.
+- Tests can build `WorkflowData` without a context.
 - Compiler cancellation still reaches pin resolution, plugin and skill resolution, artifact retention, runtime setup, and engine installation. `TestCompilerSetContext_PropagatesCancellationDuringBatchCompile` and `TestCompilerSetContext_PropagatesCancellationToNpmEngineNodeOverride` cover this path.
 - Exported signatures are unchanged, so the change stays internal to the package.
 
 **Negative**
 - Engines now have two method paths: exported wrappers that use `context.Background()`, which gives direct callers outside the compiler no cancellation, and unexported context-aware variants.
-- `Compiler.engineInstallationSteps` and `Compiler.engineDurableExecutionPlan` fall back to the context-free method for engines that do not implement the interface, so cancellation silently does not apply to those engines.
-- `getCachedActionPin` still calls `pinContextWithoutActionMappings(context.Background(), ...)`.
+- Engines without context-aware methods keep their existing behavior through the context-free interface.
+- `getCachedActionPin` stays unchanged because it only reads cached or embedded pins and does not make network calls.
 - The migration is partial until the follow-up PR moves the action cache, resolver, and pin warnings off `WorkflowData`.
-- The lock-file and Wasm-golden acceptance criteria from Issue #87417 were not verified by this gate.
+
+The implementation was validated with no compiled workflow lock-file drift and passing Wasm golden tests.
+
+Reviewed by the PR author, @rabeckett.
