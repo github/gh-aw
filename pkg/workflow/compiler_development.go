@@ -36,9 +36,6 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	result.Slices.ActivationChecks = result.Slices.ActivationChecks.DryRun()
 	result.AdaptiveRouting = false
 	result.Tools = maps.Clone(data.Tools)
-	if _, exists := result.Tools["work-queue"]; exists {
-		result.Tools["work-queue"] = false
-	}
 	if github, configured := result.Tools["github"]; configured && github != false {
 		config, ok := github.(map[string]any)
 		if !ok || config == nil {
@@ -88,9 +85,7 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	result := *data
 	defer logDryRunWorkflowChanges(data, &result)
 	result.DryRun = true
-	if result.RunName == workQueueWorkerRunName {
-		result.RunName = ""
-	}
+	applyDryRunWorkQueue(&result)
 	result.Slices.Observability = result.Slices.Observability.DryRun()
 	result.Slices.ActivationFeedback = result.Slices.ActivationFeedback.DryRun()
 	result.Slices.RunGating = result.Slices.RunGating.DryRun()

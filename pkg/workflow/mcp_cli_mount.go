@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
 var mcpCLIMountLog = logger.New("workflow:mcp_cli_mount")
@@ -111,8 +112,10 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 				if !isPlaywrightCLIMode(data.Tools) {
 					servers = append(servers, toolName)
 				}
-			case "qmd", "work-queue":
+			case "qmd":
 				servers = append(servers, toolName)
+			case "work-queue":
+				// Handled via Slices.WorkQueue below so dry-run suppression applies consistently.
 			case "agentic-workflows":
 				// The gateway and manifest use "agenticworkflows" (no hyphen) as the server ID.
 				// Using the gateway ID here ensures GH_AW_MCP_CLI_SERVERS matches the manifest entries.
@@ -131,6 +134,9 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 		}
 		if len(data.lspMCPExtensions) > 0 && !slices.Contains(servers, lspMCPServerName) {
 			servers = append(servers, lspMCPServerName)
+		}
+		if isWorkQueueEnabled(data) && !slices.Contains(servers, workqueueslice.ToolName) {
+			servers = append(servers, workqueueslice.ToolName)
 		}
 	}
 
@@ -191,7 +197,8 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 }
 
 func buildCLIWorkflowDataForMounts(workflowData *WorkflowData, tools map[string]any, safeOutputs *SafeOutputsConfig, mcpScripts *MCPScriptsConfig) *WorkflowData {
-	if workflowData == nil {
+	synthetic := workflowData == nil
+	if synthetic {
 		workflowData = &WorkflowData{}
 	}
 
@@ -207,6 +214,11 @@ func buildCLIWorkflowDataForMounts(workflowData *WorkflowData, tools map[string]
 	}
 	if copied.ParsedTools == nil && copied.Tools != nil {
 		copied.ParsedTools = NewTools(copied.Tools)
+	}
+	if synthetic && copied.Tools != nil {
+		if cfg, err := workqueueslice.DecodeFromTools(copied.Tools); err == nil {
+			copied.Slices.WorkQueue = workqueueslice.FromConfig(cfg, workqueueslice.ParseFacts{})
+		}
 	}
 
 	return &copied

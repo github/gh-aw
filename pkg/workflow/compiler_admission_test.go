@@ -392,10 +392,12 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 
 func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
 	data := &WorkflowData{
-		Slices:          FeatureSlices{RunGating: rungating.Resolved{Admission: true}},
+		Slices: FeatureSlices{
+			RunGating: rungating.Resolved{Admission: true},
+			WorkQueue: workQueueWorkerSlice(),
+		},
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
-		Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
 		SafeOutputs:     &SafeOutputsConfig{},
 	}
 	job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
@@ -416,7 +418,7 @@ func TestAdmissionConclusionUploadOrdering(t *testing.T) {
 	for _, worker := range []bool{false, true} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}
 		if worker {
-			data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
+			data.Slices.WorkQueue = workQueueWorkerSlice()
 		}
 		job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
 		require.NoError(t, err)

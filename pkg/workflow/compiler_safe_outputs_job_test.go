@@ -1502,9 +1502,13 @@ func TestJobOutputs(t *testing.T) {
 func TestWorkQueueOutcomeOutputIsWorkerOnly(t *testing.T) {
 	for _, worker := range []bool{false, true} {
 		outputs := map[string]string{}
+		wq := workQueueObserverSlice()
+		if worker {
+			wq = workQueueWorkerSlice()
+		}
 		addConditionalHandlerManagerOutputs(&WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{},
-			Tools:       map[string]any{"work-queue": map[string]any{"worker": worker}},
+			Slices:      FeatureSlices{WorkQueue: wq},
 		}, outputs)
 		if worker {
 			assert.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", outputs["work_queue_outcome"])
@@ -1520,16 +1524,16 @@ func TestWorkQueueRequestsOutputRequiresTrustedControls(t *testing.T) {
 		for _, policy := range []bool{false, true} {
 			data := &WorkflowData{
 				SafeOutputs: &SafeOutputsConfig{},
-				Tools:       map[string]any{"work-queue": true},
+				Slices:      FeatureSlices{WorkQueue: workQueueObserverSlice()},
 			}
 			switch role {
 			case "worker":
-				data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
+				data.Slices.WorkQueue = workQueueWorkerSlice()
 			case "dispatcher":
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}
 			if policy {
-				data.WorkQueuePolicy = &WorkQueuePolicyConfig{}
+				data.Slices.WorkQueue.PolicyResolved = true
 			}
 			assert.Equal(t, role, workQueueRuntimeRole(data))
 			outputs := map[string]string{}
@@ -2417,7 +2421,7 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 					data.SafeOutputs.Staged = &staged
 				}
 				if worker {
-					data.Tools["work-queue"] = map[string]any{"worker": true}
+					data.Slices.WorkQueue = workQueueWorkerSlice()
 				}
 				job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "merge-audit.md")
 				require.NoError(t, err)
@@ -2480,7 +2484,9 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 			compiler.trialMode = test.staged
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{}}
 			if test.queue != nil {
-				data.Tools["work-queue"] = test.queue
+				wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": test.queue})
+				require.NoError(t, err)
+				data.Slices.WorkQueue = wq
 			}
 			before := []string{
 				"      - name: Process Safe Outputs\n",
@@ -2585,8 +2591,7 @@ func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
 			GitHubApp:          &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"},
 			CreatePullRequests: &CreatePullRequestsConfig{},
 		},
-		Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
-		WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
+		Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice(`{"version":5}`)},
 	}
 	job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
 	require.NoError(t, err)

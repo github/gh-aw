@@ -1411,6 +1411,13 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 					Steer:                tt.steer,
 				},
 			}
+			if tt.tools != nil {
+				wq, err := decodeWorkQueue(nil, tt.tools)
+				if err != nil {
+					t.Fatalf("Failed to decode work-queue: %v", err)
+				}
+				workflowData.Slices.WorkQueue = wq
+			}
 
 			job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})
 			if err != nil {
@@ -2503,7 +2510,7 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 				},
 			}
 			if tt.worker {
-				workflowData.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
+				workflowData.Slices.WorkQueue = workQueueWorkerSlice()
 			}
 
 			job, err := NewCompiler().buildConclusionJob(workflowData, string(constants.AgentJobName), nil)

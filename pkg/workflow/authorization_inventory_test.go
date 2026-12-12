@@ -30,7 +30,7 @@ func TestAuthorizationInventoryIncludesUnconfiguredRoutes(t *testing.T) {
 			SafeOutputs: config, CommentMemoryConfig: &CommentMemoryConfig{},
 			RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes", Ledger: &RepoMemoryLedgerConfig{}}}},
 			LedgerConfig:     &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "events", Compaction: &LedgerCompactionConfig{}}}},
-			Tools:            map[string]any{"work-queue": map[string]any{"worker": true}},
+			Slices:           FeatureSlices{WorkQueue: workQueueWorkerSlice()},
 		}
 		require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 		routes := map[string]AuthorizationRoute{}
