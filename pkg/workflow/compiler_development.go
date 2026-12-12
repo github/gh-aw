@@ -43,7 +43,7 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	result.Bots = nil
 	result.LockForAgent = false
 	result.LabelCommandRemoveLabel = false
-	result.ReportBlockedVersionDisabled = true
+	result.Slices.ActivationChecks = result.Slices.ActivationChecks.DryRun()
 	result.AdaptiveRouting = false
 	result.Tools = maps.Clone(data.Tools)
 	if _, exists := result.Tools["work-queue"]; exists {

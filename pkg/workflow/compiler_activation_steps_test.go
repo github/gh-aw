@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
@@ -250,10 +251,14 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 	t.Run("SDK staging uses the callee ref when activation-context is current", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			On:                       "on:\n  pull_request:\n  workflow_call:\n",
-			InlinedImports:           true,
-			EngineConfig:             &EngineConfig{ID: "copilot", CopilotSDK: true},
-			ActivationContextCurrent: true,
+			On:             "on:\n  pull_request:\n  workflow_call:\n",
+			InlinedImports: true,
+			EngineConfig:   &EngineConfig{ID: "copilot", CopilotSDK: true},
+			Slices: FeatureSlices{
+				ActivationChecks: activationchecks.Config{
+					ActivationContext: activationchecks.ActivationContextCurrent,
+				},
+			},
 		})
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
@@ -282,9 +287,11 @@ func TestActivationStepsAddLockFileStep(t *testing.T) {
 	t.Run("adds stale lock step", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			Slices: FeatureSlices{
+				ActivationChecks: activationchecks.Config{
+					StaleCheck: activationchecks.StaleCheckFull,
+				},
 				ActivationCredentials: activationcredentials.Config{GitHubToken: "${{ secrets.CUSTOM_TOKEN }}"},
 			},
-			StaleCheckFull: true,
 		})
 
 		compiler.addActivationLockFileStep(ctx)
@@ -299,7 +306,13 @@ func TestActivationStepsAddLockFileStep(t *testing.T) {
 	})
 
 	t.Run("skips when stale check is disabled", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{StaleCheckDisabled: true})
+		ctx := newActivationStepsTestContext(&WorkflowData{
+			Slices: FeatureSlices{
+				ActivationChecks: activationchecks.Config{
+					StaleCheck: activationchecks.StaleCheckDisabled,
+				},
+			},
+		})
 
 		compiler.addActivationLockFileStep(ctx)
 
@@ -351,7 +364,11 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			ReportBlockedVersionDisabled: true,
+			Slices: FeatureSlices{
+				ActivationChecks: activationchecks.Config{
+					ReportBlockedVersionDisabled: true,
+				},
+			},
 		})
 
 		compiler.addActivationVersionCheckStep(ctx)
@@ -367,8 +384,12 @@ func TestActivationStepsAddVersionCheckStep(t *testing.T) {
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			ReportBlockedVersionDisabled: true,
-			SafeOutputs:                  &SafeOutputsConfig{ReportFailureAsIssue: templatableBoolPtr("${{ inputs.report-failure-as-issue }}")},
+			Slices: FeatureSlices{
+				ActivationChecks: activationchecks.Config{
+					ReportBlockedVersionDisabled: true,
+				},
+			},
+			SafeOutputs: &SafeOutputsConfig{ReportFailureAsIssue: templatableBoolPtr("${{ inputs.report-failure-as-issue }}")},
 		})
 
 		compiler.addActivationVersionCheckStep(ctx)
@@ -417,7 +438,11 @@ func TestActivationBlockedVersionIssuePermissions(t *testing.T) {
 	t.Run("omits issues write when on.report-blocked-version is false", func(t *testing.T) {
 		compiler := newActivationStepsTestCompiler("v1.2.3")
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			ReportBlockedVersionDisabled: true,
+			Slices: FeatureSlices{
+				ActivationChecks: activationchecks.Config{
+					ReportBlockedVersionDisabled: true,
+				},
+			},
 		})
 
 		permissions, err := compiler.buildActivationPermissions(ctx)
