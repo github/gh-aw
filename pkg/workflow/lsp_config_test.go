@@ -163,6 +163,73 @@ func TestResolveWorkflowLSPRejectsInvalidConfiguration(t *testing.T) {
 	}
 }
 
+func TestResolveWorkflowLSPPreservesValidationDiagnostics(t *testing.T) {
+	for _, tt := range []struct {
+		name, field, reason, suggestion string
+		config                          map[string]any
+	}{
+		{
+			name: "invalid structural-diff glob",
+			config: map[string]any{
+				"structural-diff": map[string]any{"includes": []string{"../outside/**"}},
+			},
+			field:      "tools.lsp.structural-diff.includes[0]",
+			reason:     "pattern must use normalized checkout-relative path segments",
+			suggestion: "Use a checkout-relative path or glob",
+		},
+		{
+			name: "conflicting structural-diff settings",
+			config: map[string]any{
+				"structural-diffs": false,
+				"structural-diff":  map[string]any{},
+			},
+			field:      "tools.lsp.structural-diff",
+			reason:     "structural diff capture is explicitly disabled by structural-diffs: false",
+			suggestion: "Remove structural-diffs: false to enable structural-diff",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := resolveWorkflowLSP(nil, map[string]any{"lsp": tt.config})
+			var diagnostic *WorkflowValidationError
+			require.ErrorAs(t, err, &diagnostic)
+			require.Equal(t, tt.field, diagnostic.Field)
+			require.Equal(t, tt.reason, diagnostic.Reason)
+			require.Contains(t, diagnostic.Suggestion, tt.suggestion)
+			require.NotEmpty(t, diagnostic.Category)
+		})
+	}
+}
+
+func TestWorkflowLSPServerValidationOrder(t *testing.T) {
+	const header = "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\n"
+	const legacy = `lsp:
+  custom:
+    command: '   '
+    fileExtensions:
+      .x: x
+`
+	const toolsLSP = `  lsp:
+    servers:
+      custom:
+        command: '   '
+        fileExtensions:
+          .x: x
+`
+	for _, tt := range []struct{ name, settings, want string }{
+		{"legacy", legacy, "lsp.custom.command is required"},
+		{"tools", "tools:\n" + toolsLSP, "tools.lsp.servers.custom.command is required"},
+		{"earlier engine-setting error", "tools:\n  playwright:\n    mode: mcp\n" + toolsLSP, "built-in Playwright MCP support has been removed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(testutil.TempDir(t, "lsp-validation"), "workflow.md")
+			require.NoError(t, os.WriteFile(path, []byte(header+tt.settings+"---\nInspect the code.\n"), 0o600))
+			_, err := NewCompiler().ParseWorkflowFile(path)
+			require.ErrorContains(t, err, tt.want)
+			require.Contains(t, err.Error(), "workflow.md:")
+		})
+	}
+}
+
 func TestWorkflowLSPExplicitAgentTrueDeprecation(t *testing.T) {
 	for _, tt := range []struct {
 		name, setting string

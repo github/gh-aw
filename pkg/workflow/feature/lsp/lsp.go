@@ -306,9 +306,6 @@ func Resolve(cfg Config) (Resolved, error) {
 		return Resolved{}, errors.New("tools.lsp cannot be combined with top-level lsp; use only one declaration")
 	}
 	if cfg.HasLegacy {
-		if err := ValidateServers(cfg.LegacyServers, "lsp"); err != nil {
-			return Resolved{}, err
-		}
 		return Resolved{
 			AgentServers:    cloneServerMap(cfg.LegacyServers),
 			AgentConfigPath: "lsp",
@@ -400,9 +397,6 @@ func ResolveToolConfig(config ToolConfig) (Resolved, error) {
 		result.AgentServers = cloneServerMap(builtins)
 		maps.DeleteFunc(result.AgentServers, func(key string, _ ServerConfig) bool { return builtInSpecs[key].agentUnsupported })
 		maps.Copy(result.AgentServers, NormalizeServers(config.Servers))
-		if err := ValidateServers(result.AgentServers, result.AgentConfigPath); err != nil {
-			return Resolved{}, err
-		}
 	}
 	return result, nil
 }

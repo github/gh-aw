@@ -27,6 +27,7 @@ Create `pkg/workflow/feature/lsp` as a standalone feature slice that owns LSP co
 - `Decode(Section) (Config, error)` decodes either legacy top-level `lsp` or `tools.lsp`, rejects both being declared together, and rejects null values.
 - `Resolve(Config) (Resolved, error)` and `ResolveToolConfig(ToolConfig) (Resolved, error)` validate the configuration and produce the resolved agent servers, analysis servers, MCP extensions and backends, structural-diff settings, and the agent config path.
 - The slice holds the built-in server table and exposes `BuiltIn`, `BuiltInKeys`, and `SupportedLanguages`. It performs no file or network I/O and does not import the compiler or parser package.
+- The compiler calls the slice's server validator at the existing engine-settings validation stage to preserve diagnostic order and path formatting.
 - `InstallPins.Validate` checks pin syntax and that each pin targets an active consumer. It does not resolve pins to install steps.
 - The compiler adapter (`resolveWorkflowLSP` and the `lsp_*.go` files) calls `lsp.Decode` and `lsp.Resolve` once, stores the result in `toolsProcessingResult.lsp` and `mergedToolsData.lsp`, and populates the existing `WorkflowData` compatibility fields (`LSP`, `lspAgentConfigPath`, and the rest) from it. The adapter keeps install-step generation, action pinning, and compiler-service checks. Legacy raw `lsp` decoding outside the slice is removed.
 

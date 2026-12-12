@@ -304,16 +304,6 @@ func TestResolveValidationErrors(t *testing.T) {
 			cfg:     ToolConfig{MCP: true},
 			wantErr: "tools.lsp.mcp requires at least one language in tools.lsp.languages: " + MCPLanguageList,
 		},
-		{
-			name:    "custom server missing command",
-			cfg:     ToolConfig{Servers: map[string]ServerConfig{"custom": {FileExtensions: map[string]string{".x": "x"}}}},
-			wantErr: "tools.lsp.servers.custom.command is required",
-		},
-		{
-			name:    "custom server missing fileExtensions",
-			cfg:     ToolConfig{Servers: map[string]ServerConfig{"custom": {Command: "custom-lsp"}}},
-			wantErr: "tools.lsp.servers.custom.fileExtensions must define at least one file extension mapping",
-		},
 	}
 
 	for _, tc := range tests {
@@ -456,26 +446,13 @@ func TestDecodeExplicitAgentTrueRequiresCanonicalKey(t *testing.T) {
 	assert.False(t, mixedCaseResolved.WarnDeprecatedAgentTrue)
 }
 
-func TestResolveLegacyValidatesServers(t *testing.T) {
-	cfg, err := Decode(Section{
-		HasLegacy: true,
-		Legacy: map[string]any{
-			"python": map[string]any{"command": "", "fileExtensions": map[string]any{".py": "python"}},
-		},
-	})
-	require.NoError(t, err)
-	_, err = Resolve(cfg)
-	require.ErrorContains(t, err, "lsp.python.command is required")
-
-	cfgNoExt, err := Decode(Section{
-		HasLegacy: true,
-		Legacy: map[string]any{
-			"python": map[string]any{"command": "pyright-langserver"},
-		},
-	})
-	require.NoError(t, err)
-	_, err = Resolve(cfgNoExt)
-	require.ErrorContains(t, err, "lsp.python.fileExtensions must define at least one file extension mapping")
+func TestValidateServers(t *testing.T) {
+	require.ErrorContains(t, ValidateServers(map[string]ServerConfig{
+		"Python": {Command: "   ", FileExtensions: map[string]string{".py": "python"}},
+	}, "lsp"), "lsp.python.command is required")
+	require.ErrorContains(t, ValidateServers(map[string]ServerConfig{
+		"custom": {Command: "custom-lsp"},
+	}, "tools.lsp.servers"), "tools.lsp.servers.custom.fileExtensions must define at least one file extension mapping")
 }
 
 func TestSupportedLanguagesAndBuiltIn(t *testing.T) {
