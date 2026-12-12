@@ -233,7 +233,7 @@ func validateProtectedSessionCaptureEvals(engine CodingAgentEngine, cfg evals.Co
 	if !engineHasProtectedSessionCapture(engine) || !cfg.HasEvals() {
 		return nil
 	}
-	return errors.New("engine.behaviors.execution.protected-session-capture is not supported with evals because the evals job runs a secondary engine invocation that reads evals.log; remove evals or disable protected-session-capture, for example:\nengine:\n  behaviors:\n    execution:\n      protected-session-capture: false")
+	return errors.New("engine.behaviors.execution.protected-session-capture is not supported with evals; remove evals or disable protected-session-capture, for example:\nengine:\n  behaviors:\n    execution:\n      protected-session-capture: false")
 }
 
 func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) error {

@@ -133,8 +133,8 @@ func Decode(section any) (Config, error) {
 	return cfg, nil
 }
 
-// Validate checks question count limits, reserved IDs, duplicate IDs, and
-// non-empty question text.
+// Validate checks an explicitly configured evals section. The zero value is
+// valid for absent settings but does not pass this check.
 func (c Config) Validate() error {
 	if len(c.Questions) == 0 {
 		return errors.New("evals requires at least one question when configured. Example:\nevals:\n  - id: readme\n    question: Does the README explain setup?")

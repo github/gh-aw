@@ -28,7 +28,7 @@ func TestProtectedSessionCaptureRejectsEvals(t *testing.T) {
 		"---\non: workflow_dispatch\nengine:\n  id: protected-evals\nimports: [engine.md]\nevals:\n  - id: review\n    question: Does the answer match?\n---\nDo the task.\n",
 	), 0o600))
 	err := NewCompiler().CompileWorkflow(rejected)
-	require.ErrorContains(t, err, "secondary engine invocation that reads evals.log")
+	require.ErrorContains(t, err, "engine.behaviors.execution.protected-session-capture is not supported with evals")
 	assert.Contains(t, err.Error(), "protected-session-capture: false")
 	assert.NoFileExists(t, strings.TrimSuffix(rejected, ".md")+".lock.yml")
 
