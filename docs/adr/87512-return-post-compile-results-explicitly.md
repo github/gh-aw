@@ -1,7 +1,7 @@
 # ADR-87512: Return Post-Compile Results Explicitly and Remove the Dry-Run Copy-Back
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87500](https://github.com/github/gh-aw/issues/87500), [PR #87512](https://github.com/github/gh-aw/pull/87512), [ADR-87476](87476-move-compile-scratch-data-into-per-compile-state.md)
 
@@ -24,8 +24,8 @@ Forces on the design:
 
 ## Decision
 
-1. **Return results from the compile step.** Add a `CompileResult` type (`DynamicSecretReferences`, `ActionResolutionFailures`, `CompiledVersion`, `RuntimeRequirements`) and a `Compiler.CompileWorkflowDataWithResult` method that returns it. `CompileWorkflowData` keeps its signature and delegates to the new method.
-2. **Hold results in `compileState` during a compile.** The compiler records secret selectors, action-resolution failures, and the compiled version there, and builds the `CompileResult` after YAML generation.
+1. **Return results from the compile step.** Add a `CompileResult` type (`DynamicSecretReferences`, `ActionResolutionFailures`, `CompiledVersion`, `RuntimeRequirements`) and a `Compiler.CompileWorkflowDataWithResult` method that returns it. `CompileWorkflowData` and `CompileWorkflowDataWithValidation` remain error-only wrappers.
+2. **Hold results in `compileState` during a compile.** The compiler tracks secret selectors, compile-time action-resolution failures, the compiled version, and runtime requirements there, and builds the `CompileResult` after YAML generation. Runtime requirements describe the rendered workflow, even when validation checks a different workflow instance.
 3. **Stop writing results to `WorkflowData`.** Remove the four result fields from `WorkflowData`. Parse-time pin failures move to a separate `parseActionResolutionFailures` field scoped to the parsed workflow, and are merged with compile-time failures when the result is built.
 4. **Route readers through the result.** Safe update uses `CompileResult.DynamicSecretReferences`. `CompileAuthorizationSnapshot` checks `CompileResult.ActionResolutionFailures`. `WithSBOMMetadata` takes a `*CompileResult` argument, and `compile --sbom` passes it through `ValidationResult.compileResult`.
 5. **Delete the dry-run copy-back.** Dry-run compiles return their results directly and no longer copy values back.
@@ -44,7 +44,7 @@ Forces on the design:
 - Repeated compiles of the same parsed workflow return equal results. `TestCompileResult_ExplicitHandoffAndSafeUpdateDynamicSecrets` covers this.
 - Parse-time action pin failures stay with the workflow they came from. `TestCompileResult_ParseActionFailuresStayScopedToParsedWorkflow` covers both compile orders.
 - Each reader's input is visible in its function signature.
-- The PR description reports that repository lock files and Wasm goldens are unchanged. This gate did not verify that claim.
+- Local validation confirmed no repository workflow lock drift and passing Wasm goldens.
 
 **Negative**
 
@@ -52,3 +52,5 @@ Forces on the design:
 - `WithSBOMMetadata` gains a parameter. It is exported and documented in `pkg/workflow/README.md`, so external callers must be updated.
 - The new exported type and method add public API surface to `pkg/workflow`.
 - Results are now valid only through the value returned by the compile call, so any code still reading the removed `WorkflowData` fields will fail to compile.
+
+Reviewed by the PR author.
