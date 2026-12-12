@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workqueue"
 )
 
@@ -271,8 +272,8 @@ type workQueueDispatcherWorkflowBuild struct {
 // resolve at run time, so export is a no-op while GH_AW_DEFAULT_OTLP_ENDPOINT is unset.
 func buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID string) string {
 	data := &WorkflowData{Name: workflowName, WorkflowID: workflowID}
-	entries, _ := resolveOTLPEndpointEntries(data)
-	return "env:\n" + buildOTLPConfigEnvLines(data, entries, entries[0].URL, otelServiceName(data), "ignore") + "\n\n"
+	resolved, _ := observability.Resolve(observability.Config{}, nil, nil)
+	return "env:\n" + buildOTLPConfigEnvLines(data, resolved, resolved.PrimaryEndpoint().URL, otelServiceName(data)) + "\n\n"
 }
 
 // writeWorkQueueDispatcherSetupSteps emits the setup step with the job name and workflow
