@@ -96,6 +96,36 @@ models:
 	}, mp.ImportFacts)
 }
 
+func TestModelPolicySlice_ReportsMalformedImportWarning(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "policy.md"), []byte(`---
+models:
+  allowed: "gpt-5"
+---
+# Shared policy
+`), 0o600))
+
+	workflowPath := filepath.Join(dir, "workflow.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine: copilot
+imports:
+  - policy.md
+---
+# Main workflow
+`), 0o600))
+
+	compiler := NewCompiler()
+	stderr := captureStderrOutput(t, func() {
+		_, err := compiler.ParseWorkflowFile(workflowPath)
+		require.NoError(t, err)
+	})
+	assert.Contains(t, stderr, "models.allowed must be an array")
+	assert.Positive(t, compiler.GetWarningCount())
+}
+
 func TestModelPolicySlice_DryRunSuppressesAdaptiveRouting(t *testing.T) {
 	data := &WorkflowData{
 		AdaptiveRouting:   true,
