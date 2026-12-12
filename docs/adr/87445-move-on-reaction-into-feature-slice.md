@@ -1,7 +1,8 @@
 # ADR-87445: Move `on.reaction` into a Feature Slice
 
 **Date:** 2026-12-12
-**Status:** Draft
+**Status:** Accepted
+**Deciders:** rabeckett (PR author)
 **Pull Request:** #87445
 **Related Issue:** #87434 (closed by this PR)
 
@@ -18,7 +19,7 @@ Make `pkg/workflow/feature/reactions` the single owner of `on.reaction` semantic
 - **Decoding and validation:** `reactions.Decode` accepts the scalar form (reaction name, including `none`, or integer `+1`/`-1`) and the object form (`type`, `issues`, `pull-requests`, `discussions`, `remove-on-complete`). Error messages are unchanged.
 - **Defaults:** `reactions.Resolve(cfg, hasCommandTrigger)` sets `eyes` when a command trigger is present and no reaction was configured (including an explicit `none`).
 - **Dry run:** `Config.DryRun()` disables reactions and completion cleanup in one place.
-- **Compiler adapter** (`pkg/workflow/feature_reactions.go`): `resolveReactions` reads `on.reaction` from parsed frontmatter, passes command-trigger presence as a plain boolean, and stores the result in `WorkflowData.Slices.Reactions`. The activation reaction step, conclusion cleanup step, and central slash command routing all consume that resolved value.
+- **Compiler adapter** (`pkg/workflow/feature_reactions.go`): `resolveReactions` reads `on.reaction` from parsed frontmatter, passes command-trigger presence as a plain boolean, and stores the result in `WorkflowData.Slices.Reactions`. The activation reaction step, conclusion cleanup step, and central slash command routing all consume that resolved value. The explicit `resolveTriggerFeatures` phase runs after command triggers are known.
 - **Cleanup:** Remove the five flattened reaction fields, raw `on.reaction` decoding from the trigger parser, and the reaction-specific dry-run overrides.
 
 The slice never reads trigger settings directly. The compiler supplies that fact.
@@ -33,18 +34,14 @@ The slice never reads trigger settings directly. The compiler supplies that fact
 
 ### Positive
 
-- One decode point for `on.reaction`. Scalar/object decoding, validation errors, command-trigger defaults, and dry-run behavior are unit-tested in `reactions_test.go` (188 lines added).
+- One decode point for `on.reaction`. Slice unit tests cover scalar and object decoding, validation errors, command-trigger defaults, and dry-run behavior.
 - Activation, conclusion, and central routing read one resolved value, so they cannot disagree about the reaction type or target groups.
 - Dry-run suppression becomes a single `Config.DryRun()` method instead of two helpers.
 
 ### Negative
 
-- Broad test churn: about 15 existing test files change from `AIReaction`/`Reaction*` literals to `Slices: FeatureSlices{Reactions: reactions.Config{...}}`.
+- Existing compiler tests must construct reaction settings through the slice instead of the flattened fields.
 - The `eyes` default depends on `resolveReactions` running after command triggers are parsed. Reordering the compiler would silently drop the default. Golden parity tests (compiled workflow and Wasm output, per the PR description) are the main guard against this.
 - Compiled output must stay byte-identical across the activation, conclusion, and routing paths. The PR relies on golden tests to detect drift; this ADR does not add independent verification.
 
-## Evidence Notes
-
-- Drafted from PR body, PR file list (32 files, including new `feature/reactions/reactions.go` and `feature_reactions.go`), and the closed-by issue #87434 body.
-- Context not inferable from PR evidence: none that blocks the decision.
-- Tests were not run as part of drafting this ADR.
+Reviewed by the PR author.
