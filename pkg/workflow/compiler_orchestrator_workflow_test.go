@@ -475,38 +475,47 @@ func TestResolveObservabilityResolvesRootMetadataReferences(t *testing.T) {
 	assert.Equal(t, "${{ github.aw.metadata.version }}", importedFM["observability"].(map[string]any)["otlp"].(map[string]any)["attributes"].(map[string]any)["catalogue.version"])
 }
 
-func TestBuildMergedEnvSources_MainWorkflowWins(t *testing.T) {
-	mergedEnv := map[string]any{
-		"MAIN_ONLY":   "1",
-		"IMPORT_ONLY": "2",
-		"BOTH":        "3",
+func TestMergeWorkflowEnv_MainWorkflowWinsEnvSources(t *testing.T) {
+	compiler := NewCompiler()
+	workflowData := &WorkflowData{}
+	frontmatter := map[string]any{
+		"env": map[string]any{
+			"MAIN_ONLY": "1",
+			"BOTH":      "3",
+		},
 	}
-	topEnv := map[string]any{
-		"MAIN_ONLY": "1",
-		"BOTH":      "3",
-	}
-	importedSources := map[string]string{
-		"IMPORT_ONLY": "imports/shared.md",
-		"BOTH":        "imports/overridden.md",
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path:        "imports/shared.md",
+				Frontmatter: map[string]any{"env": map[string]any{"IMPORT_ONLY": "2"}},
+			},
+			{
+				Path:        "imports/overridden.md",
+				Frontmatter: map[string]any{"env": map[string]any{"BOTH": "0"}},
+			},
+		},
 	}
 
-	envSources := buildMergedEnvSources(mergedEnv, topEnv, importedSources)
-
+	require.NoError(t, compiler.mergeWorkflowEnv(frontmatter, workflowData, importsResult))
 	assert.Equal(t, map[string]string{
 		"MAIN_ONLY":   "(main workflow)",
 		"IMPORT_ONLY": "imports/shared.md",
 		"BOTH":        "(main workflow)",
-	}, envSources)
+	}, workflowData.EnvSources)
 }
 
-func TestSetMainWorkflowEnvSources_OnlyTracksPresentKeys(t *testing.T) {
+func TestMergeWorkflowEnv_MainOnlyEnvSourcesTracksPresentKeys(t *testing.T) {
+	compiler := NewCompiler()
 	workflowData := &WorkflowData{}
+	frontmatter := map[string]any{
+		"env": map[string]any{
+			"FOO": "1",
+			"BAR": "2",
+		},
+	}
 
-	setMainWorkflowEnvSources(workflowData, map[string]any{
-		"FOO": "1",
-		"BAR": "2",
-	})
-
+	require.NoError(t, compiler.mergeWorkflowEnv(frontmatter, workflowData, nil))
 	assert.Equal(t, map[string]string{
 		"FOO": "(main workflow)",
 		"BAR": "(main workflow)",
@@ -517,10 +526,16 @@ func TestMergeWorkflowEnv_InlinesImportedEnvReferences(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{}
 	importsResult := &parser.ImportsResult{
-		MergedEnv: `{"REVIEW_OUTPUT_REPO":"${{ github.event.inputs.safe_output_repo || vars.CENTRAL_AGENTIC_OPS_REVIEW_REPO || '' }}","SAFE_OUTPUT_REPO":"${{ (github.event.inputs.safe_output_mode || vars.CENTRAL_AGENTIC_OPS_MODE || 'preview') == 'review' && env.REVIEW_OUTPUT_REPO || '' }}"}`,
-		MergedEnvSources: map[string]string{
-			"REVIEW_OUTPUT_REPO": "shared/control.md",
-			"SAFE_OUTPUT_REPO":   "shared/control.md",
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared/control.md",
+				Frontmatter: map[string]any{
+					"env": map[string]any{
+						"REVIEW_OUTPUT_REPO": "${{ github.event.inputs.safe_output_repo || vars.CENTRAL_AGENTIC_OPS_REVIEW_REPO || '' }}",
+						"SAFE_OUTPUT_REPO":   "${{ (github.event.inputs.safe_output_mode || vars.CENTRAL_AGENTIC_OPS_MODE || 'preview') == 'review' && env.REVIEW_OUTPUT_REPO || '' }}",
+					},
+				},
+			},
 		},
 	}
 

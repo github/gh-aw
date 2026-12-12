@@ -288,7 +288,6 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 	}
 	// Scan compiler-resolved configuration rather than unrelated shared files.
 	sections := append([]string{
-		imports.MergedEnv,
 		imports.MergedJobs, imports.MergedSteps, imports.MergedPreSteps,
 		imports.MergedPreAgentSteps, imports.MergedPostSteps,
 		imports.CopilotSetupSteps, imports.MergedServices,
@@ -299,6 +298,11 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		}
 	}
 	for _, imported := range imports.Frontmatters {
+		if env, ok := imported.Frontmatter["env"].(map[string]any); ok {
+			if err := scanDoctorTokenValues(env, "env", names, environments); err != nil {
+				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
+			}
+		}
 		tools, _ := imported.Frontmatter["tools"].(map[string]any)
 		servers, _ := imported.Frontmatter["mcp-servers"].(map[string]any)
 		for name, tool := range tools {

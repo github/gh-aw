@@ -203,7 +203,7 @@ imports:
 }
 
 // TestEnvFieldExtractedFromMdImport verifies that env: in a shared .md workflow's
-// frontmatter is captured into ImportsResult.MergedEnv and merged correctly.
+// frontmatter is preserved in ImportsResult.Frontmatters with its import path.
 func TestEnvFieldExtractedFromMdImport(t *testing.T) {
 	tmpDir := t.TempDir()
 
@@ -236,12 +236,12 @@ imports:
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.NoError(t, err, "ProcessImportsFromFrontmatterWithSource should succeed")
 
-	assert.NotEmpty(t, importsResult.MergedEnv, "MergedEnv should be populated from shared .md import")
-	assert.Contains(t, importsResult.MergedEnv, "TARGET_REPOSITORY", "MergedEnv should contain TARGET_REPOSITORY")
-	assert.Contains(t, importsResult.MergedEnv, "owner/repo", "MergedEnv should contain the repository value")
-	assert.Contains(t, importsResult.MergedEnv, "SHARED_VAR", "MergedEnv should contain SHARED_VAR")
-	assert.Equal(t, "shared/target.md", importsResult.MergedEnvSources["TARGET_REPOSITORY"], "MergedEnvSources should track the import path for TARGET_REPOSITORY")
-	assert.Equal(t, "shared/target.md", importsResult.MergedEnvSources["SHARED_VAR"], "MergedEnvSources should track the import path for SHARED_VAR")
+	require.Len(t, importsResult.Frontmatters, 1, "Frontmatters should contain the shared .md import")
+	assert.Equal(t, "shared/target.md", importsResult.Frontmatters[0].Path, "Frontmatter entry should track the import path")
+	envMap, ok := importsResult.Frontmatters[0].Frontmatter["env"].(map[string]any)
+	require.True(t, ok, "Frontmatter env should be a map")
+	assert.Equal(t, "owner/repo", envMap["TARGET_REPOSITORY"], "Imported env should contain TARGET_REPOSITORY")
+	assert.Equal(t, "shared-value", envMap["SHARED_VAR"], "Imported env should contain SHARED_VAR")
 }
 
 func TestGradersFieldExtractedFromMdImport(t *testing.T) {
