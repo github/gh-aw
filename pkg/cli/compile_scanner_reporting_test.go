@@ -478,6 +478,17 @@ func TestConnectorRemediationPreservesDeclarationLiterals(t *testing.T) {
 	assert.Equal(t, "/on/PRIVATE_TOKEN", payload.Failures[0].Path, "sanitization must not mutate the payload")
 }
 
+func TestConnectorRemediationOmitsEmptyPayloads(t *testing.T) {
+	t.Parallel()
+	for _, payloads := range [][]workflow.ConnectorRemediationMetadata{nil, {}} {
+		result := sanitizeValidationResults([]ValidationResult{{ConnectorRemediation: payloads}})
+		require.Nil(t, result[0].ConnectorRemediation)
+		output, err := formatValidationOutput(result)
+		require.NoError(t, err)
+		assert.NotContains(t, output, `"connector_remediation"`)
+	}
+}
+
 func TestScannerReportingPreservesNonStrictFatalFindings(t *testing.T) {
 	t.Parallel()
 	stats := &CompilationStats{}

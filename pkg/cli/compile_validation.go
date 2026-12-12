@@ -297,7 +297,7 @@ func sanitizeValidationResults(results []ValidationResult) []ValidationResult {
 
 func sanitizeConnectorRemediation(payloads []workflow.ConnectorRemediationMetadata) []workflow.ConnectorRemediationMetadata {
 	if len(payloads) == 0 {
-		return []workflow.ConnectorRemediationMetadata{}
+		return nil
 	}
 
 	return sliceutil.Map(payloads, func(payload workflow.ConnectorRemediationMetadata) workflow.ConnectorRemediationMetadata {
