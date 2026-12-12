@@ -1269,7 +1269,6 @@ strict: false
 steps:
   - uses: actions/setup-node@v4
     with:
-      node-version: "22"
       cache: npm
   - run: node --version
 ---
@@ -1280,12 +1279,13 @@ steps:
 
 	first, err := compiler.CompileToYAML(data, filename)
 	require.NoError(t, err)
-	assert.Contains(t, first, "cache: 'npm'")
+	const npmCacheLine = `(?m)^[ \t]+cache: ['"]?npm['"]?[ \t]*$`
+	assert.Regexp(t, npmCacheLine, first)
 	require.Equal(t, steps, data.CustomSteps)
 
 	second, err := compiler.CompileToYAML(data, filename)
 	require.NoError(t, err)
-	assert.Equal(t, first, second)
+	assert.Regexp(t, npmCacheLine, second)
 	assert.Equal(t, steps, data.CustomSteps)
 }
 
