@@ -96,19 +96,9 @@ func decodeFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, er
 		return nil, &frontmatterConfigError{cause: fmt.Errorf("failed to marshal frontmatter to JSON: %w", err)}
 	}
 	var config FrontmatterConfig
-	type alias FrontmatterConfig
-	// max-ai-credits has a broader scalar syntax than ordinary templatable ints.
-	aux := struct {
-		MaxAICredits json.RawMessage `json:"max-ai-credits"`
-		*alias
-	}{alias: (*alias)(&config)}
-	if err := json.Unmarshal(jsonBytes, &aux); err != nil {
+	if err := json.Unmarshal(jsonBytes, &config); err != nil {
 		frontmatterTypesLog.Printf("Failed to unmarshal frontmatter: %v", err)
 		return nil, formatFrontmatterDecodeError(frontmatter, err)
-	}
-	config.MaxAICredits, err = parseFrontmatterAICLimit(aux.MaxAICredits)
-	if err != nil {
-		return nil, &frontmatterConfigError{field: "max-ai-credits", cause: fmt.Errorf("invalid max-ai-credits: %w", err)}
 	}
 	return &config, nil
 }
@@ -182,18 +172,13 @@ func messageStartsWithField(msg, field string) bool {
 }
 
 func findFailingFrontmatterField(frontmatter map[string]any) (string, error) {
-	type alias FrontmatterConfig
 	for _, key := range slices.Sorted(maps.Keys(frontmatter)) {
 		single, err := json.Marshal(map[string]any{key: frontmatter[key]})
 		if err != nil {
 			return key, err
 		}
 		var config FrontmatterConfig
-		aux := struct {
-			MaxAICredits json.RawMessage `json:"max-ai-credits"`
-			*alias
-		}{alias: (*alias)(&config)}
-		if err := json.Unmarshal(single, &aux); err != nil {
+		if err := json.Unmarshal(single, &config); err != nil {
 			return key, err
 		}
 	}

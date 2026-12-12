@@ -539,21 +539,21 @@ max-turns: 20
 		imports       []string
 		expectedFiles []string
 		expectedNames []string
-		expectedMax   string
+		expectedMax   int
 	}{
 		{
 			name:          "diamond preserves sibling declaration order",
 			imports:       []string{"shared/a.md", "shared/b.md"},
 			expectedFiles: []string{"shared/base.md", "shared/a.md", "shared/b.md"},
 			expectedNames: []string{"BASE", "A", "B"},
-			expectedMax:   "10",
+			expectedMax:   10,
 		},
 		{
 			name:          "reversed diamond preserves sibling declaration order",
 			imports:       []string{"shared/b.md", "shared/a.md"},
 			expectedFiles: []string{"shared/base.md", "shared/b.md", "shared/a.md"},
 			expectedNames: []string{"BASE", "B", "A"},
-			expectedMax:   "20",
+			expectedMax:   20,
 		},
 	}
 
@@ -570,7 +570,14 @@ max-turns: 20
 				map[string]any{"imports": tt.imports}, tempDir, nil, "", "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedFiles, result.ImportedFiles)
-			assert.Equal(t, tt.expectedMax, result.MergedMaxTurns, "scalar precedence must remain discovery-order first-wins")
+			var firstMaxTurns any
+			for _, imp := range result.Frontmatters {
+				if v, ok := imp.Frontmatter["max-turns"]; ok {
+					firstMaxTurns = v
+					break
+				}
+			}
+			assert.EqualValues(t, tt.expectedMax, firstMaxTurns, "Frontmatters must preserve discovery-order first-wins")
 			assertNamesInOrder(t, result.MergedSteps, "STEP-", tt.expectedNames)
 			assertNamesInOrder(t, result.MergedPreAgentSteps, "PRE-", tt.expectedNames)
 			assertNamesInOrder(t, result.MergedPostSteps, "POST-", tt.expectedNames)

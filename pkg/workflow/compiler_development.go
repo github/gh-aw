@@ -78,6 +78,7 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	frontmatter := *data.ParsedFrontmatter
 	result.ParsedFrontmatter = &frontmatter
 	applyDryRunDailyAICredits(&result, data)
+	applyDryRunBudgets(&result, data)
 	if data.SafeOutputs == nil {
 		return &result
 	}
