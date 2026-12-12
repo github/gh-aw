@@ -634,18 +634,21 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 		{
 			name: "work-queue worker gets only native claim finish",
 			tools: map[string]any{
-				"bash": false,
+				"bash":       false,
+				"work-queue": true,
 			},
 			workflowData: &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}},
 			expected:     []string{"--allow-tool", "work-queue(work_queue_claim_finish)"},
 		},
 		{
 			name:         "work-queue observer gets no native queue grant",
+			tools:        map[string]any{"work-queue": true},
 			workflowData: &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}},
 			expected:     []string{},
 		},
 		{
 			name:         "work-queue dispatcher keeps safeoutputs without native queue grant",
+			tools:        map[string]any{"work-queue": true},
 			workflowData: &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}},
 			safeOutputs: &SafeOutputsConfig{
 				DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}},
