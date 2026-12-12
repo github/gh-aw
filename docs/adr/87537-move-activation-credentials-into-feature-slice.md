@@ -1,7 +1,7 @@
 # ADR-87537: Move on.github-token and on.github-app into an Activation Credentials Feature Slice
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87518](https://github.com/github/gh-aw/issues/87518), [PR #87537](https://github.com/github/gh-aw/pull/87537)
 
@@ -44,11 +44,12 @@ For `gh aw doctor`, `firstImportedActivationGitHubToken` in `pkg/cli/doctor_toke
 **Positive**
 
 - The compiler has one decoder and one precedence implementation for activation credentials. Consumers read resolved state.
-- Three import-result and workflow-data fields are removed, and the hub field-count ratchets lock that in.
+- The import resolver and workflow data no longer carry separate activation credential fields, and the hub field-count ratchets enforce that boundary.
 - `activationcredentials_test.go` and the updated doctor tests cover main-versus-import precedence and the shadowed-import case.
 
 **Negative**
 
 - The first-wins rule for imported `on.github-token` now exists in two places: `Resolve` in the slice and `firstImportedActivationGitHubToken` in `pkg/cli/doctor_tokens.go`. A future precedence change must update both, and only the doctor tests check the second copy.
-- The app-selection rule changed form. The removed accumulator used `validateGitHubAppJSON`, and `Resolve` uses `HasRequiredCredentials`. This draft does not verify that the two select the same import. The author should confirm it.
-- The diff is wide, with 34 files changed across call sites and tests. Compiled-output equivalence relies on the existing compile tests and the lock-file recompile check from issue #87518. This draft does not reproduce those results.
+- An imported app with empty required credentials no longer shadows a later usable app. This follows the shared GitHub App credentials check and matches the treatment of empty imported tokens.
+
+_Reviewed by the PR author._
