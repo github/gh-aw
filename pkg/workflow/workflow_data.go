@@ -58,9 +58,6 @@ type WorkflowData struct {
 	On                             string
 	pullRequestTargetWarned        bool // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
 	AdmissionEnabled               bool // Effective compile-time setting for admission steps
-	TokenBrokerEnabled             bool // True when at least one token-broker capability is enabled
-	TokenBrokerCopilotRequest      bool // Use the broker for Copilot inference authentication in supported jobs
-	TokenBrokerCopilotTask         bool // Use the broker for Copilot task creation and assignment
 	WebhookSubscriptions           []WebhookSubscription
 	Connectors                     map[string]*WorkflowConnector
 	connectorInferenceAuth         *connectorInferenceAuthProvenance

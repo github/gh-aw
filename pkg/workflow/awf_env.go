@@ -196,7 +196,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 	for i := range connectorAzureReaderSecrets(workflowData) {
 		addUnique(connectorAzurePrivateDirEnv(i))
 	}
-	if workflowData.TokenBrokerEnabled || usesTokenBrokerGitHubTool(workflowData) || usesTokenBrokerSafeOutputs(workflowData) {
+	if isTokenBrokerEnabled(workflowData) {
 		addUnique("GH_AW_TOKEN_BROKER_URL")
 	}
 	if enclavesEnabled(workflowData) {
