@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
 
 func TestAppTokenPermissionsAtCompileTime(t *testing.T) {
@@ -359,12 +361,13 @@ Test push permissions.
 func TestAppTokenPermissionsGeneratedOTLPAndSideRepoSteps(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"github-app": map[string]any{
-						"client-id":   "app-id",
-						"private-key": "private-key",
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State: observability.StateConfigured,
+				GitHubApp: &observability.GitHubAppAuth{
+					Credentials: &GitHubAppConfig{
+						AppID:      "app-id",
+						PrivateKey: "private-key",
 					},
 				},
 			},

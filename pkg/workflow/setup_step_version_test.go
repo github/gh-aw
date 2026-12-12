@@ -318,12 +318,11 @@ func TestGenerateSetupStepIncludesOTLPOIDCMintingBeforeSetup(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
 		Name: "my-workflow",
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"github-app": map[string]any{
-						"audience": "https://example.com/collector",
-					},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State: observability.StateConfigured,
+				GitHubApp: &observability.GitHubAppAuth{
+					Audience: "https://example.com/collector",
 				},
 			},
 		},
@@ -380,11 +379,10 @@ func TestGenerateSetupStepIncludesOTLPOIDCTokenInScriptMode(t *testing.T) {
 	c.SetActionMode(ActionModeScript)
 	data := &WorkflowData{
 		Name: "my-workflow",
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"github-app": map[string]any{},
-				},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State:     observability.StateConfigured,
+				GitHubApp: &observability.GitHubAppAuth{},
 			},
 		},
 	}
@@ -404,14 +402,13 @@ func TestGenerateSetupStepExchangesGoogleOTLPWorkloadIdentityToken(t *testing.T)
 	c := NewCompiler()
 	data := &WorkflowData{
 		Name: "my-workflow",
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"workload-identity": map[string]any{
-						"provider":        "google",
-						"audience":        "projects/123/locations/global/workloadIdentityPools/pool/providers/github",
-						"service-account": "otlp@example.iam.gserviceaccount.com",
-					},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State: observability.StateConfigured,
+				WorkloadIdentity: &observability.WorkloadIdentity{
+					Provider:       "google",
+					Audience:       "projects/123/locations/global/workloadIdentityPools/pool/providers/github",
+					ServiceAccount: "otlp@example.iam.gserviceaccount.com",
 				},
 			},
 		},
@@ -445,13 +442,12 @@ func TestGenerateSetupStepExchangesGoogleOTLPWorkloadIdentityTokenWithoutService
 	c := NewCompiler()
 	data := &WorkflowData{
 		Name: "my-workflow",
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"workload-identity": map[string]any{
-						"provider": "google",
-						"audience": "projects/123/locations/global/workloadIdentityPools/pool/providers/github",
-					},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State: observability.StateConfigured,
+				WorkloadIdentity: &observability.WorkloadIdentity{
+					Provider: "google",
+					Audience: "projects/123/locations/global/workloadIdentityPools/pool/providers/github",
 				},
 			},
 		},

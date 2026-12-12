@@ -280,6 +280,7 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	require.NoError(t, err)
 	assert.Same(t, data, normal)
 	var fresh WorkflowData
+	require.NoError(t, compiler.resolveObservability(nil, &fresh, nil))
 	compiler.injectOTLPConfig(&fresh)
 	assert.Contains(t, fresh.Env, "OTEL_EXPORTER_OTLP_ENDPOINT:")
 }
