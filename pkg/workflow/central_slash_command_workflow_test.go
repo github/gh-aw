@@ -324,10 +324,10 @@ func TestCollectCentralSlashCommandRoutes_UnionizesMergedEvents(t *testing.T) {
 	require.NotContains(t, mergedEvents, "discussion")
 }
 
-func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testing.T) {
+func TestCollectCentralSlashCommandRoutes_RespectsFeedbackEventTargets(t *testing.T) {
 	data := []*WorkflowData{
 		{
-			WorkflowID:         "issue-only",
+			WorkflowID:         "split-feedback",
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"issue_comment", "pull_request_comment"},
 			CommandCentralized: true,
@@ -335,8 +335,8 @@ func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testin
 				ActivationFeedback: activationfeedback.Config{
 					Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, PullRequestsDisabled: true},
 					StatusComment: activationfeedback.StatusCommentConfig{
-						Mode:                 activationfeedback.StatusCommentEnabled,
-						PullRequestsDisabled: true,
+						Mode:           activationfeedback.StatusCommentEnabled,
+						IssuesDisabled: true,
 					},
 				},
 			},
@@ -388,7 +388,7 @@ func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testin
 	for _, route := range routesByCommand["triage"] {
 		routeReactions[route.Workflow] = append(routeReactions[route.Workflow], route.AIReaction+"|"+strconv.FormatBool(route.StatusComment)+"|"+strings.Join(route.Events, ","))
 	}
-	require.ElementsMatch(t, []string{"eyes|true|issue_comment", "|false|pull_request_comment"}, routeReactions["issue-only"])
+	require.ElementsMatch(t, []string{"eyes|false|issue_comment", "|true|pull_request_comment"}, routeReactions["split-feedback"])
 	require.Equal(t, []string{"|false|pull_request_comment"}, routeReactions["pr-only-disabled"])
 	require.Equal(t, []string{"heart|true|discussion_comment"}, routeReactions["discussion-enabled"])
 	require.Equal(t, []string{"|true|issue_comment"}, routeReactions["none-reaction"])
