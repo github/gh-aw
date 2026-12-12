@@ -291,7 +291,6 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		imports.MergedJobs, imports.MergedSteps, imports.MergedPreSteps,
 		imports.MergedPreAgentSteps, imports.MergedPostSteps,
 		imports.CopilotSetupSteps, imports.MergedCheckout, imports.MergedServices,
-		imports.MergedSecretMasking,
 	}, imports.MergedEngines...)
 	for _, section := range sections {
 		if err := scanDoctorTokenSection(section, names, environments); err != nil {
@@ -299,9 +298,11 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		}
 	}
 	for _, imported := range imports.Frontmatters {
-		if obs, ok := imported.Frontmatter["observability"]; ok {
-			if err := scanDoctorTokenValues(obs, "observability", names, environments); err != nil {
-				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
+		for _, sectionKey := range []string{"observability", "secret-masking"} {
+			if section, ok := imported.Frontmatter[sectionKey]; ok {
+				if err := scanDoctorTokenValues(section, sectionKey, names, environments); err != nil {
+					return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
+				}
 			}
 		}
 	}

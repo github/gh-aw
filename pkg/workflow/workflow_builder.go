@@ -146,7 +146,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		StrictMode:                 c.strictMode,
 		AllowActionRefs:            c.allowActionRefs,
 		ValidateAWFConfig:          !c.skipValidation,
-		SecretMasking:              toolsResult.secretMasking,
 		ParsedFrontmatter:          toolsResult.parsedFrontmatter,
 		RawFrontmatter:             result.Frontmatter,
 		ResolvedMCPServers:         toolsResult.resolvedMCPServers,

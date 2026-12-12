@@ -8,11 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/goccy/go-yaml"
-
 	"github.com/github/gh-aw/pkg/stringutil"
-
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
+	"github.com/goccy/go-yaml"
 )
 
 func TestCollectSecretReferences(t *testing.T) {
@@ -422,14 +421,14 @@ func TestSecretRedactionEmitsEnvMappingWithWorkflowSecrets(t *testing.T) {
 func TestSecretRedactionPreparesFilesOnlyForCustomMasking(t *testing.T) {
 	tests := []struct {
 		name    string
-		masking *SecretMaskingConfig
+		masking secretmasking.Config
 		prepare bool
 	}{
 		{name: "no custom masking"},
-		{name: "empty custom masking", masking: &SecretMaskingConfig{}},
+		{name: "empty custom masking", masking: secretmasking.Config{}},
 		{
 			name:    "configured custom masking",
-			masking: &SecretMaskingConfig{Steps: []map[string]any{{"name": "Custom masking", "run": "echo redacting"}}},
+			masking: secretmasking.Config{Steps: []map[string]any{{"name": "Custom masking", "run": "echo redacting"}}},
 			prepare: true,
 		},
 	}
@@ -437,7 +436,7 @@ func TestSecretRedactionPreparesFilesOnlyForCustomMasking(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var builder strings.Builder
 			compiler := NewCompiler()
-			compiler.generateSecretRedactionStep(&builder, "", &WorkflowData{SecretMasking: tt.masking}, false)
+			compiler.generateSecretRedactionStep(&builder, "", &WorkflowData{Slices: FeatureSlices{SecretMasking: tt.masking}}, false)
 			steps := parseGeneratedSteps(t, builder.String())
 			with := steps[0]["with"].(map[string]any)
 			script := with["script"].(string)

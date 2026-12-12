@@ -74,7 +74,6 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 		toolsStartupTimeout:  "60",
 		needsTextOutput:      true,
 		safeOutputs:          &SafeOutputsConfig{},
-		secretMasking:        &SecretMaskingConfig{},
 	}
 
 	// Mock engine setup result
@@ -2098,7 +2097,6 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 		tools:                map[string]any{"tool1": "config1"},
 		runtimes:             map[string]any{"runtime1": "v1"},
 		safeOutputs:          &SafeOutputsConfig{},
-		secretMasking:        &SecretMaskingConfig{},
 	}
 
 	engineSetup := &engineSetupResult{

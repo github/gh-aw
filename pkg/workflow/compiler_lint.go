@@ -177,10 +177,8 @@ func compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
 	for _, step := range data.OnSteps {
 		removeAuthoredActionRef(generated, step)
 	}
-	if data.SecretMasking != nil {
-		for _, step := range data.SecretMasking.Steps {
-			removeAuthoredActionRef(generated, step)
-		}
+	for _, step := range secretMaskingSteps(data) {
+		removeAuthoredActionRef(generated, step)
 	}
 	if data.SafeOutputs != nil {
 		removeAuthoredStepActionRefs(generated, data.SafeOutputs.Steps)
