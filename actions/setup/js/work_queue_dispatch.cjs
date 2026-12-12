@@ -17,7 +17,7 @@ const { dependencyKey, resolveDependencies, resolveExternalEdges } = require("./
 const { DEFAULT_INTENT_PATH } = require("./work_queue_mcp_server.cjs");
 const { blockedReceipt, controlResult } = require("./work_queue_control_receipts.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
-const { resolveWorkQueueRuntime } = require("./aw_context.cjs");
+const { buildAwContext, resolveWorkQueueRuntime } = require("./aw_context.cjs");
 
 const MISSING_INTENTS = "Work queue dispatcher produced no control intents; inspect the preparation step and tool-denial logs.";
 
@@ -196,6 +196,24 @@ function allowedWorkerWorkflows(config) {
 }
 
 /**
+ * The `aw_context` input of a worker launch. It carries the dispatcher's OTLP trace and
+ * setup span so the worker's spans join the tick that launched it; a context that cannot
+ * be built is left out rather than failing the launch.
+ * @param {any} context
+ * @param {any} core
+ * @returns {{aw_context?: string}}
+ */
+function awContextInput(context, core) {
+  try {
+    const { otel_trace_id, otel_parent_span_id } = buildAwContext(context);
+    return { aw_context: JSON.stringify({ otel_trace_id, otel_parent_span_id }) };
+  } catch {
+    core?.warning?.("Work queue worker launched without trace context: context creation failed.");
+    return {};
+  }
+}
+
+/**
  * Re-check the resolved workflow against the allowlist, POST the worker launch, and read
  * back the run GitHub created. Record `Dispatch{started}` with that run and its revision,
  * or a `launch_failed` Release (Work returns to the pool) when the launch was refused,
@@ -216,12 +234,11 @@ async function launchDispatch(options, policy, dispatch, allowed) {
   } else {
     const client = options.dispatchClient || options.githubClient;
     const destination = { owner: options.context.repo.owner, repo: options.context.repo.repo, workflow: dispatch.workflow };
+    const contextWorkflows = Array.isArray(options.config?.aw_context_workflows) ? options.config.aw_context_workflows : [];
+    const supportsContext = contextWorkflows.some(name => `.github/workflows/${name}${options.config?.workflow_files?.[name]}` === dispatch.workflow);
+    const inputs = { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }), ...(supportsContext ? awContextInput(options.context, options.core) : {}) };
     try {
-      const response = await postQueueDispatch(
-        client,
-        { ...destination, ref: options.config?.["target-ref"] || process.env.GITHUB_REF || options.context.ref },
-        { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }) }
-      );
+      const response = await postQueueDispatch(client, { ...destination, ref: options.config?.["target-ref"] || process.env.GITHUB_REF || options.context.ref }, inputs);
       launch = await launchedRunEvidence(client, destination, response);
     } catch (error) {
       log.failure("launch.post.failed", error, true);

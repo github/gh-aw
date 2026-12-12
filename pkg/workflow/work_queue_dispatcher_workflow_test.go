@@ -61,10 +61,13 @@ func TestWorkQueueDispatcherWorkflowPerPool(t *testing.T) {
 			} `yaml:"schedule"`
 			WorkflowDispatch *struct{} `yaml:"workflow_dispatch"`
 		} `yaml:"on"`
+		Env  map[string]string `yaml:"env"`
 		Jobs map[string]struct {
 			If          string            `yaml:"if"`
 			Permissions map[string]string `yaml:"permissions"`
 			Steps       []struct {
+				Name string            `yaml:"name"`
+				Run  string            `yaml:"run"`
 				Env  map[string]string `yaml:"env"`
 				With map[string]string `yaml:"with"`
 			} `yaml:"steps"`
@@ -74,9 +77,30 @@ func TestWorkQueueDispatcherWorkflowPerPool(t *testing.T) {
 	require.Len(t, doc.On.Schedule, 1)
 	require.Regexp(t, `^[0-4]/5 \* \* \* \*$`, doc.On.Schedule[0].Cron)
 	require.Len(t, doc.Jobs, 1)
+	require.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}", doc.Env["OTEL_EXPORTER_OTLP_ENDPOINT"])
+	require.Equal(t, "${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}", doc.Env["OTEL_EXPORTER_OTLP_HEADERS"])
+	require.Equal(t, "gh-aw.wq-reports", doc.Env["OTEL_SERVICE_NAME"])
+	require.Equal(t, "ignore", doc.Env["GH_AW_OTLP_IF_MISSING"])
+	for _, key := range []string{"OTEL_EXPORTER_OTLP_PROTOCOL", "GH_AW_OTEL_METRICS", "OTEL_RESOURCE_ATTRIBUTES", "GH_AW_OTLP_ENDPOINTS"} {
+		require.Contains(t, doc.Env, key)
+	}
 	job := doc.Jobs["dispatch"]
 	require.NotContains(t, job.If, "github.event.schedule", "a dispatcher workflow owns its schedule")
 	require.Equal(t, map[string]string{"actions": "write", "contents": "write", "issues": "read", "pull-requests": "read"}, job.Permissions)
+	names := make([]string, 0, len(job.Steps))
+	for _, step := range job.Steps {
+		names = append(names, step.Name)
+	}
+	// Headers are masked before the dispatch step can log them.
+	require.Equal(t, []string{"Setup Scripts", "Mask OTLP telemetry headers", "Check OTLP telemetry configuration", "Dispatch work queue pool reports"}, names)
+	setup := job.Steps[0]
+	require.Equal(t, "${{ github.job }}", setup.With["job-name"])
+	require.Equal(t, map[string]string{
+		"GH_AW_SETUP_WORKFLOW_NAME":  "Work Queue Dispatcher (reports)",
+		"GH_AW_CURRENT_WORKFLOW_REF": "${{ github.repository }}/.github/workflows/wq-reports.yml@${{ github.ref }}",
+	}, setup.Env)
+	require.Contains(t, job.Steps[1].Run, "mask_otlp_headers.sh")
+	require.Contains(t, job.Steps[2].Run, "check_otlp_default_credentials.sh")
 	step := job.Steps[len(job.Steps)-1]
 	require.Contains(t, step.With["script"], "workqueue.cjs")
 	require.Equal(t, "wq-reports", step.Env["GH_AW_WORKFLOW_ID"])
@@ -120,6 +144,35 @@ func TestWorkQueueDispatcherWorkflowIssuesPermission(t *testing.T) {
 			want = "write"
 		}
 		require.Equal(t, want, doc.Jobs["dispatch"].Permissions["issues"], "Issue mirroring %v", mirroring)
+	}
+}
+
+func TestWorkQueueDispatcherWorkflowStampsReleaseVersionOnly(t *testing.T) {
+	original := IsRelease()
+	defer SetIsRelease(original)
+	for _, release := range []bool{false, true} {
+		SetIsRelease(release)
+		content, err := buildWorkQueueDispatcherWorkflowYAML(
+			workQueueDispatcherWorkflowBuild{actionMode: ActionModeRelease, version: "v1.2.3", setupActionRef: "github/gh-aw/actions/setup@v1", policy: `{"version":5}`},
+			workQueueDispatcher{pool: "reports", parallel: 1, retry: 3, frequency: "every 10m", cron: "3/10 * * * *"},
+		)
+		require.NoError(t, err)
+		var doc struct {
+			Jobs map[string]struct {
+				Steps []struct {
+					Name string            `yaml:"name"`
+					Env  map[string]string `yaml:"env"`
+				} `yaml:"steps"`
+			} `yaml:"jobs"`
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(content), &doc))
+		setup := doc.Jobs["dispatch"].Steps[0]
+		require.Equal(t, "Setup Scripts", setup.Name)
+		if release {
+			require.Equal(t, "v1.2.3", setup.Env["GH_AW_INFO_CLI_VERSION"])
+		} else {
+			require.NotContains(t, setup.Env, "GH_AW_INFO_CLI_VERSION", "a development build ID must not reach the generated file")
+		}
 	}
 }
 

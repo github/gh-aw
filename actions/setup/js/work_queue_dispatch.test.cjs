@@ -13,6 +13,8 @@ const { normalizeSubmitParameters } = require("./work_queue_intents.cjs");
 const { continuationChild } = require("./work_queue_graph.cjs");
 const { main: activateWorker } = require("./write_work_queue_snapshot.cjs");
 const { workerContext } = require("./work_queue_worker.test_helpers.cjs");
+const { readInboundWorkQueueAssignment } = require("./aw_context.cjs");
+const sender = require("./send_otlp_span.cjs");
 
 const DISPATCHER_REF = "owner/repo/.github/workflows/dispatcher.lock.yml@refs/heads/main";
 const WORKER_REF = "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main";
@@ -26,7 +28,7 @@ function fakeCore() {
 }
 
 /** The dispatcher's compiled dispatch-workflow config: it may launch only `worker`. */
-const CONFIG = { workflows: ["worker"], work_queue_workflows: ["worker"], workflow_files: { worker: ".lock.yml" } };
+const CONFIG = { workflows: ["worker"], work_queue_workflows: ["worker"], aw_context_workflows: ["worker"], workflow_files: { worker: ".lock.yml" } };
 
 /** A dispatch-token client over the in-memory Actions API; `createWorkflowDispatch` may be replaced. */
 function dispatchClient(createWorkflowDispatch = undefined, actions = h.fakeActions()) {
@@ -60,16 +62,19 @@ const savedEnv = {};
 beforeEach(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), "wq-dispatch-"));
   intentPath = path.join(directory, "intents.jsonl");
-  for (const key of ["GITHUB_WORKFLOW_REF", "GITHUB_REF", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_SAFE_OUTPUTS_STAGED", "GH_AW_WORK_QUEUE_POLICY"]) savedEnv[key] = process.env[key];
+  for (const key of ["GITHUB_WORKFLOW_REF", "GITHUB_REF", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_SAFE_OUTPUTS_STAGED", "GH_AW_WORK_QUEUE_POLICY", "GITHUB_AW_OTEL_TRACE_ID", "GITHUB_AW_OTEL_PARENT_SPAN_ID"]) savedEnv[key] = process.env[key];
   process.env.GITHUB_WORKFLOW_REF = DISPATCHER_REF;
   delete process.env.GITHUB_REF;
   delete process.env.GH_AW_WORK_QUEUE_ROLE;
   delete process.env.GH_AW_SAFE_OUTPUTS_STAGED;
   delete process.env.GH_AW_WORK_QUEUE_POLICY;
+  delete process.env.GITHUB_AW_OTEL_TRACE_ID;
+  delete process.env.GITHUB_AW_OTEL_PARENT_SPAN_ID;
 });
 
 afterEach(() => {
   fs.rmSync(directory, { recursive: true, force: true });
+  vi.restoreAllMocks();
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -202,6 +207,57 @@ describe("dispatcher controls", () => {
     expect(post).not.toHaveBeenCalled();
     expect(stateOf(fake).dispatches.get(dispatch.dispatch_id)).toMatchObject({ state: "closed", launch: null });
     expect(stateOf(fake).works.get(node.work_id).state).toBe("available");
+  });
+
+  it("launches the worker with the dispatcher's trace context beside an assignment the worker still accepts", async () => {
+    process.env.GITHUB_AW_OTEL_TRACE_ID = "a".repeat(32);
+    process.env.GITHUB_AW_OTEL_PARENT_SPAN_ID = "b".repeat(16);
+    vi.spyOn(sender, "appendToOTLPJSONL").mockImplementation(() => {});
+    vi.spyOn(sender, "sendOTLPToAllEndpoints").mockResolvedValue(undefined);
+    const planned = h.dispatchNext(h.submit([], [h.work("a")]), { max_claims: 1, max_dispatches: 1 });
+    const fake = h.fakeQueueGitHub(h.ledgerText(planned.log));
+    const dispatch = stateOf(fake).dispatches.get(planned.decision.dispatches[0]);
+    const client = lateRunClient(fake, "", 0);
+    const options = { githubClient: fake.githubClient, dispatchClient: client, context: dispatcherContext, core: fakeCore(), config: CONFIG };
+
+    const receipt = await launchDispatch(options, policy(), dispatch, new Set([dispatch.workflow]));
+
+    expect(receipt).toEqual({ dispatch_id: dispatch.dispatch_id, state: "started" });
+    const [{ inputs }] = client.rest.actions.createWorkflowDispatch.mock.calls[0];
+    expect(Object.keys(inputs)).toEqual(["work_queue_assignment", "aw_context"]);
+    expect(JSON.parse(inputs.aw_context)).toEqual({ otel_trace_id: "a".repeat(32), otel_parent_span_id: "b".repeat(16) });
+    // The worker reads its assignment from the same inputs; the context adds no second source.
+    expect(readInboundWorkQueueAssignment({ inputs })).toEqual({ version: 5, dispatch_id: dispatch.dispatch_id });
+  });
+
+  it("omits context when the target does not declare the input", async () => {
+    const planned = h.dispatchNext(h.submit([], [h.work("a")]), { max_claims: 1, max_dispatches: 1 });
+    const fake = h.fakeQueueGitHub(h.ledgerText(planned.log));
+    const dispatch = stateOf(fake).dispatches.get(planned.decision.dispatches[0]);
+    const client = lateRunClient(fake, "", 0);
+    const core = fakeCore();
+    const receipt = await launchDispatch({ githubClient: fake.githubClient, dispatchClient: client, context: dispatcherContext, core, config: { ...CONFIG, aw_context_workflows: [] } }, policy(), dispatch, new Set([dispatch.workflow]));
+    expect(receipt.state).toBe("started");
+    expect(Object.keys(client.rest.actions.createWorkflowDispatch.mock.calls[0][0].inputs)).toEqual(["work_queue_assignment"]);
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it("warns without exposing errors when context creation fails", async () => {
+    const planned = h.dispatchNext(h.submit([], [h.work("a")]), { max_claims: 1, max_dispatches: 1 });
+    const fake = h.fakeQueueGitHub(h.ledgerText(planned.log));
+    const dispatch = stateOf(fake).dispatches.get(planned.decision.dispatches[0]);
+    const client = lateRunClient(fake, "", 0);
+    const core = fakeCore();
+    const context = {
+      ...dispatcherContext,
+      get payload() {
+        throw new Error("credential-bearing detail");
+      },
+    };
+    const receipt = await launchDispatch({ githubClient: fake.githubClient, dispatchClient: client, context, core, config: CONFIG }, policy(), dispatch, new Set([dispatch.workflow]));
+    expect(receipt.state).toBe("started");
+    expect(Object.keys(client.rest.actions.createWorkflowDispatch.mock.calls[0][0].inputs)).toEqual(["work_queue_assignment"]);
+    expect(core.warning).toHaveBeenCalledWith("Work queue worker launched without trace context: context creation failed.");
   });
 
   it.each([
