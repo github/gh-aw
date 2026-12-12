@@ -21,7 +21,6 @@ type WorkflowData struct {
 	DryRun                         bool // Disable compiler-managed GitHub mutations while retaining local diagnostics
 	Name                           string
 	WorkflowID                     string            // workflow identifier derived from markdown filename (basename without extension)
-	CompiledVersion                string            // gh-aw compiler version emitted to generated install steps as GH_AW_COMPILED_VERSION (release tag for releases, "dev" for non-release builds) so the install script can resolve a compat.json window at runtime without churn
 	TrialMode                      bool              // whether the workflow is running in trial mode
 	TrialLogicalRepo               string            // target repository slug for trial mode (owner/repo)
 	UseSamples                     bool              // whether the agentic step should be replaced by a deterministic samples replay driver (hidden feature)
@@ -116,10 +115,6 @@ type WorkflowData struct {
 	Cooldown                       time.Duration            // minimum time between completed runs that executed the agent job
 	Slices                         FeatureSlices            // resolved per-feature slice configurations
 	AllowBotAuthoredTriggerComment bool                     // allow bot-posted-menu / user-checks-box pattern (on.allow-bot-authored-trigger-comment)
-	OnSteps                        []map[string]any         // steps to inject into the pre-activation job from on.steps
-	OnRestoreMemory                bool                     // enable memory restore in pre-activation for on.steps via on.restore-memory (default false)
-	OnPermissions                  *Permissions             // additional permissions for the pre-activation job from on.permissions
-	OnNeeds                        []string                 // custom workflow jobs that pre_activation/activation should depend on from on.needs
 	ManualApproval                 string                   // environment name for manual approval from on: section
 	Command                        []string                 // for /command trigger support - multiple command names
 	CommandEvents                  []string                 // events where command should be active (nil = all events)
@@ -166,7 +161,6 @@ type WorkflowData struct {
 	Features                       map[string]any                  // feature flags and configuration options from frontmatter (supports bool and string values)
 	DockerImages                   []string                        // container images collected at compile time (pinned refs when pins are cached)
 	DockerImagePins                []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
-	ActionResolutionFailures       []GHAWManifestResolutionFailure // unresolved action-ref pinning failures for lock manifest auditing
 	StrictMode                     bool                            // strict mode for action pinning
 	AllowActionRefs                bool                            // if true, unresolved action refs are warnings instead of errors
 	ValidateAWFConfig              bool                            // if true, validate generated AWF config JSON against schema (set by --validate)
@@ -177,6 +171,7 @@ type WorkflowData struct {
 	HasExplicitGitHubTool          bool                            // true if tools.github was explicitly configured in frontmatter
 	InlinedImports                 bool                            // if true, inline all imports at compile time (from inlined-imports frontmatter field)
 	stringSource                   bool                            // true when parsed via ParseWorkflowString so compile applies inline prompts and offline release behavior without mutating shared Compiler state
+	parseActionResolutionFailures  []GHAWManifestResolutionFailure // immutable parse-time action pin failures recorded while pinning authored steps; never mutated during compile
 	CheckoutConfigs                []*CheckoutConfig               // user-configured checkout settings from frontmatter
 	CheckoutDisabled               bool                            // true when checkout: false is set in frontmatter, or auto-disabled for pull_request_target
 	CheckoutExplicitlyDisabled     bool                            // true only when checkout: false is explicitly set in frontmatter (not auto-disabled)
@@ -200,8 +195,6 @@ type WorkflowData struct {
 	ExperimentConfigs              map[string]*ExperimentConfig    // Full A/B experiment metadata (populated alongside Experiments)
 	ExperimentsStorage             ExperimentStorageMode           // "cache", "repo" (default), or opt-in "broker"; controls experiment persistence
 	ExperimentsBrokerURL           string                          // Optional literal broker endpoint
-	CachedRuntimeRequirements      []RuntimeRequirement            // cached runtime requirements derived from DetectRuntimeRequirements; reused by validation and YAML generation within one compilation
-	CachedRuntimeRequirementsSet   bool                            // true once CachedRuntimeRequirements is populated; distinguishes "computed empty" from "not yet computed"
 	KnownActionCredentialEnvVars   map[string]struct{}             // env vars for clean_known_action_credentials.sh; keyed by GH_AW_CLEAN_* names; nil when no known credential-leaking actions are detected
 	ModelMappings                  map[string][]string             // merged model alias map (builtins + imported workflow aliases + main frontmatter overrides, in priority order); emitted to AWF config JSON as apiProxy.models for both agent and detection jobs
 	ModelCosts                     map[string]any                  // explicit frontmatter model overlays used for reporting
@@ -210,7 +203,6 @@ type WorkflowData struct {
 	ModelPolicyBlocked             []string                        // merged models.blocked policy list (union across imports + main frontmatter)
 	DefaultAiCreditsPricing        *AiCreditsPricingConfig         // fallback per-token pricing from frontmatter models.default-ai-credits-pricing; used by AWF API proxy for unrecognized models
 	ActionPinMappings              map[string]string               // action-pin redirect table from aw.json action_pins: maps "owner/repo@version" → "owner/repo@version"
-	dynamicSecretReferences        []string                        // computed secret selectors tracked for redaction and safe updates
 	ActionPinPrefixes              map[string]string               // repository-prefix redirects from aw.json action_pin_prefixes
 	ActionPinSourceVersions        map[string]string               // inline labels for frontmatter steps already pinned by SHA
 	ContainerPinMappings           map[string]string               // container-pin redirect table from aw.json container_pins: maps source image → replacement image
@@ -242,13 +234,15 @@ func (d *WorkflowData) pinContext(pins actionPinServices) *actionpins.PinContext
 		Mappings:          d.ActionPinMappings,
 		SourceVersions:    d.ActionPinSourceVersions,
 		ContainerMappings: d.ContainerPinMappings,
-		RecordResolutionFailure: func(f actionpins.ResolutionFailure) {
-			d.ActionResolutionFailures = append(d.ActionResolutionFailures, GHAWManifestResolutionFailure{
+	}
+	if pins.recordResolutionFailure != nil {
+		pinCtx.RecordResolutionFailure = func(f actionpins.ResolutionFailure) {
+			pins.recordResolutionFailure(GHAWManifestResolutionFailure{
 				Repo:      f.Repo,
 				Ref:       f.Ref,
 				ErrorType: string(f.ErrorType),
 			})
-		},
+		}
 	}
 	pinCtx.PrefixMappings = d.ActionPinPrefixes
 	// Only set Resolver if non-nil to avoid passing a typed nil interface value

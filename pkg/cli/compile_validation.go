@@ -110,18 +110,24 @@ func CompileWorkflowWithValidation(ctx context.Context, compiler *workflow.Compi
 // CompileWorkflowDataWithValidation compiles from already-parsed WorkflowData with validation
 // This avoids re-parsing when the workflow data has already been parsed
 func CompileWorkflowDataWithValidation(ctx context.Context, compiler *workflow.Compiler, workflowData *workflow.WorkflowData, filePath string, opts CompileValidationOptions) error {
+	_, err := compileWorkflowDataWithValidation(ctx, compiler, workflowData, filePath, opts)
+	return err
+}
+
+func compileWorkflowDataWithValidation(ctx context.Context, compiler *workflow.Compiler, workflowData *workflow.WorkflowData, filePath string, opts CompileValidationOptions) (*workflow.CompileResult, error) {
 	compileValidationLog.Printf("Compiling from parsed WorkflowData: file=%s", filePath)
 
 	compiler.SetContext(ctx)
 
 	// Compile the workflow using already-parsed data
-	if err := compiler.CompileWorkflowData(workflowData, filePath); err != nil {
+	compileResult, err := compiler.CompileWorkflowDataWithResult(workflowData, filePath)
+	if err != nil {
 		compileValidationLog.Printf("WorkflowData compilation failed: %v", err)
-		return err
+		return nil, err
 	}
 
 	if opts.NoEmit || compiler.IsNoEmit() {
-		return nil
+		return compileResult, nil
 	}
 
 	// Validate emitted output only; no-emit compilation validates generated YAML in memory.
@@ -129,20 +135,20 @@ func CompileWorkflowDataWithValidation(ctx context.Context, compiler *workflow.C
 	if _, err := os.Stat(lockFile); err != nil {
 		compileValidationLog.Print("Lock file not found, skipping validation (likely no-emit mode)")
 		// Lock file doesn't exist (likely due to no-emit), skip YAML validation
-		return nil
+		return compileResult, nil
 	}
 
 	compileValidationLog.Print("Validating generated lock file YAML syntax")
 
 	lockContent, err := os.ReadFile(lockFile)
 	if err != nil {
-		return fmt.Errorf("failed to read generated lock file for validation: %w", err)
+		return nil, fmt.Errorf("failed to read generated lock file for validation: %w", err)
 	}
 
 	// Validate the lock file is valid YAML
 	var yamlValidationTest any
 	if err := yaml.Unmarshal(lockContent, &yamlValidationTest); err != nil {
-		return fmt.Errorf("generated lock file is not valid YAML: %w", err)
+		return nil, fmt.Errorf("generated lock file is not valid YAML: %w", err)
 	}
 
 	// Validate action SHAs if requested
@@ -152,7 +158,7 @@ func CompileWorkflowDataWithValidation(ctx context.Context, compiler *workflow.C
 		actionCache := compiler.GetSharedActionCache()
 		if err := workflow.ValidateActionSHAsInLockFile(ctx, lockFile, actionCache, opts.Verbose); err != nil {
 			if opts.FailOnWarnings {
-				return fmt.Errorf("action SHA validation failed: %w", err)
+				return nil, fmt.Errorf("action SHA validation failed: %w", err)
 			}
 			// Action SHA validation warnings are non-fatal
 			compileValidationLog.Printf("Action SHA validation completed with warnings: %v", err)
@@ -162,14 +168,14 @@ func CompileWorkflowDataWithValidation(ctx context.Context, compiler *workflow.C
 	// Run zizmor on the generated lock file if requested
 	if opts.RunZizmorPerFile {
 		if err := runZizmorOnFile(lockFile, opts.Verbose, opts.Strict); err != nil {
-			return fmt.Errorf("zizmor security scan failed: %w", err)
+			return nil, fmt.Errorf("zizmor security scan failed: %w", err)
 		}
 	}
 
 	// Run poutine on the generated lock file if requested
 	if opts.RunPoutinePerFile {
 		if err := runPoutineOnFile(lockFile, opts.Verbose, opts.Strict); err != nil {
-			return fmt.Errorf("poutine security scan failed: %w", err)
+			return nil, fmt.Errorf("poutine security scan failed: %w", err)
 		}
 	}
 
@@ -177,11 +183,11 @@ func CompileWorkflowDataWithValidation(ctx context.Context, compiler *workflow.C
 	// Note: For batch processing, use RunActionlintOnFiles instead
 	if opts.RunActionlintPerFile {
 		if err := runActionlintOnFiles(ctx, []string{lockFile}, opts.Verbose, opts.Strict); err != nil {
-			return fmt.Errorf("actionlint linter failed: %w", err)
+			return nil, fmt.Errorf("actionlint linter failed: %w", err)
 		}
 	}
 
-	return nil
+	return compileResult, nil
 }
 
 // validateCompileConfig validates the configuration flags before compilation

@@ -206,7 +206,7 @@ func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlConten
 	secretReferences = append(secretReferences, workflowCallSecretNames(data.On)...)
 	secretReferences = sliceutil.Deduplicate(secretReferences)
 	dynamicSecretReferences := CollectDynamicSecretReferences(yamlContent)
-	dynamicSecretReferences = append(dynamicSecretReferences, data.dynamicSecretReferences...)
+	dynamicSecretReferences = append(dynamicSecretReferences, c.compileState.dynamicSecretReferences...)
 	slices.Sort(dynamicSecretReferences)
 	dynamicSecretReferences = slices.Compact(dynamicSecretReferences)
 
