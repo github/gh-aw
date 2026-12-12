@@ -141,7 +141,7 @@ The `cli` package is intentionally large and command-oriented. The tables below 
 | `RunWorkflowOnGitHub` | `func RunWorkflowOnGitHub(ctx context.Context, workflowIdOrName string, opts RunOptions) error` | Validates, optionally compiles and pushes, and dispatches one workflow run. |
 | `RunWorkflowsOnGitHub` | `func RunWorkflowsOnGitHub(ctx context.Context, workflowNames []string, opts RunOptions) error` | Dispatches multiple workflows sequentially. |
 | `WaitForWorkflowCompletion` | `func WaitForWorkflowCompletion(ctx context.Context, repoSlug, runID string, timeoutMinutes int, verbose bool) error` | Polls GitHub until a workflow run completes or times out. |
-| `AuditWorkflowRun` | `func AuditWorkflowRun(ctx context.Context, runID int64, opts AuditOptions) error` | Downloads artifacts and renders an audit report for a run. |
+| `AuditWorkflowRun` | `func AuditWorkflowRun(ctx context.Context, runID int64, opts AuditOptions) (skipped bool, resultErr error)` | Downloads artifacts and renders an audit report for a run; `skipped` reports whether the run was excluded by `--experiment`, `--runtime`, or `--evals` filtering. |
 | `RunAuditDiff` | `func RunAuditDiff(ctx context.Context, baseRunID int64, compareRunIDs []int64, opts AuditOptions) error` | Diffs multiple audit reports. |
 | `DownloadWorkflowLogs` | `func DownloadWorkflowLogs(ctx context.Context, opts LogsDownloadOptions) error` | Downloads and parses workflow logs and artifacts. |
 | `NewHealthCommand` | `func NewHealthCommand() *cobra.Command` | Constructs the `gh aw health` command. |
@@ -555,7 +555,7 @@ and runtime behavior are unchanged; CLI users do not need to migrate.
 ### Auditing a run
 
 ```go
-err := cli.AuditWorkflowRun(ctx, runID, cli.AuditOptions{
+skipped, err := cli.AuditWorkflowRun(ctx, runID, cli.AuditOptions{
     Owner:     "owner",
     Repo:      "repo",
     Hostname:  "github.com",
