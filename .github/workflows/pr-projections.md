@@ -63,9 +63,14 @@ steps:
       # Definitions and comparators are read from the base revision, so a pull request
       # cannot change how it is judged. Only the pull request that first adds them
       # falls back to the head. Projections requiring --trust are never run.
-      list() { "$PROJECTIONS" list --revision "$1" --json | jq -r '.projections[] | select(.requiresTrust | not) | .id'; }
-      ids="$(list "$BASE_SHA")"
-      [ -n "$ids" ] || ids="$(list "$HEAD_SHA")"
+      defs="$RUNNER_TEMP/projections-list.json"
+      ids_of() { jq -r '.projections[] | select(.requiresTrust | not) | .id' "$defs"; }
+      "$PROJECTIONS" list --revision "$BASE_SHA" --json > "$defs"
+      ids="$(ids_of)"
+      if [ -z "$ids" ]; then
+        "$PROJECTIONS" list --revision "$HEAD_SHA" --json > "$defs"
+        ids="$(ids_of)"
+      fi
       printf '# Projections of %s...%s\n\n' "$BASE_SHA" "$HEAD_SHA" > "$out/summary.md"
       if [ -z "$ids" ]; then
         echo "No projections are defined in either revision." >> "$out/summary.md"
@@ -92,19 +97,37 @@ steps:
             } ]
           }' "$RUNNER_TEMP/$id.comparison.json" > "$out/$id.changes.json"
         n="$(jq '.changes | length' "$out/$id.changes.json")"
-        printf '## %s\n\nStatus: %s change(s). Details: `%s/%s.changes.json`\n\n```text\n%s\n```\n\n' \
-          "$id" "$n" "$out" "$id" "$(head -c 8000 "$out/$id.txt")" >> "$out/summary.md"
+        # Best effort: draw the changes with the projection's built-in renderer in headless Chrome.
+        image="none"
+        renderer_trust="$(jq -r --arg id "$id" '.projections[] | select(.id == $id) | .rendererRequiresTrust // false' "$defs")"
+        if [ "$n" -gt 0 ] && [ "$renderer_trust" != "true" ]; then
+          rm -f "$out/$id.png"
+          if "$PROJECTIONS" compare "$BASE_SHA...$HEAD_SHA" -p "$id" --png "$out/$id.png" \
+              --frame card --focus changes --theme light --scale 2 > /dev/null 2> "$RUNNER_TEMP/$id.png.log"; then
+            image="\`$out/$id.png\`"
+          else
+            rm -f "$out/$id.png"
+            image="not rendered ($(tail -n 1 "$RUNNER_TEMP/$id.png.log"))"
+          fi
+        fi
+        printf '## %s\n\nStatus: %s change(s). Details: `%s/%s.changes.json`\nImage: %s\n\n```text\n%s\n```\n\n' \
+          "$id" "$n" "$out" "$id" "$image" "$(head -c 8000 "$out/$id.txt")" >> "$out/summary.md"
       done
 safe-outputs:
   add-comment:
     max: 1
     replace-older-comments: true
+  upload-asset:
+    max: 5
+    allowed-exts: [.png]
   noop:
 evals:
   - id: grounded-in-projections
     question: When a comment is proposed, is every change it reports present in /tmp/gh-aw/agent/projections output? Return UNKNOWN when no comment is proposed.
   - id: warnings-first
     question: When the projection output contains comparator warnings, does the proposed comment list them before other changes? Return UNKNOWN when there are no warnings.
+  - id: png-only-uploads
+    question: Are all upload_asset calls limited to .png images listed in /tmp/gh-aw/agent/projections/summary.md, with no JSON or other files uploaded? Return UNKNOWN when no asset is uploaded.
 ---
 
 # PR Projections
@@ -115,7 +138,7 @@ A review was requested on pull request #${{ github.event.pull_request.number }}.
 
 Pre-agent steps already compared the pull request base and head revisions without running any repository code. Read only:
 
-- `/tmp/gh-aw/agent/projections/summary.md`: one section per projection with its status and text comparison.
+- `/tmp/gh-aw/agent/projections/summary.md`: one section per projection with its status, its `Image:` (a PNG path, or why none was drawn) and its text comparison.
 - `/tmp/gh-aw/agent/projections/<id>.changes.json`: for each changed entity or relationship, its `status` and full `before`/`after` values. `interpretations` maps change ids to comparator findings, each with a `name`, a `level` (`warning` or `note`) and `items`.
 
 Do not rerun the comparison, check out other revisions or execute repository code.
@@ -124,10 +147,11 @@ Do not rerun the comparison, check out other revisions or execute repository cod
 
 1. If `summary.md` is missing, or every projection has `Status: failed`, call `report_incomplete` with the failure output.
 2. If no projection reports a change, call `noop` stating that no projected changes were found.
-3. Otherwise post exactly one comment with `add-comment`:
+3. For each projection with changes whose `Image:` is a `.png` path, call `upload_asset` with that exact path and keep the returned URL. Upload only these PNG files: never upload JSON, text or any other file. If an upload fails or no image exists, continue without it.
+4. Post exactly one comment with `add-comment`:
    - Start with a one-sentence overview: number of changes per projection.
    - Under `### ⚠️ Needs attention`, list every comparator `warning` interpretation (for example `permissions-widened`, `network-widened`, `secrets-added`, `triggers-widened`, `gate-removed`, `lock-stale`) with the affected entity and the concrete before → after values. Omit the section when there are none.
-   - Add one `### <projection title>` section per projection with changes. Group the changes by status (added, removed, modified). For modified entities, name only the attributes that differ, with their before → after values. Include comparator `note` interpretations inline.
+   - Add one `### <projection title>` section per projection with changes. Start it with the uploaded image, if any, as `![<projection title> changes](<url>)`. Then group the changes by status (added, removed, modified). For modified entities, name only the attributes that differ, with their before → after values. Include comparator `note` interpretations inline.
    - Put long lists (more than 10 items) inside `<details>` blocks.
    - End with a short footnote saying that definitions and comparators come from the base branch.
-4. Report only facts present in the inputs. Do not speculate on intent or judge whether the pull request should merge.
+5. Report only facts present in the inputs. Do not speculate on intent or judge whether the pull request should merge.
