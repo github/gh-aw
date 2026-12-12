@@ -69,7 +69,6 @@ func (c *Compiler) buildInitialWorkflowData(
 	if docs == "" {
 		docs = importsResult.MergedMetadataDocs
 	}
-	dailyCredits, dailyCreditsExplicit := resolveMaxDailyAICWithSource(result.Frontmatter, importsResult.MergedMaxDailyAICredits)
 
 	parsedFrontmatter := toolsResult.parsedFrontmatter
 	skillRefs := extractFrontmatterSkillReferences(parsedFrontmatter)
