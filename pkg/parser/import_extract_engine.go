@@ -13,7 +13,9 @@ import (
 // Side effects: acc.engines, acc.mergedEngineMCPToolTimeout,
 // acc.mergedEngineMCPSessionTimeout, acc.mergedEngineModel.
 func (acc *importAccumulator) extractEngineConfig(fm map[string]any, fullPath string) {
-	acc.extractTopLevelRouting(fm, fullPath)
+	if routing, ok := fm["model-routing"].(bool); ok && !routing {
+		acc.engineModelChoiceDeclared = true
+	}
 	if _, ok := fm["model"]; ok {
 		acc.engineModelChoiceDeclared = true
 	}
@@ -104,24 +106,6 @@ func (acc *importAccumulator) extractDetectionPrerequisites(fm map[string]any) e
 	return nil
 }
 
-func (acc *importAccumulator) extractTopLevelRouting(fm map[string]any, fullPath string) {
-	switch routing := fm["model-routing"].(type) {
-	case bool:
-		if !routing {
-			acc.routerDisabled = true
-			acc.engineModelChoiceDeclared = true
-		}
-	case map[string]any:
-		if list, ok := routing["allowed-models"]; ok {
-			acc.routerShortlists = append(acc.routerShortlists, parseStringSliceField(list, true))
-		}
-		if enabled, ok := routing["adaptive"].(bool); ok && acc.mergedAdaptiveRouting == nil {
-			acc.mergedAdaptiveRouting = &enabled
-			parserLog.Printf("Extracted model-routing.adaptive from import %s: %t", fullPath, enabled)
-		}
-	}
-}
-
 // extractEngineMCPSettings extracts engine.mcp.tool-timeout and engine.mcp.session-timeout
 // from mcpVal (first-wins across all imports).
 func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath string) {
@@ -146,26 +130,17 @@ func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath stri
 // extractConfigFields extracts scalar and builder-based configuration fields from the
 // frontmatter map and writes them into the appropriate accumulator builders and slices.
 //
-// Side effects: acc.mergedMaxTurns, acc.mergedMaxToolDenials, acc.mergedMaxToolCalls, acc.mergedMaxRuns, acc.mergedMaxAICredits,
-// acc.mcpServersBuilder,
-// acc.safeOutputs, acc.stepsBuilder, acc.runtimesBuilder,
+// Side effects: acc.runsOn, acc.mergedConcurrency, acc.mergedJobDiscriminator,
+// acc.stepsBuilder, acc.runtimesBuilder,
 // acc.servicesBuilder, acc.permissionsBuilder.
 func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath string) {
 	if acc.runsOn == nil {
 		acc.runsOn = fm["runs-on"]
 	}
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-turns", &acc.mergedMaxTurns)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-tool-denials", &acc.mergedMaxToolDenials)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-tool-calls", &acc.mergedMaxToolCalls)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-runs", &acc.mergedMaxRuns)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-turn-cache-misses", &acc.mergedMaxTurnCacheMisses)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-ai-credits", &acc.mergedMaxAICredits)
 	acc.extractConcurrencyInImport(fm, fullPath)
 	acc.extractConcurrencyJobDiscriminator(fm, fullPath)
 
-	acc.appendJSONBuilderField(fm, "mcp-servers", "{}", &acc.mcpServersBuilder)
 	acc.extractPlugins(fm)
-	acc.appendJSONSliceField(fm, "safe-outputs", "{}", &acc.safeOutputs)
 	acc.appendJSONBuilderField(fm, "graders", "{}", &acc.gradersBuilder)
 	if experiments, ok := fm["experiments"].(map[string]any); ok {
 		settings := make(map[string]any)
@@ -236,30 +211,12 @@ func mustMarshalJSON(v any) []byte {
 	}
 	return data
 }
-func (acc *importAccumulator) extractFirstWinsJSONField(fm map[string]any, fullPath, field string, target *string) {
-	if *target != "" {
-		return
-	}
-	fieldJSON, err := extractFieldJSONFromMap(fm, field, "")
-	if err != nil || fieldJSON == "" || fieldJSON == "null" {
-		return
-	}
-	*target = fieldJSON
-	parserLog.Printf("Extracted %s from import: %s", field, fullPath)
-}
 func (acc *importAccumulator) appendJSONBuilderField(fm map[string]any, field, emptyValue string, builder *strings.Builder) {
 	content, err := extractFieldJSONFromMap(fm, field, emptyValue)
 	if err != nil || content == "" || content == emptyValue {
 		return
 	}
 	builder.WriteString(content + "\n")
-}
-func (acc *importAccumulator) appendJSONSliceField(fm map[string]any, field, emptyValue string, target *[]string) {
-	content, err := extractFieldJSONFromMap(fm, field, emptyValue)
-	if err != nil || content == "" || content == emptyValue {
-		return
-	}
-	*target = append(*target, content)
 }
 func (acc *importAccumulator) appendYAMLBuilderField(fm map[string]any, field string, builder *strings.Builder) {
 	content, err := extractYAMLFieldFromMap(fm, field)

@@ -68,25 +68,31 @@ func TestRequestContinuationRouteParsing(t *testing.T) {
 
 func TestRequestContinuationRouteRoles(t *testing.T) {
 	c := NewCompiler()
-	worker := map[string]any{"work-queue": map[string]any{"worker": true}}
-	dispatcher := map[string]any{"work-queue": true}
+	worker := workQueueWorkerSlice()
+	dispatcher := workQueueObserverSlice()
 	for _, entry := range []struct {
 		route   map[string]any
-		tools   map[string]any
+		wq      bool
+		worker  bool
 		message string
 	}{
-		{map[string]any{"route": "workqueue"}, nil, "requires an assignment-bound work-queue worker"},
-		{map[string]any{"route": "issue"}, dispatcher, "requires an assignment-bound work-queue worker"},
-		{map[string]any{"route": "dispatch", "workflow": "summarize"}, worker, "route: dispatch requires an ordinary workflow"},
-		{map[string]any{"route": "dispatch", "workflow": "summarize"}, dispatcher, "route: dispatch requires an ordinary workflow"},
+		{map[string]any{"route": "workqueue"}, false, false, "requires an assignment-bound work-queue worker"},
+		{map[string]any{"route": "issue"}, true, false, "requires an assignment-bound work-queue worker"},
+		{map[string]any{"route": "dispatch", "workflow": "summarize"}, true, true, "route: dispatch requires an ordinary workflow"},
+		{map[string]any{"route": "dispatch", "workflow": "summarize"}, true, false, "route: dispatch requires an ordinary workflow"},
 	} {
-		data := &WorkflowData{Tools: entry.tools, SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": entry.route})}}
+		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": entry.route})}}
+		if entry.worker {
+			data.Slices.WorkQueue = worker
+		} else if entry.wq {
+			data.Slices.WorkQueue = dispatcher
+		}
 		err := c.validateRequestContinuationRoute(data, "/repo/.github/workflows/source.md")
 		require.ErrorContains(t, err, entry.message)
 		require.ErrorContains(t, err, "safe-outputs.request-continuation.route")
 	}
 	for _, route := range []string{"workqueue", "issue"} {
-		data := &WorkflowData{Tools: worker, SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": route}})}}
+		data := &WorkflowData{Slices: FeatureSlices{WorkQueue: worker}, SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": route}})}}
 		require.NoError(t, c.validateRequestContinuationRoute(data, "/repo/.github/workflows/worker.md"))
 	}
 	authorized := &SafeOutputsConfig{RequestContinuation: &RequestContinuationConfig{Route: "dispatch", BaseSafeOutputConfig: BaseSafeOutputConfig{Authorization: &SafeOutputAuthorization{}}}}

@@ -19,9 +19,7 @@ import (
 func TestNoopCommentBodyOutputRequiresNoopStep(t *testing.T) {
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-		Tools: map[string]any{
-			"work-queue": map[string]any{"worker": true},
-		},
+		Slices:      FeatureSlices{WorkQueue: workQueueWorkerSlice()},
 	}
 	if _, exists := buildConclusionJobOutputs(data)["noop_comment_body"]; exists {
 		t.Error("Work-queue participants have no noop step and must not export its categorized body")

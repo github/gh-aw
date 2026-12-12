@@ -21,7 +21,7 @@ func TestLinearConnectorDocumentationBundledHost(t *testing.T) {
 	require.NoError(t, err)
 	for _, example := range loadLinearDocumentation(t).Examples {
 		data, _ := compileLinearDocumentationExample(t, example)
-		plan := data.Connectors["linear"].SafeOutputs
+		plan := data.Connectors.Resolved["linear"].SafeOutputs
 		for _, operation := range plan.SafeOutputNames() {
 			t.Run(operation, func(t *testing.T) {
 				inputs, err := plan.Inputs("safe-output", operation)

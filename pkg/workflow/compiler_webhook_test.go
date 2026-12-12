@@ -43,7 +43,7 @@ func TestCompileWebhookTriggers(t *testing.T) {
       types: [edited]
 `), "webhook-test.md")
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 1)
+	require.Len(t, data.Connectors.WebhookSubscriptions, 1)
 	var triggers map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(data.On), &triggers))
 	on := triggers["on"].(map[string]any)
@@ -145,9 +145,9 @@ func TestWebhookTriggerLoweringPreservesSource(t *testing.T) {
 	assert.NotContains(t, lowered["on"], "dependabot-alerts")
 	assert.NotContains(t, lowered["on"], "projects-item")
 	assert.NotContains(t, lowered["on"], "security-alert")
-	require.Len(t, data.WebhookSubscriptions, 2)
-	assert.Equal(t, "dependabot_alert", data.WebhookSubscriptions[0].Event)
-	assert.Equal(t, "projects_v2_item", data.WebhookSubscriptions[1].Event)
+	require.Len(t, data.Connectors.WebhookSubscriptions, 2)
+	assert.Equal(t, "dependabot_alert", data.Connectors.WebhookSubscriptions[0].Event)
+	assert.Equal(t, "projects_v2_item", data.Connectors.WebhookSubscriptions[1].Event)
 }
 
 func TestGatewayDispatchRequiresSubscriptions(t *testing.T) {
@@ -174,8 +174,8 @@ func TestCompileFirstClassWebhookTriggers(t *testing.T) {
 			compiler := newWebhookCompiler()
 			data, err := compiler.ParseWorkflowString(webhookWorkflow("on:\n"+tt.trigger), "first-class.md")
 			require.NoError(t, err)
-			require.Len(t, data.WebhookSubscriptions, 1)
-			assert.Equal(t, tt.event, data.WebhookSubscriptions[0].Event)
+			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+			assert.Equal(t, tt.event, data.Connectors.WebhookSubscriptions[0].Event)
 			var triggers map[string]any
 			require.NoError(t, yaml.Unmarshal([]byte(data.On), &triggers))
 			on := triggers["on"].(map[string]any)
@@ -207,7 +207,7 @@ func TestCompileFirstClassWebhookTriggers(t *testing.T) {
 					require.NoError(t, json.Unmarshal([]byte(env["GH_AW_WEBHOOK_SUBSCRIPTIONS"].(string)), &subscriptions))
 				}
 			}
-			assert.Equal(t, data.WebhookSubscriptions, subscriptions)
+			assert.Equal(t, data.Connectors.WebhookSubscriptions, subscriptions)
 		})
 	}
 }
@@ -314,14 +314,14 @@ func TestCompileWebhookNativeSelectors(t *testing.T) {
       severity: critical
 `), "native-selectors.md")
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 3)
-	assert.Equal(t, "code_scanning_alert", data.WebhookSubscriptions[0].Event)
-	assert.Equal(t, []string{"appeared_in_branch"}, data.WebhookSubscriptions[0].Types)
-	assert.Equal(t, []any{"error"}, data.WebhookSubscriptions[0].Conditions[0].Values)
-	assert.Equal(t, "dependabot_alert", data.WebhookSubscriptions[1].Event)
-	assert.Equal(t, []string{"dismissed"}, data.WebhookSubscriptions[1].Types)
-	assert.Equal(t, []any{"critical"}, data.WebhookSubscriptions[1].Conditions[0].Values)
-	project := data.WebhookSubscriptions[2]
+	require.Len(t, data.Connectors.WebhookSubscriptions, 3)
+	assert.Equal(t, "code_scanning_alert", data.Connectors.WebhookSubscriptions[0].Event)
+	assert.Equal(t, []string{"appeared_in_branch"}, data.Connectors.WebhookSubscriptions[0].Types)
+	assert.Equal(t, []any{"error"}, data.Connectors.WebhookSubscriptions[0].Conditions[0].Values)
+	assert.Equal(t, "dependabot_alert", data.Connectors.WebhookSubscriptions[1].Event)
+	assert.Equal(t, []string{"dismissed"}, data.Connectors.WebhookSubscriptions[1].Types)
+	assert.Equal(t, []any{"critical"}, data.Connectors.WebhookSubscriptions[1].Conditions[0].Values)
+	project := data.Connectors.WebhookSubscriptions[2]
 	assert.Equal(t, "projects_v2_item", project.Event)
 	assert.Equal(t, []string{"edited"}, project.Types)
 	require.Len(t, project.AnyOf, 2)
@@ -349,8 +349,8 @@ func TestWebhookStatusTransitionsDoNotAddAdmissionSteps(t *testing.T) {
 `)
 			data, err := compiler.ParseWorkflowString(source, "cao-status.md")
 			require.NoError(t, err)
-			require.Len(t, data.WebhookSubscriptions, 1)
-			require.Len(t, data.WebhookSubscriptions[0].AnyOf, 2)
+			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+			require.Len(t, data.Connectors.WebhookSubscriptions[0].AnyOf, 2)
 			output, err := compiler.CompileToYAML(data, "cao-status.md")
 			require.NoError(t, err)
 			assert.Contains(t, output, "any_of")
@@ -433,8 +433,8 @@ func TestCompileMultipleWebhookSubscriptions(t *testing.T) {
       severity: critical
 `), "webhook-test.md")
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 2)
-	first, second := data.WebhookSubscriptions[1], data.WebhookSubscriptions[0]
+	require.Len(t, data.Connectors.WebhookSubscriptions, 2)
+	first, second := data.Connectors.WebhookSubscriptions[1], data.Connectors.WebhookSubscriptions[0]
 	assert.Equal(t, "projects_v2_item", first.Event)
 	assert.Equal(t, "dependabot_alert", second.Event)
 	assert.Equal(t, first.Dispatch.EventType, second.Dispatch.EventType)

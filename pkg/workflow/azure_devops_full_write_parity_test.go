@@ -34,7 +34,7 @@ func azureFullWritePlan(t *testing.T, grants string, operations ...string) *conn
 	}
 	_, data, _, err := parseAzureWorkItemParity(t, azureFullWriteGrants+grants, selection.String())
 	require.NoError(t, err)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	frozen, err := connectors.DecodePlan(encoded)
@@ -406,7 +406,7 @@ func TestAzureFullWriteParityBranchRefMembership(t *testing.T) {
 	_, data, _, err := parseAzureWorkItemParity(t, grants,
 		"safe-outputs:\n  azure-devops-link-work-item-to-branch:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	args := azureDevOpsConsumerArgs()
@@ -720,7 +720,7 @@ func TestAzureFullWriteParityStructuralSchema(t *testing.T) {
 			compiler.SetSkipValidation(false)
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err, "authored object-array imports must also pass the workflow structural schema")
-			encoded, err := data.Connectors["azure-devops"].SafeOutputs.Encode()
+			encoded, err := data.Connectors.Resolved["azure-devops"].SafeOutputs.Encode()
 			require.NoError(t, err)
 			raw, err := base64.StdEncoding.DecodeString(encoded)
 			require.NoError(t, err)

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -206,20 +207,31 @@ func TestAdaptiveRoutingSettingPrecedence(t *testing.T) {
 		frontmatter map[string]any
 		imported    *bool
 		repo        *RepoConfig
-		want        adaptiveRoutingSetting
+		want        modelpolicy.AdaptiveSetting
 	}{
-		{name: "off by default", want: adaptiveRoutingSetting{}},
-		{name: "repository default", repo: enabledDefault, want: adaptiveRoutingSetting{enabled: true}},
-		{name: "import beats the repository default", imported: new(false), repo: enabledDefault, want: adaptiveRoutingSetting{explicit: true}},
-		{name: "import opts in", imported: new(true), want: adaptiveRoutingSetting{enabled: true, explicit: true}},
-		{name: "workflow false beats an import", frontmatter: map[string]any{"model-routing": map[string]any{"adaptive": false}}, imported: new(true), repo: enabledDefault, want: adaptiveRoutingSetting{explicit: true}},
-		{name: "workflow opts in", frontmatter: map[string]any{"model-routing": map[string]any{"adaptive": true}}, want: adaptiveRoutingSetting{enabled: true, explicit: true}},
+		{name: "off by default", want: modelpolicy.AdaptiveSetting{}},
+		{name: "repository default", repo: enabledDefault, want: modelpolicy.AdaptiveSetting{Enabled: true}},
+		{name: "import beats the repository default", imported: new(false), repo: enabledDefault, want: modelpolicy.AdaptiveSetting{Explicit: true}},
+		{name: "import opts in", imported: new(true), want: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
+		{name: "workflow false beats an import", frontmatter: map[string]any{"model-routing": map[string]any{"adaptive": false}}, imported: new(true), repo: enabledDefault, want: modelpolicy.AdaptiveSetting{Explicit: true}},
+		{name: "workflow opts in", frontmatter: map[string]any{"model-routing": map[string]any{"adaptive": true}}, want: modelpolicy.AdaptiveSetting{Enabled: true, Explicit: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := resolveAdaptiveRoutingSetting(tt.frontmatter, tt.imported, tt.repo)
+			mainCfg := modelpolicy.Decode(modelPolicySection(tt.frontmatter))
+			require.NoError(t, mainCfg.Validate())
+			var imports []modelpolicy.ImportEntry
+			if tt.imported != nil {
+				imports = append(imports, modelpolicy.ImportEntry{
+					Path:   "shared/adaptive.md",
+					Config: modelpolicy.Config{Adaptive: tt.imported},
+				})
+			}
+			resolved, err := modelpolicy.Resolve(mainCfg, imports, modelpolicy.ResolveOptions{
+				RepoAdaptiveRouting: tt.repo != nil && tt.repo.AdaptiveRouting,
+			})
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want, resolved.AdaptiveSetting)
 		})
 	}
 }

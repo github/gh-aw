@@ -35,9 +35,9 @@ func TestGitLabConnectorBundledNodeStagingAndReads(t *testing.T) {
 		"tools:\n  gitlab: [get-merge-request, get-pipeline]\nsafe-outputs:\n  gitlab-add-merge-request-note:\n"))
 	_, data, _, err := parseGitLabConsumer(t, source)
 	require.NoError(t, err)
-	agent, err := data.Connectors["gitlab"].Agent.Encode()
+	agent, err := data.Connectors.Resolved["gitlab"].Agent.Encode()
 	require.NoError(t, err)
-	writer, err := data.Connectors["gitlab"].SafeOutputs.Encode()
+	writer, err := data.Connectors.Resolved["gitlab"].SafeOutputs.Encode()
 	require.NoError(t, err)
 	input, err := json.Marshal(map[string]any{
 		"agent": agent, "writer": writer, "mr": gitLabResponseFixture(t, "merge-request"),
@@ -189,7 +189,7 @@ func TestGitLabConnectorGeneratedNodeHostStagesWithoutSecretsOrNetwork(t *testin
 			configuration, err := json.Marshal(map[string]any{
 				"script": script.Script, "root": root, "assets": assets, "authored": mode == "authored-staged",
 				"secret":  connectorCredentialEnvPrefix("gitlab") + "APPROVED_GITLAB_WRITER",
-				"planEnv": connectorEnvPrefix("gitlab") + "PLAN", "plan": data.Connectors["gitlab"].SafeOutputPlan,
+				"planEnv": connectorEnvPrefix("gitlab") + "PLAN", "plan": data.Connectors.Resolved["gitlab"].SafeOutputPlan,
 			})
 			require.NoError(t, err)
 			command := exec.CommandContext(t.Context(), node, "-e", `

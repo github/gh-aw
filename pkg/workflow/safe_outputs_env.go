@@ -245,7 +245,7 @@ func (c *Compiler) addSafeOutputEnvVars(steps *[]string, data *WorkflowData, inc
 			}
 			if !includeConnectorCredentials {
 				connectorCredential := false
-				for alias, config := range data.Connectors {
+				for alias, config := range data.Connectors.Resolved {
 					if config.SafeOutputs != nil && strings.HasPrefix(key, connectorCredentialEnvPrefix(alias)) {
 						connectorCredential = true
 						break

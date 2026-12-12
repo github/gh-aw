@@ -12,6 +12,10 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
+// normalizeWorkflowConnectors normalizes registrations, custom trigger syntax,
+// and connector selections before native JSON schema validation. Native
+// MCP server, safe-output, and engine expansion follows validation. Callers
+// pass a cloned FrontmatterResult to keep the authored source immutable.
 func (c *Compiler) normalizeWorkflowConnectors(result *parser.FrontmatterResult, path, content string, validateEngineOnError bool) error {
 	err := c.normalizeImportedConnectors(result.Frontmatter, path, content)
 	locateConnectorTriggerConfigError(err, path, result, content)

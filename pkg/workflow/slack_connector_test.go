@@ -50,7 +50,7 @@ func TestSlackConnectorWorkflowCompilation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := data.Connectors["slack"]
+	service := data.Connectors.Resolved["slack"]
 	if service == nil || service.Agent == nil || service.Context == nil || service.SafeOutputs == nil {
 		t.Fatal("Slack service must lower all three selected executable parts")
 	}

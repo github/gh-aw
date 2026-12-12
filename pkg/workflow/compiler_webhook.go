@@ -15,7 +15,7 @@ func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *Work
 			}
 		}
 	}
-	connectorSubscriptions, err := connectorWebhookSubscriptions(data.Connectors, data.WorkflowID)
+	connectorSubscriptions, err := connectorWebhookSubscriptions(data.Connectors.Resolved, data.WorkflowID)
 	if err != nil {
 		return nil, err
 	}
@@ -25,7 +25,7 @@ func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *Work
 	}
 	nativeOn := any(on)
 	if len(connectorSubscriptions) > 0 {
-		nativeOn, err = withoutConnectorGatewaySelections(on, data.Connectors)
+		nativeOn, err = withoutConnectorGatewaySelections(on, data.Connectors.Resolved)
 		if err != nil {
 			return nil, err
 		}
@@ -46,7 +46,7 @@ func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *Work
 		return nil, err
 	}
 	delete(on, "gateway-dispatch")
-	data.WebhookSubscriptions = subscriptions
+	data.Connectors.WebhookSubscriptions = subscriptions
 	on["repository_dispatch"] = map[string]any{"types": []string{WebhookDispatchEventType(data.WorkflowID)}}
 	frontmatter["on"] = on
 	displayOn := maps.Clone(on)
@@ -80,10 +80,10 @@ func withoutConnectorGatewaySelections(on map[string]any, connectors map[string]
 }
 
 func (c *Compiler) buildWebhookValidationStep(data *WorkflowData) ([]string, error) {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil, nil
 	}
-	subscriptions, err := json.Marshal(data.WebhookSubscriptions)
+	subscriptions, err := json.Marshal(data.Connectors.WebhookSubscriptions)
 	if err != nil {
 		return nil, fmt.Errorf("marshal webhook subscriptions: %w", err)
 	}
@@ -109,7 +109,7 @@ func webhookTriggerExpression(data *WorkflowData) string {
 }
 
 func buildWebhookEventStagingStep(data *WorkflowData) string {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return ""
 	}
 	return "      - name: Stage inline webhook event\n" +
@@ -121,7 +121,7 @@ func buildWebhookEventStagingStep(data *WorkflowData) string {
 }
 
 func webhookPromptSection(data *WorkflowData) *PromptSection {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	return &PromptSection{

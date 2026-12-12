@@ -561,7 +561,11 @@ func TestWorkQueueControlScriptSyntax(t *testing.T) {
 			name = "worker"
 		}
 		t.Run(name, func(t *testing.T) {
-			data := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": worker}}, SafeOutputs: &SafeOutputsConfig{}}
+			wq := workQueueObserverSlice()
+			if worker {
+				wq = workQueueWorkerSlice()
+			}
+			data := &WorkflowData{Slices: FeatureSlices{WorkQueue: wq}, SafeOutputs: &SafeOutputsConfig{}}
 			if !worker {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}

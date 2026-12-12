@@ -57,9 +57,9 @@ func TestAzureDevOpsConnectorIndependentPhases(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			compiler, data, path := parseAzureDevOpsConsumer(t, test.selection)
 			if !test.read && !test.write {
-				assert.Empty(t, data.Connectors)
+				assert.Empty(t, data.Connectors.Resolved)
 			} else {
-				config := data.Connectors["azure-devops"]
+				config := data.Connectors.Resolved["azure-devops"]
 				require.NotNil(t, config)
 				assert.Equal(t, test.read, config.Agent != nil)
 				assert.Equal(t, test.write, config.SafeOutputs != nil)

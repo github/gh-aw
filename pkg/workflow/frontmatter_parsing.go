@@ -96,19 +96,9 @@ func decodeFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, er
 		return nil, &frontmatterConfigError{cause: fmt.Errorf("failed to marshal frontmatter to JSON: %w", err)}
 	}
 	var config FrontmatterConfig
-	type alias FrontmatterConfig
-	// max-ai-credits has a broader scalar syntax than ordinary templatable ints.
-	aux := struct {
-		MaxAICredits json.RawMessage `json:"max-ai-credits"`
-		*alias
-	}{alias: (*alias)(&config)}
-	if err := json.Unmarshal(jsonBytes, &aux); err != nil {
+	if err := json.Unmarshal(jsonBytes, &config); err != nil {
 		frontmatterTypesLog.Printf("Failed to unmarshal frontmatter: %v", err)
 		return nil, formatFrontmatterDecodeError(frontmatter, err)
-	}
-	config.MaxAICredits, err = parseFrontmatterAICLimit(aux.MaxAICredits)
-	if err != nil {
-		return nil, &frontmatterConfigError{field: "max-ai-credits", cause: fmt.Errorf("invalid max-ai-credits: %w", err)}
 	}
 	return &config, nil
 }
@@ -182,18 +172,13 @@ func messageStartsWithField(msg, field string) bool {
 }
 
 func findFailingFrontmatterField(frontmatter map[string]any) (string, error) {
-	type alias FrontmatterConfig
 	for _, key := range slices.Sorted(maps.Keys(frontmatter)) {
 		single, err := json.Marshal(map[string]any{key: frontmatter[key]})
 		if err != nil {
 			return key, err
 		}
 		var config FrontmatterConfig
-		aux := struct {
-			MaxAICredits json.RawMessage `json:"max-ai-credits"`
-			*alias
-		}{alias: (*alias)(&config)}
-		if err := json.Unmarshal(single, &aux); err != nil {
+		if err := json.Unmarshal(single, &config); err != nil {
 			return key, err
 		}
 	}
@@ -237,7 +222,7 @@ func validateParsedFrontmatterConfig(config *FrontmatterConfig, frontmatter map[
 		}
 		config.TrackerID = trackerID
 	}
-	if err := validateFrontmatterCacheShape(config.Cache); err != nil {
+	if err := validateFrontmatterCacheShape(frontmatter["cache"]); err != nil {
 		return &frontmatterConfigError{field: "cache", cause: err}
 	}
 	if err := validateThreatDetectionSuppressions(config.ThreatDetectionSuppressions); err != nil {
@@ -282,7 +267,21 @@ func wrapFrontmatterFieldError(field string, err error) error {
 }
 
 func validateFrontmatterCacheShape(cache any) error {
-	switch value := cache.(type) {
+	if cache == nil {
+		return nil
+	}
+	if _, ok := cache.(map[string]any); ok {
+		return nil
+	}
+	raw, err := json.Marshal(cache)
+	if err != nil {
+		return fmt.Errorf("invalid cache: expected a cache object or array of cache objects, got %T", cache)
+	}
+	var normalized any
+	if err := json.Unmarshal(raw, &normalized); err != nil {
+		return fmt.Errorf("invalid cache: expected a cache object or array of cache objects, got %T", cache)
+	}
+	switch value := normalized.(type) {
 	case nil, map[string]any:
 		return nil
 	case []any:
@@ -339,48 +338,12 @@ func parseTypedFrontmatterSections(config *FrontmatterConfig) {
 
 func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) {
 	config.ExperimentConfigs = extractExperimentConfigsFromFrontmatter(frontmatter)
-	config.ModelPolicyAllowed, config.ModelPolicyBlocked = extractModelPolicyFromFrontmatter(frontmatter)
 	if rawSkills, ok := frontmatter["skills"].([]any); ok {
 		config.SkillReferences = parseRawSkillReferences(rawSkills)
 	}
 	if rawPlugins, ok := frontmatter["plugins"].([]any); ok {
 		config.PluginReferences = parseRawPluginReferences(rawPlugins)
 	}
-}
-
-func extractModelPolicyFromFrontmatter(frontmatter map[string]any) ([]string, []string) {
-	modelsRaw, ok := frontmatter["models"].(map[string]any)
-	if !ok {
-		return nil, nil
-	}
-	return parseModelPolicyList(modelsRaw["allowed"]), parseModelPolicyList(modelsRaw["blocked"])
-}
-
-func parseModelPolicyList(value any) []string {
-	values, ok := value.([]any)
-	if !ok {
-		if value != nil {
-			frontmatterTypesLog.Printf("Skipping model policy list: expected array, got %T", value)
-		}
-		return nil
-	}
-	result := make([]string, 0, len(values))
-	for _, v := range values {
-		s, ok := v.(string)
-		if !ok {
-			frontmatterTypesLog.Printf("Skipping model policy entry: expected string, got %T", v)
-			continue
-		}
-		if s == "" {
-			frontmatterTypesLog.Printf("Skipping model policy entry: empty string")
-			continue
-		}
-		result = append(result, s)
-	}
-	if len(result) == 0 {
-		return nil
-	}
-	return result
 }
 
 // parseRuntimesConfig converts a map[string]any to RuntimesConfig

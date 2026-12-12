@@ -57,6 +57,7 @@ const {
   fetchModelsFromUrl,
   canonicalProviderName,
   normalizeReflectProviderName,
+  reflectProviderAliases,
   resolveProviderEndpointFromReflect,
   hasOIDCProviderEndpoint,
 } = require("./awf_reflect.cjs");
@@ -69,10 +70,19 @@ const { stopForPermissionDenied } = require("./harness_failure_handling.cjs");
 const { hasAttemptTerminalSafeOutput } = require("./harness_safe_outputs.cjs");
 const { resolveHarnessPromptFileArgs } = require("./harness_prompt_input.cjs");
 const { applyModelFallback, injectModelFlagAfterExec, modelFlagPrefix, normalizeCodexModel, normalizeCodexModelArgs } = require("./model_fallback.cjs");
-const { hasAuthoredDefaultAlias, loadModelAliasMap, resolveEngineModel } = require("./resolve_model_alias.cjs");
-const { applyCodexSubagentModels, isDetectionPhase } = require("./engine_subagent_models.cjs");
+const { ModelAliasResolutionError, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadModelAliasMap, recordModelResolution, resolveConfiguredModel, resolveEngineModel, splitModelIdentifier } = require("./resolve_model_alias.cjs");
+const { applyCodexSubagentModels, isDetectionPhase, modelEndpointSupport, restrictReflectToEndpoint } = require("./engine_subagent_models.cjs");
 const { calculateWorkingSetFromJSONL } = require("./working_set_metrics.cjs");
-const { resolveFixedEndpointAWFModelRouting, mapAWFRoutingEffort, recordAWFModelRoutingOutcome, getAWFModelRoutingFailureCode, canUseAWFMainModelSelector, getAWFMainModelIntent, selectModelFromAWF } = require("./awf_model_routing.cjs");
+const {
+  resolveFixedEndpointAWFModelRouting,
+  mapAWFRoutingEffort,
+  recordAWFModelRoutingOutcome,
+  getAWFModelRoutingFailureCode,
+  getAWFModelRoutingPolicy,
+  canUseAWFMainModelSelector,
+  getAWFMainModelIntent,
+  selectModelFromAWF,
+} = require("./awf_model_routing.cjs");
 
 // Pattern to detect OpenAI rate-limit errors.
 // Matches the JSON error type field ("rate_limit_exceeded"), the HTTP status code
@@ -549,35 +559,61 @@ function parseCodexConfigOverride(expression, keyName) {
 }
 
 /**
+ * @typedef {{ index: number, prefix: string, isConfig: boolean, value: string }} CodexCliModelMatch
+ */
+
+/**
  * Extract top-level `model` and `model_reasoning_effort` overrides from Codex CLI args
  * (`-m`/`--model`, `-c`/`--config model=...`, `-c`/`--config model_reasoning_effort=...`)
  * and config.toml so concrete pins are preserved and runtime efforts feed POST /select-model.
  * @param {string[]} args
  * @param {string} [codexHome]
- * @returns {{ hasCliModel: boolean, cliModel: string, hasCliEffort: boolean, cliEffort: string, tomlModel: string, tomlEffort: string }}
+ * @returns {{ hasCliModel: boolean, cliModel: string, cliModelMatch: CodexCliModelMatch | null, cliModelMatches: CodexCliModelMatch[], hasCliEffort: boolean, cliEffort: string, tomlModel: string, tomlEffort: string }}
  */
 function extractCodexRuntimeOverrides(args, codexHome = "") {
-  let modelFlag;
-  let modelConfig;
+  /** @type {CodexCliModelMatch | null} */
+  let modelFlagMatch = null;
+  /** @type {CodexCliModelMatch | null} */
+  let modelConfigMatch = null;
+  /** @type {CodexCliModelMatch[]} */
+  const cliModelMatches = [];
   let hasCliEffort = false;
   let cliEffort = "";
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--") break;
     if ((arg === "--model" || arg === "-m") && i + 1 < args.length) {
-      modelFlag = String(args[++i] || "").trim();
+      const value = String(args[++i] || "").trim();
+      modelFlagMatch = { index: i, prefix: "", isConfig: false, value };
+      cliModelMatches.push(modelFlagMatch);
       continue;
     }
     const prefix = modelFlagPrefix(arg);
     if (prefix) {
-      modelFlag = arg.slice(prefix.length).trim();
+      const value = arg.slice(prefix.length).trim();
+      modelFlagMatch = { index: i, prefix, isConfig: false, value };
+      cliModelMatches.push(modelFlagMatch);
       continue;
     }
-    const configExpr = (arg === "-c" || arg === "--config") && i + 1 < args.length ? String(args[++i] || "") : arg.startsWith("--config=") ? arg.slice("--config=".length) : arg.startsWith("-c=") ? arg.slice("-c=".length) : "";
+    let configIndex = i;
+    let configPrefix = "";
+    let configExpr = "";
+    if ((arg === "-c" || arg === "--config") && i + 1 < args.length) {
+      configIndex = ++i;
+      configPrefix = "model=";
+      configExpr = String(args[i] || "");
+    } else if (arg.startsWith("--config=")) {
+      configPrefix = "--config=model=";
+      configExpr = arg.slice("--config=".length);
+    } else if (arg.startsWith("-c=")) {
+      configPrefix = "-c=model=";
+      configExpr = arg.slice("-c=".length);
+    }
     if (!configExpr) continue;
     const configModel = parseCodexConfigOverride(configExpr, "model");
     if (configModel !== null) {
-      modelConfig = configModel;
+      modelConfigMatch = { index: configIndex, prefix: configPrefix, isConfig: true, value: configModel };
+      cliModelMatches.push(modelConfigMatch);
       continue;
     }
     const configEffort = parseCodexConfigOverride(configExpr, "model_reasoning_effort");
@@ -634,39 +670,33 @@ function extractCodexRuntimeOverrides(args, codexHome = "") {
     }
   }
   // Codex applies its dedicated model flag after generic -c overrides.
-  const cliModel = modelFlag ?? modelConfig;
-  return { hasCliModel: cliModel !== undefined, cliModel: cliModel ?? "", hasCliEffort, cliEffort, tomlModel, tomlEffort };
+  const cliModelMatch = modelFlagMatch ?? modelConfigMatch;
+  return { hasCliModel: cliModelMatch !== null, cliModel: cliModelMatch?.value ?? "", cliModelMatch, cliModelMatches, hasCliEffort, cliEffort, tomlModel, tomlEffort };
 }
 
 /**
- * Replace an automatic `-m` / `--model` / `-c model=...` flag in place with the concrete wire model.
+ * Replace captured CLI model argument positions in place with the concrete wire model.
+ * @param {string[]} args
+ * @param {CodexCliModelMatch[]} matches
+ * @param {string} wireModel
+ * @returns {string[]}
+ */
+function applyCodexModelReplacement(args, matches, wireModel) {
+  const updated = [...args];
+  for (const match of matches) {
+    updated[match.index] = match.isConfig ? `${match.prefix}${JSON.stringify(wireModel)}` : `${match.prefix}${wireModel}`;
+  }
+  return updated;
+}
+
+/**
+ * Replace all `-m` / `--model` / `-c model=...` flags in place with the concrete wire model.
  * @param {string[]} args
  * @param {string} wireModel
  * @returns {string[]}
  */
 function replaceCodexModelArgInPlace(args, wireModel) {
-  const updated = [...args];
-  for (let i = 0; i < updated.length; i++) {
-    const arg = updated[i];
-    if (arg === "--") break;
-    if ((arg === "--model" || arg === "-m") && i + 1 < updated.length) {
-      updated[++i] = wireModel;
-      continue;
-    }
-    const prefix = modelFlagPrefix(arg);
-    if (prefix) {
-      updated[i] = `${prefix}${wireModel}`;
-      continue;
-    }
-    if ((arg === "-c" || arg === "--config") && i + 1 < updated.length && parseCodexConfigOverride(updated[i + 1], "model") !== null) {
-      updated[++i] = `model=${JSON.stringify(wireModel)}`;
-    } else if (arg.startsWith("--config=") && parseCodexConfigOverride(arg.slice("--config=".length), "model") !== null) {
-      updated[i] = `--config=model=${JSON.stringify(wireModel)}`;
-    } else if (arg.startsWith("-c=") && parseCodexConfigOverride(arg.slice("-c=".length), "model") !== null) {
-      updated[i] = `-c=model=${JSON.stringify(wireModel)}`;
-    }
-  }
-  return updated;
+  return applyCodexModelReplacement(args, extractCodexRuntimeOverrides(args).cliModelMatches, wireModel);
 }
 
 /**
@@ -726,9 +756,9 @@ async function resolveCodexNonRoutedModelSelection(options) {
   const authoredAuto = intent.kind === "authored_auto";
   const useDefaultAlias = isMainLaunch && !effectiveModel && !overrides.hasCliModel && hasAuthoredDefaultAlias(aliasMap);
   let resolvedModel = "";
-  if (authoredAuto || envModel || useDefaultAlias) {
+  if (authoredAuto || effectiveModel || useDefaultAlias) {
     resolvedModel = await resolveCodexConfiguredModel({
-      model: authoredAuto ? normalizeCodexModel(effectiveModel, provider, { env, logger }) : envModel,
+      model: effectiveModel,
       provider,
       aliasMap,
       preserveAuto: !authoredAuto,
@@ -738,37 +768,179 @@ async function resolveCodexNonRoutedModelSelection(options) {
       logger,
     });
   }
-  if (authoredAuto && overrides.hasCliModel) {
-    return { resolvedModel, args: replaceCodexModelArgInPlace(options.args, resolvedModel), tierSelected: false };
+  if (overrides.cliModelMatch) {
+    if (resolvedModel && (authoredAuto || resolvedModel !== overrides.cliModel)) {
+      return { resolvedModel, args: applyCodexModelReplacement(options.args, [overrides.cliModelMatch], resolvedModel), tierSelected: false };
+    }
+    return { resolvedModel, args: normalizeCodexModelArgs(options.args, provider, { env, logger }), tierSelected: false };
   }
   let nextArgs = normalizeCodexModelArgs(options.args, provider, { env, logger });
-  nextArgs = injectModelFlagAfterExec(nextArgs, resolvedModel);
+  if (envModel || useDefaultAlias || authoredAuto || (overrides.tomlModel && resolvedModel && resolvedModel !== overrides.tomlModel)) {
+    nextArgs = injectModelFlagAfterExec(nextArgs, resolvedModel);
+  }
   return { resolvedModel, args: nextArgs, tierSelected: false };
 }
 
 /**
- * Run the shared "resolve configured model" step for the Codex main model, then
- * Codex's provider-prefix check. Legacy `auto` keeps its Copilot gateway meaning.
+ * Run the shared "resolve configured model" step for the Codex main or detection model,
+ * filtering alias candidates to `/responses`-capable models when live per-model endpoint
+ * metadata is published and failing closed with `unsupported_endpoint` when complete
+ * metadata confirms the resolved or exact model lacks `/responses`. Legacy `auto` keeps
+ * its Copilot gateway meaning.
  * @param {Pick<Parameters<typeof resolveEngineModel>[0], "aliasMap" | "preserveAuto" | "reflectData" | "refetchReflectData" | "env" | "logger"> & { model: string, provider: string }} options
  * @returns {Promise<string>}
  */
 async function resolveCodexConfiguredModel(options) {
   const env = options.env || process.env;
   const logger = options.logger || log;
-  const result = await resolveEngineModel({
-    engine: "codex",
-    role: "main",
-    configuredModel: options.model,
-    provider: options.provider,
-    aliasMap: options.aliasMap,
-    reflectData: options.reflectData,
-    refetchReflectData: options.refetchReflectData,
-    preserveAuto: options.preserveAuto ?? true,
-    normalize: resolution => normalizeCodexModel(resolution.resolvedModel, options.provider, { env, logger }),
-    logger,
-    env,
-  });
-  return result.engineModel;
+  const configuredModel = String(options.model || "").trim();
+  const preserveAuto = options.preserveAuto ?? true;
+  const normalize = (/** @type {{ resolvedModel: string }} */ resolution) => normalizeCodexModel(resolution.resolvedModel, options.provider, { env, logger });
+  if (isModelCatalogDisabled(env)) {
+    const verbatim = await resolveEngineModel({
+      engine: "codex",
+      role: "main",
+      configuredModel,
+      provider: options.provider,
+      aliasMap: null,
+      reflectData: options.reflectData,
+      preserveAuto,
+      normalize,
+      logger,
+      env,
+    });
+    return verbatim.engineModel;
+  }
+
+  const wireApi = getAWFModelRoutingPolicy("codex").endpoints[0] || "";
+  const normalizedProvider = normalizeReflectProviderName(options.provider);
+  const providers = reflectProviderAliases(normalizedProvider) || new Set([normalizedProvider]);
+  const aliasMap = options.aliasMap !== undefined ? options.aliasMap : loadModelAliasMap({ reflectData: options.reflectData, env });
+  // Apply an explicit provider override before catalogue lookup so a mismatched prefix
+  // (for example copilot/gpt-5.4 on an explicitly configured openai provider) checks
+  // the active provider's catalogue instead of an unconfigured prefix provider.
+  let lookupModel = configuredModel;
+  if (env.GH_AW_LLM_PROVIDER_EXPLICIT === "1" && configuredModel) {
+    const slash = configuredModel.indexOf("/");
+    if (slash > 0 && canonicalProviderName(configuredModel.slice(0, slash)) !== canonicalProviderName(options.provider)) {
+      lookupModel = normalizeCodexModel(configuredModel, options.provider, { env, logger });
+    }
+  }
+  let reflectData = options.reflectData;
+  /** @type {Promise<any> | null} */
+  let refresh = null;
+  const refreshOnce = () => {
+    refresh ??= Promise.resolve()
+      .then(() => (options.refetchReflectData ? options.refetchReflectData() : null))
+      .then(
+        refreshed => {
+          if (refreshed) reflectData = refreshed;
+          return refreshed || null;
+        },
+        error => {
+          logger(`warning: codex model resolution: cannot refresh the awf-reflect catalogue: ${getErrorMessage(error)}`);
+          return null;
+        }
+      );
+    return refresh;
+  };
+  const resolveSnapshot = (/** @type {any} */ data) => {
+    const baseOptions = {
+      configuredModel: lookupModel,
+      aliasMap,
+      reflectData: data,
+      provider: options.provider,
+      preserveAuto,
+      noCatalog: env.AWF_REFLECT_ENABLED !== "1" && !data,
+      logger,
+    };
+    const exactOrAlias = resolveConfiguredModel({ ...baseOptions, logger: () => {} });
+    if (!wireApi || exactOrAlias.status === "exact") {
+      const engineModel = normalize(exactOrAlias);
+      const isPreservedAuto = preserveAuto && splitModelIdentifier(engineModel).base.toLowerCase() === "auto";
+      const support = wireApi && !isPreservedAuto ? modelEndpointSupport(engineModel, data, providers, wireApi) : null;
+      return { resolution: exactOrAlias, engineModel, support };
+    }
+    const restricted = restrictReflectToEndpoint(data, providers, wireApi);
+    try {
+      const resolution = resolveConfiguredModel({ ...baseOptions, reflectData: restricted });
+      const engineModel = normalize(resolution);
+      return { resolution, engineModel, support: modelEndpointSupport(engineModel, data, providers, wireApi) };
+    } catch (err) {
+      if (err instanceof ModelAliasResolutionError) {
+        const unconstrainedModel = normalize(exactOrAlias);
+        if (modelEndpointSupport(unconstrainedModel, data, providers, wireApi) === "unsupported") {
+          return { resolution: exactOrAlias, engineModel: unconstrainedModel, support: /** @type {const} */ "unsupported" };
+        }
+      }
+      throw err;
+    }
+  };
+  const recordFailure = (/** @type {InstanceType<typeof ModelAliasResolutionError>} */ err, /** @type {string} */ detail = "") => {
+    const authoredError = err.configuredModel === configuredModel ? err : new ModelAliasResolutionError(configuredModel, err.reason, { provider: err.provider || options.provider, reflectData: err.reflectData });
+    logger(`model resolution: engine=codex role=main configured=${configuredModel} failed cause=${authoredError.reason}: ${authoredError.message}${detail}`);
+    recordModelResolution(
+      {
+        engine: "codex",
+        role: "main",
+        configured_model: configuredModel,
+        resolved_model: null,
+        provider: authoredError.provider || canonicalProviderName(options.provider) || null,
+        status: "failed",
+        cause: authoredError.reason,
+      },
+      env
+    );
+    return authoredError;
+  };
+
+  let outcome;
+  try {
+    outcome = resolveSnapshot(reflectData);
+  } catch (err) {
+    if (!(err instanceof ModelAliasResolutionError)) throw err;
+    const initialReflect = reflectData;
+    logger(`model alias resolution: retrying awf-reflect model-catalog fetch once before failing for '${configuredModel}'`);
+    const refreshed = await refreshOnce();
+    if (!refreshed) throw recordFailure(err);
+    try {
+      outcome = resolveSnapshot(refreshed);
+    } catch (retryErr) {
+      if (!(retryErr instanceof ModelAliasResolutionError)) throw retryErr;
+      const keepInitial = err.reason === "model_unavailable" && (retryErr.reason !== "model_unavailable" || (initialReflect?.models_fetch_complete === true && refreshed?.models_fetch_complete !== true));
+      throw recordFailure(keepInitial ? err : retryErr);
+    }
+  }
+
+  const needsEndpointRefresh = outcome.support === "unknown" || (reflectData?.models_fetch_complete === false && (outcome.support === "unsupported" || outcome.support === null));
+  if (needsEndpointRefresh && !refresh && (await refreshOnce())) {
+    try {
+      outcome = resolveSnapshot(reflectData);
+    } catch (retryErr) {
+      if (retryErr instanceof ModelAliasResolutionError) throw recordFailure(retryErr);
+      throw retryErr;
+    }
+  }
+
+  if (outcome.support === "unsupported") {
+    const resolvedNote = outcome.engineModel && outcome.engineModel !== configuredModel ? ` (resolved to '${outcome.engineModel}')` : "";
+    throw recordFailure(new ModelAliasResolutionError(configuredModel, "unsupported_endpoint", { provider: options.provider, reflectData }), `${resolvedNote} (does not list ${wireApi} in supported_endpoints)`);
+  }
+
+  logger(`model resolution: engine=codex role=main configured=${configuredModel} resolved=${outcome.engineModel} provider=${outcome.resolution.provider || "(unscoped)"} status=${outcome.resolution.status}`);
+  recordModelResolution(
+    {
+      engine: "codex",
+      role: "main",
+      configured_model: configuredModel,
+      resolved_model: outcome.engineModel,
+      provider: outcome.resolution.provider || null,
+      status: outcome.resolution.status,
+      cause: null,
+    },
+    env
+  );
+  return outcome.engineModel;
 }
 
 /**

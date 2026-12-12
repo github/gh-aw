@@ -12,7 +12,7 @@ import (
 const gatewayProvenanceJobName = "gateway_provenance"
 
 func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	if _, exists := data.Jobs[gatewayProvenanceJobName]; exists {
@@ -65,7 +65,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 // Apply after job augmentation and typed condition lowering so no author-defined
 // job, status function, or activation output can bypass either gateway gate.
 func (c *Compiler) guardGatewayProvenanceJobs(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	for name, job := range c.jobManager.GetAllJobs() {

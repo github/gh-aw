@@ -38,6 +38,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	if err != nil {
 		return nil, err
 	}
+	workQueueCfg := captureWorkQueue(result.Frontmatter, toolsResult.tools)
 
 	// When inlined-imports is true, agent file content is already inlined via ImportPaths → step 1b.
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
@@ -135,6 +136,9 @@ func (c *Compiler) buildInitialWorkflowData(
 			Runner:         runnerCfg,
 			LSP:            toolsResult.lsp,
 			Enclaves:       enclavesCfg,
+			ModelPolicy:    engineSetup.modelPolicy,
+			Budgets:        engineSetup.budgetsSlice,
+			WorkQueue:      workQueueCfg,
 		},
 		EngineConfigSteps: engineSetup.configSteps,
 	}
@@ -156,27 +160,11 @@ func (c *Compiler) buildInitialWorkflowData(
 		workflowData.IsPullRequestTarget = true
 	}
 
-	// Populate model mappings: builtin, then imported, then main-workflow aliases (main wins).
-	workflowData.ModelMappings = MergeImportedModelAliases(importsResult.MergedModels, extractMainModelAliases(result.Frontmatter))
-
-	mainModelCosts := extractMainModelCostsOverlay(toolsResult)
-	mergedModelCosts := mergeModelCostOverlays(importsResult.MergedModelCosts, mainModelCosts)
-	if len(mergedModelCosts) > 0 {
-		workflowData.ModelCostOverrides = mergedModelCosts
-		workflowData.ModelCosts = mergedModelCosts
+	if err := wrapModelPolicyError(engineSetup.modelPolicy.ValidatePolicy()); err != nil {
+		return nil, err
 	}
-	mainModelPolicy := extractMainModelPolicyOverlay(toolsResult)
-	allowedModels, disallowedModels := mergeModelPolicyOverlays(importsResult.MergedModelPolicies, mainModelPolicy)
-	if len(allowedModels) > 0 {
-		workflowData.ModelPolicyAllowed = allowedModels
-	}
-	if len(disallowedModels) > 0 {
-		workflowData.ModelPolicyBlocked = disallowedModels
-	}
-
-	if pricing := resolveDefaultAiCreditsPricing(result.Frontmatter, importsResult.MergedDefaultAiCreditsPricing); pricing != nil {
-		workflowData.DefaultAiCreditsPricing = pricing
-	}
+	syncModelPolicyCompatFields(workflowData, engineSetup.modelPolicy)
+	c.emitModelPolicyWarnings(engineSetup.modelPolicy.Warnings)
 
 	return workflowData, nil
 }

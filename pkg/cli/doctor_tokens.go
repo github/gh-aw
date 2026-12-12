@@ -21,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/goccy/go-yaml"
 )
 
@@ -287,7 +288,6 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 	}
 	// Scan compiler-resolved configuration rather than unrelated shared files.
 	sections := append([]string{
-		imports.MergedTools, imports.MergedMCPServers, imports.MergedEnv,
 		imports.MergedJobs, imports.MergedSteps, imports.MergedPreSteps,
 		imports.MergedPreAgentSteps, imports.MergedPostSteps,
 		imports.CopilotSetupSteps, imports.MergedServices,
@@ -298,15 +298,33 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		}
 	}
 	for _, imported := range imports.Frontmatters {
-		for _, sectionKey := range []string{"observability", "secret-masking", "checkout"} {
+		if env, ok := imported.Frontmatter["env"].(map[string]any); ok {
+			if err := scanDoctorTokenValues(env, "env", names, environments); err != nil {
+				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
+			}
+		}
+		tools, _ := imported.Frontmatter["tools"].(map[string]any)
+		servers, _ := imported.Frontmatter["mcp-servers"].(map[string]any)
+		for name, tool := range tools {
+			if _, shadowed := servers[name]; shadowed && name != lsp.FieldName {
+				continue
+			}
+			if err := scanDoctorTokenValues(tool, name, names, environments); err != nil {
+				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
+			}
+		}
+		for _, sectionKey := range []string{"mcp-servers", "observability", "secret-masking", "checkout", "safe-outputs"} {
 			if section, ok := imported.Frontmatter[sectionKey]; ok {
 				if err := scanDoctorTokenValues(section, sectionKey, names, environments); err != nil {
+					if sectionKey == "safe-outputs" {
+						return fmt.Errorf("failed to inspect resolved safe-output token configuration in %s: %w", file, err)
+					}
 					return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
 				}
 			}
 		}
 	}
-	for _, section := range append(imports.MergedSafeOutputs, included...) {
+	for _, section := range included {
 		if err := scanDoctorTokenSectionWithScope(section, "safe-outputs", names, environments); err != nil {
 			return fmt.Errorf("failed to inspect resolved safe-output token configuration in %s: %w", file, err)
 		}

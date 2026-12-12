@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,20 +50,24 @@ max-daily-ai-credits:
 
 func TestParseFrontmatterConfigSupportedShapes(t *testing.T) {
 	cache := map[string]any{"key": "analysis-cache", "path": []any{".cache", "dist"}}
-	for _, value := range []any{cache, []any{cache}, []any{}} {
+	typedCache := map[string]string{"key": "analysis-cache", "path": ".cache"}
+	for _, value := range []any{cache, typedCache, []any{cache}, []map[string]any{cache}, []any{}} {
 		t.Run(fmt.Sprintf("cache %T", value), func(t *testing.T) {
 			frontmatter := map[string]any{"on": "workflow_dispatch", "cache": value}
-			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
+			before, err := json.Marshal(frontmatter)
+			require.NoError(t, err)
+			if _, isTyped := value.(map[string]string); !isTyped {
+				if _, isTypedSlice := value.([]map[string]any); !isTypedSlice {
+					require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
+				}
+			}
 			config, err := ParseFrontmatterConfig(frontmatter)
 			require.NoError(t, err)
-			expected, err := json.Marshal(value)
+			require.NotNil(t, config)
+			assert.NotContains(t, config.ToMap(), "cache")
+			after, err := json.Marshal(frontmatter)
 			require.NoError(t, err)
-			actual, err := json.Marshal(config.Cache)
-			require.NoError(t, err)
-			assert.JSONEq(t, string(expected), string(actual))
-			roundTrip, err := ParseFrontmatterConfig(config.ToMap())
-			require.NoError(t, err)
-			assert.Equal(t, config.Cache, roundTrip.Cache)
+			assert.JSONEq(t, string(before), string(after))
 		})
 	}
 }
@@ -87,8 +92,10 @@ func TestParseFrontmatterConfigAICreditShapes(t *testing.T) {
 			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
 			config, err := ParseFrontmatterConfig(frontmatter)
 			require.NoError(t, err)
-			require.NotNil(t, config.MaxAICredits)
-			assert.Equal(t, tc.want, config.MaxAICredits.String())
+			require.NotNil(t, config)
+			decoded, err := decodeMainBudgets(frontmatter)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, decoded.MaxAICredits.Raw())
 		})
 	}
 
@@ -149,8 +156,7 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, config)
 	assert.Equal(t, "smaller-sections-test", config.Name)
-	require.NotNil(t, config.MaxAICredits)
-	assert.Equal(t, "20000", config.MaxAICredits.String())
+	assert.NotContains(t, config.ToMap(), budgets.FieldMaxAICredits)
 	assert.NotContains(t, config.ToMap(), "ambient-folders")
 	assert.NotContains(t, config.ToMap(), "secret-masking")
 
@@ -226,12 +232,6 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 		{"cache", false, []string{"cache", "expected"}, nil},
 		{"cache", "cache", []string{"cache", "expected"}, nil},
 		{"cache", []any{42}, []string{"cache", "expected"}, nil},
-		{"max-ai-credits", "20G", []string{"max-ai-credits", "expected"}, nil},
-		{"max-ai-credits", 0, []string{"max-ai-credits", "expected"}, nil},
-		{"max-ai-credits", -2, []string{"max-ai-credits", "expected"}, nil},
-		{"max-ai-credits", 1.5, []string{"max-ai-credits", "expected"}, nil},
-		{"max-ai-credits", true, []string{"max-ai-credits", "expected"}, nil},
-		{"max-ai-credits", map[string]any{"value": 100}, []string{"max-ai-credits", "expected"}, nil},
 		{"timeout-minutes", "20K", []string{"timeout-minutes", "integer"}, []string{"<field>"}},
 		{"labels", "not-an-array", []string{"'labels'", "expected array of strings", "got string"}, []string{"alias."}},
 		{"strict", "yes", []string{"'strict'", "expected boolean", "got string"}, []string{"alias."}},

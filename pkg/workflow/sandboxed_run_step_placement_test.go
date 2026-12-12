@@ -157,8 +157,28 @@ func TestUnsupportedSandboxedRunStepsRawValidation(t *testing.T) {
 
 func TestUnsupportedSandboxedRunStepsImportedRawValidation(t *testing.T) {
 	for _, imports := range []*parser.ImportsResult{
-		{MergedSafeOutputs: []string{`{"jobs":{"test":{"steps":[{"run":"echo hi","sandbox":{}}]}}}`}},
-		{MergedSafeOutputs: []string{`{"threat-detection":{"post-steps":[{"run":"echo hi","network":{}}]}}`}},
+		{Frontmatters: []parser.ImportedFrontmatter{{
+			Path: "shared/jobs.md",
+			Frontmatter: map[string]any{
+				"safe-outputs": map[string]any{
+					"jobs": map[string]any{
+						"test": map[string]any{
+							"steps": []any{map[string]any{"run": "echo hi", "sandbox": map[string]any{}}},
+						},
+					},
+				},
+			},
+		}}},
+		{Frontmatters: []parser.ImportedFrontmatter{{
+			Path: "shared/threat.md",
+			Frontmatter: map[string]any{
+				"safe-outputs": map[string]any{
+					"threat-detection": map[string]any{
+						"post-steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}},
+					},
+				},
+			},
+		}}},
 	} {
 		require.ErrorContains(t, validateUnsupportedSandboxedRunSteps(nil, imports), "would run without AWF")
 	}

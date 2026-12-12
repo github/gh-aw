@@ -42,7 +42,7 @@ func TestConnectorLocalDeclarationsAreEditable(t *testing.T) {
 		require.NoError(t, os.WriteFile(target, []byte(content), 0600))
 		data, err := c.ParseWorkflowString(consumer, filepath.Join(root, ".github", "workflows", "review.md"))
 		require.NoError(t, err)
-		require.Equal(t, []string{name}, data.Connectors["tracker"].Agent.Secrets())
+		require.Equal(t, []string{name}, data.Connectors.Resolved["tracker"].Agent.Secrets())
 	}
 }
 
@@ -74,7 +74,7 @@ Review approved evidence.
 `
 	data, err := c.ParseWorkflowString(content, filepath.Join(root, ".github", "workflows", "review.md"))
 	require.NoError(t, err)
-	require.Empty(t, data.Connectors, "importing alone must not select a capability")
+	require.Empty(t, data.Connectors.Resolved, "importing alone must not select a capability")
 
 	frontmatter := map[string]any{"imports": []any{
 		map[string]any{

@@ -21,17 +21,15 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 )
 
 var adaptiveRoutingLog = logger.New("workflow:adaptive_routing")
 
 const (
-	// routingHistoryBranchRoot is reserved for the routing histories; no repo-memory
-	// entry may write it, so the agent can never edit its own record.
-	routingHistoryBranchRoot = "memory/adaptive-routing"
 	// RoutingHistoryBranchPrefix is the prefix of per-workflow routing history branches.
-	RoutingHistoryBranchPrefix = routingHistoryBranchRoot + "/"
+	RoutingHistoryBranchPrefix = memory.RoutingHistoryBranchPrefix
 
 	prepareRoutingHistoryStepID          = "prepare_routing_history"
 	verifyRoutingTrustStepID             = "verify_routing_trust"
@@ -49,25 +47,6 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 		return "", false
 	}
 	return RoutingHistoryBranchPrefix + workflowID, true
-}
-
-type adaptiveRoutingSetting struct {
-	enabled  bool
-	explicit bool
-}
-
-func resolveAdaptiveRoutingSetting(frontmatter map[string]any, imported *bool, repoConfig *RepoConfig) (adaptiveRoutingSetting, error) {
-	if value, exists := ExtractMapField(frontmatter, "model-routing")["adaptive"]; exists {
-		enabled, ok := value.(bool)
-		if !ok {
-			return adaptiveRoutingSetting{}, NewValidationError("model-routing.adaptive", fmt.Sprint(value), "expected a boolean", "Set adaptive to true or false.")
-		}
-		return adaptiveRoutingSetting{enabled: enabled, explicit: true}, nil
-	}
-	if imported != nil {
-		return adaptiveRoutingSetting{enabled: *imported, explicit: true}, nil
-	}
-	return adaptiveRoutingSetting{enabled: repoConfig != nil && repoConfig.AdaptiveRouting}, nil
 }
 
 func adaptiveRoutingActive(data *WorkflowData) bool {
@@ -165,20 +144,16 @@ func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
 }
 
 func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
-	repoConfig, err := c.loadRepoConfig()
-	if err != nil {
-		repoConfig = nil
-	}
-	setting, err := resolveAdaptiveRoutingSetting(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult.MergedAdaptiveRouting, repoConfig)
-	if err != nil {
+	data := ctx.workflowData
+	if err := wrapModelPolicyError(data.Slices.ModelPolicy.ValidateAdaptive()); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if !setting.enabled {
+	setting := data.Slices.ModelPolicy.AdaptiveSetting
+	if !setting.Enabled {
 		return nil
 	}
-	data := ctx.workflowData
 	if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
-		if !setting.explicit {
+		if !setting.Explicit {
 			adaptiveRoutingLog.Printf("Repository default model-routing.adaptive skipped for %s: %s", data.WorkflowID, reason)
 			return nil
 		}
@@ -186,7 +161,7 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 			"Update the workflow to meet the requirement, or set adaptive to false.")
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if setting.explicit {
+	if setting.Explicit {
 		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.On); len(excluded) > 0 && hasOther {
 			warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 				data.WorkflowID, strings.Join(excluded, ", "))
@@ -194,6 +169,7 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 			c.IncrementWarningCount()
 		}
 	}
+	data.Slices.ModelPolicy.AdaptiveRouting = true
 	data.AdaptiveRouting = true
 	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil
@@ -472,24 +448,6 @@ func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions string
 		return permissions
 	}
 	return filterJobLevelPermissions(parsed.RenderToYAML())
-}
-
-// validateRepoMemoryBranchesNotReserved rejects repo-memory branches inside the routing
-// histories' namespace, which only push_routing_history and gh aw routing reset write.
-func validateRepoMemoryBranchesNotReserved(config *RepoMemoryConfig) error {
-	if config == nil {
-		return nil
-	}
-	for _, memory := range config.Memories {
-		if memory.Wiki {
-			continue
-		}
-		if memory.BranchName == routingHistoryBranchRoot || strings.HasPrefix(memory.BranchName, RoutingHistoryBranchPrefix) {
-			return NewValidationError("tools.repo-memory.branch-name", memory.BranchName, RoutingHistoryBranchPrefix+" is reserved for adaptive routing histories",
-				"Choose another branch name or branch-prefix for this repo-memory entry.")
-		}
-	}
-	return nil
 }
 
 // addPushRoutingHistoryJob adds the job that records the run in its routing history.

@@ -1,28 +1,31 @@
 package workflow
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"strings"
+
+	"github.com/github/gh-aw/pkg/parser"
 )
 
-func (c *Compiler) mergeImportedCaches(frontmatter map[string]any, workflowData *WorkflowData, mergedCaches []string) error {
-	if len(mergedCaches) == 0 {
-		return nil
-	}
-
+func (c *Compiler) mergeImportedCaches(frontmatter map[string]any, workflowData *WorkflowData, frontmatters []parser.ImportedFrontmatter) error {
 	var caches []any
-	for _, importedCache := range mergedCaches {
-		config, err := decodeCacheConfig(importedCache)
+	hasImportedCache := false
+	for _, imported := range frontmatters {
+		rawCache, exists := imported.Frontmatter["cache"]
+		if !exists {
+			continue
+		}
+		if emptyMap, ok := rawCache.(map[string]any); ok && len(emptyMap) == 0 {
+			continue
+		}
+		hasImportedCache = true
+		var err error
+		caches, err = appendCacheConfig(caches, rawCache)
 		if err != nil {
 			return fmt.Errorf("invalid imported cache configuration: %w", err)
 		}
-		caches, err = appendCacheConfig(caches, config)
-		if err != nil {
-			return fmt.Errorf("invalid imported cache configuration: %w", err)
-		}
+	}
+	if !hasImportedCache {
+		return nil
 	}
 	if mainCache, exists := frontmatter["cache"]; exists {
 		var err error
@@ -35,21 +38,6 @@ func (c *Compiler) mergeImportedCaches(frontmatter map[string]any, workflowData 
 		workflowData.Cache = c.extractTopLevelYAMLSection(map[string]any{"cache": caches}, "cache")
 	}
 	return nil
-}
-
-func decodeCacheConfig(source string) (any, error) {
-	decoder := json.NewDecoder(strings.NewReader(source))
-	var config, trailing any
-	if err := decoder.Decode(&config); err != nil {
-		return nil, err
-	}
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		if err == nil {
-			return nil, errors.New("multiple JSON values")
-		}
-		return nil, fmt.Errorf("trailing or invalid JSON data: %w", err)
-	}
-	return config, nil
 }
 
 func appendCacheConfig(caches []any, config any) ([]any, error) {

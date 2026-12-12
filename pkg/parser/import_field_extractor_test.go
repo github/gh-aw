@@ -5,7 +5,6 @@ package parser
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -204,7 +203,7 @@ imports:
 }
 
 // TestEnvFieldExtractedFromMdImport verifies that env: in a shared .md workflow's
-// frontmatter is captured into ImportsResult.MergedEnv and merged correctly.
+// frontmatter is preserved in ImportsResult.Frontmatters with its import path.
 func TestEnvFieldExtractedFromMdImport(t *testing.T) {
 	tmpDir := t.TempDir()
 
@@ -237,12 +236,12 @@ imports:
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.NoError(t, err, "ProcessImportsFromFrontmatterWithSource should succeed")
 
-	assert.NotEmpty(t, importsResult.MergedEnv, "MergedEnv should be populated from shared .md import")
-	assert.Contains(t, importsResult.MergedEnv, "TARGET_REPOSITORY", "MergedEnv should contain TARGET_REPOSITORY")
-	assert.Contains(t, importsResult.MergedEnv, "owner/repo", "MergedEnv should contain the repository value")
-	assert.Contains(t, importsResult.MergedEnv, "SHARED_VAR", "MergedEnv should contain SHARED_VAR")
-	assert.Equal(t, "shared/target.md", importsResult.MergedEnvSources["TARGET_REPOSITORY"], "MergedEnvSources should track the import path for TARGET_REPOSITORY")
-	assert.Equal(t, "shared/target.md", importsResult.MergedEnvSources["SHARED_VAR"], "MergedEnvSources should track the import path for SHARED_VAR")
+	require.Len(t, importsResult.Frontmatters, 1, "Frontmatters should contain the shared .md import")
+	assert.Equal(t, "shared/target.md", importsResult.Frontmatters[0].Path, "Frontmatter entry should track the import path")
+	envMap, ok := importsResult.Frontmatters[0].Frontmatter["env"].(map[string]any)
+	require.True(t, ok, "Frontmatter env should be a map")
+	assert.Equal(t, "owner/repo", envMap["TARGET_REPOSITORY"], "Imported env should contain TARGET_REPOSITORY")
+	assert.Equal(t, "shared-value", envMap["SHARED_VAR"], "Imported env should contain SHARED_VAR")
 }
 
 func TestGradersFieldExtractedFromMdImport(t *testing.T) {
@@ -293,6 +292,7 @@ func TestEnvFieldConflictBetweenImports(t *testing.T) {
 	// First import defines SHARED_KEY
 	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "first.md"), []byte(`---
 env:
+  Z_SHARED_KEY: value-from-first
   SHARED_KEY: value-from-first
 ---
 
@@ -302,6 +302,7 @@ env:
 	// Second import also defines SHARED_KEY (conflict)
 	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "second.md"), []byte(`---
 env:
+  Z_SHARED_KEY: value-from-second
   SHARED_KEY: value-from-second
 ---
 
@@ -323,7 +324,7 @@ imports:
 
 	_, err = ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.Error(t, err, "Should error when two imports define the same env var")
-	require.ErrorContains(t, err, "SHARED_KEY", "Error should mention the conflicting variable name")
+	require.ErrorContains(t, err, `env variable "SHARED_KEY" is defined in multiple imports: "shared/first.md" and "shared/second.md"; remove the duplicate definition from one of the imports, or move it to the main workflow to override imported values`)
 }
 
 // TestExtractAllImportFields_BuiltinCacheHit verifies that extractAllImportFields uses the
@@ -353,21 +354,19 @@ engine: claude
 	assert.Equal(t, cachedResult, cached, "cached result should match")
 
 	// Call extractAllImportFields with no inputs — should hit the cache
-	acc := newImportAccumulator()
+	state := newImportBFSState()
 	item := importQueueItem{
 		fullPath:    builtinPath,
 		importPath:  "test/cache-hit.md",
 		sectionName: "",
 		inputs:      nil,
 	}
-	visited := map[string]struct{}{builtinPath: {}}
-
-	err = acc.extractImportFields(content, item, visited, true)
+	err = state.extractImportFields(content, item, true)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file without inputs")
 
 	// Verify engine was extracted from the cached frontmatter
-	assert.NotEmpty(t, acc.engines, "engines should be populated from cached builtin file")
-	assert.Contains(t, acc.engines[0], "claude", "engine should be 'claude' from the builtin file")
+	assert.NotEmpty(t, state.acc.engines, "engines should be populated from cached builtin file")
+	assert.Contains(t, state.acc.engines[0], "claude", "engine should be 'claude' from the builtin file")
 }
 
 // TestExtractAllImportFields_BuiltinWithInputsBypassesCache verifies that builtin files
@@ -391,21 +390,19 @@ engine: copilot
 	require.NoError(t, err, "should parse builtin file without error")
 
 	// Call extractAllImportFields WITH inputs — should bypass the cache
-	acc := newImportAccumulator()
+	state := newImportBFSState()
 	item := importQueueItem{
 		fullPath:    builtinPath,
 		importPath:  "test/cache-bypass.md",
 		sectionName: "",
 		inputs:      map[string]any{"key": "value"},
 	}
-	visited := map[string]struct{}{builtinPath: {}}
-
-	err = acc.extractImportFields(content, item, visited, true)
+	err = state.extractImportFields(content, item, true)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file with inputs")
 
 	// Verify engine was still extracted (from direct parse, not cache)
-	assert.NotEmpty(t, acc.engines, "engines should be populated even when bypassing cache")
-	assert.Contains(t, acc.engines[0], "copilot", "engine should be 'copilot' from the builtin file")
+	assert.NotEmpty(t, state.acc.engines, "engines should be populated even when bypassing cache")
+	assert.Contains(t, state.acc.engines[0], "copilot", "engine should be 'copilot' from the builtin file")
 }
 
 func TestValidateImportInputType_Number(t *testing.T) {
@@ -451,7 +448,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-turn-cache-misses": 4,
 		"max-ai-credits":        1234,
 		"mcp-servers":           map[string]any{"server-a": map[string]any{"url": "https://a.example.com"}},
-		"safe-outputs":          map[string]any{"enabled": true},
 		"runtimes":              map[string]any{"node": map[string]any{"version": "24"}},
 		"permissions":           map[string]any{"contents": "read"},
 	}
@@ -462,7 +458,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-turn-cache-misses": 99,
 		"max-ai-credits":        55,
 		"mcp-servers":           map[string]any{"server-b": map[string]any{"url": "https://b.example.com"}},
-		"safe-outputs":          map[string]any{"mode": "strict"},
 		"runtimes":              map[string]any{"python": map[string]any{"version": "3.12"}},
 		"permissions":           map[string]any{"issues": "write"},
 	}
@@ -470,199 +465,10 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	acc.extractConfigFields(first, "first.md")
 	acc.extractConfigFields(second, "second.md")
 
-	assert.Equal(t, "10", acc.mergedMaxTurns, "max-turns should be first-wins")
-	assert.Equal(t, "5", acc.mergedMaxToolDenials, "max-tool-denials should be first-wins")
-	assert.Equal(t, "17", acc.mergedMaxToolCalls, "max-tool-calls should be first-wins")
-	assert.Equal(t, "3", acc.mergedMaxRuns, "max-runs should be first-wins")
-	assert.Equal(t, "4", acc.mergedMaxTurnCacheMisses, "max-turn-cache-misses should be first-wins")
-	assert.Equal(t, "1234", acc.mergedMaxAICredits, "max-ai-credits should be first-wins")
-
-	assert.Len(t, acc.safeOutputs, 2, "safe-outputs should accumulate across imports")
-	assert.Contains(t, acc.mcpServersBuilder.String(), "server-a")
-	assert.Contains(t, acc.mcpServersBuilder.String(), "server-b")
 	assert.Contains(t, acc.runtimesBuilder.String(), "node")
 	assert.Contains(t, acc.runtimesBuilder.String(), "python")
 	assert.Contains(t, acc.permissionsBuilder.String(), "contents")
 	assert.Contains(t, acc.permissionsBuilder.String(), "issues")
-}
-
-func TestAppendModelsField_ExtractsModelPolicySets(t *testing.T) {
-	acc := newImportAccumulator()
-	fm := map[string]any{
-		"models": map[string]any{
-			"allowed": []any{"gpt-5", "claude-sonnet"},
-			"blocked": []any{"gpt-5-pro"},
-		},
-	}
-
-	acc.appendModelsField(fm, "import-a.md")
-
-	require.Len(t, acc.modelPolicies, 1, "expected one model policy set")
-	assert.Equal(t, []string{"gpt-5", "claude-sonnet"}, acc.modelPolicies[0]["allowed"])
-	assert.Equal(t, []string{"gpt-5-pro"}, acc.modelPolicies[0]["blocked"])
-	assert.Empty(t, acc.models, "policy fields should not be interpreted as model aliases")
-}
-
-func TestAppendModelsField_ExtractsModelCostsAndPolicyTogether(t *testing.T) {
-	acc := newImportAccumulator()
-	fm := map[string]any{
-		"models": map[string]any{
-			"allowed": []any{"gpt-5-mini"},
-			"providers": map[string]any{
-				"openai": map[string]any{
-					"models": map[string]any{
-						"gpt-5-mini": map[string]any{
-							"cost": map[string]any{"input": "1e-6"},
-						},
-					},
-				},
-			},
-		},
-	}
-
-	acc.appendModelsField(fm, "import-b.md")
-
-	require.Len(t, acc.modelCosts, 1, "expected one model cost overlay")
-	require.Len(t, acc.modelPolicies, 1, "expected one model policy set")
-	assert.Equal(t, []string{"gpt-5-mini"}, acc.modelPolicies[0]["allowed"])
-	assert.Contains(t, acc.modelCosts[0], "providers")
-	assert.Len(t, acc.modelCosts[0], 1)
-	for _, key := range []string{"allowed", "blocked"} {
-		_, present := acc.modelCosts[0][key]
-		assert.Falsef(t, present, "model cost overlay should not contain policy key %q", key)
-	}
-}
-
-func TestAppendModelsField_InvalidPolicyAndProviders_EmitsWarningsAndSkipsCosts(t *testing.T) {
-	acc := newImportAccumulator()
-	fm := map[string]any{
-		"models": map[string]any{
-			"allowed":   "gpt-5",
-			"providers": "not-an-object",
-		},
-	}
-
-	acc.appendModelsField(fm, "import-c.md")
-
-	assert.Empty(t, acc.modelPolicies)
-	assert.Empty(t, acc.modelCosts)
-	require.NotEmpty(t, acc.warnings)
-	warningsText := strings.Join(acc.warnings, "\n")
-	assert.Contains(t, warningsText, "models.allowed")
-	assert.Contains(t, warningsText, "models.providers")
-}
-
-func TestAppendModelsField_InvalidModelsShape_EmitsWarning(t *testing.T) {
-	acc := newImportAccumulator()
-	fm := map[string]any{
-		"models": []any{"not-an-object"},
-	}
-
-	acc.appendModelsField(fm, "import-d.md")
-
-	assert.Empty(t, acc.modelPolicies)
-	assert.Empty(t, acc.modelCosts)
-	require.NotEmpty(t, acc.warnings)
-	assert.Contains(t, strings.Join(acc.warnings, "\n"), "models field is not a valid object")
-}
-
-func TestAppendModelsField_ProvidersPolicyKeysAreExcludedFromModelCosts(t *testing.T) {
-	acc := newImportAccumulator()
-	fm := map[string]any{
-		"models": map[string]any{
-			"providers": map[string]any{
-				"allowed": []any{"gpt-5"},
-				"openai": map[string]any{
-					"models": map[string]any{
-						"gpt-5": map[string]any{
-							"cost": map[string]any{"input": "1e-6"},
-						},
-					},
-				},
-			},
-		},
-	}
-
-	acc.appendModelsField(fm, "import-e.md")
-
-	require.Len(t, acc.modelCosts, 1)
-	providers, ok := acc.modelCosts[0]["providers"].(map[string]any)
-	require.True(t, ok)
-	assert.Contains(t, providers, "openai")
-	assert.NotContains(t, providers, "allowed")
-	assert.NotContains(t, providers, "blocked")
-	require.NotEmpty(t, acc.warnings)
-	assert.Contains(t, strings.Join(acc.warnings, "\n"), "models.providers.allowed is reserved for policy")
-}
-
-func TestAppendModelsField_ProvidersAndAliasesBothExtracted(t *testing.T) {
-	acc := newImportAccumulator()
-	fm := map[string]any{
-		"models": map[string]any{
-			"providers": map[string]any{
-				"openai": map[string]any{
-					"models": map[string]any{
-						"gpt-5": map[string]any{
-							"cost": map[string]any{"input": "1e-6"},
-						},
-					},
-				},
-			},
-			"agent": []any{"gpt-5"},
-		},
-	}
-
-	acc.appendModelsField(fm, "import-f.md")
-
-	require.Len(t, acc.modelCosts, 1)
-	require.Len(t, acc.models, 1)
-	assert.Equal(t, []string{"gpt-5"}, acc.models[0]["agent"])
-}
-
-func TestAppendModelsField_ExtractsDefaultAICreditsPricingFirstWins(t *testing.T) {
-	acc := newImportAccumulator()
-	first := map[string]any{
-		"models": map[string]any{
-			"default-ai-credits-pricing": map[string]any{
-				"input":  5.0,
-				"output": 25.0,
-			},
-		},
-	}
-	second := map[string]any{
-		"models": map[string]any{
-			"default-ai-credits-pricing": map[string]any{
-				"input":  1.0,
-				"output": 2.0,
-			},
-		},
-	}
-
-	acc.appendModelsField(first, "import-first.md")
-	acc.appendModelsField(second, "import-second.md")
-
-	require.NotNil(t, acc.defaultAiCreditsPricing)
-	input, ok := acc.defaultAiCreditsPricing["input"].(float64)
-	require.True(t, ok)
-	output, ok := acc.defaultAiCreditsPricing["output"].(float64)
-	require.True(t, ok)
-	assert.InDelta(t, 5.0, input, 1e-9)
-	assert.InDelta(t, 25.0, output, 1e-9)
-}
-
-func TestAppendModelsField_InvalidDefaultAICreditsPricingWarns(t *testing.T) {
-	acc := newImportAccumulator()
-	fm := map[string]any{
-		"models": map[string]any{
-			"default-ai-credits-pricing": "not-an-object",
-		},
-	}
-
-	acc.appendModelsField(fm, "import-invalid.md")
-
-	assert.Nil(t, acc.defaultAiCreditsPricing)
-	require.NotEmpty(t, acc.warnings)
-	assert.Contains(t, strings.Join(acc.warnings, "\n"), "models.default-ai-credits-pricing must be an object")
 }
 
 func TestExtractConcurrencyJobDiscriminator_FirstImportWins(t *testing.T) {

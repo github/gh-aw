@@ -76,6 +76,82 @@ func TestDoctorTokensDiscoverImportedConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"staging"}, environments)
 }
 
+func TestDoctorTokensDiscoverImportedEnvConflictsAndOverrides(t *testing.T) {
+	t.Parallel()
+
+	t.Run("scans imported env across multiple imports alongside main override", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - env-a.md\n  - env-b.md\nenv:\n  GH_TOKEN: ${{ secrets.MAIN_OVERRIDE_CRED }}\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-a.md"), []byte("---\nenv:\n  GH_TOKEN: ${{ secrets.IMPORT_A_CRED }}\n---\nA\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-b.md"), []byte("---\nenv:\n  DEPLOY_PAT: ${{ secrets.IMPORT_B_CRED }}\n---\nB\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"IMPORT_A_CRED", "IMPORT_B_CRED", "MAIN_OVERRIDE_CRED"}, names)
+	})
+
+	t.Run("rejects duplicate env key across two imports", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - env-a.md\n  - env-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-a.md"), []byte("---\nenv:\n  GH_TOKEN: ${{ secrets.IMPORT_A_CRED }}\n---\nA\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-b.md"), []byte("---\nenv:\n  GH_TOKEN: ${{ secrets.IMPORT_B_CRED }}\n---\nB\n"), 0600))
+
+		_, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `env variable "GH_TOKEN" is defined in multiple imports`)
+	})
+}
+
+func TestDoctorTokensDiscoverImportedSafeOutputsScopeAndIncludes(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-assign.md\n---\nPrompt\n@include included-outputs.md\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-assign.md"), []byte("---\nsafe-outputs:\n  environment: prod-safe\n  assign-to-agent:\n    max: 2\n---\nShared\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "included-outputs.md"), []byte("---\nsafe-outputs:\n  create-issue:\n    github-token: ${{ secrets.INCLUDED_ISSUE_TOKEN }}\n---\nIncluded\n"), 0600))
+
+	names, environments, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"GH_AW_AGENT_TOKEN", "GH_AW_GITHUB_TOKEN", "INCLUDED_ISSUE_TOKEN"}, names)
+	assert.Equal(t, []string{"prod-safe"}, environments)
+}
+
+func TestDoctorTokensDiscoverImportedToolsAndMCPServers(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - tools-shared.md\n  - mcp-shared.md\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "tools-shared.md"), []byte("---\ntools:\n  github:\n    github-token: ${{ secrets.IMPORTED_GITHUB_TOKEN }}\n---\nTools\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "mcp-shared.md"), []byte(`---
+tools:
+  github:
+    github-token: ${{ secrets.SHADOWED_TOKEN }}
+  lsp:
+    servers:
+      custom:
+        command: language-server
+        args: ['${{ secrets.LSP_TOKEN }}']
+        fileExtensions: [".go"]
+mcp-servers:
+  github:
+    url: https://mcp.example.com
+    headers:
+      Authorization: Bearer ${{ secrets.IMPORTED_MCP_TOKEN }}
+  lsp:
+    url: https://lsp.example.com/mcp
+---
+MCP
+`), 0600))
+
+	names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"IMPORTED_GITHUB_TOKEN", "IMPORTED_MCP_TOKEN", "LSP_TOKEN"}, names)
+}
+
 func TestDoctorTokensDiscoverImportedObservability(t *testing.T) {
 	t.Parallel()
 

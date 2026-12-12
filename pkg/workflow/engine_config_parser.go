@@ -11,35 +11,6 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 )
 
-// parseMaxAICreditsValue parses max-ai-credits from either integer
-// or numeric-string frontmatter values.
-//
-// A return value of 0 is a sentinel that means "not configured" (missing or
-// invalid); explicit zero is not a valid user value. Negative values (-1) are
-// passed through as-is and signal that budget enforcement and token steering
-// should be disabled.
-func parseMaxAICreditsValue(raw any) int64 {
-	if parsed, ok := parseMaxAICLimitValue(raw); ok {
-		return parsed
-	}
-	if raw != nil {
-		engineLog.Printf("Ignoring invalid max-ai-credits value of type %T: %v", raw, raw)
-	}
-	return 0
-}
-
-// parseMaxRunsValue parses max-runs from either integer or numeric-string
-// frontmatter values.
-func parseMaxRunsValue(raw any) int {
-	return parsePositiveIntValue(raw, "max-runs")
-}
-
-// parseMaxTurnCacheMissesValue parses max-turn-cache-misses from either integer or
-// numeric-string frontmatter values.
-func parseMaxTurnCacheMissesValue(raw any) int {
-	return parsePositiveIntValue(raw, "max-turn-cache-misses")
-}
-
 // parsePositiveIntValue parses a strictly-positive integer from raw.
 // Delegates to parseIntOrExpressionValue for a single int-validation path.
 // GitHub Actions expression strings (e.g. "${{ inputs.value }}") are silently
@@ -56,13 +27,8 @@ func parsePositiveIntValue(raw any, fieldName string) int {
 	return val
 }
 
-func parseMaxTurnsValue(raw any) string {
-	return parseIntOrExpressionValue(raw, 1, "max-turns")
-}
-
 // parseHarnessMaxRetriesValue parses harness.max-retries from a raw frontmatter value
 // that must be a non-negative integer (≥ 0) or a GitHub Actions expression template (${{ ... }}).
-// It is intentionally distinct from parseMaxTurnsValue which rejects zero.
 // Returns the canonical string representation, or "" when the value is absent/invalid.
 func parseHarnessMaxRetriesValue(raw any) string {
 	return parseIntOrExpressionValue(raw, 0, "harness.max-retries")
@@ -116,14 +82,6 @@ func parseIntOrExpressionValue(raw any, minValue int, fieldName string) string {
 		engineLog.Printf("Ignoring invalid %s value: %q", fieldName, rawStr)
 	}
 	return ""
-}
-
-func parseMaxToolDenialsValue(raw any) string {
-	return parseIntOrExpressionValue(raw, 1, "max-tool-denials")
-}
-
-func parseMaxToolCallsValue(raw any) string {
-	return parseIntOrExpressionValue(raw, 1, "max-tool-calls")
 }
 
 // parseAuthDefinition converts a raw auth config map (from engine.provider.auth) into

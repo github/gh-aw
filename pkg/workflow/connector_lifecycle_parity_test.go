@@ -207,8 +207,8 @@ func TestConnectorLifecycleFiltersFrozenThroughGateway(t *testing.T) {
 	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
 	data, err := compiler.ParseWorkflowString("---\n"+string(content)+"---\nUse references only.\n", filepath.Join(root, "filtered.md"))
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 1)
-	subscription := data.WebhookSubscriptions[0]
+	require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+	subscription := data.Connectors.WebhookSubscriptions[0]
 	require.Equal(t, connectors.EventEvaluationVersion, subscription.Connector.EvaluationVersion)
 	require.Equal(t, []any{"approved"}, subscription.Connector.Filters["sender"].Values)
 	found := false

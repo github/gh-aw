@@ -32,8 +32,8 @@ func foundryIQPlan(t *testing.T) *connectors.Plan {
 	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, nil)
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Nil(t, data.Connectors["azure-foundry-iq"].SafeOutputs)
-	return data.Connectors["azure-foundry-iq"].Agent
+	require.Nil(t, data.Connectors.Resolved["azure-foundry-iq"].SafeOutputs)
+	return data.Connectors.Resolved["azure-foundry-iq"].Agent
 }
 
 func TestAzureFoundryIQDocumentationConsumer(t *testing.T) {

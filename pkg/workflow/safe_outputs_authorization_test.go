@@ -430,7 +430,7 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 					"mode": "prepared", "effect-type": "update_issue", "target-repo": "owner/repo",
 				}},
 			})
-			data := &WorkflowData{SafeOutputs: config, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}
+			data := &WorkflowData{SafeOutputs: config, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
 			require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 			require.Equal(t, config.AuthorizationCoverage["custom"], config.AuthorizationCoverage["custom:prepare_claim_adapter"])
 			configuration, err := json.Marshal(config.ClaimAdapters["custom"])

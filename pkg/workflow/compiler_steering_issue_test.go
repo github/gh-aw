@@ -73,7 +73,7 @@ func TestWorkQueueParticipantCompletesSteeringIssue(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := steeringTestData()
-			data.Tools = map[string]any{"work-queue": tc.queue}
+			data.Slices.WorkQueue = mustDecodeWorkQueueTest(t, tc.queue)
 			if tc.dispatch {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}

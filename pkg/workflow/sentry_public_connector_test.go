@@ -67,9 +67,9 @@ func TestSentryPublicAlertGatewayNumericProject(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(consumer), 0600))
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 1)
-	require.Nil(t, data.Connectors["sentry"].Agent)
-	require.Nil(t, data.Connectors["sentry"].SafeOutputs)
+	require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+	require.Nil(t, data.Connectors.Resolved["sentry"].Agent)
+	require.Nil(t, data.Connectors.Resolved["sentry"].SafeOutputs)
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	require.Contains(t, output, "gateway_provenance:")
@@ -184,9 +184,9 @@ func TestSentryPublicDocumentationConsumer(t *testing.T) {
 		strings.TrimSpace(documentation.Consumer.Body) + "\n"
 	compiler, data, path, err := sentryPublicConsumer(t, content)
 	require.NoError(t, err)
-	require.NotNil(t, data.Connectors["sentry"].Agent)
-	require.NotNil(t, data.Connectors["sentry"].SafeOutputs)
-	assert.Nil(t, data.Connectors["sentry"].Context)
+	require.NotNil(t, data.Connectors.Resolved["sentry"].Agent)
+	require.NotNil(t, data.Connectors.Resolved["sentry"].SafeOutputs)
+	assert.Nil(t, data.Connectors.Resolved["sentry"].Context)
 	output, err := compiler.CompileToYAML(data, path)
 	require.NoError(t, err)
 	assert.Contains(t, output, "sentry_resolve_issue")
@@ -226,9 +226,9 @@ func TestSentryPublicIndependentSelections(t *testing.T) {
 			compiler, data, path, err := sentryPublicConsumer(t, sentryPublicSource(test.selection))
 			require.NoError(t, err)
 			if !test.read && !test.hosted && !test.write {
-				assert.Empty(t, data.Connectors)
+				assert.Empty(t, data.Connectors.Resolved)
 			} else {
-				config := data.Connectors["sentry"]
+				config := data.Connectors.Resolved["sentry"]
 				require.NotNil(t, config)
 				assert.Equal(t, test.read || test.hosted, config.Agent != nil)
 				assert.Equal(t, test.write, config.SafeOutputs != nil)
@@ -297,7 +297,7 @@ func sentryPublicPlan(t *testing.T) *WorkflowConnector {
 	t.Helper()
 	_, data, _, err := sentryPublicConsumer(t, sentryPublicSource("tools:\n  sentry: [get-issue, sentry]\nsafe-outputs:\n  sentry-resolve-issue:\n"))
 	require.NoError(t, err)
-	return data.Connectors["sentry"]
+	return data.Connectors.Resolved["sentry"]
 }
 
 func sentryPublicArguments() map[string]any {

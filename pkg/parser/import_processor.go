@@ -34,6 +34,8 @@ type ConnectorImport struct {
 type ImportedFrontmatter struct {
 	Path        string
 	Frontmatter map[string]any
+	// RelaxedValidation keeps MCP servers on the separate last-wins path.
+	RelaxedValidation bool
 }
 
 // EnginePrerequisites are the job prerequisites declared alongside an imported
@@ -47,12 +49,9 @@ type EnginePrerequisites struct {
 type ImportsResult struct {
 	EnginePrerequisites           map[string]EnginePrerequisites
 	Connectors                    []ConnectorImport
-	MergedTools                   string                // Merged tools configuration from all imports
-	MergedMCPServers              string                // Merged mcp-servers configuration from all imports
 	MergedEngines                 []string              // Merged engine configurations from all imports
 	MergedPlugins                 []string              // Agent Plugin references from all imports (merged after main-workflow plugins)
 	MergedPluginObjects           []map[string]any      // Object-form Agent Plugin references from all imports
-	MergedSafeOutputs             []string              // Merged safe-outputs configurations from all imports
 	MergedGraders                 string                // Merged graders configuration from all imports (JSON objects, one per line)
 	MergedExperiments             string                // Experiment configuration from imports (JSON objects, one per line)
 	MergedMarkdown                string                // Only contains imports WITH inputs (for compile-time substitution)
@@ -69,27 +68,11 @@ type ImportsResult struct {
 	MergedPermissions             string                // Merged permissions configuration from all imports
 	MergedPostSteps               string                // Merged post-steps configuration from all imports (appended in order)
 	ActionPinSourceVersions       map[string]string     // Inline labels for imported SHA-pinned action references
-	MergedCaches                  []string              // Merged cache configurations from all imports (appended in order)
 	MergedJobs                    string                // Merged jobs from imported YAML workflows (JSON format)
-	MergedEnv                     string                // Merged env configuration from all imports (JSON format)
-	MergedEnvSources              map[string]string     // env var name → source import path (for conflict detection and lock file header listing)
-	MergedModels                  []map[string][]string // Merged model alias definitions from all imports (first import to define a key wins among imports)
-	MergedModelPolicies           []map[string][]string // Merged model policy sets from all imports (models.allowed/blocked)
-	MergedModelCosts              []map[string]any      // Merged model pricing overlays (models.json provider structure) from all imports
-	MergedDefaultAiCreditsPricing map[string]any        // First models.default-ai-credits-pricing object found across all imports (first-wins)
 	MergedEngineMCPToolTimeout    string                // First engine.mcp.tool-timeout found across all imports (Go duration string, e.g. "10m")
 	MergedEngineMCPSessionTimeout string                // First engine.mcp.session-timeout found across all imports (Go duration string, e.g. "4h")
 	MergedEngineModel             string                // First engine.model found in imports that have no engine.id (model preference without engine selection)
-	RouterShortlists              [][]string            // Top-level main-agent shortlists, kept separate to detect conflicting declarations.
-	RouterDisabled                bool                  // An import opts out of default routing without selecting an engine or model.
 	EngineModelChoiceDeclared     bool                  // An import declares a top-level model, or a preference-only engine object declares model, model-routing, or fallback-models (including empty values)
-	MergedMaxTurns                string                // First max-turns value found across all imports (JSON-encoded, first-wins)
-	MergedMaxToolDenials          string                // First max-tool-denials value found across all imports (JSON-encoded, first-wins)
-	MergedMaxToolCalls            string                // First max-tool-calls value found across all imports (JSON-encoded, first-wins)
-	MergedMaxRuns                 string                // First max-runs value found across all imports (JSON-encoded, first-wins)
-	MergedMaxTurnCacheMisses      string                // First max-turn-cache-misses value found across all imports (JSON-encoded, first-wins)
-	MergedMaxAICredits            string                // First max-ai-credits value found across all imports (JSON-encoded, first-wins)
-	MergedAdaptiveRouting         *bool                 // First model-routing.adaptive value found across all imports
 	MergedConcurrency             string                // First import-safe concurrency.group value found across all imports (JSON-encoded, first-wins)
 	MergedJobDiscriminator        string                // First concurrency.job-discriminator found across all imports (first-wins)
 	ImportedFiles                 []string              // List of imported file paths (for manifest)
@@ -138,7 +121,7 @@ func ProcessImportsFromFrontmatterWithSource(frontmatter map[string]any, baseDir
 		return result, err
 	}
 	if result != nil {
-		importLog.Printf("Import processing complete: importedFiles=%d, mergedTools=%d bytes", len(result.ImportedFiles), len(result.MergedTools))
+		importLog.Printf("Import processing complete: importedFiles=%d, frontmatters=%d", len(result.ImportedFiles), len(result.Frontmatters))
 	}
 	return result, nil
 }

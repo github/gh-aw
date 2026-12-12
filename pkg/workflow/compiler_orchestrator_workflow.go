@@ -3,7 +3,6 @@ package workflow
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/jsonutil"
@@ -87,6 +86,8 @@ func newWorkflowBuildContext(parseResult *frontmatterParseResult) *workflowBuild
 
 // setupWorkflowBuildContext initializes engine/tools processing and builds base workflow data.
 func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { //nolint:largefunc // Existing orchestration phase remains centralized.
+	// After schema validation, expand normalized connectors into native MCP
+	// servers, safe outputs, and engine config before downstream consumers run.
 	connectorConfigs, err := c.resolveWorkflowConnectors(ctx.frontmatter.Frontmatter)
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
@@ -157,11 +158,11 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err := c.validateResolvedEngineEnvSecrets(ctx); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
-	if err := validateResolvedConnectorInference(ctx.workflowData, connectorConfigs, engineSetup.importsResult.MergedEnvSources); err != nil {
+	ctx.workflowData.Connectors.Resolved = connectorConfigs
+	if err := validateResolvedConnectorInference(ctx.workflowData, collectImportedEnvSources(engineSetup.importsResult.Frontmatters)); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.Connectors = connectorConfigs
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
 	ctx.workflowData.SourceDocument = ctx.document
 	return nil
@@ -245,14 +246,12 @@ func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) erro
 		engineModel = ctx.workflowData.Model
 	}
 	// Imported alias maps get the same key and entry checks as the main workflow's.
-	if ctx.engineSetup != nil && ctx.engineSetup.importsResult != nil {
-		for _, imported := range ctx.engineSetup.importsResult.MergedModels {
-			if err := c.validateUserModelAliases(imported, ctx.cleanPath); err != nil {
-				return err
-			}
+	for _, imported := range ctx.workflowData.Slices.ModelPolicy.ImportedAliases {
+		if err := c.validateUserModelAliases(imported, ctx.cleanPath); err != nil {
+			return err
 		}
 	}
-	return c.validateModelAliasMap(ctx.workflowData.ModelMappings, extractMainModelAliases(ctx.frontmatter.Frontmatter), engineModel, ctx.cleanPath)
+	return c.validateModelAliasMap(ctx.workflowData.ModelMappings, ctx.workflowData.Slices.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
 }
 
 func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {
@@ -424,7 +423,7 @@ func hasExplicitConcurrencyGroup(frontmatter map[string]any) bool {
 }
 
 func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext) error {
-	if err := c.mergeImportedCaches(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult.MergedCaches); err != nil {
+	if err := c.mergeImportedCaches(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult.Frontmatters); err != nil {
 		return fmt.Errorf("failed to merge cache from imports: %w", err)
 	}
 	if ctx.engineSetup.importsResult.MergedConcurrency != "" && !hasExplicitConcurrencyGroup(ctx.frontmatter.Frontmatter) {
@@ -453,12 +452,12 @@ func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext)
 
 func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
 	topEnv := ExtractMapField(frontmatter, "env")
-	var importedEnvJSON string
+	var frontmatters []parser.ImportedFrontmatter
 	if importsResult != nil {
-		importedEnvJSON = importsResult.MergedEnv
+		frontmatters = importsResult.Frontmatters
 	}
 
-	mergedEnvMap, err := mergeEnv(topEnv, importedEnvJSON)
+	mergedEnvMap, err := mergeEnv(topEnv, frontmatters)
 	if err != nil {
 		return fmt.Errorf("failed to merge env from imports: %w", err)
 	}
@@ -481,36 +480,16 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 	if len(mergedEnvMap) == 0 {
 		return nil
 	}
-	if importedEnvJSON == "" {
-		setMainWorkflowEnvSources(workflowData, topEnv)
-	} else {
-		workflowData.EnvSources = buildMergedEnvSources(mergedEnvMap, topEnv, importsResult.MergedEnvSources)
+	envSources := collectImportedEnvSources(frontmatters)
+	if envSources == nil {
+		envSources = make(map[string]string, len(topEnv))
 	}
-	workflowData.Env = c.extractTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")
-	return nil
-}
-
-func setMainWorkflowEnvSources(workflowData *WorkflowData, topEnv map[string]any) {
-	if len(topEnv) == 0 {
-		return
-	}
-	envSources := make(map[string]string, len(topEnv))
 	for key := range topEnv {
 		envSources[key] = "(main workflow)"
 	}
 	workflowData.EnvSources = envSources
-}
-
-func buildMergedEnvSources(mergedEnv map[string]any, topEnv map[string]any, importedSources map[string]string) map[string]string {
-	envSources := make(map[string]string, len(mergedEnv))
-	for key := range mergedEnv {
-		if _, inTop := topEnv[key]; inTop {
-			envSources[key] = "(main workflow)"
-		} else if src, ok := importedSources[key]; ok {
-			envSources[key] = src
-		}
-	}
-	return envSources
+	workflowData.Env = c.extractTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")
+	return nil
 }
 
 // extractAdditionalConfigurations extracts cache-memory, repo-memory, and safe-outputs configurations
@@ -525,47 +504,8 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 ) error {
 	orchestratorWorkflowLog.Print("Extracting additional configurations")
 
-	if repoMemory, ok := tools["repo-memory"]; ok && containsLegacyRepoMemoryLedger(repoMemory) {
-		return errors.New("tools.repo-memory.ledger is no longer supported; migrate to tools.ledger")
-	}
-
-	// Extract cache-memory config and check for errors
-	cacheMemoryConfig, err := c.extractCacheMemoryConfigFromMap(tools)
-	if err != nil {
+	if err := c.resolveMemory(tools, markdownDir, workflowData); err != nil {
 		return err
-	}
-	workflowData.CacheMemoryConfig = cacheMemoryConfig
-	applySandboxCacheMemoryWritePaths(workflowData, cacheMemoryConfig)
-
-	// Extract experimental drive-memory config and check for errors.
-	toolsConfig, err := ParseToolsConfig(tools)
-	if err != nil {
-		return err
-	}
-	if err := resolveLedgerSchemas(toolsConfig.Ledger, markdownDir); err != nil {
-		return err
-	}
-	driveMemoryConfig, err := c.extractDriveMemoryConfig(toolsConfig)
-	if err != nil {
-		return err
-	}
-	workflowData.DriveMemoryConfig = driveMemoryConfig
-
-	// Extract repo-memory config and check for errors
-	repoMemoryConfig, err := c.extractRepoMemoryConfig(toolsConfig, workflowData.WorkflowID)
-	if err != nil {
-		return err
-	}
-	if err := validateRepoMemoryBranchesNotReserved(repoMemoryConfig); err != nil {
-		return err
-	}
-	workflowData.RepoMemoryConfig = repoMemoryConfig
-	applySandboxRepoMemoryWritePaths(workflowData, repoMemoryConfig)
-	workflowData.LedgerConfig = toolsConfig.Ledger
-	if workflowData.LedgerConfig != nil && workflowData.LedgerConfig.Enabled() {
-		if workflowData.CheckoutDisabled || workflowData.CheckoutSkipDefault || workflowData.Permissions == "permissions: {}" {
-			return errors.New("tools.ledger requires the workflow repository checkout and contents: read permission")
-		}
 	}
 
 	// Extract and process jobs and safe-outputs
@@ -585,27 +525,11 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// Use the already extracted output configuration
 	workflowData.SafeOutputs = safeOutputs
 
-	// comment-memory belongs under tools: next to cache-memory and repo-memory.
-	workflowData.CommentMemoryConfig = c.extractCommentMemoryConfig(toolsConfig)
-	if workflowData.LedgerConfig.hasCommentStorage() {
-		if workflowData.CommentMemoryConfig == nil {
-			return errors.New("tools.ledger storage: comment-memory requires tools.comment-memory")
-		}
-		target := workflowData.CommentMemoryConfig.Target
-		if target != "" && target != "triggering" && target != "*" {
-			number, err := strconv.Atoi(target)
-			if err != nil || number <= 0 {
-				return fmt.Errorf("tools.comment-memory.target value %q is not supported for comment-backed ledgers. Expected triggering, '*', or a literal positive issue/PR number. Example:\ntools:\n  comment-memory:\n    target: 42", target)
-			}
-			workflowData.CommentMemoryConfig.Target = strconv.Itoa(number)
-		}
-		if strings.Contains(workflowData.CommentMemoryConfig.TargetRepoSlug, "${{") {
-			return fmt.Errorf("tools.comment-memory.target-repo value %q uses an expression. Expected a literal owner/repo for comment-backed ledgers. Example:\ntools:\n  comment-memory:\n    target-repo: github/gh-aw", workflowData.CommentMemoryConfig.TargetRepoSlug)
-		}
+	// Reuse the already-decoded top-level safe-jobs when merging imported/included jobs.
+	var topSafeJobs map[string]*SafeJobConfig
+	if workflowData.SafeOutputs != nil {
+		topSafeJobs = workflowData.SafeOutputs.Jobs
 	}
-
-	// Extract safe-jobs from safe-outputs.jobs location
-	topSafeJobs := extractSafeJobsFromFrontmatter(frontmatter)
 
 	// Process @include directives to extract additional safe-outputs configurations
 	includedSafeOutputsConfigs, err := parser.ExpandIncludesForSafeOutputs(markdown, markdownDir, c.getSharedImportCache())
@@ -615,8 +539,8 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 
 	// Combine imported safe-outputs with included safe-outputs
 	var allSafeOutputsConfigs []string
-	if len(importsResult.MergedSafeOutputs) > 0 {
-		allSafeOutputsConfigs = append(allSafeOutputsConfigs, importsResult.MergedSafeOutputs...)
+	if importsResult != nil {
+		allSafeOutputsConfigs = append(allSafeOutputsConfigs, ExtractImportedSafeOutputs(importsResult.Frontmatters)...)
 	}
 	if len(includedSafeOutputsConfigs) > 0 {
 		allSafeOutputsConfigs = append(allSafeOutputsConfigs, includedSafeOutputsConfigs...)
@@ -648,16 +572,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		workflowData.SafeOutputs.GitHubApp = includedApp
 	}
 
-	// Merge safe-outputs types from imports.
-	// Pass the raw safe-outputs map from frontmatter so MergeSafeOutputs can distinguish
-	// between types the user explicitly configured and types that were auto-defaulted by
-	// extractSafeOutputsConfig. Without this, auto-defaults (e.g. threat-detection) would
-	// prevent imported configurations for those types from being merged.
-	rawSafeOutputsMap, ok := frontmatter["safe-outputs"].(map[string]any)
-	if !ok {
-		rawSafeOutputsMap = nil
-	}
-	mergedSafeOutputs, err := c.MergeSafeOutputs(workflowData.SafeOutputs, allSafeOutputsConfigs, rawSafeOutputsMap)
+	mergedSafeOutputs, err := c.MergeSafeOutputs(workflowData.SafeOutputs, allSafeOutputsConfigs, nil)
 	if err != nil {
 		return fmt.Errorf("failed to merge safe-outputs from imports: %w", err)
 	}

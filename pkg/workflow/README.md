@@ -30,6 +30,8 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 
 `(*WorkflowData).PRTriggerExposesPullRequestRead()` reports whether a workflow has a pull request, pull request target, pull request review, or pull request review comment trigger and exposes the GitHub MCP `pull_request_read` tool to the primary agent.
 
+`WorkflowData.Connectors` now groups resolved connector plans and webhook subscriptions. In Go callers, replace `data.Connectors[alias]` with `data.Connectors.Resolved[alias]` and `data.WebhookSubscriptions` with `data.Connectors.WebhookSubscriptions`.
+
 ### Experimental Feature Catalog
 
 `pkg/workflow/data/experimental_features.json` is the single source of truth for
@@ -1733,7 +1735,7 @@ The following exported types were verified against source (`pkg/workflow/*.go`) 
 | `MemoryJSONSchemaConfig` | struct | JSON schema file/format settings for memory validation |
 | `AgyEngine` | struct | Agy engine (constructed with `NewAgyEngine`) |
 | `WorkQueueClaimAdapter`, `WorkQueueGraphQL`, `WorkQueueGitTree`, `WorkQueueRestRequest`, `WorkQueueRestVerifier` | struct | Work queue claim adapter binding custom output to a verified effect |
-| `WorkQueueIssuesConfig`, `WorkQueueMemoryConfig`, `WorkQueuePolicyConfig` | struct | Work queue issues, memory, and policy configuration (policy is a proposal; the installed ledger policy grants authority) |
+| `WorkQueueMemoryConfig` | struct | Work queue memory configuration (issue configuration and resolved policy live in `FeatureSlices.WorkQueue`) |
 
 ### Additional exported declarations (verified 2026-11-26)
 

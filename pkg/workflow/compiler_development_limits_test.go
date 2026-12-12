@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,6 +40,12 @@ func TestDryRunCreditLimits(t *testing.T) {
 						ContinueOnError: true,
 						GitHubApp:       app,
 					},
+					Budgets: budgets.Config{
+						MaxAICredits: budgets.CreditLimit{
+							Numeric:    tc.perRun,
+							Expression: tc.expression,
+						},
+					},
 				},
 				EngineConfig:      &EngineConfig{MaxAICredits: tc.perRun},
 				RawFrontmatter:    map[string]any{dailyaicredits.FieldName: tc.daily},
@@ -54,17 +61,20 @@ func TestDryRunCreditLimits(t *testing.T) {
 			assert.NotContains(t, result.RawFrontmatter, dailyaicredits.FieldName)
 			assert.False(t, hasMaxDailyAICGuardrail(result))
 			assert.Equal(t, tc.expected, result.EngineConfig.MaxAICredits)
+			assert.Equal(t, tc.expected, result.Slices.Budgets.MaxAICredits.Numeric)
 			env := make(map[string]string)
 			applyDefaultMaxAICreditsEnvToMap(env, result)
 			if tc.expression != "" {
 				assert.Equal(t, tc.expression, env[awfMaxAICreditsVarName])
+				assert.Equal(t, tc.expression, result.Slices.Budgets.MaxAICredits.Expression)
 			} else if isExpression(tc.daily) && tc.explicit {
 				assert.Equal(t, tc.daily, env[awfMaxAICreditsVarName])
+				assert.Equal(t, tc.daily, result.Slices.Budgets.MaxAICredits.Expression)
 			}
 			assert.Equal(t, tc.daily, data.Slices.DailyAICredits.Limit)
 			assert.Equal(t, tc.perRun, data.EngineConfig.MaxAICredits)
+			assert.Equal(t, tc.perRun, data.Slices.Budgets.MaxAICredits.Numeric)
 			assert.Contains(t, data.RawFrontmatter, dailyaicredits.FieldName)
-			assert.Nil(t, data.ParsedFrontmatter.MaxAICredits)
 			assert.Same(t, app, data.Slices.DailyAICredits.GitHubApp)
 			compiler.SetDryRun(false)
 			assert.Same(t, data, compiler.dryRunWorkflowData(data))

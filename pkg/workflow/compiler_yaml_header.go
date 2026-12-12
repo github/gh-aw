@@ -28,7 +28,7 @@ func collectDetectionPolicyForManifest(data *WorkflowData) *GHAWManifestDetectio
 
 func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnectorConfig {
 	var configs []GHAWManifestConnectorConfig
-	for alias, connector := range data.Connectors {
+	for alias, connector := range data.Connectors.Resolved {
 		if connector == nil || connector.Plan == nil {
 			continue
 		}
@@ -139,7 +139,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
-	manifest.WebhookSubscriptions = data.WebhookSubscriptions
+	manifest.WebhookSubscriptions = data.Connectors.WebhookSubscriptions
 	if err := deduplicateMarkdownMetadata(yaml.String(), manifest); err != nil {
 		return fmt.Errorf("cannot generate gh-aw-manifest header: cannot deduplicate Markdown metadata: %w", err)
 	}
