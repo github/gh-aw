@@ -469,7 +469,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claude
 			LogFile:        logFile,
 			WorkflowData:   workflowData,
 			UsesTTY:        true, // Claude Code CLI requires TTY
-			AllowedDomains: e.claudeAllowedDomains(workflowData),
+			AllowedDomains: e.claudeAllowedDomains(workflowData, pins),
 			PathSetup:      "mkdir -p " + constants.TmpGhAwDir + " && (umask 177 && touch " + claudeDebugLogFile + ") && touch " + AgentStepSummaryPath, // Runs BEFORE AWF on the host
 			// Exclude every env var whose step-env value is a secret so the agent
 			// cannot read raw token values via bash tools (env / printenv).
@@ -494,9 +494,9 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claude
           %s | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, constants.TmpGhAwDir, claudeDebugLogFile, claudeCommand, logFile)
 }
 
-func (e *ClaudeEngine) claudeAllowedDomains(data *WorkflowData) string {
-	domains := data.CachedAllowedDomainsStr
-	if !data.CachedAllowedDomainsComputed {
+func (e *ClaudeEngine) claudeAllowedDomains(data *WorkflowData, pins actionPinServices) string {
+	domains, ok := pins.cachedAllowedDomains(data)
+	if !ok {
 		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, data.NetworkPermissions, data.Tools, data.Runtimes)
 	}
 	// The default Anthropic target is reached through the AWF proxy; only an

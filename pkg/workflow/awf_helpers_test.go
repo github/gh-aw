@@ -929,7 +929,7 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 			}
 			config := AWFCommandConfig{
 				EngineName:     "copilot",
-				AllowedDomains: NewCopilotEngine().buildCopilotAllowedDomains(data),
+				AllowedDomains: NewCopilotEngine().buildCopilotAllowedDomains(data, actionPinServices{}),
 				WorkflowData:   data,
 			}
 			jsonStr, err := BuildAWFConfigJSON(config)
@@ -1405,13 +1405,13 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 						sanitizerDomains, err := compiler.computeAllowedDomainsForSanitization(data)
 						require.NoError(t, err)
 						assert.Contains(t, splitDomainList(sanitizerDomains), tt.wantTarget)
-						assert.Equal(t, tt.wantDirect, slices.Contains(splitDomainList(data.CachedAllowedDomainsStr), tt.wantTarget))
+						assert.Equal(t, tt.wantDirect, slices.Contains(splitDomainList(compiler.compileState.allowedDomains), tt.wantTarget))
 						repeated, err := compiler.computeAllowedDomainsForSanitization(data)
 						require.NoError(t, err)
 						assert.Equal(t, sanitizerDomains, repeated)
 					}
 
-					steps := NewGeminiEngine().GetExecutionSteps(data, "test.log")
+					steps := getEngineExecutionStepsWithPins(NewGeminiEngine(), data, "test.log", compiler.pinServices())
 					require.Len(t, steps, 2)
 					stepContent := strings.Join(steps[1], "\n")
 
@@ -1482,8 +1482,8 @@ func TestAgyCustomGeminiTargetIsAllowedWithoutDefaultUpstream(t *testing.T) {
 	sanitizationDomains, err := compiler.computeAllowedDomainsForSanitization(data)
 	require.NoError(t, err)
 	assert.Contains(t, splitDomainList(sanitizationDomains), customTarget)
-	assert.Contains(t, splitDomainList(data.CachedAllowedDomainsStr), customTarget)
-	assert.NotContains(t, splitDomainList(data.CachedAllowedDomainsStr), DefaultGeminiAPITarget)
+	assert.Contains(t, splitDomainList(compiler.compileState.allowedDomains), customTarget)
+	assert.NotContains(t, splitDomainList(compiler.compileState.allowedDomains), DefaultGeminiAPITarget)
 
 	steps := NewAgyEngine().GetExecutionSteps(data, "test.log")
 	require.Len(t, steps, 1)

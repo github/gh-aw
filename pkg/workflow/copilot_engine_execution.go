@@ -480,7 +480,7 @@ func (e *CopilotEngine) buildCopilotSDKCommand(workflowData *WorkflowData, execP
 }
 
 func (e *CopilotEngine) buildCopilotFirewallCommand(workflowData *WorkflowData, copilotCommand, customCommandScriptSetup string, isBYOKMode bool, logFile string, pins actionPinServices) string {
-	allowedDomains := e.buildCopilotAllowedDomains(workflowData)
+	allowedDomains := e.buildCopilotAllowedDomains(workflowData, pins)
 	// AWF v0.15.0+ uses chroot mode by default, and sudo's secure_path may strip PATH additions.
 	// Prepend GetNpmBinPathSetup() and the MCP CLI bin path so the container can resolve node and CLI proxies.
 	engineCommand := fmt.Sprintf("%s && %s", GetNpmBinPathSetup(), copilotCommand)
@@ -497,13 +497,13 @@ func (e *CopilotEngine) buildCopilotFirewallCommand(workflowData *WorkflowData, 
 	return BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", EngineCommand: engineCommand, LogFile: logFile, WorkflowData: workflowData, UsesTTY: false, AllowedDomains: allowedDomains, ResolveMaxAICreditsFromEnv: true, PathSetup: e.buildCopilotAWFPathSetup(workflowData, customCommandScriptSetup), ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, copilotCoreSecrets), actionPins: pins})
 }
 
-func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *WorkflowData) string {
+func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *WorkflowData, pins actionPinServices) string {
 	// For detection runs use the minimal detection domain list; normal agent runs use the full domain set.
 	if workflowData.IsDetectionRun {
 		return threatDetectionAllowedDomains(string(constants.CopilotEngine), workflowData)
 	}
-	allowedDomains := workflowData.CachedAllowedDomainsStr
-	if !workflowData.CachedAllowedDomainsComputed {
+	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+	if !ok {
 		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
 	}
 	for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {

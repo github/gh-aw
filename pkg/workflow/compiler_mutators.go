@@ -441,5 +441,6 @@ func (c *Compiler) pinServices() actionPinServices {
 		resolver:           c.actionResolver,
 		warnings:           c.actionPinWarnings,
 		recordGeneratedRef: c.recordGeneratedActionRef,
+		allowedDomains:     c.cachedAllowedDomains,
 	}
 }

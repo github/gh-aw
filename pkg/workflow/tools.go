@@ -22,11 +22,6 @@ var toolsLog = logger.New("workflow:tools")
 func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error {
 	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.Name, markdownPath)
 
-	// Populate cached values after all mutations have been applied.
-	// Using defer ensures the cache is always set on every return path,
-	// including early returns.
-	defer populateWorkflowDataCache(data)
-
 	isCommandTrigger, isLabelCommandTrigger := detectTriggerType(data, markdownPath)
 
 	if data.On == "" {
@@ -104,25 +99,6 @@ func collectExplicitlyDisabledTools(tools map[string]any) map[string]struct{} {
 		}
 	}
 	return disabled
-}
-
-// populateWorkflowDataCache pre-computes and stores cached values derived from data.Concurrency
-// and data.ParsedTools so hot validation paths can skip repeated parsing.
-func populateWorkflowDataCache(data *WorkflowData) {
-	data.ConcurrencyGroupExpr = extractConcurrencyGroupFromYAML(data.Concurrency)
-	// Pre-validate and cache the concurrency group expression so validateWorkflowData
-	// can short-circuit without re-running the expensive ExpressionParser on every call.
-	// CachedConcurrencyGroupExprSet is always true after applyDefaults regardless of whether
-	// a group expression exists, so callers can distinguish "already computed" from "not yet computed".
-	if data.ConcurrencyGroupExpr != "" {
-		data.CachedConcurrencyGroupExprErr = validateConcurrencyGroupExpression(data.ConcurrencyGroupExpr)
-	}
-	data.CachedConcurrencyGroupExprSet = true
-	// Cache the expanded + parsed toolsets for the GitHub tool so both
-	// ValidatePermissions and validateToolConfiguration reuse one result.
-	if data.ParsedTools != nil && data.ParsedTools.GitHub != nil {
-		data.CachedParsedToolsets = ParseGitHubToolsets(data.ParsedTools.GitHub.GetToolsets())
-	}
 }
 
 // detectTriggerType checks whether the workflow is a slash_command/command or label_command trigger

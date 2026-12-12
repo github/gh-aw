@@ -121,9 +121,9 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 			workflowLog.Printf("Skipping permission validation: permissions exist but tools.github not explicitly configured")
 		} else {
 			// Validate permissions using the typed GitHub tool configuration.
-			// Pass the cached parsed toolsets from applyDefaults to avoid a redundant
-			// ParseGitHubToolsets call inside ValidatePermissions.
-			validationResult := ValidatePermissions(workflowPermissions, workflowData.ParsedTools.GitHub, workflowData.CachedParsedToolsets)
+			// Cache parsed toolsets in per-compile state so validateToolConfiguration
+			// can reuse the same result without re-parsing.
+			validationResult := ValidatePermissions(workflowPermissions, workflowData.ParsedTools.GitHub, c.cachedParsedGitHubToolsets(workflowData))
 
 			if validationResult.HasValidationIssues {
 				// Format the validation message
