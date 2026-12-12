@@ -564,9 +564,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		}
 	}
 
-	// Extract and process commands, jobs, and safe-outputs
-	workflowData.Command, workflowData.CommandEvents, workflowData.CommandCentralized, workflowData.CommandPlaceholder = c.extractCommandConfig(frontmatter)
-	workflowData.LabelCommand, workflowData.LabelCommandEvents, workflowData.LabelCommandDecentralized, workflowData.LabelCommandRemoveLabel = c.extractLabelCommandConfig(frontmatter)
+	// Extract and process jobs and safe-outputs
 	workflowData.Jobs = c.extractJobsFromFrontmatter(frontmatter)
 
 	// Merge jobs from imported YAML workflows
