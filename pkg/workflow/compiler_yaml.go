@@ -240,6 +240,8 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		c.compileState.durableExecutionPlan = nil
 		c.compileState.deferredPromptExpressions = nil
 		c.compileState.mainWorkflowPromptPath = ""
+		c.compileState.allowedDomainsData = nil
+		c.compileState.allowedDomains = ""
 	}()
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
 	frontmatterYAML := data.FrontmatterYAML

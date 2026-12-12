@@ -120,14 +120,20 @@ type Compiler struct {
 	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
 }
 
-// compileState holds per-compile scratch state that exists only during a single
-// compilation and is reset at the start of every compile.
+// compileState holds per-compile scratch state and caches that exist only during
+// a single compilation and are reset at the start of every compile.
 type compileState struct {
 	generatedActionRefs       map[string]struct{}   // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	compiledMarkdownMetadata  *GHAWMarkdownMetadata // full markdown metadata catalog built for the current compile
 	durableExecutionPlan      *DurableExecutionPlan // durable execution plan for the current compile's agent job
 	deferredPromptExpressions []*ExpressionMapping  // prompt values resolved after activation in the agent job
 	mainWorkflowPromptPath    string                // compiler-selected author source, not a runtime-import fragment
+	concurrencyData           *WorkflowData         // workflow data the cached concurrency validation belongs to; nil until computed
+	concurrencyGroupExprErr   error                 // cached result of validateConcurrencyGroupExpression; nil = valid
+	parsedToolsetsData        *WorkflowData         // workflow data the cached parsed GitHub toolsets belong to; nil until computed
+	parsedToolsets            []string              // cached result of ParseGitHubToolsets for the GitHub tool
+	allowedDomainsData        *WorkflowData         // workflow data the cached allowed-domains string belongs to; nil until computed
+	allowedDomains            string                // cached agent firewall policy; sanitization-only domains must not be stored here
 }
 
 type allowedDomain struct {

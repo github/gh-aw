@@ -260,12 +260,10 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 	var command string
 	firewallEnabled := isFirewallEnabled(workflowData)
 	if firewallEnabled {
-		// Get allowed domains: prefer the pre-warmed cache on WorkflowData to avoid
+		// Get allowed domains: prefer the pre-warmed per-compile cache to avoid
 		// re-running the expensive map+sort operation.
-		var allowedDomains string
-		if workflowData.CachedAllowedDomainsComputed {
-			allowedDomains = workflowData.CachedAllowedDomainsStr
-		} else {
+		allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
 				workflowData.NetworkPermissions,
 				workflowData.Tools,

@@ -41,7 +41,7 @@ func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowDat
 
 	// Pre-warm the allowed domains cache so that engine execution steps (GetExecutionSteps)
 	// can reuse the pre-computed value instead of re-running the expensive map+sort
-	// operation inside each engine's domain helper.  The result is stored on WorkflowData
+	// operation inside each engine's domain helper.  The result is stored in per-compile state
 	// and is also used later by generateOutputCollectionStep.
 	if _, err := c.computeAllowedDomainsForFirewall(data); err != nil {
 		return err

@@ -1763,7 +1763,7 @@ func TestBuildAWFConfigJSON_ProxiedEngineTransportDoesNotGrantDirectModelAPI(t *
 			}
 			allowedDomains := GetAllowedDomainsForEngine(tt.engine, network, nil, nil)
 			if tt.engine == constants.ClaudeEngine {
-				allowedDomains = NewClaudeEngine().claudeAllowedDomains(&WorkflowData{NetworkPermissions: network})
+				allowedDomains = NewClaudeEngine().claudeAllowedDomains(&WorkflowData{NetworkPermissions: network}, actionPinServices{})
 			}
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     string(tt.engine),

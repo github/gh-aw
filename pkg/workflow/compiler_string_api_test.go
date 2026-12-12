@@ -1031,3 +1031,200 @@ Do a basic task.
 
 	assert.Equal(t, freshOutput, reusedOutput, "reused compiler must match fresh compiler output without scratch leaks")
 }
+
+func TestCompileCaches_IsolatedAcrossCompiles(t *testing.T) {
+	compiler := NewCompiler(
+		WithNoEmit(true),
+		WithSkipValidation(true),
+	)
+	compiler.SetQuiet(true)
+
+	// 1. Valid workflow with concurrency, explicit GitHub toolsets, and custom allowed domains:
+	// compiling the exact same parsed WorkflowData twice produces byte-identical output and
+	// leaves compileState empty after each compile.
+	issuesWorkflow := `---
+name: issues-workflow
+on: workflow_dispatch
+strict: false
+engine: copilot
+sandbox:
+  mcp:
+    version: "v0.5.19"
+concurrency:
+  group: "issues-${{ github.ref }}"
+permissions:
+  contents: read
+  issues: read
+network:
+  allowed:
+    - example.com
+tools:
+  github:
+    toolsets: [issues]
+    allowed: [list_issues]
+---
+
+# Issues Workflow
+`
+	issuesData, err := compiler.ParseWorkflowString(issuesWorkflow, "issues.md")
+	require.NoError(t, err)
+
+	firstOutput, err := compiler.CompileToYAML(issuesData, "issues.md")
+	require.NoError(t, err)
+	assert.Contains(t, firstOutput, "example.com")
+	assert.Equal(t, compileState{}, compiler.compileState, "per-compile caches must clear after compile")
+
+	secondOutput, err := compiler.CompileToYAML(issuesData, "issues.md")
+	require.NoError(t, err)
+	assert.Equal(t, firstOutput, secondOutput, "compiling the same parsed workflow twice must produce identical output")
+	assert.Equal(t, compileState{}, compiler.compileState)
+
+	// 2. Different network and toolset configurations compiled on the same reused compiler
+	// must not inherit allowed domains or parsed toolsets from the first workflow, and must
+	// match a fresh compiler byte-for-byte.
+	otherWorkflow := `---
+name: other-workflow
+on: workflow_dispatch
+strict: false
+engine: copilot
+concurrency:
+  group: "other-${{ github.run_id }}"
+permissions:
+  contents: read
+  pull-requests: read
+network:
+  allowed:
+    - other.example.org
+tools:
+  github:
+    toolsets: [pull_requests]
+    allowed: [pull_request_read]
+---
+
+# Other Workflow
+`
+	otherData, err := compiler.ParseWorkflowString(otherWorkflow, "other.md")
+	require.NoError(t, err)
+
+	reusedOtherOutput, err := compiler.CompileToYAML(otherData, "other.md")
+	require.NoError(t, err)
+	assert.Contains(t, reusedOtherOutput, "other.example.org")
+	assert.NotContains(t, reusedOtherOutput, "example.com", "allowed domains must not leak across workflows")
+	assert.Equal(t, compileState{}, compiler.compileState)
+
+	freshCompiler := NewCompiler(
+		WithNoEmit(true),
+		WithSkipValidation(true),
+	)
+	freshCompiler.SetQuiet(true)
+	freshOtherData, err := freshCompiler.ParseWorkflowString(otherWorkflow, "other.md")
+	require.NoError(t, err)
+	freshOtherOutput, err := freshCompiler.CompileToYAML(freshOtherData, "other.md")
+	require.NoError(t, err)
+	assert.Equal(t, freshOtherOutput, reusedOtherOutput, "reused compiler must match fresh compiler output")
+
+	// 3. Empty network allow-list on the reused compiler must stay empty (not reuse prior domains).
+	emptyNetworkWorkflow := `---
+name: empty-network-workflow
+on: workflow_dispatch
+strict: false
+engine: copilot
+network: {}
+---
+
+# Empty Network Workflow
+`
+	emptyData, err := compiler.ParseWorkflowString(emptyNetworkWorkflow, "empty-network.md")
+	require.NoError(t, err)
+	reusedEmptyOutput, err := compiler.CompileToYAML(emptyData, "empty-network.md")
+	require.NoError(t, err)
+	assert.NotContains(t, reusedEmptyOutput, "other.example.org")
+	assert.NotContains(t, reusedEmptyOutput, "example.com")
+
+	freshEmptyCompiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+	freshEmptyCompiler.SetQuiet(true)
+	freshEmptyData, err := freshEmptyCompiler.ParseWorkflowString(emptyNetworkWorkflow, "empty-network.md")
+	require.NoError(t, err)
+	freshEmptyOutput, err := freshEmptyCompiler.CompileToYAML(freshEmptyData, "empty-network.md")
+	require.NoError(t, err)
+	assert.Equal(t, freshEmptyOutput, reusedEmptyOutput)
+
+	// 4. Cached parsed toolsets must not leak from issuesWorkflow to a workflow whose
+	// toolsets do not include "issues".
+	mismatchedToolsetWorkflow := `---
+name: mismatched-toolset
+on: workflow_dispatch
+strict: false
+engine: copilot
+permissions:
+  contents: read
+  pull-requests: read
+tools:
+  github:
+    toolsets: [pull_requests]
+    allowed: [list_issues]
+---
+
+# Mismatched Toolset Workflow
+`
+	mismatchedData, err := compiler.ParseWorkflowString(mismatchedToolsetWorkflow, "mismatched.md")
+	require.NoError(t, err)
+	_, err = compiler.CompileToYAML(mismatchedData, "mismatched.md")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "issues")
+	assert.Equal(t, compileState{}, compiler.compileState)
+
+	// 5. Concurrency group expression validation errors must persist across repeated compiles
+	// of the same parsed workflow and must not leak to subsequent valid workflows.
+	invalidConcurrencyWorkflow := `---
+name: invalid-concurrency
+on: workflow_dispatch
+strict: false
+engine: copilot
+concurrency:
+  group: "${{ github.ref || }}"
+---
+
+# Invalid Concurrency Workflow
+`
+	invalidConcurrencyData, err := compiler.ParseWorkflowString(invalidConcurrencyWorkflow, "invalid-concurrency.md")
+	require.NoError(t, err)
+	for attempt := range 2 {
+		_, err = compiler.CompileToYAML(invalidConcurrencyData, "invalid-concurrency.md")
+		require.Error(t, err, "invalid concurrency attempt %d must fail", attempt+1)
+		assert.Contains(t, err.Error(), "workflow-level concurrency validation failed")
+		assert.Equal(t, compileState{}, compiler.compileState)
+	}
+
+	// Compiling a valid workflow afterward on the same compiler must still succeed.
+	recompiledIssuesOutput, err := compiler.CompileToYAML(issuesData, "issues.md")
+	require.NoError(t, err)
+	assert.Equal(t, firstOutput, recompiledIssuesOutput)
+	assert.Equal(t, compileState{}, compiler.compileState)
+
+	// 6. Pi's default-model shallow copy must still reuse the per-compile allowed-domains
+	// cache so configured hosts (e.g. GITHUB_COPILOT_BASE_URL) stay in the AWF allow-list.
+	piWorkflow := `---
+name: pi-custom-target
+on: workflow_dispatch
+strict: false
+engine:
+  id: pi
+  model-catalog: false
+  env:
+    GITHUB_COPILOT_BASE_URL: https://copilot-proxy.example.internal/v1
+network:
+  allowed:
+    - defaults
+---
+
+# Pi Custom Target Workflow
+`
+	piData, err := compiler.ParseWorkflowString(piWorkflow, "pi-custom-target.md")
+	require.NoError(t, err)
+	piOutput, err := compiler.CompileToYAML(piData, "pi-custom-target.md")
+	require.NoError(t, err)
+	assert.Contains(t, piOutput, `\"allowDomains\":[`)
+	assert.Contains(t, piOutput, `\"copilot-proxy.example.internal\"`)
+	assert.Equal(t, compileState{}, compiler.compileState)
+}

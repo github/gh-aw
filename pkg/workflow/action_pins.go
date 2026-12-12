@@ -87,6 +87,14 @@ type actionPinServices struct {
 	resolver           *ActionResolver
 	warnings           map[string]bool
 	recordGeneratedRef func(string)
+	allowedDomains     func(*WorkflowData) (string, bool)
+}
+
+func (p actionPinServices) cachedAllowedDomains(data *WorkflowData) (string, bool) {
+	if p.allowedDomains == nil {
+		return "", false
+	}
+	return p.allowedDomains(data)
 }
 
 func (p actionPinServices) effectiveCache() *ActionCache {
