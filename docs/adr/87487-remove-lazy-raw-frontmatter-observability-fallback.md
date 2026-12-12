@@ -1,7 +1,7 @@
 # ADR-87487: Make the Resolved Observability Slice the Only Source for Observability Readers
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87483](https://github.com/github/gh-aw/issues/87483), [PR #87487](https://github.com/github/gh-aw/pull/87487), [PR #87408](https://github.com/github/gh-aw/pull/87408), [ADR-87346](./87346-resolve-observability-settings-in-observability-slice.md), [ADR-87408](./87408-switch-observability-auth-readers-to-slice-adapter.md)
 
@@ -18,7 +18,7 @@ The adapter still contained a fallback. When `Slices.Observability` was not reso
 
 Issue #87483 asks for the fallback to be removed so the resolved slice is the single source of truth and later slice migrations do not copy the pattern. The PR author's stated forces are the decode-once rule and avoiding a workaround that coding agents might copy into future migrations.
 
-Not verified by this gate: whether workflow lock files and Wasm golden outputs are unchanged, which the linked issue lists as acceptance criteria.
+Validation on the implementation commit recompiled 378 workflows with no lock file changes and passed the Wasm golden tests.
 
 ## Decision
 
@@ -48,4 +48,4 @@ Not verified by this gate: whether workflow lock files and Wasm golden outputs a
 
 ---
 
-*Drafted by the Design Decision Gate for PR #87487. Requires author review before merge.*
+*Drafted by the Design Decision Gate for PR #87487 and reviewed by the PR author.*
