@@ -245,6 +245,8 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	defer func() {
 		c.compileState.clearEmitScratch()
 		c.compileState.clearPermissionsCache()
+		c.compileState.allowedDomainsData = nil
+		c.compileState.allowedDomains = ""
 		if !wasActive {
 			c.clearCompileState()
 		}

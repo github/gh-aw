@@ -443,5 +443,6 @@ func (c *Compiler) pinServices() actionPinServices {
 		recordGeneratedRef:      c.recordGeneratedActionRef,
 		recordResolutionFailure: c.recordActionResolutionFailure,
 		compiledVersion:         c.compiledVersionForEmission(),
+		allowedDomains:          c.cachedAllowedDomains,
 	}
 }
