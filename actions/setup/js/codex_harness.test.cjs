@@ -437,9 +437,9 @@ process.exit(1);`);
     });
 
     it("workflow-defined alias overrides built-in", async () => {
-      const reflect = reflectFixtures.withCopilotModels(["claude-opus-6"]);
-      expect(await resolve("opus", reflect)).toBe("claude-opus-6");
-      expect(await resolve("opus", withAliases(reflect, { opus: ["copilot/claude-opus-5*"] }))).toBe("claude-opus-5.5");
+      const reflect = reflectFixtures.ddgReflect();
+      expect(await resolve("gpt-5", reflect)).toBe("gpt-5.6-luna");
+      expect(await resolve("gpt-5", withAliases(reflect, { "gpt-5": ["copilot/gpt-5.3*"] }))).toBe("gpt-5.3-codex");
     });
 
     // Incomplete discovery is derived from the recorded file (models_fetch_complete: false,
@@ -453,6 +453,13 @@ process.exit(1);`);
       };
       await expect(resolve("copilot/gpt-5.6", reflectFixtures.incompleteDiscovery(), { refetchReflectData })).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
       expect(refetches).toBe(1);
+    });
+
+    it("preserves catalogue error context when refetch returns no data", async () => {
+      const reflectData = reflectFixtures.incompleteDiscovery();
+      const refetchReflectData = vi.fn(async () => null);
+      await expect(resolve("copilot/gpt-5.6", reflectData, { refetchReflectData })).rejects.toMatchObject({ reason: "catalog_unavailable", reflectData });
+      expect(refetchReflectData).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -3165,7 +3172,7 @@ describe("Codex native sub-agent roles before spawn (github/gh-aw#70939)", () =>
 describe("Codex non-routed AWF POST /select-model tier selection", () => {
   const { resolveCodexNonRoutedModelSelection } = require("./codex_harness.cjs");
   const selectorReflect = {
-    endpoints: [{ provider: "openai", configured: true, models_url: "http://api-proxy:10000/v1/models", models: ["gpt-5.6-luna"] }],
+    endpoints: [{ provider: "openai", configured: true, models_url: "http://api-proxy:10000/v1/models", models: ["gpt-5.6-luna", "gpt-5.4"] }],
     model_selector: { endpoint: "/select-model", method: "POST", supported_providers: ["openai", "copilot"] },
   };
 
@@ -3509,5 +3516,283 @@ describe("Codex non-routed AWF POST /select-model tier selection", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Codex /responses endpoint compatibility for main and threat detection", () => {
+  const { resolveCodexNonRoutedModelSelection } = require("./codex_harness.cjs");
+  const { loadBuiltinModelAliases } = require("./resolve_model_alias.cjs");
+  const subagentRuns = require("./fixtures/claude_codex_subagent_runs.cjs");
+  const builtinAliases = loadBuiltinModelAliases();
+  const purelockWithCurrentAliases = () => ({ ...subagentRuns.purelockReflect(), model_aliases: builtinAliases });
+  const tmpDirs = [];
+  afterAll(() => tmpDirs.forEach(dir => fs.rmSync(dir, { recursive: true, force: true })));
+  const envFor = (overrides = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-responses-alias-"));
+    tmpDirs.push(dir);
+    return {
+      dir,
+      env: {
+        AWF_REFLECT_ENABLED: "1",
+        GH_AW_PHASE: "agent",
+        GH_AW_LLM_PROVIDER: "github",
+        GH_AW_TMP_DIR: dir,
+        GH_AW_AWF_CONFIG_PATH: path.join(dir, "missing-awf-config.json"),
+        ...overrides,
+      },
+      records: () => {
+        const file = path.join(dir, "agent", "model-resolution.json");
+        return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+      },
+    };
+  };
+
+  it("filters cross-family aliases to /responses-capable models on Copilot", async () => {
+    const ddg = reflectFixtures.ddgReflect();
+    const purelock = purelockWithCurrentAliases();
+    const { env } = envFor();
+
+    for (const [alias, expected] of [
+      ["detection", "gpt-5.4-mini"],
+      ["small", "gpt-5.4-mini"],
+      ["mini", "gpt-5.4-mini"],
+      ["large", "gpt-6.1-sol"],
+      ["agent", "gpt-6.1-sol"],
+      ["codex", "gpt-6.1-sol"],
+    ]) {
+      expect(await resolveCodexConfiguredModel({ model: alias, provider: "github", reflectData: ddg, aliasMap: builtinAliases, env, logger: () => {} })).toBe(expected);
+    }
+
+    // PureLock's Copilot catalog has claude-haiku-5.5 and gpt-6-luna (no gpt-5-mini).
+    expect(await resolveCodexConfiguredModel({ model: "detection", provider: "github", reflectData: purelock, aliasMap: builtinAliases, env, logger: () => {} })).toBe("gpt-6-luna");
+    expect(await resolveCodexConfiguredModel({ model: "large", provider: "github", reflectData: purelock, aliasMap: builtinAliases, env, logger: () => {} })).toBe("gpt-6.1-sol");
+  });
+
+  it("fails closed with unsupported_endpoint for incompatible exact models and aliases, honoring live exact IDs first", async () => {
+    const purelock = subagentRuns.purelockReflect();
+
+    // 1. Live exact model without /responses fails closed without logging exact or model_unavailable.
+    const exactRun = envFor();
+    const exactLogs = [];
+    await expect(resolveCodexConfiguredModel({ model: "claude-sonnet-5.5", provider: "github", reflectData: purelock, env: exactRun.env, logger: msg => exactLogs.push(msg) })).rejects.toMatchObject({
+      name: "ModelAliasResolutionError",
+      reason: "unsupported_endpoint",
+    });
+    expect(exactRun.records()).toEqual([{ engine: "codex", role: "main", configured_model: "claude-sonnet-5.5", resolved_model: null, provider: "copilot", status: "failed", cause: "unsupported_endpoint" }]);
+    expect(exactLogs.join("\n")).not.toMatch(/status=exact|The requested model is not supported/);
+
+    // 2. Alias whose only live matches lack /responses fails with unsupported_endpoint (0 refreshes when complete).
+    const aliasRun = envFor();
+    const aliasLogs = [];
+    let aliasRefreshes = 0;
+    await expect(
+      resolveCodexConfiguredModel({
+        model: "small",
+        provider: "github",
+        reflectData: purelock,
+        aliasMap: builtinAliases,
+        refetchReflectData: async () => (aliasRefreshes++, purelock),
+        env: aliasRun.env,
+        logger: msg => aliasLogs.push(msg),
+      })
+    ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "unsupported_endpoint" });
+    expect(aliasRefreshes).toBe(0);
+    expect(aliasRun.records()).toEqual([{ engine: "codex", role: "main", configured_model: "small", resolved_model: null, provider: "copilot", status: "failed", cause: "unsupported_endpoint" }]);
+    expect(aliasLogs.join("\n")).not.toMatch(/The requested model is not supported/);
+
+    // 3. Exact ID wins over a same-named alias both on complete data and after one refresh from incomplete discovery.
+    const incomplete = subagentRuns.purelockReflect();
+    incomplete.models_fetch_complete = false;
+    incomplete.endpoints.forEach(endpoint => endpoint.configured && ((endpoint.models = null), (endpoint.routing_models = null)));
+    for (const opts of [{ reflectData: purelock }, { reflectData: incomplete, refetchReflectData: async () => purelock }]) {
+      const shadowRun = envFor({ GH_AW_MODEL_ALIASES: JSON.stringify({ "claude-sonnet-5.5": ["copilot/gpt-6.1-sol"] }) });
+      await expect(resolveCodexConfiguredModel({ model: "claude-sonnet-5.5", provider: "github", env: shadowRun.env, logger: () => {}, ...opts })).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "unsupported_endpoint" });
+      expect(shadowRun.records()).toEqual([{ engine: "codex", role: "main", configured_model: "claude-sonnet-5.5", resolved_model: null, provider: "copilot", status: "failed", cause: "unsupported_endpoint" }]);
+    }
+
+    // 4. Incomplete initial discovery refreshes once before failing an alias with unsupported_endpoint.
+    const partialInitial = subagentRuns.purelockReflect();
+    partialInitial.models_fetch_complete = false;
+    let partialRefreshes = 0;
+    const partialRun = envFor();
+    await expect(
+      resolveCodexConfiguredModel({
+        model: "small",
+        provider: "github",
+        reflectData: partialInitial,
+        aliasMap: builtinAliases,
+        refetchReflectData: async () => (partialRefreshes++, purelock),
+        env: partialRun.env,
+        logger: () => {},
+      })
+    ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "unsupported_endpoint" });
+    expect(partialRefreshes).toBe(1);
+    expect(partialRun.records()).toEqual([{ engine: "codex", role: "main", configured_model: "small", resolved_model: null, provider: "copilot", status: "failed", cause: "unsupported_endpoint" }]);
+
+    // 5. Native OpenAI protocol names (chat_completions vs responses) are respected.
+    const openAIReflect = subagentRuns.specEnforcerReflect();
+    const openAIRun = envFor({ GH_AW_LLM_PROVIDER: "openai" });
+    expect(await resolveCodexConfiguredModel({ model: "gpt-5.4", provider: "openai", reflectData: openAIReflect, env: openAIRun.env, logger: () => {} })).toBe("gpt-5.4");
+    openAIReflect.endpoints.flatMap(ep => ep.routing_models || []).find(m => m.model_id === "gpt-5.4").supported_endpoints = ["chat_completions"];
+    await expect(resolveCodexConfiguredModel({ model: "gpt-5.4", provider: "openai", reflectData: openAIReflect, env: openAIRun.env, logger: () => {} })).rejects.toMatchObject({
+      name: "ModelAliasResolutionError",
+      reason: "unsupported_endpoint",
+    });
+
+    // 6. Endpoint-triggered refresh re-resolves an alias when refreshed metadata confirms the initial candidate is chat-only.
+    const initialIncomplete = subagentRuns.purelockReflect();
+    initialIncomplete.endpoints.flatMap(ep => ep.routing_models || []).find(m => m.model_id === "claude-haiku-5.5").candidate_metadata_complete = false;
+    const refreshResolveRun = envFor();
+    let endpointRefreshes = 0;
+    const resolvedAfterRefresh = await resolveCodexConfiguredModel({
+      model: "detection",
+      provider: "github",
+      reflectData: initialIncomplete,
+      aliasMap: builtinAliases,
+      refetchReflectData: async () => (endpointRefreshes++, purelockWithCurrentAliases()),
+      env: refreshResolveRun.env,
+      logger: () => {},
+    });
+    expect(endpointRefreshes).toBe(1);
+    expect(resolvedAfterRefresh).toBe("gpt-6-luna");
+    expect(refreshResolveRun.records()).toEqual([{ engine: "codex", role: "main", configured_model: "detection", resolved_model: "gpt-6-luna", provider: "copilot", status: "resolved", cause: null }]);
+
+    // 7. Explicit provider override strips mismatched prefix before checking the active provider's catalogue.
+    const explicitOpenAI = envFor({ GH_AW_LLM_PROVIDER: "openai", GH_AW_LLM_PROVIDER_EXPLICIT: "1" });
+    const explicitResult = await resolveCodexNonRoutedModelSelection({
+      args: ["exec", "--model", "copilot/gpt-5.4"],
+      env: explicitOpenAI.env,
+      reflectData: subagentRuns.specEnforcerReflect(),
+      codexHome: explicitOpenAI.dir,
+      logger: () => {},
+    });
+    expect(explicitResult.resolvedModel).toBe("gpt-5.4");
+    expect(explicitResult.args).toEqual(["exec", "--model", "gpt-5.4"]);
+    expect(explicitOpenAI.records()).toEqual([{ engine: "codex", role: "main", configured_model: "copilot/gpt-5.4", resolved_model: "gpt-5.4", provider: "openai", status: "exact", cause: null }]);
+  });
+
+  it("preserves missing/incomplete endpoint metadata, providers without routing_models, and model-catalog: false", async () => {
+    const purelock = purelockWithCurrentAliases();
+    const { env } = envFor();
+
+    // gpt-4o has candidate_metadata_complete: false in purelockReflect(); keep existing pass-through.
+    expect(await resolveCodexConfiguredModel({ model: "gpt-4o", provider: "github", reflectData: purelock, env, logger: () => {} })).toBe("gpt-4o");
+
+    // Provider without per-model routing_models remains unfiltered.
+    const noMetadata = { endpoints: [{ provider: "copilot", configured: true, models: ["claude-haiku-5.5"] }], models_fetch_complete: true };
+    expect(await resolveCodexConfiguredModel({ model: "small", provider: "github", reflectData: noMetadata, aliasMap: builtinAliases, env, logger: () => {} })).toBe("claude-haiku-5.5");
+
+    // engine.model-catalog: false keeps verbatim pass-through for both exact models and CLI aliases.
+    const optOut = envFor({ GH_AW_MODEL_CATALOG: "false", GH_AW_PHASE: "detection", GH_AW_MODEL_DETECTION_CODEX: "detection" });
+    const res = await resolveCodexNonRoutedModelSelection({
+      args: ["exec", "-c", "model=detection"],
+      env: optOut.env,
+      reflectData: purelock,
+      codexHome: optOut.dir,
+      logger: () => {},
+    });
+    expect(res.resolvedModel).toBe("detection");
+    expect(res.args).toEqual(["exec", "-c", "model=detection"]);
+  });
+
+  it("rewrites winning CLI aliases in place for bundled detection and preserves compatible explicit CLI pins", async () => {
+    const purelock = purelockWithCurrentAliases();
+
+    // Bundled threat detection passes `-c model=detection` alongside GH_AW_MODEL_DETECTION_CODEX=detection.
+    const detectionRun = envFor({ GH_AW_PHASE: "detection", GH_AW_MODEL_DETECTION_CODEX: "detection" });
+    const detectionResult = await resolveCodexNonRoutedModelSelection({
+      args: ["exec", "-c", "model=detection", "-c", "model_provider=openai-proxy", "--skip-git-repo-check"],
+      env: detectionRun.env,
+      reflectData: purelock,
+      codexHome: detectionRun.dir,
+      logger: () => {},
+    });
+    expect(detectionResult.tierSelected).toBe(false);
+    expect(detectionResult.resolvedModel).toBe("gpt-6-luna");
+    expect(detectionResult.args).toEqual(["exec", "-c", 'model="gpt-6-luna"', "-c", "model_provider=openai-proxy", "--skip-git-repo-check"]);
+
+    // Compatible explicit CLI pin is left intact even when env names a different alias or incompatible model.
+    const pinRun = envFor({ GH_AW_MODEL_AGENT_CODEX: "claude-haiku-5.5" });
+    const configPin = await resolveCodexNonRoutedModelSelection({
+      args: ["exec", "-c", "model=gpt-5.6-sol", "--skip-git-repo-check"],
+      env: pinRun.env,
+      reflectData: purelock,
+      codexHome: pinRun.dir,
+      logger: () => {},
+    });
+    expect(configPin.resolvedModel).toBe("gpt-5.6-sol");
+    expect(configPin.args).toEqual(["exec", "-c", "model=gpt-5.6-sol", "--skip-git-repo-check"]);
+
+    // Explicit --model alias replaces only the winning flag in place without rewriting a shadowed -c model=.
+    const flagAlias = await resolveCodexNonRoutedModelSelection({
+      args: ["exec", "--model", "large", "-c", 'model="gpt-5.6-sol"'],
+      env: pinRun.env,
+      reflectData: purelock,
+      codexHome: pinRun.dir,
+      logger: () => {},
+    });
+    expect(flagAlias.resolvedModel).toBe("gpt-6.1-sol");
+    expect(flagAlias.args).toEqual(["exec", "--model", "gpt-6.1-sol", "-c", 'model="gpt-5.6-sol"']);
+
+    // Repeated -c/--config model overrides rewrite only the winning occurrence.
+    const repeatedConfig = await resolveCodexNonRoutedModelSelection({
+      args: ["exec", "-c", "model=gpt-5.6-sol", "--config=model=large"],
+      env: pinRun.env,
+      reflectData: purelock,
+      codexHome: pinRun.dir,
+      logger: () => {},
+    });
+    expect(repeatedConfig.resolvedModel).toBe("gpt-6.1-sol");
+    expect(repeatedConfig.args).toEqual(["exec", "-c", "model=gpt-5.6-sol", '--config=model="gpt-6.1-sol"']);
+
+    // Incompatible explicit CLI pin fails before launch even when env has a compatible model.
+    const badPinRun = envFor({ GH_AW_MODEL_AGENT_CODEX: "gpt-6.1-sol" });
+    await expect(
+      resolveCodexNonRoutedModelSelection({
+        args: ["exec", "-c", "model=claude-haiku-5.5"],
+        env: badPinRun.env,
+        reflectData: purelock,
+        codexHome: badPinRun.dir,
+        logger: () => {},
+      })
+    ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "unsupported_endpoint" });
+
+    // TOML alias resolves and injects --model, while incompatible TOML exact model fails closed.
+    const tomlRun = envFor();
+    fs.writeFileSync(path.join(tomlRun.dir, "config.toml"), 'model = "large"\n', "utf8");
+    const tomlAlias = await resolveCodexNonRoutedModelSelection({
+      args: ["exec"],
+      env: tomlRun.env,
+      reflectData: purelock,
+      codexHome: tomlRun.dir,
+      logger: () => {},
+    });
+    expect(tomlAlias.resolvedModel).toBe("gpt-6.1-sol");
+    expect(tomlAlias.args).toEqual(["exec", "--model", "gpt-6.1-sol"]);
+
+    fs.writeFileSync(path.join(tomlRun.dir, "config.toml"), 'model = "claude-sonnet-5.5"\n', "utf8");
+    await expect(
+      resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: tomlRun.env,
+        reflectData: purelock,
+        codexHome: tomlRun.dir,
+        logger: () => {},
+      })
+    ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "unsupported_endpoint" });
+  });
+
+  it("rejects a TOML-only model pin qualified for a different provider", async () => {
+    const tomlRun = envFor({ GH_AW_LLM_PROVIDER: "openai" });
+    fs.writeFileSync(path.join(tomlRun.dir, "config.toml"), 'model = "copilot/gpt-5.6-sol"\n', "utf8");
+    await expect(
+      resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: tomlRun.env,
+        reflectData: subagentRuns.specEnforcerReflect(),
+        codexHome: tomlRun.dir,
+        logger: () => {},
+      })
+    ).rejects.toThrow("model prefix 'copilot' does not match configured provider 'openai'");
   });
 });
