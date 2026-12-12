@@ -64,35 +64,9 @@ func dailyAICLimitPtr(data *WorkflowData) *string {
 	return &limit
 }
 
-// applyDryRunDailyAICredits suppresses the daily guardrail in dry-run mode and
-// applies any slice-derived per-run credit limit override to engine settings.
+// applyDryRunDailyAICredits suppresses the daily guardrail in dry-run mode.
+// Per-run credit-limit fallback conversion is owned by the budgets slice.
 func applyDryRunDailyAICredits(result, original *WorkflowData) {
 	delete(result.RawFrontmatter, dailyaicredits.FieldName)
-
-	hasPerRun := original.EngineConfig != nil && original.EngineConfig.MaxAICredits > 0
-	if !hasPerRun {
-		if value, ok := original.RawFrontmatter["max-ai-credits"].(string); ok && isExpression(value) {
-			hasPerRun = true
-		}
-	}
-	perRunDisabled := original.EngineConfig != nil && original.EngineConfig.MaxAICredits < 0
-
-	suppressed, override := original.Slices.DailyAICredits.DryRun(hasPerRun, perRunDisabled)
-	result.Slices.DailyAICredits = suppressed
-	if !override.Set {
-		return
-	}
-
-	engine := EngineConfig{}
-	if original.EngineConfig != nil {
-		engine = *original.EngineConfig
-	}
-	engine.MaxAICredits = override.Numeric
-	result.EngineConfig = &engine
-	if result.RawFrontmatter == nil {
-		result.RawFrontmatter = make(map[string]any)
-	}
-	result.RawFrontmatter["max-ai-credits"] = override.Raw
-	value := TemplatableInt32(override.Raw)
-	result.ParsedFrontmatter.MaxAICredits = &value
+	result.Slices.DailyAICredits = original.Slices.DailyAICredits.DryRun()
 }

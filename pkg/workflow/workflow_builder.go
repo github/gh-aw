@@ -135,6 +135,7 @@ func (c *Compiler) buildInitialWorkflowData(
 			Runner:         runnerCfg,
 			LSP:            toolsResult.lsp,
 			Enclaves:       enclavesCfg,
+			Budgets:        engineSetup.budgetsSlice,
 		},
 		EngineConfigSteps: engineSetup.configSteps,
 	}

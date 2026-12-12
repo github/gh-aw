@@ -81,12 +81,6 @@ type ImportsResult struct {
 	RouterShortlists              [][]string            // Top-level main-agent shortlists, kept separate to detect conflicting declarations.
 	RouterDisabled                bool                  // An import opts out of default routing without selecting an engine or model.
 	EngineModelChoiceDeclared     bool                  // An import declares a top-level model, or a preference-only engine object declares model, model-routing, or fallback-models (including empty values)
-	MergedMaxTurns                string                // First max-turns value found across all imports (JSON-encoded, first-wins)
-	MergedMaxToolDenials          string                // First max-tool-denials value found across all imports (JSON-encoded, first-wins)
-	MergedMaxToolCalls            string                // First max-tool-calls value found across all imports (JSON-encoded, first-wins)
-	MergedMaxRuns                 string                // First max-runs value found across all imports (JSON-encoded, first-wins)
-	MergedMaxTurnCacheMisses      string                // First max-turn-cache-misses value found across all imports (JSON-encoded, first-wins)
-	MergedMaxAICredits            string                // First max-ai-credits value found across all imports (JSON-encoded, first-wins)
 	MergedAdaptiveRouting         *bool                 // First model-routing.adaptive value found across all imports
 	MergedConcurrency             string                // First import-safe concurrency.group value found across all imports (JSON-encoded, first-wins)
 	MergedJobDiscriminator        string                // First concurrency.job-discriminator found across all imports (first-wins)
