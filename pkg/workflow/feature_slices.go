@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
@@ -67,6 +68,8 @@ type FeatureSlices struct {
 	MCPScripts mcpscripts.Config
 
 	Runner runner.Config
+
+	Commands commands.Config
 
 	Enclaves enclaves.Config
 }
