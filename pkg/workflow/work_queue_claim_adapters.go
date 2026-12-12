@@ -52,10 +52,11 @@ type WorkQueueGraphQL struct {
 }
 
 type WorkQueueGitTree struct {
-	BaseRevision string `json:"base-revision" yaml:"base-revision"`
-	BranchPrefix string `json:"branch-prefix" yaml:"branch-prefix"`
-	PullRequest  bool   `json:"pull-request,omitempty" yaml:"pull-request,omitempty"`
-	BaseBranch   string `json:"base-branch,omitempty" yaml:"base-branch,omitempty"`
+	BaseRevision     string `json:"base-revision,omitempty" yaml:"base-revision,omitempty"`
+	OrphanMemoryPath string `json:"orphan-memory-path,omitempty" yaml:"-"`
+	BranchPrefix     string `json:"branch-prefix" yaml:"branch-prefix"`
+	PullRequest      bool   `json:"pull-request,omitempty" yaml:"pull-request,omitempty"`
+	BaseBranch       string `json:"base-branch,omitempty" yaml:"base-branch,omitempty"`
 }
 
 type WorkQueueRestRequest struct {
@@ -92,6 +93,9 @@ func parseWorkQueueClaimAdapters(value any) (map[string]*WorkQueueClaimAdapter, 
 		adapter := &WorkQueueClaimAdapter{}
 		if err := decoder.Decode(adapter); err != nil {
 			return nil, fmt.Errorf("safe-outputs.claim-adapters.%s: %w", name, err)
+		}
+		if adapter.GitTree != nil && adapter.GitTree.OrphanMemoryPath != "" {
+			return nil, fmt.Errorf("safe-outputs.claim-adapters.%s: orphan snapshots are reserved for tools.work-queue.memory", name)
 		}
 		if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("safe-outputs.claim-adapters.%s must be a single JSON object", name)
@@ -391,7 +395,14 @@ func validateWorkQueueGraphQLAdapter(name string, adapter *WorkQueueClaimAdapter
 func validateWorkQueueGitTreeAdapter(name string, adapter *WorkQueueClaimAdapter) error {
 	fail := func(reason string) error { return fmt.Errorf("work-queue: claim-adapters.%s: %s", name, reason) }
 	config := adapter.GitTree
-	if config == nil || !workQueueImmutableRevision.MatchString(config.BaseRevision) || len(config.BranchPrefix) > 128 || !workQueueAdapterBranchPattern.MatchString(config.BranchPrefix) {
+	if config == nil || len(config.BranchPrefix) > 128 || !workQueueAdapterBranchPattern.MatchString(config.BranchPrefix) {
+		return fail("git_tree requires a fixed branch namespace")
+	}
+	if config.OrphanMemoryPath != "" {
+		if config.BaseRevision != "" || config.PullRequest || config.BaseBranch != "" || adapter.Mode != "script" {
+			return fail("parentless memory snapshots require a branch-only memory script without a base revision")
+		}
+	} else if !workQueueImmutableRevision.MatchString(config.BaseRevision) {
 		return fail("git_tree requires an immutable base revision and fixed branch namespace")
 	}
 	if config.PullRequest && (len(config.BaseBranch) > 128 || !workQueueAdapterBranchPattern.MatchString(config.BaseBranch)) {

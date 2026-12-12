@@ -11,16 +11,6 @@ import (
 
 var filtersLog = logger.New("workflow:filters")
 
-// lookupOnSection returns the parsed "on" section from data.ParsedFrontmatter when data
-// is non-nil, or reads frontmatter["on"] when a variadic caller omits WorkflowData.
-func lookupOnSection(data *WorkflowData, frontmatter map[string]any) (any, bool) {
-	if data != nil {
-		return data.ParsedFrontmatter.On, data.ParsedFrontmatter.On != nil
-	}
-	onValue, exists := frontmatter["on"]
-	return onValue, exists
-}
-
 // applyPullRequestDraftFilter applies draft filter conditions for pull_request triggers
 func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData) {
 	filtersLog.Print("Applying pull request draft filter")

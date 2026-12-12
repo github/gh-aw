@@ -229,7 +229,7 @@ func TestNewMCPConfigRenderer(t *testing.T) {
 }
 
 func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
-	worker := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}
+	worker := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
 	t.Run("JSON Copilot", func(t *testing.T) {
 		var output strings.Builder
 		renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: "json", IncludeCopilotFields: true, IsLast: true})
@@ -279,7 +279,7 @@ func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
 }
 
 func TestRenderWorkQueueObserverMCPIsReadOnly(t *testing.T) {
-	observer := &WorkflowData{Tools: map[string]any{"work-queue": true}}
+	observer := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}
 	for _, format := range []string{"json", "toml"} {
 		t.Run(format, func(t *testing.T) {
 			var output strings.Builder
@@ -310,7 +310,7 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 		t.Run(format, func(t *testing.T) {
 			var output strings.Builder
 			renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: format, IsLast: true})
-			renderer.RenderWorkQueueMCP(&output, &WorkflowData{Tools: map[string]any{"work-queue": true}})
+			renderer.RenderWorkQueueMCP(&output, &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}})
 			source := map[string]string{
 				"GITHUB_SERVER_URL": "https://contoso.example",
 				"RUNNER_TEMP":       ".",
@@ -382,7 +382,7 @@ assert.throws(() => loadWorkQueueSnapshot(process.argv[1]), /resource_unauthoriz
 }
 
 func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
-	data := &WorkflowData{Tools: map[string]any{"work-queue": true}}
+	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}
 	if !strings.Contains(strings.Join(collectMCPTools(data), ","), "work-queue") {
 		t.Fatal("expected the enabled queue tool to register an MCP server")
 	}
@@ -394,8 +394,8 @@ func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 		t.Fatalf("expected only the observer read tool, got %#v", servers[0].Tools)
 	}
 	for _, participant := range []*WorkflowData{
-		{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}},
-		{Tools: map[string]any{"work-queue": true}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
+		{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}},
+		{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
 	} {
 		servers := collectMCPServersForManifest(participant)
 		found := false

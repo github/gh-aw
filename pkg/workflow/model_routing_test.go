@@ -13,6 +13,8 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/require"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
@@ -624,18 +626,18 @@ func TestCompileModelRoutingProviderSupport(t *testing.T) {
 func TestGenerateModelRoutingConversationStep(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		topology RunnerTopology
+		topology runner.Topology
 		prompt   string
 		fallback string
 	}{
 		{"hosted", "", constants.AwPromptsUserFile, constants.AwPromptsFile},
-		{"arc-dind", RunnerTopologyArcDind, constants.AwPromptsUserFile, constants.AwPromptsFile},
+		{"arc-dind", runner.TopologyArcDind, constants.AwPromptsUserFile, constants.AwPromptsFile},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var output strings.Builder
 			generateModelRoutingConversationStep(&output, &WorkflowData{
 				EngineConfig: &EngineConfig{ModelRouting: &CopilotModelRoutingConfig{}},
-				RunnerConfig: &RunnerConfig{Topology: tc.topology},
+				Slices:       FeatureSlices{Runner: runner.Config{Topology: tc.topology}},
 			})
 
 			require.Contains(t, output.String(), "Prepare model-routing conversation")
@@ -666,7 +668,7 @@ network:
 			dir := t.TempDir()
 			workflowPath := filepath.Join(dir, "routed.md")
 			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
-			if tc.topology == RunnerTopologyArcDind {
+			if tc.topology == runner.TopologyArcDind {
 				// AWF refuses primary-agent routing with Docker-in-Docker.
 				err := NewCompiler().CompileWorkflow(workflowPath)
 				require.ErrorContains(t, err, "Validation failed for field 'runner.topology'")
@@ -1290,7 +1292,11 @@ func TestRecompileDefaultModelRouting_EligibleLocksOnly(t *testing.T) {
 		}
 		lock := string(lockContent)
 		name := filepath.Base(sourcePath)
-		explicitChoice := declaresModelOrRoutingChoice(result.Frontmatter, "", nil, "", false)
+		mainPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
+		require.NoError(t, mainPolicy.Validate())
+		resolvedPolicy, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
+		require.NoError(t, err)
+		explicitChoice := declaresModelOrRoutingChoice(result.Frontmatter, "", nil, "", false, resolvedPolicy)
 		guarded := strings.Contains(lock, "id: "+modelRoutingDecisionStepID)
 		// The dynamic decision step resolves a model expression the workflow declares.
 		if guarded && strings.Contains(lock, "GH_AW_MODEL_SELECTOR:") {

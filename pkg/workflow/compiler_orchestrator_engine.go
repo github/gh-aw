@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +11,10 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 var orchestratorEngineLog = logger.New("workflow:compiler_orchestrator_engine")
@@ -23,7 +26,9 @@ type engineSetupResult struct {
 	engineConfig       *EngineConfig
 	agenticEngine      CodingAgentEngine
 	networkPermissions *NetworkPermissions
-	sandboxConfig      *SandboxConfig
+	sandboxSlice       sandbox.Config
+	modelPolicy        modelpolicy.Resolved
+	budgetsSlice       budgets.Config
 	importsResult      *parser.ImportsResult
 	configSteps        []map[string]any // steps returned by RenderConfig (may be nil)
 	// modelChoiceDeclared is true when the workflow or its resolved imports choose a
@@ -40,14 +45,21 @@ type engineSetupResult struct {
 // - Strict mode validations
 func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, cleanPath string, content []byte, markdownDir string) (*engineSetupResult, error) {
 	orchestratorEngineLog.Printf("Setting up engine and processing imports")
-	engineSetting, engineConfig, model, err := c.extractAndValidateEngineConfig(result.Frontmatter)
+	mainModelPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
+	mainBudgets, err := decodeMainBudgets(result.Frontmatter)
 	if err != nil {
 		return nil, err
 	}
-	preservedMaxTurns, preservedMaxAICredits, preservedMaxRuns, preservedMaxTurnCacheMisses := extractEngineBudgetLimits(engineConfig)
-	networkPermissions := defaultNetworkPermissions(c.extractNetworkPermissions(result.Frontmatter))
-	sandboxConfig := c.extractSandboxConfig(result.Frontmatter)
-	if err := c.runStrictFrontmatterValidations(result.Frontmatter, networkPermissions); err != nil {
+	engineSetting, engineConfig, model, err := c.extractAndValidateEngineConfig(result.Frontmatter, mainModelPolicy.Model, mainBudgets)
+	if err != nil {
+		return nil, err
+	}
+	mainNetwork, err := decodeMainNetwork(result.Frontmatter)
+	if err != nil {
+		return nil, err
+	}
+	preMergeNetwork := network.ApplyDefault(mainNetwork)
+	if err := c.runStrictFrontmatterValidations(result.Frontmatter, &preMergeNetwork); err != nil {
 		return nil, err
 	}
 	engineSetting, engineConfig = c.applyEngineOverride(engineSetting, engineConfig)
@@ -55,32 +67,38 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err := c.validateEarlyEngineSetting(result.Frontmatter, engineSetting, engineConfig); err != nil {
 		return nil, c.formatUnknownEngineError(result, cleanPath, content, err)
 	}
-	importsResult, networkPermissions, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, engineSetting, networkPermissions)
+	importsResult, resolvedNetwork, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, engineSetting, mainNetwork)
 	if err != nil {
 		return nil, err
 	}
-	sandboxConfig = mergeImportedSandboxAgentMounts(sandboxConfig, importsResult.MergedSandboxAgentMounts)
+	networkPermissions := &resolvedNetwork
+	sandboxSlice, err := c.resolveSandbox(result.Frontmatter, importsResult)
+	if err != nil {
+		return nil, err
+	}
 	engineSetting, engineConfig, model, importedEngineDefinitions, err := c.resolveEngineFromIncludesAndImports(result, markdownDir, importsResult, engineSetting, engineConfig, model)
 	if err != nil {
 		return nil, err
 	}
-	modelChoiceDeclared := declaresModelOrRoutingChoice(result.Frontmatter, model, importedEngineDefinitions, importsResult.MergedEngineModel, importsResult.EngineModelChoiceDeclared)
-	engineConfig, model = c.applyEngineImportDefaults(engineImportDefaultsOptions{
-		engineConfig:                engineConfig,
-		model:                       model,
-		engineSetting:               engineSetting,
-		importsResult:               importsResult,
-		importedEngineDefinitions:   importedEngineDefinitions,
-		preservedMaxTurns:           preservedMaxTurns,
-		preservedMaxAICredits:       preservedMaxAICredits,
-		preservedMaxRuns:            preservedMaxRuns,
-		preservedMaxTurnCacheMisses: preservedMaxTurnCacheMisses,
-	})
-	shortlist, err := workflowRouterShortlist(result.Frontmatter, importsResult.RouterShortlists)
+	modelPolicy, err := c.resolveModelPolicy(mainModelPolicy, importsResult)
 	if err != nil {
 		return nil, err
 	}
-	model, err = applyRouterModelValue(engineConfig, model, shortlist)
+	modelChoiceDeclared := declaresModelOrRoutingChoice(result.Frontmatter, model, importedEngineDefinitions, importsResult.MergedEngineModel, importsResult.EngineModelChoiceDeclared, modelPolicy)
+	var engineMaxTurns string
+	if engineConfig != nil {
+		engineMaxTurns = engineConfig.MaxTurns
+	}
+	budgetsSlice := c.resolveBudgets(mainBudgets, importsResult, engineMaxTurns)
+	engineConfig, model = c.applyEngineImportDefaults(engineImportDefaultsOptions{
+		engineConfig:              engineConfig,
+		model:                     model,
+		engineSetting:             engineSetting,
+		importsResult:             importsResult,
+		importedEngineDefinitions: importedEngineDefinitions,
+		budgetsSlice:              budgetsSlice,
+	})
+	model, err = applyRouterModelValue(engineConfig, model, modelPolicy.RouterShortlist)
 	if err != nil {
 		return nil, err
 	}
@@ -88,13 +106,17 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err != nil {
 		return nil, c.formatUnknownEngineError(result, cleanPath, content, err)
 	}
+	if engineConfig != nil {
+		budgetsSlice = budgetsSlice.WithDefaultMaxTurns(engineConfig.MaxTurns)
+	}
 	if behaviorEngine, ok := agenticEngine.(*BehaviorDefinedEngine); ok && model == "" && parser.BuiltinVirtualFileExists(builtinEnginePath(agenticEngine.GetID())) {
 		model = behaviorEngine.definition.Models.Default
 	}
 	if _, ok := agenticEngine.(*AgyEngine); ok && model == "" {
 		model = constants.AgyDefaultModel
 	}
-	if err := c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, networkPermissions, sandboxConfig, agenticEngine, importsResult); err != nil {
+	sandboxSlice, err = c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, networkPermissions, sandboxSlice, agenticEngine, importsResult)
+	if err != nil {
 		return nil, err
 	}
 	c.emitGeminiDeprecationNotice(agenticEngine)
@@ -104,15 +126,17 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		engineConfig:        engineConfig,
 		agenticEngine:       agenticEngine,
 		networkPermissions:  networkPermissions,
-		sandboxConfig:       sandboxConfig,
+		sandboxSlice:        sandboxSlice,
+		modelPolicy:         modelPolicy,
+		budgetsSlice:        budgetsSlice,
 		importsResult:       importsResult,
 		configSteps:         configSteps,
 		modelChoiceDeclared: modelChoiceDeclared,
 	}, nil
 }
 
-func (c *Compiler) extractAndValidateEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string, error) {
-	setting, config, model := c.ExtractEngineConfig(frontmatter)
+func (c *Compiler) extractAndValidateEngineConfig(frontmatter map[string]any, topLevelModel string, mainBudgets budgets.Config) (string, *EngineConfig, string, error) {
+	setting, config, model := c.extractEngineConfig(frontmatter, topLevelModel, budgets.Resolve(mainBudgets, nil, budgets.Options{}))
 	if err := c.withEffectiveStrictMode(frontmatter, func() error {
 		return validateEngineCooldown(config)
 	}); err != nil {
@@ -181,20 +205,6 @@ func frontmatterDeclaresImports(frontmatter map[string]any) bool {
 	return false
 }
 
-func extractEngineBudgetLimits(engineConfig *EngineConfig) (string, int64, int, int) {
-	if engineConfig == nil {
-		return "", 0, 0, 0
-	}
-	return engineConfig.MaxTurns, engineConfig.MaxAICredits, engineConfig.MaxRuns, engineConfig.MaxTurnCacheMisses
-}
-
-func defaultNetworkPermissions(networkPermissions *NetworkPermissions) *NetworkPermissions {
-	if networkPermissions != nil {
-		return networkPermissions
-	}
-	return &NetworkPermissions{Allowed: []string{"defaults"}}
-}
-
 func (c *Compiler) validateAndRegisterInlineEngineConfig(engineConfig *EngineConfig) error {
 	if engineConfig == nil || !engineConfig.IsInlineDefinition {
 		return nil
@@ -223,7 +233,6 @@ func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, n
 			{name: "Env secrets", fn: c.validateEarlyEnvSecrets},
 			{name: "Steps secrets", fn: c.validateStepsSecrets},
 			{name: "Step shell scripts", fn: c.validateStepShellScripts},
-			{name: "Update check", fn: c.validateUpdateCheck},
 		}
 		for _, validation := range validations {
 			if err := validation.fn(frontmatter); err != nil {
@@ -278,8 +287,8 @@ func (c *Compiler) processEngineImportsAndMerge(
 	content []byte,
 	markdownDir string,
 	engineSetting string,
-	networkPermissions *NetworkPermissions,
-) (*parser.ImportsResult, *NetworkPermissions, error) {
+	mainNetwork network.Config,
+) (*parser.ImportsResult, network.Config, error) {
 	orchestratorEngineLog.Printf("Processing imports from frontmatter")
 	importCache := c.getSharedImportCache()
 	importsResult, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, markdownDir, importCache, cleanPath, string(content))
@@ -287,30 +296,23 @@ func (c *Compiler) processEngineImportsAndMerge(
 		orchestratorEngineLog.Printf("Import processing failed: %v", err)
 		var cycleErr *parser.ImportCycleError
 		if errors.As(err, &cycleErr) {
-			return nil, nil, parser.FormatImportCycleError(cycleErr)
+			return nil, network.Config{}, parser.FormatImportCycleError(cycleErr)
 		}
-		return nil, nil, err
+		return nil, network.Config{}, err
 	}
 	if err := scanImportedMarkdownFiles(importsResult.ImportedFiles, markdownDir, importCache); err != nil {
-		return nil, nil, err
+		return nil, network.Config{}, err
 	}
-	if importsResult.MergedNetwork != "" {
-		orchestratorEngineLog.Printf("Merging network permissions from imports")
-		networkPermissions, err = c.MergeNetworkPermissions(networkPermissions, importsResult.MergedNetwork)
-		if err != nil {
-			orchestratorEngineLog.Printf("Network permissions merge failed: %v", err)
-			return nil, nil, fmt.Errorf("failed to merge network permissions: %w", err)
-		}
+	resolvedNetwork, err := c.resolveNetwork(result.Frontmatter, mainNetwork, importsResult)
+	if err != nil {
+		orchestratorEngineLog.Printf("Network permissions resolution failed: %v", err)
+		return nil, network.Config{}, err
 	}
-	if importsResult.MergedPermissions != "" {
-		orchestratorEngineLog.Printf("Validating included permissions")
-		topLevelPermissions := c.extractPermissions(result.Frontmatter)
-		if err := c.ValidateIncludedPermissions(topLevelPermissions, importsResult.MergedPermissions); err != nil {
-			orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
-			return nil, nil, fmt.Errorf("permission validation failed: %w", err)
-		}
+	if err := c.validateImportedPermissions(result.Frontmatter, importsResult.Frontmatters); err != nil {
+		orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
+		return nil, network.Config{}, fmt.Errorf("permission validation failed: %w", err)
 	}
-	return importsResult, networkPermissions, nil
+	return importsResult, resolvedNetwork, nil
 }
 
 func scanImportedMarkdownFiles(importedFiles []string, markdownDir string, importCache *parser.ImportCache) error {
@@ -556,37 +558,18 @@ func isPreferenceOnlyEngineObject(engineObj map[string]any) bool {
 	return hasPreference
 }
 
-// applyMainWorkflowEngineOverrides copies the overrides declared by the main workflow
-// (top-level max-turns and budgets, plus preference-only `engine.mcp` settings) onto an
-// engine config extracted from an import, so that main-workflow keys keep taking
-// precedence over imported engine values. The copied fields must stay in sync with the
-// preference keys accepted by isPreferenceOnlyEngineObject (currently `model`, handled via
-// the returned model, and `mcp`); adding a preference key there requires copying the
-// corresponding EngineConfig fields here so the override is not silently dropped.
+// applyMainWorkflowEngineOverrides copies non-budget overrides declared by the
+// main workflow (cooldown and preference-only `engine.mcp` settings) onto an
+// engine config extracted from an import. Budget limits are resolved separately
+// by the budgets slice and applied afterward. The copied fields must stay in
+// sync with the preference keys accepted by isPreferenceOnlyEngineObject
+// (currently `model`, handled via the returned model, and `mcp`).
 func applyMainWorkflowEngineOverrides(engineConfig, overrides *EngineConfig) {
 	if engineConfig == nil || overrides == nil {
 		return
 	}
 	if overrides.Cooldown != nil {
 		engineConfig.Cooldown = overrides.Cooldown
-	}
-	if overrides.MaxTurns != "" {
-		engineConfig.MaxTurns = overrides.MaxTurns
-	}
-	if overrides.MaxToolDenials != "" {
-		engineConfig.MaxToolDenials = overrides.MaxToolDenials
-	}
-	if overrides.MaxToolCalls != "" {
-		engineConfig.MaxToolCalls = overrides.MaxToolCalls
-	}
-	if overrides.MaxRuns > 0 {
-		engineConfig.MaxRuns = overrides.MaxRuns
-	}
-	if overrides.MaxTurnCacheMisses > 0 {
-		engineConfig.MaxTurnCacheMisses = overrides.MaxTurnCacheMisses
-	}
-	if overrides.MaxAICredits != 0 {
-		engineConfig.MaxAICredits = overrides.MaxAICredits
 	}
 	if overrides.MCPSessionTimeout != "" {
 		engineConfig.MCPSessionTimeout = overrides.MCPSessionTimeout
@@ -597,15 +580,12 @@ func applyMainWorkflowEngineOverrides(engineConfig, overrides *EngineConfig) {
 }
 
 type engineImportDefaultsOptions struct {
-	engineConfig                *EngineConfig
-	model                       string
-	engineSetting               string
-	importsResult               *parser.ImportsResult
-	importedEngineDefinitions   []string
-	preservedMaxTurns           string
-	preservedMaxAICredits       int64
-	preservedMaxRuns            int
-	preservedMaxTurnCacheMisses int
+	engineConfig              *EngineConfig
+	model                     string
+	engineSetting             string
+	importsResult             *parser.ImportsResult
+	importedEngineDefinitions []string
+	budgetsSlice              budgets.Config
 }
 
 // applyEngineImportDefaults merges import-derived engine defaults into engineConfig.
@@ -618,7 +598,7 @@ func (c *Compiler) applyEngineImportDefaults(opts engineImportDefaultsOptions) (
 	if engineConfig == nil {
 		engineConfig = &EngineConfig{ID: opts.engineSetting}
 	}
-	applyEngineBudgetImportDefaults(engineConfig, opts)
+	applyBudgetsToEngineConfig(engineConfig, opts.budgetsSlice)
 	if engineConfig.MCPToolTimeout == "" && opts.importsResult.MergedEngineMCPToolTimeout != "" {
 		engineConfig.MCPToolTimeout = opts.importsResult.MergedEngineMCPToolTimeout
 		orchestratorEngineLog.Printf("Applied engine.mcp.tool-timeout from import: %s", engineConfig.MCPToolTimeout)
@@ -638,81 +618,6 @@ func (c *Compiler) applyEngineImportDefaults(opts engineImportDefaultsOptions) (
 		}
 	}
 	return engineConfig, model
-}
-
-func applyEngineBudgetImportDefaults(engineConfig *EngineConfig, opts engineImportDefaultsOptions) {
-	if opts.preservedMaxTurns != "" {
-		engineConfig.MaxTurns = opts.preservedMaxTurns
-	}
-	if opts.preservedMaxAICredits != 0 {
-		engineConfig.MaxAICredits = opts.preservedMaxAICredits
-	}
-	if opts.preservedMaxRuns > 0 {
-		engineConfig.MaxRuns = opts.preservedMaxRuns
-	}
-	if opts.preservedMaxTurnCacheMisses > 0 {
-		engineConfig.MaxTurnCacheMisses = opts.preservedMaxTurnCacheMisses
-	}
-	if engineConfig.MaxTurns == "" && opts.importsResult.MergedMaxTurns != "" {
-		var importedMaxTurns any
-		if err := json.Unmarshal([]byte(opts.importsResult.MergedMaxTurns), &importedMaxTurns); err == nil {
-			if parsed := parseMaxTurnsValue(importedMaxTurns); parsed != "" {
-				engineConfig.MaxTurns = parsed
-				orchestratorEngineLog.Printf("Applied max-turns from import")
-			}
-		}
-	}
-	if engineConfig.MaxToolDenials == "" && opts.importsResult.MergedMaxToolDenials != "" {
-		var importedMaxToolDenials any
-		if err := json.Unmarshal([]byte(opts.importsResult.MergedMaxToolDenials), &importedMaxToolDenials); err == nil {
-			if parsed := parseMaxToolDenialsValue(importedMaxToolDenials); parsed != "" {
-				engineConfig.MaxToolDenials = parsed
-				orchestratorEngineLog.Printf("Applied max-tool-denials from import")
-			}
-		}
-	}
-	applyImportedMaxToolCalls(engineConfig, opts.importsResult)
-	if engineConfig.MaxRuns <= 0 && opts.importsResult.MergedMaxRuns != "" {
-		var importedMaxRuns any
-		if err := json.Unmarshal([]byte(opts.importsResult.MergedMaxRuns), &importedMaxRuns); err == nil {
-			if parsed := parseMaxRunsValue(importedMaxRuns); parsed > 0 {
-				engineConfig.MaxRuns = parsed
-				orchestratorEngineLog.Printf("Applied max-runs from import")
-			}
-		}
-	}
-	if engineConfig.MaxAICredits == 0 && opts.importsResult.MergedMaxAICredits != "" {
-		var importedMaxAICredits any
-		if err := json.Unmarshal([]byte(opts.importsResult.MergedMaxAICredits), &importedMaxAICredits); err == nil {
-			if parsed := parseMaxAICreditsValue(importedMaxAICredits); parsed != 0 {
-				engineConfig.MaxAICredits = parsed
-				orchestratorEngineLog.Printf("Applied max-ai-credits from import")
-			}
-		}
-	}
-	if engineConfig.MaxTurnCacheMisses <= 0 && opts.importsResult.MergedMaxTurnCacheMisses != "" {
-		var importedMaxTurnCacheMisses any
-		if err := json.Unmarshal([]byte(opts.importsResult.MergedMaxTurnCacheMisses), &importedMaxTurnCacheMisses); err == nil {
-			if parsed := parseMaxTurnCacheMissesValue(importedMaxTurnCacheMisses); parsed > 0 {
-				engineConfig.MaxTurnCacheMisses = parsed
-				orchestratorEngineLog.Printf("Applied max-turn-cache-misses from import")
-			}
-		}
-	}
-}
-
-func applyImportedMaxToolCalls(engineConfig *EngineConfig, importsResult *parser.ImportsResult) {
-	if engineConfig.MaxToolCalls != "" || importsResult.MergedMaxToolCalls == "" {
-		return
-	}
-	var importedMaxToolCalls any
-	if err := json.Unmarshal([]byte(importsResult.MergedMaxToolCalls), &importedMaxToolCalls); err != nil {
-		return
-	}
-	if parsed := parseMaxToolCallsValue(importedMaxToolCalls); parsed != "" {
-		engineConfig.MaxToolCalls = parsed
-		orchestratorEngineLog.Printf("Applied max-tool-calls from import")
-	}
 }
 
 func findImportedEngineDefinition(engineDefinitions []string, id string) *EngineDefinition {
@@ -769,10 +674,11 @@ func (c *Compiler) runPostEngineValidations(
 	engineSetting string,
 	engineConfig *EngineConfig,
 	networkPermissions *NetworkPermissions,
-	sandboxConfig *SandboxConfig,
+	sandboxSlice sandbox.Config,
 	agenticEngine CodingAgentEngine,
 	importsResult *parser.ImportsResult,
-) error {
+) (sandbox.Config, error) {
+	sandboxConfig := sandboxConfigFromSlice(sandboxSlice)
 	enableFirewallByDefaultForCopilot(engineSetting, networkPermissions, sandboxConfig)
 	enableFirewallByDefaultForClaude(engineSetting, networkPermissions, sandboxConfig)
 	enableFirewallByDefaultForPi(engineSetting, networkPermissions, sandboxConfig)
@@ -781,12 +687,12 @@ func (c *Compiler) runPostEngineValidations(
 		enableFirewallByDefaultForEngine(engineSetting, networkPermissions, sandboxConfig)
 	}
 	if err := validateMaxToolCallsConfig(engineConfig, agenticEngine); err != nil {
-		return err
+		return sandboxSlice, err
 	}
 	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{SandboxConfig: sandboxConfig, NetworkPermissions: networkPermissions}); err != nil {
-		return err
+		return sandboxSlice, err
 	}
-	return c.withEffectiveStrictMode(frontmatter, func() error {
+	err := c.withEffectiveStrictMode(frontmatter, func() error {
 		if err := validateEngineCooldown(engineConfig); err != nil {
 			return err
 		}
@@ -796,10 +702,12 @@ func (c *Compiler) runPostEngineValidations(
 			return err
 		}
 		orchestratorEngineLog.Printf("Validating strict sandbox customization (strict=%v)", c.strictMode)
-		if err := c.validateStrictSandboxCustomization(sandboxConfig); err != nil {
+		resolvedSandbox, err := resolveStrictSandbox(sandboxSlice, c.strictMode)
+		if err != nil {
 			orchestratorEngineLog.Printf("Strict sandbox customization validation failed: %v", err)
 			return err
 		}
+		sandboxSlice = resolvedSandbox
 		if err := c.checkNetworkSupport(agenticEngine, networkPermissions); err != nil {
 			orchestratorEngineLog.Printf("Network support check failed: %v", err)
 			return err
@@ -816,6 +724,7 @@ func (c *Compiler) runPostEngineValidations(
 		}
 		return nil
 	})
+	return sandboxSlice, err
 }
 
 func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, data *WorkflowData) error {

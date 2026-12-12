@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 )
 
 func TestGetWorkflowIDFromPath(t *testing.T) {
@@ -211,7 +213,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with stop-time",
 			data: &WorkflowData{
-				StopTime: "2026-12-31T23:59:59Z",
+				Slices: FeatureSlices{RunGating: rungating.Resolved{StopTime: "2026-12-31T23:59:59Z"}},
 			},
 			expectInStr: []string{
 				"# Effective stop-time: 2026-12-31T23:59:59Z",
@@ -220,7 +222,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with manual-approval",
 			data: &WorkflowData{
-				ManualApproval: "production",
+				Slices: FeatureSlices{RunGating: rungating.Resolved{ManualApproval: "production"}},
 			},
 			expectInStr: []string{
 				"# Manual approval required: environment 'production'",

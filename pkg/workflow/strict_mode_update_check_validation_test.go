@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestValidateUpdateCheck tests the validateUpdateCheck function
+// TestValidateUpdateCheck tests check-for-updates resolution through the activation checks slice.
 func TestValidateUpdateCheck(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -40,21 +40,21 @@ func TestValidateUpdateCheck(t *testing.T) {
 		},
 		{
 			name:        "check-for-updates: false in non-strict mode produces warning",
-			frontmatter: map[string]any{"check-for-updates": false},
+			frontmatter: map[string]any{"check-for-updates": false, "strict": false},
 			strictMode:  false,
 			wantErr:     false,
 			wantWarning: true,
 		},
 		{
-			name:        "check-for-updates: false in strict mode produces error",
+			name:        "check-for-updates: false in default strict mode produces error",
 			frontmatter: map[string]any{"check-for-updates": false},
-			strictMode:  true,
+			strictMode:  false,
 			wantErr:     true,
 			errContains: "strict mode",
 		},
 		{
-			name:        "strict mode error message mentions the flag name",
-			frontmatter: map[string]any{"check-for-updates": false},
+			name:        "check-for-updates: false with CLI strict overrides strict: false",
+			frontmatter: map[string]any{"check-for-updates": false, "strict": false},
 			strictMode:  true,
 			wantErr:     true,
 			errContains: "check-for-updates: false",
@@ -65,9 +65,11 @@ func TestValidateUpdateCheck(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler(WithFailFast(false))
 			compiler.strictMode = tt.strictMode
+			compiler.gitRoot = t.TempDir()
 
 			initialWarnings := compiler.GetWarningCount()
-			err := compiler.validateUpdateCheck(tt.frontmatter)
+			data := &WorkflowData{}
+			err := compiler.resolveActivationChecks(tt.frontmatter, data)
 
 			if tt.wantErr {
 				require.Error(t, err, "Expected an error but got none")
@@ -82,6 +84,8 @@ func TestValidateUpdateCheck(t *testing.T) {
 			if tt.wantWarning {
 				assert.Greater(t, compiler.GetWarningCount(), initialWarnings,
 					"Expected a warning to be emitted")
+				assert.False(t, data.Slices.ActivationChecks.UpdateCheckEnabled(),
+					"Expected check-for-updates to be resolved as disabled")
 			} else if !tt.wantErr {
 				assert.Equal(t, initialWarnings, compiler.GetWarningCount(),
 					"Expected no warnings to be emitted")
@@ -90,8 +94,26 @@ func TestValidateUpdateCheck(t *testing.T) {
 	}
 }
 
+func TestUpdateCheckDisabledRejectedInStrictCompile(t *testing.T) {
+	workflowMD := `---
+engine: copilot
+check-for-updates: false
+on:
+  issues:
+    types: [opened]
+---
+Test workflow rejecting check-for-updates: false in strict mode.
+`
+	tmpDir := testutil.TempDir(t, "update-check-strict-test")
+	testFile := filepath.Join(tmpDir, "test-workflow.md")
+	require.NoError(t, os.WriteFile(testFile, []byte(workflowMD), 0644))
+
+	err := NewCompiler().CompileWorkflow(testFile)
+	require.ErrorContains(t, err, "strict mode: 'check-for-updates: false' is not allowed")
+}
+
 // TestUpdateCheckInActivationJob tests that the update check step is correctly
-// added (or omitted) in the activation job based on the UpdateCheckDisabled flag
+// added (or omitted) in the activation job based on the activation checks slice
 // and whether the build is a release build.
 func TestUpdateCheckInActivationJob(t *testing.T) {
 	baseWorkflowMD := `---

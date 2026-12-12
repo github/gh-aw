@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -27,7 +28,7 @@ func TestGeminiShellLiteralEngineEnvironment(t *testing.T) {
 			"AUTHOR_NAME":                 "contributor",
 			"KEYSTONE_REGION":             "region",
 		}},
-		ExcludedEnv: []string{"EXCLUDED"},
+		Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"EXCLUDED"}}},
 	}
 	step := engine.generateGeminiSettingsStep(data)
 	var parsed []struct {
@@ -79,7 +80,7 @@ func TestGeminiShellEnvironmentAgentOverrides(t *testing.T) {
 					"EXCLUDED":       "replacement",
 					"AGENT_ONLY":     "literal",
 				}}},
-				ExcludedEnv: []string{"EXCLUDED"},
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"EXCLUDED"}}},
 			}
 			allowed := engine.geminiShellEnvironment(data)
 			if tt.allowed {

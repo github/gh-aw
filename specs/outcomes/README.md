@@ -101,7 +101,8 @@ separately pinned JRE 21 installation.
 | Shared fixtures | All 95 cases; 455 generated states, 390 distinct states, zero queued states |
 
 All ten negative controls below produced exit 12 and their required named
-invariant violations. Six Node tests passed, including normalized endpoint
+invariant violations. Six Node tests passed in
+[`lean/check.test.mjs`](lean/check.test.mjs), including normalized endpoint
 selection, malformed IDs, and numeric-versus-string boundary regressions.
 Complete configs, source/tool/input hashes, commands, exit statuses, and logs
 are retained in the run-level report. These are finite checks, not a Go refinement

@@ -22,12 +22,6 @@ var toolsLog = logger.New("workflow:tools")
 func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error {
 	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.Name, markdownPath)
 
-	// Populate cached values after all mutations have been applied.
-	// applyDefaults is the final stage that mutates data.Permissions, so the values
-	// computed here represent the stable final state. Using defer ensures the cache
-	// is always set on every return path, including early returns.
-	defer populateWorkflowDataCache(data)
-
 	isCommandTrigger, isLabelCommandTrigger := detectTriggerType(data, markdownPath)
 
 	if data.On == "" {
@@ -105,28 +99,6 @@ func collectExplicitlyDisabledTools(tools map[string]any) map[string]struct{} {
 		}
 	}
 	return disabled
-}
-
-// populateWorkflowDataCache pre-computes and stores cached values derived from data.Permissions,
-// data.Concurrency, and data.ParsedTools so hot validation paths can skip repeated parsing.
-func populateWorkflowDataCache(data *WorkflowData) {
-	data.CachedPermissions = NewPermissionsParser(data.Permissions).ToPermissions()
-	data.CachedPermissionScopeNamesErr = ValidatePermissionScopeNames(data.Permissions)
-	data.CachedPermissionScopeNamesSet = true
-	data.ConcurrencyGroupExpr = extractConcurrencyGroupFromYAML(data.Concurrency)
-	// Pre-validate and cache the concurrency group expression so validateWorkflowData
-	// can short-circuit without re-running the expensive ExpressionParser on every call.
-	// CachedConcurrencyGroupExprSet is always true after applyDefaults regardless of whether
-	// a group expression exists, so callers can distinguish "already computed" from "not yet computed".
-	if data.ConcurrencyGroupExpr != "" {
-		data.CachedConcurrencyGroupExprErr = validateConcurrencyGroupExpression(data.ConcurrencyGroupExpr)
-	}
-	data.CachedConcurrencyGroupExprSet = true
-	// Cache the expanded + parsed toolsets for the GitHub tool so both
-	// ValidatePermissions and validateToolConfiguration reuse one result.
-	if data.ParsedTools != nil && data.ParsedTools.GitHub != nil {
-		data.CachedParsedToolsets = ParseGitHubToolsets(data.ParsedTools.GitHub.GetToolsets())
-	}
 }
 
 // detectTriggerType checks whether the workflow is a slash_command/command or label_command trigger
@@ -229,6 +201,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 	}
 
 	// Convert merged events to YAML
+	addDisplayImportedSkipSearchGates(commandEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": commandEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
 		return fmt.Errorf("failed to marshal command events: %w", err)
@@ -240,7 +213,8 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 
 	// Add conditional logic for command workflows unless centralized mode is enabled.
 	if !data.CommandCentralized {
-		hasOtherEvents := len(data.CommandOtherEvents) > 0
+		// Inherited search gates used to be present in the other-events map.
+		hasOtherEvents := len(data.CommandOtherEvents) > 0 || hasSkipConditionsSearchGate(data)
 		commandConditionTree, err := buildEventAwareCommandCondition(data.Command, data.CommandEvents, hasOtherEvents)
 		if err != nil {
 			return fmt.Errorf("failed to build command condition: %w", err)
@@ -323,6 +297,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	}
 
 	// Convert merged events to YAML
+	addDisplayImportedSkipSearchGates(labelEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": labelEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
 		return fmt.Errorf("failed to marshal label-command events: %w", err)
@@ -333,7 +308,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	data.On = yamlStr
 
 	// Build the label-command condition
-	hasOtherEvents := len(data.LabelCommandOtherEvents) > 0
+	hasOtherEvents := len(data.LabelCommandOtherEvents) > 0 || hasSkipConditionsSearchGate(data)
 	labelConditionTree, err := buildLabelCommandCondition(data.LabelCommand, data.LabelCommandEvents, hasOtherEvents)
 	if err != nil {
 		return fmt.Errorf("failed to build label-command condition: %w", err)
@@ -438,23 +413,6 @@ func ensureWorkflowDispatchItemNumberInput(eventsMap map[string]any) bool {
 		}
 	}
 	return true
-}
-
-// mergeToolsAndMCPServers merges tools, mcp-servers, and included tools
-func (c *Compiler) mergeToolsAndMCPServers(topTools, mcpServers map[string]any, includedTools string) (map[string]any, error) {
-	toolsLog.Printf("Merging tools and MCP servers: topTools=%d, mcpServers=%d", len(topTools), len(mcpServers))
-
-	// Start with top-level tools
-	result := topTools
-	if result == nil {
-		result = make(map[string]any)
-	}
-
-	// Add MCP servers to the tools collection
-	maps.Copy(result, mcpServers)
-
-	// Merge included tools
-	return c.MergeTools(result, includedTools)
 }
 
 // mergeRuntimes merges runtime configurations from frontmatter and imports

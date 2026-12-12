@@ -65,6 +65,10 @@ strict: false
 
 Omitting `runtime` is equivalent to `runtime: docker`, which keeps the secure default.
 
+On a dedicated self-hosted runner, set `runs-on` to the runner pool and explicitly select `cloud-hypervisor` or `nvx` for the **primary agent**. Both require AWF `v0.29.26` or newer and attested runtime assets matching the selected AWF release. A runner label routes the job; it does not select a microVM or establish that the host is eligible. AWF checks the actual runner and fails without starting a Docker agent if the self-hosted microVM prerequisites are not met.
+
+The operator must provision Ubuntu 24.04 x86_64, usable `/dev/kvm` and `/dev/net/tun`, writable cgroup v2 with `cpu`, `memory`, and `pids`, non-interactive sudo, and local rootful Docker with Compose v2 sharing the runner filesystem. Cloud Hypervisor also needs Landlock; NVX needs seccomp `kill_process` and a workload-specific guest layer. ARC/DinD and containerized jobs are not supported. Cloud Hypervisor enclaves remain GitHub-hosted only. See [Self-hosted microVM requirements](/gh-aw/reference/agent-runtimes/#self-hosted-microvm-requirements).
+
 Privileged profiles invoke the system-installed AWF binary and preserve exported runner variables by name, including on `sudo-rs` hosts that ignore `sudo -E`. AWF's agent credential exclusions still apply; preserving the launcher environment does not grant those credentials to the agent.
 
 Prefer `nvx` for workflows that untrusted actors can trigger, such as those with `on.roles: all`. The default Docker runtime runs the agent as the runner's user and shares the runner's `/tmp`, so a sandbox escape can reach runner processes and their tokens. The [`untrusted-roles-detection`](/gh-aw/reference/workflow-linters/) linter recommends `nvx` when such workflows also disable threat detection.

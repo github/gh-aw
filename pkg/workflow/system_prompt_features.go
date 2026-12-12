@@ -94,7 +94,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 		return "requires the default managed Pi CLI without engine overrides"
 	case data.PreSteps != "" || data.CustomSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "":
 		return "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"
-	case len(data.Plugins)+len(data.AmbientFolders)+len(data.Skills)+len(data.SkillReferences) != 0:
+	case len(data.Plugins)+len(ambientFolders(data))+len(data.Skills)+len(data.SkillReferences) != 0:
 		return "plugins, ambient folders, and external skills are unsupported"
 	case data.UseSamples || data.IsDetectionRun:
 		return "sample and detection jobs are unsupported"
@@ -138,15 +138,10 @@ func systemPromptSandboxSupported(data *WorkflowData) bool {
 func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[string]any) map[string]any {
 	cliServers := getMCPCLIServerNames(data)
 	cliOnly := getMCPCLIExcludeFromAgentConfig(data)
-	var contentsRead bool
-	if data.CachedPermissions != nil {
-		contentsRead = data.CachedPermissions.HasContentsReadAccess()
-	} else {
-		contentsRead = NewPermissionsParser(data.Permissions).HasContentsReadAccess()
-	}
+	contentsRead := c.cachedPermissions(data).HasContentsReadAccess()
 	features := map[string]any{
 		"xpia":                 !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data),
-		"webhook":              len(data.WebhookSubscriptions) > 0,
+		"webhook":              len(data.Connectors.WebhookSubscriptions) > 0,
 		"playwright":           hasPlaywrightTool(data.ParsedTools),
 		"playwright-cli":       isPlaywrightCLIMode(data.Tools),
 		"firewall":             isFirewallEnabled(data),
@@ -154,7 +149,7 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 		"github-proxy":         isGitHubCLIModeEnabled(data),
 		"github-cli":           slices.Contains(cliOnly, constants.GitHubMCPServerID.String()),
 		"safe-outputs-cli":     !engineSupportsMCPToolCalls(c.engineCatalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
-		"connectors":           len(data.Connectors) > 0,
+		"connectors":           len(data.Connectors.Resolved) > 0,
 		"comment-memory":       data.CommentMemoryConfig != nil,
 		"pr-checkout":          c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && contentsRead,
 		"dispatch-item-number": data.HasDispatchItemNumber,
@@ -167,13 +162,7 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 		features["mcp-cli"] = cliServers
 	}
 	features["checkouts"] = checkouts
-	var enclaves []*EnclaveRepository
-	for _, enclave := range data.Enclaves {
-		if enclave != nil && enclave.Agent != nil {
-			enclaves = append(enclaves, enclave.Repos...)
-		}
-	}
-	features["enclave-repositories"] = enclaves
+	features["enclave-repositories"] = data.Slices.Enclaves.AgentRepositories()
 	maps.Copy(features, systemPromptMemoryFeatures(data))
 	features["safe-outputs"] = systemPromptSafeOutputs(data)
 	return features
@@ -368,7 +357,7 @@ func (c *Compiler) emitSystemPromptFeatures(yaml *strings.Builder, data *Workflo
 	if lazySystemPromptSupported(data) {
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data))
 	}
-	if len(data.WebhookSubscriptions) > 0 {
+	if len(data.Connectors.WebhookSubscriptions) > 0 {
 		writeYAMLEnv(yaml, "          ", "GH_AW_WEBHOOK_TRIGGER", webhookTriggerExpression(data))
 	}
 	if isSteeringIssueEnabled(data) {

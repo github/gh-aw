@@ -1,3 +1,4 @@
+const { execFileSync } = require("node:child_process");
 const { diffStructuralSnapshots } = require("./lsp_structural_diff.cjs");
 const { MAX_FILE_BYTES, MAX_FILES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS } = require("./structural_diff_limits.cjs");
 
@@ -31,6 +32,7 @@ it("pins the v1 structural diff and fingerprint as a public JSON golden vector",
             operation: "modified",
             fingerprint: "s1:20b8b4b3898af558dda1b3d753465844a5c24a50d2c2feb662a1f032c378b4bb",
             evidence: ["symbols"],
+            crossRunFingerprint: { version: 1, sha256: "ac7ced7273ab00945263eb32ac46707bb25f8756ccc8348ea68378b1685892b9" },
           },
         ],
         omittedEdits: 0,
@@ -56,6 +58,65 @@ it("pins the v1 structural diff and fingerprint as a public JSON golden vector",
     },
   });
   expect(JSON.stringify(result)).not.toMatch(/private|example\.go|sensitive|return/);
+});
+
+function migration({ repo = "first", filename = "src/a.go", line = 0, owner = "main", old = "42", replacement = "99", kind = 12, languageId = "go" } = {}) {
+  const path = `${repo}/${filename}`;
+  const snapshot = value => {
+    const body = `func ${owner}() { return ${value} }`;
+    return { text: `${"\n".repeat(line)}${body}`, symbols: [symbol(owner, line, body.length, kind)], uri: `file:///${path}` };
+  };
+  return { path, languageId, before: snapshot(old), after: snapshot(replacement) };
+}
+
+it("correlates exact structural edits across repositories and runs without changing legacy fingerprints", () => {
+  const first = migration();
+  const second = migration({ repo: "second", filename: "lib/b.go", line: 5, owner: "other" });
+  const key = Buffer.alloc(32, 1);
+  const firstRun = diffStructuralSnapshots([first], key);
+  const otherRun = diffStructuralSnapshots([second], Buffer.alloc(32, 2));
+  const [
+    {
+      pathId,
+      fingerprint,
+      edits: [edit],
+    },
+  ] = otherRun.observations;
+  const [
+    {
+      edits: [firstEdit],
+    },
+  ] = firstRun.observations;
+  const { crossRunFingerprint } = firstEdit;
+  expect(crossRunFingerprint).toEqual({ version: 1, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  expect(edit.crossRunFingerprint).toEqual(crossRunFingerprint);
+  expect(pathId).not.toBe(firstRun.observations[0].pathId);
+  expect(fingerprint).not.toBe(firstRun.observations[0].fingerprint);
+  expect(edit.fingerprint).not.toBe(firstEdit.fingerprint);
+});
+
+it("distinguishes language, direction, changed text and symbol shape, and excludes textual fallback", () => {
+  const fingerprint = change => diffStructuralSnapshots([change]).observations[0].edits[0].crossRunFingerprint?.sha256;
+  const original = fingerprint(migration());
+  for (const change of [migration({ replacement: "98" }), migration({ old: "99", replacement: "42" }), migration({ kind: 14 }), migration({ languageId: "typescript" })]) {
+    expect(fingerprint(change)).toEqual(expect.any(String));
+    expect(fingerprint(change)).not.toBe(original);
+  }
+  const { before, after, ...change } = migration();
+  expect(fingerprint({ ...change, before: { text: before.text }, after: { text: after.text } })).toBeUndefined();
+});
+
+it("reproduces the version 1 digest in fresh Node processes", () => {
+  const script = `
+    const { randomBytes } = require("node:crypto");
+    const { diffStructuralSnapshots } = require(process.argv[1]);
+    const edit = diffStructuralSnapshots([JSON.parse(process.argv[2])], randomBytes(32)).observations[0].edits[0];
+    process.stdout.write(JSON.stringify(edit.crossRunFingerprint));
+  `;
+  const run = change => JSON.parse(execFileSync(process.execPath, ["-e", script, require.resolve("./lsp_structural_diff.cjs"), JSON.stringify(change)], { encoding: "utf8" }));
+  const first = run(migration());
+  expect(first).toEqual(run(migration({ repo: "new", filename: "pkg/new.go", line: 3 })));
+  expect(first).toEqual({ version: 1, sha256: "ac7ced7273ab00945263eb32ac46707bb25f8756ccc8348ea68378b1685892b9" });
 });
 
 it("groups the same concrete structural edit across languages and not unrelated or textual edits", () => {

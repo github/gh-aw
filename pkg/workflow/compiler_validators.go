@@ -282,7 +282,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		logMessage string
 		validateFn func() error
 	}{
-		{logMessage: "Validating sandbox configuration", validateFn: func() error { return validateSandboxConfig(workflowData) }},
+		{logMessage: "Validating sandbox configuration", validateFn: func() error { return validateSandboxConfigWithCache(workflowData, c.actionCache) }},
 		{logMessage: "Validating GitHub CLI proxy version", validateFn: func() error { return validateGitHubCLIProxyVersion(workflowData) }},
 		{logMessage: "Validating safe-outputs target fields", validateFn: func() error { return validateSafeOutputsTarget(workflowData.SafeOutputs) }},
 		{logMessage: "Validating create-pull-request review credentials", validateFn: func() error { return validateCreatePullRequestReview(workflowData.SafeOutputs) }},
@@ -312,7 +312,7 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		{logMessage: "Validating OTLP resource attributes", validateFn: func() error { return validateOTLPResourceAttributes(workflowData) }},
 		{logMessage: "Validating labels", validateFn: func() error { return validateLabels(workflowData) }},
 		{logMessage: "Validating workflow_dispatch input requirements for command triggers", validateFn: func() error { return validateCommandWorkflowDispatchInputs(workflowData) }},
-		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateMaxDailyAICFrontmatter(workflowData) }},
+		{logMessage: "Validating max-daily-ai-credits frontmatter", validateFn: func() error { return validateDailyAICredits(workflowData) }},
 		{logMessage: "Validating private-to-public-flows string value", validateFn: func() error { return validatePrivateToPublicFlowsStringValue(workflowData) }},
 		{logMessage: "Validating private-to-public-flows server IDs", validateFn: func() error { return validatePrivateToPublicFlowsServerIDs(workflowData) }},
 		{logMessage: "Validating WIF engine auth required fields", validateFn: func() error { return c.validateWIFEngineAuth(workflowData) }},
@@ -388,7 +388,7 @@ func (c *Compiler) validateThreatDetectionSandboxRequirement(workflowData *Workf
 
 func (c *Compiler) validateConcurrencyConfiguration(workflowData *WorkflowData, markdownPath string) error {
 	workflowLog.Printf("Validating workflow-level concurrency configuration")
-	if err := validateWorkflowConcurrency(workflowData, markdownPath); err != nil {
+	if err := c.validateWorkflowConcurrency(workflowData, markdownPath); err != nil {
 		return err
 	}
 	if workflowData.ConcurrencyJobDiscriminator != "" {
@@ -416,27 +416,48 @@ func (c *Compiler) validateConcurrencyConfiguration(workflowData *WorkflowData, 
 	return nil
 }
 
-func validateWorkflowConcurrency(workflowData *WorkflowData, markdownPath string) error {
+func (c *Compiler) validateWorkflowConcurrency(workflowData *WorkflowData, markdownPath string) error {
 	if workflowData.Concurrency == "" {
 		return nil
 	}
 	if err := validateConcurrencyQueueConfiguration(workflowData.Concurrency); err != nil {
 		return formatCompilerError(markdownPath, "error", "workflow-level concurrency validation failed: "+err.Error(), err)
 	}
-	if workflowData.CachedConcurrencyGroupExprSet {
-		if workflowData.CachedConcurrencyGroupExprErr != nil {
-			return formatCompilerError(markdownPath, "error", "workflow-level concurrency validation failed: "+workflowData.CachedConcurrencyGroupExprErr.Error(), workflowData.CachedConcurrencyGroupExprErr)
-		}
-		return nil
-	}
-	groupExpr := extractConcurrencyGroupFromYAML(workflowData.Concurrency)
-	if groupExpr == "" {
-		return nil
-	}
-	if err := validateConcurrencyGroupExpression(groupExpr); err != nil {
+	if err := c.validateCachedConcurrencyGroupExpr(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", "workflow-level concurrency validation failed: "+err.Error(), err)
 	}
 	return nil
+}
+
+func (c *Compiler) validateCachedConcurrencyGroupExpr(workflowData *WorkflowData) error {
+	if c != nil && workflowData != nil && c.compileState.concurrencyData == workflowData {
+		return c.compileState.concurrencyGroupExprErr
+	}
+	groupExpr := extractConcurrencyGroupFromYAML(workflowData.Concurrency)
+	var groupErr error
+	if groupExpr != "" {
+		groupErr = validateConcurrencyGroupExpression(groupExpr)
+	}
+	if c != nil && workflowData != nil {
+		c.compileState.concurrencyData = workflowData
+		c.compileState.concurrencyGroupExprErr = groupErr
+	}
+	return groupErr
+}
+
+func (c *Compiler) cachedParsedGitHubToolsets(workflowData *WorkflowData) []string {
+	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+		return nil
+	}
+	if c != nil && c.compileState.parsedToolsetsData == workflowData {
+		return c.compileState.parsedToolsets
+	}
+	parsed := ParseGitHubToolsets(workflowData.ParsedTools.GitHub.GetToolsets())
+	if c != nil {
+		c.compileState.parsedToolsetsData = workflowData
+		c.compileState.parsedToolsets = parsed
+	}
+	return parsed
 }
 
 // emitSandboxRuntimeWarnings warns about deprecated sandbox runtime choices or
@@ -462,7 +483,7 @@ func (c *Compiler) emitPiThreatDetectionAuthWarning(workflowData *WorkflowData, 
 }
 
 func (c *Compiler) shouldEmitPiThreatDetectionAuthWarning(workflowData *WorkflowData) bool {
-	if workflowData == nil || hasCopilotRequestsWritePermission(workflowData) ||
+	if workflowData == nil || c.cachedPermissions(workflowData).HasCopilotRequestsWrite() ||
 		!IsDetectionJobEnabled(workflowData.SafeOutputs) {
 		return false
 	}
@@ -572,7 +593,7 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 		c.IncrementWarningCount()
 	}
 	c.emitSamplesCoverageWarnings(workflowData, markdownPath)
-	if len(workflowData.Command) > 0 && len(workflowData.Bots) > 0 {
+	if len(workflowData.Command) > 0 && len(workflowData.Slices.TriggerAccess.Bots) > 0 {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
 			"Both slash_command and bots triggers are configured. If a bot listed in bots: "+
 				"posts a comment that starts with the slash command text (e.g., /command-name), "+
@@ -617,9 +638,9 @@ var experimentalFeatureChecks = []struct {
 	{"copilot-dynamic-workflows", func(w *WorkflowData) bool {
 		return ResolveEngineID(w) == string(constants.CopilotEngine) && w.EngineConfig.DynamicWorkflowsEnabled()
 	}},
-	{"rate-limit", func(w *WorkflowData) bool { return w.RateLimit != nil }},
+	{"rate-limit", func(w *WorkflowData) bool { return w.Slices.TriggerAccess.RateLimit != nil }},
 	{"skip-if-decision", isSkipIfDecisionEnabled},
-	{"token-broker", func(w *WorkflowData) bool { return w.TokenBrokerEnabled }},
+	{"token-broker", isTokenBrokerEnabled},
 	{"databricks-oidc", func(w *WorkflowData) bool {
 		if isDatabricksOIDC(w) {
 			return true
@@ -630,7 +651,7 @@ var experimentalFeatureChecks = []struct {
 		return isDatabricksOIDC(&WorkflowData{EngineConfig: w.SafeOutputs.ThreatDetection.EngineConfig})
 	}},
 	{"engine-durable", func(w *WorkflowData) bool { return w.EngineConfig != nil && w.EngineConfig.Durable != nil }},
-	{"gateway-dispatch", func(w *WorkflowData) bool { return len(w.WebhookSubscriptions) > 0 }},
+	{"gateway-dispatch", func(w *WorkflowData) bool { return len(w.Connectors.WebhookSubscriptions) > 0 }},
 	{"gateway-dispatch-projects-items", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "projects_v2_item") }},
 	{"gateway-dispatch-code-scanning-alert", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "code_scanning_alert") }},
 	{"gateway-dispatch-dependabot-alerts", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "dependabot_alert") }},
@@ -681,7 +702,7 @@ func hasIssueIntentEnabled(w *WorkflowData) bool {
 }
 
 func hasWebhookSubscriptionEvent(workflowData *WorkflowData, event string) bool {
-	return slices.ContainsFunc(workflowData.WebhookSubscriptions, func(subscription WebhookSubscription) bool { return subscription.Event == event })
+	return slices.ContainsFunc(workflowData.Connectors.WebhookSubscriptions, func(subscription WebhookSubscription) bool { return subscription.Event == event })
 }
 
 func (c *Compiler) emitExperimentalFeatureWarningsTo(workflowData *WorkflowData, writer io.Writer) {
@@ -693,9 +714,9 @@ func (c *Compiler) emitExperimentalFeatureWarningsTo(workflowData *WorkflowData,
 	for _, check := range experimentalFeatureChecks {
 		warnings = append(warnings, experimentalWarning{enabled: check.enabled(workflowData), message: experimentalFeatureWarning(check.id)})
 	}
-	for _, alias := range sliceutil.SortedKeys(workflowData.Connectors) {
+	for _, alias := range sliceutil.SortedKeys(workflowData.Connectors.Resolved) {
 		warnings = append(warnings, experimentalWarning{
-			enabled: workflowData.Connectors[alias].Experimental,
+			enabled: workflowData.Connectors.Resolved[alias].Experimental,
 			message: experimentalFeatureWarning("connectors") + "." + alias,
 		})
 	}
@@ -737,10 +758,7 @@ func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData,
 	workflowLog.Printf("Validating GitHub tools against enabled toolsets")
 	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil {
 		allowedTools := workflowData.ParsedTools.GitHub.Allowed.ToStringSlice()
-		enabledToolsets := workflowData.CachedParsedToolsets
-		if enabledToolsets == nil {
-			enabledToolsets = ParseGitHubToolsets(strings.Join(workflowData.ParsedTools.GitHub.Toolset.ToStringSlice(), ","))
-		}
+		enabledToolsets := c.cachedParsedGitHubToolsets(workflowData)
 		if err := ValidateGitHubToolsAgainstToolsets(allowedTools, enabledToolsets); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
@@ -1147,29 +1165,6 @@ func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("engine.auth with provider=azure requires the following fields: %s", strings.Join(missing, ", "))
-	}
-	return nil
-}
-
-func validateOTLPWorkloadIdentity(workflowData *WorkflowData) error {
-	workloadIdentity := getOTLPWorkloadIdentity(workflowData.ParsedFrontmatter, workflowData.RawFrontmatter)
-	if workloadIdentity == nil {
-		return nil
-	}
-	switch strings.ToLower(strings.TrimSpace(workloadIdentity.Provider)) {
-	case "google":
-		if strings.TrimSpace(workloadIdentity.Audience) == "" {
-			return errors.New("observability.otlp.workload-identity.audience is required. Example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: google\n      audience: my-audience")
-		}
-	case "azure":
-		if err := validateOTLPAzureWorkloadIdentity(workflowData, workloadIdentity); err != nil {
-			return err
-		}
-	default:
-		return errors.New("observability.otlp.workload-identity.provider must be google or azure. Azure example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: azure\n      azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}\n      azure-client-id: ${{ vars.AZURE_CLIENT_ID }}")
-	}
-	if getOTLPGitHubAppTokenConfig(workflowData.RawFrontmatter) != nil {
-		return errors.New("observability.otlp.workload-identity cannot be combined with GitHub App credentials; use one authentication method only. Example:\n\nobservability:\n  otlp:\n    workload-identity:\n      provider: google\n      audience: my-audience")
 	}
 	return nil
 }

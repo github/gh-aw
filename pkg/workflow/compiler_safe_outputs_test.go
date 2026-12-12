@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,7 +19,7 @@ func TestParseOnSection(t *testing.T) {
 		markdownPath                string
 		expectedError               bool
 		expectedCommand             []string
-		expectedReaction            ReactionType
+		expectedReaction            activationfeedback.ReactionType
 		expectedLockAgent           bool
 		expectedOn                  string
 		expectedCentralized         bool
@@ -45,12 +46,12 @@ func TestParseOnSection(t *testing.T) {
 			name: "slash_command with explicit command",
 			frontmatter: map[string]any{
 				"on": map[string]any{
-					"slash_command": map[string]any{},
+					"slash_command": map[string]any{
+						"name": "custom-cmd",
+					},
 				},
 			},
-			workflowData: &WorkflowData{
-				Command: []string{"custom-cmd"},
-			},
+			workflowData:     &WorkflowData{},
 			markdownPath:     "/path/to/test.md",
 			expectedError:    false,
 			expectedCommand:  []string{"custom-cmd"},
@@ -144,7 +145,7 @@ func TestParseOnSection(t *testing.T) {
 					},
 				},
 			},
-			workflowData:        &WorkflowData{CommandCentralized: true},
+			workflowData:        &WorkflowData{},
 			markdownPath:        "/path/to/test.md",
 			expectedError:       false,
 			expectedCommand:     []string{"test"},
@@ -165,7 +166,7 @@ func TestParseOnSection(t *testing.T) {
 					},
 				},
 			},
-			workflowData:               &WorkflowData{LabelCommandDecentralized: true},
+			workflowData:               &WorkflowData{},
 			markdownPath:               "/path/to/test.md",
 			expectedError:              false,
 			expectedReaction:           "eyes",
@@ -320,11 +321,11 @@ func TestParseOnSection(t *testing.T) {
 					assert.Equal(t, tt.expectedCommand, tt.workflowData.Command, "Command mismatch")
 				}
 				if tt.expectedReaction != "" {
-					assert.Equal(t, tt.expectedReaction, tt.workflowData.AIReaction, "Reaction mismatch")
+					assert.Equal(t, tt.expectedReaction, tt.workflowData.Slices.ActivationFeedback.Reaction.Type, "Reaction mismatch")
 				}
 				assert.Equal(t, tt.expectedCentralized, tt.workflowData.CommandCentralized, "CommandCentralized mismatch")
 				assert.Equal(t, tt.expectedLabelDecentralized, tt.workflowData.LabelCommandDecentralized, "LabelCommandDecentralized mismatch")
-				assert.Equal(t, tt.expectedLockAgent, tt.workflowData.LockForAgent, "LockForAgent mismatch")
+				assert.Equal(t, tt.expectedLockAgent, tt.workflowData.Slices.ActivationFeedback.LockForAgent, "LockForAgent mismatch")
 				if tt.expectedConcurrencyContains != "" {
 					assert.Contains(t, tt.workflowData.Concurrency, tt.expectedConcurrencyContains)
 				}
@@ -416,41 +417,6 @@ func TestCompilerMergeSafeJobsFromIncludedConfigs(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestExtractCommandConfig_CentralizedStrategy(t *testing.T) {
-	c := &Compiler{}
-	names, events, centralized, placeholder := c.extractCommandConfig(map[string]any{
-		"on": map[string]any{
-			"slash_command": map[string]any{
-				"name":     "deploy",
-				"events":   []any{"issue_comment"},
-				"strategy": "centralized",
-			},
-		},
-	})
-
-	assert.Equal(t, []string{"deploy"}, names)
-	assert.Equal(t, []string{"issue_comment"}, events)
-	assert.True(t, centralized)
-	assert.Empty(t, placeholder)
-}
-
-func TestExtractCommandConfig_Placeholder(t *testing.T) {
-	c := &Compiler{}
-	names, events, centralized, placeholder := c.extractCommandConfig(map[string]any{
-		"on": map[string]any{
-			"slash_command": map[string]any{
-				"name":        "review-bot",
-				"placeholder": "to review this PR",
-			},
-		},
-	})
-
-	assert.Equal(t, []string{"review-bot"}, names)
-	assert.Nil(t, events)
-	assert.False(t, centralized)
-	assert.Equal(t, "to review this PR", placeholder)
 }
 
 // TestApplyDefaultTools tests default tool application logic
@@ -873,7 +839,7 @@ func TestParseOnSectionWithParsedFrontmatter(t *testing.T) {
 	tests := []struct {
 		name              string
 		parsedFrontmatter *FrontmatterConfig
-		expectedReaction  ReactionType
+		expectedReaction  activationfeedback.ReactionType
 		expectedError     bool
 	}{
 		{
@@ -912,7 +878,7 @@ func TestParseOnSectionWithParsedFrontmatter(t *testing.T) {
 			} else {
 				require.NoError(t, err, "Expected no error but got one")
 				if tt.expectedReaction != "" {
-					assert.Equal(t, tt.expectedReaction, workflowData.AIReaction, "Reaction mismatch")
+					assert.Equal(t, tt.expectedReaction, workflowData.Slices.ActivationFeedback.Reaction.Type, "Reaction mismatch")
 				}
 			}
 		})
@@ -1167,13 +1133,10 @@ func TestParseOnSectionReactionMapFormat(t *testing.T) {
 
 	err := c.parseOnSection(frontmatter, workflowData, "/path/to/test.md")
 	require.NoError(t, err, "reaction map format should be accepted")
-	assert.Equal(t, ReactionTypeHeart, workflowData.AIReaction, "reaction type should be parsed from reaction.type")
-	require.NotNil(t, workflowData.ReactionIssues, "reaction issue target flag should be set")
-	assert.True(t, *workflowData.ReactionIssues, "reaction issues target should default to true")
-	require.NotNil(t, workflowData.ReactionPullRequests, "reaction pull request target flag should be set")
-	assert.False(t, *workflowData.ReactionPullRequests, "reaction pull request target should match parsed value")
-	require.NotNil(t, workflowData.ReactionDiscussions, "reaction discussion target flag should be set")
-	assert.True(t, *workflowData.ReactionDiscussions, "reaction discussions target should default to true")
+	assert.Equal(t, activationfeedback.ReactionHeart, workflowData.Slices.ActivationFeedback.Reaction.Type, "reaction type should be parsed from reaction.type")
+	assert.True(t, workflowData.Slices.ActivationFeedback.Reaction.IncludesIssues(), "reaction issues target should default to true")
+	assert.False(t, workflowData.Slices.ActivationFeedback.Reaction.IncludesPullRequests(), "reaction pull request target should match parsed value")
+	assert.True(t, workflowData.Slices.ActivationFeedback.Reaction.IncludesDiscussions(), "reaction discussions target should default to true")
 }
 
 // TestCompilerNeedsGitCommandsAllOutputTypes tests all safe output types for git command requirements

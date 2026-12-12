@@ -5366,7 +5366,8 @@ tools:
     # (optional)
     structural-diffs: true
 
-    # Enable structural diffs with optional checkout-relative path filters
+    # Enable structural diffs with optional checkout-relative path filters and
+    # cross-run fingerprints
     # (optional)
     structural-diff:
       # Capture only matching files. An empty or omitted list includes all eligible
@@ -5379,6 +5380,11 @@ tools:
       # (optional)
       excludes: []
         # Array of strings
+
+      # Publish unkeyed structural edit fingerprints that can be correlated across
+      # runs and repositories.
+      # (optional)
+      cross-run-fingerprints: true
 
     # Literal version and SHA-256 overrides for built-in language-server assets and
     # the isolated Node image

@@ -4,8 +4,14 @@ package workflow
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestHasMCPScripts(t *testing.T) {
@@ -46,7 +52,6 @@ func TestHasMCPScripts(t *testing.T) {
 }
 
 func TestMCPScriptArrayItems(t *testing.T) {
-	compiler := NewCompiler()
 	for _, itemType := range []MCPParamType{
 		MCPParamTypeString, MCPParamTypeNumber, MCPParamTypeBoolean, MCPParamTypeArray, MCPParamTypeObject,
 	} {
@@ -62,7 +67,9 @@ func TestMCPScriptArrayItems(t *testing.T) {
 					"untyped": map[string]any{"type": "array"},
 				},
 			}
-			tool := parseMCPScriptToolConfig("example", toolMap)
+			decoded, err := mcpscripts.Decode(map[string]any{"example": toolMap})
+			require.NoError(t, err)
+			tool := decoded.Tools["example"]
 			want := &MCPScriptParamItems{Type: itemType}
 			if !reflect.DeepEqual(tool.Inputs["args"].Items, want) {
 				t.Fatalf("parsed items = %#v, want %#v", tool.Inputs["args"].Items, want)
@@ -70,16 +77,12 @@ func TestMCPScriptArrayItems(t *testing.T) {
 			if tool.Inputs["untyped"].Items != nil {
 				t.Fatal("array without items should remain unconstrained")
 			}
-			importJSON, err := json.Marshal(map[string]any{"example": toolMap})
-			if err != nil {
-				t.Fatal(err)
-			}
-			imported := compiler.mergeMCPScripts(nil, []string{string(importJSON)})
+			imported := mcpscripts.Resolve(mcpscripts.Config{}, []mcpscripts.Config{decoded})
 			if !reflect.DeepEqual(imported.Tools["example"].Inputs["args"].Items, want) {
 				t.Fatal("imported item type was not preserved")
 			}
 			var generated MCPScriptsConfigJSON
-			if err := json.Unmarshal([]byte(GenerateMCPScriptsToolsConfig(imported)), &generated); err != nil {
+			if err := json.Unmarshal([]byte(GenerateMCPScriptsToolsConfig(&imported)), &generated); err != nil {
 				t.Fatal(err)
 			}
 			props := generated.Tools[0].InputSchema["properties"].(map[string]any)
@@ -175,77 +178,71 @@ func TestIsMCPScriptsEnabledWithEnv(t *testing.T) {
 	})
 }
 
-// TestParseMCPScriptsAndExtractMCPScriptsConfigConsistency verifies that ParseMCPScripts
-// and extractMCPScriptsConfig produce identical results for the same input.
-// This ensures both functions use the shared helper correctly.
+func TestMCPScriptsSliceImportResolutionAndCompatibilityField(t *testing.T) {
+	dir := t.TempDir()
+	sharedDir := filepath.Join(dir, "shared")
+	require.NoError(t, os.MkdirAll(sharedDir, 0o755))
 
-func TestParseMCPScriptToolConfigDependencies(t *testing.T) {
-	t.Run("single dependency", func(t *testing.T) {
-		tool := parseMCPScriptToolConfig("fetch", map[string]any{
-			"description":  "fetch data",
-			"py":           "print('ok')",
-			"dependencies": []any{"requests"},
-		})
-		if !reflect.DeepEqual(tool.Dependencies, []string{"requests"}) {
-			t.Fatalf("expected dependencies [requests], got %v", tool.Dependencies)
-		}
-	})
+	importA := `---
+mcp-scripts:
+  shared-tool:
+    description: From import A
+    script: |
+      return { source: "import-a" };
+  first-only:
+    description: Import A wins conflict with B
+    run: echo from-a
+    timeout: 45
+---
+`
+	importB := `---
+mcp-scripts:
+  first-only:
+    description: Import B loses conflict with A
+    run: echo from-b
+  second-only:
+    description: Only in import B
+    py: print("from-b")
+---
+`
+	mainWorkflow := `---
+on: workflow_dispatch
+engine: copilot
+imports:
+  - shared/a.md
+  - shared/b.md
+mcp-scripts:
+  shared-tool:
+    description: From main workflow
+    script: |
+      return { source: "main" };
+    timeout: 120
+  main-only:
+    description: Only in main
+    run: echo main
+---
 
-	t.Run("multiple dependencies", func(t *testing.T) {
-		tool := parseMCPScriptToolConfig("analyze", map[string]any{
-			"description":  "analyze",
-			"script":       "return { ok: true }",
-			"dependencies": []any{"lodash", "zod"},
-		})
-		if !reflect.DeepEqual(tool.Dependencies, []string{"lodash", "zod"}) {
-			t.Fatalf("expected dependencies [lodash zod], got %v", tool.Dependencies)
-		}
-	})
+Run custom MCP tools.
+`
+	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "a.md"), []byte(importA), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "b.md"), []byte(importB), 0o600))
+	workflowPath := filepath.Join(dir, "workflow.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte(mainWorkflow), 0o600))
 
-	t.Run("empty dependencies", func(t *testing.T) {
-		tool := parseMCPScriptToolConfig("noop", map[string]any{
-			"description":  "noop",
-			"run":          "echo ok",
-			"dependencies": []any{},
-		})
-		if len(tool.Dependencies) != 0 {
-			t.Fatalf("expected no dependencies, got %v", tool.Dependencies)
-		}
-	})
+	data, err := NewCompiler().ParseWorkflowFile(workflowPath)
+	require.NoError(t, err)
 
-	t.Run("non-string dependencies are skipped", func(t *testing.T) {
-		tool := parseMCPScriptToolConfig("mixed", map[string]any{
-			"description":  "mixed deps",
-			"py":           "print('ok')",
-			"dependencies": []any{"requests", 123, true, "urllib3"},
-		})
-		if !reflect.DeepEqual(tool.Dependencies, []string{"requests", "urllib3"}) {
-			t.Fatalf("expected string dependencies only, got %v", tool.Dependencies)
-		}
-	})
-}
+	require.True(t, data.Slices.MCPScripts.Enabled())
+	require.NotNil(t, data.MCPScripts)
+	assert.Equal(t, data.Slices.MCPScripts, *data.MCPScripts)
 
-func TestMergeMCPScriptsPreservesDependencies(t *testing.T) {
-	compiler := NewCompiler()
-	main := &MCPScriptsConfig{
-		Mode:  "http",
-		Tools: map[string]*MCPScriptToolConfig{},
-	}
-
-	imported := `{
-		"fetch-url": {
-			"description": "fetch url",
-			"py": "print('ok')",
-			"dependencies": ["requests", "urllib3"]
-		}
-	}`
-
-	merged := compiler.mergeMCPScripts(main, []string{imported})
-	tool, ok := merged.Tools["fetch-url"]
-	if !ok {
-		t.Fatal("expected merged tool fetch-url")
-	}
-	if !reflect.DeepEqual(tool.Dependencies, []string{"requests", "urllib3"}) {
-		t.Fatalf("expected dependencies [requests urllib3], got %v", tool.Dependencies)
-	}
+	require.Len(t, data.Slices.MCPScripts.Tools, 4)
+	assert.Equal(t, "From main workflow", data.Slices.MCPScripts.Tools["shared-tool"].Description)
+	assert.Equal(t, 120, data.Slices.MCPScripts.Tools["shared-tool"].Timeout)
+	assert.Equal(t, "Only in main", data.Slices.MCPScripts.Tools["main-only"].Description)
+	assert.Equal(t, 60, data.Slices.MCPScripts.Tools["main-only"].Timeout)
+	assert.Equal(t, "Import A wins conflict with B", data.Slices.MCPScripts.Tools["first-only"].Description)
+	assert.Equal(t, 45, data.Slices.MCPScripts.Tools["first-only"].Timeout)
+	assert.Equal(t, "Only in import B", data.Slices.MCPScripts.Tools["second-only"].Description)
+	assert.Equal(t, 60, data.Slices.MCPScripts.Tools["second-only"].Timeout)
 }

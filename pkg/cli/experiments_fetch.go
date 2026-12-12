@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 )
 
 type evalResultRecord struct {
@@ -148,12 +149,12 @@ func summarizeMetricEvalResults(records []evalResultRecord) map[string]MetricEva
 // from a workflow's frontmatter.
 type experimentFrontmatterResult struct {
 	ExperimentConfigs map[string]*workflow.ExperimentConfig
-	Evals             *workflow.EvalsConfig
+	Evals             evals.Config
 	Graders           *workflow.GradersConfig
 }
 
 // loadLocalExperimentConfigs reads the workflow .md file for the given experiment name
-// and returns the ExperimentConfig map and EvalsConfig from its frontmatter.
+// and returns the ExperimentConfig map and evals config from its frontmatter.
 // experimentName is the sanitized workflow ID (the part after "experiments/" in the branch name).
 // Returns a zero-value result when the workflow file cannot be found or parsed.
 func loadLocalExperimentConfigs(experimentName string) experimentFrontmatterResult {
@@ -211,7 +212,7 @@ func loadLocalExperimentConfigs(experimentName string) experimentFrontmatterResu
 }
 
 // loadRemoteExperimentConfigs fetches the workflow .md file from the repository default branch
-// via the GitHub API and returns the ExperimentConfig map and EvalsConfig from its frontmatter.
+// via the GitHub API and returns the ExperimentConfig map and evals config from its frontmatter.
 // Returns a zero-value result when the file cannot be fetched or parsed.
 func loadRemoteExperimentConfigs(repoOverride, experimentName string) experimentFrontmatterResult {
 	experimentsLog.Printf("Loading remote experiment configs for %s from %s", experimentName, repoOverride)
@@ -286,8 +287,8 @@ func isSafeRemoteExperimentName(experimentName string) bool {
 func parseExperimentMetricConfigs(
 	frontmatter map[string]any,
 	source string,
-) (*workflow.EvalsConfig, *workflow.GradersConfig) {
-	evals, err := workflow.ParseEvalsFromFrontmatter(frontmatter)
+) (evals.Config, *workflow.GradersConfig) {
+	evalsCfg, err := evals.Decode(frontmatter[evals.FieldName])
 	if err != nil {
 		experimentsLog.Printf("Failed to parse evals config from %s: %v", source, err)
 	}
@@ -295,7 +296,7 @@ func parseExperimentMetricConfigs(
 	if err != nil {
 		experimentsLog.Printf("Failed to parse graders config from %s: %v", source, err)
 	}
-	return evals, graders
+	return evalsCfg, graders
 }
 
 // findRemoteWorkflowFilenameForExperiment lists .md files in .github/workflows/ via the

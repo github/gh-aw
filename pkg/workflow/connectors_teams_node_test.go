@@ -20,7 +20,7 @@ func TestTeamsConnectorPublicNodeExecution(t *testing.T) {
 	source = strings.Replace(source, `threads: ["1730000000000"]`, `threads: ["1730000000000", "1730000000999"]`, 1)
 	_, data, _, err := teamsPublicCompiler(t, source, false)
 	require.NoError(t, err)
-	config := data.Connectors["teams"]
+	config := data.Connectors.Resolved["teams"]
 	reader, err := config.Agent.Encode()
 	require.NoError(t, err)
 	writer, err := config.SafeOutputs.Encode()
@@ -51,7 +51,7 @@ func TestTeamsConnectorPublicNodeStagingCLI(t *testing.T) {
 	source, _ := teamsPublicDocumentation(t)
 	_, data, _, err := teamsPublicCompiler(t, source, false)
 	require.NoError(t, err)
-	plan := data.Connectors["teams"].SafeOutputs
+	plan := data.Connectors.Resolved["teams"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")

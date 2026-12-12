@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/goccy/go-yaml"
 )
 
@@ -360,174 +361,6 @@ Object form without value key`
 	}
 }
 
-func TestMaxDailyAICObjectForm(t *testing.T) {
-	t.Run("object form value is used as threshold", func(t *testing.T) {
-		got, _ := resolveMaxDailyAICWithSource(map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value": 5000,
-			},
-		}, "")
-		if got == nil || *got != "5000" {
-			t.Fatalf("expected object form value to be used as threshold, got %v", got)
-		}
-	})
-
-	t.Run("object form with value -1 is treated as disabled", func(t *testing.T) {
-		got, _ := resolveMaxDailyAICWithSource(map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value": -1,
-			},
-		}, "")
-		if got != nil {
-			t.Fatalf("expected nil (disabled) for object form value -1, got %v", got)
-		}
-	})
-
-	t.Run("object form github-app is extracted", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value": 5000,
-				"github-app": map[string]any{
-					"client-id":   "${{ vars.APP_ID }}",
-					"private-key": "${{ secrets.APP_PRIVATE_KEY }}",
-				},
-			},
-		}
-		app := extractMaxDailyAICGitHubApp(frontmatter)
-		if app == nil {
-			t.Fatal("expected github-app to be extracted from object form")
-		}
-		if app.AppID != "${{ vars.APP_ID }}" {
-			t.Fatalf("unexpected AppID: %s", app.AppID)
-		}
-		if app.PrivateKey != "${{ secrets.APP_PRIVATE_KEY }}" {
-			t.Fatalf("unexpected PrivateKey: %s", app.PrivateKey)
-		}
-	})
-
-	t.Run("object form continue-on-error is extracted", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value":             5000,
-				"continue-on-error": true,
-			},
-		}
-		if !resolveMaxDailyAICContinueOnError(frontmatter, "") {
-			t.Fatal("expected continue-on-error to be enabled")
-		}
-	})
-
-	t.Run("object form repo-memory backend is extracted", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value":   5000,
-				"backend": "repo-memory",
-			},
-		}
-		if got := resolveMaxDailyAICBackend(frontmatter, ""); got != "repo-memory" {
-			t.Fatalf("expected repo-memory backend, got %q", got)
-		}
-	})
-
-	t.Run("continue-on-error defaults to false", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value": 5000,
-			},
-		}
-
-		if resolveMaxDailyAICContinueOnError(frontmatter, "") {
-			t.Fatal("expected continue-on-error to be disabled by default")
-		}
-	})
-
-	t.Run("continue-on-error falls back to imported config when main frontmatter omits it", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value": 5000,
-			},
-		}
-		importedJSON := `{"value":5000,"continue-on-error":true}`
-		if !resolveMaxDailyAICContinueOnError(frontmatter, importedJSON) {
-			t.Fatal("expected continue-on-error to be resolved from imported config")
-		}
-	})
-
-	t.Run("continue-on-error main frontmatter takes precedence over imported config", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value":             5000,
-				"continue-on-error": false,
-			},
-		}
-		importedJSON := `{"value":5000,"continue-on-error":true}`
-		if resolveMaxDailyAICContinueOnError(frontmatter, importedJSON) {
-			t.Fatal("expected main frontmatter continue-on-error:false to take precedence over imported config")
-		}
-	})
-
-	t.Run("object form github-app with ignore-if-missing is preserved", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value": 5000,
-				"github-app": map[string]any{
-					"client-id":         "${{ vars.APP_ID }}",
-					"private-key":       "${{ secrets.APP_KEY }}",
-					"ignore-if-missing": true,
-				},
-			},
-		}
-
-		app := extractMaxDailyAICGitHubApp(frontmatter)
-		if app == nil {
-			t.Fatal("expected non-nil app when ignore-if-missing is set")
-		}
-		if !app.IgnoreIfMissing {
-			t.Fatal("expected IgnoreIfMissing to be true")
-		}
-	})
-
-	t.Run("object form github-app with ignore-if-missing and empty credentials is preserved", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value": 5000,
-				"github-app": map[string]any{
-					"ignore-if-missing": true,
-				},
-			},
-		}
-		app := extractMaxDailyAICGitHubApp(frontmatter)
-		if app == nil {
-			t.Fatal("expected non-nil app when ignore-if-missing is set, even with empty credentials")
-		}
-		if !app.IgnoreIfMissing {
-			t.Fatal("expected IgnoreIfMissing to be true")
-		}
-	})
-
-	t.Run("scalar form returns nil github-app", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": 5000,
-		}
-		app := extractMaxDailyAICGitHubApp(frontmatter)
-		if app != nil {
-			t.Fatalf("expected nil github-app for scalar form, got %+v", app)
-		}
-	})
-
-	t.Run("object form without github-app returns nil", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"max-daily-ai-credits": map[string]any{
-				"value": 5000,
-			},
-		}
-		app := extractMaxDailyAICGitHubApp(frontmatter)
-		if app != nil {
-			t.Fatalf("expected nil github-app when not specified, got %+v", app)
-		}
-	})
-}
-
 func TestMaxDailyAICRepoMemoryBackendCompiledWorkflow(t *testing.T) {
 	testDir := testutil.TempDir(t, "daily-aic-repo-memory-*")
 	workflowFile := filepath.Join(testDir, "daily-aic-repo-memory.md")
@@ -806,7 +639,9 @@ func TestDailyAICRepoMemorySelectionAndValidation(t *testing.T) {
 	t.Parallel()
 
 	data := &WorkflowData{
-		MaxDailyAICBackend: maxDailyAICBackendRepoMemory,
+		Slices: FeatureSlices{
+			DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory},
+		},
 		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 			{ID: "first"},
 			{ID: "second"},
@@ -818,9 +653,70 @@ func TestDailyAICRepoMemorySelectionAndValidation(t *testing.T) {
 	}
 
 	data.RepoMemoryConfig = nil
-	if err := validateMaxDailyAICFrontmatter(data); err == nil || !strings.Contains(err.Error(), "requires tools.repo-memory") {
+	if err := validateDailyAICredits(data); err == nil || !strings.Contains(err.Error(), "requires tools.repo-memory") {
 		t.Fatalf("expected imported repo-memory backend to require repo-memory, got %v", err)
 	}
+}
+
+func TestMaxDailyAICImportPrecedenceAndDisableSplitCompiled(t *testing.T) {
+	t.Run("main scalar limit combines with imported repo-memory backend", func(t *testing.T) {
+		dir := testutil.TempDir(t, "daily-aic-import-merge-*")
+		shared := "---\nmax-daily-ai-credits:\n  value: 10000\n  backend: repo-memory\n  continue-on-error: true\n  github-app:\n    client-id: ${{ vars.IMPORT_APP_ID }}\n    private-key: ${{ secrets.IMPORT_APP_KEY }}\ntools:\n  repo-memory: true\n---\n"
+		if err := os.WriteFile(filepath.Join(dir, "shared.md"), []byte(shared), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wfPath := filepath.Join(dir, "main.md")
+		wf := "---\non: workflow_dispatch\nimports:\n  - shared.md\nmax-daily-ai-credits: 5000\n---\nMerge test.\n"
+		if err := os.WriteFile(wfPath, []byte(wf), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := NewCompiler().CompileWorkflow(wfPath); err != nil {
+			t.Fatalf("compile failed: %v", err)
+		}
+		lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(wfPath))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lockStr := string(lockBytes)
+		if !strings.Contains(lockStr, `GH_AW_MAX_DAILY_AI_CREDITS: "5000"`) {
+			t.Fatal("expected main scalar limit 5000 to win over imported 10000")
+		}
+		if !strings.Contains(lockStr, `GH_AW_MAX_DAILY_AI_CREDITS_BACKEND: "repo-memory"`) {
+			t.Fatal("expected imported repo-memory backend to be inherited")
+		}
+		if !strings.Contains(lockStr, `GH_AW_DAILY_AI_CREDITS_CONTINUE_ON_ERROR: "true"`) {
+			t.Fatal("expected imported continue-on-error to be inherited")
+		}
+		if strings.Contains(lockStr, "IMPORT_APP_ID") || strings.Contains(lockStr, "IMPORT_APP_KEY") {
+			t.Fatal("expected imported github-app to be ignored")
+		}
+	})
+
+	t.Run("imported -1 clears limit while keeping guardrail steps", func(t *testing.T) {
+		dir := testutil.TempDir(t, "daily-aic-import-disable-*")
+		if err := os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\nmax-daily-ai-credits: -1\n---\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wfPath := filepath.Join(dir, "main.md")
+		wf := "---\non: workflow_dispatch\nimports:\n  - shared.md\n---\nImport disable test.\n"
+		if err := os.WriteFile(wfPath, []byte(wf), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := NewCompiler().CompileWorkflow(wfPath); err != nil {
+			t.Fatalf("compile failed: %v", err)
+		}
+		lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(wfPath))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lockStr := string(lockBytes)
+		if !strings.Contains(lockStr, "id: daily-ai-credits-workflow-guardrail") {
+			t.Fatal("expected imported -1 to keep guardrail step wired")
+		}
+		if strings.Contains(lockStr, "GH_AW_MAX_DAILY_AI_CREDITS:") {
+			t.Fatal("expected imported -1 to omit GH_AW_MAX_DAILY_AI_CREDITS env var")
+		}
+	})
 }
 
 func TestDailyAICQuotaBlockedGatesActivationAPISteps(t *testing.T) {

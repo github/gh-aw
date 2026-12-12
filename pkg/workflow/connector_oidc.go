@@ -65,8 +65,8 @@ func (c *Compiler) connectorOIDCSteps(data *WorkflowData, phase string) []string
 		return nil
 	}
 	var steps []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		config := data.Connectors[alias]
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		config := data.Connectors.Resolved[alias]
 		plan := config.Agent
 		if phase == "safe-output" {
 			plan = config.SafeOutputs

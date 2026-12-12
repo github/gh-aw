@@ -18,7 +18,7 @@ func TestConnectorPlainBodyPublication(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, jiraParityImport,
 		"safe-outputs:\n  jira-add-comment:\n  jira-update-issue-description:\n")
 	require.NoError(t, err)
-	jira, err := data.Connectors["jira"].SafeOutputs.Encode()
+	jira, err := data.Connectors.Resolved["jira"].SafeOutputs.Encode()
 	require.NoError(t, err)
 	zendesk, err := zendeskPlan(t, "safe-output").Encode()
 	require.NoError(t, err)

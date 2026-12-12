@@ -4,69 +4,102 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/setutil"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
-const workQueueWorkerRunName = `run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.work_queue_assignment != '' && format('gh-aw work-queue {0}', fromJSON(inputs.work_queue_assignment).dispatch_id) || 'gh-aw work-queue unassigned' }}"`
+const workQueueWorkerRunName = workqueueslice.WorkerRunName
 
-// WorkQueuePolicyConfig holds the compiled per-invocation queue policy. PolicyJSON
-// is the v5 GH_AW_WORK_QUEUE_POLICY value for participants and empty for observers.
-type WorkQueuePolicyConfig struct {
-	PolicyJSON string
+func workQueueSubmitDisabled(data *WorkflowData) bool {
+	return data != nil && data.Slices.WorkQueue.Config.DisableSubmit
+}
+
+// captureWorkQueue decodes tools.work-queue from the merged tools map and
+// captures the narrow frontmatter facts needed for policy validation at the
+// parse boundary so validation never reads RawFrontmatter later.
+func captureWorkQueue(frontmatter, tools map[string]any) workqueueslice.Resolved {
+	return workqueueslice.Capture(tools, captureWorkQueueParseFacts(frontmatter))
+}
+
+func captureWorkQueueParseFacts(frontmatter map[string]any) workqueueslice.ParseFacts {
+	if frontmatter == nil {
+		return workqueueslice.ParseFacts{}
+	}
+	_, hasRunName := frontmatter["run-name"]
+	ifCond, _ := frontmatter["if"].(string)
+	onVal, hasOn := frontmatter["on"]
+	return workqueueslice.ParseFacts{
+		HasRunName:           hasRunName,
+		IfCondition:          ifCond,
+		HasOnWithoutDispatch: hasOn && !containsWorkflowDispatch(onVal),
+	}
+}
+
+func applyDryRunWorkQueue(result *WorkflowData) {
+	result.Slices.WorkQueue = result.Slices.WorkQueue.DryRun()
+	result.RunName = workqueueslice.SuppressWorkerRunName(result.RunName)
+}
+
+func hasWorkQueueDispatchTargets(data *WorkflowData) bool {
+	return data != nil && data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil && len(data.SafeOutputs.DispatchWorkflow.Workflows) > 0
+}
+
+func hasWorkQueueScheduleTrigger(data *WorkflowData) bool {
+	if data == nil {
+		return false
+	}
+	events, parsed := activationEventSet(data.On)
+	return parsed && setutil.Contains(events, "schedule")
 }
 
 func validateWorkQueueConfiguration(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
-	if err := validateWorkQueueIssuesConfig(data); err != nil {
+	if err := data.Slices.WorkQueue.DecodeError(); err != nil {
 		return err
 	}
 	if err := configureWorkQueueMemory(data); err != nil {
 		return err
 	}
-	if data.SafeOutputs != nil && data.SafeOutputs.claimAdaptersParseError != nil {
-		return data.SafeOutputs.claimAdaptersParseError
+
+	opts := workqueueslice.ResolveOptions{
+		ParseFacts:           data.Slices.WorkQueue.ParseFacts,
+		HasScheduleTrigger:   hasWorkQueueScheduleTrigger(data),
+		HasDispatchTargets:   hasWorkQueueDispatchTargets(data),
+		StatusCommentEnabled: data.Slices.ActivationFeedback.StatusComment.Enabled(),
+		ScheduleSourceCount:  len(data.scheduleSources),
 	}
-	if data.SafeOutputs != nil && len(data.SafeOutputs.ClaimAdapters) > 0 && !isWorkQueueWorker(data) {
-		return errors.New("safe-outputs.claim-adapters require a declared work-queue worker; unassigned dispatchers cannot delegate ordinary effects")
+	if data.SafeOutputs != nil {
+		opts.ClaimAdaptersParseError = data.SafeOutputs.claimAdaptersParseError
+		opts.HasClaimAdapters = len(data.SafeOutputs.ClaimAdapters) > 0
 	}
-	value, configured := data.Tools["work-queue"]
-	if configured && value == false {
-		return errors.New("tools.work-queue: scheduling cannot be disabled; remove the tool to use an ordinary workflow")
+	if len(data.scheduleSources) == 1 && data.scheduleSources[0].fuzzyCron != "" {
+		source := data.scheduleSources[0]
+		opts.HasFuzzySchedule = true
+		opts.BuildBackoffSchedules = func() ([]string, error) {
+			return workQueueBackoffSchedules(source)
+		}
 	}
-	if !isWorkQueueEnabled(data) {
+
+	repoIssuesConfigured := data.Slices.WorkQueue.RepoIssuesConfigured
+	resolved, err := workqueueslice.Resolve(data.Slices.WorkQueue.Config, opts)
+	if err != nil {
+		return err
+	}
+	resolved.RepoIssuesConfigured = repoIssuesConfigured
+	data.Slices.WorkQueue = resolved
+	if resolved.Backoff != nil {
+		workQueueBackoffLog.Printf("Compiled work queue backoff: size=%d, step=%d, schedules=%v", resolved.Backoff.Size, resolved.Backoff.Step, resolved.Backoff.Schedules)
+	}
+	if !resolved.Enabled() {
 		return nil
 	}
-	if isWorkQueueWorker(data) {
-		if _, configured := data.RawFrontmatter["run-name"]; configured {
-			return errors.New("work-queue: worker run-name is reserved for dispatch correlation; remove run-name from frontmatter")
-		}
+	if resolved.IsWorker() {
 		data.RunName = workQueueWorkerRunName
 	}
-	if isWorkQueueParticipant(data) && data.StatusComment != nil && *data.StatusComment {
-		return errors.New("work-queue: status-comment writes are unscoped; use a Claim-scoped add-comment output")
-	}
-	if config, ok := value.(map[string]any); ok {
-		if required, exists := config["require-assignment"]; exists && required == false && isWorkQueueWorker(data) {
-			return errors.New("tools.work-queue.require-assignment: queue workers cannot disable assignment validation")
-		}
-		if _, exists := config["schedule-pool"]; exists && !isScheduledWorkQueueWorker(data) {
-			return errors.New("tools.work-queue.schedule-pool: requires worker: true and on.schedule")
-		}
-		if err := configureWorkQueueBackoff(data, config); err != nil {
-			return err
-		}
-		if condition, ok := data.RawFrontmatter["if"].(string); ok && isScheduledWorkQueueWorker(data) && (strings.Contains(condition, "github.event_name") || strings.Contains(condition, "github.event.schedule")) {
-			return errors.New("if: scheduled work-queue workers run their queued Work as workflow_dispatch, so a condition on github.event_name or github.event.schedule cannot hold for both the schedule run and its delivery; remove it")
-		}
-		if isWorkQueueWorker(data) && data.RawFrontmatter != nil {
-			if on, exists := data.RawFrontmatter["on"]; exists && !containsWorkflowDispatch(on) {
-				return errors.New("work-queue: workers require workflow_dispatch to receive their dispatch assignment")
-			}
-		}
-	}
-	data.WorkQueuePolicy = &WorkQueuePolicyConfig{}
-	if workQueueRuntimeRole(data) == "observer" {
+	if !resolved.IsParticipant(opts.HasDispatchTargets) {
 		return nil
 	}
 	return validateWorkQueueSafeOutputs(data)
@@ -94,14 +127,14 @@ func validateWorkQueueSafeOutputs(data *WorkflowData) error {
 			return errors.New("work-queue: delegated workflow/repository dispatch requires a trusted per-Claim delivery adapter; use work_queue_dispatch_next")
 		}
 	}
-	if data.LedgerConfig != nil || data.RepoMemoryConfig != nil || data.DriveMemoryConfig != nil {
+	if data.LedgerConfig != nil || data.DriveMemoryConfig != nil || (data.RepoMemoryConfig != nil && workQueueRuntimeRole(data) != "dispatcher") {
 		return errors.New("work-queue: standalone persistent ledger/repository/drive writes require a trusted per-Claim delivery adapter")
 	}
 	return nil
 }
 
 func (c *Compiler) validateWorkQueueTargets(data *WorkflowData, markdownPath string) error {
-	if data.WorkQueuePolicy == nil || !isWorkQueueParticipant(data) || data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
+	if !data.Slices.WorkQueue.HasPolicy() || !isWorkQueueParticipant(data) || data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
 		return nil
 	}
 	for _, name := range data.SafeOutputs.DispatchWorkflow.Workflows {
@@ -139,7 +172,7 @@ func resolveWorkQueueWorkerSource(name, markdownPath string) (string, error) {
 // workQueuePolicyEnvironment renders the env block shared by every queue step:
 // the runtime role and, for participants, the compiled v5 policy.
 func workQueuePolicyEnvironment(data *WorkflowData) []string {
-	if data == nil || data.WorkQueuePolicy == nil {
+	if data == nil || !data.Slices.WorkQueue.HasPolicy() {
 		return nil
 	}
 	lines := []string{
@@ -147,8 +180,11 @@ func workQueuePolicyEnvironment(data *WorkflowData) []string {
 		"          GH_AW_WORK_QUEUE_ENABLED: \"true\"\n",
 		"          GH_AW_WORK_QUEUE_ROLE: " + fmt.Sprintf("%q", workQueueRuntimeRole(data)) + "\n",
 	}
-	if data.WorkQueuePolicy.PolicyJSON != "" {
-		lines = append(lines, workQueuePolicyJSONEnvironment(data.WorkQueuePolicy.PolicyJSON)...)
+	if workQueueSubmitDisabled(data) {
+		lines = append(lines, "          GH_AW_WORK_QUEUE_ALLOW_SUBMIT: \"false\"\n")
+	}
+	if data.Slices.WorkQueue.PolicyJSON != "" {
+		lines = append(lines, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)
 	}
 	if isWorkQueueParticipant(data) && data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil {
 		budget := "1"

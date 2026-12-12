@@ -116,8 +116,13 @@ ARC DinD runners need outbound HTTPS (port 443) access from the runner pod. If y
 | `github.com` (or your GHES instance) | Git clone, API calls, Actions runtime |
 | `api.github.com` | Copilot CLI release-age metadata when required by the installer |
 | `api.githubcopilot.com` (or your enterprise Copilot endpoint) | Copilot engine communication |
+| `yourorg.ghe.com` (data residency) | Tenant Git and GitHub services |
+| `api.yourorg.ghe.com` (data residency) | Tenant CLI proxy upstream |
+| `copilot-api.yourorg.ghe.com` (data residency) | Tenant Copilot API and AWF api-proxy |
 | `ghcr.io` and `pkg-containers.githubusercontent.com` | Pull MCP gateway and AWF container images |
 | Domains in your workflow's `network.allowed` list | Agent egress (npm registries, PyPI, etc.) |
+
+Replace `yourorg` with your tenant name. Runner egress is separate from the agent-firewall allow-list; see [Debugging GHE Cloud with Data Residency](/gh-aw/troubleshooting/debug-ghe/#required-domains-reference) for sandbox domains and configuration.
 
 ### Intra-pod communication
 

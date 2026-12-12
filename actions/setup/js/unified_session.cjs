@@ -27,7 +27,7 @@ const { ARTIFACT_FILE: STRUCTURAL_DIFF_FILE, COMPONENT: STRUCTURAL_DIFF_COMPONEN
 const { isLegacyAgyCheckpointData } = require("./session_checkpoint.cjs");
 
 const SESSION_FILE_FORMAT_VERSION = 1;
-/** @typedef {{directory?: string}} StructuralDiffInput */
+/** @typedef {{directory?: string, crossRunFingerprints?: boolean}} StructuralDiffInput */
 // The conclusion's sanitized detection result; only it carries a trusted conclusion reason.
 const DETECTION_RESULT_PATH = "usage/detection/detection_result.json";
 const SAFE_OUTPUT_REPORT_PATH = "safe-output-errors.json";
@@ -1404,7 +1404,7 @@ function collectUnifiedSession({
     sources.push({ component: "memory", phase: "conclusion", path: "usage/aw_session.jsonl", events: memorySaves.map(data => ({ type: "memory.push", data: { ...data } })) });
   }
   if (structuralDiffs !== undefined) {
-    const events = collectStructuralDiffEvents(structuralDiffs.directory, [...masks], reason => report(path.join(rootDir, STRUCTURAL_DIFF_FILE), `structural_diff_${reason}`, undefined));
+    const events = collectStructuralDiffEvents(structuralDiffs.directory, [...masks], reason => report(path.join(rootDir, STRUCTURAL_DIFF_FILE), `structural_diff_${reason}`, undefined), structuralDiffs.crossRunFingerprints === true);
     sources.push({ component: STRUCTURAL_DIFF_COMPONENT, phase: "conclusion", path: STRUCTURAL_DIFF_FILE, events });
   }
   return finalizeUnifiedSession({ sources, warnings, routingEstimates, routingObservations, masks, engine, canonicalCopilot });

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -175,20 +176,20 @@ func TestRepoMemoryGitHubAppTargetValidation(t *testing.T) {
 	for _, target := range []string{"repository", "/repository", "owner/", "owner/repo/extra", "owner/repo name"} {
 		for _, field := range []string{"github-app", "github-app-read", "github-app-write"} {
 			t.Run(target+"/"+field, func(t *testing.T) {
-				_, err := parseRepoMemoryEntry(map[string]any{
+				_, err := testParseRepoMemoryEntry(map[string]any{
 					"target-repo": target,
 					field:         map[string]any{"client-id": "${{ vars.APP_ID }}", "private-key": "${{ secrets.APP_KEY }}"},
-				}, "test", "memory", false)
+				}, "test")
 				require.ErrorContains(t, err, "tools.repo-memory.target-repo must use owner/repo")
 			})
 		}
 	}
 	for _, target := range []string{"", "owner/repo", "${{ vars.MEMORY_REPO }}", "${{ github.repository }}"} {
 		t.Run(target, func(t *testing.T) {
-			_, err := parseRepoMemoryEntry(map[string]any{
+			_, err := testParseRepoMemoryEntry(map[string]any{
 				"target-repo": target,
 				"github-app":  map[string]any{"client-id": "${{ vars.APP_ID }}", "private-key": "${{ secrets.APP_KEY }}"},
-			}, "test", "memory", false)
+			}, "test")
 			require.NoError(t, err)
 		})
 	}
@@ -207,7 +208,7 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 			{name: "write fallback", separate: true, writeFallback: true},
 		} {
 			t.Run(target+"/"+tc.name, func(t *testing.T) {
-				memory := newDefaultRepoMemoryEntry("test", "memory")
+				memory := testDefaultRepoMemoryEntry("test")
 				memory.TargetRepo = target
 				memory.GitHubApp = &GitHubAppConfig{
 					AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: tc.writeFallback,
@@ -222,8 +223,8 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 					}
 				}
 				data := &WorkflowData{
-					RepoMemoryConfig:   &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}},
-					MaxDailyAICBackend: maxDailyAICBackendRepoMemory,
+					RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}},
+					Slices:           FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory}},
 				}
 				c := NewCompiler()
 				activation := strings.Join(c.buildActivationDailyAICGuardrailStep(data), "")
@@ -291,7 +292,7 @@ func TestRepoMemoryGitHubAppParsing(t *testing.T) {
 	} {
 		for _, field := range []string{"github-app", "github-app-read", "github-app-write"} {
 			t.Run(tc.name+"/"+field, func(t *testing.T) {
-				entry, err := parseRepoMemoryEntry(map[string]any{field: tc.app}, "test", "memory", false)
+				entry, err := testParseRepoMemoryEntry(map[string]any{field: tc.app}, "test")
 				if tc.fail {
 					require.Error(t, err)
 					assert.Contains(t, err.Error(), "tools.repo-memory."+field)
@@ -443,7 +444,7 @@ func TestRepoMemoryGitHubAppReadWriteCompilation(t *testing.T) {
 func TestRepoMemoryGitHubAppClone(t *testing.T) {
 	for _, target := range []string{"", "other/private-memory"} {
 		t.Run(target, func(t *testing.T) {
-			memory := newDefaultRepoMemoryEntry("test", "memory")
+			memory := testDefaultRepoMemoryEntry("test")
 			memory.TargetRepo = target
 			memory.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 			var b strings.Builder
@@ -463,7 +464,7 @@ func TestRepoMemoryGitHubAppClone(t *testing.T) {
 }
 
 func TestRepoMemoryGitHubAppOverridesAndFallback(t *testing.T) {
-	memory := newDefaultRepoMemoryEntry("test", "memory")
+	memory := testDefaultRepoMemoryEntry("test")
 	memory.TargetRepo = "target/memory"
 	memory.GitHubApp = &GitHubAppConfig{
 		AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}",
@@ -482,7 +483,7 @@ func TestRepoMemoryGitHubAppOverridesAndFallback(t *testing.T) {
 }
 
 func TestRepoMemoryGitHubAppExpressionTarget(t *testing.T) {
-	memory := newDefaultRepoMemoryEntry("test", "memory")
+	memory := testDefaultRepoMemoryEntry("test")
 	memory.TargetRepo = "${{ vars.MEMORY_REPO }}"
 	memory.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	for _, level := range []PermissionLevel{PermissionRead, PermissionWrite} {
@@ -519,7 +520,7 @@ func TestRepoMemoryGitHubAppDynamicTargetAuthorization(t *testing.T) {
 		{name: "malformed", target: "other/memory/extra", owner: "other", repositories: []string{"memory"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			memory := newDefaultRepoMemoryEntry("test", "memory")
+			memory := testDefaultRepoMemoryEntry("test")
 			memory.TargetRepo = "${{ inputs.memory_repo }}"
 			memory.GitHubApp = &GitHubAppConfig{
 				AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}", IgnoreIfMissing: true,
@@ -570,7 +571,7 @@ func TestRepoMemoryGitHubAppDynamicAllowlistValidation(t *testing.T) {
 		app["client-id"] = "${{ vars.APP_ID }}"
 		app["private-key"] = "${{ secrets.APP_KEY }}"
 		for _, field := range []string{"github-app", "github-app-read", "github-app-write"} {
-			_, err := parseRepoMemoryEntry(map[string]any{"target-repo": "${{ inputs.memory_repo }}", field: app}, "test", "memory", false)
+			_, err := testParseRepoMemoryEntry(map[string]any{"target-repo": "${{ inputs.memory_repo }}", field: app}, "test")
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "expression target-repo authorization")
 		}
@@ -578,7 +579,7 @@ func TestRepoMemoryGitHubAppDynamicAllowlistValidation(t *testing.T) {
 }
 
 func TestRepoMemoryGitHubAppStepIDsDoNotCollide(t *testing.T) {
-	first := newDefaultRepoMemoryEntry("test", "memory")
+	first := testDefaultRepoMemoryEntry("test")
 	first.ID = "foo"
 	first.TargetRepo = "${{ vars.MEMORY_REPO }}"
 	first.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}

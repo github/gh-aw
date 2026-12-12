@@ -90,8 +90,8 @@ func TestPolicyEnvMode(t *testing.T) {
 	require.NoError(t, ValidatePolicyEnv(env))
 	encoded, err := env.MarshalJSON()
 	require.NoError(t, err)
-	assert.Contains(t, string(encoded), `"board":{"concurrency":1,"max_attempts":1,"mode":"project"}`)
-	assert.Contains(t, string(encoded), `"default":{"concurrency":1,"max_attempts":1}`)
+	assert.Contains(t, string(encoded), `"board":{"concurrency":16,"max_attempts":3,"mode":"project"}`)
+	assert.Contains(t, string(encoded), `"default":{"concurrency":16,"max_attempts":3}`)
 
 	pool := env.Pools["board"]
 	pool.Mode = ModeIssue

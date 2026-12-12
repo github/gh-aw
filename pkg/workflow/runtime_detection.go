@@ -20,27 +20,30 @@ func cloneRuntimeRequirements(requirements []RuntimeRequirement) []RuntimeRequir
 	cloned := make([]RuntimeRequirement, len(requirements))
 	copy(cloned, requirements)
 	for i, req := range cloned {
-		if req.ExtraFields == nil {
-			continue
-		}
-		extraFields := make(map[string]any, len(req.ExtraFields))
-		maps.Copy(extraFields, req.ExtraFields)
-		cloned[i].ExtraFields = extraFields
+		cloned[i].Runtime = cloneRuntime(req.Runtime)
+		cloned[i].ExtraFields = maps.Clone(req.ExtraFields)
 	}
 	return cloned
 }
 
-func detectRuntimeRequirementsCached(workflowData *WorkflowData) []RuntimeRequirement {
+func (c *Compiler) detectRuntimeRequirementsCached(workflowData *WorkflowData) []RuntimeRequirement {
 	if workflowData == nil {
 		return nil
 	}
-	if workflowData.CachedRuntimeRequirementsSet {
-		return cloneRuntimeRequirements(workflowData.CachedRuntimeRequirements)
+	if c == nil {
+		return DetectRuntimeRequirements(workflowData)
+	}
+	if c.compileState.runtimeRequirementsData == workflowData {
+		return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
 	}
 	requirements := DetectRuntimeRequirements(workflowData)
-	workflowData.CachedRuntimeRequirements = cloneRuntimeRequirements(requirements)
-	workflowData.CachedRuntimeRequirementsSet = true
-	return cloneRuntimeRequirements(workflowData.CachedRuntimeRequirements)
+	if c.compileState.runtimeRequirementsData == nil {
+		c.compileState.runtimeRequirements = requirements
+		c.compileState.runtimeRequirementsData = workflowData
+		return cloneRuntimeRequirements(requirements)
+	}
+	// Preserve the rendered compile's cached requirements when validation inspects a distinct WorkflowData (e.g. dry-run).
+	return requirements
 }
 
 // DetectRuntimeRequirements analyzes workflow data to detect required runtimes

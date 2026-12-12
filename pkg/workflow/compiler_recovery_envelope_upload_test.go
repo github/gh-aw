@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,10 +15,10 @@ import (
 
 func TestRecoveryEnvelopeValidationFollowsAllSecretMasks(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{SecretMasking: &SecretMaskingConfig{Steps: []map[string]any{
+	data := &WorkflowData{Slices: FeatureSlices{SecretMasking: secretmasking.Config{Steps: []map[string]any{
 		{"id": "custom_mask", "run": "echo masking"},
 		{"run": "echo second mask"},
-	}}}
+	}}}}
 	var output strings.Builder
 	compiler.generateTrackedSecretRedactionStep(&output, "", data, false)
 	content := output.String()

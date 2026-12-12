@@ -4,7 +4,7 @@
 // https://arxiv.org/html/2612.06202v1#S4.SS1. This implementation uses standard LSP
 // evidence and does not reproduce Compose's AST grouping or LLM clustering.
 const { createHash, createHmac } = require("node:crypto");
-const { MAX_FILES, MAX_FILE_BYTES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, MAX_GROUPS } = require("./structural_diff_limits.cjs");
+const { MAX_FILES, MAX_FILE_BYTES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, MAX_GROUPS, CROSS_RUN_FINGERPRINT_VERSION } = require("./structural_diff_limits.cjs");
 
 const VERSION = 1;
 const MAX_ENTRIES = 4096;
@@ -19,7 +19,7 @@ const FEATURES = /** @type {const} */ ["symbols", "semanticTokens", "selectionRa
 /** @typedef {[number, number]} Span */
 /** @typedef {{anchors: Map<string, number | null>, boundaries: number[], byKind: Map<number, Span[]>}} SymbolData */
 /** @typedef {{ranges: Span[], status: Coverage, symbols?: SymbolData}} Evidence */
-/** @typedef {{operation: Operation, fingerprint: string, evidence: Feature[]}} Edit */
+/** @typedef {{operation: Operation, fingerprint: string, evidence: Feature[], crossRunFingerprint?: import("./types/unified_session").StructuralDiffCrossRunFingerprint}} Edit */
 /** @typedef {{pathId: string, change: Operation, mode: "structural" | "mixed" | "textual" | "unavailable", fingerprint: string | null, edits: Edit[], omittedEdits: number}} Observation */
 
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -339,15 +339,25 @@ function observe(change, pathId, coverage, maxEdits, key) {
     if (evidence.length) structural++;
     else textual++;
 
+    const canonicalEdit = [editOperation, editShape(before, after, a, b, c, d, evidence), before.doc.text.slice(a, b), after.doc.text.slice(c, d)];
     /** @type {Edit} */
     const edit = {
       operation: editOperation,
-      fingerprint: fingerprint("edit", [editOperation, editShape(before, after, a, b, c, d, evidence), before.doc.text.slice(a, b), after.doc.text.slice(c, d)], key),
+      fingerprint: fingerprint("edit", canonicalEdit, key),
       evidence,
     };
+    // Keep the legacy file fingerprint independent of optional publication fields.
     fileHash.update(JSON.stringify(edit));
-    if (observation.edits.length < maxEdits) observation.edits.push(edit);
-    else observation.omittedEdits++;
+    if (observation.edits.length < maxEdits) {
+      if (evidence.length && change.languageId) {
+        const version = CROSS_RUN_FINGERPRINT_VERSION;
+        const sha256 = createHash("sha256")
+          .update(JSON.stringify([version, "structural-edit", change.languageId, canonicalEdit]))
+          .digest("hex");
+        edit.crossRunFingerprint = { version, sha256 };
+      }
+      observation.edits.push(edit);
+    } else observation.omittedEdits++;
   }
   observation.mode = structural ? (textual ? "mixed" : "structural") : "textual";
   observation.fingerprint = `s${VERSION}:${fileHash.digest("hex")}`;

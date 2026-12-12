@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/stretchr/testify/require"
 )
@@ -31,8 +32,7 @@ func awQueueCompilerFixture(t *testing.T, config string) (*Compiler, string) {
 
 func awQueueDispatcherFixture() *WorkflowData {
 	return &WorkflowData{
-		Tools:          map[string]any{"work-queue": true},
-		RawFrontmatter: map[string]any{},
+		Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"beta"}},
 		},
@@ -45,7 +45,7 @@ func compileAWQueuePolicy(t *testing.T, c *Compiler, data *WorkflowData, path st
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.NoError(t, c.configureAWWorkQueue(data, path))
 	require.NoError(t, c.validateWorkQueueTargets(data, path))
-	policy, err := workqueue.ParsePolicyEnv([]byte(strings.ReplaceAll(data.WorkQueuePolicy.PolicyJSON, "${{ github.repository }}", "owner/repo")))
+	policy, err := workqueue.ParsePolicyEnv([]byte(strings.ReplaceAll(data.Slices.WorkQueue.PolicyJSON, "${{ github.repository }}", "owner/repo")))
 	require.NoError(t, err)
 	return policy
 }
@@ -61,12 +61,12 @@ func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
 			require.Equal(t, 4096, policy.PendingLimit)
 			require.Nil(t, policy.Issues)
 			pool := policy.Pools["default"]
-			require.Equal(t, 1, pool.Concurrency)
-			require.Equal(t, 1, pool.MaxAttempts)
+			require.Equal(t, 16, pool.Concurrency)
+			require.Equal(t, 3, pool.MaxAttempts)
 			require.Equal(t, []string{"alpha", "beta"}, policy.Workers)
 			require.Equal(t, "owner/repo", policy.EffectScope)
-			require.Contains(t, data.WorkQueuePolicy.PolicyJSON, `"effect_scope":"${{ github.repository }}"`)
-			require.NotContains(t, data.WorkQueuePolicy.PolicyJSON, `"profiles"`, "workers are listed once, not per pool")
+			require.Contains(t, data.Slices.WorkQueue.PolicyJSON, `"effect_scope":"${{ github.repository }}"`)
+			require.NotContains(t, data.Slices.WorkQueue.PolicyJSON, `"profiles"`, "workers are listed once, not per pool")
 			env := strings.Join(workQueuePolicyEnvironment(data), "")
 			require.Contains(t, env, "GH_AW_WORK_QUEUE_POLICY:")
 			require.NotContains(t, env, "GH_AW_WORK_QUEUE_ISSUES")
@@ -109,7 +109,7 @@ func TestAWQueueDocumentedSettings(t *testing.T) {
 		pendingLimit int
 		maxAttempts  int
 	}{
-		{doc: "patterns/workqueue-ops.md", concurrency: 1, pendingLimit: 4096, maxAttempts: 1},
+		{doc: "patterns/workqueue-ops.md", concurrency: 1, pendingLimit: 4096, maxAttempts: 3},
 		{doc: "reference/work-queue.md", concurrency: 3, pendingLimit: 30, maxAttempts: 3},
 	} {
 		t.Run(tc.doc, func(t *testing.T) {
@@ -123,6 +123,24 @@ func TestAWQueueDocumentedSettings(t *testing.T) {
 			require.Nil(t, policy.Issues)
 			require.Equal(t, map[string]workqueue.PoolEnv{"default": {Concurrency: tc.concurrency, MaxAttempts: tc.maxAttempts}}, policy.Pools)
 		})
+	}
+}
+
+func TestAWQueuePruneClaimBranches(t *testing.T) {
+	for config, enabled := range map[string]bool{
+		`{}`: false,
+		`{"work_queue":{"prune_claim_branches":false}}`: false,
+		`{"work_queue":{"prune_claim_branches":true}}`:  true,
+	} {
+		c, path := awQueueCompilerFixture(t, config)
+		data := awQueueDispatcherFixture()
+		policy := compileAWQueuePolicy(t, c, data, path)
+		require.Equal(t, enabled, policy.PruneClaimBranches)
+		require.Equal(t, enabled, strings.Contains(workQueueRepositoryPolicyJSON([]*WorkflowData{data}), `"prune_claim_branches":true`))
+	}
+	for _, value := range []string{`null`, `1`, `"true"`} {
+		_, err := workqueue.ParseSettings([]byte(`{"prune_claim_branches":` + value + `}`))
+		require.ErrorContains(t, err, "work_queue.prune_claim_branches")
 	}
 }
 
@@ -145,7 +163,11 @@ func TestAWQueueConfigErrorsDoNotFallBackToDefaults(t *testing.T) {
 func TestAWQueueRejectsGlobalAndWorkflowIssueDefinitions(t *testing.T) {
 	c, _ := awQueueCompilerFixture(t, `{"work_queue":{"issues":true}}`)
 	data := awQueueDispatcherFixture()
-	data.Tools["work-queue"] = map[string]any{"issues": true}
+	data.Slices.WorkQueue = workqueueslice.FromConfig(workqueueslice.Config{
+		Enabled:                true,
+		WorkflowIssuesDeclared: true,
+		Issues:                 &workqueueslice.IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
+	}, workqueueslice.ParseFacts{})
 	require.ErrorContains(t, c.applyRepositoryWorkQueueOptions(data), "conflicts")
 }
 
@@ -160,7 +182,7 @@ func TestAWQueueInvalidConfigDoesNotWarnAboutDefaults(t *testing.T) {
 
 func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {
 	c, path := awQueueCompilerFixture(t, `{"work_queue":{"pools":{"default":{"concurrency":2}}}}`)
-	data := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}
+	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
 	policy := compileAWQueuePolicy(t, c, data, filepath.Join(filepath.Dir(path), "alpha.md"))
 	require.Equal(t, 2, policy.Pools["default"].Concurrency)
 	require.Contains(t, policy.Workers, "alpha")
@@ -170,9 +192,20 @@ func TestAWQueueWorkerCarriesCompiledPolicy(t *testing.T) {
 }
 
 func TestAWQueueRepositoryPolicyPrefersIssueProjection(t *testing.T) {
-	plain := &WorkflowData{WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"plain":true}`}}
-	issues := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"issues": true}}, WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"issues":true}`}}
-	observer := &WorkflowData{WorkQueuePolicy: &WorkQueuePolicyConfig{}}
+	plain := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueuePolicySlice(`{"plain":true}`)}}
+	issues := &WorkflowData{
+		Slices: FeatureSlices{
+			WorkQueue: workqueueslice.Resolved{
+				Config: workqueueslice.Config{
+					Enabled: true,
+					Issues:  &workqueueslice.IssuesConfig{Label: "work", TitlePrefix: "[WQ]", OrphanedAfterDays: 30},
+				},
+				PolicyResolved: true,
+				PolicyJSON:     `{"issues":true}`,
+			},
+		},
+	}
+	observer := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueuePolicySlice("")}}
 	require.Empty(t, workQueueRepositoryPolicyJSON([]*WorkflowData{nil, observer}))
 	require.JSONEq(t, `{"plain":true}`, workQueueRepositoryPolicyJSON([]*WorkflowData{observer, plain}))
 	require.JSONEq(t, `{"issues":true}`, workQueueRepositoryPolicyJSON([]*WorkflowData{plain, issues}))

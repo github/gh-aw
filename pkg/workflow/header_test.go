@@ -95,7 +95,7 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 		Command:            []string{"test"},
 		CommandEvents:      []string{"issue_comment"},
 		CommandCentralized: true,
-		Tools:              map[string]any{"work-queue": map[string]any{"issues": true}},
+		Slices:             FeatureSlices{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"issues": true})},
 		CheckoutConfigs:    []*CheckoutConfig{{Repository: "my-org/target-repo", Current: true}},
 		SafeOutputs:        &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 	}}
@@ -126,8 +126,18 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 				RepoConfig:       config,
 				NoLogo:           tt.noLogo,
 			}))
-			require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, dir, config, tt.noLogo))
-			require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, config, tt.noLogo))
+			require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+				WorkflowDataList: data,
+				WorkflowDir:      dir,
+				RepoConfig:       config,
+				NoLogo:           tt.noLogo,
+			}))
+			require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+				WorkflowDataList: data,
+				WorkflowDir:      dir,
+				RepoConfig:       config,
+				NoLogo:           tt.noLogo,
+			}))
 			for _, path := range paths {
 				content, err := os.ReadFile(filepath.Join(dir, path))
 				require.NoError(t, err)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,13 +21,13 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 	}{
 		{"pre-steps", WorkflowData{PreSteps: "- run: echo unsafe"}},
 		{"pre-agent-steps", WorkflowData{PreAgentSteps: "- run: echo unsafe"}},
-		{"on.steps", WorkflowData{OnSteps: []map[string]any{{"run": "echo unsafe"}}}},
+		{"on.steps", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}}}},
 		{"custom MCP servers", WorkflowData{ResolvedMCPServers: map[string]any{"external": map[string]any{"command": "unsafe"}}}},
 		{"custom MCP servers", WorkflowData{ParsedTools: &Tools{Custom: map[string]MCPServerConfig{"external": {Command: "unsafe"}}}}},
 		{"mcp-scripts", WorkflowData{MCPScripts: &MCPScriptsConfig{}}},
 		{"safe-outputs.scripts", WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"publish": {}}}}},
 		{"permissions.id-token", WorkflowData{Permissions: "permissions:\n  id-token: write\n"}},
-		{"on.permissions.id-token", WorkflowData{OnPermissions: NewPermissionsParser("permissions:\n  id-token: write\n").ToPermissions()}},
+		{"on.permissions.id-token", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Permissions: &activationhooks.Permissions{Scopes: map[string]string{"id-token": "write"}}}}}},
 		{"jobs.agent.pre-steps", WorkflowData{Jobs: map[string]any{"agent": map[string]any{"pre-steps": []any{map[string]any{"run": "echo unsafe"}}}}}},
 		{"jobs.activation.steps", WorkflowData{Jobs: map[string]any{"activation": map[string]any{"steps": []any{map[string]any{"run": "echo unsafe"}}}}}},
 		{"jobs.agent.permissions", WorkflowData{Jobs: map[string]any{"agent": map[string]any{"permissions": map[string]any{"id-token": "write"}}}}},

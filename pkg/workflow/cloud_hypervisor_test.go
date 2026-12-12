@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,6 +26,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 		require.NotEmpty(t, step)
 		content := strings.Join(step, "\n")
 		assert.Contains(t, content, "Grant runner access to KVM")
+		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_kvm_access.sh")
 	})
 
@@ -32,6 +35,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 		require.NotEmpty(t, step)
 		content := strings.Join(step, "\n")
 		assert.Contains(t, content, "Check host eligibility for cloud-hypervisor")
+		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_host_preflight.sh")
 	})
 
@@ -43,7 +47,61 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 		assert.Contains(t, content, "id: cloud-hypervisor-bundle")
 		assert.Contains(t, content, "GH_AW_AWF_VERSION: v0.28.1")
 		assert.Contains(t, content, "cloud_hypervisor_setup_bundle.sh")
+		assert.NotContains(t, content, "if:", "both runner profiles must verify the release bundle")
 	})
+}
+
+func TestMicroVMRunnerGuard(t *testing.T) {
+	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
+		t.Run(string(runtime), func(t *testing.T) {
+			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}}
+			for _, pin := range []string{"v0.29.25", "latest", "v0.29.26-rc.1"} {
+				data.SandboxConfig.Agent.Version = pin
+				step := strings.Join(generateMicroVMRunnerGuard(data), "\n")
+				assert.Contains(t, step, "if: runner.environment != 'github-hosted'", pin)
+				assert.Contains(t, step, "v0.29.26 or newer", pin)
+				assert.Contains(t, step, "exit 1", pin)
+			}
+			data.SandboxConfig.Agent.Version = "v0.29.26"
+			assert.Empty(t, generateMicroVMRunnerGuard(data))
+		})
+	}
+	enclave := cloudHypervisorEnclaveWorkflowData(true, false)
+	enclave.NetworkPermissions.Firewall.Version = "v0.29.26"
+	guard := strings.Join(generateMicroVMRunnerGuard(enclave), "\n")
+	assert.Contains(t, guard, "if: runner.environment != 'github-hosted'")
+	assert.Contains(t, guard, "Cloud Hypervisor enclaves require a GitHub-hosted")
+}
+
+func TestCompileSelfHostedMicroVMPrimary(t *testing.T) {
+	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
+		t.Run(string(runtime), func(t *testing.T) {
+			config := string(runtime)
+			if runtime == AgentRuntimeNVX {
+				config += "\n    nvx: {}"
+			}
+			lock := compileWorkflowAndReadLock(t, fmt.Sprintf(`---
+on: workflow_dispatch
+runs-on: [self-hosted, linux, x64, awf-kvm]
+engine: copilot
+sandbox:
+  agent:
+    runtime: %s
+---
+Report the guest hostname.
+`, config))
+			assert.NotContains(t, lock, "Check microVM runner compatibility", "the default pin supports self-hosted runners")
+			assert.Contains(t, lock, "--container-runtime "+string(runtime))
+			assert.Contains(t, lock, string(constants.DefaultFirewallVersion))
+			if runtime == AgentRuntimeNVX {
+				assert.Contains(t, lock, "nvx_host_preflight.sh")
+			} else {
+				assert.Contains(t, lock, "Grant runner access to KVM\n        if: runner.environment == 'github-hosted'")
+				assert.Contains(t, lock, "Check host eligibility for cloud-hypervisor\n        if: runner.environment == 'github-hosted'")
+				assert.Contains(t, lock, "cloud_hypervisor_setup_bundle.sh")
+			}
+		})
+	}
 }
 
 func TestCloudHypervisorInstallStepOrderInBuildNpmEngineInstallStepsWithAWF(t *testing.T) {
@@ -363,7 +421,7 @@ func TestCloudHypervisorAWFConfigJSON(t *testing.T) {
 func TestCloudHypervisorValidationArcDindIncompatible(t *testing.T) {
 	workflowData := &WorkflowData{
 		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}},
-		RunnerConfig:  &RunnerConfig{Topology: RunnerTopologyArcDind},
+		Slices:        FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
 		},
@@ -451,8 +509,8 @@ func TestCloudHypervisorValidationAllowsEnclaves(t *testing.T) {
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
 		},
-		Tools:    map[string]any{"github": map[string]any{"mode": "remote"}},
-		Enclaves: EnclavesConfig{{}},
+		Tools:  map[string]any{"github": map[string]any{"mode": "remote"}},
+		Slices: FeatureSlices{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{{}}}},
 	}
 
 	require.NoError(t, validateSandboxConfig(workflowData))
@@ -489,6 +547,8 @@ sandbox:
 	require.NoError(t, err)
 	lockStr := string(lockContent)
 
+	assert.Contains(t, lockStr, "Check microVM runner compatibility")
+	assert.Less(t, strings.Index(lockStr, "Check microVM runner compatibility"), strings.Index(lockStr, "Grant runner access to KVM"))
 	assert.Contains(t, lockStr, "Grant runner access to KVM")
 	assert.Contains(t, lockStr, "Check host eligibility for cloud-hypervisor")
 	assert.Contains(t, lockStr, "Download and verify cloud-hypervisor bundle")

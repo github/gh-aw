@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 )
 
 // ========================================
@@ -57,7 +59,7 @@ func TestBuildPreActivationJobWithStopTime(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		StopTime:    "2024-12-31T23:59:59Z",
+		Slices:      FeatureSlices{RunGating: rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"}},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
@@ -102,12 +104,15 @@ func TestBuildActivationJob(t *testing.T) {
 func TestBuildActivationJobWithReaction(t *testing.T) {
 	compiler := NewCompiler()
 
-	statusCommentTrue := true
 	workflowData := &WorkflowData{
-		Name:          "Test Workflow",
-		AIReaction:    "rocket",
-		StatusComment: &statusCommentTrue,
-		SafeOutputs:   &SafeOutputsConfig{},
+		Name: "Test Workflow",
+		Slices: FeatureSlices{
+			ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket},
+				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+			},
+		},
+		SafeOutputs: &SafeOutputsConfig{},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")

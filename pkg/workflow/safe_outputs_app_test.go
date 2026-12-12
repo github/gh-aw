@@ -155,33 +155,6 @@ safe-outputs:
 	assert.Contains(t, stepsStr, "github-token: ${{ steps.safe-outputs-app-token.outputs.token || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}")
 }
 
-func TestSafeOutputsAppIgnoreIfMissingInvalidType(t *testing.T) {
-	app := parseAppConfig(map[string]any{
-		"client-id":         "${{ vars.APP_ID }}",
-		"private-key":       "${{ secrets.APP_PRIVATE_KEY }}",
-		"ignore-if-missing": "not-a-bool",
-	})
-
-	require.NotNil(t, app)
-	assert.False(t, app.IgnoreIfMissing)
-	assert.False(t, app.shouldIgnoreMissingKey())
-}
-
-func TestParseAppConfigClonesTypedCollections(t *testing.T) {
-	repositories := []string{"gh-aw"}
-	permissions := map[string]string{"members": "read"}
-
-	app := parseAppConfig(map[string]any{
-		"repositories": repositories,
-		"permissions":  permissions,
-	})
-	app.Repositories[0] = "other"
-	app.Permissions["members"] = "write"
-
-	assert.Equal(t, []string{"gh-aw"}, repositories)
-	assert.Equal(t, map[string]string{"members": "read"}, permissions)
-}
-
 func TestBuildIgnoreIfMissingCondition(t *testing.T) {
 	tests := []struct {
 		name       string

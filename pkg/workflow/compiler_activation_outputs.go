@@ -52,7 +52,7 @@ func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildCo
 		ctx.steps = append(ctx.steps, "      - name: Remove trigger label\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.RemoveTriggerLabelStepID))
 		ctx.steps = appendDailyAICQuotaStepIf(ctx.steps, data)
-		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 		ctx.steps = append(ctx.steps, "        env:\n")
 		labelNamesJSON, err := json.Marshal(data.LabelCommand)
 		if err != nil {
@@ -71,7 +71,7 @@ func (c *Compiler) addActivationCommandAndLabelOutputs(ctx *activationJobBuildCo
 		compilerActivationJobLog.Print("Adding get-trigger-label step for label-command workflow")
 		ctx.steps = append(ctx.steps, "      - name: Get trigger label name\n")
 		ctx.steps = append(ctx.steps, fmt.Sprintf("        id: %s\n", constants.GetTriggerLabelStepID))
-		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+		ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 		if len(data.Command) > 0 {
 			ctx.steps = append(ctx.steps, "        env:\n")
 			if ctx.preActivationJob {
@@ -96,7 +96,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 	data := ctx.data
 	compilerActivationJobLog.Printf("Configuring activation needs and condition: pre_activation=%t, has_if=%t", ctx.preActivationJob, data.If != "")
 	customJobsBeforeActivation := c.getCustomJobsDependingOnPreActivation(data.Jobs)
-	for _, jobName := range data.OnNeeds {
+	for _, jobName := range data.Slices.ActivationHooks.Needs {
 		if !slices.Contains(customJobsBeforeActivation, jobName) {
 			customJobsBeforeActivation = append(customJobsBeforeActivation, jobName)
 		}
@@ -198,7 +198,7 @@ func (c *Compiler) addActivationArtifactUploadStep(ctx *activationJobBuildContex
 	}
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/"+constants.GithubRateLimitsFilename.String()+"\n")
 	ctx.steps = append(ctx.steps, "            /tmp/gh-aw/base\n")
-	if len(ctx.data.AmbientFolders) > 0 {
+	if hasAmbientFolders(ctx.data) {
 		ctx.steps = append(ctx.steps, "            /tmp/gh-aw/ambient-folders\n")
 	}
 	// Include the engine-specific sub-agent staging directory only when inline agents are enabled.
@@ -230,7 +230,7 @@ func (c *Compiler) addActivationSkillInventoryStep(ctx *activationJobBuildContex
 	ctx.steps = append(ctx.steps,
 		"      - name: Inventory installed skills\n",
 		"        if: success() || failure()\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", ctx.data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_SKILL_DIR", skillDir),
 	)
@@ -260,7 +260,7 @@ func (c *Compiler) addWorkQueueSnapshotStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps,
 		"      - name: Snapshot work queue state\n",
 		"        id: work_queue_snapshot\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", ctx.data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 	)
 	ctx.steps = append(ctx.steps, workQueuePolicyEnvironment(ctx.data)...)
 	if workQueueRequiresAssignment(ctx.data) {
@@ -300,52 +300,26 @@ func workQueueAssignmentOpenCondition() ConditionNode {
 }
 
 func isWorkQueueEnabled(data *WorkflowData) bool {
-	if data == nil || data.Tools == nil {
-		return false
-	}
-	value, configured := data.Tools["work-queue"]
-	return configured && value != false
+	return data != nil && data.Slices.WorkQueue.Enabled()
 }
 
 func isWorkQueueWorker(data *WorkflowData) bool {
-	if data == nil || data.Tools == nil {
-		return false
-	}
-	config, ok := data.Tools["work-queue"].(map[string]any)
-	if !ok {
-		return false
-	}
-	worker, ok := config["worker"].(bool)
-	return ok && worker
+	return data != nil && data.Slices.WorkQueue.IsWorker()
 }
 
 func workQueueRuntimeRole(data *WorkflowData) string {
-	if workQueueRequiresAssignment(data) {
-		return "worker"
+	if data == nil {
+		return "observer"
 	}
-	if data != nil && data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil && len(data.SafeOutputs.DispatchWorkflow.Workflows) > 0 {
-		return "dispatcher"
-	}
-	return "observer"
+	return data.Slices.WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data))
 }
 
 func isWorkQueueParticipant(data *WorkflowData) bool {
-	return isWorkQueueEnabled(data) && workQueueRuntimeRole(data) != "observer"
+	return data != nil && data.Slices.WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data))
 }
 
 func workQueueRequiresAssignment(data *WorkflowData) bool {
-	if isWorkQueueWorker(data) {
-		return true
-	}
-	if data == nil || data.Tools == nil {
-		return false
-	}
-	config, ok := data.Tools["work-queue"].(map[string]any)
-	if !ok {
-		return false
-	}
-	required, ok := config["require-assignment"].(bool)
-	return ok && required
+	return data != nil && data.Slices.WorkQueue.RequiresAssignment()
 }
 
 // addActivationInfoArtifactUploadStep appends an archived upload of aw_info.json.
@@ -366,9 +340,9 @@ func (c *Compiler) addActivationInfoArtifactUploadStep(ctx *activationJobBuildCo
 // buildActivationEnvironment prefers the manual-approval environment and otherwise
 // inherits the workflow environment so activation uses the configured protection rules.
 func (c *Compiler) buildActivationEnvironment(ctx *activationJobBuildContext) string {
-	if ctx.data.ManualApproval != "" {
+	if ctx.data.Slices.RunGating.HasManualApproval() {
 		compilerActivationJobLog.Print("Activation job uses manual-approval environment gate")
-		manualApproval := stringutil.StripANSI(ctx.data.ManualApproval)
+		manualApproval := stringutil.StripANSI(ctx.data.Slices.RunGating.ManualApproval)
 		var environmentConfig map[string]any
 		if err := yaml.Unmarshal([]byte(ctx.data.Environment), &environmentConfig); err == nil {
 			if environment, ok := environmentConfig["environment"].(map[string]any); ok {

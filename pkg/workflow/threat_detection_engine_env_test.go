@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -33,8 +35,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 			t.Errorf("expected conclusion steps to contain %q", want)
 		}
 		data.SafeOutputs.AddComments = &AddCommentsConfig{}
-		enabled := true
-		data.StatusComment = &enabled
+		data.Slices.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
 		job, err := compiler.buildConclusionJob(data, "agent", []string{"add_comment"})
 		if err != nil {
 			t.Fatal(err)
@@ -712,10 +713,8 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 
 	t.Run("arc-dind: emits daemon-visible staging step and uses RUNNER_TEMP copilot path", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
-			RunnerConfig: &RunnerConfig{
-				Topology: RunnerTopologyArcDind,
-			},
+			AI:     "copilot",
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -748,7 +747,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 	t.Run("non-arc-dind: resolves activated Copilot CLI binary", func(t *testing.T) {
 		data := &WorkflowData{
 			AI: "copilot",
-			// RunnerConfig is nil → default topology
+			// Slices.Runner is zero → default topology
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},

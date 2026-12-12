@@ -320,14 +320,10 @@ func copilotSDKInstallVersion(data *WorkflowData) string {
 	return string(constants.DefaultCopilotSDKNPMVersion)
 }
 
-// resolveAgentImageRunnerIdentifier returns a stable identifier for the configured runs-on value.
+// formatAgentImageRunnerIdentifier returns a stable identifier for the resolved runs-on value.
 // For string values it returns the value directly; for array/object values it returns JSON.
-func resolveAgentImageRunnerIdentifier(frontmatter map[string]any) string {
-	if frontmatter == nil {
-		return ""
-	}
-	runsOn, exists := frontmatter["runs-on"]
-	if !exists || runsOn == nil {
+func formatAgentImageRunnerIdentifier(runsOn any) string {
+	if runsOn == nil {
 		return ""
 	}
 	if rawRunner, ok := runsOn.(string); ok {

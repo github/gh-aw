@@ -36,18 +36,18 @@ func TestLinearConventionalSecretDefaultsAndOverrides(t *testing.T) {
 	imports = strings.ReplaceAll(imports, "      writer-secret: LINEAR_WRITE_API_KEY\n", "")
 	_, data, _, err := parseLinearConnectorWorkflow(t, imports, "tools:\n  linear: [get-issue]\nsafe-outputs:\n  staged: true\n  linear-add-comment:\n")
 	require.NoError(t, err)
-	require.Equal(t, []string{"LINEAR_READ_API_KEY"}, data.Connectors["linear"].Agent.Secrets())
-	require.Equal(t, []string{"LINEAR_WRITE_API_KEY"}, data.Connectors["linear"].SafeOutputs.Secrets())
+	require.Equal(t, []string{"LINEAR_READ_API_KEY"}, data.Connectors.Resolved["linear"].Agent.Secrets())
+	require.Equal(t, []string{"LINEAR_WRITE_API_KEY"}, data.Connectors.Resolved["linear"].SafeOutputs.Secrets())
 	_, overridden, _, err := parseLinearConnectorWorkflow(t, linearConnectorImport, "tools:\n  linear: [get-issue]\nsafe-outputs:\n  linear-add-comment:\n")
 	require.NoError(t, err)
-	require.Equal(t, []string{"LINEAR_READ_API_KEY"}, overridden.Connectors["linear"].Agent.Secrets())
-	require.Equal(t, []string{"LINEAR_WRITE_API_KEY"}, overridden.Connectors["linear"].SafeOutputs.Secrets())
+	require.Equal(t, []string{"LINEAR_READ_API_KEY"}, overridden.Connectors.Resolved["linear"].Agent.Secrets())
+	require.Equal(t, []string{"LINEAR_WRITE_API_KEY"}, overridden.Connectors.Resolved["linear"].SafeOutputs.Secrets())
 	shared := strings.ReplaceAll(linearConnectorImport, "LINEAR_READ_API_KEY", "LINEAR_API_KEY")
 	shared = strings.ReplaceAll(shared, "LINEAR_WRITE_API_KEY", "LINEAR_API_KEY")
 	_, compatible, _, err := parseLinearConnectorWorkflow(t, shared, "tools:\n  linear: [get-issue]\nsafe-outputs:\n  linear-add-comment:\n")
 	require.NoError(t, err)
-	require.Equal(t, []string{"LINEAR_API_KEY"}, compatible.Connectors["linear"].Agent.Secrets())
-	require.Equal(t, []string{"LINEAR_API_KEY"}, compatible.Connectors["linear"].SafeOutputs.Secrets())
+	require.Equal(t, []string{"LINEAR_API_KEY"}, compatible.Connectors.Resolved["linear"].Agent.Secrets())
+	require.Equal(t, []string{"LINEAR_API_KEY"}, compatible.Connectors.Resolved["linear"].SafeOutputs.Secrets())
 }
 
 func parseLinearConnectorWorkflow(t *testing.T, imports, selection string) (*Compiler, *WorkflowData, string, error) {
@@ -71,7 +71,7 @@ func TestLinearConnectorWorkflowCompilation(t *testing.T) {
 		"tools:\n  linear: [get-issue, resolve-team, resolve-project, read-only]\n"+
 			"safe-outputs:\n  linear-create-issue:\n  linear-update-issue:\n  linear-add-comment:\n")
 	require.NoError(t, err)
-	config := data.Connectors["linear"]
+	config := data.Connectors.Resolved["linear"]
 	require.NotNil(t, config)
 	require.Nil(t, config.Context)
 	require.Equal(t, []string{"LINEAR_READ_API_KEY", "LINEAR_READ_MCP_TOKEN"}, config.Agent.Secrets())
@@ -126,11 +126,11 @@ func TestLinearConnectorWorkflowIndependentSelections(t *testing.T) {
 			_, data, _, err := parseLinearConnectorWorkflow(t, linearConnectorImport, test.selection)
 			require.NoError(t, err)
 			if test.name == "omitted" {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				require.NotContains(t, data.Tools, "linear")
 				return
 			}
-			config := data.Connectors["linear"]
+			config := data.Connectors.Resolved["linear"]
 			require.NotNil(t, config)
 			require.Equal(t, test.agent, config.Agent != nil)
 			require.Nil(t, config.Context)
@@ -204,7 +204,7 @@ func TestLinearConnectorResourceInputs(t *testing.T) {
 	}
 	_, data, _, err := parseLinearConnectorWorkflow(t, "imports: ['.github/workflows/connectors/linear.md']\n", "")
 	require.NoError(t, err)
-	require.Empty(t, data.Connectors)
+	require.Empty(t, data.Connectors.Resolved)
 	_, data, _, err = parseLinearConnectorWorkflow(t, `imports:
   - uses: ".github/workflows/connectors/linear.md"
     with:
@@ -212,13 +212,13 @@ func TestLinearConnectorResourceInputs(t *testing.T) {
       issues: [22222222-2222-4222-8222-222222222222]
 `, "safe-outputs:\n  linear-add-comment:\n")
 	require.NoError(t, err)
-	require.Equal(t, []string{"CUSTOM_LINEAR_WRITER"}, data.Connectors["linear"].SafeOutputs.Secrets())
+	require.Equal(t, []string{"CUSTOM_LINEAR_WRITER"}, data.Connectors.Resolved["linear"].SafeOutputs.Secrets())
 }
 
 func TestLinearConnectorCompiledMutationBoundaries(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearConnectorImport, "safe-outputs:\n  linear-add-comment:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	calls, secrets := 0, 0
 	runtime := connectors.Runtime{
 		Phase: "safe-output", AllowWrites: true, AllowedOrigins: []string{"https://api.linear.app"},

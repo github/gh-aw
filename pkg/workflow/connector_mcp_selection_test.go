@@ -21,7 +21,7 @@ func TestConnectorTargetedMCPProfiles(t *testing.T) {
 			compiler.SetSkipValidation(false)
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err, "targeted MCP selections must pass normal structural validation")
-			plan := data.Connectors["jira"].Agent
+			plan := data.Connectors.Resolved["jira"].Agent
 			require.Equal(t, []string{profile + "__getJiraIssue"}, plan.ToolNames())
 			encoded, err := plan.Encode()
 			require.NoError(t, err)
@@ -64,7 +64,7 @@ func TestConnectorJiraMCPV2SearchOnly(t *testing.T) {
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 
-			plan := data.Connectors["jira"].Agent
+			plan := data.Connectors.Resolved["jira"].Agent
 			require.Equal(t, []string{profile.secret}, plan.Secrets())
 			encoded, err := plan.Encode()
 			require.NoError(t, err)

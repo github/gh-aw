@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-func cloneRuntimeWithActionOverrides(base *Runtime, actionRepo, actionVersion string) *Runtime {
+func cloneRuntime(base *Runtime) *Runtime {
 	if base == nil {
 		return nil
 	}
@@ -16,7 +16,14 @@ func cloneRuntimeWithActionOverrides(base *Runtime, actionRepo, actionVersion st
 	customRuntime.Commands = slices.Clone(base.Commands)
 	customRuntime.ManifestFiles = slices.Clone(base.ManifestFiles)
 	customRuntime.ExtraWithFields = maps.Clone(base.ExtraWithFields)
+	return &customRuntime
+}
 
+func cloneRuntimeWithActionOverrides(base *Runtime, actionRepo, actionVersion string) *Runtime {
+	customRuntime := cloneRuntime(base)
+	if customRuntime == nil {
+		return nil
+	}
 	if actionRepo != "" {
 		customRuntime.ActionRepo = actionRepo
 	}
@@ -25,7 +32,7 @@ func cloneRuntimeWithActionOverrides(base *Runtime, actionRepo, actionVersion st
 		customRuntime.actionVersionExplicit = true
 	}
 
-	return &customRuntime
+	return customRuntime
 }
 
 func runtimeVersionToString(version any) (string, bool) {

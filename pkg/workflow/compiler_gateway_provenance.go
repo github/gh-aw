@@ -12,7 +12,7 @@ import (
 const gatewayProvenanceJobName = "gateway_provenance"
 
 func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	if _, exists := data.Jobs[gatewayProvenanceJobName]; exists {
@@ -29,7 +29,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 	steps = append(steps,
 		"      - name: Verify CAO App provenance\n",
 		"        id: verify-gateway-provenance\n",
-		"        uses: "+getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+c.getCachedActionPin("actions/github-script", data)+"\n",
 		"        env:\n",
 		"          GH_AW_GATEWAY_APP_ID: ${{ secrets.GH_AW_GATEWAY_APP_ID || vars.GH_AW_GATEWAY_APP_ID }}\n",
 		"          GH_AW_GATEWAY_APP_BOT_ID: ${{ secrets.GH_AW_GATEWAY_APP_BOT_ID || vars.GH_AW_GATEWAY_APP_BOT_ID }}\n",
@@ -65,7 +65,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 // Apply after job augmentation and typed condition lowering so no author-defined
 // job, status function, or activation output can bypass either gateway gate.
 func (c *Compiler) guardGatewayProvenanceJobs(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	for name, job := range c.jobManager.GetAllJobs() {

@@ -102,7 +102,7 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 
 	if checkoutMgr.HasAppAuth() {
 		compilerYamlLog.Print("Generating checkout app token minting steps in agent job")
-		for _, step := range checkoutMgr.GenerateCheckoutAppTokenSteps(c, resolveCheckoutAppTokenPermissions(data)) {
+		for _, step := range checkoutMgr.GenerateCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data)) {
 			yaml.WriteString(step)
 		}
 	}
@@ -165,7 +165,7 @@ func (c *Compiler) generateImportCheckoutAndMergeSteps(yaml *strings.Builder, da
 
 	compilerYamlLog.Printf("Adding merge remote .github folder step")
 	yaml.WriteString("      - name: Merge remote .github folder\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
 	yaml.WriteString("        env:\n")
 
 	// Set repository imports if present

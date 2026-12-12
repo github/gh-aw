@@ -15,21 +15,26 @@ const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
  * agent traffic (AWF writes no `purpose` for agent requests, and `x_initiator`
  * is only the billing class). Agent traffic is attributed to a declared
  * sub-agent when the session correlates it (request IDs on `subagent.*` events,
- * or sub-agent IDs on proxy records); otherwise by model: requests on a declared
- * sub-agent's model belong to that sub-agent, and all other agent traffic
- * belongs to the main agent. Declared sub-agent models must therefore be
- * distinct from each other and disjoint from `allowedModels`.
+ * or sub-agent IDs on proxy records); otherwise by model: requests on a static
+ * sub-agent's declared model, or a routed sub-agent's protected
+ * `subagent_selection` wire model when disjoint from `allowedModels`, belong to
+ * that sub-agent, and all other agent traffic belongs to the main agent. Static
+ * sub-agent models must therefore be distinct from each other and disjoint from
+ * `allowedModels`; dynamically routed sub-agents (`routed: true`) resolve their
+ * concrete model from protected proxy `subagent_selection` records and rely on
+ * session correlation when their selected model overlaps the main agent's.
  *
  * Check IDs:
- * - C1 configuration: declared sub-agent models are distinct and not in
- *   allowed-models
+ * - C1 configuration: static sub-agent models are distinct and not in
+ *   allowed-models; routed sub-agent expectations have valid options
  * - E1 agent execution outcome; E2 evidence files present and parseable
  * - R1 routing selected (and selection provenance matches
  *   `expectedSelectionSource`, `expectedFallbackReason`, and
  *   `expectedFallbackTier` from `usage/aw_session.jsonl` when configured;
  *   omitted `expectedSelectionSource` allows absent `selectionSource` on older
  *   AWF releases while failing if present and not `"router"`); R2 classifier
- *   call count matches `expectedClassifierRequests` (defaults to 1); R3
+ *   call count matches `expectedClassifierRequests` (defaults to `1` plus the
+ *   number of routed sub-agents expecting startup classification); R3
  *   main-agent traffic on the selected model and a supported endpoint; R4
  *   main-agent requests exist and use only allowed models
  * - M1 main-agent requests exist and use the expected endpoint (when configured)
@@ -50,8 +55,12 @@ const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
  *   a declared sub-agent model are excluded; fails when no main-agent request
  *   events exist.
  * - S1 sub-agent ran exactly once; S2 completed without failing; S3 status 200 on
- *   the declared model and endpoint; S4 events carry the declared agent name
- *   (when configured)
+ *   the declared (or router-selected) model and allowed/supported endpoint; S4
+ *   events carry the declared agent name (when configured); S5 (routed
+ *   sub-agents only) `model.resolution` (`status: "resolved"`, expected
+ *   `selection_source`, optional `configured_model`), matching protected
+ *   firewall `subagent_selection` record, and startup `subagent_classification`
+ *   record (when expected)
  * - T1–T4 AWF AI-credit steering (only when `steering` is configured):
  *   T1 the main agent was steered: an `ai_credit` 80% notice on a 200 response
  *   in token-usage.jsonl, or an `ai_credit` `little_left` `steering_delivery`
@@ -137,6 +146,7 @@ const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const fs = require("fs");
 const path = require("path");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_TOKEN_USAGE_PATHS, isProtectedFirewallPath, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
 
 const DEFAULT_ROOT_DIR = "/tmp/gh-aw";
 const SESSION_PATH = "usage/aw_session.jsonl";
@@ -152,6 +162,7 @@ const AI_CREDITS_LIMIT_CODE = "ai_credits_limit_exceeded";
 const CREDIT_EPSILON = 1e-6;
 const ROUTING_PROFILES = ["economy", "balanced", "robust"];
 const SELECTION_SOURCES = ["router", "fallback"];
+const SUBAGENT_SELECTION_SOURCES = ["router", "tier_fallback"];
 const FALLBACK_TIERS = ["standard", "premium", "unclassified", "lightweight", "none"];
 const RESOLVED_STATUSES = ["exact", "resolved"];
 const NATIVE_PROVIDERS = ["anthropic", "openai"];
@@ -164,7 +175,15 @@ const PROTOCOL_ENDPOINTS = {
 };
 
 /**
- * @typedef {{ name: string, model: string, endpoint: string | string[] }} SubAgentExpectation
+ * @typedef {{
+ *   name: string,
+ *   model?: string,
+ *   endpoint?: string | string[],
+ *   routed?: boolean,
+ *   configuredModel?: string,
+ *   expectedSelectionSource?: "router" | "tier_fallback",
+ *   expectClassification?: boolean,
+ * }} SubAgentExpectation
  * @typedef {{ maxAiCredits: number }} SteeringExpectation
  * @typedef {{
  *   expectModelInventory?: boolean,
@@ -369,12 +388,203 @@ function subagentLifecycleEvents(events) {
   return events.filter(event => typeof event?.type === "string" && event.type.startsWith("subagent."));
 }
 
+/** @param {SubAgentExpectation | undefined} agent @returns {boolean} */
+function isRoutedSubAgent(agent) {
+  return Boolean(agent?.routed);
+}
+
+/** @param {SubAgentExpectation} agent @returns {boolean} */
+function expectsSubAgentClassification(agent) {
+  if (!isRoutedSubAgent(agent)) return false;
+  const expectedSource = agent.expectedSelectionSource ?? "router";
+  return agent.expectClassification ?? expectedSource === "router";
+}
+
+/** @param {unknown} provider @returns {string | undefined} */
+function normalizeReflectProvider(provider) {
+  if (typeof provider !== "string") return undefined;
+  const normalized = provider.trim().toLowerCase();
+  if (!normalized) return undefined;
+  return normalized === "github-copilot" ? "copilot" : normalized;
+}
+
 /**
- * Evaluate model-routing evidence against the smoke expectations.
- * @param {{ events: any[], requests: any[], reflect?: any, expectations: RoutingExpectations }} input
- * @returns {RoutingAssertionResults}
+ * Whether a unified-session event is an agent-phase firewall model-routing
+ * record from a protected proxy directory (outside the agent-writable tree).
+ * @param {any} event
+ * @returns {boolean}
  */
-function evaluateModelRoutingEvidence({ events, requests, reflect = null, expectations }) {
+function isProtectedFirewallRoutingEvent(event) {
+  return event?.type === "firewall.model_routing" && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" && isProtectedFirewallPath(event.provenance?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS);
+}
+
+/**
+ * Resolve a dynamically routed sub-agent's concrete model and validate its
+ * runner `model.resolution` event against protected firewall `subagent_selection`
+ * and (when staged) startup `subagent_classification` evidence.
+ * @param {{ agent: SubAgentExpectation, events: any[], routingLogIncomplete: boolean }} input
+ * @returns {{
+ *   model: string,
+ *   provider: string | undefined,
+ *   expectedSource: string,
+ *   expectClassification: boolean,
+ *   classifierAttempts: number,
+ *   configuredModel: string | undefined,
+ *   problems: string[],
+ * }}
+ */
+function resolveRoutedSubAgentProvenance({ agent, events, routingLogIncomplete }) {
+  const expectedSource = agent.expectedSelectionSource ?? "router";
+  const expectClassification = expectsSubAgentClassification(agent);
+  const validExpectedSource = SUBAGENT_SELECTION_SOURCES.includes(expectedSource);
+  /** @type {string[]} */
+  const problems = [];
+
+  const allSubAgentSelections = events.filter(event => event?.type === "firewall.model_routing" && event.data?.stage === "subagent_selection" && event.data?.role === agent.name);
+  const protectedSelections = routingLogIncomplete ? [] : allSubAgentSelections.filter(isProtectedFirewallRoutingEvent);
+
+  let protectedModel = "";
+  /** @type {string | undefined} */
+  let protectedProvider;
+  if (routingLogIncomplete) {
+    problems.push("protected firewall model-routing log has a session.collection_warning");
+  } else if (!protectedSelections.length) {
+    const ignored = allSubAgentSelections.length ? ` (ignored ${allSubAgentSelections.length} unprotected subagent_selection record(s))` : "";
+    problems.push(`no protected firewall subagent_selection record${ignored}`);
+  } else {
+    const missingWireModel = protectedSelections.filter(event => !servedModel(event.data?.wireModel));
+    if (missingWireModel.length) {
+      problems.push("protected firewall subagent_selection record has no wireModel");
+    } else {
+      const observedModels = [...new Set(protectedSelections.map(event => servedModel(event.data?.wireModel)))];
+      const observedSources = [...new Set(protectedSelections.map(event => event.data?.selectionSource ?? "<missing>"))];
+      if (observedModels.length > 1 || observedSources.length > 1) {
+        const described = protectedSelections.map(event => `${servedModel(event.data?.wireModel)} (${event.data?.selectionSource ?? "<missing>"})`).join(", ");
+        problems.push(`conflicting protected firewall subagent_selection records: ${described}`);
+      } else {
+        const latest = protectedSelections.at(-1)?.data;
+        protectedProvider = normalizeReflectProvider(latest?.selectedProvider ?? latest?.provider);
+        if (protectedProvider) protectedModel = observedModels[0];
+        else problems.push("protected subagent_selection has no provider");
+        const actualSource = latest?.selectionSource;
+        if (validExpectedSource) {
+          if (actualSource === undefined || actualSource === null || actualSource === "") {
+            problems.push(`protected subagent_selection selectionSource is missing, expected ${expectedSource}`);
+          } else if (actualSource !== expectedSource) {
+            problems.push(`protected subagent_selection selectionSource is ${actualSource}, expected ${expectedSource}`);
+          }
+        }
+      }
+    }
+  }
+
+  let classifierAttempts = expectClassification ? 1 : 0;
+  if (expectClassification && !routingLogIncomplete) {
+    const latestClassification = events.filter(event => isProtectedFirewallRoutingEvent(event) && event.data?.stage === "subagent_classification" && event.data?.role === agent.name).at(-1)?.data;
+    if (!latestClassification) {
+      problems.push("no protected firewall subagent_classification record");
+    } else if (expectedSource === "router" && latestClassification.degradedClassification === true) {
+      problems.push(`startup subagent_classification degraded (degraded_reason=${latestClassification.degradedReason ?? "missing"})`);
+    } else if (Number.isInteger(latestClassification.classifierAttempts) && latestClassification.classifierAttempts >= 1) {
+      classifierAttempts = latestClassification.classifierAttempts;
+    }
+  }
+
+  const resolutions = events.filter(event => event?.type === "model.resolution" && event.data?.role === agent.name);
+  /** @type {string | undefined} */
+  let configuredModel;
+  if (!resolutions.length) {
+    problems.push("no model.resolution event");
+  } else if (resolutions.length > 1) {
+    problems.push(`expected exactly 1 model.resolution event, observed ${resolutions.length}`);
+  } else {
+    const data = resolutions[0].data ?? {};
+    configuredModel = typeof data.configured_model === "string" && data.configured_model ? data.configured_model : undefined;
+    if (data.status !== "resolved") {
+      problems.push(`model.resolution status is ${data.status ?? "missing"}${data.cause ? ` (cause ${data.cause})` : ""}, expected resolved`);
+    }
+    const resolutionModel = servedModel(data.resolved_model);
+    if (!resolutionModel) {
+      problems.push("model.resolution has no resolved_model");
+    } else if (protectedModel && resolutionModel !== protectedModel) {
+      problems.push(`model.resolution resolved_model ${resolutionModel} does not match protected subagent_selection wireModel ${protectedModel}`);
+    }
+    const resolutionProvider = normalizeReflectProvider(data.provider);
+    if (protectedProvider && resolutionProvider && resolutionProvider !== protectedProvider) {
+      problems.push(`model.resolution provider ${resolutionProvider} does not match protected subagent_selection provider ${protectedProvider}`);
+    }
+    if (validExpectedSource) {
+      const actualSource = data.selection_source;
+      if (actualSource === undefined || actualSource === null || actualSource === "") {
+        problems.push(`model.resolution selection_source is missing, expected ${expectedSource}`);
+      } else if (actualSource !== expectedSource) {
+        problems.push(`model.resolution selection_source is ${actualSource}, expected ${expectedSource}`);
+      }
+    }
+    if (typeof agent.configuredModel === "string" && agent.configuredModel.trim() && data.configured_model !== agent.configuredModel.trim()) {
+      problems.push(`model.resolution configured_model is ${data.configured_model ?? "missing"}, expected ${agent.configuredModel.trim()}`);
+    }
+  }
+
+  return { model: protectedModel, provider: protectedProvider, expectedSource, expectClassification, classifierAttempts, configuredModel, problems };
+}
+
+/**
+ * Resolve declared sub-agents (static and dynamically routed) and attribute
+ * non-classifier agent traffic between sub-agents and the main agent.
+ * @param {{ subAgents: SubAgentExpectation[], events: any[], agentTraffic: any[], allowed: Set<string> }} input
+ */
+function resolveSubAgentEvidence({ subAgents, events, agentTraffic, allowed }) {
+  const subagentEvents = subagentLifecycleEvents(events);
+  const routingLogIncomplete = events.some(event => event?.type === "session.collection_warning" && warningAffectsFirewallPaths(event.data?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS));
+
+  const entries = subAgents.map(agent => {
+    const routed = isRoutedSubAgent(agent);
+    const provenance = routed ? resolveRoutedSubAgentProvenance({ agent, events, routingLogIncomplete }) : null;
+    const model = provenance ? provenance.model : servedModel(agent.model);
+    const { started, ids, activity } = subAgentLifecycle(subagentEvents, agent.name);
+    const eventRequestIds = new Set(activity.map(eventRequestId).filter(Boolean));
+    const correlated = agentTraffic.filter(request => {
+      const agentId = requestAgentId(request);
+      return ids.has(agentId) || ((!routed || !agentId) && eventRequestIds.has(requestId(request)));
+    });
+    return { agent, routed, model, provenance, started, activity, correlated };
+  });
+
+  const correlatedRequests = new Set(entries.flatMap(entry => entry.correlated));
+  const attributed = entries.map(entry => {
+    if (!entry.routed && entry.correlated.length) return { related: entry.correlated, exclusive: entry.correlated };
+    if (!entry.model) return { related: [], exclusive: [] };
+    /** @param {any} request */
+    const matchesSelection = request => servedModel(request.model) === entry.model && (!entry.routed || normalizeReflectProvider(request.provider) === entry.provenance?.provider);
+    if (entry.correlated.length) {
+      // A lifecycle request ID alone is not enough to exempt shared-model traffic from main-agent checks.
+      const exclusive = entry.correlated.filter(request => matchesSelection(request) && (requestAgentId(request) || !allowed.has(entry.model)));
+      return { related: entry.correlated, exclusive };
+    }
+    const byModel = agentTraffic.filter(request => !correlatedRequests.has(request) && matchesSelection(request) && (!entry.routed || !requestAgentId(request)));
+    // When a routed sub-agent selects a model also in main's allowedModels and
+    // no session correlation exists, keep uncorrelated traffic in mainRequests
+    // so main-agent checks do not lose all traffic on a valid shared-model run.
+    const exclusive = !entry.routed || !allowed.has(entry.model) ? byModel : [];
+    return { related: byModel, exclusive };
+  });
+
+  const subagentRequests = new Set(attributed.flatMap(item => item.exclusive));
+  const mainRequests = agentTraffic.filter(request => !subagentRequests.has(request));
+  const exclusiveSubAgentModels = entries.filter(entry => entry.model && !entry.routed).map(entry => entry.model);
+  const correlatedRequestIds = new Set(attributed.flatMap((item, index) => (entries[index].routed ? item.exclusive.map(requestId).filter(Boolean) : [])));
+
+  return { subagentEvents, entries, attributed, mainRequests, exclusiveSubAgentModels, correlatedRequestIds };
+}
+
+/**
+ * Evaluate model-routing evidence and also return resolved sub-agent exclusions
+ * so `checkModelRoutingEvidence` can reuse them for H3 without recomputing.
+ * @param {{ events: any[], requests: any[], reflect?: any, expectations: RoutingExpectations }} input
+ * @returns {{ results: RoutingAssertionResults, exclusiveSubAgentModels: string[], correlatedRequestIds: Set<string> }}
+ */
+function evaluateModelRoutingEvidenceWithExclusions({ events, requests, reflect = null, expectations }) {
   /** @type {RoutingAssertionResults} */
   const results = { passes: [], failures: [], info: [] };
   /** @param {string} id @param {string} message */
@@ -385,29 +595,62 @@ function evaluateModelRoutingEvidence({ events, requests, reflect = null, expect
   const allowedList = [...new Set((expectations.allowedModels ?? []).map(servedModel).filter(Boolean))];
   const allowed = new Set(allowedList);
   const subAgents = expectations.subAgents ?? [];
+  const staticSubAgents = subAgents.filter(agent => !isRoutedSubAgent(agent));
+  const routedSubAgents = subAgents.filter(isRoutedSubAgent);
   const nativeProvider = expectations.nativeProvider;
   if (nativeProvider !== undefined && !NATIVE_PROVIDERS.includes(nativeProvider)) fail("N1", `nativeProvider must be one of ${NATIVE_PROVIDERS.join(", ")}, got ${nativeProvider}`);
   const metadataProvider = nativeProvider && NATIVE_PROVIDERS.includes(nativeProvider) ? nativeProvider : undefined;
 
-  // C1: sub-agent models must be disjoint from the routing candidates and from
-  // each other, otherwise requests cannot be attributed by model.
+  // C1: static sub-agent models must be disjoint from the routing candidates
+  // and from each other; routed sub-agent expectations must use valid options.
   if (subAgents.length) {
     const c1Problems = [];
-    const overlapping = subAgents.filter(agent => allowed.has(servedModel(agent.model)));
+    /** @type {Map<string, number>} */
+    const nameCounts = new Map();
+    for (const agent of subAgents) nameCounts.set(agent.name, (nameCounts.get(agent.name) ?? 0) + 1);
+    const duplicateNames = [...nameCounts].filter(([, count]) => count > 1).map(([name]) => name);
+    if (duplicateNames.length) c1Problems.push(`duplicate declared sub-agent name(s): ${duplicateNames.join(", ")}`);
+
+    const missingStatic = staticSubAgents.filter(agent => !servedModel(agent.model));
+    if (missingStatic.length) c1Problems.push(`static sub-agent(s) missing model: ${missingStatic.map(agent => agent.name).join(", ")}`);
+    const overlapping = staticSubAgents.filter(agent => allowed.has(servedModel(agent.model)));
     if (overlapping.length)
       c1Problems.push(
         `declared sub-agent model(s) also in allowed-models [${allowedList.join(", ")}]: ${overlapping.map(agent => `${agent.name}=${servedModel(agent.model)}`).join(", ")}; sub-agent models must be disjoint from the routing candidates`
       );
     /** @type {Map<string, string[]>} */
     const namesByModel = new Map();
-    for (const agent of subAgents) {
+    for (const agent of staticSubAgents) {
       const model = servedModel(agent.model);
+      if (!model) continue;
       namesByModel.set(model, [...(namesByModel.get(model) ?? []), agent.name]);
     }
     const shared = [...namesByModel].filter(([, names]) => names.length > 1);
     if (shared.length) c1Problems.push(`declared sub-agents share a model: ${shared.map(([model, names]) => `${model} (${names.join(", ")})`).join(", ")}; each sub-agent must declare a distinct model`);
+
+    for (const agent of routedSubAgents) {
+      if (agent.model !== undefined && String(agent.model).trim() !== "") {
+        c1Problems.push(`routed sub-agent ${agent.name} must not specify a fixed model (${agent.model}); use configuredModel instead`);
+      }
+      if (agent.configuredModel !== undefined && (typeof agent.configuredModel !== "string" || !agent.configuredModel.trim())) {
+        c1Problems.push(`routed sub-agent ${agent.name} configuredModel must be a non-empty string`);
+      }
+      if (agent.expectedSelectionSource !== undefined && !SUBAGENT_SELECTION_SOURCES.includes(agent.expectedSelectionSource)) {
+        c1Problems.push(`routed sub-agent ${agent.name} expectedSelectionSource must be one of ${SUBAGENT_SELECTION_SOURCES.join(", ")}, got ${agent.expectedSelectionSource}`);
+      }
+      if (agent.expectClassification !== undefined && typeof agent.expectClassification !== "boolean") {
+        c1Problems.push(`routed sub-agent ${agent.name} expectClassification must be a boolean`);
+      }
+      if (agent.endpoint !== undefined) {
+        const endpoints = (Array.isArray(agent.endpoint) ? agent.endpoint : [agent.endpoint]).map(normalizeEndpoint).filter(Boolean);
+        if (!endpoints.length) c1Problems.push(`routed sub-agent ${agent.name} endpoint must be a non-empty string or string array`);
+      }
+    }
+
     if (c1Problems.length) fail("C1", c1Problems.join("; "));
-    else pass("C1", `declared sub-agent models are distinct and disjoint from allowed-models [${allowedList.join(", ")}]`);
+    else if (!routedSubAgents.length) pass("C1", `declared sub-agent models are distinct and disjoint from allowed-models [${allowedList.join(", ")}]`);
+    else if (staticSubAgents.length) pass("C1", `static sub-agent models are distinct and disjoint from allowed-models [${allowedList.join(", ")}]; ${routedSubAgents.length} routed sub-agent expectation(s) valid`);
+    else pass("C1", `${routedSubAgents.length} routed sub-agent expectation(s) valid`);
   }
 
   if (expectations.executionOutcome !== undefined) {
@@ -476,13 +719,21 @@ function evaluateModelRoutingEvidence({ events, requests, reflect = null, expect
     pass("R1", `routing selected ${selectedModel} (runner status=${runnerStatus}, endpoint=${normalizeEndpoint(selection?.endpoint) || "<none>"}${provenanceDetails})`);
   }
 
-  // R2: expected classifier request count (defaults to 1; non-1 overrides are
-  // allowed only on explicit fallback smokes so router-picked smokes always require 1).
+  // Every non-classifier request is agent traffic; AWF does not record which
+  // agent made it.
+  const agentTraffic = requests.filter(request => !isClassifierRequest(request));
+
+  const { subagentEvents, entries: subAgentEvidence, attributed, mainRequests, exclusiveSubAgentModels, correlatedRequestIds } = resolveSubAgentEvidence({ subAgents, events, agentTraffic, allowed });
+
+  // R2: expected classifier request count (defaults to 1 plus protected
+  // startup classifier attempts for each staged routed sub-agent; overrides
+  // differing from that default are allowed only on explicit fallback smokes).
   const classifierRequests = requests.filter(isClassifierRequest);
-  const expectedClassifierRequests = expectations.expectedClassifierRequests === undefined ? 1 : expectations.expectedClassifierRequests;
+  const defaultClassifierRequests = 1 + subAgentEvidence.reduce((sum, entry) => sum + (entry.provenance?.expectClassification ? entry.provenance.classifierAttempts : 0), 0);
+  const expectedClassifierRequests = expectations.expectedClassifierRequests === undefined ? defaultClassifierRequests : expectations.expectedClassifierRequests;
   if (typeof expectedClassifierRequests !== "number" || !Number.isInteger(expectedClassifierRequests) || expectedClassifierRequests < 0) {
     fail("R2", `expectedClassifierRequests must be a non-negative integer, got ${expectedClassifierRequests}`);
-  } else if (expectedClassifierRequests !== 1 && expectedSelectionSource !== "fallback") {
+  } else if (expectedClassifierRequests !== defaultClassifierRequests && expectedSelectionSource !== "fallback") {
     fail("R2", `expectedClassifierRequests=${expectedClassifierRequests} is only allowed when expectedSelectionSource="fallback"`);
   } else if (classifierRequests.length === expectedClassifierRequests) {
     if (expectedClassifierRequests === 1) pass("R2", `one routing_classification request: ${describeRequest(classifierRequests[0])}`);
@@ -492,27 +743,8 @@ function evaluateModelRoutingEvidence({ events, requests, reflect = null, expect
     fail("R2", `expected exactly ${expectedClassifierRequests} routing_classification request${expectedClassifierRequests === 1 ? "" : "s"}, observed ${classifierRequests.length}: ${describeRequests(classifierRequests)}`);
   }
 
-  // Every non-classifier request is agent traffic; AWF does not record which
-  // agent made it.
-  const agentTraffic = requests.filter(request => !isClassifierRequest(request));
-
-  const subagentEvents = subagentLifecycleEvents(events);
   const startedEvents = subagentEvents.filter(event => event.type === "subagent.started");
   const observedNames = [...new Set(startedEvents.map(event => event.data?.agentName ?? "<none>"))];
-
-  // Attribute agent traffic to declared sub-agents: prefer session correlation
-  // (request IDs on sub-agent events, or sub-agent IDs on proxy records), and
-  // fall back to the declared model.
-  const subAgentEvidence = subAgents.map(agent => {
-    const { started, ids, activity } = subAgentLifecycle(subagentEvents, agent.name);
-    const eventRequestIds = new Set(activity.map(eventRequestId).filter(Boolean));
-    const correlated = agentTraffic.filter(request => eventRequestIds.has(requestId(request)) || ids.has(requestAgentId(request)));
-    return { agent, model: servedModel(agent.model), started, activity, correlated };
-  });
-  const correlatedRequests = new Set(subAgentEvidence.flatMap(evidence => evidence.correlated));
-  const attributed = subAgentEvidence.map(evidence => (evidence.correlated.length ? evidence.correlated : agentTraffic.filter(request => !correlatedRequests.has(request) && servedModel(request.model) === evidence.model)));
-  const subagentRequests = new Set(attributed.flat());
-  const mainRequests = agentTraffic.filter(request => !subagentRequests.has(request));
   const observedMain = mainRequests.length ? describeRequests(mainRequests) : `none (agent requests: ${describeRequests(agentTraffic)})`;
 
   // R3: main-agent traffic on the selected model and a supported endpoint.
@@ -586,42 +818,101 @@ function evaluateModelRoutingEvidence({ events, requests, reflect = null, expect
   }
 
   if (metadataProvider) {
-    const native = evaluateNativeProviderEvidence({ events, mainRequests, selection, reflect, provider: metadataProvider, allowedModels: expectations.allowedModels ?? [], subAgentModels: subAgents.map(agent => agent.model) });
+    const native = evaluateNativeProviderEvidence({
+      events,
+      mainRequests,
+      selection,
+      reflect,
+      provider: metadataProvider,
+      allowedModels: expectations.allowedModels ?? [],
+      subAgentModels: exclusiveSubAgentModels,
+      subAgentRequestIds: correlatedRequestIds,
+    });
     results.passes.push(...native.passes);
     results.failures.push(...native.failures);
   }
 
-  for (const [index, { agent, model, started, activity, correlated }] of subAgentEvidence.entries()) {
-    const endpoints = (Array.isArray(agent.endpoint) ? agent.endpoint : [agent.endpoint]).map(normalizeEndpoint);
+  const subAgentEndpoints = subAgentEvidence.map(({ agent, routed, model, provenance }) =>
+    routed && agent.endpoint === undefined ? [...supportedEndpoints(model, null, reflect, provenance?.provider)] : (Array.isArray(agent.endpoint) ? agent.endpoint : [agent.endpoint]).map(normalizeEndpoint)
+  );
+  for (const [index, { agent, routed, model, provenance, started, activity, correlated }] of subAgentEvidence.entries()) {
     const label = `sub-agent ${agent.name}`;
+
+    // S5 (routed sub-agents only): runner model.resolution, protected proxy
+    // subagent_selection, and (when expected) startup subagent_classification.
+    if (routed && provenance) {
+      if (provenance.problems.length) {
+        fail("S5", `${label}: ${provenance.problems.join("; ")}`);
+      } else {
+        const details = [...(provenance.configuredModel ? [`configured=${provenance.configuredModel}`] : []), `selection_source=${provenance.expectedSource}`, ...(provenance.expectClassification ? ["classification=ok"] : [])];
+        pass("S5", `${label} resolved ${model} (${details.join(", ")})`);
+      }
+    }
 
     // S1: ran exactly once.
     if (started.length === 1) pass("S1", `${label} started once`);
     else fail("S1", `${label}: expected exactly 1 subagent.started, observed ${started.length}; observed agent names: [${observedNames.join(", ")}]`);
 
-    // S2: completed and did not fail.
-    const completed = activity.filter(event => event.type === "subagent.completed");
+    // S2: completed and did not fail (routed sub-agents reject cancelled-only completions).
+    const completed = activity.filter(event => event.type === "subagent.completed" && (!routed || event.data?.cancelled !== true));
     const failed = activity.filter(event => event.type === "subagent.failed");
     if (!started.length) fail("S2", `${label}: never started; observed events: ${describeEvents(subagentEvents)}`);
     else if (!completed.length || failed.length) fail("S2", `${label}: completed=${completed.length} failed=${failed.length}; observed events: ${describeEvents(activity)}`);
     else pass("S2", `${label} completed`);
 
-    // S3: sub-agent traffic on the declared model and endpoint.
-    const related = attributed[index];
-    const onModel = related.filter(request => servedModel(request.model) === model);
-    const ok = onModel.find(request => Number(request.status) === 200 && endpoints.includes(requestEndpoint(request)));
-    const recorded = activity.flatMap(event => [event.data?.model, event.data?.selectedModel, event.data?.resolvedModel, event.data?.firstDispatchedModel]).filter(value => typeof value === "string" && value !== "");
-    const mismatched = [...new Set(recorded.filter(value => servedModel(value) !== model))];
-    const s3Problems = [];
-    if (!ok) s3Problems.push(`no 200 request for ${model} on ${endpoints.join(" or ")}`);
-    if (mismatched.length) s3Problems.push(`recorded model(s) [${mismatched.join(", ")}] differ from declared ${model}`);
-    if (s3Problems.length) {
-      const observed = onModel.length
-        ? onModel.map(request => `${requestEndpoint(request) || "<no endpoint>"} ${request.status ?? "<no status>"}`).join(", ")
-        : `no ${model} requests; ${correlated.length ? `requests correlated to ${label}: ${describeRequests(correlated)}` : `agent requests: ${describeRequests(agentTraffic)}`}`;
-      fail("S3", `${label}: ${s3Problems.join("; ")}; observed: ${observed}`);
+    // S3: sub-agent traffic on the declared (or router-selected) model and endpoint.
+    const related = attributed[index].related;
+    if (routed && !model) {
+      fail("S3", `${label}: no resolved model from protected subagent_selection to verify`);
     } else {
-      pass("S3", `${label} request ${describeRequest(ok)}`);
+      const endpoints = subAgentEndpoints[index];
+      if (routed && !endpoints.length) {
+        fail("S3", `${label}: no supported-endpoint metadata for ${model} in /reflect`);
+      } else {
+        const requiredProvider = routed ? provenance?.provider : undefined;
+        const onModel = related.filter(request => servedModel(request.model) === model && (!requiredProvider || normalizeReflectProvider(request.provider) === requiredProvider));
+        const ok = onModel.find(request => Number(request.status) === 200 && endpoints.includes(requestEndpoint(request)));
+        const recorded = activity.flatMap(event => [event.data?.model, event.data?.selectedModel, event.data?.resolvedModel, event.data?.firstDispatchedModel]).filter(value => typeof value === "string" && value !== "");
+        const mismatched = [...new Set(recorded.filter(value => servedModel(value) !== model))];
+        const s3Problems = [];
+        if (!ok) s3Problems.push(`no 200 request for ${requiredProvider ? `${requiredProvider}/` : ""}${model} on ${endpoints.join(" or ")}`);
+        if (routed && correlated.length && onModel.length !== correlated.length) {
+          s3Problems.push(`correlated request(s) on a different model or provider: ${describeRequests(correlated.filter(request => !onModel.includes(request)))}`);
+        }
+        // Prevent one uncorrelated 200 response from passing both main and a routed child (or two children sharing a model).
+        if (routed && ok && !correlated.length) {
+          const mainProvider = normalizeReflectProvider(selection?.selectedProvider ?? selection?.provider);
+          const sharesMain = selectedModel === model && (!requiredProvider || !mainProvider || mainProvider === requiredProvider);
+          const siblings = [...subAgentEvidence.entries()].filter(([, other]) => !other.correlated.length && other.model === model && (!other.provenance?.provider || other.provenance.provider === requiredProvider));
+          const sharingAgents = [...(sharesMain ? ["main"] : []), ...siblings.map(([, other]) => other.agent.name)];
+          const candidates = siblings.flatMap(([siblingIndex]) => {
+            const endpoints = subAgentEndpoints[siblingIndex];
+            return attributed[siblingIndex].related.filter(request => !requestAgentId(request) && normalizeReflectProvider(request.provider) === requiredProvider && endpoints.includes(requestEndpoint(request)));
+          });
+          if (sharesMain) {
+            const mainEndpoints = expectations.mainEndpoint ? new Set([normalizeEndpoint(expectations.mainEndpoint)]) : supportedEndpoints(model, selection, reflect, mainProvider);
+            candidates.push(
+              ...mainRequests.filter(
+                request =>
+                  servedModel(request.model) === model && normalizeReflectProvider(request.provider) === requiredProvider && (!requestAgentId(request) || requestAgentId(request) === "main") && mainEndpoints.has(requestEndpoint(request))
+              )
+            );
+          }
+          const distinct200Count = new Set(candidates.filter(request => Number(request.status) === 200).map(request => requestId(request) || request)).size;
+          if (sharingAgents.length > 1 && distinct200Count < sharingAgents.length) {
+            s3Problems.push(`only ${distinct200Count} uncorrelated 200 request(s) for ${model}, need at least ${sharingAgents.length} across sharing agents [${sharingAgents.join(", ")}]`);
+          }
+        }
+        if (mismatched.length) s3Problems.push(`recorded model(s) [${mismatched.join(", ")}] differ from ${routed ? "selected" : "declared"} ${model}`);
+        if (s3Problems.length) {
+          const observed = onModel.length
+            ? onModel.map(request => `${requestEndpoint(request) || "<no endpoint>"} ${request.status ?? "<no status>"}`).join(", ")
+            : `no ${requiredProvider ? `${requiredProvider}/` : ""}${model} requests; ${correlated.length ? `requests correlated to ${label}: ${describeRequests(correlated)}` : `agent requests: ${describeRequests(agentTraffic)}`}`;
+          fail("S3", `${label}: ${s3Problems.join("; ")}; observed: ${observed}`);
+        } else {
+          pass("S3", `${label} request ${describeRequest(ok)}`);
+        }
+      }
     }
 
     // S4: events carry the declared agent name.
@@ -639,7 +930,16 @@ function evaluateModelRoutingEvidence({ events, requests, reflect = null, expect
     if (undeclared.length) fail("S4", `sub-agent events carry undeclared agent name(s); declared: [${[...declared].join(", ")}]; observed: ${describeEvents(undeclared)}`);
   }
 
-  return results;
+  return { results, exclusiveSubAgentModels, correlatedRequestIds };
+}
+
+/**
+ * Evaluate model-routing evidence against the smoke expectations.
+ * @param {{ events: any[], requests: any[], reflect?: any, expectations: RoutingExpectations }} input
+ * @returns {RoutingAssertionResults}
+ */
+function evaluateModelRoutingEvidence(input) {
+  return evaluateModelRoutingEvidenceWithExclusions(input).results;
 }
 
 /** @param {unknown} model @returns {string} */
@@ -652,10 +952,10 @@ function undatedModel(model) {
 /**
  * N1–N3: native provider routing evidence. Unlike the provider-blind R checks,
  * these compare exact native provider names and wire model IDs.
- * @param {{ events: any[], mainRequests: any[], selection: any, reflect: any, provider: string, allowedModels: string[], subAgentModels?: string[] }} input
+ * @param {{ events: any[], mainRequests: any[], selection: any, reflect: any, provider: string, allowedModels: string[], subAgentModels?: string[], subAgentRequestIds?: Set<string> }} input
  * @returns {RoutingAssertionResults}
  */
-function evaluateNativeProviderEvidence({ events, mainRequests, selection, reflect, provider, allowedModels, subAgentModels = [] }) {
+function evaluateNativeProviderEvidence({ events, mainRequests, selection, reflect, provider, allowedModels, subAgentModels = [], subAgentRequestIds = new Set() }) {
   /** @type {RoutingAssertionResults} */
   const results = { passes: [], failures: [], info: [] };
   /** @param {string} id @param {string} message */
@@ -680,11 +980,11 @@ function evaluateNativeProviderEvidence({ events, mainRequests, selection, refle
   else pass("N1", `native ${provider} selection ${selection.selectedModel} (wire_model=${wireModel}, effort=${selection.selectedEffort})`);
 
   // N2: main-agent traffic reached the native provider on the selected wire model.
-  const subAgentServed = new Set(subAgentModels.map(servedModel));
+  const subAgentServed = new Set(subAgentModels.map(servedModel).filter(Boolean));
   const requestEvents = events
     .filter(event => event?.type === "firewall.model_routing" && event.provenance?.component === "firewall" && event.data?.stage === "request")
     .map(event => event.data)
-    .filter(data => data.purpose !== CLASSIFIER_PURPOSE && !subAgentServed.has(servedModel(data.requestedModel)));
+    .filter(data => data.purpose !== CLASSIFIER_PURPOSE && !subAgentRequestIds.has(idString(data.requestId)) && !subAgentServed.has(servedModel(data.requestedModel)));
   const n2Problems = [];
   if (!mainRequests.length) n2Problems.push("no main-agent token-usage records");
   const offProvider = mainRequests.filter(request => request?.provider !== provider || undatedModel(request?.model) !== wireModel);
@@ -740,17 +1040,19 @@ function evaluateSelectedEffortCoverage({ events, expectedEffort }) {
 
 /**
  * H3: every main-agent request the proxy forwarded carried the selected effort.
- * @param {{ events: any[], subAgentModels?: string[] }} evidence
+ * @param {{ events: any[], subAgentModels?: string[], subAgentRequestIds?: Set<string> }} evidence
  * @returns {RoutingAssertionResults}
  */
-function evaluateRequestedEffort({ events, subAgentModels = [] }) {
+function evaluateRequestedEffort({ events, subAgentModels = [], subAgentRequestIds = new Set() }) {
   /** @type {RoutingAssertionResults} */
   const results = { passes: [], failures: [], info: [] };
   const routing = events.filter(event => event?.type === "firewall.model_routing" && event.provenance?.component === "firewall");
   const selection = routing.filter(event => event.data?.stage === "selection" && event.data?.selectedModel).at(-1)?.data;
   const selectedEffort = selection?.selectedEffort ?? null;
-  const subAgentServed = new Set(subAgentModels.map(servedModel));
-  const requests = routing.map(event => event.data).filter(data => data?.stage === "request" && data.purpose !== CLASSIFIER_PURPOSE && !subAgentServed.has(servedModel(data.requestedModel)));
+  const subAgentServed = new Set(subAgentModels.map(servedModel).filter(Boolean));
+  const requests = routing
+    .map(event => event.data)
+    .filter(data => data?.stage === "request" && data.purpose !== CLASSIFIER_PURPOSE && !subAgentRequestIds.has(idString(data.requestId)) && !subAgentServed.has(servedModel(data.requestedModel)));
   if (!requests.length) {
     results.failures.push("FAIL H3 no main-agent firewall model_routing request events to check the requested effort");
     return results;
@@ -1173,10 +1475,10 @@ function readJsonl(file, problems) {
  * Collect evidence from the gh-aw temp directory. Post-steps run before the
  * usage-artifact step writes aw_session.jsonl, so the unified session is built first.
  * With `sessionOnly`, only the unified session is read.
- * @param {{ rootDir?: string, engine?: string, buildSession?: boolean, withRoutingRecords?: boolean, sessionOnly?: boolean }} [options]
+ * @param {{ rootDir?: string, engine?: string, buildSession?: boolean, withRoutingRecords?: boolean, sessionOnly?: boolean, requireProtectedTokenUsage?: boolean }} [options]
  * @returns {{ events: any[], requests: any[], routingRecords: any[], reflect: any, problems: string[], sessionFound: boolean }}
  */
-function collectModelRoutingEvidence({ rootDir = DEFAULT_ROOT_DIR, engine, buildSession = true, withRoutingRecords = false, sessionOnly = false } = {}) {
+function collectModelRoutingEvidence({ rootDir = DEFAULT_ROOT_DIR, engine, buildSession = true, withRoutingRecords = false, sessionOnly = false, requireProtectedTokenUsage = false } = {}) {
   /** @type {string[]} */
   const problems = [];
   if (buildSession) {
@@ -1196,11 +1498,12 @@ function collectModelRoutingEvidence({ rootDir = DEFAULT_ROOT_DIR, engine, build
   if (sessionOnly) return { events, requests: [], routingRecords: [], reflect: null, problems, sessionFound };
 
   let requests = [];
-  const tokenFile = TOKEN_USAGE_PATHS.map(file => path.join(rootDir, file)).find(file => fs.existsSync(file));
+  const tokenPaths = requireProtectedTokenUsage ? PROTECTED_TOKEN_USAGE_PATHS : TOKEN_USAGE_PATHS;
+  const tokenFile = tokenPaths.map(file => path.join(rootDir, file)).find(file => fs.existsSync(file));
   if (tokenFile) {
     requests = readJsonl(tokenFile, problems).filter(record => record && typeof record === "object" && !Array.isArray(record) && (record.event === undefined || record.event === "token_usage"));
   } else {
-    problems.push(`missing api-proxy token-usage.jsonl (looked in ${TOKEN_USAGE_PATHS.join(", ")})`);
+    problems.push(`missing ${requireProtectedTokenUsage ? "protected " : ""}api-proxy token-usage.jsonl (looked in ${tokenPaths.join(", ")})`);
   }
 
   // model-routing.jsonl is read only for the steering checks (T3), which look
@@ -1246,8 +1549,14 @@ function appendSessionContract(results, evidence, expectations) {
  */
 function checkModelRoutingEvidence(options) {
   const { rootDir, engine, buildSession, ...expectations } = options;
-  const evidence = collectModelRoutingEvidence({ rootDir, engine, buildSession, withRoutingRecords: Boolean(expectations.steering) });
-  const results = evaluateModelRoutingEvidence({ events: evidence.events, requests: evidence.requests, reflect: evidence.reflect, expectations });
+  const requireProtectedTokenUsage = (expectations.subAgents ?? []).some(isRoutedSubAgent);
+  const evidence = collectModelRoutingEvidence({ rootDir, engine, buildSession, withRoutingRecords: Boolean(expectations.steering), requireProtectedTokenUsage });
+  const { results, exclusiveSubAgentModels, correlatedRequestIds } = evaluateModelRoutingEvidenceWithExclusions({
+    events: evidence.events,
+    requests: evidence.requests,
+    reflect: evidence.reflect,
+    expectations,
+  });
   if (evidence.problems.length) results.failures.unshift(...evidence.problems.map(problem => `FAIL E2 evidence: ${problem}`));
   else results.passes.unshift("PASS E2 evidence: unified session and api-proxy token usage present");
   if (expectations.expectSelectedEffort) {
@@ -1256,7 +1565,7 @@ function checkModelRoutingEvidence(options) {
     results.failures.push(...coverage.failures);
   }
   if (expectations.expectRequestedEffortMatchesSelection) {
-    const applied = evaluateRequestedEffort({ events: evidence.events, subAgentModels: (expectations.subAgents ?? []).map(agent => agent.model) });
+    const applied = evaluateRequestedEffort({ events: evidence.events, subAgentModels: exclusiveSubAgentModels, subAgentRequestIds: correlatedRequestIds });
     results.passes.push(...applied.passes);
     results.failures.push(...applied.failures);
   }

@@ -90,7 +90,7 @@ func (c *Compiler) buildRestoreMemorySteps(cfg *restoreMemoryConfig, jobName str
 	if cfg.CommentMemory {
 		if configLines, ok := c.generateCommentMemoryEarlyConfigLines(data); ok {
 			memoryLines = append(memoryLines, configLines...)
-			memoryLines = append(memoryLines, generateCommentMemoryRestoreLines(data)...)
+			memoryLines = append(memoryLines, generateCommentMemoryRestoreLines(data, c.pinServices())...)
 		}
 	}
 
@@ -205,15 +205,19 @@ func (c *Compiler) generateRepoMemoryRestoreLines(data *WorkflowData, jobName st
 // generateCommentMemoryRestoreLines produces a read-only comment-memory prepare step
 // for a custom job. The step fetches the comment-memory content from GitHub and
 // materialises it as local files — the same operation performed in the agent job.
-func generateCommentMemoryRestoreLines(data *WorkflowData) []string {
+func generateCommentMemoryRestoreLines(data *WorkflowData, pins ...actionPinServices) []string {
 	if data.CommentMemoryConfig == nil {
 		return nil
+	}
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
 	}
 
 	var lines []string
 	lines = append(lines, "      # restore-memory: comment-memory (read-only restore)\n")
 	lines = append(lines, "      - name: Prepare comment memory files\n")
-	lines = append(lines, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	lines = append(lines, fmt.Sprintf("        uses: %s\n", getCachedActionPinWithPins("actions/github-script", data, activePins)))
 	lines = append(lines, "        with:\n")
 	lines = append(lines, fmt.Sprintf("          github-token: %s\n", resolveSafeOutputGitHubToken(data.CommentMemoryConfig.GitHubToken)))
 	lines = append(lines, "          script: |\n")

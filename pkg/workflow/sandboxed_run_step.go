@@ -44,6 +44,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 var sandboxedRunStepLog = logger.New("workflow:sandboxed_run_step")
@@ -116,7 +117,7 @@ func isSandboxedRunStep(step map[string]any) bool {
 
 // expandSandboxedRunSteps rewrites sandboxed run steps in a raw step list into
 // plain run steps with an AWF custom shell. Other steps are returned unchanged.
-func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *WorkflowData) ([]any, error) {
+func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *WorkflowData, actionCache *ActionCache) ([]any, error) {
 	result := make([]any, 0, len(steps))
 	for i, raw := range steps {
 		step, ok := raw.(map[string]any)
@@ -129,7 +130,7 @@ func expandSandboxedRunSteps(steps []any, sectionName string, workflowData *Work
 			continue
 		}
 		workflowData.sandboxedRunStepCounter++
-		expanded, err := expandSandboxedRunStep(step, workflowData, workflowData.sandboxedRunStepCounter)
+		expanded, err := expandSandboxedRunStep(step, workflowData, workflowData.sandboxedRunStepCounter, actionCache)
 		if err != nil {
 			return nil, fmt.Errorf("%s[%d]: %w", sectionName, i, err)
 		}
@@ -159,7 +160,7 @@ func containsSandboxedRunStep(group any) bool {
 	return false
 }
 
-func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, stepIndex int) (map[string]any, error) {
+func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, stepIndex int, cache *ActionCache) (map[string]any, error) {
 	if _, hasUses := step["uses"]; hasUses {
 		return nil, NewValidationError("network", "uses", "step-level 'network' and 'sandbox' are only supported on 'run' steps",
 			"Remove 'network'/'sandbox' from the 'uses' step, or replace it with a 'run' step.")
@@ -181,7 +182,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, ste
 			fmt.Sprintf("The effective AWF version is %s. Set sandbox.agent.version or network.firewall.version to %s or newer, or remove 'network'/'sandbox' from the run step.", effectiveVersion, constants.AWFHomeMinVersion))
 	}
 	if isArcDindTopology(workflowData) {
-		return nil, NewValidationError("runner.topology", string(RunnerTopologyArcDind), "sandboxed run steps are not supported on ARC/DinD runners",
+		return nil, NewValidationError("runner.topology", string(runner.TopologyArcDind), "sandboxed run steps are not supported on ARC/DinD runners",
 			"AWF --home, which isolates sandboxed run steps from the runner home directory, requires a Compose agent without ARC/DinD. Remove 'network'/'sandbox' from the run step or use a non-ARC runner.")
 	}
 	if _, ok := step["run"].(string); !ok {
@@ -198,7 +199,7 @@ func expandSandboxedRunStep(step map[string]any, workflowData *WorkflowData, ste
 	if err != nil {
 		return nil, err
 	}
-	configJSON, err := buildSandboxedRunStepAWFConfig(cfg, workflowData)
+	configJSON, err := buildSandboxedRunStepAWFConfig(cfg, workflowData, cache)
 	if err != nil {
 		return nil, err
 	}
@@ -553,7 +554,7 @@ func buildSandboxedRunStepCommand(innerShell, workingDir string) (string, error)
 
 // buildSandboxedRunStepAWFConfig builds the AWF config JSON for a sandboxed run
 // step with the same types and helpers as the agent step config.
-func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *WorkflowData) (string, error) {
+func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *WorkflowData, cache *ActionCache) (string, error) {
 	firewallConfig := getFirewallConfig(workflowData)
 
 	allowed := GetAllowedDomains(&NetworkPermissions{Allowed: cfg.Allowed})
@@ -566,7 +567,7 @@ func buildSandboxedRunStepAWFConfig(cfg *sandboxedRunStepConfig, workflowData *W
 	}
 
 	// Mounts are passed as --mount flags by the shell (see sandboxedRunStepShell).
-	imageTag, images := resolveAWFContainerImages(workflowData, firewallConfig)
+	imageTag, images := resolveAWFContainerImages(workflowData, firewallConfig, cache)
 	container := &AWFContainerConfig{
 		ImageTag:    imageTag,
 		Images:      images,

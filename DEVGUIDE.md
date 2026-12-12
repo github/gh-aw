@@ -995,12 +995,12 @@ This documentation provides:
      - `smoke-claude-routed`: Claude Code with routing on `model-provider: github`; AWF filters candidates to `/v1/messages` and the main agent must use `/v1/messages`
      - `smoke-pi-routed`: pi with routing and two cross-family declared sub-agents (Claude and GPT)
      - `smoke-codex-routed`: Codex with routing on `model-provider: github` over `gpt-5.6-*` candidates; the main agent must use `/responses`, `H2` fails unless the proxy-selected effort is `max`, and `H3` fails unless every main-agent request the proxy recorded (`firewall.model_routing` `stage: request`) has `requestedEffort` equal to the selected effort
-     - `smoke-copilot-sdk-routed`: Copilot SDK with routing and a Claude sub-agent under a GPT main agent
+     - `smoke-copilot-sdk-routed`: Copilot SDK with routing and pinned (`claude-haiku-4.5`), `router/economy`, and `auto` sub-agents under a GPT main agent
      - `smoke-copilot-routed-steering`: Copilot CLI with routing on one model and a 7-credit `max-ai-credits` budget; the main agent must stop on the AWF AI-credit steering notice and finish under budget
      - `smoke-copilot-routed-claude`: Copilot CLI with routing over a Claude-only pool in `mode: auto`; the main agent must use `/chat/completions`
      - `smoke-pi-routed-claude`: pi with routing over a Claude-only pool in `mode: robust`; pi follows AWF's selected endpoint, so the main agent must use `/chat/completions`
      - `smoke-copilot-sdk-routed-claude`: Copilot SDK with routing over `claude-haiku-5.5` and a GPT sub-agent on `/responses`
-   - Each routed smoke's post-step (`actions/setup/js/smoke_model_routing_assertions.cjs`) checks runner- and proxy-written evidence, not the agent's reply. Every failed check logs its ID (`R1`–`R4`, `S1`–`S4`, `M1`, `P1`, `E1`, `E2`, `U1`–`U3`, `H2` for the Codex smoke, and `T1`–`T4` for the steering smoke) with the observed model, endpoint, status, event or steering notice, so the step log is enough to diagnose a failure
+   - Each routed smoke's post-step (`actions/setup/js/smoke_model_routing_assertions.cjs`) checks runner- and proxy-written evidence, not the agent's reply. Every failed check logs its ID (`R1`–`R4`, `S1`–`S5`, `M1`, `P1`, `E1`, `E2`, `U1`–`U3`, `H2` for the Codex smoke, and `T1`–`T4` for the steering smoke) with the observed model, endpoint, status, event or steering notice, so the step log is enough to diagnose a failure
    - `U1`–`U3` check the unified session (`usage/aw_session.jsonl`) that audit, logs and footers read: `U1` no `session.collection_warning`; `U2` exactly one agent-phase `model.inventory` (with `copilotInventory`, a configured `copilot` endpoint with models); `U3` one successful `model.resolution` for each role in the smoke's explicit `resolutionRoles`. The unrouted engine smokes (`smoke-copilot`, `smoke-copilot-sdk`, `smoke-claude`, `smoke-claude-on-copilot`, `smoke-codex`, `smoke-pi`) run `E2` and `U1`–`U3` alone through `sessionContractMain`
    - A routed smoke opts in to `U1`–`U3` by setting `expectModelInventory: true`, `copilotInventory: true` or a `resolutionRoles` array (`[]` requires no roles); `false` flags do not opt in. `U2` runs when `expectModelInventory` or `copilotInventory` is true. If neither is true, the log explicitly reports `U2 not evaluated`. With `expectModelInventory: true`, missing inventory evidence fails gracefully as `FAIL U2 ... observed 0`; it does not throw. A missing session instead fails `E2` and logs `U1–U3 not evaluated`. Unavailable evidence paths also fail `E2`. Repeated `U1` warnings are grouped by `(code, path)` with a count and an example line when available; every distinct pair remains visible
    - `label_command` removes the `smoke-routing` label when the runs start. To run them again, re-add the label, then approve workflows again
@@ -1062,6 +1062,33 @@ The expression system (`expressions.go`) demonstrates cohesive design:
 - Tree-based structure for complex conditions
 - Clean abstractions (ConditionNode interface)
 - Comprehensive tests in `expressions_test.go`
+
+#### 5. Feature Slices
+
+New compiler features live in standalone packages under `pkg/workflow/feature/<name>/`. See `pkg/workflow/feature/excludedenv` for a lean slice resolved directly with no adapter file, and `pkg/workflow/feature/skipconditions` + `pkg/workflow/feature_skip_conditions.go` for a slice with YAML rendering and cross-feature checks:
+
+- **Uniform isolated package**: Keep one standalone-package rule for all features (no plain-file exceptions) so the Go compiler enforces isolation. Never import `pkg/workflow` or `pkg/parser`, avoid file or network access, and decode only the feature's own settings section (`Decode(section)`).
+- **Granularity (`on.*` families vs. top-level keys)**: Group `on.*` options into cohesive named families instead of single-field packages. A top-level key joins a family only when listed below; otherwise use one slice per top-level feature key:
+
+  | Family slice | Settings owned |
+  |---|---|
+  | `skipconditions` | `on.skip-if-match`, `on.skip-if-no-match`, `on.skip-if-check-failing`, `on.skip-roles`, `on.skip-bots`, `on.skip-author-associations` |
+  | `activationfeedback` | `on.reaction`, `on.status-comment`, `on.issues.lock-for-agent`, `on.issue_comment.lock-for-agent` |
+  | `activationchecks` | `check-for-updates` (top-level), `on.report-blocked-version`, `on.stale-check`, `on.activation-context` |
+  | `activationcredentials` | `on.github-token`, `on.github-app` |
+  | `activationhooks` | `on.steps`, `on.permissions`, `on.restore-memory`, `on.needs` |
+  | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
+  | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
+  | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
+  | `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
+  | `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
+
+- **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
+- **Shared decode helpers**: Reuse `pkg/workflow/slicedecode` (`StringList`, `StringOrList`, `Int`, `OnMap`), `actionslanguageservice.IsWholeExpression`, and `githubapp.Decode` / `(*githubapp.Config).Clone` instead of reimplementing YAML type switches, expression span checks, or GitHub App copying inside slices.
+- **Lean adapters and shared ADR**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `decodeImportedOnMappings`, `resolveImportedSection`, `resolveImportedSectionValue`) instead of hand-written decode/import loops or non-mapping `on:` guards. Put query and immutable-update methods on `Config` instead of thin nil-check wrapper functions or direct mutation in adapters, skip creating an adapter file when there is no YAML rendering or cross-feature logic, avoid deprecated alias re-exports unless external packages import them, and share the single pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`) instead of adding a new ADR per migration PR.
+- **Single storage and phase wiring**: Add one field to `FeatureSlices` (`pkg/workflow/feature_slices.go`, separated by blank lines) and one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
+- **Ordered imports**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` or `resolveImportedSection*` so slices stay decoupled from `pkg/parser`.
+- **No hub growth**: Never add flattened fields to `WorkflowData`, per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
 
 ### File Organization Best Practices
 

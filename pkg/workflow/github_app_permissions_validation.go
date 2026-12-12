@@ -211,7 +211,7 @@ func warnGitHubAppPermissionsUnsupportedContexts(workflowData *WorkflowData) {
 		app   *GitHubAppConfig
 	}
 	unsupported := []context{
-		{"on.github-app", workflowData.ActivationGitHubApp},
+		{"on.github-app", workflowData.Slices.ActivationCredentials.GitHubApp},
 		{"github-app (top-level fallback)", workflowData.TopLevelGitHubApp},
 	}
 	for _, ctx := range unsupported {
@@ -245,7 +245,7 @@ func hasGitHubAppConfigured(workflowData *WorkflowData) bool {
 	}
 
 	// Check the activation job github-app
-	if workflowData.ActivationGitHubApp != nil {
+	if workflowData.Slices.ActivationCredentials.GitHubApp != nil {
 		githubAppPermissionsLog.Print("Found GitHub App in activation config")
 		return true
 	}

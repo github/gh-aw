@@ -7,7 +7,8 @@ code, and does not migrate any other model.
 **Verification status:** On 2026-12-07, the current review changes passed the
 checksum-pinned Lean 4.24.0 kernel proof and eight theorem axiom audits, repeated
 executable classification, all 191 Go differential comparisons, and all three
-proof-mutation controls. Nine Node guard/projector tests, focused Go conformance
+proof-mutation controls. Thirteen Node guard/projector tests (the command
+`grep -c '^test(' specs/outcomes/lean/check.test.mjs` returns 13), focused Go conformance
 tests, and the retained TLC baseline (95 fixtures and ten controls) also passed.
 The [latest CI run](https://github.com/github/gh-aw/actions/runs/47773908697)
 predates these review changes, so CI must verify the updated revision separately.

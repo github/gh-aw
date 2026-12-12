@@ -19,7 +19,7 @@ func TestLinearWriteParityTrustedPublication(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearConnectorImport,
 		"safe-outputs:\n  linear-update-issue-title:\n  linear-update-issue-body:\n  linear-clear-issue-body:\n  linear-create-issue-in-team:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	for _, staged := range []bool{true, false} {
 		output, err := parityPublishedInvocation(t, plan, "clear-issue-body", map[string]any{"issue-id": linearParityIssue}, staged,
 			`{"data":{"issueUpdate":{"success":true,"issue":{"id":"`+linearParityIssue+`","identifier":"ENG-123"}}}}`)

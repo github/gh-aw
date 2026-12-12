@@ -300,7 +300,7 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 
 	// Add cache-memory validation (after agent execution)
 	// This filters and validates files before they are committed, saved, or uploaded.
-	generateCacheMemoryValidation(yaml, data)
+	generateCacheMemoryValidation(yaml, data, c.pinServices())
 
 	// Commit validated cache-memory changes to the current integrity branch.
 	generateCacheMemoryGitCommitSteps(yaml, data)
@@ -312,7 +312,7 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 	// Commit and validate drive-memory changes, then either publish them directly or
 	// stage them for the post-detection update job.
 	generateDriveMemoryGitCommitSteps(yaml, data)
-	generateDriveMemoryValidation(yaml, data)
+	generateDriveMemoryValidation(yaml, data, c.pinServices())
 	generateDriveMemoryPersistence(yaml, data, c.getActionPin)
 
 	// Add safe-outputs assets artifact upload (after agent execution)

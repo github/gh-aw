@@ -43,9 +43,9 @@ func TestConnectorSamplesConfiguration(t *testing.T) {
 				require.Equal(t, []SampleEntry{{Tool: "tracker_add_comment", Arguments: map[string]any{"issue": "ISSUE-1", "text": "Example"}}}, entries)
 				require.NoError(t, validateSafeOutputsSamples(data.SafeOutputs))
 				assert.False(t, data.UseSamples, "samples alone must not enable replay")
-				assert.Equal(t, baseline.Connectors["tracker"].Plan.Digest, data.Connectors["tracker"].Plan.Digest)
-				assert.Equal(t, baseline.Connectors["tracker"].SafeOutputs.Digest, data.Connectors["tracker"].SafeOutputs.Digest)
-				assert.Nil(t, data.Connectors["tracker"].Agent)
+				assert.Equal(t, baseline.Connectors.Resolved["tracker"].Plan.Digest, data.Connectors.Resolved["tracker"].Plan.Digest)
+				assert.Equal(t, baseline.Connectors.Resolved["tracker"].SafeOutputs.Digest, data.Connectors.Resolved["tracker"].SafeOutputs.Digest)
+				assert.Nil(t, data.Connectors.Resolved["tracker"].Agent)
 				assert.Empty(t, data.SafeOutputs.Env, "staged samples must not resolve writer credentials")
 				assert.Equal(t, baseline.SafeOutputs.Scripts["tracker-add-comment"].Script, data.SafeOutputs.Scripts["tracker-add-comment"].Script)
 				before, err := generateSafeOutputsConfig(baseline)
@@ -221,7 +221,7 @@ Review.
 	data, err := c.ParseWorkflowString(content, filepath.Join(root, "samples.md"))
 	require.NoError(t, err, "compile-time samples validation follows the advertised input schema, not runtime authorization")
 	sample := collectSampleEntries(data.SafeOutputs)[0]
-	_, err = data.Connectors["tracker"].SafeOutputs.Execute(t.Context(), connectors.Runtime{
+	_, err = data.Connectors.Resolved["tracker"].SafeOutputs.Execute(t.Context(), connectors.Runtime{
 		Phase: "safe-output", AllowWrites: true, AllowedOrigins: []string{"https://api.example.com"},
 		ResolveSecret: func(_ context.Context, _, _ string) (string, error) {
 			t.Fatal("unauthorized sample resolved a credential")

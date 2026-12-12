@@ -340,7 +340,7 @@ func TestRemoteWrapperImportsBuiltinConnector(t *testing.T) {
 	result, err := ProcessImportsFromFrontmatterWithSource(
 		map[string]any{"imports": []any{"owner/repo/wrapper.md@" + sha}}, dir, cache, "", "")
 	require.NoError(t, err)
-	require.Contains(t, result.MergedTools, "edit")
+	require.Contains(t, importedSectionKeys(result.Frontmatters, "tools"), "edit")
 
 	resolved, origin, err := resolveNestedImportPathAndOrigin(importQueueItem{remoteOrigin: &remoteImportOrigin{Owner: "owner", Repo: "repo", Ref: sha}}, alias)
 	require.NoError(t, err)
@@ -400,11 +400,9 @@ func TestSiblingImportResolution(t *testing.T) {
 			require.NoError(t, err, "sibling import should resolve to shared/mcp/serena.md")
 			require.NotNil(t, result, "Result should not be nil")
 
-			// Verify that serena.md's mcp-servers configuration was actually merged in.
-			// If the sibling file was NOT found, MergedMCPServers would be empty and this
-			// assertion would catch it even if no error was returned.
-			assert.Contains(t, result.MergedMCPServers, "serena",
-				"MergedMCPServers should contain the serena MCP server configuration from serena.md")
+			// Verify that serena.md's mcp-servers configuration was actually collected.
+			assert.Contains(t, importedSectionKeys(result.Frontmatters, "mcp-servers"), "serena",
+				"imported frontmatters should contain the serena MCP server configuration from serena.md")
 
 			// Verify that the manifest entry for serena.md uses the canonical
 			// root-relative path ("shared/mcp/serena.md") rather than the raw import
@@ -943,10 +941,10 @@ func TestMixedImportStylesInSingleFile(t *testing.T) {
 
 	require.NoError(t, err, "mixed ./ and root-relative imports should both resolve")
 	require.NotNil(t, result, "result should not be nil")
-	assert.Contains(t, result.MergedMCPServers, "base-server",
-		"base-server from ./base.md sibling should be merged")
-	assert.Contains(t, result.MergedMCPServers, "extra-server",
-		"extra-server from shared/extra/extra-server.md root-relative import should be merged")
+	assert.Contains(t, importedSectionKeys(result.Frontmatters, "mcp-servers"), "base-server",
+		"base-server from ./base.md sibling should be collected")
+	assert.Contains(t, importedSectionKeys(result.Frontmatters, "mcp-servers"), "extra-server",
+		"extra-server from shared/extra/extra-server.md root-relative import should be collected")
 }
 
 // TestChainedMixedImportStyles verifies a three-level import chain where each level
@@ -985,7 +983,7 @@ func TestChainedMixedImportStyles(t *testing.T) {
 
 	require.NoError(t, err, "three-level chain with mixed import styles should resolve")
 	require.NotNil(t, result, "result should not be nil")
-	assert.Contains(t, result.MergedMCPServers, "chain-c-server",
+	assert.Contains(t, importedSectionKeys(result.Frontmatters, "mcp-servers"), "chain-c-server",
 		"MCP server from chain-c.md should propagate through all three chain levels")
 }
 
@@ -1018,8 +1016,8 @@ func TestCrossDirectoryAbsoluteImport(t *testing.T) {
 
 	require.NoError(t, err, "cross-directory root-relative import from a subdirectory should resolve")
 	require.NotNil(t, result, "result should not be nil")
-	assert.Contains(t, result.MergedMCPServers, "dir-b-server",
-		"MCP server from shared/dir-b/file-b.md should be merged")
+	assert.Contains(t, importedSectionKeys(result.Frontmatters, "mcp-servers"), "dir-b-server",
+		"MCP server from shared/dir-b/file-b.md should be collected")
 }
 
 // TestMultipleSiblingStylesFromSameDirectory verifies that multiple sibling imports
@@ -1053,12 +1051,25 @@ func TestMultipleSiblingStylesFromSameDirectory(t *testing.T) {
 
 	require.NoError(t, err, "all three sibling import styles should resolve")
 	require.NotNil(t, result, "result should not be nil")
-	assert.Contains(t, result.MergedMCPServers, "server-a",
-		"server-a from ./server-a.md should be merged")
-	assert.Contains(t, result.MergedMCPServers, "server-b",
-		"server-b from bare server-b.md should be merged")
-	assert.Contains(t, result.MergedMCPServers, "server-c",
-		"server-c from shared/server-c.md root-relative import should be merged")
+	mcpServers := importedSectionKeys(result.Frontmatters, "mcp-servers")
+	assert.Contains(t, mcpServers, "server-a",
+		"server-a from ./server-a.md should be collected")
+	assert.Contains(t, mcpServers, "server-b",
+		"server-b from bare server-b.md should be collected")
+	assert.Contains(t, mcpServers, "server-c",
+		"server-c from shared/server-c.md root-relative import should be collected")
+}
+
+func importedSectionKeys(frontmatters []ImportedFrontmatter, section string) []string {
+	var keys []string
+	for _, imp := range frontmatters {
+		if m, ok := imp.Frontmatter[section].(map[string]any); ok {
+			for k := range m {
+				keys = append(keys, k)
+			}
+		}
+	}
+	return keys
 }
 
 // TestDotGithubAgentsImport verifies the documented import path format

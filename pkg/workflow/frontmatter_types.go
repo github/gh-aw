@@ -6,23 +6,6 @@ import (
 
 var frontmatterTypesLog = logger.New("workflow:frontmatter_types")
 
-type RunnerTopology string
-
-// RunnerTopologyArcDind is the topology value for ARC runners with Docker-in-Docker sidecars.
-const RunnerTopologyArcDind RunnerTopology = "arc-dind"
-
-// RunnerConfig represents runner configuration from the workflow frontmatter.
-// The topology field is the single stable contract between gh-aw and AWF for runner
-// environment detection — AWF resolves all internal details (network isolation, sysroot
-// image, path-prefix probes, tool cache validation) from this signal.
-type RunnerConfig struct {
-	// Topology identifies the runner execution topology.
-	// Supported values: "arc-dind" (ARC with Docker-in-Docker sidecar).
-	Topology RunnerTopology `json:"topology,omitempty" yaml:"topology,omitempty"`
-	// Installation selects the privilege used to install the Copilot CLI.
-	Installation string `json:"installation,omitempty" yaml:"installation,omitempty"`
-}
-
 // RuntimeConfig represents the configuration for a single runtime
 type RuntimeConfig struct {
 	Version           string `json:"version,omitempty"`             // Version of the runtime (e.g., "24" for Node, "3.11" for Python)
@@ -48,82 +31,6 @@ type RuntimesConfig struct {
 	Haskell *RuntimeConfig `json:"haskell,omitempty"` // Haskell runtime
 	Java    *RuntimeConfig `json:"java,omitempty"`    // Java runtime
 	Ruby    *RuntimeConfig `json:"ruby,omitempty"`    // Ruby runtime
-}
-
-// GitHubActionsPermissionsConfig holds permission scopes supported by the GitHub Actions GITHUB_TOKEN.
-// These scopes can be declared in the workflow's top-level permissions block and are enforced
-// natively by GitHub Actions.
-type GitHubActionsPermissionsConfig struct {
-	Actions             string `json:"actions,omitempty"`
-	Checks              string `json:"checks,omitempty"`
-	CodeQuality         string `json:"code-quality,omitempty"`
-	Contents            string `json:"contents,omitempty"`
-	Deployments         string `json:"deployments,omitempty"`
-	IDToken             string `json:"id-token,omitempty"`
-	Issues              string `json:"issues,omitempty"`
-	Discussions         string `json:"discussions,omitempty"`
-	Drives              string `json:"drives,omitempty"`
-	Packages            string `json:"packages,omitempty"`
-	Pages               string `json:"pages,omitempty"`
-	PullRequests        string `json:"pull-requests,omitempty"`
-	RepositoryProjects  string `json:"repository-projects,omitempty"`
-	SecurityEvents      string `json:"security-events,omitempty"`
-	Statuses            string `json:"statuses,omitempty"`
-	VulnerabilityAlerts string `json:"vulnerability-alerts,omitempty"`
-}
-
-// GitHubAppPermissionsConfig holds permission scopes that are exclusive to GitHub App
-// installation access tokens (not supported by GITHUB_TOKEN). When any of these are
-// specified, a GitHub App must be configured in the workflow.
-type GitHubAppPermissionsConfig struct {
-	// Organization-level permissions (the common use-case placed first)
-	OrganizationProjects                string `json:"organization-projects,omitempty"`
-	Members                             string `json:"members,omitempty"`
-	OrganizationAdministration          string `json:"organization-administration,omitempty"`
-	TeamDiscussions                     string `json:"team-discussions,omitempty"`
-	OrganizationHooks                   string `json:"organization-hooks,omitempty"`
-	OrganizationMembers                 string `json:"organization-members,omitempty"`
-	OrganizationPackages                string `json:"organization-packages,omitempty"`
-	OrganizationSelfHostedRunners       string `json:"organization-self-hosted-runners,omitempty"`
-	OrganizationCustomOrgRoles          string `json:"organization-custom-org-roles,omitempty"`
-	OrganizationCustomProperties        string `json:"organization-custom-properties,omitempty"`
-	OrganizationCustomRepositoryRoles   string `json:"organization-custom-repository-roles,omitempty"`
-	OrganizationAnnouncementBanners     string `json:"organization-announcement-banners,omitempty"`
-	OrganizationEvents                  string `json:"organization-events,omitempty"`
-	OrganizationPlan                    string `json:"organization-plan,omitempty"`
-	OrganizationUserBlocking            string `json:"organization-user-blocking,omitempty"`
-	OrganizationPersonalAccessTokenReqs string `json:"organization-personal-access-token-requests,omitempty"`
-	OrganizationPersonalAccessTokens    string `json:"organization-personal-access-tokens,omitempty"`
-	OrganizationCopilot                 string `json:"organization-copilot,omitempty"`
-	OrganizationCodespaces              string `json:"organization-codespaces,omitempty"`
-	// Repository-level permissions
-	Administration             string `json:"administration,omitempty"`
-	Environments               string `json:"environments,omitempty"`
-	GitSigning                 string `json:"git-signing,omitempty"`
-	Workflows                  string `json:"workflows,omitempty"`
-	RepositoryHooks            string `json:"repository-hooks,omitempty"`
-	SingleFile                 string `json:"single-file,omitempty"`
-	Codespaces                 string `json:"codespaces,omitempty"`
-	RepositoryCustomProperties string `json:"repository-custom-properties,omitempty"`
-	// User-level permissions
-	EmailAddresses           string `json:"email-addresses,omitempty"`
-	CodespacesLifecycleAdmin string `json:"codespaces-lifecycle-admin,omitempty"`
-	CodespacesMetadata       string `json:"codespaces-metadata,omitempty"`
-}
-
-// PermissionsConfig represents GitHub Actions permissions configuration.
-// Supports both shorthand (read-all, write-all) and detailed scope-based permissions.
-// Embeds GitHubActionsPermissionsConfig for standard GITHUB_TOKEN scopes and
-// GitHubAppPermissionsConfig for GitHub App-only scopes.
-type PermissionsConfig struct {
-	// Shorthand permission (read-all, write-all, read, write, none)
-	Shorthand string `json:"-"` // Not in JSON, set when parsing shorthand format
-
-	// GitHub Actions GITHUB_TOKEN permission scopes
-	GitHubActionsPermissionsConfig
-
-	// GitHub App-only permission scopes (require a GitHub App to be configured)
-	GitHubAppPermissionsConfig
 }
 
 // GuardrailMetric defines a metric threshold that must not degrade during an experiment.
@@ -234,126 +141,6 @@ type ExperimentConfig struct {
 	Continual *ContinualExperimentConfig `json:"continual,omitempty"`
 }
 
-// RateLimitConfig represents rate limiting configuration for workflow triggers
-// Limits how many times a user can trigger a workflow within a time window
-type RateLimitConfig struct {
-	Max          int      `json:"max-runs-per-window,omitempty"` // Maximum runs allowed per user per time window (default: 5)
-	Window       int      `json:"window,omitempty"`              // Time window in minutes (default: 60)
-	Events       []string `json:"events,omitempty"`              // Event types to apply rate limiting to (e.g., ["workflow_dispatch", "issue_comment"])
-	IgnoredRoles []string `json:"ignored-roles,omitempty"`       // Roles that are exempt from rate limiting (e.g., ["admin", "maintainer"])
-}
-
-// OTLPEndpointConfig holds configuration for a single OTLP endpoint entry
-// used when the `endpoint` field is an object or an element of an array.
-type OTLPEndpointConfig struct {
-	// URL is the OTLP collector endpoint URL (e.g. "https://traces.example.com:4317").
-	// Supports GitHub Actions expressions such as ${{ secrets.OTLP_ENDPOINT }}.
-	// When a static URL is provided, its hostname is automatically added to the
-	// network firewall allowlist.
-	URL string `json:"url,omitempty"`
-
-	// Headers holds HTTP headers to include with every OTLP export request for this endpoint.
-	// Same format as OTLPConfig.Headers: preferred map form or deprecated comma-separated string.
-	Headers any `json:"headers,omitempty"`
-}
-
-// OTLPGitHubAppConfig holds optional runtime GitHub app auth configuration for OTLP export.
-// GitHub Actions OIDC token minting is implied when this block is present.
-type OTLPGitHubAppConfig struct {
-	// Audience is an optional OIDC audience passed to core.getIDToken(audience).
-	Audience string `json:"audience,omitempty"`
-}
-
-// OTLPWorkloadIdentityConfig configures cloud workload identity federation for OTLP export.
-type OTLPWorkloadIdentityConfig struct {
-	Provider       string `json:"provider,omitempty"`
-	Audience       string `json:"audience,omitempty"`
-	ServiceAccount string `json:"service-account,omitempty"`
-	AzureTenantID  string `json:"azure-tenant-id,omitempty"`
-	AzureClientID  string `json:"azure-client-id,omitempty"`
-	AzureCloud     string `json:"azure-cloud,omitempty"`
-}
-
-// OTLPConfig holds configuration for OTLP (OpenTelemetry Protocol) trace export.
-type OTLPConfig struct {
-	// Endpoint accepts one of three forms:
-	//   - string:        backward-compat URL  (e.g. "https://traces.example.com:4317")
-	//   - object:        single endpoint with URL and optional headers
-	//                    (e.g. {url: "https://...", headers: {Authorization: "Bearer ${{ secrets.TOKEN }}"}})
-	//   - array:         multiple endpoints for concurrent fan-out
-	//                    (e.g. [{url: "https://primary:4317", headers: {...}}, {url: "https://backup:4317"}])
-	// Supports GitHub Actions expressions such as ${{ secrets.OTLP_ENDPOINT }}.
-	// When a static URL is provided, its hostname is automatically added to the
-	// network firewall allowlist.
-	Endpoint any `json:"endpoint,omitempty"`
-
-	// Headers holds HTTP headers for the backward-compat string endpoint form.
-	// Only used when Endpoint is a plain string; object/array endpoint entries
-	// carry their own per-endpoint headers.
-	// Supported forms:
-	//   - a map of header name to value (e.g. {"Authorization": "Bearer ${{ secrets.TOKEN }}"})
-	//   - a comma-separated list of key=value pairs (e.g. "Authorization=Bearer <token>")
-	// Both forms are injected as the standard OTEL_EXPORTER_OTLP_HEADERS environment variable.
-	Headers any `json:"headers,omitempty"`
-
-	// IfMissing controls runtime behavior when OTLP endpoint/header values are
-	// missing (for example because a referenced secret is unset). Supported values:
-	//   - "error" (default): fail workflow startup
-	//   - "warn": log a warning and skip MCP gateway OTLP config
-	//   - "ignore": skip MCP gateway OTLP config without warning
-	// This setting affects MCP gateway setup only. Other OTLP-aware steps still
-	// receive workflow-level OTEL_* environment variables.
-	IfMissing string `json:"if-missing,omitempty"`
-
-	// Attributes defines additional custom key-value string attributes to attach
-	// to every OTLP span emitted by this workflow (setup, agent, and conclusion).
-	// Values support template variables using {{ variable }} syntax, where the
-	// variable name is any OTLP attribute key already computed for the span
-	// (e.g. {{ gh-aw.episode.id }}, {{ github.actor }}).
-	//
-	// Example – emit Langfuse session/user attributes alongside the standard ones:
-	//   attributes:
-	//     langfuse.session.id: "{{ gh-aw.episode.id }}"
-	//     session.id:          "{{ gh-aw.episode.id }}"
-	//     langfuse.user.id:    "{{ github.actor }}"
-	//     user.id:             "{{ github.actor }}"
-	Attributes map[string]string `json:"attributes,omitempty"`
-
-	// ResourceAttributes defines additional OTEL_RESOURCE_ATTRIBUTES entries to
-	// append to the standard gh-aw/GitHub resource attributes.
-	//
-	// Values may be static strings or GitHub Actions expressions such as
-	// ${{ github.repository }}. Do not use secrets.* or vars.* expressions here:
-	// resource attributes are exported to external tracing backends and are not
-	// treated as secret values.
-	ResourceAttributes map[string]string `json:"resource-attributes,omitempty"`
-
-	// GitHubApp configures runtime OTLP authentication via the `github-app` key.
-	// Supported values:
-	//   github-app:
-	//     audience: "api://AzureADTokenExchange" # optional
-	//
-	// When configured, gh-aw mints an OIDC token before actions/setup and passes
-	// it to setup so OTLP requests can include an Authorization bearer token.
-	GitHubApp *OTLPGitHubAppConfig `json:"github-app,omitempty"`
-
-	// WorkloadIdentity exchanges a GitHub Actions OIDC token for a cloud access
-	// token before OTLP export.
-	WorkloadIdentity *OTLPWorkloadIdentityConfig `json:"workload-identity,omitempty"`
-}
-
-// ObservabilityConfig represents workflow observability options.
-type ObservabilityConfig struct {
-	OTLP *OTLPConfig `json:"otlp,omitempty"`
-}
-
-// TokenBrokerConfig selects the independent Copilot capabilities to authenticate
-// through the OIDC token broker.
-type TokenBrokerConfig struct {
-	CopilotRequest bool `json:"copilot-request,omitempty" yaml:"copilot-request,omitempty"`
-	CopilotTask    bool `json:"copilot-task,omitempty" yaml:"copilot-task,omitempty"`
-}
-
 // FrontmatterConfig represents the structured configuration from workflow frontmatter
 // This provides compile-time type safety and clearer error messages compared to map[string]any
 type FrontmatterConfig struct {
@@ -375,14 +162,7 @@ type FrontmatterConfig struct {
 	TrackerID                   string                       `json:"tracker-id,omitempty"`
 	ThreatDetectionSuppressions []ThreatDetectionSuppression `json:"threat-detection-suppress,omitempty"`
 	TimeoutMinutes              *TemplatableInt32            `json:"timeout-minutes,omitempty"`
-	MaxTurns                    *TemplatableInt32            `json:"max-turns,omitempty"`
-	MaxRuns                     *TemplatableInt32            `json:"max-runs,omitempty"` // Deprecated: top-level legacy alias for max-turns; migrate with 'gh aw fix'
-	MaxAICredits                *TemplatableInt32            `json:"max-ai-credits,omitempty"`
-	MaxTurnCacheMisses          *int32                       `json:"max-turn-cache-misses,omitempty"`
-	MaxToolDenials              *TemplatableInt32            `json:"max-tool-denials,omitempty"`
-	MaxToolCalls                *TemplatableInt32            `json:"max-tool-calls,omitempty"`
-	Strict                      *bool                        `json:"strict,omitempty"` // Pointer to distinguish unset from false
-	TokenBroker                 *TokenBrokerConfig           `json:"token-broker,omitempty" yaml:"token-broker,omitempty"`
+	Strict                      *bool                        `json:"strict,omitempty"`  // Pointer to distinguish unset from false
 	Private                     *bool                        `json:"private,omitempty"` // If true, workflow cannot be added to other repositories
 	Labels                      []string                     `json:"labels,omitempty"`
 	Skills                      []any                        `json:"skills,omitempty"`
@@ -392,18 +172,13 @@ type FrontmatterConfig struct {
 	GitHubApp                   *GitHubAppConfig             `json:"github-app,omitempty"`
 
 	// Configuration sections - using strongly-typed structs
-	RuntimesTyped    *RuntimesConfig    `json:"-"`                  // New typed field (not in JSON to avoid conflict)
-	Runtimes         map[string]any     `json:"runtimes,omitempty"` // Deprecated: use RuntimesTyped
-	Jobs             map[string]any     `json:"jobs,omitempty"`     // Custom workflow jobs (too dynamic to type)
-	PermissionsTyped *PermissionsConfig `json:"-"`                  // New typed field (not in JSON to avoid conflict)
+	RuntimesTyped *RuntimesConfig `json:"-"`                  // New typed field (not in JSON to avoid conflict)
+	Runtimes      map[string]any  `json:"runtimes,omitempty"` // Deprecated: use RuntimesTyped
+	Jobs          map[string]any  `json:"jobs,omitempty"`     // Custom workflow jobs (too dynamic to type)
 
 	// Event and trigger configuration
-	On          map[string]any `json:"on,omitempty"`          // Complex trigger config with many variants (too dynamic to type)
-	OnNeeds     []string       `json:"-"`                     // New typed field extracted from on.needs (not in JSON to avoid conflict)
-	OnStopAfter string         `json:"-"`                     // Typed field extracted from on.stop-after (not in JSON to avoid conflict). Accepts a relative delta ("+25h"), an absolute timestamp, or a GitHub Actions expression (e.g. "${{ inputs.stop-after }}").
-	Permissions map[string]any `json:"permissions,omitempty"` // Deprecated: use PermissionsTyped (can be string or map)
-	Concurrency map[string]any `json:"concurrency,omitempty"`
-	If          string         `json:"if,omitempty"`
+	On map[string]any `json:"on,omitempty"` // Complex trigger config with many variants (too dynamic to type)
+	If string         `json:"if,omitempty"`
 
 	// Network configuration
 	Network *NetworkPermissions `json:"network,omitempty"`
@@ -413,13 +188,10 @@ type FrontmatterConfig struct {
 	Secrets  map[string]any `json:"secrets,omitempty"`
 
 	// Workflow execution settings
-	RunsOn      any            `json:"runs-on,omitempty"`      // Supports string, array, or object GitHub Actions runner forms
-	RunsOnSlim  any            `json:"runs-on-slim,omitempty"` // Runner for all framework/generated jobs; supports the same forms as runs-on
 	RunName     string         `json:"run-name,omitempty"`
 	Environment map[string]any `json:"environment,omitempty"` // GitHub environment
 	Container   map[string]any `json:"container,omitempty"`
 	Services    map[string]any `json:"services,omitempty"`
-	Cache       any            `json:"cache,omitempty"` // Single cache object or array of cache objects
 
 	// Import and inclusion
 	Imports        any            `json:"imports,omitempty"`         // Can be string or array
@@ -428,8 +200,7 @@ type FrontmatterConfig struct {
 	Resources      []string       `json:"resources,omitempty"`       // Additional workflow .md or action .yml files to fetch alongside this workflow
 
 	// Metadata
-	Metadata      map[string]string    `json:"metadata,omitempty"` // Custom metadata key-value pairs
-	Observability *ObservabilityConfig `json:"observability,omitempty"`
+	Metadata map[string]string `json:"metadata,omitempty"` // Custom metadata key-value pairs
 
 	// A/B testing experiments: maps experiment name to either a bare variant array or an
 	// object-form ExperimentConfig.  Typed as map[string]any so JSON unmarshaling succeeds
@@ -441,43 +212,8 @@ type FrontmatterConfig struct {
 	// Experiments during frontmatter parsing.  Keys match those of Experiments.
 	ExperimentConfigs map[string]*ExperimentConfig `json:"-"`
 
-	// ModelCosts holds explicit frontmatter `models.providers` overlays passed to AWF
-	// so custom or adjusted prices are reflected in AI Credits accounting.
-	// Structure: {"providers": {"<provider>": {"models": {"<model>": {"cost": {...}}}}}}
-	ModelCosts map[string]any `json:"models,omitempty"`
-	// ModelPolicyAllowed is the experimental frontmatter models.allowed (allowlist), merged as a union across imports.
-	ModelPolicyAllowed []string `json:"-"`
-	// ModelPolicyBlocked is the experimental frontmatter models.blocked (denylist), merged as a union across imports.
-	ModelPolicyBlocked []string `json:"-"`
-
-	// Update check configuration.
-	// When set to false, the version update check step is skipped in the activation job.
-	// This flag is not allowed in strict mode.
-	UpdateCheck *bool `json:"check-for-updates,omitempty"`
-
-	// Checkout configuration for the agent job.
-	// Controls how actions/checkout is invoked.
-	// Can be a single CheckoutConfig object or an array of CheckoutConfig objects.
-	// Set to false to disable the default checkout step entirely.
-	Checkout                   any               `json:"checkout,omitempty"` // Raw value (object, array, or false)
-	CheckoutConfigs            []*CheckoutConfig `json:"-"`                  // Parsed checkout configs (not in JSON)
-	CheckoutDisabled           bool              `json:"-"`                  // true when checkout: false is set in frontmatter
-	CheckoutExplicitlyDisabled bool              `json:"-"`                  // true only when checkout: false is explicitly written by the user in frontmatter
-	CheckoutSkipDefault        bool              `json:"-"`                  // true when permissions.contents: none skips only the default workflow-repository checkout
-
-	// Model is the top-level LLM model default. An engine.model value overrides it
-	// for that engine instance.
-	// Example: model: gpt-5.4
-	Model string `json:"model,omitempty"`
-
 	// Graders configures deterministic graders that compute metrics from
 	// post-agent trace files. Can be {} for zero-config (all built-ins) or a map
 	// of grader IDs with optional enabled/script overrides.
 	Graders any `json:"graders,omitempty"`
-
-	// ExcludedEnv lists additional environment variable names that must be excluded from
-	// the agent container via AWF's --exclude-env flag.  Use this when an env var is set
-	// from a source that the compiler cannot automatically detect as credential-bearing
-	// (e.g. a workflow_dispatch input that carries a token).
-	ExcludedEnv []string `json:"excluded-env,omitempty"`
 }

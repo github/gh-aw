@@ -542,10 +542,11 @@ func TestPrepareDetectionFilesShellRegression(t *testing.T) {
 }
 
 func TestPrepareDetectionFilesStepEnforcesStagingContract(t *testing.T) {
-	data := &WorkflowData{DeferredPromptExpressions: []*ExpressionMapping{
+	compiler := NewCompiler()
+	compiler.compileState.deferredPromptExpressions = []*ExpressionMapping{
 		{EnvVar: "GH_AW_DEFERRED_0A", Content: "needs.release.outputs.release_id"},
-	}}
-	joined := strings.Join(NewCompiler().buildPrepareDetectionFilesStep(data), "")
+	}
+	joined := strings.Join(compiler.buildPrepareDetectionFilesStep(&WorkflowData{}), "")
 	require.Contains(t, joined, "          GH_AW_DEFERRED_0A: ${{ needs.release.outputs.release_id }}\n")
 	require.Contains(t, joined, `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw" GH_AW_DEFERRED_0A`)
 	require.NotContains(t, joined, "continue-on-error")

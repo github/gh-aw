@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
@@ -284,6 +285,22 @@ func formatMissingPermissionsMessage(result *PermissionsValidationResult) string
 	return strings.Join(lines, "\n")
 }
 
+// validateImportedPermissions validates that the main workflow permissions satisfy
+// all imported workflow permission maps from ordered imported frontmatters.
+func (c *Compiler) validateImportedPermissions(mainFrontmatter map[string]any, imports []parser.ImportedFrontmatter) error {
+	var importedMaps []map[string]any
+	for _, imp := range imports {
+		if permsMap, ok := imp.Frontmatter["permissions"].(map[string]any); ok && len(permsMap) > 0 {
+			importedMaps = append(importedMaps, permsMap)
+		}
+	}
+	if len(importedMaps) == 0 {
+		return nil
+	}
+	permissionsValidationLog.Printf("Validating permissions from %d imported frontmatter(s)", len(importedMaps))
+	return validateRequiredPermissionMaps(c.extractPermissions(mainFrontmatter), importedMaps)
+}
+
 // ValidateIncludedPermissions validates that the main workflow permissions satisfy the imported
 // workflow requirements. This function is specifically used when merging included/imported workflow
 // files to ensure the main workflow has sufficient permissions to support all imported files.
@@ -297,6 +314,34 @@ func (c *Compiler) ValidateIncludedPermissions(topPermissionsYAML string, import
 	// If no imported permissions, no validation needed
 	if importedPermissionsJSON == "" || importedPermissionsJSON == "{}" {
 		permissionsValidationLog.Print("No included workflow permissions to validate")
+		return nil
+	}
+
+	// Split by newlines to handle multiple JSON objects from different imports
+	lines := strings.Split(importedPermissionsJSON, "\n")
+	permissionsValidationLog.Printf("Processing %d permission definition lines", len(lines))
+
+	var importedMaps []map[string]any
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" || line == "{}" {
+			continue
+		}
+
+		// Parse JSON line to permissions map
+		var importedPermsMap map[string]any
+		if err := json.Unmarshal([]byte(line), &importedPermsMap); err != nil {
+			permissionsValidationLog.Printf("Skipping malformed permission entry: %q (error: %v)", line, err)
+			continue
+		}
+		importedMaps = append(importedMaps, importedPermsMap)
+	}
+
+	return validateRequiredPermissionMaps(topPermissionsYAML, importedMaps)
+}
+
+func validateRequiredPermissionMaps(topPermissionsYAML string, importedMaps []map[string]any) error {
+	if len(importedMaps) == 0 {
 		return nil
 	}
 
@@ -315,23 +360,7 @@ func (c *Compiler) ValidateIncludedPermissions(topPermissionsYAML string, import
 		current  PermissionLevel
 	})
 
-	// Split by newlines to handle multiple JSON objects from different imports
-	lines := strings.Split(importedPermissionsJSON, "\n")
-	permissionsValidationLog.Printf("Processing %d permission definition lines", len(lines))
-
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" || line == "{}" {
-			continue
-		}
-
-		// Parse JSON line to permissions map
-		var importedPermsMap map[string]any
-		if err := json.Unmarshal([]byte(line), &importedPermsMap); err != nil {
-			permissionsValidationLog.Printf("Skipping malformed permission entry: %q (error: %v)", line, err)
-			continue
-		}
-
+	for _, importedPermsMap := range importedMaps {
 		// Check each permission from the imported map
 		for scopeStr, levelValue := range importedPermsMap {
 			scope := PermissionScope(scopeStr)

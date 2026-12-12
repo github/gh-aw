@@ -622,8 +622,8 @@ engine: copilot
 	require.NotNil(t, workflowData)
 
 	// Verify basic configurations were extracted
-	assert.NotEmpty(t, workflowData.Roles, "Roles should be extracted")
-	assert.NotEmpty(t, workflowData.Bots, "Bots should be extracted")
+	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Roles, "Roles should be extracted")
+	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Bots, "Bots should be extracted")
 }
 
 // TestProcessOnSectionAndFilters tests the processOnSectionAndFilters helper function

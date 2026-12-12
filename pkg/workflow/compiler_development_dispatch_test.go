@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,7 +30,8 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				On: tc.on, Roles: tc.roles, Bots: []string{"trusted[bot]"},
+				On:                tc.on,
+				Slices:            FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}},
 				ParsedFrontmatter: &FrontmatterConfig{},
 				RawFrontmatter:    map[string]any{"on": map[string]any{"roles": "all", "bots": []string{"trusted[bot]"}}},
 			}
@@ -49,15 +51,15 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 				assert.NotContains(t, result.On, "T00:00:00")
 			}
 			if tc.name == "admin-only" {
-				assert.Equal(t, []string{"admin"}, result.Roles)
+				assert.Equal(t, []string{"admin"}, result.Slices.TriggerAccess.Roles)
 			} else {
-				assert.Equal(t, []string{"admin", "maintainer"}, result.Roles)
+				assert.Equal(t, []string{"admin", "maintainer"}, result.Slices.TriggerAccess.Roles)
 			}
-			assert.Empty(t, result.Bots)
+			assert.Empty(t, result.Slices.TriggerAccess.Bots)
 			assert.True(t, compiler.needsRoleCheck(result, data.RawFrontmatter))
 			assert.Equal(t, tc.on, data.On)
-			assert.Equal(t, tc.roles, data.Roles)
-			assert.Equal(t, []string{"trusted[bot]"}, data.Bots)
+			assert.Equal(t, tc.roles, data.Slices.TriggerAccess.Roles)
+			assert.Equal(t, []string{"trusted[bot]"}, data.Slices.TriggerAccess.Bots)
 			assert.Equal(t, "all", data.RawFrontmatter["on"].(map[string]any)["roles"])
 		})
 	}

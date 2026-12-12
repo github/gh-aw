@@ -7,13 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
 
 func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Evals: &EvalsConfig{Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}}}}
+	data := &WorkflowData{Slices: FeatureSlices{Evals: evals.Config{Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}}}}}
 	render := func() string {
 		steps, err := compiler.buildConclusionReportFailedJobsStep(data, "agent", false)
 		require.NoError(t, err)
@@ -22,7 +23,7 @@ func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 	require.NotContains(t, render(), "GH_AW_REPORT_EVALS_FAILURE")
 	data.AdaptiveRouting = true
 	require.Contains(t, render(), "GH_AW_REPORT_EVALS_FAILURE: ${{ needs.agent.result == 'success' }}")
-	data.Evals = nil
+	data.Slices.Evals = evals.Config{}
 	require.Contains(t, render(), `GH_AW_REPORT_EVALS_FAILURE: "false"`)
 }
 

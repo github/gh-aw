@@ -42,7 +42,7 @@ func TestMaintenanceWorkQueueCompactionUsesSingleJob(t *testing.T) {
 func TestMaintenanceGeneratedForWorkQueueOnly(t *testing.T) {
 	directory := t.TempDir()
 	err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-		WorkflowDataList: []*WorkflowData{{Name: "queue", WorkflowID: "queue", Tools: map[string]any{"work-queue": true}}},
+		WorkflowDataList: []*WorkflowData{{Name: "queue", WorkflowID: "queue", Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}},
 		WorkflowDir:      directory,
 		Version:          "v1.0.0",
 		ActionMode:       ActionModeDev,

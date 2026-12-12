@@ -123,6 +123,7 @@ const {
   canUseAWFMainModelSelector,
   getAWFSelectorConstraints,
   hasAWFModelRecovery,
+  isReservedRouterModelName,
   parseAutomaticModelSelector,
   selectModelFromAWF,
   selectSubagentModelFromAWF,
@@ -1343,7 +1344,8 @@ async function resolveCopilotSubagentModels(options) {
       failures.push(failure);
     };
     const sdkProviderConfig = !cliSession && sdkSelector ? providerConfig : null;
-    if (cliSession || sdkProviderConfig) {
+    const selectorAvailable = Boolean(cliSession || sdkProviderConfig);
+    if (selectorAvailable || isReservedRouterModelName(configuredModel)) {
       const targetProvider = cliSession || !sdkProviderConfig ? cliProvider : resolveSDKSubagentTargetProvider(configuredModel, sdkProviderConfig, reflectData, env);
       let selected;
       try {
@@ -1354,6 +1356,7 @@ async function resolveCopilotSubagentModels(options) {
           provider: targetProvider,
           aliasMap,
           reflectData,
+          enabled: selectorAvailable,
           env,
           logger,
           fetchImpl: options.fetchSelectModel,

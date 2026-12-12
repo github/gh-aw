@@ -28,12 +28,10 @@ func isScheduledWorkQueueWorker(data *WorkflowData) bool {
 // workQueueSchedulePool returns the pool a scheduled worker run submits to:
 // tools.work-queue.schedule-pool, or the implicit default pool.
 func workQueueSchedulePool(data *WorkflowData) string {
-	if config, ok := data.Tools["work-queue"].(map[string]any); ok {
-		if pool, ok := config["schedule-pool"].(string); ok {
-			return pool
-		}
+	if data == nil {
+		return "default"
 	}
-	return "default"
+	return data.Slices.WorkQueue.EffectiveSchedulePool()
 }
 
 // addWorkQueueScheduleJob adds the job that turns a scheduled worker run into a
@@ -58,16 +56,16 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	steps = append(steps,
 		"      - name: Submit scheduled work\n",
 		"        id: work_queue_schedule\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
 		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
 	)
-	if data.workQueueBackoff != nil {
-		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.workQueueBackoff.env))
+	if data.Slices.WorkQueue.HasBackoff() {
+		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.Slices.WorkQueue.Backoff.Env))
 	}
-	if data.WorkQueuePolicy != nil && data.WorkQueuePolicy.PolicyJSON != "" {
-		steps = append(steps, workQueuePolicyJSONEnvironment(data.WorkQueuePolicy.PolicyJSON)...)
+	if data.Slices.WorkQueue.HasPolicy() && data.Slices.WorkQueue.PolicyJSON != "" {
+		steps = append(steps, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)
 	}
 	var staged *TemplatableBool
 	if data.SafeOutputs != nil {

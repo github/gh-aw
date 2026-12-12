@@ -18,6 +18,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -142,6 +143,31 @@ func findFrontmatterSecretsSerializationExpressions(value any) []string {
 	return found
 }
 
+// runsOnSecretsSerializationExpressions scans the selected effective runs-on
+// value without reparsing rendered YAML when the decoded runner identifier is
+// already populated on WorkflowData.
+func runsOnSecretsSerializationExpressions(workflowData *WorkflowData) []string {
+	if workflowData == nil {
+		return nil
+	}
+	if runner := workflowData.AgentImageRunner; runner != "" {
+		found := findSecretsSerializationExpressions(runner)
+		if strings.HasPrefix(runner, "[") || strings.HasPrefix(runner, "{") {
+			var decoded any
+			if err := json.Unmarshal([]byte(runner), &decoded); err == nil {
+				found = append(found, findFrontmatterSecretsSerializationExpressions(decoded)...)
+				if m, ok := decoded.(map[string]any); ok {
+					for k := range m {
+						found = append(found, findSecretsSerializationExpressions(k)...)
+					}
+				}
+			}
+		}
+		return found
+	}
+	return findFrontmatterSecretsSerializationExpressions(parseRunsOnSnippetValue(workflowData.RunsOn))
+}
+
 // validateSecretsSerializationExpressions scans markdown content and frontmatter
 // decoded YAML values for expressions that serialize all secrets, such as
 // ${{ toJSON(secrets) }}.
@@ -162,6 +188,8 @@ func (c *Compiler) validateSecretsSerializationExpressions(workflowData *Workflo
 
 	allFound := findSecretsSerializationExpressions(workflowData.MarkdownContent)
 	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(workflowData.RawFrontmatter)...)
+	allFound = append(allFound, runsOnSecretsSerializationExpressions(workflowData)...)
+	allFound = append(allFound, observabilitySecretsSerializationExpressions(workflowData)...)
 
 	if len(allFound) == 0 {
 		expressionSecretsSerializationLog.Printf("No secrets serialization expressions found")

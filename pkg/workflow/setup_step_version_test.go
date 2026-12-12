@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
 
 func TestGetVersionForSetup(t *testing.T) {
@@ -317,12 +318,11 @@ func TestGenerateSetupStepIncludesOTLPOIDCMintingBeforeSetup(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
 		Name: "my-workflow",
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"github-app": map[string]any{
-						"audience": "https://example.com/collector",
-					},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State: observability.StateConfigured,
+				GitHubApp: &observability.GitHubAppAuth{
+					Audience: "https://example.com/collector",
 				},
 			},
 		},
@@ -345,16 +345,16 @@ func TestGenerateSetupStepIncludesOTLPOIDCMintingBeforeSetup(t *testing.T) {
 	}
 }
 
-func TestGenerateSetupStepIncludesOTLPOIDCMintingFromParsedFrontmatter(t *testing.T) {
+func TestGenerateSetupStepIncludesOTLPOIDCMintingFromSlice(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
 		Name: "my-workflow",
-		ParsedFrontmatter: &FrontmatterConfig{
-			Observability: &ObservabilityConfig{
-				OTLP: &OTLPConfig{
-					GitHubApp: &OTLPGitHubAppConfig{
-						Audience: "https://example.com/collector",
-					},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State:     observability.StateConfigured,
+				Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
+				GitHubApp: &observability.GitHubAppAuth{
+					Audience: "https://example.com/collector",
 				},
 			},
 		},
@@ -364,13 +364,13 @@ func TestGenerateSetupStepIncludesOTLPOIDCMintingFromParsedFrontmatter(t *testin
 	combined := strings.Join(lines, "")
 
 	if !strings.Contains(combined, "id: mint-otlp-oidc-token") {
-		t.Fatalf("expected setup step to include OTLP OIDC mint step from parsed frontmatter, got:\n%s", combined)
+		t.Fatalf("expected setup step to include OTLP OIDC mint step from observability slice, got:\n%s", combined)
 	}
 	if !strings.Contains(combined, "GH_AW_OTLP_OIDC_AUDIENCE") {
-		t.Fatalf("expected mint step to include OTLP OIDC audience env from parsed frontmatter, got:\n%s", combined)
+		t.Fatalf("expected mint step to include OTLP OIDC audience env from observability slice, got:\n%s", combined)
 	}
 	if !strings.Contains(combined, "https://example.com/collector") {
-		t.Fatalf("expected mint step to include parsed frontmatter OTLP OIDC audience value, got:\n%s", combined)
+		t.Fatalf("expected mint step to include observability slice OTLP OIDC audience value, got:\n%s", combined)
 	}
 }
 
@@ -379,11 +379,10 @@ func TestGenerateSetupStepIncludesOTLPOIDCTokenInScriptMode(t *testing.T) {
 	c.SetActionMode(ActionModeScript)
 	data := &WorkflowData{
 		Name: "my-workflow",
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"github-app": map[string]any{},
-				},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State:     observability.StateConfigured,
+				GitHubApp: &observability.GitHubAppAuth{},
 			},
 		},
 	}
@@ -403,14 +402,13 @@ func TestGenerateSetupStepExchangesGoogleOTLPWorkloadIdentityToken(t *testing.T)
 	c := NewCompiler()
 	data := &WorkflowData{
 		Name: "my-workflow",
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"workload-identity": map[string]any{
-						"provider":        "google",
-						"audience":        "projects/123/locations/global/workloadIdentityPools/pool/providers/github",
-						"service-account": "otlp@example.iam.gserviceaccount.com",
-					},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State: observability.StateConfigured,
+				WorkloadIdentity: &observability.WorkloadIdentity{
+					Provider:       "google",
+					Audience:       "projects/123/locations/global/workloadIdentityPools/pool/providers/github",
+					ServiceAccount: "otlp@example.iam.gserviceaccount.com",
 				},
 			},
 		},
@@ -444,13 +442,12 @@ func TestGenerateSetupStepExchangesGoogleOTLPWorkloadIdentityTokenWithoutService
 	c := NewCompiler()
 	data := &WorkflowData{
 		Name: "my-workflow",
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"workload-identity": map[string]any{
-						"provider": "google",
-						"audience": "projects/123/locations/global/workloadIdentityPools/pool/providers/github",
-					},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State: observability.StateConfigured,
+				WorkloadIdentity: &observability.WorkloadIdentity{
+					Provider: "google",
+					Audience: "projects/123/locations/global/workloadIdentityPools/pool/providers/github",
 				},
 			},
 		},
@@ -473,7 +470,7 @@ func TestGoogleWIFAudiences(t *testing.T) {
 		"https://iam.googleapis.com/" + resource,
 		"//iam.googleapis.com/" + resource,
 	} {
-		githubAudience, stsAudience := googleWIFAudiences(input)
+		githubAudience, stsAudience := observability.GoogleWIFAudiences(input)
 		if githubAudience != "https://iam.googleapis.com/"+resource {
 			t.Fatalf("unexpected GitHub audience for %q: %s", input, githubAudience)
 		}
@@ -481,7 +478,7 @@ func TestGoogleWIFAudiences(t *testing.T) {
 			t.Fatalf("unexpected STS audience for %q: %s", input, stsAudience)
 		}
 	}
-	if githubAudience, stsAudience := googleWIFAudiences("  "); githubAudience != "" || stsAudience != "" {
+	if githubAudience, stsAudience := observability.GoogleWIFAudiences("  "); githubAudience != "" || stsAudience != "" {
 		t.Fatalf("expected empty audiences for blank provider, got %q and %q", githubAudience, stsAudience)
 	}
 }

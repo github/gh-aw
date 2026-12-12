@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
 
 // TestDetectionJobLevelCondition verifies that the detection job-level `if:` condition
@@ -172,11 +173,10 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
-				RawFrontmatter: map[string]any{
-					"observability": map[string]any{
-						"otlp": map[string]any{
-							"github-app": map[string]any{},
-						},
+				Slices: FeatureSlices{
+					Observability: observability.Resolved{
+						State:     observability.StateConfigured,
+						GitHubApp: &observability.GitHubAppAuth{},
 					},
 				},
 			},

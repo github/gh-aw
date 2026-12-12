@@ -75,7 +75,7 @@ func (c *Compiler) buildSafeOutputJob(data *WorkflowData, config SafeOutputJobCo
 	if (usesTokenBrokerSafeOutputs(data) || config.JobName == "upload_assets") && config.GitHubApp != nil {
 		app = config.GitHubApp
 		config.Token = "${{ steps.safe-outputs-app-token.outputs.token }}"
-		if config.JobName == "upload_assets" && app.shouldIgnoreMissingKey() && !usesTokenBrokerSafeOutputs(data) {
+		if config.JobName == "upload_assets" && app.ShouldIgnoreMissingKey() && !usesTokenBrokerSafeOutputs(data) {
 			config.Token = combineTokenExpressions(config.Token, resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken))
 		}
 	} else if config.JobName == "upload_assets" && config.Token != "" {
@@ -118,7 +118,7 @@ func (c *Compiler) buildSafeOutputJob(data *WorkflowData, config SafeOutputJobCo
 		token := config.Token
 		if token == "" && app != nil {
 			token = "${{ steps.safe-outputs-app-token.outputs.token }}"
-			if app.shouldIgnoreMissingKey() {
+			if app.ShouldIgnoreMissingKey() {
 				token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken))
 			}
 		}

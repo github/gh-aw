@@ -132,7 +132,7 @@ func tryResolveSetupSHA(ctx context.Context, resolver SHAResolver, actionRepo, t
 // For action mode: converts to SHA-pinned reference in external repo if possible (e.g., "github/gh-aw-actions/create-issue@SHA # version")
 func (c *Compiler) resolveActionReference(localActionPath string, data *WorkflowData) (reference string) {
 	defer func() {
-		data.recordGeneratedActionRef(reference)
+		c.recordGeneratedActionRef(reference)
 	}()
 	hasActionTag, frontmatterActionTag := getFrontmatterActionTag(data)
 
@@ -158,15 +158,15 @@ func (c *Compiler) resolveActionReference(localActionPath string, data *Workflow
 	return localActionPath
 }
 
-func (data *WorkflowData) recordGeneratedActionRef(reference string) {
-	if data == nil || reference == "" {
+func (c *Compiler) recordGeneratedActionRef(reference string) {
+	if c == nil || reference == "" {
 		return
 	}
-	if data.generatedActionRefs == nil {
-		data.generatedActionRefs = make(map[string]struct{})
+	if c.compileState.generatedActionRefs == nil {
+		c.compileState.generatedActionRefs = make(map[string]struct{})
 	}
 	ref, _, _ := strings.Cut(reference, " # ")
-	data.generatedActionRefs[ref] = struct{}{}
+	c.compileState.generatedActionRefs[ref] = struct{}{}
 }
 
 func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
@@ -187,8 +187,8 @@ func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
 
 func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, frontmatterActionTag string) string {
 	var resolver SHAResolver
-	if data != nil && data.ActionResolver != nil {
-		resolver = data.ActionResolver
+	if c.actionResolver != nil {
+		resolver = c.actionResolver
 	}
 	if c.actionTag != "" {
 		return resolveSetupActionRef(c.ctx, c.actionMode, c.version, c.actionTag, resolver, c.effectiveActionsRepo())
@@ -211,7 +211,7 @@ func (c *Compiler) resolveReleaseActionReference(localActionPath string, data *W
 		actionRefLog.Printf("Release mode: using tag-based remote action reference: %s", remoteRef)
 		return remoteRef
 	}
-	pinnedRef, err := getGeneratedActionPinWithData(actionRepo, version, data)
+	pinnedRef, err := c.getGeneratedActionPinWithData(actionRepo, version, data)
 	if err != nil {
 		actionRefLog.Printf("Failed to pin action %s@%s: %v", actionRepo, version, err)
 		return ""
@@ -310,7 +310,7 @@ func (c *Compiler) convertToExternalActionsRef(localPath string, data *WorkflowD
 
 	// Try to resolve the SHA using action pins
 	if data != nil {
-		pinnedRef, err := getGeneratedActionPinWithData(actionRepo, tag, data)
+		pinnedRef, err := c.getGeneratedActionPinWithData(actionRepo, tag, data)
 		if err != nil {
 			if hasExactActionPinMapping(actionRepo, tag, data) {
 				actionRefLog.Printf("Failed to resolve exact action pin mapping for %s@%s: %v", actionRepo, tag, err)

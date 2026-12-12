@@ -152,14 +152,18 @@ sandbox:
     model-fallback: false
 ```
 
-## Recompile after workflow edits
+## Recompile after frontmatter edits
 
-Azure BYOK settings live in workflow frontmatter. All workflow edits require a
-recompile:
+Azure BYOK settings live in workflow frontmatter, which is embedded at compile
+time. After changing them, recompile the workflow:
 
 ```bash
-gh aw compile .github/workflows/my-workflow.md --watch
+gh aw compile my-workflow
 ```
+
+Markdown body edits usually take effect on the next run without recompiling.
+Changes to GitHub Actions expressions or `{{#if}}` conditions require
+recompilation. To recompile automatically while iterating, add `--watch`.
 
 ## Learn More
 

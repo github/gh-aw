@@ -34,7 +34,7 @@ func asanaPlans(t *testing.T) (*connectors.Plan, *connectors.Plan) {
 	})
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	return data.Connectors["asana"].Agent, data.Connectors["asana"].SafeOutputs
+	return data.Connectors.Resolved["asana"].Agent, data.Connectors.Resolved["asana"].SafeOutputs
 }
 
 type asanaTransport func(*http.Request) (int, string)

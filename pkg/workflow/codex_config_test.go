@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/goccy/go-yaml"
 	"github.com/pelletier/go-toml/v2"
 	"github.com/stretchr/testify/assert"
@@ -380,7 +381,7 @@ func TestCodexNativeConfigShellEnvironment(t *testing.T) {
 			"APP_TOKEN":     "${{ needs.auth.outputs.token }}",
 			"OMITTED":       "excluded",
 		}},
-		ExcludedEnv: []string{"OMITTED"},
+		Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"OMITTED"}}},
 	}
 
 	config, err := NewCodexEngine().buildNativeConfig(data, nil)
@@ -455,7 +456,7 @@ func TestCodexNativeConfigExcludesEnvironmentWithoutOverrides(t *testing.T) {
 		t.Run(fmt.Sprintf("overrides-%d", len(env)), func(t *testing.T) {
 			names := codexShellEnvironmentVars(&WorkflowData{
 				EngineConfig: &EngineConfig{Env: env},
-				ExcludedEnv:  []string{"PATH", "HOME", "CUSTOM_REGION"},
+				Slices:       FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"PATH", "HOME", "CUSTOM_REGION"}}},
 			})
 			assert.NotContains(t, names, "PATH")
 			assert.NotContains(t, names, "HOME")

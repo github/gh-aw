@@ -11,6 +11,10 @@ import (
 )
 
 func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+}
+
+func (e *BehaviorDefinedEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Execution == nil {
 		return nil
@@ -26,7 +30,7 @@ func (e *BehaviorDefinedEngine) GetExecutionSteps(workflowData *WorkflowData, lo
 	if isSkipIfDecisionEnabled(workflowData) {
 		engineCommand = buildShellHarnessCommand(e.GetID(), engineCommand)
 	}
-	command := e.buildBehaviorDefinedExecutionCommand(exec, workflowData, logFile, engineCommand, firewallEnabled, backend)
+	command := e.buildBehaviorDefinedExecutionCommand(exec, workflowData, logFile, engineCommand, firewallEnabled, backend, pins)
 	env := e.buildBehaviorDefinedExecutionEnv(exec, workflowData, firewallEnabled, backend)
 	steps := e.buildBehaviorDefinedSetupSteps()
 	steps = append(steps, e.buildBehaviorDefinedExecutionStep(exec, workflowData, command, env, backend))
@@ -90,9 +94,9 @@ func (e *BehaviorDefinedEngine) behaviorDefinedFirewallEnabled(workflowData *Wor
 	return firewallEnabled
 }
 
-func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionCommand(exec *EngineExecutionDefinition, workflowData *WorkflowData, logFile, engineCommand string, firewallEnabled bool, backend UniversalLLMBackend) string {
+func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionCommand(exec *EngineExecutionDefinition, workflowData *WorkflowData, logFile, engineCommand string, firewallEnabled bool, backend UniversalLLMBackend, pins ...actionPinServices) string {
 	if firewallEnabled {
-		return e.buildFirewallCommand(exec, workflowData, logFile, engineCommand, backend)
+		return e.buildFirewallCommand(exec, workflowData, logFile, engineCommand, backend, pins...)
 	}
 	if exec.WriteTimestamp {
 		return fmt.Sprintf("set -o pipefail\nexport no_proxy=\"${NO_PROXY:-}\"\nprintf '%%s' \"$(date +%%s%%3N)\" > %s\n%s 2>&1 | tee -a %s",
@@ -219,7 +223,11 @@ func (e *BehaviorDefinedEngine) mcpFlagFragment(exec *EngineExecutionDefinition,
 	return shellJoinArgs([]string{exec.MCPConfigFlag, path})
 }
 
-func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefinition, workflowData *WorkflowData, logFile, engineCommand string, backend UniversalLLMBackend) string {
+func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefinition, workflowData *WorkflowData, logFile, engineCommand string, backend UniversalLLMBackend, pins ...actionPinServices) string {
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
 	allowedDomains := e.allowedDomains(workflowData)
 	// Propagate no_proxy inside the AWF container.  --env-all forwards NO_PROXY
 	// from the YAML env block, but Bun (and other runtimes) also check the
@@ -257,6 +265,7 @@ func (e *BehaviorDefinedEngine) buildFirewallCommand(exec *EngineExecutionDefini
 		AllowedDomains:     allowedDomains,
 		ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, excludedSecretNames),
 		ProtectLogCapture:  exec.ProtectedSessionCapture,
+		actionPins:         activePins,
 	})
 }
 

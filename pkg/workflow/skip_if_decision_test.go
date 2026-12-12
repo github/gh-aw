@@ -11,15 +11,23 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/stretchr/testify/require"
 )
 
-func TestParseSkipIfDecision(t *testing.T) {
+func TestResolveSkipIfDecision(t *testing.T) {
+	firewallEnabledData := func() *WorkflowData {
+		return &WorkflowData{
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		}
+	}
+
 	for _, tc := range []struct {
 		name string
 		raw  map[string]any
 		fail bool
 	}{
+		{"nil frontmatter", nil, false},
 		{"absent", map[string]any{}, false},
 		{"empty", map[string]any{"skip-if-decision": []any{}}, false},
 		{"questions", map[string]any{"skip-if-decision": []any{"Is @context/task.md done?", "Is further execution unnecessary?"}}, false},
@@ -31,12 +39,27 @@ func TestParseSkipIfDecision(t *testing.T) {
 		{"too-many", map[string]any{"skip-if-decision": make([]any, 65)}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parseSkipIfDecision(tc.raw)
+			data := firewallEnabledData()
+			err := NewCompiler().resolveSkipIfDecision(tc.raw, data, nil)
 			if (err != nil) != tc.fail {
-				t.Fatalf("parseSkipIfDecision error = %v, want failure %v", err, tc.fail)
+				t.Fatalf("resolveSkipIfDecision error = %v, want failure %v", err, tc.fail)
 			}
 		})
 	}
+}
+
+func TestSkipIfDecisionImportsIgnored(t *testing.T) {
+	dir := testutil.TempDir(t, "skip-decision-imports")
+	sharedPath := filepath.Join(dir, "shared.md")
+	require.NoError(t, os.WriteFile(sharedPath, []byte("---\nskip-if-decision:\n  - Should this imported gate apply?\n---\nShared instructions.\n"), 0600))
+
+	mainPath := filepath.Join(dir, "main.md")
+	require.NoError(t, os.WriteFile(mainPath, []byte("---\non: workflow_dispatch\nengine: copilot\nimports:\n  - shared.md\n---\nPerform work.\n"), 0600))
+
+	require.NoError(t, NewCompiler().CompileWorkflow(mainPath))
+	lock, err := os.ReadFile(stringutil.MarkdownToLockFile(mainPath))
+	require.NoError(t, err)
+	require.NotContains(t, string(lock), "GH_AW_SKIP_IF_DECISION:")
 }
 
 func TestSkipIfDecisionQuestionLimit(t *testing.T) {
@@ -45,7 +68,7 @@ func TestSkipIfDecisionQuestionLimit(t *testing.T) {
 		for i := range questions {
 			questions[i] = "Is the task complete?"
 		}
-		parsed, parseErr := parseSkipIfDecision(map[string]any{"skip-if-decision": questions})
+		parsed, parseErr := skipifdecision.Decode(questions)
 		encoded, err := json.Marshal(questions)
 		require.NoError(t, err)
 		filename := filepath.Join(testutil.TempDir(t, "skip-decision-limit"), "decision.md")
@@ -54,7 +77,7 @@ func TestSkipIfDecisionQuestionLimit(t *testing.T) {
 		compileErr := NewCompiler().CompileWorkflow(filename)
 		if count == 64 {
 			require.NoError(t, parseErr)
-			require.Len(t, parsed, 64)
+			require.Len(t, parsed.Questions, 64)
 			require.NoError(t, compileErr)
 		} else {
 			require.ErrorContains(t, parseErr, "at most 64 questions")
@@ -69,7 +92,7 @@ func TestSkipIfDecisionEngineEnv(t *testing.T) {
 	for _, phase := range []string{"agent", "detection", "evals"} {
 		t.Run(phase, func(t *testing.T) {
 			data := &WorkflowData{
-				SkipIfDecision: []string{"Is @reports/progress.md complete?"},
+				Slices:         FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Is @reports/progress.md complete?"}}},
 				IsDetectionRun: phase == "detection",
 				IsEvalsRun:     phase == "evals",
 			}
@@ -131,17 +154,18 @@ func TestSkipIfDecisionCompilation(t *testing.T) {
 
 func TestSkipIfDecisionCompileValidation(t *testing.T) {
 	for _, tc := range []struct {
-		name, config string
-		fail         bool
+		name, config, wantErr string
+		fail                  bool
 	}{
-		{"absent", "", false},
-		{"empty", "skip-if-decision: []\n", false},
-		{"null", "skip-if-decision: null\n", true},
-		{"object", "skip-if-decision:\n  question: Done?\n", true},
-		{"non-string", "skip-if-decision: [42]\n", true},
-		{"whitespace", "skip-if-decision: ['  ']\n", true},
-		{"disabled-sandbox", "sandbox:\n  agent: false\nskip-if-decision: ['Done?']\n", true},
-		{"expression", "skip-if-decision: ['Is ${{ secrets.TOKEN }} complete?']\n", true},
+		{"absent", "", "", false},
+		{"empty", "skip-if-decision: []\n", "", false},
+		{"null", "skip-if-decision: null\n", "", true},
+		{"object", "skip-if-decision:\n  question: Done?\n", "", true},
+		{"non-string", "skip-if-decision: [42]\n", "", true},
+		{"whitespace", "skip-if-decision: ['  ']\n", "", true},
+		{"disabled-sandbox", "sandbox:\n  agent: false\nskip-if-decision: ['Done?']\n", "", true},
+		{"disabled-sandbox-non-strict", "strict: false\nsandbox:\n  agent: false\nskip-if-decision: ['Done?']\n", "skip-if-decision requires the AWF agent sandbox", true},
+		{"expression", "skip-if-decision: ['Is ${{ secrets.TOKEN }} complete?']\n", "cannot contain Actions expressions", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			filename := filepath.Join(testutil.TempDir(t, "skip-decision-validation"), "decision.md")
@@ -151,6 +175,9 @@ func TestSkipIfDecisionCompileValidation(t *testing.T) {
 			err := NewCompiler().CompileWorkflow(filename)
 			if (err != nil) != tc.fail {
 				t.Fatalf("compile error = %v, want failure %v", err, tc.fail)
+			}
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
 			}
 			if !tc.fail {
 				lock, err := os.ReadFile(stringutil.MarkdownToLockFile(filename))
@@ -259,9 +286,9 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 						},
 					}
 					if phase == "empty" {
-						data.SkipIfDecision = []string{}
+						data.Slices.SkipIfDecision = skipifdecision.Config{Questions: []string{}}
 					} else if phase != "absent" {
-						data.SkipIfDecision = []string{"Is @context/task.md complete?"}
+						data.Slices.SkipIfDecision = skipifdecision.Config{Questions: []string{"Is @context/task.md complete?"}}
 					}
 					steps := engine.GetExecutionSteps(data, "/tmp/test.log")
 					if durable {

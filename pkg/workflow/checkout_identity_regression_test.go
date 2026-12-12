@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,7 +19,7 @@ func TestTrialGitCredentialCheckoutIdentity(t *testing.T) {
 	c.trialLogicalRepoSlug = "org/trial"
 	data := &WorkflowData{
 		WorkflowID: "identity",
-		Evals:      &EvalsConfig{Questions: []EvalDefinition{{ID: "ok", Question: "OK?"}}},
+		Slices:     FeatureSlices{Evals: evals.Config{Questions: []evals.Question{{ID: "ok", Question: "OK?"}}}},
 	}
 	evalsJob, err := c.buildPushEvalsStateJob(data)
 	require.NoError(t, err)

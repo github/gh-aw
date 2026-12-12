@@ -13,7 +13,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "persona-optimization":["660f8007",19.207],
   "workflows-evolve":["e9dde27b",19.915],
   "turn-workflow-to-value":["81203056",21.712],
-  "workflows-process-factory":["e50f41d3",39.135],
+  "workflows-process-factory":["7248a3f3",72.049],
   "security":["ceea0a9b",15.396],
   "agentic-attacks":["94f8574c",35.022],
   "safety-and-control":["0b98fb5b",26.234],

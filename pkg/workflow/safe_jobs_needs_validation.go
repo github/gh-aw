@@ -116,7 +116,7 @@ func computeValidSafeJobNeeds(data *WorkflowData) map[string]struct {
 	}
 
 	// unlock job exists when lock-for-agent is enabled
-	if data.LockForAgent {
+	if data.Slices.ActivationFeedback.LockForAgent {
 		valid[string(constants.UnlockJobName)] = struct {
 		}{}
 	}

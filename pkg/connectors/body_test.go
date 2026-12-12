@@ -7,6 +7,7 @@ import (
 )
 
 func TestStructuredBodyAndTextEncoding(t *testing.T) {
+	t.Parallel()
 	inputs := map[string]Input{"title": {Type: "string", Required: true, MaxLength: 80}, "text": {Type: "string", Required: true, MaxLength: 4000}}
 	values := map[string]Value{"fields": {Object: map[string]Value{
 		"summary":      {Input: "title"},
@@ -55,6 +56,7 @@ func TestStructuredBodyAndTextEncoding(t *testing.T) {
 }
 
 func TestStructuredValuesRejectInvalidAndUnbounded(t *testing.T) {
+	t.Parallel()
 	inputs := map[string]Input{"text": {Type: "string", Required: true, MaxLength: 65536}}
 	for _, value := range []Value{{}, {Input: "text", Literal: "ambiguous"}, {Input: "missing"}, {Literal: "x", Encoding: "jira-adf"}, {Input: "text", Encoding: "shell"}} {
 		if err := validateValue(value, inputs); err == nil {

@@ -26,6 +26,31 @@ func collectDetectionPolicyForManifest(data *WorkflowData) *GHAWManifestDetectio
 	return policy
 }
 
+func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnectorConfig {
+	var configs []GHAWManifestConnectorConfig
+	for alias, connector := range data.Connectors.Resolved {
+		if connector == nil || connector.Plan == nil {
+			continue
+		}
+		for _, trigger := range connector.Plan.TriggerNames() {
+			config, ok := connector.Plan.TriggerConfig(trigger)
+			if !ok {
+				continue
+			}
+			configs = append(configs, GHAWManifestConnectorConfig{
+				Alias: alias, Trigger: trigger, Config: config,
+			})
+		}
+	}
+	slices.SortFunc(configs, func(a, b GHAWManifestConnectorConfig) int {
+		if order := strings.Compare(a.Alias, b.Alias); order != 0 {
+			return order
+		}
+		return strings.Compare(a.Trigger, b.Trigger)
+	})
+	return configs
+}
+
 // generateWorkflowHeader generates the YAML header section including comments
 // for description, source, imports/includes, frontmatter-hash, stop-time, and manual-approval.
 // All ANSI escape codes are stripped from the output.
@@ -72,8 +97,8 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 			agentInfo.DetectionAgentModel = data.SafeOutputs.ThreatDetection.Model
 		}
 		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
-		agentInfo.AgentImageRunner = resolveAgentImageRunnerIdentifier(data.RawFrontmatter)
-		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.StopTime, c.effectiveStrictMode(data.RawFrontmatter), agentInfo)
+		agentInfo.AgentImageRunner = data.AgentImageRunner
+		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.effectiveStrictMode(data.RawFrontmatter), agentInfo)
 		metadata.Docs = data.Docs
 		metadata.DryRun = data.DryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
@@ -94,9 +119,10 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	// Embed the gh-aw-manifest immediately after gh-aw-metadata for easy machine parsing.
 	// The manifest records safe-update inventory and normalized webhook declarations
 	// for CAO discovery without interpreting generated workflow steps.
-	manifest := NewGHAWManifest(secrets, actions, data.ActionResolutionFailures, data.DockerImagePins, data.Redirect, data.Skills, data.Plugins, data.RawFrontmatter["on"])
-	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(data.dynamicSecretReferences)
-	metadata := data.compiledMarkdownMetadata
+	manifest := NewGHAWManifest(secrets, actions, c.allActionResolutionFailures(data), data.DockerImagePins, data.Redirect, data.Skills, data.Plugins, data.RawFrontmatter["on"])
+	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(c.compileState.dynamicSecretReferences)
+	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
+	metadata := c.compileState.compiledMarkdownMetadata
 	if metadata == nil {
 		metadata = c.collectMarkdownMetadata(data)
 	}
@@ -109,11 +135,11 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
 	manifest.MCPServers = collectMCPServersForManifest(data)
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)
-	manifest.Admission = data.AdmissionEnabled
+	manifest.Admission = data.Slices.RunGating.Admission
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		manifest.SafeOutputAuthorization = data.SafeOutputs.AuthorizationCoverage
 	}
-	manifest.WebhookSubscriptions = data.WebhookSubscriptions
+	manifest.WebhookSubscriptions = data.Connectors.WebhookSubscriptions
 	if err := deduplicateMarkdownMetadata(yaml.String(), manifest); err != nil {
 		return fmt.Errorf("cannot generate gh-aw-manifest header: cannot deduplicate Markdown metadata: %w", err)
 	}
@@ -262,16 +288,16 @@ func generateConfigHeader(yaml *strings.Builder, data *WorkflowData, secrets, ac
 
 func generateApprovalHeader(yaml *strings.Builder, data *WorkflowData) {
 	// Add stop-time comment if configured
-	if data.StopTime != "" {
+	if data.Slices.RunGating.HasStopTime() {
 		yaml.WriteString("#\n")
-		cleanStopTime := stringutil.StripANSI(data.StopTime)
+		cleanStopTime := stringutil.StripANSI(data.Slices.RunGating.StopTime)
 		fmt.Fprintf(yaml, "# Effective stop-time: %s\n", cleanStopTime) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 
 	// Add manual-approval comment if configured
-	if data.ManualApproval != "" {
+	if data.Slices.RunGating.HasManualApproval() {
 		yaml.WriteString("#\n")
-		cleanManualApproval := stringutil.StripANSI(data.ManualApproval)
+		cleanManualApproval := stringutil.StripANSI(data.Slices.RunGating.ManualApproval)
 		fmt.Fprintf(yaml, "# Manual approval required: environment '%s'\n", cleanManualApproval) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
 

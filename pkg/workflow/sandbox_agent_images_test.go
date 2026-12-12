@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -44,15 +47,18 @@ func fullTestImageManifest() map[string]string {
 }
 
 func TestExtractSandboxAgentImages(t *testing.T) {
-	compiler := NewCompiler()
-	agentConfig := compiler.extractAgentSandboxConfig(map[string]any{
-		"id": "awf",
-		"images": map[string]any{
-			"squid":    testPinnedSquid,
-			"agent":    testPinnedAgent,
-			"apiProxy": testPinnedAPIProxy,
+	cfg, err := sandbox.Decode(map[string]any{
+		"agent": map[string]any{
+			"id": "awf",
+			"images": map[string]any{
+				"squid":    testPinnedSquid,
+				"agent":    testPinnedAgent,
+				"apiProxy": testPinnedAPIProxy,
+			},
 		},
 	})
+	require.NoError(t, err)
+	agentConfig := sandboxConfigFromSlice(cfg).Agent
 
 	require.NotNil(t, agentConfig)
 	assert.Equal(t, fullTestImageManifest(), agentConfig.Images)
@@ -145,7 +151,7 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 
 	t.Run("requires buildTools on arc-dind topology", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.RunnerConfig = &RunnerConfig{Topology: RunnerTopologyArcDind}
+		data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "missing required role(s) buildTools")
@@ -167,10 +173,10 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 
 	t.Run("requires the shared MCP server and selected enclave executors", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.Enclaves = EnclavesConfig{
-			&EnclaveConfig{Script: &ScriptEnclaveConfig{}},
-			&EnclaveConfig{Agent: &AgentEnclaveConfig{}},
-		}
+		data.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{
+			{Script: &ScriptEnclaveConfig{}},
+			{Agent: &AgentEnclaveConfig{}},
+		}}
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), awfImageRoleEnclaveScript)

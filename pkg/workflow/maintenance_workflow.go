@@ -124,6 +124,8 @@ type GenerateMaintenanceWorkflowOptions struct {
 	ActionTag        string
 	RepoConfig       *RepoConfig
 	RepoSlug         string
+	Resolver         SHAResolver
+	PinWarnings      map[string]bool
 	NoLogo           bool
 }
 
@@ -142,7 +144,10 @@ func isNoOpReportAsIssueEnabled(reportAsIssue *string) bool {
 // trigger; pass an empty string to fall back to "main".
 func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWorkflowOptions) error { //nolint:largefunc // Existing workflow orchestration remains centralized.
 	workflowDataList := opts.WorkflowDataList
-	pinWarnings := actionPinWarningsForWorkflows(workflowDataList) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
+	pinWarnings := opts.PinWarnings
+	if pinWarnings == nil {
+		pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
+	}
 	workflowDir := opts.WorkflowDir
 	version := opts.Version
 	actionMode := opts.ActionMode
@@ -153,13 +158,7 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 
 	// Compute the resolver and setup action reference early — needed in all code
 	// paths including the maintenance-disabled early-exit path.
-	var resolver SHAResolver
-	for _, workflowData := range workflowDataList {
-		if workflowData != nil && workflowData.ActionResolver != nil {
-			resolver = workflowData.ActionResolver
-			break
-		}
-	}
+	resolver := opts.Resolver
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, version, actionTag, resolver)
 	githubScriptPin := getCachedActionPinFromResolver("actions/github-script", resolver)
 	workQueuePolicy := workQueueRepositoryPolicyJSON(workflowDataList)
@@ -209,7 +208,9 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 	// Scan workflows for expires fields and track the minimum expires value
 	hasExpires, minExpires, triggerReason := scanWorkflowsForExpires(workflowDataList, repoConfig)
 	compactionLedgers := collectMaintenanceCompactionLedgers(workflowDataList)
-	hasWorkQueue := slices.ContainsFunc(workflowDataList, isWorkQueueEnabled)
+	hasWorkQueue := slices.ContainsFunc(workflowDataList, func(data *WorkflowData) bool {
+		return data != nil && data.Slices.WorkQueue.RequiresMaintenance()
+	})
 	hasSteering := slices.ContainsFunc(workflowDataList, isSteeringIssueEnabled)
 
 	if !hasExpires && len(compactionLedgers) == 0 && !hasWorkQueue && !hasSteering {

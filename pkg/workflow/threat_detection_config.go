@@ -4,6 +4,8 @@ package workflow
 import (
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
 
 // ThreatDetectionConfig holds configuration for threat detection in agent output
@@ -169,7 +171,9 @@ func parseThreatDetectionScalarFields(configMap map[string]any, threatConfig *Th
 
 	// Parse max-ai-credits field
 	if maxAICredits, exists := configMap["max-ai-credits"]; exists {
-		threatConfig.MaxAICredits = parseMaxAICreditsValue(maxAICredits)
+		if limit, err := budgets.DecodeCreditLimit(maxAICredits); err == nil {
+			threatConfig.MaxAICredits = limit.Numeric
+		}
 	}
 
 	// Parse engine-timeout field

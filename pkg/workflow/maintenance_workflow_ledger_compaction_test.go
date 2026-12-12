@@ -17,7 +17,7 @@ import (
 
 func TestLedgerCompactionConfigParsing(t *testing.T) {
 	t.Run("defaults to daily maintenance compaction", func(t *testing.T) {
-		config, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{}})
+		config, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 		require.NoError(t, err)
 		require.Len(t, config.Ledgers, 1)
 		assert.Equal(t, &LedgerCompactionConfig{Schedule: "daily", MinSegments: 32, MaxSegments: 128}, config.Ledgers[0].Compaction)
@@ -25,7 +25,7 @@ func TestLedgerCompactionConfigParsing(t *testing.T) {
 	})
 
 	t.Run("supports per-ledger policies and opt-out", func(t *testing.T) {
-		config, err := parseLedgerToolConfig(map[string]any{
+		config, err := testDecodeLedger(map[string]any{
 			"findings": map[string]any{"compaction": map[string]any{"schedule": "weekly", "min-segments": 4}},
 			"metrics":  map[string]any{"compaction": false},
 		})
@@ -39,7 +39,7 @@ func TestLedgerCompactionConfigParsing(t *testing.T) {
 	})
 
 	t.Run("treats a compaction policy as the single-ledger form", func(t *testing.T) {
-		config, err := parseLedgerToolConfig(map[string]any{"compaction": map[string]any{"schedule": "manual"}})
+		config, err := testDecodeLedger(map[string]any{"compaction": map[string]any{"schedule": "manual"}})
 		require.NoError(t, err)
 		require.Len(t, config.Ledgers, 1)
 		assert.Equal(t, defaultLedgerName, config.Ledgers[0].Name)
@@ -47,9 +47,10 @@ func TestLedgerCompactionConfigParsing(t *testing.T) {
 	})
 
 	t.Run("raises max-segments to min-segments when only min is set", func(t *testing.T) {
-		compaction, err := parseLedgerCompactionConfig("findings", map[string]any{"min-segments": 200})
+		config, err := testDecodeLedger(map[string]any{"findings": map[string]any{"compaction": map[string]any{"min-segments": 200}}})
 		require.NoError(t, err)
-		assert.Equal(t, 200, compaction.MaxSegments)
+		require.Len(t, config.Ledgers, 1)
+		assert.Equal(t, 200, config.Ledgers[0].Compaction.MaxSegments)
 	})
 
 	for name, value := range map[string]any{
@@ -65,13 +66,13 @@ func TestLedgerCompactionConfigParsing(t *testing.T) {
 		"non-object setting": "daily",
 	} {
 		t.Run("rejects "+name, func(t *testing.T) {
-			_, err := parseLedgerCompactionConfig("findings", value)
+			_, err := testDecodeLedger(map[string]any{"findings": map[string]any{"compaction": value}})
 			require.Error(t, err)
 		})
 	}
 
 	t.Run("excludes compaction policy from the agent-facing ledger config", func(t *testing.T) {
-		config, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{"compaction": map[string]any{"schedule": "weekly"}}})
+		config, err := testDecodeLedger(map[string]any{"findings": map[string]any{"compaction": map[string]any{"schedule": "weekly"}}})
 		require.NoError(t, err)
 		encoded, err := encodeLedgerConfigBase64(config)
 		require.NoError(t, err)
@@ -82,14 +83,14 @@ func TestLedgerCompactionConfigParsing(t *testing.T) {
 }
 
 func TestLedgerPromptDescribesMaintenanceOwnedCompaction(t *testing.T) {
-	enabled, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{}})
+	enabled, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 	require.NoError(t, err)
 	section := buildLedgerPromptSection(enabled)
 	require.NotNil(t, section)
 	assert.Contains(t, section.Content, "Ledger compaction is owned by Agentic Maintenance")
 	assert.Contains(t, section.Content, "ledger request compaction safe output")
 
-	disabled, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{"compaction": false}})
+	disabled, err := testDecodeLedger(map[string]any{"findings": map[string]any{"compaction": false}})
 	require.NoError(t, err)
 	section = buildLedgerPromptSection(disabled)
 	require.NotNil(t, section)
@@ -99,22 +100,22 @@ func TestLedgerPromptDescribesMaintenanceOwnedCompaction(t *testing.T) {
 
 func TestLedgerRequestCompactionHandlerConfig(t *testing.T) {
 	assert.Nil(t, buildLedgerRequestCompactionHandlerConfig(nil))
-	disabled, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{"compaction": false}})
+	disabled, err := testDecodeLedger(map[string]any{"findings": map[string]any{"compaction": false}})
 	require.NoError(t, err)
 	assert.Nil(t, buildLedgerRequestCompactionHandlerConfig(disabled))
 
-	config, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{}, "metrics": map[string]any{}})
+	config, err := testDecodeLedger(map[string]any{"findings": map[string]any{}, "metrics": map[string]any{}})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"max": 2, "ledgers": []string{"findings", "metrics"}, "workflow": "agentics-maintenance.yml"}, buildLedgerRequestCompactionHandlerConfig(config))
 }
 
 func TestGenerateMaintenanceWorkflow_LedgerCompaction(t *testing.T) {
-	findings, err := parseLedgerToolConfig(map[string]any{
+	findings, err := testDecodeLedger(map[string]any{
 		"findings": map[string]any{"compaction": map[string]any{"schedule": "daily"}},
 		"metrics":  map[string]any{"compaction": false},
 	})
 	require.NoError(t, err)
-	audit, err := parseLedgerToolConfig(map[string]any{"audit": map[string]any{"compaction": map[string]any{"schedule": "weekly"}}})
+	audit, err := testDecodeLedger(map[string]any{"audit": map[string]any{"compaction": map[string]any{"schedule": "weekly"}}})
 	require.NoError(t, err)
 
 	tmpDir := t.TempDir()
@@ -190,7 +191,6 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 	data := &WorkflowData{
 		Name: "test", WorkflowID: "test",
 		Command: []string{"test"}, CommandEvents: []string{"issue_comment"}, CommandCentralized: true,
-		ActionPinWarnings: warnings,
 		CheckoutConfigs: []*CheckoutConfig{
 			{Repository: "org/side-a", Current: true},
 			{Repository: "org/side-b", Current: true},
@@ -210,9 +210,11 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 		_, err := mapPinnedUsesInYAML("        uses: "+script+"\n", config.ActionPins, config.ActionPinPrefixes, warnings, nil)
 		require.NoError(t, err)
 		require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-			WorkflowDataList: workflows, WorkflowDir: dir, Version: "v1.0.0", ActionMode: ActionModeDev, RepoConfig: config,
+			WorkflowDataList: workflows, WorkflowDir: dir, Version: "v1.0.0", ActionMode: ActionModeDev, RepoConfig: config, PinWarnings: warnings,
 		}))
-		require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), workflows, dir, config))
+		require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+			WorkflowDataList: workflows, WorkflowDir: dir, RepoConfig: config, PinWarnings: warnings,
+		}))
 	})
 	require.Equal(t, 1, strings.Count(output, "Action pin mapping applied: "+exactKey+" →"))
 	require.Equal(t, 1, strings.Count(output, "Action pin mapping applied: actions/checkout →"))
@@ -265,9 +267,9 @@ func TestGenerateMaintenanceWorkflow_NoLedgerCompactionInputsWithoutLedgers(t *t
 }
 
 func TestGenerateMaintenanceWorkflow_LedgerCompaction_CaseSensitivity(t *testing.T) {
-	fooLedger, err := parseLedgerToolConfig(map[string]any{"foo": map[string]any{}})
+	fooLedger, err := testDecodeLedger(map[string]any{"foo": map[string]any{}})
 	require.NoError(t, err)
-	upperFooLedger, err := parseLedgerToolConfig(map[string]any{"Foo": map[string]any{}})
+	upperFooLedger, err := testDecodeLedger(map[string]any{"Foo": map[string]any{}})
 	require.NoError(t, err)
 
 	tmpDir := t.TempDir()
@@ -312,7 +314,7 @@ func TestComputeEnabledToolNames_LedgerNilSafety(t *testing.T) {
 	})
 
 	t.Run("nil SafeOutputs and enabled LedgerConfig with compaction enables request tool", func(t *testing.T) {
-		config, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{}})
+		config, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 		require.NoError(t, err)
 		names := computeEnabledToolNames(&WorkflowData{SafeOutputs: nil, LedgerConfig: config})
 		assert.Contains(t, names, "ledger_append")

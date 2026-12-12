@@ -107,8 +107,8 @@ func (c *Compiler) appendLedgerTransactionsArtifactUpload(data *WorkflowData, st
 // appendCustomScriptFilesStep appends the setup step(s) for writing custom safe-output scripts to
 // disk, when the workflow declares any, to the accumulated job state.
 func (c *Compiler) appendCustomScriptFilesStep(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		if data.Connectors[alias].SafeOutputs != nil {
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		if data.Connectors.Resolved[alias].SafeOutputs != nil {
 			if isWorkQueueParticipant(data) {
 				return fmt.Errorf("connectors.%s.safe-outputs is not supported for work-queue participants; independent connector effect verification is required", alias)
 			}
@@ -224,7 +224,7 @@ func addHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
 // addConditionalHandlerManagerOutputs exposes trusted queue-control and handler-manager
 // outputs only when the corresponding queue role or safe-output type is configured.
 func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
-	if isWorkQueueParticipant(data) && data.WorkQueuePolicy != nil {
+	if isWorkQueueParticipant(data) && data.Slices.WorkQueue.HasPolicy() {
 		outputs["work_queue_requests"] = "${{ steps.work_queue_controls.outputs.work_queue_requests }}"
 	}
 	if workQueueRequiresAssignment(data) {

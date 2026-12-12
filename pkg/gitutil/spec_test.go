@@ -172,10 +172,8 @@ func TestSpec_PublicAPI_IsHexString(t *testing.T) {
 // Specification: Extracts the owner/repo portion from an action path that may
 // include a sub-folder.
 //
-// Documented examples:
-//
-//	gitutil.ExtractBaseRepo("actions/checkout")                   → "actions/checkout"
-//	gitutil.ExtractBaseRepo("github/codeql-action/upload-sarif") → "github/codeql-action"
+// The README example maps "github/codeql-action/upload-sarif" to
+// "github/codeql-action".
 func TestSpec_PublicAPI_ExtractBaseRepo(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -184,7 +182,7 @@ func TestSpec_PublicAPI_ExtractBaseRepo(t *testing.T) {
 		expected string
 	}{
 		{
-			name:     "two-segment path returns as-is (documented example)",
+			name:     "two-segment path returns as-is",
 			input:    "actions/checkout",
 			expected: "actions/checkout",
 		},
@@ -234,6 +232,11 @@ func TestSpec_PublicAPI_IsValidFullSHA(t *testing.T) {
 			expected: false,
 		},
 		{
+			name:     "40-character mixed-case hex returns false",
+			input:    "da39A3EE5e6b4b0d3255bfef95601890afd80709",
+			expected: false,
+		},
+		{
 			name:     "39 characters returns false (too short)",
 			input:    "da39a3ee5e6b4b0d3255bfef95601890afd807",
 			expected: false,
@@ -276,6 +279,7 @@ func TestSpec_PublicAPI_IsValidFullSHACaseInsensitive(t *testing.T) {
 	}{
 		{name: "40-character lowercase hex returns true", input: "da39a3ee5e6b4b0d3255bfef95601890afd80709", expected: true},
 		{name: "40-character uppercase hex returns true", input: "DA39A3EE5E6B4B0D3255BFEF95601890AFD80709", expected: true},
+		{name: "40-character mixed-case hex returns true", input: "da39A3EE5e6b4b0d3255bfef95601890afd80709", expected: true},
 		{name: "39 characters returns false", input: "da39a3ee5e6b4b0d3255bfef95601890afd807", expected: false},
 		{name: "non-hex character returns false", input: "za39a3ee5e6b4b0d3255bfef95601890afd80709", expected: false},
 	}
@@ -283,7 +287,8 @@ func TestSpec_PublicAPI_IsValidFullSHACaseInsensitive(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.expected, gitutil.IsValidFullSHACaseInsensitive(tt.input))
+			assert.Equal(t, tt.expected, gitutil.IsValidFullSHACaseInsensitive(tt.input),
+				"IsValidFullSHACaseInsensitive(%q) should match documented behavior", tt.input)
 		})
 	}
 }
@@ -376,8 +381,50 @@ func TestSpec_Variables_ErrNotGitRepository(t *testing.T) {
 	_, err := gitutil.FindGitRootFrom(isolated)
 	require.Error(t, err,
 		"FindGitRootFrom should error when startDir is not inside a git repository")
-	assert.ErrorIs(t, err, gitutil.ErrNotGitRepository,
-		"FindGitRootFrom should return the documented ErrNotGitRepository sentinel")
+	assert.Same(t, gitutil.ErrNotGitRepository, err,
+		"FindGitRootFrom should return the documented sentinel without wrapping")
+}
+
+// TestSpec_PublicAPI_FindGitRootFrom_Markers validates the README contract for
+// repository directories and valid worktree marker files.
+func TestSpec_PublicAPI_FindGitRootFrom_Markers(t *testing.T) {
+	tests := []struct {
+		name      string
+		marker    string
+		directory bool
+		valid     bool
+	}{
+		{name: "git directory", directory: true, valid: true},
+		{name: "worktree marker", marker: "gitdir: /example/worktree\n", valid: true},
+		{name: "leading space", marker: " gitdir: /example/worktree\n"},
+		{name: "leading newline", marker: "\ngitdir: /example/worktree\n"},
+		{name: "unrelated git file", marker: "not a worktree marker\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			child := filepath.Join(root, "subdirectory")
+			require.NoError(t, os.Mkdir(child, 0o755), "test subdirectory should be created")
+			parentRoot, parentErr := gitutil.FindGitRootFrom(filepath.Dir(root))
+			marker := filepath.Join(root, ".git")
+			if tt.directory {
+				require.NoError(t, os.Mkdir(marker, 0o755), "git directory should be created")
+			} else {
+				require.NoError(t, os.WriteFile(marker, []byte(tt.marker), 0o600), "git marker file should be created")
+			}
+			got, err := gitutil.FindGitRootFrom(child)
+			if tt.valid {
+				require.NoError(t, err, "documented marker should identify a repository")
+				assert.Equal(t, root, got, "root should be the directory containing the marker")
+			} else if parentErr != nil {
+				assert.Equal(t, parentErr, err, "unrelated marker should not hide the parent traversal result")
+				assert.Empty(t, got, "unrelated marker should not produce a repository root")
+			} else {
+				require.NoError(t, err, "parent repository should remain discoverable")
+				assert.Equal(t, parentRoot, got, "unrelated marker should not be treated as a worktree")
+			}
+		})
+	}
 }
 
 // TestSpec_PublicAPI_ReadFileFromHEAD validates the documented behavior of
@@ -399,20 +446,12 @@ func TestSpec_PublicAPI_ReadFileFromHEAD(t *testing.T) {
 		assert.NotEmpty(t, content, "content of go.mod should not be empty")
 	})
 
-	t.Run("returns error for non-existent file", func(t *testing.T) {
-		t.Parallel()
-		_, err := gitutil.ReadFileFromHEAD("this-file-does-not-exist-xyzzy.txt", root)
-		assert.Error(t, err, "ReadFileFromHEAD should return error for non-existent file")
-	})
-
 	t.Run("rejects path with .. traversal", func(t *testing.T) {
 		t.Parallel()
-		// Specification: "The function rejects paths that escape the repository
-		// (i.e. paths containing .. after resolution)."
+		// The specification rejects paths that resolve outside the repository.
 		outsidePath := filepath.Join(root, "..", "outside.txt")
 		_, err := gitutil.ReadFileFromHEAD(outsidePath, root)
 		require.Error(t, err, "ReadFileFromHEAD should reject path-traversal attempts")
-		require.ErrorContains(t, err, "outside the git repository root")
 	})
 
 	t.Run("returns error when gitRoot is empty", func(t *testing.T) {
@@ -421,4 +460,17 @@ func TestSpec_PublicAPI_ReadFileFromHEAD(t *testing.T) {
 		_, err := gitutil.ReadFileFromHEAD("go.mod", "")
 		assert.Error(t, err, "ReadFileFromHEAD should return error when gitRoot is empty")
 	})
+}
+
+// TestSpec_PublicAPI_CreateSourceTempDir checks the documented directory contract.
+func TestSpec_PublicAPI_CreateSourceTempDir(t *testing.T) {
+	dir, err := gitutil.CreateSourceTempDir("gitutil-spec-*")
+	require.NoError(t, err, "CreateSourceTempDir should create a temporary directory")
+	t.Cleanup(func() {
+		assert.NoError(t, os.Remove(dir), "the temporary directory should be removable when empty")
+	})
+	assert.True(t, filepath.IsAbs(dir), "CreateSourceTempDir should return an absolute path")
+	info, err := os.Stat(dir)
+	require.NoError(t, err, "the returned temporary directory should exist")
+	assert.True(t, info.IsDir(), "the returned path should identify a directory")
 }

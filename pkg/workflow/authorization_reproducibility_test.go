@@ -52,7 +52,6 @@ func TestAuthorizationCompilerRemoteMetadataRequiresInlineInputs(t *testing.T) {
 	compiler.actionCache.SetInputs("unknown/action", sha, map[string]*ActionYAMLInput{"payload": {}})
 	config := &SafeOutputActionConfig{Uses: "unknown/action@" + sha}
 	data := &WorkflowData{
-		ActionCache: compiler.actionCache, ActionResolver: compiler.actionResolver,
 		SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{"notify": config}},
 	}
 	t.Setenv("PATH", root)

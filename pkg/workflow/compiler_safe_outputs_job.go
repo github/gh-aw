@@ -72,7 +72,7 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 	permissions := ComputePermissionsForSafeOutputs(data.SafeOutputs)
 	addPRLifecycleReadPermission(data, permissions)
 	// OIDC auth mints the OTLP token from the safe-outputs job.
-	if hasOTLPGitHubOIDCAuth(data.ParsedFrontmatter, data.RawFrontmatter) {
+	if hasOTLPGitHubOIDCAuth(data) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	// Ledger compaction dispatches the Agentic Maintenance workflow.
@@ -224,7 +224,7 @@ func (c *Compiler) buildSafeOutputsUserProvidedSteps(data *WorkflowData) ([]stri
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert safe-outputs step at index %d to typed step: %w", i, err)
 		}
-		pinnedStep, err := applyActionPinToTypedStep(typedStep, data)
+		pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to pin action for safe-outputs step at index %d: %w", i, err)
 		}

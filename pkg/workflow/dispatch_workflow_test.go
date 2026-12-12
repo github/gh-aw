@@ -230,7 +230,7 @@ Run the worker.
 	dispatcherPath := filepath.Join(awDir, "dispatcher.md")
 	require.NoError(t, os.WriteFile(dispatcherPath, []byte("---\non: workflow_dispatch\n---\n"), 0600))
 	data := &WorkflowData{
-		Tools: map[string]any{"work-queue": true},
+		Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchWorkflow: &DispatchWorkflowConfig{
 				Workflows: []string{"worker", "ordinary-worker", "stale-worker"},

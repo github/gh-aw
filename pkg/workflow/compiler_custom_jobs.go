@@ -77,8 +77,9 @@ func (c *Compiler) getCustomJobDependencySets(data *WorkflowData) (map[string]st
 		promptReferencedJobs[j] = struct{}{}
 	}
 
-	onNeedsJobs := make(map[string]struct{}, len(data.OnNeeds))
-	for _, j := range data.OnNeeds {
+	onNeeds := data.Slices.ActivationHooks.Needs
+	onNeedsJobs := make(map[string]struct{}, len(onNeeds))
+	for _, j := range onNeeds {
 		onNeedsJobs[j] = struct{}{}
 	}
 

@@ -109,7 +109,7 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 		rawOn = maps.Clone(configured)
 	}
 	rawOn["workflow_dispatch"] = parsed["on"]["workflow_dispatch"]
-	rawOn["roles"] = data.Roles
+	rawOn["roles"] = data.Slices.TriggerAccess.Roles
 	delete(rawOn, "bots")
 	if data.RawFrontmatter == nil {
 		data.RawFrontmatter = make(map[string]any)

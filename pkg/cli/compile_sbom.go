@@ -75,8 +75,8 @@ func finishCompileSBOM(config CompileConfig, results []ValidationResult) error {
 			if err != nil {
 				return fmt.Errorf("read lock for SBOM: %w", err)
 			}
-			if result.workflowData != nil {
-				withMetadata, err := workflow.WithSBOMMetadata(lock, result.workflowData)
+			if result.workflowData != nil || result.compileResult != nil {
+				withMetadata, err := workflow.WithSBOMMetadata(lock, result.workflowData, result.compileResult)
 				if err != nil {
 					return err
 				}
@@ -95,7 +95,7 @@ func finishCompileSBOM(config CompileConfig, results []ValidationResult) error {
 				return fmt.Errorf("write workflow SBOM: %w", err)
 			}
 		} else if config.validateSBOM() && !config.DryRun {
-			if err := restoreValidatedCompileSBOMMetadata(lockFile, result.workflowData); err != nil {
+			if err := restoreValidatedCompileSBOMMetadata(lockFile, result.workflowData, result.compileResult); err != nil {
 				return err
 			}
 		}
@@ -104,7 +104,7 @@ func finishCompileSBOM(config CompileConfig, results []ValidationResult) error {
 }
 
 // Restore regenerated headers only when they still bind to the existing companion.
-func restoreValidatedCompileSBOMMetadata(lockFile string, data *workflow.WorkflowData) error {
+func restoreValidatedCompileSBOMMetadata(lockFile string, data *workflow.WorkflowData, compileResult *workflow.CompileResult) error {
 	path := compileSBOMPath(lockFile)
 	companion, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -117,7 +117,7 @@ func restoreValidatedCompileSBOMMetadata(lockFile string, data *workflow.Workflo
 	if err != nil {
 		return fmt.Errorf("read SBOM lock %s: %w", lockFile, err)
 	}
-	withMetadata, err := workflow.WithSBOMMetadata(lock, data)
+	withMetadata, err := workflow.WithSBOMMetadata(lock, data, compileResult)
 	if err != nil {
 		return err
 	}

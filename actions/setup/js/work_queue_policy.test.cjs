@@ -52,6 +52,7 @@ describe("compiled policy environment", () => {
   it("accepts the closed compiled shape as is and rejects everything else", () => {
     const value = env();
     expect(validatePolicyEnv(value)).toBe(value);
+    expect(validatePolicyEnv({ ...env(), prune_claim_branches: true }).prune_claim_branches).toBe(true);
     expect(validatePolicyEnv({ ...env(), issues: false }).issues).toBe(false);
     const longest = "a".repeat(256 - workerWorkflow("").length);
     expect(Buffer.byteLength(workerWorkflow(longest))).toBe(256);
@@ -63,6 +64,8 @@ describe("compiled policy environment", () => {
       [{ ...env(), version: 3 }, "unsupported_protocol"],
       [{ ...env(), mode: "strict-priority" }, "policy_invalid"],
       [{ ...env(), pending_limit: 4097 }, "policy_invalid"],
+      [{ ...env(), prune_claim_branches: "true" }, "policy_invalid"],
+      [{ ...env(), prune_claim_branches: null }, "policy_invalid"],
       [{ ...env(), pools: {} }, "policy_invalid"],
       [{ ...env(), pools: [] }, "policy_invalid"],
       [{ ...env(), pools: Object.fromEntries(Array.from({ length: 65 }, (_, index) => [`p${index}`, env().pools.default])) }, "policy_invalid"],

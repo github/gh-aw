@@ -40,6 +40,7 @@ type BaseSafeOutputConfig struct {
 
 // SafeOutputsConfig holds configuration for automatic output routes
 type SafeOutputsConfig struct {
+	authored                               safeOutputMergePresence
 	Authorization                          *SafeOutputAuthorization `yaml:"authorization,omitempty"`
 	authorizationParseError                error
 	importedCustomAuthorizations           map[string]*SafeOutputAuthorization
@@ -199,9 +200,4 @@ type MentionsConfig struct {
 
 	// Max is the maximum number of mentions per message (default: 50). Supports integer or GitHub Actions expression.
 	Max *string `yaml:"max,omitempty" json:"max,omitempty"`
-}
-
-// SecretMaskingConfig holds configuration for secret redaction behavior
-type SecretMaskingConfig struct {
-	Steps []map[string]any `yaml:"steps,omitempty"` // Additional secret redaction steps to inject after built-in redaction
 }

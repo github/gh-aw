@@ -214,7 +214,7 @@ func formatMultiLineComment(description, prefix string) string {
 // so users can write simple code without worrying about exports.
 // Input parameters are destructured and available as local variables.
 func GenerateMCPScriptJavaScriptToolScript(toolConfig *MCPScriptToolConfig) string {
-	mcpScriptsLog.Printf("Generating JavaScript tool script: tool=%s, input_count=%d", toolConfig.Name, len(toolConfig.Inputs))
+	mcpScriptsGeneratorLog.Printf("Generating JavaScript tool script: tool=%s, input_count=%d", toolConfig.Name, len(toolConfig.Inputs))
 	var sb strings.Builder
 
 	sb.WriteString("// @ts-check\n")
@@ -264,7 +264,7 @@ func GenerateMCPScriptJavaScriptToolScript(toolConfig *MCPScriptToolConfig) stri
 
 // GenerateMCPScriptShellToolScript generates the shell script for a mcp-script tool
 func GenerateMCPScriptShellToolScript(toolConfig *MCPScriptToolConfig) string {
-	mcpScriptsLog.Printf("Generating shell tool script: tool=%s", toolConfig.Name)
+	mcpScriptsGeneratorLog.Printf("Generating shell tool script: tool=%s", toolConfig.Name)
 	var sb strings.Builder
 
 	sb.WriteString("#!/bin/bash\n")
@@ -284,7 +284,7 @@ func GenerateMCPScriptShellToolScript(toolConfig *MCPScriptToolConfig) string {
 // - Outputs are printed to stdout as JSON
 // - Environment variables from env: field are available via os.environ
 func GenerateMCPScriptPythonToolScript(toolConfig *MCPScriptToolConfig) string {
-	mcpScriptsLog.Printf("Generating Python tool script: tool=%s, input_count=%d", toolConfig.Name, len(toolConfig.Inputs))
+	mcpScriptsGeneratorLog.Printf("Generating Python tool script: tool=%s, input_count=%d", toolConfig.Name, len(toolConfig.Inputs))
 	var sb strings.Builder
 
 	sb.WriteString("#!/usr/bin/env python3\n")
@@ -330,7 +330,7 @@ func GenerateMCPScriptPythonToolScript(toolConfig *MCPScriptToolConfig) string {
 // - Outputs are printed to stdout as JSON
 // - Environment variables from env: field are available via os.Getenv()
 func GenerateMCPScriptGoToolScript(toolConfig *MCPScriptToolConfig) string {
-	mcpScriptsLog.Printf("Generating Go tool script: tool=%s, input_count=%d", toolConfig.Name, len(toolConfig.Inputs))
+	mcpScriptsGeneratorLog.Printf("Generating Go tool script: tool=%s, input_count=%d", toolConfig.Name, len(toolConfig.Inputs))
 	var sb strings.Builder
 
 	sb.WriteString("package main\n\n")

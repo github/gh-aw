@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/spf13/cobra"
 )
 
@@ -462,7 +463,7 @@ func loadEvalObservationSetsForAnalysis(
 func computeExperimentAnalysesWithObservationBundle(
 	experiments []ExperimentVariantStats,
 	configs map[string]*workflow.ExperimentConfig,
-	evals *workflow.EvalsConfig,
+	evalsCfg evals.Config,
 	metricEvalResults map[string]MetricEvalResults,
 	observationSets *experimentMetricObservationSets,
 	runs []ExperimentRunRecord,
@@ -483,7 +484,7 @@ func computeExperimentAnalysesWithObservationBundle(
 		analysis := computeExperimentAnalysisWithObservationBundle(
 			exp,
 			cfg,
-			evals,
+			evalsCfg,
 			metricEvalResults,
 			observationSets.Primary[exp.Name],
 			observationSets.Guardrails[exp.Name],

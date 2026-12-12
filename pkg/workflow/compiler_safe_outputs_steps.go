@@ -132,10 +132,10 @@ func (c *Compiler) buildSharedPRCheckoutLayout(data *WorkflowData, checkoutMgr *
 	// the default workflow-repository checkout. The suppressed default checkout entry
 	// itself mints no token (SetSkipDefaultCheckout above).
 	if checkoutMgr.HasAppAuth() {
-		steps = append(steps, injectStepCondition(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, resolveCheckoutAppTokenPermissions(data), "safe_outputs"), condition)...)
+		steps = append(steps, injectStepCondition(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs"), condition)...)
 	}
 	if checkoutMgr.HasSafeOutputAppAuth() {
-		steps = append(steps, checkoutMgr.GenerateSafeOutputCheckoutAppTokenSteps(c, resolveCheckoutAppTokenPermissions(data))...)
+		steps = append(steps, checkoutMgr.GenerateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data))...)
 	}
 
 	// Default workspace checkout (identical to the agent job). Skipped when
@@ -178,7 +178,7 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 	// Step name and metadata
 	steps = append(steps, "      - name: Process Safe Outputs\n")
 	steps = append(steps, "        id: process_safe_outputs\n")
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 
 	// Environment variables
 	steps = append(steps, "        env:\n")
@@ -194,8 +194,8 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 		steps = append(steps, "          GH_AW_WORK_QUEUE_FINISH_INTENT: "+constants.WorkQueueFinishIntentPath+"\n")
 		steps = append(steps, "          GH_AW_WORK_QUEUE_EFFECTS: "+constants.WorkQueueEffectsPath+"\n")
 		// Effect authorization resolves the Claim's effect_scope from the compiled policy.
-		if data.WorkQueuePolicy != nil && data.WorkQueuePolicy.PolicyJSON != "" {
-			steps = append(steps, workQueuePolicyJSONEnvironment(data.WorkQueuePolicy.PolicyJSON)...)
+		if data.Slices.WorkQueue.HasPolicy() && data.Slices.WorkQueue.PolicyJSON != "" {
+			steps = append(steps, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)
 		}
 	}
 	if err := c.addSafeOutputCoreEnvVars(&steps, data); err != nil {
@@ -604,7 +604,7 @@ func safeOutputMentionsGitHubToken(data *WorkflowData) string {
 	}
 
 	token := "${{ steps.safe-outputs-mentions-app-token.outputs.token }}"
-	if !mentions.GitHubApp.shouldIgnoreMissingKey() {
+	if !mentions.GitHubApp.ShouldIgnoreMissingKey() {
 		return token
 	}
 	fallback := mentions.GitHubToken

@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +14,9 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
-	"go.yaml.in/yaml/v3"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
 var engineLog = logger.New("workflow:engine")
@@ -194,93 +195,12 @@ type EngineAuthConfig struct {
 //
 // Ecosystem identifiers in the Allowed list are expanded to their corresponding domain lists.
 // See GetAllowedDomains() for the list of supported ecosystem identifiers.
-type NetworkPermissions struct {
-	Allowed           []string         `yaml:"allowed,omitempty"` // List of allowed domains or ecosystem identifiers (e.g., "defaults", "github", "python")
-	AllowedInput      bool             `yaml:"allowed-input,omitempty"`
-	Blocked           []string         `yaml:"blocked,omitempty"` // List of blocked domains (takes precedence over allowed)
-	HostedWeb         *HostedWebPolicy `yaml:"hosted-web,omitempty" json:"hosted-web,omitempty"`
-	InvalidHostedWeb  bool             `yaml:"-" json:"-"`         // Internal flag: true if hosted-web had an unsupported raw shape
-	HostedWebRawValue string           `yaml:"-" json:"-"`         // Internal diagnostic for unsupported hosted-web values
-	Firewall          *FirewallConfig  `yaml:"firewall,omitempty"` // AWF firewall configuration (see firewall.go)
-	ExplicitlyDefined bool             `yaml:"-"`                  // Internal flag: true if network field was explicitly set in frontmatter
-}
+// NetworkPermissions is an alias for network.Config kept for compatibility across
+// compiler and CLI readers until 02f switches them directly onto workflowData.Slices.Network.
+type NetworkPermissions = network.Config
 
-// clone returns a deep-enough copy of n so callers can safely mutate the
-// returned value's slices (e.g. Allowed) without affecting the original.
-func (n *NetworkPermissions) clone() *NetworkPermissions {
-	if n == nil {
-		return &NetworkPermissions{}
-	}
-	result := *n
-	if n.Allowed != nil {
-		result.Allowed = append([]string(nil), n.Allowed...)
-	}
-	if n.Blocked != nil {
-		result.Blocked = append([]string(nil), n.Blocked...)
-	}
-	if n.HostedWeb != nil {
-		hostedWeb := *n.HostedWeb
-		hostedWeb.Allowed = append([]string(nil), n.HostedWeb.Allowed...)
-		hostedWeb.Blocked = append([]string(nil), n.HostedWeb.Blocked...)
-		result.HostedWeb = &hostedWeb
-	}
-	return &result
-}
-
-// HostedWebPolicy controls provider-hosted web search and fetch tools.
-// Its domain lists are deliberately independent from network.allowed because hosted
-// retrieval executes outside the AWF network boundary.
-type HostedWebPolicy struct {
-	Enabled bool     `yaml:"-" json:"-"`
-	Allowed []string `yaml:"allowed,omitempty" json:"allowed,omitempty"`
-	Blocked []string `yaml:"blocked,omitempty" json:"blocked,omitempty"`
-	MaxUses int      `yaml:"max-uses,omitempty" json:"max-uses,omitempty"`
-}
-
-// UnmarshalYAML accepts hosted-web: false to disable provider-hosted web tools.
-// An object policy enables them.
-func (p *HostedWebPolicy) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind == yaml.ScalarNode {
-		if node.Tag == "!!bool" && node.Value == "false" {
-			*p = HostedWebPolicy{}
-			return nil
-		}
-		return errors.New("network.hosted-web must be false or an object policy")
-	}
-	if node.Kind != yaml.MappingNode {
-		return errors.New("network.hosted-web must be false or an object policy")
-	}
-
-	type hostedWebPolicy HostedWebPolicy
-	var policy hostedWebPolicy
-	if err := node.Decode(&policy); err != nil {
-		return err
-	}
-	*p = HostedWebPolicy(policy)
-	p.Enabled = true
-	return nil
-}
-
-// UnmarshalJSON accepts hosted-web: false to disable provider-hosted web tools.
-// An object policy enables them.
-func (p *HostedWebPolicy) UnmarshalJSON(data []byte) error {
-	if string(data) == "false" {
-		*p = HostedWebPolicy{}
-		return nil
-	}
-	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
-		return errors.New("network.hosted-web must be false or an object policy")
-	}
-
-	type hostedWebPolicy HostedWebPolicy
-	var policy hostedWebPolicy
-	if err := json.Unmarshal(data, &policy); err != nil {
-		return err
-	}
-	*p = HostedWebPolicy(policy)
-	p.Enabled = true
-	return nil
-}
+// HostedWebPolicy is an alias for network.HostedWebPolicy.
+type HostedWebPolicy = network.HostedWebPolicy
 
 // EngineNetworkConfig combines engine configuration with top-level network permissions
 type EngineNetworkConfig struct {
@@ -332,7 +252,11 @@ func (e *EngineConfig) GetMaxTurnCacheMisses() int {
 // ExtractEngineConfig extracts engine configuration from frontmatter, supporting both string and object formats.
 // It returns the resolved engine setting, the parsed engine configuration, and the resolved model string.
 func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string) {
-	topLevel := parseTopLevelEngineConfig(frontmatter)
+	return c.extractEngineConfig(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]), decodeTopLevelBudgetsCompat(frontmatter))
+}
+
+func (c *Compiler) extractEngineConfig(frontmatter map[string]any, topLevelModel string, resolvedBudgets budgets.Config) (string, *EngineConfig, string) {
+	topLevel := topLevelEngineConfigFromBudgets(topLevelModel, resolvedBudgets)
 	engine, exists := frontmatter["engine"]
 	if !exists {
 		return buildTopLevelOnlyEngineConfig(topLevel)
@@ -347,22 +271,16 @@ func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *Eng
 	return buildTopLevelOnlyEngineConfig(topLevel)
 }
 
-func parseTopLevelEngineConfig(frontmatter map[string]any) engineTopLevelConfig {
-	topLevel := engineTopLevelConfig{
-		maxTurns:           parseMaxTurnsValue(frontmatter["max-turns"]),
-		maxToolDenials:     parseMaxToolDenialsValue(frontmatter["max-tool-denials"]),
-		maxToolCalls:       parseMaxToolCallsValue(frontmatter["max-tool-calls"]),
-		maxAICredits:       parseMaxAICreditsValue(frontmatter["max-ai-credits"]),
-		maxTurnCacheMisses: parseMaxTurnCacheMissesValue(frontmatter["max-turn-cache-misses"]),
-		maxRuns:            parseMaxRunsValue(frontmatter["max-turns"]),
+func topLevelEngineConfigFromBudgets(topLevelModel string, resolved budgets.Config) engineTopLevelConfig {
+	return engineTopLevelConfig{
+		maxTurns:           resolved.MaxTurns,
+		maxToolDenials:     resolved.MaxToolDenials,
+		maxToolCalls:       resolved.MaxToolCalls,
+		maxAICredits:       resolved.MaxAICredits.Numeric,
+		maxTurnCacheMisses: resolved.MaxTurnCacheMisses,
+		maxRuns:            resolved.MaxRuns,
+		model:              topLevelModel,
 	}
-	if topLevel.maxRuns == 0 {
-		topLevel.maxRuns = parseMaxRunsValue(frontmatter["max-runs"])
-	}
-	if model, ok := frontmatter["model"].(string); ok {
-		topLevel.model = model
-	}
-	return topLevel
 }
 
 func extractStringEngineConfig(engineStr string, topLevel engineTopLevelConfig) (string, *EngineConfig, string) {
@@ -572,7 +490,9 @@ func applyEngineContextWindowField(config *EngineConfig, engineObj map[string]an
 
 func applyEngineTurnFields(config *EngineConfig, engineObj map[string]any, topLevel engineTopLevelConfig) {
 	if maxTurns, hasMaxTurns := engineObj["max-turns"]; hasMaxTurns {
-		config.MaxTurns = parseMaxTurnsValue(maxTurns)
+		if parsed, err := budgets.DecodeMaxTurns(maxTurns); err == nil {
+			config.MaxTurns = parsed
+		}
 	}
 	if topLevel.maxTurns != "" {
 		config.MaxTurns = topLevel.maxTurns
@@ -702,13 +622,13 @@ func applyEngineHarnessField(config *EngineConfig, engineObj map[string]any) {
 			config.HarnessMaxRetries = parseHarnessMaxRetriesValue(v)
 		}
 		if v, ok := h["initial-delay-ms"]; ok {
-			config.HarnessInitialDelayMs = parseMaxTurnsValue(v)
+			config.HarnessInitialDelayMs = parseIntOrExpressionValue(v, 1, "harness.initial-delay-ms")
 		}
 		if v, ok := h["backoff-multiplier"]; ok {
-			config.HarnessBackoffMultiplier = parseMaxTurnsValue(v)
+			config.HarnessBackoffMultiplier = parseIntOrExpressionValue(v, 1, "harness.backoff-multiplier")
 		}
 		if v, ok := h["max-delay-ms"]; ok {
-			config.HarnessMaxDelayMs = parseMaxTurnsValue(v)
+			config.HarnessMaxDelayMs = parseIntOrExpressionValue(v, 1, "harness.max-delay-ms")
 		}
 		if v, ok := h["watchdog-timeout"]; ok {
 			config.HarnessWatchdogTimeoutMs = parseHarnessWatchdogTimeoutValue(v)

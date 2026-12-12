@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -104,6 +105,27 @@ Test structural capture.
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"includes":["src/**/*.ts","other dir/index.ts"],"excludes":["**/*.generated.ts"]}`, value)
 		assert.Contains(t, step, "filters: JSON.parse(process.env."+envKey+")")
+	}
+}
+
+func TestStructuralDiffCrossRunFingerprints(t *testing.T) {
+	for _, tc := range []struct {
+		name, options string
+		enabled       bool
+	}{
+		{"omitted", "structural-diffs: true", false},
+		{"false", "structural-diff: {cross-run-fingerprints: false}", false},
+		{"true", "structural-diff: {cross-run-fingerprints: true, includes: ['src/**']}", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lock, err := compileLSPMCPFixture(t, "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [typescript]\n    agent: false\n    "+tc.options+"\n---\nTest fingerprints.\n")
+			require.NoError(t, err)
+			analysis := extractJobSection(lock, structuralDiffsJobName)
+			assert.Contains(t, analysis, "Analyze structural changes offline")
+			assert.Equal(t, tc.enabled, strings.Contains(analysis, `/lsp_structural_analysis.cjs" --cross-run-fingerprints`))
+			assert.Equal(t, tc.enabled, strings.Contains(extractJobSection(lock, "conclusion"), "crossRunFingerprints: true"))
+			assert.NotContains(t, extractJobSection(lock, "agent"), "cross-run-fingerprints")
+		})
 	}
 }
 
@@ -302,14 +324,20 @@ Inspect C# changes.
 			csharp = language.Args
 		}
 	}
-	require.Equal(t, csharpAnalysisArgs, csharp)
+	resolvedCSharp, err := lsp.ResolveToolConfig(LSPToolConfig{
+		Languages:       []string{"csharp"},
+		Agent:           new(false),
+		StructuralDiffs: new(true),
+	})
+	require.NoError(t, err)
+	require.Equal(t, resolvedCSharp.AnalysisServers["csharp"].Args, csharp)
 	assert.Contains(t, csharp, "LD_LIBRARY_PATH=/tools/csharp/native")
 	assert.NotContains(t, csharp, "--extension")
 }
 
 func TestCSharpRequiresIsolatedConsumer(t *testing.T) {
-	assert.NotContains(t, supportedLSPLanguages(false), "csharp")
-	assert.Contains(t, supportedLSPLanguages(true), "csharp")
+	assert.NotContains(t, lsp.SupportedLanguages(false), "csharp")
+	assert.Contains(t, lsp.SupportedLanguages(true), "csharp")
 	for _, tc := range []struct{ name, tools, message string }{
 		{"agent", "    languages: [csharp]\n", `"csharp" has no native agent LSP server`},
 		{"no consumer", "    languages: [csharp]\n    agent: false\n", `"csharp" has no native agent LSP server`},

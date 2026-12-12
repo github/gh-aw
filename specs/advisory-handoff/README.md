@@ -21,7 +21,7 @@ A plan stands for an immutable verified handoff: exact patch, source coordinates
 
 | Configuration | Property | Result |
 | --- | --- | --- |
-| `AdvisoryHandoff.cfg` | Creation uses the checked approval and verified private fork; a branch is never overwritten; a success report follows a matching base check. Under weak fairness and without a lost request, a claimed fork eventually appears. | Passed with TLC 2.19: 27,282 distinct states. |
+| `AdvisoryHandoff.cfg` | Creation uses the checked approval and verified private fork; a branch is never overwritten; a success report follows a matching base check. Under weak fairness and without a lost request, a claimed fork eventually appears. | Recorded TLC 2.19 result, not independently verified here: 27,282 distinct states. |
 | `BaseRace.cfg` | The tested base still matches at the instant the destination branch is created. | Counterexample: the base moves after the pre-push check. The post-push check can warn but cannot undo the write. The destination lease does not cover the base ref. |
 | `ForkRetry.cfg` | Every claimed fork eventually appears. | Counterexample: the local claim persists but the request never reaches GitHub. Retries only poll, so progress requires an operator to create the fork in GitHub. Weak fairness cannot help once no submission is enabled. |
 

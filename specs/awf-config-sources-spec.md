@@ -165,6 +165,8 @@ AWF v0.29.24 packages v3 cost-only routing tables and removes legacy `cost-speed
 
 AWF v0.29.25 adds optional `apiProxy.routing.subagentsFile` for routing sub-agents with or without a main-agent task. gh-aw does not emit this field. Its main-agent routing config still supplies both `task` and `objective`, so the embedded schema and feature minimums need no change.
 
+AWF v0.29.26 selects the fail-closed self-hosted profile for Cloud Hypervisor and NVX primary agents from `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT`. gh-aw preserves those values across sudo rather than emitting `cloudHypervisor.selfHosted` based on a runner label. That optional AWF field requires a self-hosted runner; it is not needed to enable the profile.
+
 The v0.29.17 published schema, runtime schema, and release schema asset also add optional `apiProxy.routing.topK` (integer, 1–32). gh-aw does not emit this field; exposing ranked routing options remains follow-up work. The upstream spec additionally documents CLI-only `--home` and the optional Azure Foundry provider port; neither requires a new compiler-emitted config field.
 
 AWF v0.29.21 adds optional `apiProxy.routing.endpoints`, `apiProxy.routing.adaptiveSummaryFile`, `apiProxy.auth.databricksHost`, `apiProxy.auth.databricksClientId`, `apiProxy.targets.{openai,anthropic}.authScheme`, and `filesystem.privateHostSocketDirs`. The embedded schema includes these additions while retaining compatibility definitions for older pinned versions. gh-aw emits `apiProxy.routing.endpoints` for routed workflows when both the effective AWF release and `apiProxy` image are `v0.29.21` or newer (`AWFModelRoutingFallbackMinVersion`), omitting it on older pins to preserve strict-schema compatibility. For federated connector readers, gh-aw supplies the actual broker directories to `filesystem.privateHostSocketDirs` at runtime and requires AWF v0.29.21 or later. Databricks OIDC and static authentication schemes require the effective AWF release and API proxy image to be v0.29.21 or newer. Compiler support for `adaptiveSummaryFile` remains follow-up work. Omitting routing endpoints preserves the default provider protocol behavior, and omitting an adaptive summary preserves ordinary routing. Databricks OIDC requires an explicit nonblank audience and an HTTPS workspace origin; static authentication schemes do not affect OIDC exchange.
@@ -354,6 +356,10 @@ Every invocation (scheduled, manual, or ad hoc) **MUST** attempt to refresh the 
 4. The workflow **SHOULD** open or update a tracking issue when canonical source unavailability persists from one daily scheduled cron invocation through the next. Manual reruns and ad hoc invocations still perform the refresh and freshness checks above, but do not advance this consecutive-scheduled-run threshold. This persistence threshold applies only to unavailable-source reporting; the daily cadence in §7.4 applies to the full drift check. (T-DR-SAFE-004; see the [fixture index](awf-config-sources-compliance/README.md#safeguards-conformance-tests))
 
 ## Change Log
+
+### 2026-12-11
+
+- Replaced the safeguard test-ID lookup with portable AWK and confirmed the Section 5 test references exist. Related documentation updates: `specs/awf-config-sources-compliance/README.md`, `specs/awf-config-sources-spec.md`, `specs/advisory-handoff/README.md`, `specs/outcomes/README.md`, and `specs/outcomes/lean/README.md`.
 
 ### 2026-12-06
 

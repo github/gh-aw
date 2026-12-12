@@ -361,24 +361,3 @@ func TestNormalizeStringOrStringSlice(t *testing.T) {
 		})
 	}
 }
-
-func TestExtractLabelCommandConfig(t *testing.T) {
-	c := &Compiler{}
-
-	names, events, decentralized, removeLabel := c.extractLabelCommandConfig(map[string]any{
-		"on": map[string]any{
-			"label_command": map[string]any{
-				"name":         []any{"deploy", 1},
-				"names":        []any{"review", true},
-				"events":       []any{"issues", "pull_request"},
-				"strategy":     "decentralized",
-				"remove_label": false,
-			},
-		},
-	})
-
-	assert.Equal(t, []string{"deploy", "review"}, names)
-	assert.Equal(t, []string{"issues", "pull_request"}, events)
-	assert.True(t, decentralized)
-	assert.False(t, removeLabel)
-}

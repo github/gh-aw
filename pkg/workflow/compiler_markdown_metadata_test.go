@@ -241,8 +241,9 @@ func TestCompilerMarkdownMetadataReusesCatalogWithoutMutation(t *testing.T) {
 		Value:  json.RawMessage(`{"model":"small"}`),
 	}
 	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{record}}
-	data := &WorkflowData{compiledMarkdownMetadata: catalog, ParsedFrontmatter: &FrontmatterConfig{}}
+	data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 	compiler := NewCompiler()
+	compiler.compileState.compiledMarkdownMetadata = catalog
 	var header strings.Builder
 	header.WriteString("# gh-aw-metadata: {\"agent_model\":\"small\"}\n")
 	require.NoError(t, compiler.generateManifestHeader(&header, data, nil, nil))

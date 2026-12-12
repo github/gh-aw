@@ -292,23 +292,16 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		if modelConfigured {
 			model = workflowData.Model
 		}
-		// Get allowed domains: prefer the pre-warmed cache on WorkflowData to avoid
-		// re-running the expensive map+sort operation.
-		var allowedDomains string
-		if workflowData.CachedAllowedDomainsComputed {
-			allowedDomains = workflowData.CachedAllowedDomainsStr
-		} else {
-			// The model was validated before reaching here, so a malformed model
-			// (e.g. leading slash) must never occur. Panic is the correct response
-			// to an internal invariant violation.
-			allowedDomains = mustGetAllowedDomainsForEngineWithModel(
-				cfg.EngineConstant,
-				model,
-				workflowData.NetworkPermissions,
-				workflowData.Tools,
-				workflowData.Runtimes,
-			)
-		}
+		// The model was validated before reaching here, so a malformed model
+		// (e.g. leading slash) must never occur. Panic is the correct response
+		// to an internal invariant violation.
+		allowedDomains := mustGetAllowedDomainsForEngineWithModel(
+			cfg.EngineConstant,
+			model,
+			workflowData.NetworkPermissions,
+			workflowData.Tools,
+			workflowData.Runtimes,
+		)
 
 		npmPathSetup := GetNpmBinPathSetup()
 		// Propagate no_proxy inside the AWF container.  --env-all forwards NO_PROXY

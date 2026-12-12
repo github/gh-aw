@@ -112,26 +112,26 @@ permissions:
 
 func TestFormalPM10d_RequiredRolesDefaultToAdminMaintainerWrite(t *testing.T) {
 	compiler := NewCompiler()
-
-	roles := compiler.extractRoles(map[string]any{
+	data := &WorkflowData{}
+	require.NoError(t, compiler.resolveTriggerAccess(map[string]any{
 		"on": map[string]any{
 			"pull_request": map[string]any{"types": []any{"opened"}},
 		},
-	})
+	}, data, nil))
 
-	assert.Equal(t, []string{"admin", "maintainer", "write"}, roles)
+	assert.Equal(t, []string{"admin", "maintainer", "write"}, data.Slices.TriggerAccess.Roles)
 }
 
 func TestFormalPM10d_RequiredRolesCustomFieldHonoured(t *testing.T) {
 	compiler := NewCompiler()
-
-	roles := compiler.extractRoles(map[string]any{
+	data := &WorkflowData{}
+	require.NoError(t, compiler.resolveTriggerAccess(map[string]any{
 		"on": map[string]any{
 			"roles": []any{"triage"},
 		},
-	})
+	}, data, nil))
 
-	assert.Equal(t, []string{"triage"}, roles)
+	assert.Equal(t, []string{"triage"}, data.Slices.TriggerAccess.Roles)
 }
 
 func TestFormalAppG1_CompiledStepsUseSHAPins(t *testing.T) {

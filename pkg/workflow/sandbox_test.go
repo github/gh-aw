@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -366,12 +367,16 @@ func TestApplySandboxDefaults(t *testing.T) {
 }
 
 func TestEnsureCacheMemoryWritePaths(t *testing.T) {
-	sandboxConfig := applySandboxDefaults(&SandboxConfig{
-		Agent: &AgentSandboxConfig{
+	initial := (sandbox.Config{
+		Agent: &sandbox.AgentConfig{
 			Type:    SandboxTypeAWF,
 			Runtime: AgentRuntimeCloudHypervisor,
 		},
-	}, &EngineConfig{ID: "claude"})
+	}).WithDefaults("claude")
+	data := &WorkflowData{
+		Slices:        FeatureSlices{Sandbox: initial},
+		SandboxConfig: sandboxConfigFromSlice(initial),
+	}
 	cacheMemoryConfig := &CacheMemoryConfig{
 		Caches: []CacheMemoryEntry{
 			{ID: "default"},
@@ -379,27 +384,31 @@ func TestEnsureCacheMemoryWritePaths(t *testing.T) {
 		},
 	}
 
-	ensureCacheMemoryWritePaths(sandboxConfig, cacheMemoryConfig)
-	ensureCacheMemoryWritePaths(sandboxConfig, cacheMemoryConfig)
+	applySandboxCacheMemoryWritePaths(data, cacheMemoryConfig)
+	applySandboxCacheMemoryWritePaths(data, cacheMemoryConfig)
 
-	require.NotNil(t, sandboxConfig.Agent.Config)
-	require.NotNil(t, sandboxConfig.Agent.Config.Filesystem)
+	require.NotNil(t, data.SandboxConfig.Agent.Config)
+	require.NotNil(t, data.SandboxConfig.Agent.Config.Filesystem)
 	assert.Equal(t, []string{
 		defaultAgentWorkspaceWritePath,
 		cloudHypervisorWorkspaceWritePath,
 		cloudHypervisorAwfHomeWritePath,
 		"/tmp/gh-aw/cache-memory",
 		"/tmp/gh-aw/cache-memory-session",
-	}, sandboxConfig.Agent.Config.Filesystem.AllowWrite)
+	}, data.SandboxConfig.Agent.Config.Filesystem.AllowWrite)
 }
 
 func TestEnsureRepoMemoryWritePaths(t *testing.T) {
-	sandboxConfig := applySandboxDefaults(&SandboxConfig{
-		Agent: &AgentSandboxConfig{
+	initial := (sandbox.Config{
+		Agent: &sandbox.AgentConfig{
 			Type:    SandboxTypeAWF,
 			Runtime: AgentRuntimeCloudHypervisor,
 		},
-	}, &EngineConfig{ID: "claude"})
+	}).WithDefaults("claude")
+	data := &WorkflowData{
+		Slices:        FeatureSlices{Sandbox: initial},
+		SandboxConfig: sandboxConfigFromSlice(initial),
+	}
 	repoMemoryConfig := &RepoMemoryConfig{
 		Memories: []RepoMemoryEntry{
 			{ID: "default"},
@@ -407,41 +416,49 @@ func TestEnsureRepoMemoryWritePaths(t *testing.T) {
 		},
 	}
 
-	ensureRepoMemoryWritePaths(sandboxConfig, repoMemoryConfig)
-	ensureRepoMemoryWritePaths(sandboxConfig, repoMemoryConfig)
+	applySandboxRepoMemoryWritePaths(data, repoMemoryConfig)
+	applySandboxRepoMemoryWritePaths(data, repoMemoryConfig)
 
-	require.NotNil(t, sandboxConfig.Agent.Config)
-	require.NotNil(t, sandboxConfig.Agent.Config.Filesystem)
+	require.NotNil(t, data.SandboxConfig.Agent.Config)
+	require.NotNil(t, data.SandboxConfig.Agent.Config.Filesystem)
 	assert.Equal(t, []string{
 		defaultAgentWorkspaceWritePath,
 		cloudHypervisorWorkspaceWritePath,
 		cloudHypervisorAwfHomeWritePath,
 		"/tmp/gh-aw/repo-memory/default",
 		"/tmp/gh-aw/repo-memory/notes",
-	}, sandboxConfig.Agent.Config.Filesystem.AllowWrite)
+	}, data.SandboxConfig.Agent.Config.Filesystem.AllowWrite)
 }
 
 func TestEnsureRepoMemoryWritePathsSkipsNonCloudHypervisorRuntime(t *testing.T) {
-	sandboxConfig := applySandboxDefaults(&SandboxConfig{
-		Agent: &AgentSandboxConfig{
+	initial := (sandbox.Config{
+		Agent: &sandbox.AgentConfig{
 			Type: SandboxTypeAWF,
 		},
-	}, &EngineConfig{ID: "claude"})
+	}).WithDefaults("claude")
+	data := &WorkflowData{
+		Slices:        FeatureSlices{Sandbox: initial},
+		SandboxConfig: sandboxConfigFromSlice(initial),
+	}
 	repoMemoryConfig := &RepoMemoryConfig{
 		Memories: []RepoMemoryEntry{{ID: "default"}},
 	}
 
-	ensureRepoMemoryWritePaths(sandboxConfig, repoMemoryConfig)
+	applySandboxRepoMemoryWritePaths(data, repoMemoryConfig)
 
-	if sandboxConfig.Agent.Config != nil && sandboxConfig.Agent.Config.Filesystem != nil {
-		assert.NotContains(t, sandboxConfig.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/default")
+	if data.SandboxConfig.Agent.Config != nil && data.SandboxConfig.Agent.Config.Filesystem != nil {
+		assert.NotContains(t, data.SandboxConfig.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/default")
 	}
 }
 
 func TestEnsureRepoMemoryWritePathsLeavesLedgerStorageReadOnly(t *testing.T) {
-	sandboxConfig := applySandboxDefaults(&SandboxConfig{
-		Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeCloudHypervisor},
-	}, &EngineConfig{ID: "claude"})
+	initial := (sandbox.Config{
+		Agent: &sandbox.AgentConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeCloudHypervisor},
+	}).WithDefaults("claude")
+	data := &WorkflowData{
+		Slices:        FeatureSlices{Sandbox: initial},
+		SandboxConfig: sandboxConfigFromSlice(initial),
+	}
 	repoMemoryConfig := &RepoMemoryConfig{
 		Memories: []RepoMemoryEntry{
 			{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
@@ -449,12 +466,12 @@ func TestEnsureRepoMemoryWritePathsLeavesLedgerStorageReadOnly(t *testing.T) {
 		},
 	}
 
-	ensureRepoMemoryWritePaths(sandboxConfig, repoMemoryConfig)
+	applySandboxRepoMemoryWritePaths(data, repoMemoryConfig)
 
-	require.NotNil(t, sandboxConfig.Agent.Config)
-	require.NotNil(t, sandboxConfig.Agent.Config.Filesystem)
-	assert.NotContains(t, sandboxConfig.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/events")
-	assert.Contains(t, sandboxConfig.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/notes")
+	require.NotNil(t, data.SandboxConfig.Agent.Config)
+	require.NotNil(t, data.SandboxConfig.Agent.Config.Filesystem)
+	assert.NotContains(t, data.SandboxConfig.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/events")
+	assert.Contains(t, data.SandboxConfig.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/notes")
 }
 
 func TestMergeImportedSandboxAgentMounts(t *testing.T) {
@@ -512,7 +529,11 @@ func TestMergeImportedSandboxAgentMounts(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			merged := mergeImportedSandboxAgentMounts(tt.initial, tt.imported)
+			var imports []sandbox.Config
+			if len(tt.imported) > 0 {
+				imports = []sandbox.Config{{Agent: &sandbox.AgentConfig{Mounts: tt.imported}}}
+			}
+			merged := sandboxConfigFromSlice(sandbox.Resolve(sandboxSliceFromConfig(tt.initial), imports))
 
 			if tt.expectNil {
 				assert.Nil(t, merged)

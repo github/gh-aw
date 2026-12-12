@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestExtractCooldown(t *testing.T) {
+func TestResolveRunGatingCooldown(t *testing.T) {
 	tests := []struct {
 		name        string
 		value       any
@@ -36,15 +36,23 @@ func TestExtractCooldown(t *testing.T) {
 				frontmatter["on"].(map[string]any)["cooldown"] = tt.value
 			}
 
-			got, err := extractCooldown(frontmatter)
+			c := NewCompiler()
+			data := &WorkflowData{}
+			err := c.resolveRunGating(frontmatter, data, filepath.Join(t.TempDir(), "cooldown.md"))
 			if tt.errContains != "" {
 				require.ErrorContains(t, err, tt.errContains)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want, data.Slices.RunGating.Cooldown)
 		})
 	}
+}
+
+func TestCooldownValidatedDuringParse(t *testing.T) {
+	content := "---\non:\n  workflow_dispatch:\n  cooldown: 2m\nengine: claude\n---\nRun after cooldown.\n"
+	_, err := NewCompiler().ParseWorkflowString(content, filepath.Join(t.TempDir(), "cooldown.md"))
+	require.ErrorContains(t, err, "must be at least 5m")
 }
 
 func TestCooldownCompilation(t *testing.T) {

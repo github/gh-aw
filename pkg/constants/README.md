@@ -149,6 +149,7 @@ surface; consumers should use the named values rather than duplicate paths.
 | `AWFModelRoutingFallbackMinVersion` | `v0.29.21` | First AWF release supporting deterministic eligible-model fallback and routing endpoint filtering. |
 | `AWFRoutingSupportedEffortsMinVersion` | `v0.29.22` | First AWF release accepting `apiProxy.routing.supportedEfforts` and `allowNoEffort`. |
 | `AWFAdaptiveRoutingMinVersion` | `v0.29.24` | First AWF release running the simplified adaptive selector with the `last_ok` incumbent guard and minimal `v: 2` summaries. |
+| `AWFSubagentModelRoutingMinVersion` | `v0.29.25` | First AWF release supporting host-staged sub-agent startup classification (`apiProxy.routing.subagentsFile`) and role-aware router-backed `POST /select-model`. |
 
 The `Default*` constants supply compiler and runtime defaults for engines,
 images, dependency pins, timeouts, MCP and router settings, resource limits,

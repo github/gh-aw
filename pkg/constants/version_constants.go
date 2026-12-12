@@ -92,7 +92,7 @@ const DefaultGitHubMCPServerVersion Version = "v2.3.0"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultFirewallVersion Version = "v0.29.25"
+const DefaultFirewallVersion Version = "v0.29.26"
 
 // AWFOpenAIWIFMinVersion is the first AWF release whose API proxy reports
 // OIDC auth_type in /reflect and correctly refreshes short-lived OpenAI WIF tokens.
@@ -130,6 +130,11 @@ const AWFRoutingSupportedEffortsMinVersion Version = "v0.29.22"
 // AWFAdaptiveRoutingMinVersion is the first AWF release that runs the simplified
 // adaptive selector with the last_ok incumbent guard and minimal v2 summaries.
 const AWFAdaptiveRoutingMinVersion Version = "v0.29.24"
+
+// AWFSubagentModelRoutingMinVersion is the first AWF release supporting host-staged
+// sub-agent startup classification (apiProxy.routing.subagentsFile) and role-aware
+// router-backed POST /select-model selection.
+const AWFSubagentModelRoutingMinVersion Version = "v0.29.25"
 
 // AWFCloudHypervisorModelRoutingMinVersion is the first AWF release whose
 // primary-agent model routing supports the cloud-hypervisor runtime.
@@ -206,6 +211,10 @@ const AWFArcDindMinVersion Version = "v0.27.20"
 // AWFCloudHypervisorMinVersion is the minimum AWF version that supports the
 // cloud-hypervisor preview runtime and its release assets.
 const AWFCloudHypervisorMinVersion Version = "v0.28.11"
+
+// AWFSelfHostedMicroVMMinVersion is the first AWF release supporting primary
+// Cloud Hypervisor and NVX agents on self-hosted KVM runners.
+const AWFSelfHostedMicroVMMinVersion Version = "v0.29.26"
 
 // AWFNVXMinVersion is the minimum AWF release with the fail-closed NVX runtime.
 const AWFNVXMinVersion Version = "v0.28.49"
@@ -320,7 +329,7 @@ const CopilotNoAskUserMinVersion Version = "1.0.19"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultMCPGatewayVersion Version = "v0.5.18"
+const DefaultMCPGatewayVersion Version = "v0.5.19"
 
 // MCPGAzureOIDCMinVersion is the first MCPG release supporting Azure federation.
 const MCPGAzureOIDCMinVersion Version = "v0.5.12"

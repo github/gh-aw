@@ -492,6 +492,22 @@ name: my-workflow`,
 	}
 }
 
+func TestExtractGHAWManifestPreservesConnectorConfigNumbers(t *testing.T) {
+	t.Parallel()
+	manifest := &GHAWManifest{
+		ConnectorConfigs: []GHAWManifestConnectorConfig{{
+			Alias: "tracker", Trigger: "issue-created",
+			Config: map[string]any{"project_id": json.Number("9007199254740993")},
+		}},
+	}
+	encoded, err := manifest.ToJSON()
+	require.NoError(t, err)
+	extracted, err := ExtractGHAWManifestFromLockFile("# gh-aw-manifest: " + encoded)
+	require.NoError(t, err)
+	require.NotNil(t, extracted)
+	require.Equal(t, json.Number("9007199254740993"), extracted.ConnectorConfigs[0].Config["project_id"])
+}
+
 func TestNormalizeSecretName(t *testing.T) {
 	tests := []struct {
 		input string

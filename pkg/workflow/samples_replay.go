@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 // SampleEntry is the per-call payload consumed by apply_samples.cjs.
@@ -69,50 +70,17 @@ func collectSampleRuntimeBindings(entries []SampleEntry) ([]sampleRuntimeBinding
 // stable compiled lock file under a plain `gh aw compile`.
 const samplesFeatureName = "samples"
 
-// samplesFeatureEnabled reports whether the workflow frontmatter declares
-// `features: { samples: true }`.
-func samplesFeatureEnabled(frontmatter map[string]any) bool {
-	if frontmatter == nil {
-		return false
-	}
-	features, ok := frontmatter["features"].(map[string]any)
-	if !ok {
-		return false
-	}
-	return samplesFeatureEnabledInMap(features)
-}
-
-// samplesFeatureEnabledInMap reports whether an already-extracted `features`
-// map (as opposed to a raw frontmatter document) enables samples replay.
-func samplesFeatureEnabledInMap(features map[string]any) bool {
-	if features == nil {
-		return false
-	}
-	enabled, ok := features[samplesFeatureName].(bool)
-	return ok && enabled
-}
-
 // samplesEnabled reports whether samples replay is active for the workflow
 // being compiled, either through the hidden `--use-samples` CLI flag or
 // through the per-workflow `features.samples: true` opt-in declared directly
-// in the main frontmatter. It does not see `features.samples: true` declared
-// only in an imported workflow; use samplesEnabledFromImports for that, once
-// imported features have been merged into WorkflowData.Features.
+// in the main frontmatter. Imported `features.samples: true` is resolved by
+// the workflow policy slice into WorkflowData.UseSamples.
 func (c *Compiler) samplesEnabled(frontmatter map[string]any) bool {
-	return c.useSamples || samplesFeatureEnabled(frontmatter)
-}
-
-// samplesEnabledFromImports reports whether samples replay is active once
-// imported `features` maps have been folded into the main frontmatter's
-// features. It mirrors samplesEnabled, but also honours `features.samples:
-// true` declared only in an imported shared workflow, which the merge in
-// mergeImportedWorkflowConfiguration performs after the main frontmatter is
-// first extracted.
-func (c *Compiler) samplesEnabledFromImports(frontmatter map[string]any, importedFeatures []map[string]any) bool {
-	if c.samplesEnabled(frontmatter) {
-		return true
+	if c.useSamples || frontmatter == nil {
+		return c.useSamples
 	}
-	return slices.ContainsFunc(importedFeatures, samplesFeatureEnabledInMap)
+	cfg, err := workflowpolicy.Decode(workflowpolicy.Section{Features: frontmatter["features"]})
+	return err == nil && cfg.SamplesEnabled()
 }
 
 // runtimeVisibleFeatures returns a copy of features with internal

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 
+	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/parser"
 )
 
@@ -16,6 +17,15 @@ func (c *Compiler) SetSkipValidation(skip bool) {
 // SetContext sets the context used for network operations such as SHA resolution.
 func (c *Compiler) SetContext(ctx context.Context) {
 	c.ctx = ctx
+}
+
+// requestContext returns the active request context for network operations,
+// defaulting to context.Background() when the compiler or its context is nil.
+func (c *Compiler) requestContext() context.Context {
+	if c == nil {
+		return context.Background()
+	}
+	return ctxutil.OrBackground(c.ctx)
 }
 
 // SetRequireDocker configures whether Docker must be available for container image validation.
@@ -405,4 +415,34 @@ func (c *Compiler) GetSharedActionCache() *ActionCache {
 func (c *Compiler) GetSharedActionResolver() *ActionResolver {
 	_, resolver := c.ensureSharedActionCacheAndResolver()
 	return resolver
+}
+
+// GetSharedActionPinWarnings returns the shared action pin warning deduplication map
+// used by this compiler instance across all workflows in a batch compile.
+func (c *Compiler) GetSharedActionPinWarnings() map[string]bool {
+	if c.actionPinWarnings == nil {
+		c.actionPinWarnings = make(map[string]bool)
+	}
+	return c.actionPinWarnings
+}
+
+// pinServices returns the compiler's currently attached action-pinning services
+// without triggering lazy disk loading of the action cache.
+func (c *Compiler) pinServices() actionPinServices {
+	if c == nil {
+		return actionPinServices{}
+	}
+	if c.actionPinWarnings == nil {
+		c.actionPinWarnings = make(map[string]bool)
+	}
+	return actionPinServices{
+		ctx:                     c.requestContext(),
+		cache:                   c.actionCache,
+		resolver:                c.actionResolver,
+		warnings:                c.actionPinWarnings,
+		recordGeneratedRef:      c.recordGeneratedActionRef,
+		recordResolutionFailure: c.recordActionResolutionFailure,
+		compiledVersion:         c.compiledVersionForEmission(),
+		allowedDomains:          c.cachedAllowedDomains,
+	}
 }

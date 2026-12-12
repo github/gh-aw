@@ -218,7 +218,7 @@ jobs:
       run: |
         set -euo pipefail
 
-        pinned="a00505ff1a8cbdb115ad8c113299943f72d5dc0f"
+        pinned="7df8ee9fb3062c6fbf86cd36b4b3e265f7f9579d"
         spec="scratchpad/github-mcp-access-control-specification.md"
         pinned_content="$(git rev-parse --verify "$pinned:$spec")"
         current_content="$(git rev-parse --verify "HEAD:$spec")"

@@ -206,9 +206,7 @@ func (p *PermissionsParser) ContentsIsNone() bool {
 
 // checkoutSkipDefaultFromPermissions reports whether the given frontmatter "permissions"
 // value signals that the default workflow-repository checkout (and the "Checkout PR
-// branch" step) should be skipped, i.e. permissions.contents is "none". This is the
-// single source of truth for that derivation so both the primary ParseFrontmatterConfig
-// path and the raw-frontmatter fallback path (used when full parsing fails) stay in sync.
+// branch" step) should be skipped, i.e. permissions.contents is "none".
 func checkoutSkipDefaultFromPermissions(permissionsValue any) bool {
 	return NewPermissionsParserFromValue(permissionsValue).ContentsIsNone()
 }

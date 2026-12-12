@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 func TestBootstrapReleasePinsMatchCompilerDefaults(t *testing.T) {
@@ -310,7 +311,7 @@ func TestCustomEngineCommandFirewallInstallation(t *testing.T) {
 						Version: firewallVersion,
 					},
 				},
-				RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+				Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			})
 			stepStr := strings.Join(flattenSteps(steps), "\n")
 

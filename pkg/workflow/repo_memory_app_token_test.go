@@ -34,7 +34,7 @@ func TestRepoMemoryAppTargetAndCondition(t *testing.T) {
 }
 
 func TestRepoMemoryAppReadExpressionGatesCloneAndMint(t *testing.T) {
-	memory := newDefaultRepoMemoryEntry("test", "memory")
+	memory := testDefaultRepoMemoryEntry("test")
 	memory.TargetRepo = "${{ inputs.repo }}"
 	memory.GitHubAppRead = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	data := &WorkflowData{RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}

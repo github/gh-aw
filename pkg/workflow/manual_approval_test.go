@@ -3,38 +3,39 @@
 package workflow
 
 import (
+	"path/filepath"
 	"testing"
 )
 
-func TestExtractManualApprovalFromOn(t *testing.T) {
+func TestResolveRunGatingManualApproval(t *testing.T) {
 	tests := []struct {
-		name        string
-		frontmatter map[string]any
-		want        string
-		wantErr     bool
+		name         string
+		frontmatter  map[string]any
+		wantApproval string
+		wantErr      bool
 	}{
 		{
-			name:        "simple string on - no manual approval",
-			frontmatter: map[string]any{"on": "push"},
-			want:        "",
-			wantErr:     false,
+			name:         "simple string on - no manual approval",
+			frontmatter:  map[string]any{"on": "push"},
+			wantApproval: "",
+			wantErr:      false,
 		},
 		{
-			name:        "no on section",
-			frontmatter: map[string]any{},
-			want:        "",
-			wantErr:     false,
+			name:         "no on section",
+			frontmatter:  map[string]any{},
+			wantApproval: "",
+			wantErr:      false,
 		},
 		{
-			name: "manual-approval in on section",
+			name: "valid manual-approval",
 			frontmatter: map[string]any{
 				"on": map[string]any{
 					"workflow_dispatch": nil,
 					"manual-approval":   "production",
 				},
 			},
-			want:    "production",
-			wantErr: false,
+			wantApproval: "production",
+			wantErr:      false,
 		},
 		{
 			name: "manual-approval with different environment",
@@ -46,59 +47,7 @@ func TestExtractManualApprovalFromOn(t *testing.T) {
 					"manual-approval": "staging",
 				},
 			},
-			want:    "staging",
-			wantErr: false,
-		},
-		{
-			name: "invalid manual-approval type",
-			frontmatter: map[string]any{
-				"on": map[string]any{
-					"workflow_dispatch": nil,
-					"manual-approval":   123, // not a string
-				},
-			},
-			want:    "",
-			wantErr: true,
-		},
-		{
-			name:        "invalid on section type",
-			frontmatter: map[string]any{"on": 123},
-			want:        "",
-			wantErr:     true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			c := &Compiler{}
-			got, err := c.extractManualApprovalFromOn(tt.frontmatter)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("extractManualApprovalFromOn() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-			if got != tt.want {
-				t.Errorf("extractManualApprovalFromOn() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestProcessManualApprovalConfiguration(t *testing.T) {
-	tests := []struct {
-		name         string
-		frontmatter  map[string]any
-		wantApproval string
-		wantErr      bool
-	}{
-		{
-			name: "valid manual-approval",
-			frontmatter: map[string]any{
-				"on": map[string]any{
-					"workflow_dispatch": nil,
-					"manual-approval":   "production",
-				},
-			},
-			wantApproval: "production",
+			wantApproval: "staging",
 			wantErr:      false,
 		},
 		{
@@ -121,21 +70,27 @@ func TestProcessManualApprovalConfiguration(t *testing.T) {
 			wantApproval: "",
 			wantErr:      true,
 		},
+		{
+			name:         "invalid on section type",
+			frontmatter:  map[string]any{"on": 123},
+			wantApproval: "",
+			wantErr:      true,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := &Compiler{}
+			c := NewCompiler()
 			workflowData := &WorkflowData{}
-			err := c.processManualApprovalConfiguration(tt.frontmatter, workflowData)
+			err := c.resolveRunGating(tt.frontmatter, workflowData, filepath.Join(t.TempDir(), "test.md"))
 
 			if (err != nil) != tt.wantErr {
-				t.Errorf("processManualApprovalConfiguration() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("resolveRunGating() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
 
-			if workflowData.ManualApproval != tt.wantApproval {
-				t.Errorf("workflowData.ManualApproval = %v, want %v", workflowData.ManualApproval, tt.wantApproval)
+			if workflowData.Slices.RunGating.ManualApproval != tt.wantApproval {
+				t.Errorf("workflowData.Slices.RunGating.ManualApproval = %v, want %v", workflowData.Slices.RunGating.ManualApproval, tt.wantApproval)
 			}
 		})
 	}

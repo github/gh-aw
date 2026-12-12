@@ -81,6 +81,7 @@ func (stage *compilePipelineStage) recordFile(file string, result compileWorkflo
 		stage.failures++
 		stage.stats.Errors += len(messages)
 		trackWorkflowFailure(stage.stats, file, len(messages), messages)
+		stage.stats.FailureDetails[len(stage.stats.FailureDetails)-1].ConnectorRemediation = result.validationResult.ConnectorRemediation
 		return
 	}
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -233,7 +234,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "excluded-env frontmatter field adds names unconditionally",
 			workflowData: &WorkflowData{
-				ExcludedEnv: []string{"MY_CUSTOM_TOKEN", "ANOTHER_SECRET"},
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"MY_CUSTOM_TOKEN", "ANOTHER_SECRET"}}},
 			},
 			coreSecretVarNames: []string{},
 			want:               []string{"MY_CUSTOM_TOKEN", "ANOTHER_SECRET"},
@@ -241,7 +242,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "excluded-env combined with core secrets: all excluded",
 			workflowData: &WorkflowData{
-				ExcludedEnv: []string{"CUSTOM_PAT"},
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"CUSTOM_PAT"}}},
 			},
 			coreSecretVarNames: []string{"COPILOT_GITHUB_TOKEN"},
 			want:               []string{"COPILOT_GITHUB_TOKEN", "CUSTOM_PAT"},
@@ -254,7 +255,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 						"MY_TOKEN": "${{ secrets.MY_TOKEN }}",
 					},
 				},
-				ExcludedEnv: []string{"MY_TOKEN"},
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"MY_TOKEN"}}},
 			},
 			coreSecretVarNames: []string{},
 			want:               []string{"MY_TOKEN"},
@@ -271,7 +272,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "empty excluded-env has no effect",
 			workflowData: &WorkflowData{
-				ExcludedEnv: []string{},
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{}}},
 			},
 			coreSecretVarNames: []string{},
 			want:               []string{},

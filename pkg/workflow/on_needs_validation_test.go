@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,7 +21,7 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			OnNeeds: []string{"secrets_fetcher"},
+			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
 		}
 
 		require.NoError(t, validateOnNeedsTargets(data), "expected on.needs validation to pass")
@@ -27,8 +29,8 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 
 	t.Run("built-in target rejected", func(t *testing.T) {
 		data := &WorkflowData{
-			Jobs:    map[string]any{"secrets_fetcher": map[string]any{}},
-			OnNeeds: []string{"activation"},
+			Jobs:   map[string]any{"secrets_fetcher": map[string]any{}},
+			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"activation"}}},
 		}
 
 		err := validateOnNeedsTargets(data)
@@ -39,7 +41,7 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 	t.Run("post-agent maintenance targets rejected", func(t *testing.T) {
 		for job := range constants.MaintenanceJobDependencies {
 			t.Run(job, func(t *testing.T) {
-				data := &WorkflowData{OnNeeds: []string{job}}
+				data := &WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{job}}}}
 				err := validateOnNeedsTargets(data)
 				require.ErrorContains(t, err, `built-in job "`+job+`"`)
 				require.True(t, constants.IsCompilerOwnedJobName(job))
@@ -52,8 +54,8 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 		for job := range constants.MaintenanceJobDependencies {
 			t.Run(job, func(t *testing.T) {
 				data := &WorkflowData{
-					Jobs:    map[string]any{job: map[string]any{}},
-					OnNeeds: []string{job},
+					Jobs:   map[string]any{job: map[string]any{}},
+					Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{job}}},
 				}
 				require.NoError(t, validateOnNeedsTargets(data), "authored job should not be treated as generated")
 			})
@@ -67,7 +69,7 @@ func TestValidateOnNeedsTargets(t *testing.T) {
 					"needs": "activation",
 				},
 			},
-			OnNeeds: []string{"secrets_fetcher"},
+			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
 		}
 
 		err := validateOnNeedsTargets(data)
@@ -89,7 +91,7 @@ func TestValidateOnNeedsDependencyChains(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			OnNeeds: []string{"secrets_fetcher"},
+			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
 		}
 
 		err := c.validateOnNeeds(data)
@@ -108,7 +110,7 @@ func TestValidateOnNeedsDependencyChains(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			OnNeeds: []string{"secrets_fetcher", "bootstrap"},
+			Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher", "bootstrap"}}},
 		}
 
 		require.NoError(t, c.validateOnNeeds(data), "expected transitive chain to be valid when all dependencies are in on.needs")
@@ -125,10 +127,14 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			OnNeeds: []string{"secrets_fetcher"},
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ needs.secrets_fetcher.outputs.app_id }}",
-				PrivateKey: "${{ needs.secrets_fetcher.outputs.private_key }}",
+			Slices: FeatureSlices{
+				ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}},
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ needs.secrets_fetcher.outputs.app_id }}",
+						PrivateKey: "${{ needs.secrets_fetcher.outputs.private_key }}",
+					},
+				},
 			},
 		}
 
@@ -142,9 +148,13 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ needs.missing_job.outputs.app_id }}",
-				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+			Slices: FeatureSlices{
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ needs.missing_job.outputs.app_id }}",
+						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+					},
+				},
 			},
 		}
 
@@ -160,9 +170,13 @@ func TestValidateOnGitHubAppNeedsExpressions(t *testing.T) {
 					"runs-on": "ubuntu-latest",
 				},
 			},
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ needs.secrets_fetcher.outputs.app_id }}",
-				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+			Slices: FeatureSlices{
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ needs.secrets_fetcher.outputs.app_id }}",
+						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+					},
+				},
 			},
 		}
 
@@ -248,7 +262,7 @@ func TestValidatePromptNeedsAvailableBeforeActivation(t *testing.T) {
 		c.markdownPath = filepath.Join(workflowsDir, "workflow.md")
 		data := &WorkflowData{
 			MarkdownContent: "{{#runtime-import .github/prompts/runtime.md}}",
-			OnNeeds:         []string{"select", "other"},
+			Slices:          FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"select", "other"}}},
 			Jobs: map[string]any{
 				"select": map[string]any{
 					"needs": "other",

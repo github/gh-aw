@@ -50,8 +50,8 @@ var connectorCompilerScenarios = []connectorCompilerScenario{
 
 func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario connectorCompilerScenario) {
 	t.Helper()
-	require.Len(t, data.Connectors, 1)
-	connector := data.Connectors[scenario.provider]
+	require.Len(t, data.Connectors.Resolved, 1)
+	connector := data.Connectors.Resolved[scenario.provider]
 	require.NotNil(t, connector)
 	if len(scenario.readers) == 0 {
 		require.NotNil(t, connector.Inference)
@@ -64,7 +64,7 @@ func assertConnectorScenarioAuthority(t *testing.T, data *WorkflowData, scenario
 		require.Empty(t, connector.Agent.SafeOutputNames())
 	}
 	require.Nil(t, connector.Context)
-	require.Empty(t, data.WebhookSubscriptions)
+	require.Empty(t, data.Connectors.WebhookSubscriptions)
 	require.NotNil(t, data.SafeOutputs)
 	require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
 	require.False(t, usesSafeOutputsArtifactStaging(data.SafeOutputs))
@@ -87,7 +87,7 @@ func assertConnectorScenarioEmission(t *testing.T, compiler *Compiler, data *Wor
 	if scenario.secret != "" {
 		require.Contains(t, output, "${{ secrets."+scenario.secret+" }}", "staging must retain the selected reader credential")
 	}
-	if plan := data.Connectors[scenario.provider].SafeOutputs; plan != nil {
+	if plan := data.Connectors.Resolved[scenario.provider].SafeOutputs; plan != nil {
 		for _, secret := range plan.Secrets() {
 			require.NotContains(t, output, "${{ secrets."+secret+" }}", "staging must omit provider writer delivery")
 		}
@@ -138,8 +138,8 @@ func TestConnectorScenarioImportDoesNotSelectCapabilities(t *testing.T) {
 			})
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			require.Empty(t, data.Connectors)
-			require.Empty(t, data.WebhookSubscriptions)
+			require.Empty(t, data.Connectors.Resolved)
+			require.Empty(t, data.Connectors.WebhookSubscriptions)
 		})
 	}
 }
@@ -164,7 +164,7 @@ func TestConnectorScenarioIndependentPhases(t *testing.T) {
 					output, err := compiler.CompileToYAML(data, path)
 					require.NoError(t, err)
 					if phase == "read-only" {
-						connector := data.Connectors[scenario.provider]
+						connector := data.Connectors.Resolved[scenario.provider]
 						require.NotNil(t, connector)
 						require.NotNil(t, connector.Agent)
 						require.Equal(t, scenario.readers, connector.Agent.ToolNames())
@@ -175,12 +175,12 @@ func TestConnectorScenarioIndependentPhases(t *testing.T) {
 					}
 					require.NotContains(t, output, "${{ secrets."+scenario.secret+" }}")
 					if scenario.output == "create-issue" {
-						require.Empty(t, data.Connectors, "a GitHub handoff does not select provider capabilities")
+						require.Empty(t, data.Connectors.Resolved, "a GitHub handoff does not select provider capabilities")
 						require.NotNil(t, data.SafeOutputs)
 						require.NotNil(t, data.SafeOutputs.CreateIssues)
 						return
 					}
-					connector := data.Connectors[scenario.provider]
+					connector := data.Connectors.Resolved[scenario.provider]
 					require.NotNil(t, connector)
 					require.Nil(t, connector.Agent)
 					require.Nil(t, connector.Context)

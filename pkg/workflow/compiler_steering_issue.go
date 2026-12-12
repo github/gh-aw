@@ -37,7 +37,7 @@ func (c *Compiler) buildSteeringIssueTokenSteps(data *WorkflowData, jobName stri
 		steps = c.buildGitHubAppTokenMintStepForJob(jobName, app, permissions, "", "", stepName, stepID)
 	}
 	appToken := fmt.Sprintf("${{ steps.%s.outputs.token }}", stepID)
-	if app.shouldIgnoreMissingKey() {
+	if app.ShouldIgnoreMissingKey() {
 		return steps, combineTokenExpressions(appToken, token)
 	}
 	return steps, appToken
@@ -64,14 +64,14 @@ func (c *Compiler) addActivationSteeringIssueStep(ctx *activationJobBuildContext
 		"        id: create-steering-issue\n",
 	)
 	if hasMaxDailyAICGuardrail(ctx.data) {
-		if ctx.data.MaxDailyAICContinueOnError {
+		if ctx.data.Slices.DailyAICredits.ContinueOnError {
 			ctx.steps = append(ctx.steps, "        if: steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded != 'true'\n")
 		} else {
 			ctx.steps = append(ctx.steps, "        if: steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_exceeded != 'true' && steps.daily-ai-credits-workflow-guardrail.outputs.daily_ai_credits_guardrail_status != 'quota_blocked'\n")
 		}
 	}
 	ctx.steps = append(ctx.steps,
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", ctx.data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)),
 		"        env:\n",
 	)
 	ctx.steps = append(ctx.steps, buildWorkflowMetadataEnvVarsWithTrackerID(ctx.data.Name, ctx.data.Source, ctx.data.TrackerID, buildLocalWorkflowSourceURL(c.markdownPath))...)

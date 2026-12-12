@@ -73,7 +73,7 @@ func LoadSpec(path string) (*ConnectorSpec, error) {
 	if err := Decode(data, &spec); err != nil {
 		return nil, err
 	}
-	if err := spec.Validate(); err != nil {
+	if err := spec.ValidateDeclaration(); err != nil {
 		return nil, err
 	}
 	return &spec, nil

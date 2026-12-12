@@ -102,9 +102,9 @@ func (c *Compiler) parseFrontmatterSection(markdownPath string) (*frontmatterPar
 		orchestratorFrontmatterLog.Printf("Schedule preprocessing failed: %v", err)
 		return nil, err
 	}
-	onValue, hasOnField := result.Frontmatter["on"]
-	isMain := parser.HasConnectorTriggers(result.Frontmatter) || (hasOnField && !parser.IsImportSafeSharedWorkflowOn(onValue))
-	if err := c.normalizeWorkflowConnectors(result, cleanPath, contentString, isMain && result.Markdown != ""); err != nil {
+	// Normalize connector syntax on the cloned frontmatter before the native
+	// schema sees it, without modifying the authored source.
+	if err := c.normalizeWorkflowConnectors(result, cleanPath, contentString, isMainWorkflowFrontmatter(result.Frontmatter) && result.Markdown != ""); err != nil {
 		return nil, err
 	}
 

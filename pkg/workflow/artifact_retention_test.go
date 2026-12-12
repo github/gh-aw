@@ -102,10 +102,12 @@ func TestArtifactRetentionMatchesOnlyMappedMirrorRef(t *testing.T) {
 	cache.Set("internal/actions", "upload", sha)
 	data := &WorkflowData{
 		ActionPinMappings: config.ActionPins,
-		ActionCache:       cache,
-		ActionResolver:    NewActionResolver(cache),
 	}
-	resolved, err := resolvedArtifactRetentionConfig(config, data)
+	pins := actionPinServices{
+		cache:    cache,
+		resolver: NewActionResolver(cache),
+	}
+	resolved, err := resolvedArtifactRetentionConfigWithPins(config, data, pins)
 	require.NoError(t, err)
 	assert.Equal(t, "internal/actions@upload", config.ActionPins["actions/upload-artifact@v4"], "do not mutate repository config")
 	assert.Equal(t, "internal/actions@"+sha, resolved.ActionPins["actions/upload-artifact@v4"])
@@ -345,7 +347,7 @@ Test retention.
 }
 
 func TestMaintenanceArtifactRetention(t *testing.T) {
-	ledger, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{}})
+	ledger, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 	require.NoError(t, err)
 	for _, config := range []*RepoConfig{nil, {ArtifactRetentionDays: new(TemplatableInt32("7"))}} {
 		dir := t.TempDir()

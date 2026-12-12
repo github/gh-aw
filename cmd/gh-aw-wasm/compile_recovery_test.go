@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRunCompileWithRecoverySuccess(t *testing.T) {
@@ -17,12 +19,8 @@ func TestRunCompileWithRecoverySuccess(t *testing.T) {
 		func(err error) { rejected = err },
 	)
 
-	if rejected != nil {
-		t.Fatalf("expected no rejection, got %v", rejected)
-	}
-	if resolved != "ok" {
-		t.Fatalf("expected resolve value %q, got %v", "ok", resolved)
-	}
+	assert.NoError(t, rejected, "successful compilation should not be rejected")
+	assert.Equal(t, "ok", resolved, "successful compilation should resolve its result")
 }
 
 func TestRunCompileWithRecoveryError(t *testing.T) {
@@ -32,17 +30,13 @@ func TestRunCompileWithRecoveryError(t *testing.T) {
 	var rejected error
 
 	runCompileWithRecovery(
-		func() (any, error) { return nil, want },
+		func() (any, error) { return "partial result", want },
 		func(result any) { resolved = result },
 		func(err error) { rejected = err },
 	)
 
-	if resolved != nil {
-		t.Fatalf("expected no resolve value, got %v", resolved)
-	}
-	if !errors.Is(rejected, want) {
-		t.Fatalf("expected rejection %v, got %v", want, rejected)
-	}
+	assert.Nil(t, resolved, "failed compilation should not resolve a result")
+	assert.ErrorIs(t, rejected, want, "failed compilation should reject with the compile error")
 }
 
 func TestRunCompileWithRecoveryPanic(t *testing.T) {
@@ -58,17 +52,8 @@ func TestRunCompileWithRecoveryPanic(t *testing.T) {
 		func(err error) { rejected = err },
 	)
 
-	if resolved != nil {
-		t.Fatalf("expected no resolve value, got %v", resolved)
-	}
-	if rejected == nil {
-		t.Fatal("expected rejection from panic, got nil")
-	}
-	message := rejected.Error()
-	if !strings.Contains(message, "compileWorkflow panic: boom") {
-		t.Fatalf("expected panic prefix in rejection, got %q", message)
-	}
-	if !strings.Contains(message, "TestRunCompileWithRecoveryPanic") {
-		t.Fatalf("expected stack trace in rejection, got %q", message)
-	}
+	assert.Nil(t, resolved, "panicking compilation should not resolve a result")
+	require.Error(t, rejected, "panic should be converted to a rejection")
+	assert.ErrorContains(t, rejected, "compileWorkflow panic: boom", "panic rejection should include the panic message")
+	assert.ErrorContains(t, rejected, "TestRunCompileWithRecoveryPanic", "panic rejection should include the stack trace")
 }

@@ -331,7 +331,7 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 		return callJob, nil
 	}
 	addCallWorkflowSecrets(callJob, workflowName, markdownPath)
-	if err := addCallWorkflowPermissions(callJob, data, workflowName, markdownPath, c.getSharedImportCache()); err != nil {
+	if err := c.addCallWorkflowPermissions(callJob, data, workflowName, markdownPath); err != nil {
 		return nil, err
 	}
 	return callJob, nil
@@ -414,7 +414,7 @@ func addCallWorkflowSecrets(callJob *Job, workflowName, markdownPath string) {
 	}
 }
 
-func addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, markdownPath string, caches ...*parser.ImportCache) error {
+func (c *Compiler) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, markdownPath string) error {
 	jobName := callJob.Name
 	// Compute the call-<worker> job's permission envelope as the union of:
 	//   1. The caller's own declared permissions (the base scope the caller controls).
@@ -424,16 +424,13 @@ func addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, 
 	// the worker requires. Taking the union ensures the call job always holds a
 	// sufficient grant without requiring the caller's markdown to enumerate every
 	// permission the worker needs.
-	callerPerms := data.CachedPermissions
-	if callerPerms == nil {
-		callerPerms = NewPermissionsParser(data.Permissions).ToPermissions()
-	}
+	callerPerms := c.cachedPermissions(data)
 
 	effectivePerms := callerPerms
 	var importedPerms *callWorkflowPermissionImport
 	var permErr error
 	if markdownPath != "" {
-		importedPerms, permErr = extractCallWorkflowPermissionImport(workflowName, markdownPath, caches...)
+		importedPerms, permErr = extractCallWorkflowPermissionImport(workflowName, markdownPath, c.getSharedImportCache())
 		if permErr != nil {
 			return fmt.Errorf("extracting worker permissions for call-workflow job %q: %w", jobName, permErr)
 		} else if importedPerms != nil && importedPerms.permissions != nil {

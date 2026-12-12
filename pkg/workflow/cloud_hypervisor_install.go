@@ -14,6 +14,7 @@ func generateCloudHypervisorKVMAccessStep() GitHubActionStep {
 	cloudHypervisorInstallLog.Print("Generating cloud-hypervisor KVM access step")
 	return GitHubActionStep([]string{
 		"      - name: Grant runner access to KVM",
+		"        if: runner.environment == 'github-hosted'",
 		`        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_kvm_access.sh"`,
 	})
 }
@@ -22,8 +23,33 @@ func generateCloudHypervisorHostPreflightStep() GitHubActionStep {
 	cloudHypervisorInstallLog.Print("Generating cloud-hypervisor host eligibility preflight step")
 	return GitHubActionStep([]string{
 		"      - name: Check host eligibility for cloud-hypervisor",
+		"        if: runner.environment == 'github-hosted'",
 		`        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_host_preflight.sh"`,
 	})
+}
+
+// Labels and runner groups do not always identify the actual runner at compile time.
+func generateMicroVMRunnerGuard(data *WorkflowData) GitHubActionStep {
+	var reason string
+	switch {
+	case hasCloudHypervisorEnclaves(data):
+		reason = "Cloud Hypervisor enclaves require a GitHub-hosted Ubuntu x86_64 KVM runner."
+	case !isCloudHypervisorRuntime(data) && !isNVXRuntime(data):
+		return nil
+	case getAgentConfig(data).Command != "":
+		reason = "Remove sandbox.agent.command to use the verified AWF release on a self-hosted microVM runner."
+	case !supportsSelfHostedMicroVM(data):
+		reason = "Set sandbox.agent.version to a concrete AWF release " + string(constants.AWFSelfHostedMicroVMMinVersion) + " or newer for self-hosted microVM runners."
+	default:
+		return nil
+	}
+	return GitHubActionStep{
+		"      - name: Check microVM runner compatibility",
+		"        if: runner.environment != 'github-hosted'",
+		"        run: |",
+		`          echo "::error::` + reason + `"`,
+		"          exit 1",
+	}
 }
 
 func generateCloudHypervisorBundleSetupStep(awfVersion string) GitHubActionStep {

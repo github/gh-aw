@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"fmt"
-	"maps"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -13,43 +12,6 @@ import (
 )
 
 var frontmatterMetadataLog = logger.New("workflow:frontmatter_extraction_metadata")
-
-// extractFeatures extracts the features field from frontmatter
-// Returns a map of feature flags and configuration options (supports boolean flags and string values)
-func (c *Compiler) extractFeatures(frontmatter map[string]any) map[string]any {
-	frontmatterMetadataLog.Print("Extracting features from frontmatter")
-	value, exists := frontmatter["features"]
-	if !exists {
-		frontmatterMetadataLog.Print("No features field found in frontmatter")
-		return nil
-	}
-
-	// Features should be an object with any values (boolean or string)
-	if featuresMap, ok := value.(map[string]any); ok {
-		result := make(map[string]any)
-		// Accept any value type (boolean, string, etc.)
-		maps.Copy(result, featuresMap)
-		frontmatterMetadataLog.Printf("Extracted %d features", len(result))
-		return result
-	}
-
-	frontmatterMetadataLog.Print("Features field is not a map")
-	return nil
-}
-
-// extractMetadataDocs extracts metadata.docs from frontmatter.
-func (c *Compiler) extractMetadataDocs(frontmatter map[string]any) string {
-	metadata, ok := frontmatter["metadata"].(map[string]any)
-	if !ok {
-		return ""
-	}
-
-	if strValue, ok := metadata["docs"].(string); ok {
-		return strings.TrimSpace(strValue)
-	}
-
-	return ""
-}
 
 // buildSourceURL converts a source string (owner/repo/path@ref) to a GitHub URL
 // For enterprise deployments, the URL will use the GitHub server URL from the workflow context

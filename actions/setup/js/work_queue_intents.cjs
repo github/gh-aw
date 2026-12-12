@@ -18,6 +18,12 @@ const FINISH_OUTCOMES = ["completed", "failed"];
 // Fields a staged Work node may carry; the trusted publisher fills the rest.
 const NODE_OPTIONAL = ["graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"];
 
+/** Older compiled workers omit the flag and may submit children. */
+function workerSubmitAllowed() {
+  const value = process.env.GH_AW_WORK_QUEUE_ALLOW_SUBMIT;
+  return value === undefined || value === "true";
+}
+
 /** @param {string} filename */
 function readIntentText(filename) {
   if (!fs.existsSync(filename)) return "";
@@ -235,4 +241,5 @@ module.exports = {
   stageIntent,
   stagePlanIntents,
   validatePreparedPlanIntentBatch,
+  workerSubmitAllowed,
 };

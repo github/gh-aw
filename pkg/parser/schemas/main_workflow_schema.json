@@ -5491,7 +5491,7 @@
             },
             "structural-diff": {
               "type": "object",
-              "description": "Enable structural diffs with optional checkout-relative path filters",
+              "description": "Enable structural diffs with optional checkout-relative path filters and cross-run fingerprints",
               "properties": {
                 "includes": {
                   "type": "array",
@@ -5502,6 +5502,11 @@
                   "type": "array",
                   "description": "Skip matching files even when included.",
                   "items": { "type": "string", "minLength": 1 }
+                },
+                "cross-run-fingerprints": {
+                  "type": "boolean",
+                  "description": "Publish unkeyed structural edit fingerprints that can be correlated across runs and repositories.",
+                  "default": false
                 }
               },
               "additionalProperties": false
@@ -5639,6 +5644,11 @@
                   "type": "boolean",
                   "description": "Declare this workflow as a work-queue worker. Every pool may route Claims to it; it receives work_queue_assignment {version: 5, dispatch_id} when dispatched."
                 },
+                "allow-submit": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Allow a worker to submit child Work. Set to false for a leaf worker that can read the queue and finish its Claim but cannot submit Work. Requires worker: true."
+                },
                 "schedule-pool": {
                   "type": "string",
                   "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
@@ -5681,7 +5691,7 @@
                   "type": "object",
                   "additionalProperties": false,
                   "description": "Declare one schema-validated JSON memory snapshot per Claim. The compiler supplies credential-free preparation and protected immutable git-tree delivery.",
-                  "required": ["path", "target-repo", "base-revision", "branch-prefix", "schema"],
+                  "required": ["path", "target-repo", "branch-prefix", "schema"],
                   "properties": {
                     "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z_0-9]*$", "maxLength": 64, "default": "persist_work_queue_memory" },
                     "path": { "type": "string", "minLength": 1, "maxLength": 256, "description": "Fixed relative JSON file path in the snapshot tree." },
@@ -15462,6 +15472,16 @@
           "filters": { "$ref": "#/$defs/connectorEventFilters" },
           "urlIdentity": { "type": "string", "pattern": "^/" },
           "urlPathPrefix": { "type": "string", "pattern": "^/" },
+          "configSchema": {
+            "type": "object",
+            "description": "JSON Schema (draft 2020-12) validating the entire YAML subtree beneath this trigger's name under on. Absent selections validate as null. Remote $ref is rejected. Separate from the event payload contract."
+          },
+          "remediation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Prompt printed by the compiler and recorded in remediation metadata when configSchema rejects a selection. Describe tooling, discovery commands and verification steps. Never executed by the compiler."
+          },
           "variants": {
             "type": "array",
             "maxItems": 4,

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -159,7 +161,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 		name   string
 		config func(*WorkflowData)
 	}{
-		{"ARC DinD", func(d *WorkflowData) { d.RunnerConfig = &RunnerConfig{Topology: RunnerTopologyArcDind} }},
+		{"ARC DinD", func(d *WorkflowData) { d.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind} }},
 		{"containerized job", func(d *WorkflowData) { d.Container = "ubuntu:latest" }},
 		{"interactive Claude", func(d *WorkflowData) { d.EngineConfig.ID = "claude" }},
 		{"custom command", func(d *WorkflowData) { d.SandboxConfig.Agent.Command = "sh" }},
@@ -172,7 +174,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 		}},
 		{"host ports", func(d *WorkflowData) { d.SandboxConfig.Agent.AllowHostPorts = []int{8080} }},
 		{"service ports", func(d *WorkflowData) { d.ServicePortExpressions = "SERVICE_PORT: ${{ job.services.api.ports['80'] }}" }},
-		{"primary-agent enclaves", func(d *WorkflowData) { d.Enclaves = EnclavesConfig{&EnclaveConfig{}} }},
+		{"primary-agent enclaves", func(d *WorkflowData) { d.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{}}} }},
 		{"custom AWF arguments", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Args = []string{"--enable-host-access"} }},
 	}
 

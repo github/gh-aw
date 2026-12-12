@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +73,7 @@ func TestWorkQueueParticipantCompletesSteeringIssue(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := steeringTestData()
-			data.Tools = map[string]any{"work-queue": tc.queue}
+			data.Slices.WorkQueue = mustDecodeWorkQueueTest(t, tc.queue)
 			if tc.dispatch {
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}
@@ -124,8 +125,7 @@ func TestSteeringIssueKeepsConclusionRunnableAfterComment(t *testing.T) {
 	data.SafeOutputs.ReportIncomplete = &ReportIncompleteConfig{}
 	data.SafeOutputs.RequestContinuation = &RequestContinuationConfig{}
 	data.SafeOutputs.ThreatDetection = &ThreatDetectionConfig{}
-	statusComment := true
-	data.StatusComment = &statusComment
+	data.Slices.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
 	job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"add_comment", "safe_outputs"})
 	require.NoError(t, err)
 	require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
@@ -150,7 +150,7 @@ func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			data := steeringTestData()
 			if name == "disabled" {
-				data.RawFrontmatter = map[string]any{"max-daily-ai-credits": -1}
+				data.Slices.DailyAICredits.Disabled = true
 			} else {
 				data.DryRun = true
 			}

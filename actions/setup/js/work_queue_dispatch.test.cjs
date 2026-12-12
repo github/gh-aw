@@ -8,11 +8,11 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
 const { replayTransactionLog } = require("./work_queue_replay.cjs");
-const { main, dispatchQueueIntent, launchDispatch, refreshObservations } = require("./work_queue_dispatch.cjs");
+const { main, dispatchQueueIntent, launchDispatch, refreshObservations, submitIntent } = require("./work_queue_dispatch.cjs");
 const { normalizeSubmitParameters } = require("./work_queue_intents.cjs");
 const { continuationChild } = require("./work_queue_graph.cjs");
 const { main: activateWorker } = require("./write_work_queue_snapshot.cjs");
-const { workerContext } = require("./work_queue_worker.test_helpers.cjs");
+const { workerContext, workerQueue } = require("./work_queue_worker.test_helpers.cjs");
 const { readInboundWorkQueueAssignment } = require("./aw_context.cjs");
 const sender = require("./send_otlp_span.cjs");
 
@@ -73,6 +73,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   fs.rmSync(directory, { recursive: true, force: true });
   vi.restoreAllMocks();
   for (const [key, value] of Object.entries(savedEnv)) {
@@ -387,6 +388,25 @@ describe("dispatcher controls", () => {
     expect(blocked).toMatchObject({ success: false, status: "blocked", receipts: [{ intent_id: "more", status: "blocked", reason: "work_queue_pending_limit" }] });
     expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("work_queue_pending_limit"));
     expect(stateOf(fake).works.size).toBe(1);
+  });
+
+  it("rejects direct leaf worker submissions before accessing the queue", async () => {
+    vi.stubEnv("GH_AW_WORK_QUEUE_ALLOW_SUBMIT", "false");
+    const intent = { intent_id: "child", kind: "submit", parameters: { nodes: [{ payload: {} }] } };
+    await expect(submitIntent({ context: workerContext("dispatch") }, { role: "worker" }, intent)).rejects.toMatchObject({ code: "work_queue_worker_submit_disabled" });
+  });
+
+  it.each([false, true])("blocks forged leaf worker submissions without publishing (staged: %s)", async staged => {
+    vi.stubEnv("GH_AW_WORK_QUEUE_ALLOW_SUBMIT", "false");
+    process.env.GITHUB_WORKFLOW_REF = WORKER_REF;
+    const { githubClient, context, fake } = workerQueue();
+    const before = fake.contents();
+    stage({ intent_id: "child", kind: "submit", parameters: { nodes: [{ node_key: "child", payload: {} }] } });
+    const core = fakeCore();
+    const result = await main({ githubClient, context, core, policy: policy(), intentPath, role: "worker", staged });
+    expect(result.receipts).toEqual([{ intent_id: "child", status: "blocked", reason: "work_queue_worker_submit_disabled" }]);
+    expect(core.setFailed).toHaveBeenCalled();
+    expect(fake.contents()).toBe(before);
   });
 
   it("defaults a worker's child Work to its bound Claim's graph, pool and profile", async () => {

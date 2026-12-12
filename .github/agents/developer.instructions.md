@@ -17,10 +17,10 @@ the sections below are detailed reference, not mandatory startup context.
    the final save run `make agent-report-progress` once, then commit/push.
 3. Use these `.github/skills/<name>/SKILL.md` references by task:
    `developer-code-organization` for file boundaries, engine separation, WASM
-   stubs and strings; `developer-internals` for typed settings, validation,
-   YAML, schemas, messages and MCP logs; `developer-security` for injection,
-   shell and supply chain; `developer-release` for changesets and breaking CLI
-   changes.
+   stubs and strings; `developer-internals` for typed settings, feature slices,
+   validation, YAML, schemas, messages and MCP logs; `developer-security` for
+   injection, shell and supply chain; `developer-release` for changesets and
+   breaking CLI changes.
 4. Put tests beside implementation. Reuse shared helpers; preserve schema,
    engine and safe-output contracts. Never move agent writes into conclusion.
 5. For console output load `console-rendering`; for error wording load
@@ -58,6 +58,27 @@ the sections below are detailed reference, not mandatory startup context.
     security scans, lint rules, or codemods. Never read or patch a raw map
     because a typed value might be missing, a field is not typed yet, a setting
     accepts string or object shorthand, or to pass data downstream.
+12. **Feature slices**: Keep one uniform standalone-package rule under
+    `pkg/workflow/feature/<name>/` (no plain-file exceptions; never import
+    `pkg/workflow` or `pkg/parser`), use one `Config` type by default (add
+    `Resolved` only when resolution changes shape), decode only the feature's
+    section, and add one field to `FeatureSlices` plus one resolve call in the
+    matching phase. Group `on.*` options into named cohesive families
+    (`skipconditions`, `activationfeedback`, `activationchecks`,
+    `activationcredentials`, `activationhooks`, `triggeraccess`, `rungating`).
+    Use one slice per top-level feature key except `check-for-updates`
+    (`activationchecks`) and `user-rate-limit` (`triggeraccess`). Reuse shared
+    decode helpers (`pkg/workflow/slicedecode`, `actionslanguageservice.IsWholeExpression`,
+    `githubapp.Decode`/`Clone`). Keep adapters lean: reuse the generic helpers in
+    `pkg/workflow/feature_slices.go` (including `decodeImportedOnMappings`),
+    put query and immutable-update methods on `Config` instead of thin
+    nil-check wrappers, skip creating an adapter file when there is no YAML
+    rendering or cross-feature logic (e.g. `excludedenv`), avoid deprecated
+    alias re-exports unless external packages import them, and share the
+    pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`)
+    instead of adding a new ADR per migration PR. Never add flattened
+    workflow-data fields, import merge results, or raw map reads (details in
+    `developer-internals`).
 
 <!-- instruction-prefix-end -->
 

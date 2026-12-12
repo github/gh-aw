@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -403,7 +404,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+				Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			},
 		}
 
@@ -683,7 +684,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 
 	// T-AIC-PR-007: Imported workflow max-ai-credits baked into AWF config JSON when no main
 	// frontmatter value is present; imported value takes precedence over the runtime default.
-	// The compiler_orchestrator_engine.go applies MergedMaxAICredits to EngineConfig when
+	// The budgets slice resolves imported max-ai-credits into EngineConfig when
 	// the main workflow has no max-ai-credits frontmatter — the resulting non-zero MaxAICredits
 	// on EngineConfig is treated identically to a direct frontmatter value in BuildAWFConfigJSON.
 	t.Run("spec §10.3(2) / T-AIC-PR-007: imported config max-ai-credits baked into AWF config JSON", func(t *testing.T) {
@@ -1763,7 +1764,7 @@ func TestBuildAWFConfigJSON_ProxiedEngineTransportDoesNotGrantDirectModelAPI(t *
 			}
 			allowedDomains := GetAllowedDomainsForEngine(tt.engine, network, nil, nil)
 			if tt.engine == constants.ClaudeEngine {
-				allowedDomains = NewClaudeEngine().claudeAllowedDomains(&WorkflowData{NetworkPermissions: network})
+				allowedDomains = NewClaudeEngine().claudeAllowedDomains(&WorkflowData{NetworkPermissions: network}, actionPinServices{})
 			}
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     string(tt.engine),

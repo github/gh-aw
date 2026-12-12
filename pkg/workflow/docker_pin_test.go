@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -75,7 +76,7 @@ func TestApplyContainerPins(t *testing.T) {
 		},
 		{
 			name:   "only matching image is pinned",
-			images: []string{"node:lts-alpine", "busybox:latest"},
+			images: []string{"node:lts-alpine", "example.com/custom:1.0.0"},
 			pins: map[string]ContainerPin{
 				"node:lts-alpine": {
 					Image:       "node:lts-alpine",
@@ -83,7 +84,7 @@ func TestApplyContainerPins(t *testing.T) {
 					PinnedImage: "node:lts-alpine@sha256:abc123",
 				},
 			},
-			expectedRefs:    []string{"node:lts-alpine@sha256:abc123", "busybox:latest"},
+			expectedRefs:    []string{"node:lts-alpine@sha256:abc123", "example.com/custom:1.0.0"},
 			expectedDigests: []string{"sha256:abc123", ""},
 		},
 		{
@@ -97,16 +98,16 @@ func TestApplyContainerPins(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var workflowData *WorkflowData
+			var pins actionPinServices
 			if tt.pins != nil {
 				cache := NewActionCache(t.TempDir())
 				for k, v := range tt.pins {
 					cache.SetContainerPin(k, v.Digest, v.PinnedImage)
 				}
-				workflowData = &WorkflowData{ActionCache: cache}
+				pins = actionPinServices{cache: cache}
 			}
 
-			refs, pinEntries := applyContainerPins(tt.images, workflowData)
+			refs, pinEntries := applyContainerPinsWithPins(tt.images, nil, pins)
 			require.Len(t, refs, len(tt.expectedRefs), "refs length")
 			require.Len(t, pinEntries, len(tt.expectedDigests), "pin entries length")
 			for i, img := range refs {
@@ -164,6 +165,35 @@ func TestCollectDockerImages_StoresInWorkflowData(t *testing.T) {
 	// DockerImagePins should also be populated with matching Image fields.
 	require.NotEmpty(t, workflowData.DockerImagePins, "DockerImagePins should be populated")
 	assert.Len(t, workflowData.DockerImagePins, len(workflowData.DockerImages), "pin count should match image count")
+}
+
+func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
+	const expectedImage = "busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+
+	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
+		t.Run(string(runtime), func(t *testing.T) {
+			data := &WorkflowData{
+				SandboxConfig: &SandboxConfig{
+					Agent: &AgentSandboxConfig{Runtime: runtime},
+				},
+			}
+
+			images := collectDockerImages(nil, data, ActionModeRelease)
+			require.Contains(t, images, expectedImage)
+
+			var yaml strings.Builder
+			generateDownloadDockerImagesStep(&yaml, images, "never")
+			assert.Contains(t, yaml.String(), "GH_AW_DOCKER_IMAGE_PULL_POLICY: never")
+			assert.Contains(t, yaml.String(), expectedImage)
+		})
+	}
+
+	data := &WorkflowData{
+		SandboxConfig: &SandboxConfig{
+			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDocker},
+		},
+	}
+	assert.NotContains(t, collectDockerImages(nil, data, ActionModeRelease), defaultMicroVMProbeImage)
 }
 
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
@@ -273,7 +303,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("enclaves include the selected executor and shared MCP server", func(t *testing.T) {
 		data := newData()
-		data.Enclaves = EnclavesConfig{&EnclaveConfig{Script: &ScriptEnclaveConfig{}}}
+		data.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 
@@ -503,7 +533,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	t.Run("cached digest", func(t *testing.T) {
 		cache := NewActionCache(t.TempDir())
 		cache.SetContainerPin(image, "sha256:"+strings.Repeat("a", 64), pinned)
-		assert.Equal(t, pinned, resolveMCPGatewayContainerImage(image, &WorkflowData{ActionCache: cache}))
+		assert.Equal(t, pinned, resolveMCPGatewayContainerImageWithPins(image, &WorkflowData{}, actionPinServices{cache: cache}))
 	})
 	t.Run("embedded digest", func(t *testing.T) {
 		pin, ok := getEmbeddedContainerPin(constants.DefaultGhAwNodeImage)
@@ -513,7 +543,7 @@ func TestResolveMCPGatewayContainerImagePreservesDigest(t *testing.T) {
 	})
 	t.Run("default gateway reviewed digest", func(t *testing.T) {
 		image := string(constants.DefaultMCPGatewayContainer) + ":" + string(constants.DefaultMCPGatewayVersion)
-		assert.Equal(t, image+"@sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b",
+		assert.Equal(t, image+"@sha256:b50ac3fb997d50d5cb077ec828ce48d1ab9b1053ff85f91682ae46c7c6777343",
 			resolveMCPGatewayContainerImage(image, nil))
 	})
 	t.Run("mapped digest", func(t *testing.T) {

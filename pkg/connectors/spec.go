@@ -211,6 +211,15 @@ type Trigger struct {
 	Variants            []EventVariant         `json:"variants,omitempty"`
 	URLIdentity         string                 `json:"urlIdentity,omitempty"`
 	URLPathPrefix       string                 `json:"urlPathPrefix,omitempty"`
+	// ConfigSchema validates the consumer's YAML subtree beneath the trigger
+	// name under on. It is separate from the event payload contract.
+	ConfigSchema map[string]any `json:"configSchema,omitzero"`
+	// Remediation is data shown to authors when ConfigSchema rejects a
+	// selection. The compiler prints it and never executes it.
+	Remediation string `json:"remediation,omitempty"`
+	// Config is compiler-owned: literal non-filter selection keys accepted by
+	// ConfigSchema. Connector declarations cannot set it.
+	Config map[string]any `json:"config,omitempty"`
 }
 
 // EventPredicate is a bounded, data-only rule evaluated on authenticated source

@@ -631,7 +631,7 @@ func resolveCheckoutTokenExpression(entry *resolvedCheckout, checkoutIndex int, 
 		// The token is minted in the agent job itself (same-job step reference).
 		//nolint:gosec // G101: False positive - this is a GitHub Actions expression template placeholder, not a hardcoded credential
 		token = fmt.Sprintf("${{ steps.checkout-app-token-%d.outputs.token }}", checkoutIndex)
-		if entry.githubApp.shouldIgnoreMissingKey() {
+		if entry.githubApp.ShouldIgnoreMissingKey() {
 			token = combineTokenExpressions(token, resolveGitHubToken(entry.token))
 		}
 	}

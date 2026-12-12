@@ -66,13 +66,13 @@ func TestZendeskConnectorMCPReadOnlyBridge(t *testing.T) {
 func TestZendeskConnectorFrozenPlanIgnoresWorkspaceChanges(t *testing.T) {
 	_, data, path, err := parseZendeskWorkflow(t, zendeskFixture(t, "workflow.md"))
 	require.NoError(t, err)
-	encoded, err := data.Connectors["zendesk"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["zendesk"].Agent.Encode()
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, []byte("untrusted replacement without connector authority"), 0600))
 	plan, err := connectors.DecodePlan(encoded)
 	require.NoError(t, err)
-	require.Equal(t, data.Connectors["zendesk"].Agent.Digest, plan.Digest)
-	require.NotEqual(t, plan.Digest, data.Connectors["zendesk"].SafeOutputs.Digest)
+	require.Equal(t, data.Connectors.Resolved["zendesk"].Agent.Digest, plan.Digest)
+	require.NotEqual(t, plan.Digest, data.Connectors.Resolved["zendesk"].SafeOutputs.Digest)
 	result, err := plan.Execute(t.Context(), zendeskRuntime(t, "agent", func(*http.Request) (int, string) {
 		return 200, zendeskFixture(t, "ticket.json")
 	}), "mcp", "get-ticket", zendeskReadArgs())
@@ -102,7 +102,7 @@ func TestZendeskConnectorGrantBoundaries(t *testing.T) {
 			source = strings.Replace(source, `ticket: "35436"`, `ticket: "`+test.ticket+`"`, 1)
 			_, data, _, err := parseZendeskWorkflow(t, source)
 			require.NoError(t, err)
-			_, err = data.Connectors["zendesk"].SafeOutputs.PrepareSafeOutput("add-internal-note", map[string]any{
+			_, err = data.Connectors.Resolved["zendesk"].SafeOutputs.PrepareSafeOutput("add-internal-note", map[string]any{
 				"subdomain": test.subdomain, "ticket": test.ticket, "text": "Bounded triage.",
 			})
 			if test.valid {
@@ -135,8 +135,8 @@ func TestZendeskConnectorStagedHostDoesNotReadSecrets(t *testing.T) {
 	script := effect.Script
 	source, err := json.Marshal(script)
 	require.NoError(t, err)
-	plan := data.Connectors["zendesk"].SafeOutputs
-	encoded := data.Connectors["zendesk"].SafeOutputPlan
+	plan := data.Connectors.Resolved["zendesk"].SafeOutputs
+	encoded := data.Connectors.Resolved["zendesk"].SafeOutputPlan
 	encodedJSON, err := json.Marshal(encoded)
 	require.NoError(t, err)
 	proposal, err := plan.PrepareSafeOutput("add-internal-note", zendeskNoteArgs())

@@ -43,7 +43,7 @@ The golden tests cover the following console rendering components:
 ### Table Rendering (`TestGolden_TableRendering`)
 
 Tests table output with various configurations:
-- Simple tables with headers and data rows
+- Tables with headers and data rows only
 - Tables with titles
 - Tables with totals
 - Wide tables with many columns
@@ -161,7 +161,7 @@ go test -v ./pkg/console -run='^TestGolden_NewFeature'
 
 Golden files are organized by test name in the `pkg/console/testdata/` directory:
 
-```
+```text
 pkg/console/testdata/
 ├── TestGolden_BoxRendering/
 │   ├── narrow_box.golden
@@ -183,7 +183,7 @@ The `golden.RequireEqual()` function automatically creates subdirectories based 
 
 The golden tests capture non-TTY output (plain text without ANSI color codes). This ensures:
 - Consistent test results regardless of terminal environment
-- Readable golden files that can be reviewed in version control
+- Plain-text golden files that can be diffed in version control
 - Compatibility with CI/CD environments
 
 For TTY-specific testing, use the existing `console_test.go` tests which validate that styled output contains expected content.
@@ -192,7 +192,7 @@ For TTY-specific testing, use the existing `console_test.go` tests which validat
 
 When a golden test fails, the test output shows a diff:
 
-```
+```text
 golden_test.go:123: output does not match, expected:
 
     ┌──────┬───────┐

@@ -458,6 +458,37 @@ func TestScannerValidationIssueSanitizationPreservesFields(t *testing.T) {
 	assert.Equal(t, issue.Severity, finding.Severity)
 }
 
+func TestConnectorRemediationPreservesDeclarationLiterals(t *testing.T) {
+	t.Parallel()
+	payload := workflow.ConnectorRemediationMetadata{
+		Remediation: "Set PROJECT_KEY to IN_PROGRESS.",
+		Failures: []workflow.ConnectorRemediationFailure{{
+			Path: "/on/PRIVATE_TOKEN", SchemaPath: "/properties/PRIVATE_TOKEN/type",
+			Keyword: "enum", Message: "must be one of PROJECT_KEY, IN_PROGRESS",
+			Properties: []string{"PRIVATE_TOKEN"},
+		}},
+	}
+	sanitized := sanitizeConnectorRemediation([]workflow.ConnectorRemediationMetadata{payload})
+	require.Len(t, sanitized, 1)
+	assert.Equal(t, payload.Remediation, sanitized[0].Remediation)
+	assert.Equal(t, payload.Failures[0].Message, sanitized[0].Failures[0].Message)
+	assert.Equal(t, "/on/[REDACTED]", sanitized[0].Failures[0].Path)
+	assert.Equal(t, "/properties/[REDACTED]/type", sanitized[0].Failures[0].SchemaPath)
+	assert.Equal(t, []string{"[REDACTED]"}, sanitized[0].Failures[0].Properties)
+	assert.Equal(t, "/on/PRIVATE_TOKEN", payload.Failures[0].Path, "sanitization must not mutate the payload")
+}
+
+func TestConnectorRemediationOmitsEmptyPayloads(t *testing.T) {
+	t.Parallel()
+	for _, payloads := range [][]workflow.ConnectorRemediationMetadata{nil, {}} {
+		result := sanitizeValidationResults([]ValidationResult{{ConnectorRemediation: payloads}})
+		require.Nil(t, result[0].ConnectorRemediation)
+		output, err := formatValidationOutput(result)
+		require.NoError(t, err)
+		assert.NotContains(t, output, `"connector_remediation"`)
+	}
+}
+
 func TestScannerReportingPreservesNonStrictFatalFindings(t *testing.T) {
 	t.Parallel()
 	stats := &CompilationStats{}

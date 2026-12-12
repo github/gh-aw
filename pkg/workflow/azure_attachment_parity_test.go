@@ -27,7 +27,7 @@ const attachmentURL = "https://dev.azure.com/contoso/_apis/wit/attachments/" + a
 func attachmentParityPlan(t *testing.T) (*WorkflowData, *connectors.Plan) {
 	t.Helper()
 	_, data, _ := parseAzureDevOpsConsumer(t, "safe-outputs:\n  azure-devops-upload-attachment:\n  azure-devops-attach-file-to-work-item:\n")
-	encoded, err := data.Connectors["azure-devops"].SafeOutputs.Encode()
+	encoded, err := data.Connectors.Resolved["azure-devops"].SafeOutputs.Encode()
 	require.NoError(t, err)
 	plan, err := connectors.DecodePlan(encoded)
 	require.NoError(t, err)

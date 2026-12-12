@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -13,7 +15,7 @@ import (
 func cloudHypervisorEnclaveWorkflowData(script, agent bool) *WorkflowData {
 	data := enclaveWorkflowData(script, agent, 30, 120)
 	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveCloudHypervisorMinVersion)
-	for _, enclave := range data.Enclaves {
+	for _, enclave := range data.Slices.Enclaves.Entries {
 		enclave.Runtime = string(AgentRuntimeCloudHypervisor)
 	}
 	return data
@@ -21,7 +23,7 @@ func cloudHypervisorEnclaveWorkflowData(script, agent bool) *WorkflowData {
 
 func TestHasCloudHypervisorEnclaves(t *testing.T) {
 	assert.False(t, hasCloudHypervisorEnclaves(nil))
-	assert.False(t, hasCloudHypervisorEnclaves(&WorkflowData{Enclaves: EnclavesConfig{nil}}))
+	assert.False(t, hasCloudHypervisorEnclaves(&WorkflowData{Slices: FeatureSlices{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{nil}}}}))
 	assert.False(t, hasCloudHypervisorEnclaves(enclaveWorkflowData(true, true, 30, 120)))
 	assert.True(t, hasCloudHypervisorEnclaves(cloudHypervisorEnclaveWorkflowData(true, false)))
 	assert.True(t, hasCloudHypervisorEnclaves(cloudHypervisorEnclaveWorkflowData(false, true)))
@@ -100,14 +102,19 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 		want   string
 	}{
 		{"static script", func(*WorkflowData) {}, ""},
-		{"image override", func(data *WorkflowData) { data.Enclaves[0].Image = "custom:latest" }, ".image is incompatible"},
+		{"image override", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Image = "custom:latest" }, ".image is incompatible"},
 		{"mixed default", func(data *WorkflowData) {
-			data.Enclaves = append(data.Enclaves, &EnclaveConfig{Agent: &AgentEnclaveConfig{Model: "gpt-5"}, Repos: enclaveTestRepos()})
+			data.Slices.Enclaves.Entries = append(data.Slices.Enclaves.Entries, &EnclaveConfig{Agent: &AgentEnclaveConfig{Model: "gpt-5"}, Repos: enclaveTestRepos()})
 		}, "cannot be mixed"},
 		{"mixed Docker", func(data *WorkflowData) {
-			data.Enclaves = append(data.Enclaves, &EnclaveConfig{Runtime: "docker", Agent: &AgentEnclaveConfig{Model: "gpt-5"}, Repos: enclaveTestRepos()})
+			data.Slices.Enclaves.Entries = append(data.Slices.Enclaves.Entries, &EnclaveConfig{Runtime: "docker", Agent: &AgentEnclaveConfig{Model: "gpt-5"}, Repos: enclaveTestRepos()})
 		}, "cannot be mixed"},
-		{"ARC DinD", func(data *WorkflowData) { data.RunnerConfig = &RunnerConfig{Topology: RunnerTopologyArcDind} }, "runner.topology: arc-dind"},
+		{"ARC DinD", func(data *WorkflowData) { data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind} }, "runner.topology: arc-dind"},
+		{"self-hosted with supported primary pin", func(data *WorkflowData) {
+			data.NetworkPermissions.Firewall.Version = string(constants.AWFSelfHostedMicroVMMinVersion)
+			data.RunsOn = "runs-on: self-hosted"
+		}, "GitHub-hosted"},
+		{"container job", func(data *WorkflowData) { data.Container = "container: ubuntu:24.04" }, "without container"},
 		{"primary sbx", func(data *WorkflowData) { data.SandboxConfig.Agent.Runtime = "sbx" }, "sandbox.agent.runtime: sbx"},
 		{"primary VM", func(data *WorkflowData) {
 			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
@@ -115,11 +122,11 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 		}, ""},
 		{"primary VM with default enclave", func(data *WorkflowData) {
 			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
-			data.Enclaves[0].Runtime = ""
+			data.Slices.Enclaves.Entries[0].Runtime = ""
 		}, "set runtime: cloud-hypervisor on every enclave entry"},
 		{"primary VM with Docker enclave", func(data *WorkflowData) {
 			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
-			data.Enclaves[0].Runtime = "docker"
+			data.Slices.Enclaves.Entries[0].Runtime = "docker"
 		}, "set runtime: cloud-hypervisor on every enclave entry"},
 		{"primary NVX", func(data *WorkflowData) { data.SandboxConfig.Agent.Runtime = "nvx" }, "sandbox.agent.runtime: nvx"},
 		{"primary docker-sudo-iptables", func(data *WorkflowData) {
@@ -164,7 +171,7 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 	}
 	t.Run("dynamic VM", func(t *testing.T) {
 		data := dynamicEnclaveWorkflowData()
-		data.Enclaves[0].Runtime = string(AgentRuntimeCloudHypervisor)
+		data.Slices.Enclaves.Entries[0].Runtime = string(AgentRuntimeCloudHypervisor)
 		require.ErrorContains(t, validateEnclavesConfig(data), ".dynamic is incompatible")
 	})
 	t.Run("primary VM requires static script enclave", func(t *testing.T) {
@@ -226,20 +233,20 @@ func TestValidateCloudHypervisorAgentEnclave(t *testing.T) {
 	}{
 		{"default Copilot route", func(*WorkflowData) {}, ""},
 		{"both VM executors", func(data *WorkflowData) {
-			data.Enclaves = append(data.Enclaves, &EnclaveConfig{Runtime: "cloud-hypervisor", Script: &ScriptEnclaveConfig{}, Repos: enclaveTestRepos()})
+			data.Slices.Enclaves.Entries = append(data.Slices.Enclaves.Entries, &EnclaveConfig{Runtime: "cloud-hypervisor", Script: &ScriptEnclaveConfig{}, Repos: enclaveTestRepos()})
 		}, ""},
-		{"missing model", func(data *WorkflowData) { data.Enclaves[0].Agent.Model = "" }, "agent.model is required"},
-		{"blank model", func(data *WorkflowData) { data.Enclaves[0].Agent.Model = " " }, "agent.model is required"},
+		{"missing model", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Agent.Model = "" }, "agent.model is required"},
+		{"blank model", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Agent.Model = " " }, "agent.model is required"},
 		{"DinD", func(data *WorkflowData) { data.SandboxConfig.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
 		{"firewall DinD", func(data *WorkflowData) { data.NetworkPermissions.Firewall.Args = []string{"--enable-dind=true"} }, "--enable-dind"},
 		{"disabled DinD", func(data *WorkflowData) { data.SandboxConfig.Agent.Args = []string{"--enable-dind=false"} }, ""},
 		{"disabled API proxy", func(data *WorkflowData) { data.SandboxConfig.Agent.Args = []string{"--no-enable-api-proxy"} }, "requires the API proxy"},
-		{"unimplemented engine", func(data *WorkflowData) { data.Enclaves[0].Agent.Engine = "codex" }, "not implemented"},
+		{"unimplemented engine", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Agent.Engine = "codex" }, "not implemented"},
 		{"static GitHub tools", func(data *WorkflowData) {
-			data.Enclaves[0].Agent.Tools = &AgentEnclaveToolsConfig{GitHub: &AgentEnclaveGitHubToolConfig{Allowed: []string{"issue_read"}}}
+			data.Slices.Enclaves.Entries[0].Agent.Tools = &AgentEnclaveToolsConfig{GitHub: &AgentEnclaveGitHubToolConfig{Allowed: []string{"issue_read"}}}
 		}, "scoped executor bearer handoff"},
 		{"legacy GitHub profile", func(data *WorkflowData) {
-			data.Enclaves[0].Agent.GitHub = &AgentEnclaveGitHubConfig{CLI: enclaveGitHubIssuesProfile}
+			data.Slices.Enclaves.Entries[0].Agent.GitHub = &AgentEnclaveGitHubConfig{CLI: enclaveGitHubIssuesProfile}
 		}, "scoped executor bearer handoff"},
 		{"OpenAI primary has no Copilot route", func(data *WorkflowData) {
 			data.EngineConfig = &EngineConfig{ID: "codex"}

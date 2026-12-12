@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"bytes"
-	"context"
 	"os"
 	"strings"
 	"testing"
@@ -22,7 +21,6 @@ func newTestSkillWorkflowData(skills []string) *WorkflowData {
 	return &WorkflowData{
 		Skills:          append([]string(nil), skills...),
 		SkillReferences: refs,
-		Ctx:             context.Background(),
 	}
 }
 
@@ -53,8 +51,9 @@ func TestResolveFrontmatterSkillRefs_PinsNonSHARefUsingCache(t *testing.T) {
 	cache.Set("githubnext/skills", "main", sha)
 
 	compiler := NewCompiler(WithVersion("dev"))
+	compiler.actionCache = cache
+	compiler.actionResolver = resolver
 	data := newTestSkillWorkflowData([]string{"githubnext/skills@main"})
-	data.ActionResolver = resolver
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
@@ -73,9 +72,10 @@ func TestResolveFrontmatterSkillRefs_PinsNonSHARefWithNilContext(t *testing.T) {
 	cache.Set("githubnext/skills", "main", sha)
 
 	compiler := NewCompiler(WithVersion("dev"))
+	compiler.actionCache = cache
+	compiler.actionResolver = resolver
 	data := newTestSkillWorkflowData([]string{"githubnext/skills@main"})
-	data.Ctx = nil
-	data.ActionResolver = resolver
+	compiler.ctx = nil
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")
@@ -135,8 +135,9 @@ func TestResolveFrontmatterSkillRefs_WarnsAndKeepsUnpinnedRefOnResolutionFailure
 	resolver.failedResolutions[formatActionCacheKey("githubnext/does-not-exist", "no-such-ref")] = struct{}{}
 
 	compiler := NewCompiler(WithVersion("dev"))
+	compiler.actionCache = cache
+	compiler.actionResolver = resolver
 	data := newTestSkillWorkflowData([]string{"githubnext/does-not-exist@no-such-ref"})
-	data.ActionResolver = resolver
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")

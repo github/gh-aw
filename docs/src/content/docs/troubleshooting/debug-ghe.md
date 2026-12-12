@@ -203,7 +203,7 @@ Download the workflow run artifacts and inspect `sandbox/firewall/logs/squid-log
 
 ## Required Domains Reference
 
-For GHE Cloud with data residency, the following domains must be reachable from inside the AWF sandbox. The compiler adds most of these automatically when `api-target` is set:
+For GHE Cloud with data residency, this table covers agent-firewall hosts reachable from inside the AWF sandbox only. The compiler adds most of these automatically when `api-target` is set. Runner egress is separate; see the [self-hosted runner network requirements](/gh-aw/reference/self-hosted-runners/#network) or [ARC DinD network requirements](/gh-aw/reference/arc-dind-copilot-agent/#network-requirements).
 
 | Domain | Auto-added by compiler? | Required for |
 |--------|:-----------------------:|-------------|

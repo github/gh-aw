@@ -6,6 +6,9 @@ sidebar:
   order: 1
 ---
 
+import { Image } from 'astro:assets';
+import workflowCompileFlow from '../../../assets/diagrams/overview-2026-08-30.svg';
+
 GitHub Agentic Workflows lets developers define AI-powered repository automation in Markdown with YAML frontmatter and run AI agents through GitHub Actions. The `gh-aw` CLI compiles the source into a standard GitHub Actions workflow while adding controls for permissions, tools, sandboxing, and writes.
 
 > [!IMPORTANT]
@@ -49,6 +52,8 @@ The YAML section at the top is called [**frontmatter**](/gh-aw/reference/frontma
 The `gh aw compile` command turns this Markdown file into a hardened [GitHub Actions workflow](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#about-workflows) [`.lock.yml` file](/gh-aw/reference/glossary/#workflow-lock-file-lockyml). The lock file embeds the compiled frontmatter configuration and loads the Markdown body at runtime. GitHub Actions then runs the selected AI engine whenever a new issue is opened.
 
 [Compilation](/gh-aw/reference/glossary/#compilation) validates the configuration, applies security hardening, and generates the workflow file that GitHub Actions can execute. Think of it like compiling code: you write human-readable Markdown, and the compiler produces machine-ready YAML.
+
+<Image src={workflowCompileFlow} alt="Diagram showing a Markdown workflow compiled to a .lock.yml file, run by an AI agent in GitHub Actions, with writes sent through safe-outputs." />
 
 The AI agent reads your repository context, understands the issue content, and takes appropriate actions - all defined in natural language rather than complex code.
 

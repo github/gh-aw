@@ -176,7 +176,7 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	// Use ${...} syntax for environment variable references that will be resolved by the gateway at runtime
 	// Per MCP Gateway Specification v1.0.0 section 4.2, variable expressions use "${VARIABLE_NAME}" syntax
 	//
-	// OTLPEndpoint and OTLPHeaders are read from workflowData fields set by injectOTLPConfig.
+	// OTLPEndpoint and OTLPHeaders are read from the observability slice adapter.
 	// These compile-time values (including GitHub Actions expressions such as ${{ secrets.X }})
 	// are written directly into the gateway config JSON.
 	//
@@ -232,6 +232,8 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 		forcePublicRepos = &falseVal
 	}
 
+	primaryOTLP := observabilityPrimaryEndpoint(workflowData)
+
 	config := &MCPGatewayRuntimeConfig{
 		Port:                        int(DefaultMCPGatewayPort),                       // Will be formatted as "${MCP_GATEWAY_PORT}" in renderer
 		Domain:                      "${MCP_GATEWAY_DOMAIN}",                          // Gateway variable expression
@@ -246,11 +248,10 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 		StartupTimeout:              startupTimeout,                                   // Startup timeout in seconds; always set (default: 120s to override gateway's built-in 30s)
 		ForcePublicRepos:            forcePublicRepos,                                 // nil = default (true); &false = disable runtime public-repos override
 		SinkVisibilityExemptServers: sinkVisibilityExemptServers,                      // Server IDs exempt from default sink-visibility enforcement
-		// OTLPEndpoint and OTLPHeaders are set from workflowData by injectOTLPConfig, which is
-		// the fully resolved OTLP config (including imports). Using these fields ensures gateway
-		// OTLP config honours observability defined in imported shared workflows.
-		OTLPEndpoint: workflowData.OTLPEndpoint,
-		OTLPHeaders:  workflowData.OTLPHeaders,
+		// OTLPEndpoint and OTLPHeaders come from the resolved observability slice
+		// (including imports and enterprise defaults) through its compiler adapter.
+		OTLPEndpoint: primaryOTLP.URL,
+		OTLPHeaders:  primaryOTLP.Headers,
 	}
 	if enclaveGitHubDelegationEnabled(workflowData) {
 		manifestServers := collectMCPServersForManifest(workflowData)

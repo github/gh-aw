@@ -316,10 +316,10 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	released := run("", "release", "--dispatch-id", dispatchID)
 	require.Equal(t, true, released["committed"])
 	require.Equal(t, false, released["recovered"])
-	require.InDelta(t, 2, released["operations"], 0, "the default single attempt exhausts the Work")
+	require.InDelta(t, 1, released["operations"], 0, "the first release leaves retries available")
 	state := workClearRead(t, queue)
-	require.Equal(t, "cancelled", state.Works[id].State)
-	require.Equal(t, "attempts_exhausted", state.Works[id].CancellationReason)
+	require.Equal(t, "available", state.Works[id].State)
+	require.Empty(t, state.Works[id].CancellationReason)
 	require.Equal(t, 1, state.Works[id].Attempts)
 	require.Equal(t, "closed", state.Dispatches[dispatchID].State)
 	unchanged(func() {
@@ -330,6 +330,7 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	})
 
 	// Cancellation of exact available Work.
+	require.Equal(t, true, run("", "cancel-work", "--work-id", id)["committed"])
 	distinctID := workqueue.NodeID(rootGraphID, "distinct")
 	reject("", "work_missing", "cancel-work", "--work-id", "missing")
 	reject("", "reason_invalid", "cancel-work", "--work-id", distinctID, "--reason", "abandoned")
@@ -343,7 +344,7 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	require.InDelta(t, 3, stats["work"], 0)
 	require.InDelta(t, 1, stats["available"], 0)
 	require.InDelta(t, 2, stats["cancelled"], 0)
-	require.Equal(t, map[string]any{"attempts_exhausted": float64(1), "operator": float64(1)}, stats["work_cancellation_reasons"])
+	require.Equal(t, map[string]any{"operator": float64(2)}, stats["work_cancellation_reasons"])
 	require.Equal(t, map[string]any{"reserved": float64(0), "started": float64(0), "bound": float64(0), "closed": float64(1)}, stats["dispatches_by_state"])
 
 	// Checkpoint: the whole log becomes one commit; Git history keeps the prior log.

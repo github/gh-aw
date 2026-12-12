@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -393,7 +394,7 @@ func nativeTrajRefNdtw(trace map[string]any, _ map[string]any) map[string]any {
 // so Go never fuses them into FMA instructions. V8 builds that contract to FMA
 // (for example clang on arm64) can differ by one ulp; fused selects that variant.
 func nativeTrajRefExp(x float64) float64 {
-	return nativeTrajRefFdlibmExp(x, false)
+	return nativeTrajRefFdlibmExp(x, runtime.GOARCH == "arm64")
 }
 
 func nativeTrajRefFdlibmExp(x float64, fused bool) float64 {

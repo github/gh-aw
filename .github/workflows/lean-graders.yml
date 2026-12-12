@@ -1,0 +1,57 @@
+name: Lean grader verification
+
+on:
+  pull_request:
+    paths:
+      - 'specs/graders/lean/**'
+      - 'specs/outcomes/lean/install.sh'
+      - 'pkg/cli/graders*.go'
+      - 'pkg/workflow/graders*.go'
+      - 'actions/setup/session_parsers.go'
+      - 'actions/setup/js/**'
+      - '.github/workflows/lean-graders.yml'
+      - 'go.mod'
+      - 'go.sum'
+  push:
+    branches: [main]
+    paths:
+      - 'specs/graders/lean/**'
+      - 'specs/outcomes/lean/install.sh'
+      - 'pkg/cli/graders*.go'
+      - 'pkg/workflow/graders*.go'
+      - 'actions/setup/session_parsers.go'
+      - 'actions/setup/js/**'
+      - '.github/workflows/lean-graders.yml'
+      - 'go.mod'
+      - 'go.sum'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install checksum-pinned Lean
+        run: bash specs/outcomes/lean/install.sh "$RUNNER_TEMP/lean"
+      - name: Check Lean proofs and their axioms
+        run: |
+          cd specs/graders/lean
+          "$RUNNER_TEMP/lean/bin/lean" -DwarningAsError=true -o "$RUNNER_TEMP/Graders.olean" Graders.lean
+          LEAN_PATH="$RUNNER_TEMP" "$RUNNER_TEMP/lean/bin/lean" -DwarningAsError=true Audit.lean
+      - name: Compare Lean with production graders
+        env:
+          GH_AW_GRADER_LEAN_BIN: ${{ runner.temp }}/lean/bin/lean
+        run: go test ./pkg/cli -run '^Test(NativeBuiltinGradersMatchJavaScript|NativeGraderParityFixturesHaveLeanEvidence|BuiltinGradersCorrespondToLeanModel)$' -count=1

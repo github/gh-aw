@@ -76,6 +76,215 @@ func TestDoctorTokensDiscoverImportedConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"staging"}, environments)
 }
 
+func TestDoctorTokensDiscoverImportedEnvConflictsAndOverrides(t *testing.T) {
+	t.Parallel()
+
+	t.Run("scans imported env across multiple imports alongside main override", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - env-a.md\n  - env-b.md\nenv:\n  GH_TOKEN: ${{ secrets.MAIN_OVERRIDE_CRED }}\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-a.md"), []byte("---\nenv:\n  GH_TOKEN: ${{ secrets.IMPORT_A_CRED }}\n---\nA\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-b.md"), []byte("---\nenv:\n  DEPLOY_PAT: ${{ secrets.IMPORT_B_CRED }}\n---\nB\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"IMPORT_A_CRED", "IMPORT_B_CRED", "MAIN_OVERRIDE_CRED"}, names)
+	})
+
+	t.Run("rejects duplicate env key across two imports", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - env-a.md\n  - env-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-a.md"), []byte("---\nenv:\n  GH_TOKEN: ${{ secrets.IMPORT_A_CRED }}\n---\nA\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-b.md"), []byte("---\nenv:\n  GH_TOKEN: ${{ secrets.IMPORT_B_CRED }}\n---\nB\n"), 0600))
+
+		_, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `env variable "GH_TOKEN" is defined in multiple imports`)
+	})
+}
+
+func TestDoctorTokensDiscoverImportedSafeOutputsScopeAndIncludes(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-assign.md\n---\nPrompt\n@include included-outputs.md\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-assign.md"), []byte("---\nsafe-outputs:\n  environment: prod-safe\n  assign-to-agent:\n    max: 2\n---\nShared\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "included-outputs.md"), []byte("---\nsafe-outputs:\n  create-issue:\n    github-token: ${{ secrets.INCLUDED_ISSUE_TOKEN }}\n---\nIncluded\n"), 0600))
+
+	names, environments, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"GH_AW_AGENT_TOKEN", "GH_AW_GITHUB_TOKEN", "INCLUDED_ISSUE_TOKEN"}, names)
+	assert.Equal(t, []string{"prod-safe"}, environments)
+}
+
+func TestDoctorTokensDiscoverImportedToolsAndMCPServers(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - tools-shared.md\n  - mcp-shared.md\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "tools-shared.md"), []byte("---\ntools:\n  github:\n    github-token: ${{ secrets.IMPORTED_GITHUB_TOKEN }}\n---\nTools\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "mcp-shared.md"), []byte(`---
+tools:
+  github:
+    github-token: ${{ secrets.SHADOWED_TOKEN }}
+  lsp:
+    servers:
+      custom:
+        command: language-server
+        args: ['${{ secrets.LSP_TOKEN }}']
+        fileExtensions: [".go"]
+mcp-servers:
+  github:
+    url: https://mcp.example.com
+    headers:
+      Authorization: Bearer ${{ secrets.IMPORTED_MCP_TOKEN }}
+  lsp:
+    url: https://lsp.example.com/mcp
+---
+MCP
+`), 0600))
+
+	names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"IMPORTED_GITHUB_TOKEN", "IMPORTED_MCP_TOKEN", "LSP_TOKEN"}, names)
+}
+
+func TestDoctorTokensDiscoverImportedObservability(t *testing.T) {
+	t.Parallel()
+
+	t.Run("preserves authored YAML field names and survives main workflow opt-out", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-otlp.md\nobservability:\n  otlp: false\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "shared-otlp.md"), []byte("---\nobservability:\n  otlp:\n    endpoint: https://traces.example.com:4317\n    headers:\n      Authorization: Bearer ${{ secrets.OTLP_EXPORT_TOKEN }}\n      token: ${{ secrets.OTLP_HEADER_CREDENTIAL }}\n---\nShared\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"OTLP_EXPORT_TOKEN", "OTLP_HEADER_CREDENTIAL"}, names)
+	})
+
+	t.Run("reports secrets across multiple imports including duplicate endpoint URLs", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - otlp-first.md\n  - otlp-second.md\n  - otlp-third.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "otlp-first.md"), []byte("---\nobservability:\n  otlp:\n    endpoint: https://traces.example.com:4317\n    headers:\n      Authorization: Bearer ${{ secrets.FIRST_OTLP_TOKEN }}\n---\nFirst\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "otlp-second.md"), []byte("---\nobservability:\n  otlp:\n    endpoint:\n      url: https://traces.example.com:4317\n      headers:\n        token: ${{ secrets.SECOND_OTLP_CRED }}\n---\nSecond\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "otlp-third.md"), []byte("---\nobservability:\n  otlp:\n    endpoint:\n      - url: https://secondary.example.com:4317\n        headers:\n          Authorization: Bearer ${{ secrets.THIRD_OTLP_TOKEN }}\n---\nThird\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"FIRST_OTLP_TOKEN", "SECOND_OTLP_CRED", "THIRD_OTLP_TOKEN"}, names)
+	})
+
+	t.Run("preserves authored YAML field names in expression errors", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-otlp.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "shared-otlp.md"), []byte("---\nobservability:\n  otlp:\n    endpoint: https://traces.example.com:4317\n    metrics-endpoint: https://metrics.example.com/${{ secrets.BROKEN + }}\n---\nShared\n"), 0600))
+
+		_, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.Error(t, err)
+		require.ErrorContains(t, err, "field metrics-endpoint")
+		assert.NotContains(t, err.Error(), "BROKEN")
+	})
+}
+
+func TestDoctorTokensDiscoverImportedSecretMasking(t *testing.T) {
+	t.Parallel()
+
+	t.Run("discovers secrets across multiple imported secret-masking entries", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - mask-a.md\n  - mask-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "mask-a.md"), []byte("---\nsecret-masking:\n  steps:\n    - name: Mask A\n      env:\n        MASK_TOKEN: ${{ secrets.FIRST_MASK_CRED }}\n      run: echo mask-a\n---\nA\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "mask-b.md"), []byte("---\nsecret-masking:\n  steps:\n    - name: Mask B\n      env:\n        OTHER: ${{ secrets.SECOND_MASK_TOKEN }}\n      run: echo mask-b\n---\nB\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"FIRST_MASK_CRED", "SECOND_MASK_TOKEN"}, names)
+	})
+
+	t.Run("scans malformed imported secret-masking entries as written", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - malformed-mask.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "malformed-mask.md"), []byte("---\nsecret-masking:\n  steps: ${{ secrets.MALFORMED_MASK_TOKEN }}\n---\nBad\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"MALFORMED_MASK_TOKEN"}, names)
+	})
+}
+
+func TestDoctorTokensDiscoverImportedCheckout(t *testing.T) {
+	t.Parallel()
+
+	t.Run("discovers tokens across single-object and array imported checkouts", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - checkout-single.md\n  - checkout-array.md\n  - checkout-disabled.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "checkout-single.md"), []byte("---\ncheckout:\n  repository: org/first\n  github-token: ${{ secrets.CHECKOUT_FIRST_CRED }}\n---\nSingle\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "checkout-array.md"), []byte("---\ncheckout:\n  - repository: org/second\n    token: ${{ secrets.CHECKOUT_SECOND_CRED }}\n  - repository: org/third\n    github-token: ${{ secrets.CHECKOUT_THIRD_TOKEN }}\n---\nArray\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "checkout-disabled.md"), []byte("---\ncheckout: false\n---\nDisabled\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"CHECKOUT_FIRST_CRED", "CHECKOUT_SECOND_CRED", "CHECKOUT_THIRD_TOKEN"}, names)
+	})
+
+	t.Run("reports imported checkout tokens even when main sets checkout: false", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - checkout-single.md\ncheckout: false\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "checkout-single.md"), []byte("---\ncheckout:\n  repository: org/first\n  github-token: ${{ secrets.IMPORTED_CHECKOUT_CRED }}\n---\nSingle\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"IMPORTED_CHECKOUT_CRED"}, names)
+	})
+}
+
+func TestDoctorTokensDiscoverImportedActivationGitHubToken(t *testing.T) {
+	t.Parallel()
+
+	t.Run("scans only first non-empty imported on.github-token when main sets none", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non:\n  workflow_dispatch:\nimports:\n  - empty-on.md\n  - import-a.md\n  - import-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "empty-on.md"), []byte("---\non:\n  github-token: \"\"\n---\nEmpty\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-a.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_A }}\n---\nImport A\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-b.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_B }}\n---\nImport B\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"TOKEN_A"}, names)
+	})
+
+	t.Run("scans first imported on.github-token even when main sets on.github-token and skips shadowed second import", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non:\n  workflow_dispatch:\n  github-token: ${{ secrets.TOKEN_MAIN }}\nimports:\n  - import-a.md\n  - import-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-a.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_A }}\n---\nImport A\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-b.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_B }}\n---\nImport B\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"TOKEN_A", "TOKEN_MAIN"}, names)
+	})
+}
+
 func TestDoctorTokenDiscoveryKeepsPartialResults(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

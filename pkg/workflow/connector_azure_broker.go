@@ -38,8 +38,8 @@ func connectorAzureReaderSecrets(data *WorkflowData) []string {
 		return nil
 	}
 	var secrets []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		config := data.Connectors[alias]
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		config := data.Connectors.Resolved[alias]
 		if config.Agent == nil {
 			continue
 		}
@@ -71,8 +71,8 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 			}
 		}
 	}
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		config := data.Connectors[alias]
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		config := data.Connectors.Resolved[alias]
 		plan := config.Agent
 		if phase == "safe-output" {
 			plan = config.SafeOutputs
@@ -144,8 +144,8 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 
 func (c *Compiler) connectorAzureBrokerAuditSteps(data *WorkflowData, phase string) ([]string, []string) {
 	var started, clean, directories []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		config := data.Connectors[alias]
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		config := data.Connectors.Resolved[alias]
 		plan := config.Agent
 		if phase == "safe-output" {
 			plan = config.SafeOutputs
@@ -204,7 +204,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 			readers[azureClientKey(auth.AzureClientID)] = struct{}{}
 		}
 	}
-	for _, config := range data.Connectors {
+	for _, config := range data.Connectors.Resolved {
 		if config.Inference != nil && config.Inference.Auth != nil {
 			readers[azureClientKey(config.Inference.Auth.AzureClientID)] = struct{}{}
 		}
@@ -268,7 +268,7 @@ func (c *Compiler) connectorAzureTierIdentities(data *WorkflowData) (readers, wr
 			add(readerSet, auth.AzureClientID)
 		}
 	}
-	for _, config := range data.Connectors {
+	for _, config := range data.Connectors.Resolved {
 		if config.Inference != nil && config.Inference.Auth != nil {
 			add(readerSet, config.Inference.Auth.AzureClientID)
 		}
@@ -383,7 +383,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 
 func validateConnectorAzureReaderTools(data *WorkflowData) error {
 	for name, raw := range data.Tools {
-		if config := data.Connectors[name]; config != nil && config.Agent != nil {
+		if config := data.Connectors.Resolved[name]; config != nil && config.Agent != nil {
 			adapter, err := connectorAgentAdapter(config)
 			if err != nil {
 				return err
@@ -416,7 +416,7 @@ func validateConnectorAzureReaderTools(data *WorkflowData) error {
 
 func connectorAzureReaderHasRunnerHooks(data *WorkflowData) bool {
 	if data.PreSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "" || data.CustomSteps != "" ||
-		(data.SecretMasking != nil && len(data.SecretMasking.Steps) != 0) {
+		hasSecretMaskingSteps(data) {
 		return true
 	}
 	if agentJob, ok := data.Jobs["agent"].(map[string]any); ok {

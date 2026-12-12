@@ -3,6 +3,7 @@
 package parser_test
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -102,13 +103,19 @@ Consumer workflow.
 		t.Fatalf("ProcessImportsFromFrontmatterWithSource failed: %v", err)
 	}
 
-	// The leaf workflow's bash tool (git *) should be present in merged tools
-	if !strings.Contains(importsResult.MergedTools, "git *") {
-		t.Errorf("MergedTools should contain 'git *' from leaf workflow; got:\n%s", importsResult.MergedTools)
+	// The leaf workflow's bash tool (git *) should be present in imported frontmatters
+	var importedToolsText strings.Builder
+	for _, imp := range importsResult.Frontmatters {
+		if tools, ok := imp.Frontmatter["tools"]; ok {
+			importedToolsText.WriteString(strings.TrimSpace(string(mustJSONForTest(t, tools))))
+		}
+	}
+	if !strings.Contains(importedToolsText.String(), "git *") {
+		t.Errorf("imported frontmatters should contain 'git *' from leaf workflow; got:\n%s", importedToolsText.String())
 	}
 
 	// No unresolved import-inputs expressions should remain anywhere
-	mergedContent := importsResult.MergedTools + importsResult.MergedMarkdown
+	mergedContent := importedToolsText.String() + importsResult.MergedMarkdown
 	if strings.Contains(mergedContent, "github.aw.import-inputs") {
 		t.Errorf("Merged content should not contain unsubstituted github.aw.import-inputs expressions;\ngot:\n%s", mergedContent)
 	}
@@ -212,13 +219,28 @@ Consumer.
 
 	// The leaf workflow's bash tool (curl *) must be present — proving the leaf
 	// was discovered and merged after both inputs were forwarded correctly.
-	if !strings.Contains(importsResult.MergedTools, "curl *") {
-		t.Errorf("MergedTools should contain 'curl *' from leaf workflow; got:\n%s", importsResult.MergedTools)
+	var importedToolsText strings.Builder
+	for _, imp := range importsResult.Frontmatters {
+		if tools, ok := imp.Frontmatter["tools"]; ok {
+			importedToolsText.WriteString(strings.TrimSpace(string(mustJSONForTest(t, tools))))
+		}
+	}
+	if !strings.Contains(importedToolsText.String(), "curl *") {
+		t.Errorf("imported frontmatters should contain 'curl *' from leaf workflow; got:\n%s", importedToolsText.String())
 	}
 
 	// No unresolved import-inputs expressions should remain anywhere
-	mergedContent := importsResult.MergedTools + importsResult.MergedMarkdown
+	mergedContent := importedToolsText.String() + importsResult.MergedMarkdown
 	if strings.Contains(mergedContent, "github.aw.import-inputs") {
 		t.Errorf("Merged content should not contain unsubstituted github.aw.import-inputs expressions;\ngot:\n%s", mergedContent)
 	}
+}
+
+func mustJSONForTest(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("json.Marshal failed: %v", err)
+	}
+	return b
 }

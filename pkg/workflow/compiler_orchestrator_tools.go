@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -14,13 +13,15 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 var orchestratorToolsLog = logger.New("workflow:compiler_orchestrator_tools")
 
 // toolsProcessingResult holds the results of tools and markdown processing
 type toolsProcessingResult struct {
-	lsp                     resolvedWorkflowLSP
+	lsp                     lsp.Resolved
 	tools                   map[string]any
 	resolvedMCPServers      map[string]any // fully merged mcp-servers from main workflow and all imports
 	runtimes                map[string]any
@@ -38,7 +39,6 @@ type toolsProcessingResult struct {
 	workflowName            string
 	needsTextOutput         bool
 	safeOutputs             *SafeOutputsConfig
-	secretMasking           *SecretMaskingConfig
 	explicitlyDisabledTools map[string]struct{}
 	parsedFrontmatter       *FrontmatterConfig
 	subAgentModels          []parser.SubAgentModel
@@ -46,19 +46,18 @@ type toolsProcessingResult struct {
 }
 
 // toolsAndConfigData holds the pre-markdown-expansion configuration resolved
-// from frontmatter: safe outputs, secret masking, tools/mcp-servers, and
-// runtimes. It is an intermediate result used by processToolsAndMarkdown.
+// from frontmatter: safe outputs, tools/mcp-servers, and runtimes. It is an
+// intermediate result used by processToolsAndMarkdown.
 type toolsAndConfigData struct {
 	effectiveMarkdown string
 	safeOutputs       *SafeOutputsConfig
-	secretMasking     *SecretMaskingConfig
 	toolsData         *mergedToolsData
 	runtimes          map[string]any
 	runInstallScripts bool
 }
 
-// resolveToolsAndConfig resolves safe outputs, secret masking, tools/mcp-servers,
-// and runtimes configuration ahead of markdown include expansion.
+// resolveToolsAndConfig resolves safe outputs, tools/mcp-servers, and runtimes
+// configuration ahead of markdown include expansion.
 func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markdownDir string,
 	agenticEngine CodingAgentEngine, engineSetting string, importsResult *parser.ImportsResult) (*toolsAndConfigData, error) {
 	if err := validateUnsupportedSandboxedRunSteps(result.Frontmatter, importsResult); err != nil {
@@ -73,10 +72,6 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	if safeOutputs != nil && safeOutputs.claimAdaptersParseError != nil {
 		return nil, safeOutputs.claimAdaptersParseError
 	}
-	secretMasking, err := c.resolveSecretMasking(result.Frontmatter, importsResult)
-	if err != nil {
-		return nil, err
-	}
 	toolsData, err := c.resolveToolsConfiguration(result, effectiveMarkdown, markdownDir, importsResult, agenticEngine, engineSetting)
 	if err != nil {
 		return nil, err
@@ -88,7 +83,6 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	return &toolsAndConfigData{
 		effectiveMarkdown: effectiveMarkdown,
 		safeOutputs:       safeOutputs,
-		secretMasking:     secretMasking,
 		toolsData:         toolsData,
 		runtimes:          runtimes,
 		runInstallScripts: runInstallScripts,
@@ -97,7 +91,7 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 
 // processToolsAndMarkdown processes tools configuration, runtimes, and markdown content.
 // This function handles:
-// - Safe outputs and secret masking configuration
+// - Safe outputs configuration
 // - Tools and MCP servers merging
 // - Runtimes merging
 // - MCP validations
@@ -146,7 +140,6 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 		workflowName:            markdownData.workflowName,
 		needsTextOutput:         needsTextOutput,
 		safeOutputs:             config.safeOutputs,
-		secretMasking:           config.secretMasking,
 		explicitlyDisabledTools: explicitlyDisabledTools,
 		parsedFrontmatter:       parsedFrontmatter,
 		subAgentModels:          subAgentModels,
@@ -158,7 +151,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 // markdown include expansion. It carries the effective tools map, fully merged
 // mcp-servers map, include metadata, and derived timeout/tool flags.
 type mergedToolsData struct {
-	lsp                   resolvedWorkflowLSP
+	lsp                   lsp.Resolved
 	tools                 map[string]any
 	resolvedMCPServers    map[string]any
 	includedToolFiles     []string
@@ -201,20 +194,6 @@ func (c *Compiler) extractEffectiveMarkdown(importsResult *parser.ImportsResult,
 	return effectiveMarkdown, nil
 }
 
-func (c *Compiler) resolveSecretMasking(frontmatter map[string]any, importsResult *parser.ImportsResult) (*SecretMaskingConfig, error) {
-	secretMasking := c.extractSecretMaskingConfig(frontmatter)
-	if importsResult.MergedSecretMasking == "" {
-		return secretMasking, nil
-	}
-	orchestratorToolsLog.Printf("Merging secret-masking from imports")
-	merged, err := c.MergeSecretMasking(secretMasking, importsResult.MergedSecretMasking)
-	if err != nil {
-		orchestratorToolsLog.Printf("Secret-masking merge failed: %v", err)
-		return nil, fmt.Errorf("failed to merge secret-masking: %w", err)
-	}
-	return merged, nil
-}
-
 func (c *Compiler) resolveToolsConfiguration(
 	result *parser.FrontmatterResult,
 	effectiveMarkdown string,
@@ -232,10 +211,8 @@ func (c *Compiler) resolveToolsConfiguration(
 		orchestratorToolsLog.Printf("Failed to expand includes for tools: %v", err)
 		return nil, fmt.Errorf("failed to expand includes for tools: %w", err)
 	}
-	allIncludedTools := strings.Join(nonEmptyStrings(importsResult.MergedTools, includedTools), "\n")
 	mcpServers := extractMCPServersMapFromFrontmatter(result.Frontmatter)
-	allIncludedMCPServers := strings.Join(nonEmptyStrings(importsResult.MergedMCPServers, includedMCPServers), "\n")
-	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, allIncludedMCPServers)
+	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, importsResult.Frontmatters, includedMCPServers)
 	if err != nil {
 		return nil, err
 	}
@@ -248,30 +225,31 @@ func (c *Compiler) resolveToolsConfiguration(
 		mcpTools = maps.Clone(mcpTools)
 		delete(mcpTools, "lsp")
 	}
-	tools, err := c.mergeToolsAndMCPServers(maps.Clone(topTools), mcpTools, allIncludedTools)
+	tools, err := c.mergeImportedTools(topTools, mcpTools, importsResult.Frontmatters, includedTools)
 	if err != nil {
 		orchestratorToolsLog.Printf("Tools merge failed: %v", err)
 		return nil, fmt.Errorf("failed to merge tools: %w", err)
 	}
-	lsp, err := resolveWorkflowLSP(result.Frontmatter, tools)
+	resolvedLSP, err := resolveWorkflowLSP(result.Frontmatter, tools)
 	if err != nil {
 		return nil, err
 	}
-	if lspConfig, ok := tools["lsp"].(map[string]any); ok && lspConfig["agent"] == true {
+	if resolvedLSP.WarnDeprecatedAgentTrue {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."))
 		c.IncrementWarningCount()
 	}
-	if len(lsp.mcpExtensions) > 0 && hasLSPMCP {
+	if resolvedLSP.MCPEnabled() && hasLSPMCP {
 		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
 	}
-	if len(lsp.mcpExtensions) > 0 {
-		if err := validateLSPMCPRunner(result.Frontmatter["runs-on"], lsp.mcpBackends); err != nil {
+	if resolvedLSP.MCPEnabled() {
+		effectiveRunsOn, _ := resolveEffectiveRunsOn(result.Frontmatter, importsResult.Frontmatters)
+		if err := validateLSPMCPRunner(effectiveRunsOn, resolvedLSP.MCPBackends); err != nil {
 			return nil, err
 		}
 	}
-	delete(tools, "lsp")
+	delete(tools, lsp.FieldName)
 	if hasLSPMCP {
-		tools["lsp"] = lspMCP
+		tools[lsp.FieldName] = lspMCP
 	}
 	if err := validateMCPServerNames(tools); err != nil {
 		return nil, err
@@ -305,7 +283,7 @@ func (c *Compiler) resolveToolsConfiguration(
 		return nil, err
 	}
 	return &mergedToolsData{
-		lsp:                   lsp,
+		lsp:                   resolvedLSP,
 		tools:                 tools,
 		resolvedMCPServers:    resolvedMCPServers,
 		includedToolFiles:     includedToolFiles,
@@ -356,27 +334,88 @@ func enforceMCPProxyTools(engine MCPProxyEngine, tools map[string]any) (map[stri
 	return tools, nil
 }
 
-func nonEmptyStrings(values ...string) []string {
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		if value != "" {
-			out = append(out, value)
+func (c *Compiler) mergeImportedMCPServers(mcpServers map[string]any, importedFrontmatters []parser.ImportedFrontmatter, includedMCPServers string) (map[string]any, error) {
+	resolved := make(map[string]any, len(mcpServers))
+	maps.Copy(resolved, mcpServers)
+	for _, imported := range importedFrontmatters {
+		importedServers, ok := imported.Frontmatter["mcp-servers"].(map[string]any)
+		if !ok || len(importedServers) == 0 {
+			continue
+		}
+		for serverName, serverConfig := range importedServers {
+			resolved[serverName] = deepCopyAny(serverConfig)
 		}
 	}
-	return out
-}
-
-func (c *Compiler) mergeImportedMCPServers(mcpServers map[string]any, mergedImportMCPServers string) (map[string]any, error) {
-	if mergedImportMCPServers == "" {
-		return mcpServers, nil
+	if includedMCPServers == "" {
+		return resolved, nil
 	}
-	orchestratorToolsLog.Printf("Merging imported mcp-servers")
-	mergedMCPServers, err := c.MergeMCPServers(mcpServers, mergedImportMCPServers)
+	orchestratorToolsLog.Printf("Merging included mcp-servers")
+	mergedMCPServers, err := c.MergeMCPServers(resolved, includedMCPServers)
 	if err != nil {
 		orchestratorToolsLog.Printf("MCP servers merge failed: %v", err)
 		return nil, fmt.Errorf("failed to merge imported mcp-servers: %w", err)
 	}
 	return mergedMCPServers, nil
+}
+
+// MergeImportedTools merges tools and non-LSP mcp-servers from ordered imported
+// frontmatters into base without mutating base or any imported frontmatter.
+// Within each import, mcp-servers shadow tools on the same key (matching legacy
+// import extraction), while custom mcp-servers.lsp is excluded so tools.lsp
+// decoding stays isolated.
+func MergeImportedTools(base map[string]any, importedFrontmatters []parser.ImportedFrontmatter) (map[string]any, error) {
+	merged := make(map[string]any, len(base))
+	maps.Copy(merged, base)
+	for _, imported := range importedFrontmatters {
+		perImport := projectImportedToolsAndMCPServers(imported)
+		if len(perImport) == 0 {
+			continue
+		}
+		var err error
+		merged, err = parser.MergeTools(merged, perImport)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return merged, nil
+}
+
+func projectImportedToolsAndMCPServers(imported parser.ImportedFrontmatter) map[string]any {
+	toolsMap, _ := imported.Frontmatter["tools"].(map[string]any)
+	mcpMap, _ := imported.Frontmatter["mcp-servers"].(map[string]any)
+	if len(toolsMap) == 0 && len(mcpMap) == 0 {
+		return nil
+	}
+	projected := make(map[string]any, len(toolsMap)+len(mcpMap))
+	for k, v := range toolsMap {
+		if _, shadowed := mcpMap[k]; !shadowed || k == lsp.FieldName {
+			projected[k] = deepCopyAny(v)
+		}
+	}
+	if imported.RelaxedValidation {
+		return projected
+	}
+	for k, v := range mcpMap {
+		if k == lsp.FieldName {
+			continue
+		}
+		projected[k] = deepCopyAny(v)
+	}
+	return projected
+}
+
+func (c *Compiler) mergeImportedTools(topTools, mcpTools map[string]any, importedFrontmatters []parser.ImportedFrontmatter, includedTools string) (map[string]any, error) {
+	base := make(map[string]any, len(topTools)+len(mcpTools))
+	maps.Copy(base, topTools)
+	maps.Copy(base, mcpTools)
+	merged, err := MergeImportedTools(base, importedFrontmatters)
+	if err != nil {
+		return nil, err
+	}
+	if includedTools == "" {
+		return merged, nil
+	}
+	return c.MergeTools(merged, includedTools)
 }
 
 func hasExplicitGitHubTool(tools map[string]any, topTools map[string]any) bool {
@@ -506,7 +545,11 @@ func (c *Compiler) resolveMarkdownArtifacts(
 	}
 	mainWorkflowMarkdown := markdownContent
 	promptMarkdown := ""
-	if c.inlinePrompt || resolveInlinedImports(result.Frontmatter) {
+	inlinedPolicy, err := workflowpolicy.Decode(workflowpolicy.Section{InlinedImports: result.Frontmatter["inlined-imports"]})
+	if err != nil {
+		return nil, err
+	}
+	if c.inlinePrompt || inlinedPolicy.InlinedImports {
 		var promptIncludedFiles []string
 		promptMarkdown, promptIncludedFiles, err = parser.ExpandIncludesWithManifest(result.Markdown, markdownDir, false, c.getSharedImportCache())
 		if err != nil {
@@ -582,17 +625,6 @@ func mergeAndSortIncludedFiles(files1 []string, files2 []string) []string {
 }
 
 func (c *Compiler) extractWorkflowName(cleanPath string, effectiveMarkdown string) (string, error) {
-	if c.contentOverride != "" {
-		parsed, err := parser.ExtractFrontmatterFromContent(c.contentOverride, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
-		if err != nil {
-			return "", fmt.Errorf("failed to extract workflow name: %w", err)
-		}
-		workflowName, err := parser.ExtractWorkflowNameFromMarkdownBody(parsed.Markdown, cleanPath)
-		if err != nil {
-			return "", fmt.Errorf("failed to extract workflow name: %w", err)
-		}
-		return workflowName, nil
-	}
 	workflowName, err := parser.ExtractWorkflowNameFromMarkdownBody(effectiveMarkdown, cleanPath)
 	if err != nil {
 		return "", fmt.Errorf("failed to extract workflow name: %w", err)

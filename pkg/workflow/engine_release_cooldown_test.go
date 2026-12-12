@@ -155,12 +155,12 @@ func TestEngineReleaseCooldownCacheDoesNotSerializeLookups(t *testing.T) {
 	lookups.Add(2)
 	go func() {
 		defer lookups.Done()
-		c.engineReleaseMetadata(target("1.2.3"), now)
+		c.engineReleaseMetadata(target("1.2.3"), now, false)
 	}()
 	<-firstStarted
 	go func() {
 		defer lookups.Done()
-		c.engineReleaseMetadata(target("1.2.4"), now)
+		c.engineReleaseMetadata(target("1.2.4"), now, false)
 	}()
 	select {
 	case <-secondStarted:
@@ -216,16 +216,13 @@ func TestEngineReleaseCooldownSkippedLookups(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			c := NewCompiler()
 			c.verifyAuthorization = test.offline
-			if test.editor {
-				c.contentOverride = "content"
-			}
 			calls := 0
 			c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(*http.Request) (*http.Response, error) {
 				calls++
 				return nil, errors.New("unexpected lookup")
 			})}
 			output := captureStderrOutput(t, func() {
-				require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{AI: test.config.ID, EngineConfig: &test.config}, "workflow.md"))
+				require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{AI: test.config.ID, EngineConfig: &test.config, stringSource: test.editor}, "workflow.md"))
 			})
 			if test.warn {
 				assert.Contains(t, output, "validate the release age manually")

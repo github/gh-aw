@@ -17,6 +17,7 @@ import (
 
 // TestSpec_PublicAPI_New validates the writer-wrapping behavior documented in the package README.
 func TestSpec_PublicAPI_New(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		environ []string
@@ -28,6 +29,7 @@ func TestSpec_PublicAPI_New(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			var destination bytes.Buffer
 			writer := colorwriter.New(&destination, tt.environ)
 			require.NotNil(t, writer, "New should return a usable io.Writer")
@@ -55,6 +57,7 @@ func TestSpec_PublicAPI_Stderr(t *testing.T) {
 
 // TestSpec_PublicAPI_Degrade validates the README's NO_COLOR example and wasm variant.
 func TestSpec_PublicAPI_Degrade(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -65,6 +68,7 @@ func TestSpec_PublicAPI_Degrade(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := colorwriter.Degrade(tt.input, []string{"NO_COLOR=1", "TERM=xterm-256color"})
 			want := tt.want
 			if runtime.GOOS == "js" || runtime.GOARCH == "wasm" {

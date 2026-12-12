@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -55,7 +56,7 @@ func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 		t.Run(map[bool]string{false: "standard", true: "arc-dind"}[arcDind], func(t *testing.T) {
 			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}
 			if arcDind {
-				data.RunnerConfig = &RunnerConfig{Topology: RunnerTopologyArcDind}
+				data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
 			}
 			compiler := NewCompiler()
 			paths := compiler.collectArtifactPaths(data, NewCopilotEngine(), "/tmp/gh-aw/agent-stdio.log", nil)
@@ -546,6 +547,8 @@ engine: copilot
 strict: false
 imports:
   - shared/ambient.md
+ambient-folders:
+  - src/context
 ---
 
 # Test Ambient Folders
@@ -566,16 +569,13 @@ imports:
 	}
 	lockYAML := string(lockContent)
 
-	for _, want := range []string{
-		"Stage ambient folders for activation artifact",
-		"GH_AW_AMBIENT_FOLDERS: \".squad\"",
-		"/tmp/gh-aw/ambient-folders",
+	for _, stepName := range []string{
+		constants.ActivationStageAmbientFoldersStepName,
 		"Restore ambient folders from activation artifact",
-		".squad",
 	} {
-		if !strings.Contains(lockYAML, want) {
-			t.Fatalf("Expected compiled workflow to contain %q, got:\n%s", want, lockYAML)
-		}
+		step := extractWorkflowStepByName(t, lockYAML, stepName)
+		assert.Contains(t, step, "\n          GH_AW_AMBIENT_FOLDERS: \".squad src/context\"\n", stepName)
+		assert.Contains(t, step, "/tmp/gh-aw/ambient-folders", stepName)
 	}
 }
 
@@ -1074,7 +1074,7 @@ Body.
 	var arcDindAdaptive strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
 		AdaptiveRouting: true,
-		RunnerConfig:    &RunnerConfig{Topology: RunnerTopologyArcDind},
+		Slices:          FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 	}, "", false)
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/routing-refusal.json")
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/upstream-errors-fallback.jsonl")

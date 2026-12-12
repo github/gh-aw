@@ -284,9 +284,9 @@ safe-outputs:
 	require.NoError(t, err)
 
 	// The imported top-level github-app should propagate to activation
-	require.NotNil(t, data.ActivationGitHubApp,
-		"ActivationGitHubApp should be populated from the imported top-level github-app")
-	assert.Equal(t, "${{ vars.SHARED_APP_ID }}", data.ActivationGitHubApp.AppID,
+	require.NotNil(t, data.Slices.ActivationCredentials.GitHubApp,
+		"ActivationCredentials.GitHubApp should be populated from the imported top-level github-app")
+	assert.Equal(t, "${{ vars.SHARED_APP_ID }}", data.Slices.ActivationCredentials.GitHubApp.AppID,
 		"Activation should use the imported top-level github-app")
 }
 
@@ -337,9 +337,9 @@ When on.github-app is explicitly set, it takes precedence over the top-level git
 		"TopLevelGitHubApp should hold the top-level app")
 
 	// on.github-app should win over the top-level fallback
-	require.NotNil(t, data.ActivationGitHubApp, "ActivationGitHubApp should be populated")
-	assert.Equal(t, "${{ vars.ACTIVATION_APP_ID }}", data.ActivationGitHubApp.AppID,
-		"ActivationGitHubApp should use the section-specific on.github-app, not the top-level fallback")
+	require.NotNil(t, data.Slices.ActivationCredentials.GitHubApp, "ActivationCredentials.GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.ACTIVATION_APP_ID }}", data.Slices.ActivationCredentials.GitHubApp.AppID,
+		"ActivationCredentials.GitHubApp should use the section-specific on.github-app, not the top-level fallback")
 }
 
 // TestTopLevelGitHubAppActivationTokenSkip tests that the top-level github-app fallback
@@ -385,10 +385,10 @@ When on.github-token is set, the top-level github-app must NOT be applied to act
 	require.NoError(t, err)
 
 	require.NotNil(t, data.TopLevelGitHubApp, "TopLevelGitHubApp should be populated")
-	assert.Equal(t, "${{ secrets.CUSTOM_ACTIVATION_TOKEN }}", data.ActivationGitHubToken,
-		"ActivationGitHubToken should be preserved")
-	assert.Nil(t, data.ActivationGitHubApp,
-		"ActivationGitHubApp must be nil when on.github-token is set — fallback must not override it")
+	assert.Equal(t, "${{ secrets.CUSTOM_ACTIVATION_TOKEN }}", data.Slices.ActivationCredentials.GitHubToken,
+		"ActivationCredentials.GitHubToken should be preserved")
+	assert.Nil(t, data.Slices.ActivationCredentials.GitHubApp,
+		"ActivationCredentials.GitHubApp must be nil when on.github-token is set — fallback must not override it")
 }
 
 // TestTopLevelGitHubAppSafeOutputsFallback tests that the top-level github-app is applied

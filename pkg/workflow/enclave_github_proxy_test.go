@@ -27,7 +27,7 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 			name: "legacy profile defaults",
 			data: func() *WorkflowData {
 				data := enclaveGitHubIssuesWorkflowData()
-				data.Enclaves[0].Repos = []*EnclaveRepository{
+				data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{
 					{Repo: "octo-org/trusted-service", Sensitivity: "trusted"},
 					{Repo: "octo-org/public-docs", Sensitivity: "public"},
 				}
@@ -41,11 +41,11 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 			name: "agent tools config overrides defaults",
 			data: func() *WorkflowData {
 				data := enclaveGitHubToolsWorkflowData()
-				data.Enclaves[0].Repos = []*EnclaveRepository{
+				data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{
 					{Repo: "octo-org/private-service", Sensitivity: "confidential"},
 					{Repo: "octo-org/public-docs", Sensitivity: "public"},
 				}
-				data.Enclaves[0].Agent.Tools.GitHub.AllowedRepos = GitHubReposScope{"octo-org/public-docs"}
+				data.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{"octo-org/public-docs"}
 				return data
 			}(),
 			wantTools:        []string{"list_issues", "issue_read"},
@@ -127,9 +127,9 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	workflowData.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
 	workflowData.SandboxConfig.MCP.Version = ""
 	workflowData.TimeoutMinutes = "timeout-minutes: 20"
-	workflowData.Enclaves[0].Dynamic.Sensitivity = "internal"
-	workflowData.Enclaves[0].Dynamic.AllowedOwners = []string{"github"}
-	workflowData.Enclaves[0].Dynamic.AllowedRepositories = nil
+	workflowData.Slices.Enclaves.Entries[0].Dynamic.Sensitivity = "internal"
+	workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
+	workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
 
 	ensureDefaultMCPGatewayConfig(workflowData)
 
@@ -156,9 +156,9 @@ func TestDynamicEnclaveWriteSinkPolicyUsesWorkflowDestinationVisibility(t *testi
 		t.Run(sensitivity, func(t *testing.T) {
 			workflowData := dynamicEnclaveWorkflowData()
 			workflowData.Tools["github"] = false
-			workflowData.Enclaves[0].Dynamic.Sensitivity = sensitivity
-			workflowData.Enclaves[0].Dynamic.AllowedOwners = []string{"github"}
-			workflowData.Enclaves[0].Dynamic.AllowedRepositories = nil
+			workflowData.Slices.Enclaves.Entries[0].Dynamic.Sensitivity = sensitivity
+			workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
+			workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
 
 			assert.Equal(t, map[string]any{
 				"write-sink": map[string]any{
@@ -173,7 +173,7 @@ func TestDynamicEnclaveWriteSinkPolicyUsesWorkflowDestinationVisibility(t *testi
 func TestStaticEnclaveWriteSinkPolicyDeduplicatesAcceptEntries(t *testing.T) {
 	workflowData := enclaveGitHubToolsWorkflowData()
 	workflowData.Tools["github"] = false
-	workflowData.Enclaves[0].Agent.Tools.GitHub.AllowedRepos = GitHubReposScope{
+	workflowData.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{
 		"octo-org/*",
 		"octo-org/private-service",
 		"octo-org/*",

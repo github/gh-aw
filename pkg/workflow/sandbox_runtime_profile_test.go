@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,6 +24,12 @@ func TestSandboxRuntimeProfiles(t *testing.T) {
 	})
 
 	t.Run("every supported runtime has a profile", func(t *testing.T) {
+		profileNames := make([]string, 0, len(sandboxRuntimeProfiles))
+		for runtime := range sandboxRuntimeProfiles {
+			profileNames = append(profileNames, string(runtime))
+		}
+		require.ElementsMatch(t, sandbox.SupportedRuntimeNames(), profileNames)
+
 		for _, runtime := range supportedAgentRuntimes {
 			assert.True(t, isSupportedAgentRuntime(runtime), "runtime %q must be supported", runtime)
 

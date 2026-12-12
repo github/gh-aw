@@ -1526,6 +1526,11 @@ func TestWorkflowLSPToolsSchema(t *testing.T) {
 			fields: "tools: {lsp: {structural-diff: {includes: ['src/**/*.ts'], excludes: ['**/*.generated.ts']}}}\n",
 		},
 		{
+			name:    "cross-run fingerprints must be boolean",
+			fields:  "tools: {lsp: {structural-diff: {cross-run-fingerprints: 'true'}}}\n",
+			wantErr: true,
+		},
+		{
 			name:    "structural diff file filters must be lists of strings",
 			fields:  "tools: {lsp: {structural-diff: {includes: 'src/**', excludes: [true]}}}\n",
 			wantErr: true,

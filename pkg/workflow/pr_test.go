@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -522,8 +524,10 @@ func TestResolveAgentManifestPaths(t *testing.T) {
 
 	t.Run("includes ambient folders without duplicates", func(t *testing.T) {
 		folders, files := resolveAgentManifestPaths(NewEngineRegistry(), &WorkflowData{
-			EngineConfig:   &EngineConfig{ID: "codex"},
-			AmbientFolders: []string{".squad", ".agents"},
+			EngineConfig: &EngineConfig{ID: "codex"},
+			Slices: FeatureSlices{
+				AmbientFolders: ambientfolders.Config{Folders: []string{".squad", ".agents"}},
+			},
 		})
 
 		assert.Equal(t, []string{".agents", ".codex", ".github", ".squad"}, folders)
@@ -563,7 +567,7 @@ func TestGeneratePRReadyForReviewCheckout_PassesAllowedBots(t *testing.T) {
 	var yaml strings.Builder
 	compiler.generatePRReadyForReviewCheckout(&yaml, &WorkflowData{
 		Permissions: "contents: read",
-		Bots:        []string{"my-app[bot]", "other-app"},
+		Slices:      FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"my-app[bot]", "other-app"}}},
 	})
 	assert.Contains(t, yaml.String(), `GH_AW_ALLOWED_BOTS: "my-app[bot],other-app"`)
 }
