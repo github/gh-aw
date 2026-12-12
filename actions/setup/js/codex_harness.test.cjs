@@ -3784,7 +3784,7 @@ describe("Codex /responses endpoint compatibility for main and threat detection"
 
   it("rejects a TOML-only model pin qualified for a different provider", async () => {
     const tomlRun = envFor({ GH_AW_LLM_PROVIDER: "openai" });
-    fs.writeFileSync(path.join(tomlRun.dir, "config.toml"), 'model = "copilot/gpt-5"\n', "utf8");
+    fs.writeFileSync(path.join(tomlRun.dir, "config.toml"), 'model = "copilot/gpt-5.6-sol"\n', "utf8");
     await expect(
       resolveCodexNonRoutedModelSelection({
         args: ["exec"],
