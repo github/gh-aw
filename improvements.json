@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-12",
   "pending_tasks": [
+    {
+      "file": "cmd/gh-aw/main.go",
+      "created": "2026-12-12",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-12 report. gh aw run help (lines 348-368): --dry-run example comment says no runs triggered but flag text says prep can compile/enable/push; --auto-merge-prs example ambiguous vs flag text; line 348 redundant. Go change, run make fmt and update golden help tests if any"
+    },
+    {
+      "file": ".github/workflows/smoke-deepseek-harness.md",
+      "created": "2026-12-12",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-12 report. messages run-failure repeats {status} then says unexpected failure; run-started casual with ellipses; run-success vague. Recompile after editing (derived lock)"
+    },
     {
       "file": "docs/src/content/docs/reference/azure-openai-byok.md",
       "created": "2026-12-11",
