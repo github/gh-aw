@@ -870,7 +870,7 @@ func (c *Compiler) finalizeCommandTriggerState(
 		workflowData.LabelCommandEvents = nil
 		workflowData.LabelCommandDecentralized = false
 	}
-	hasReaction := workflowData.Slices.Reactions.Configured()
+	hasReaction := workflowData.Slices.ActivationFeedback.Reaction.Configured()
 	hasStatusComment := workflowData.Slices.ActivationFeedback.StatusComment.Configured()
 	if hasCommand && len(otherEvents) > 0 {
 		workflowData.On = ""

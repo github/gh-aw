@@ -13,7 +13,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
@@ -31,8 +30,6 @@ type FeatureSlices struct {
 	ExcludedEnv excludedenv.Config
 
 	AmbientFolders ambientfolders.Config
-
-	Reactions reactions.Config
 
 	ActivationFeedback activationfeedback.Config
 
@@ -108,9 +105,6 @@ func (c *Compiler) resolveTriggerFeatures(
 	workflowData *WorkflowData,
 	hasCommandTrigger bool,
 ) error {
-	if err := c.resolveReactions(workflowData, hasCommandTrigger); err != nil {
-		return err
-	}
 	return c.resolveActivationFeedback(workflowData, hasCommandTrigger)
 }
 

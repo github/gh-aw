@@ -9,7 +9,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 )
 
 // ========================================
@@ -107,8 +106,8 @@ func TestBuildActivationJobWithReaction(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
 		Slices: FeatureSlices{
-			Reactions: reactions.Config{Type: reactions.TypeRocket},
 			ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 			},
 		},
