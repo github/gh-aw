@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestResolveEvalMetricReferences(t *testing.T) {
 	t.Parallel()
-	evals := &workflow.EvalsConfig{Questions: []workflow.EvalDefinition{
+	evalsCfg := evals.Config{Questions: []evals.Question{
 		{ID: "quality", Question: "Is the output high quality?"},
 	}}
 
@@ -22,7 +23,7 @@ func TestResolveEvalMetricReferences(t *testing.T) {
 		refs, err := resolveEvalMetricReferences(map[string]*workflow.ExperimentConfig{
 			"canonical": {Metric: "eval:quality"},
 			"dotted":    {Metric: "evals.quality.value"},
-		}, evals)
+		}, evalsCfg)
 		require.NoError(t, err)
 		assert.Equal(t, map[string]string{"canonical": "quality", "dotted": "quality"}, refs)
 	})
@@ -30,28 +31,28 @@ func TestResolveEvalMetricReferences(t *testing.T) {
 	t.Run("rejects missing eval", func(t *testing.T) {
 		_, err := resolveEvalMetricReferences(map[string]*workflow.ExperimentConfig{
 			"test": {Metric: "eval:missing"},
-		}, evals)
+		}, evalsCfg)
 		require.EqualError(t, err, `experiments.test.metric: references unknown eval "missing"`)
 	})
 
 	t.Run("rejects reference when no evals declared", func(t *testing.T) {
 		_, err := resolveEvalMetricReferences(map[string]*workflow.ExperimentConfig{
 			"test": {Metric: "eval:quality"},
-		}, nil)
+		}, evals.Config{})
 		require.EqualError(t, err, `experiments.test.metric: references eval "quality" but no evals are declared`)
 	})
 
 	t.Run("rejects malformed reference", func(t *testing.T) {
 		_, err := resolveEvalMetricReferences(map[string]*workflow.ExperimentConfig{
 			"test": {Metric: "eval:"},
-		}, evals)
+		}, evalsCfg)
 		require.EqualError(t, err, "experiments.test.metric: expected eval reference format eval:<question_id> or evals.<question_id>")
 	})
 
 	t.Run("ignores non-eval metrics", func(t *testing.T) {
 		refs, err := resolveEvalMetricReferences(map[string]*workflow.ExperimentConfig{
 			"test": {Metric: "aic"},
-		}, evals)
+		}, evalsCfg)
 		require.NoError(t, err)
 		assert.Empty(t, refs)
 	})

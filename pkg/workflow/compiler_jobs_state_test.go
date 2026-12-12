@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -282,9 +283,11 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 		WorkflowID: "my-workflow",
 		AI:         "copilot",
 		RunsOn:     "runs-on: ubuntu-latest",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
-				{ID: "builds", Question: "Does it build?"},
+		Slices: FeatureSlices{
+			Evals: evals.Config{
+				Questions: []evals.Question{
+					{ID: "builds", Question: "Does it build?"},
+				},
 			},
 		},
 	}
@@ -329,9 +332,11 @@ func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 		WorkflowID: "my-workflow",
 		AI:         "copilot",
 		RunsOn:     "runs-on: ubuntu-latest",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
-				{ID: "builds", Question: "Does it build?"},
+		Slices: FeatureSlices{
+			Evals: evals.Config{
+				Questions: []evals.Question{
+					{ID: "builds", Question: "Does it build?"},
+				},
 			},
 		},
 	}

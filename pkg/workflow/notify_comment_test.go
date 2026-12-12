@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1901,9 +1902,11 @@ func TestConclusionJobIncludesEvalsInUsageArtifact(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
-				{ID: "builds", Question: "Does it build?"},
+		Slices: FeatureSlices{
+			Evals: evals.Config{
+				Questions: []evals.Question{
+					{ID: "builds", Question: "Does it build?"},
+				},
 			},
 		},
 	}

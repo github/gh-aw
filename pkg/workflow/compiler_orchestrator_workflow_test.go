@@ -10,37 +10,45 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestProtectedSessionCaptureRejectsEvals(t *testing.T) {
-	definition := &EngineDefinition{
-		ID: "protected",
-		Behaviors: &EngineBehaviorDefinition{
-			Execution: &EngineExecutionDefinition{ProtectedSessionCapture: true},
-			LogParser: `function parseLog() { return { markdown: "", logEntries: [] }; }`,
-		},
-	}
-	engine, err := NewBehaviorDefinedEngine(definition)
-	require.NoError(t, err)
+	dir := t.TempDir()
+	engineYAML := "---\nengine:\n  id: protected-evals\n  display-name: Protected evals\n  behaviors:\n" +
+		"    log-parser: |\n      function parseLog() { return { markdown: '', logEntries: [] }; }\n" +
+		"    execution:\n      command-name: recorder\n      protected-session-capture: true\n---\nProtected engine.\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "engine.md"), []byte(engineYAML), 0o600))
 
-	evals := &EvalsConfig{Questions: []EvalDefinition{{ID: "review", Question: "Does the answer match?"}}}
-	ctx := &workflowBuildContext{
-		cleanPath:    "protected.md",
-		engineSetup:  &engineSetupResult{agenticEngine: engine},
-		workflowData: &WorkflowData{Evals: evals},
-	}
-	err = NewCompiler().validateWorkflowBuildContext(ctx)
+	rejected := filepath.Join(dir, "protected-with-evals.md")
+	require.NoError(t, os.WriteFile(rejected, []byte(
+		"---\non: workflow_dispatch\nengine:\n  id: protected-evals\nimports: [engine.md]\nevals:\n  - id: review\n    question: Does the answer match?\n---\nDo the task.\n",
+	), 0o600))
+	err := NewCompiler().CompileWorkflow(rejected)
 	require.ErrorContains(t, err, "secondary engine invocation that reads evals.log")
 	assert.Contains(t, err.Error(), "protected-session-capture: false")
+	assert.NoFileExists(t, strings.TrimSuffix(rejected, ".md")+".lock.yml")
 
-	require.NoError(t, validateProtectedSessionCaptureEvals(engine, nil))
-	definition.Behaviors.Execution.ProtectedSessionCapture = false
-	unprotectedEngine, err := NewBehaviorDefinedEngine(definition)
+	allowed := filepath.Join(dir, "protected-without-evals.md")
+	require.NoError(t, os.WriteFile(allowed, []byte(
+		"---\non: workflow_dispatch\nengine:\n  id: protected-evals\nimports: [engine.md]\n---\nDo the task.\n",
+	), 0o600))
+	require.NoError(t, NewCompiler().CompileWorkflow(allowed))
+
+	unprotectedEngine, err := NewBehaviorDefinedEngine(&EngineDefinition{
+		ID: "unprotected",
+		Behaviors: &EngineBehaviorDefinition{
+			Execution: &EngineExecutionDefinition{ProtectedSessionCapture: false},
+			LogParser: `function parseLog() { return { markdown: "", logEntries: [] }; }`,
+		},
+	})
 	require.NoError(t, err)
-	require.NoError(t, validateProtectedSessionCaptureEvals(unprotectedEngine, evals))
+	require.NoError(t, validateProtectedSessionCaptureEvals(unprotectedEngine, evals.Config{
+		Questions: []evals.Question{{ID: "review", Question: "Does the answer match?"}},
+	}))
 }
 
 // TestBuildInitialWorkflowData_BasicFields tests that buildInitialWorkflowData correctly populates basic fields
