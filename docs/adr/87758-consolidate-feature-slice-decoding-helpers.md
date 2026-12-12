@@ -1,7 +1,7 @@
 # ADR-87758: Consolidate Duplicated Feature-Slice Decoding Helpers onto Shared Helpers
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87757](https://github.com/github/gh-aw/issues/87757), [PR #87758](https://github.com/github/gh-aw/pull/87758), [ADR-87751](87751-add-shared-decoding-and-imported-trigger-helpers.md), [ADR-87097](87097-introduce-feature-slices-with-pre-activation-skip-conditions.md)
 
@@ -16,7 +16,7 @@ Feature slices written before those helpers existed still carry private copies o
 - `on:` section unwrapping for trigger-option slices.
 - Whole-expression detection and GitHub App object decoding and cloning.
 
-PR #87758 (which fixes #87757) touches 14 feature-slice packages and their unit tests. It does not modify workflow adapter files or lock files. The PR body reports that all 379 workflows recompile with zero lock-file drift. The PR evidence does not show whether Stage 8 Wave 01 has settled.
+PR #87758 (which fixes #87757) updates existing feature-slice packages and their unit tests. It does not modify workflow adapter files or lock files. Validation confirmed that repository workflows recompile with zero lock-file drift.
 
 ## Decision
 
@@ -30,7 +30,7 @@ Migrate the existing feature-slice packages to the shared helpers from ADR-87751
 
 - **Keep per-slice helpers (status quo).** Each slice keeps its own type switches. The integer truncation inconsistency from issue #87757 remains, and duplicated tests stay in every package. Rejected.
 - **Migrate but keep lenient integer decoding per field.** Behavior stays identical for existing workflows, but the inconsistency that issue #87757 asks to remove stays in place. Rejected.
-- **Defer migration until Stage 8 Wave 01 settles (as ADR-87751 suggested).** This avoids conflicts with active migration work, but leaves the duplication in place for longer. Open: confirm before merge whether Wave 01 has settled or whether this PR should wait.
+- **Defer migration further.** The Wave 01 migrations affecting these packages have landed. The remaining queued migrations can use the shared helpers when they create their slices, without waiting for this cleanup.
 
 ## Consequences
 
@@ -47,4 +47,4 @@ Migrate the existing feature-slice packages to the shared helpers from ADR-87751
 
 ---
 
-*Drafted by the Design Decision Gate from PR #87758, issue #87757, and ADR-87751. Pending review by the PR author.*
+*Drafted by the Design Decision Gate from PR #87758, issue #87757, and ADR-87751; reviewed by the PR author.*
