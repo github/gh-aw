@@ -438,16 +438,8 @@ func listDirAllFilesForHost(ctx context.Context, owner, repo, ref, dirPath, host
 	return listDirEntriesForHost(ctx, dirEntryKindFiles, owner, repo, ref, dirPath, host)
 }
 
-func listDirAllFilesViaGitForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
-	return listDirEntriesViaGitForHost(ctx, dirEntryKindFiles, owner, repo, ref, dirPath, host)
-}
-
 func listDirSubdirsForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
 	return listDirEntriesForHost(ctx, dirEntryKindSubdirs, owner, repo, ref, dirPath, host)
-}
-
-func listDirSubdirsViaGitForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
-	return listDirEntriesViaGitForHost(ctx, dirEntryKindSubdirs, owner, repo, ref, dirPath, host)
 }
 
 // ListDirAllFilesRecursivelyForHost lists all files (any extension) that are under the

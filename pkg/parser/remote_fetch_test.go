@@ -148,28 +148,6 @@ func TestBuildContentsAPIPath(t *testing.T) {
 	})
 }
 
-func TestGitFallbackRequiresNonEmptyRef(t *testing.T) {
-	t.Run("all files fallback validates ref", func(t *testing.T) {
-		_, err := listDirAllFilesViaGitForHost(context.Background(), "owner", "repo", "", "skills/demo", "")
-		if err == nil {
-			t.Fatal("expected error for empty ref")
-		}
-		if !strings.Contains(err.Error(), "non-empty ref") {
-			t.Fatalf("expected non-empty ref error, got %q", err)
-		}
-	})
-
-	t.Run("subdirs fallback validates ref", func(t *testing.T) {
-		_, err := listDirSubdirsViaGitForHost(context.Background(), "owner", "repo", "   ", "skills", "")
-		if err == nil {
-			t.Fatal("expected error for empty ref")
-		}
-		if !strings.Contains(err.Error(), "non-empty ref") {
-			t.Fatalf("expected non-empty ref error, got %q", err)
-		}
-	})
-}
-
 func TestListContentsRecursivelyWithDepth_MaxDepthGuard(t *testing.T) {
 	_, err := listContentsRecursivelyWithDepth(t.Context(), nil, "owner", "repo", "main", "skills/demo/deep", 11, 10)
 	if err == nil {
