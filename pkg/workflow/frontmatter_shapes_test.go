@@ -139,6 +139,7 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 		"evals":                  []any{"shorthand-question"},
 		"ambient-folders":        []any{"../outside-repo"},
 		"observability":          map[string]any{"otlp": map[string]any{"if-missing": 123}},
+		"checkout":               true,
 		dailyaicredits.FieldName: map[string]any{"backend": "repo-memory"},
 	}
 	before, err := json.Marshal(frontmatter)

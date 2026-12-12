@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
@@ -51,6 +52,8 @@ type FeatureSlices struct {
 	ActivationHooks activationhooks.Config
 
 	TokenBroker tokenbroker.Resolved
+
+	Checkout checkout.Resolved
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

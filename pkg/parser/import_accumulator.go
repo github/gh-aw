@@ -58,8 +58,6 @@ type importAccumulator struct {
 	importInputs             map[string]any
 	// First top-level github-app found across all imported files (first-wins strategy)
 	topLevelGitHubApp string // JSON-encoded GitHubAppConfig
-	// Checkout configs from all imported files (append in order; main workflow's checkouts take precedence)
-	checkouts []string // JSON-encoded checkout values, one per import
 	// First engine.mcp.tool-timeout / engine.mcp.session-timeout found across all imported files (first-wins strategy)
 	mergedEngineMCPToolTimeout    string // Go duration string (e.g. "10m", "30s")
 	mergedEngineMCPSessionTimeout string // Go duration string (e.g. "4h", "30m")
@@ -171,7 +169,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 }
 func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult) {
 	result.MergedTopLevelGitHubApp = acc.topLevelGitHubApp
-	result.MergedCheckout = strings.Join(acc.checkouts, "\n")
 	result.MergedEngineMCPToolTimeout = acc.mergedEngineMCPToolTimeout
 	result.MergedEngineMCPSessionTimeout = acc.mergedEngineMCPSessionTimeout
 	result.MergedEngineModel = acc.mergedEngineModel

@@ -3,13 +3,12 @@ package parser
 import "github.com/github/gh-aw/pkg/jsonutil"
 
 // extractActivationFields extracts activation and authentication-related fields from
-// the frontmatter map: bots, top-level github-app, and checkout.
+// the frontmatter map: bots and top-level github-app.
 //
-// Side effects: acc.bots, acc.botsSet, acc.topLevelGitHubApp, acc.checkouts.
+// Side effects: acc.bots, acc.botsSet, acc.topLevelGitHubApp.
 func (acc *importAccumulator) extractActivationFields(fm map[string]any, item importQueueItem) {
 	acc.mergeBots(fm)
 	acc.extractTopLevelGitHubAppField(fm, item.fullPath)
-	acc.extractCheckoutField(fm, item.fullPath)
 }
 func (acc *importAccumulator) mergeBots(fm map[string]any) {
 	mergeJSONStringListField(fm, "bots", "[]", acc.botsSet, &acc.bots, func(m map[string]any, field string) (string, error) {

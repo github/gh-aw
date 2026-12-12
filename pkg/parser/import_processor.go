@@ -72,7 +72,6 @@ type ImportsResult struct {
 	MergedPermissions             string                // Merged permissions configuration from all imports
 	MergedBots                    []string              // Merged bots list from all imports (union of bot names)
 	MergedTopLevelGitHubApp       string                // JSON-encoded top-level github-app from first imported workflow that defines it
-	MergedCheckout                string                // JSON-encoded checkout configurations from imported workflows (one JSON value per line)
 	MergedPostSteps               string                // Merged post-steps configuration from all imports (appended in order)
 	ActionPinSourceVersions       map[string]string     // Inline labels for imported SHA-pinned action references
 	MergedLabels                  []string              // Merged labels from all imports (union of label names)
