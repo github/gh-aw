@@ -3,17 +3,49 @@
   "repository": "github/gh-aw",
   "author_filter": "github-actions[bot]",
   "cooldown_hours": 1,
-  "run_id": "48941535206",
-  "generated_at": "2026-12-12T06:29:16.658Z",
-  "open_pr_total": 24,
-  "eligible_total": 4,
+  "run_id": "48973648738",
+  "generated_at": "2026-12-12T12:28:14Z",
+  "open_pr_total": 28,
+  "eligible_total": 9,
   "eligible_pr_numbers": [
+    87648,
+    87612,
+    87577,
     87542,
     87509,
     87478,
-    87443
+    87443,
+    87558,
+    87551
   ],
   "selected_candidates": [
+    {
+      "number": 87648,
+      "title": "[spec-extractor] Update package specifications for agentdrain, cli, console, constants",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 38
+    },
+    {
+      "number": 87612,
+      "title": "[instructions] Sync instruction files with release 1.4.8",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 30
+    },
+    {
+      "number": 87577,
+      "title": "[go-osv] docs: refresh Go dependency advisory report (2026-12-12)",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 25
+    },
     {
       "number": 87542,
       "title": "[docs-diagram] Add compile flow diagram to overview",
@@ -30,20 +62,38 @@
       "risk": "high",
       "priority": "high",
       "action": "fast_track",
-      "score": 82
+      "score": 85
     },
     {
       "number": 87478,
       "title": "[test-parallel] Parallelize safe Jira provider tests",
       "category": "test",
       "risk": "low",
+      "priority": "medium",
+      "action": "auto_merge",
+      "score": 41
+    },
+    {
+      "number": 87443,
+      "title": "[docs] docs: unbloat dependabot-rollout gallery example",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 38
+    },
+    {
+      "number": 87558,
+      "title": "[ca] chore: update Claude Code and Codex CLI pins",
+      "category": "chore",
+      "risk": "low",
       "priority": "low",
       "action": "auto_merge",
       "score": 36
     },
     {
-      "number": 87443,
-      "title": "[docs] docs: unbloat dependabot-rollout gallery example",
+      "number": 87551,
+      "title": "[cracktro] Model routing: note that inline sub-agents accept router values",
       "category": "docs",
       "risk": "low",
       "priority": "low",
@@ -53,82 +103,96 @@
   ],
   "batches": [
     {
-      "id": "docs-test-1",
+      "id": "docs-chore-1",
       "category": [
         "docs",
-        "test"
+        "chore"
       ],
       "numbers": [
+        87648,
+        87612,
+        87577,
         87542,
         87443,
-        87478
+        87558,
+        87551
       ],
-      "reason": "Low-risk docs/test refreshes with similar change pattern and no functional risk."
+      "reason": "Low-risk docs and maintenance updates with similar change patterns and no user-facing runtime risk."
     }
   ],
   "summary": {
     "repository": "github/gh-aw",
-    "run_id": "48941535206",
-    "generated_at": "2026-12-12T06:29:16.658Z",
-    "eligible_prs": 4,
+    "run_id": "48973648738",
+    "generated_at": "2026-12-12T12:28:14Z",
+    "eligible_prs": 9,
     "category_distribution": {
+      "docs": 6,
+      "test": 1,
       "bug": 1,
-      "chore": 0,
-      "docs": 2,
-      "feature": 0,
+      "chore": 1,
       "formatting": 0,
       "refactor": 0,
-      "test": 1
+      "feature": 0
     },
     "risk_distribution": {
-      "high": 1,
+      "low": 8,
       "medium": 0,
-      "low": 3
+      "high": 1
     },
     "priority_distribution": {
-      "high": 1,
-      "medium": 0,
-      "low": 3
+      "low": 7,
+      "medium": 1,
+      "high": 1
     },
     "action_distribution": {
-      "auto_merge": 3,
+      "auto_merge": 8,
+      "fast_track": 1,
       "batch_review": 0,
-      "close": 0,
       "defer": 0,
-      "fast_track": 1
+      "close": 0
     }
   },
   "top_priority_prs": [
     87509,
-    87542
+    87478,
+    87648
   ],
   "auto_merge_candidates": [
+    87648,
+    87612,
+    87577,
     87542,
+    87478,
     87443,
-    87478
+    87558,
+    87551
   ],
   "fast_track_items": [
     87509
   ],
   "batch_opportunities": [
     {
-      "id": "docs-test-1",
+      "id": "docs-chore-1",
       "numbers": [
+        87648,
+        87612,
+        87577,
         87542,
         87443,
-        87478
+        87558,
+        87551
       ]
     }
   ],
   "close_candidates": [],
   "key_trends": [
-    "The eligible app/github-copilot PR set is dominated by low-risk docs and test work, plus one high-impact memory-safety fix.",
-    "The docs/test cluster is cleanly batchable and ready for fast merge without additional review churn.",
-    "The high-severity bug fix is the only item requiring expedited human attention before merge."
+    "The eligible app/github-copilot PR set is dominated by low-risk docs and chore work, plus one high-priority bug fix and one low-risk test improvement.",
+    "The docs/chore cluster is cleanly batchable and should merge without additional human review churn.",
+    "The stdout guard fix is the only item requiring expedited human attention before release work."
   ],
   "next_actions": [
-    "Merge the low-risk docs/test batch after a quick pass on the final branch state.",
-    "Prioritize human review on PR #87509 for the remote stdout cap before broader release work.",
+    "Merge the low-risk docs/chore batch after the final branch state is confirmed.",
+    "Prioritize human review on PR #87509 for the source-download stdout cap before broader release work.",
     "Keep the 1-hour cooldown gate in place for future app/github-copilot PR triage runs."
   ]
 }
