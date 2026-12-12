@@ -118,6 +118,82 @@ tools:
 
 Break a large workflow into parallel units handled by small/cheap models, then let the parent (large) model reason over the aggregated results:
 
+See [Parallel Tasks Example](#parallel-tasks-example) below. The parent model orchestrates; sub-agents do the heavy lifting with `small` at lower cost.
+
+### 2 — Reusable specialised helpers
+
+Extract repetitive sub-tasks (file summarisation, commit-message generation, code explanation) into a named sub-agent the main prompt calls by name.
+
+---
+
+## Planner-Worker Pattern
+
+Split work to control cost and keep context quality high:
+
+- **Main/frontier agent (planner-orchestrator):** forms hypotheses, decides what evidence is needed, picks workers, synthesises conclusions
+- **Worker sub-agents (usually `model: small`):** bounded retrieval, extraction, classification, verification, one-shot summarisation
+
+Prompt workers narrowly and evidence-first (e.g. "return exact error messages and line references"), not broad analysis.
+
+Worker outputs should be compact and structured. Do not return raw logs or large file dumps to the orchestrator.
+
+### Bounded delegation rules
+
+- keep delegation one level deep unless gh-aw explicitly supports and validates deeper topology
+- avoid recursive or open-ended sub-agent fan-out
+- cap per-run worker fan-out so high-volume events cannot trigger runaway cost
+- stop early with `noop` or safe output when a cheap worker can confidently classify a known/duplicate/stale/low-value case
+
+See also: [token-optimization.md](token-optimization.md) and [workflow-patterns.md](workflow-patterns.md).
+
+---
+
+## Limitations
+
+- gh-aw does not interpret sub-agent `engine:`, `tools:`, `network:`, or `mcp-servers:` fields as workflow configuration. Preserved fields are interpreted by the engine, if supported.
+- Sub-agents cannot define their own safe-output jobs.
+- Sub-agent blocks must appear in the main workflow file body; they are not resolved inside imported shared files.
+
+Read the examples below only when a full working sub-agent workflow is needed.
+
+<!-- instruction-prefix-end -->
+
+---
+
+## Full Example
+
+```markdown
+---
+engine: copilot
+tools:
+  github:
+    mode: gh-proxy
+  cli-proxy: true
+  bash:
+    - "cat *"
+    - "ls *"
+---
+
+# PR Review Assistant
+
+1. Use the `diff-explainer` agent to produce a plain-English summary of the
+   diff for PR #${{ github.event.pull_request.number }}.
+2. Post the summary as a PR comment.
+
+## agent: `diff-explainer`
+---
+description: Produces a plain-English summary of a pull request diff
+model: small
+---
+You receive a unified diff. Describe each changed file in one sentence,
+focusing on *what changed* and *why it matters*. Ignore formatting-only
+changes. Return a bulleted list, one bullet per file.
+```
+
+---
+
+## Parallel Tasks Example
+
 ```markdown
 # Investigate: Repository Health
 
@@ -157,76 +233,4 @@ model: small
 Scan staged changes and recently modified files for patterns that
 resemble API keys, tokens, or passwords. Report any findings with the
 file name and approximate line number.
-```
-
-The parent model orchestrates; sub-agents do the heavy lifting with `small` at lower cost.
-
-### 2 — Reusable specialised helpers
-
-Extract repetitive sub-tasks (file summarisation, commit-message generation, code explanation) into a named sub-agent the main prompt calls by name.
-
----
-
-## Planner-Worker Pattern
-
-Split work to control cost and keep context quality high:
-
-- **Main/frontier agent (planner-orchestrator):** forms hypotheses, decides what evidence is needed, picks workers, synthesises conclusions
-- **Worker sub-agents (usually `model: small`):** bounded retrieval, extraction, classification, verification, one-shot summarisation
-
-Prompt workers narrowly and evidence-first (e.g. "return exact error messages and line references"), not broad analysis.
-
-Worker outputs should be compact and structured. Do not return raw logs or large file dumps to the orchestrator.
-
-### Bounded delegation rules
-
-- keep delegation one level deep unless gh-aw explicitly supports and validates deeper topology
-- avoid recursive or open-ended sub-agent fan-out
-- cap per-run worker fan-out so high-volume events cannot trigger runaway cost
-- stop early with `noop` or safe output when a cheap worker can confidently classify a known/duplicate/stale/low-value case
-
-See also: [token-optimization.md](token-optimization.md) and [workflow-patterns.md](workflow-patterns.md).
-
----
-
-## Limitations
-
-- gh-aw does not interpret sub-agent `engine:`, `tools:`, `network:`, or `mcp-servers:` fields as workflow configuration. Preserved fields are interpreted by the engine, if supported.
-- Sub-agents cannot define their own safe-output jobs.
-- Sub-agent blocks must appear in the main workflow file body; they are not resolved inside imported shared files.
-
-Read the complete PR Review Assistant example below only when a full working sub-agent workflow is needed.
-
-<!-- instruction-prefix-end -->
-
----
-
-## Full Example
-
-```markdown
----
-engine: copilot
-tools:
-  github:
-    mode: gh-proxy
-  cli-proxy: true
-  bash:
-    - "cat *"
-    - "ls *"
----
-
-# PR Review Assistant
-
-1. Use the `diff-explainer` agent to produce a plain-English summary of the
-   diff for PR #${{ github.event.pull_request.number }}.
-2. Post the summary as a PR comment.
-
-## agent: `diff-explainer`
----
-description: Produces a plain-English summary of a pull request diff
-model: small
----
-You receive a unified diff. Describe each changed file in one sentence,
-focusing on *what changed* and *why it matters*. Ignore formatting-only
-changes. Return a bulleted list, one bullet per file.
 ```
