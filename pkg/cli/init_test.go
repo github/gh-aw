@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestInitRepository(t *testing.T) {
@@ -195,6 +196,12 @@ func TestEnsureMaintenanceWorkflow(t *testing.T) {
 			expectMaintenanceFile: true,
 		},
 		{
+			name:                  "keeps queue maintenance without expiry when queue policy is invalid",
+			setupWorkflows:        true,
+			invalidQueueSettings:  true,
+			expectMaintenanceFile: true,
+		},
+		{
 			name:                    "deletes maintenance workflow when no expires field",
 			setupWorkflows:          true,
 			workflowsWithExpires:    false,
@@ -287,6 +294,11 @@ This is a test workflow.
 			if tt.expectMaintenanceFile {
 				if os.IsNotExist(statErr) {
 					t.Errorf("Expected maintenance workflow file to be created at %s", maintenanceFile)
+				}
+				if tt.invalidQueueSettings && !tt.workflowsWithExpires {
+					content, err := os.ReadFile(maintenanceFile)
+					require.NoError(t, err)
+					require.Contains(t, string(content), "reconcile_work_queue_run.cjs")
 				}
 			}
 

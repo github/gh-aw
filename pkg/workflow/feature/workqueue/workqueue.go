@@ -129,6 +129,7 @@ type Resolved struct {
 	RepoIssuesConfigured bool
 	DryRunSuppressed     bool
 	decodeErr            error
+	invalidDeclaration   bool
 }
 
 // Capture decodes queue settings while retaining any error for policy preparation.
@@ -137,12 +138,21 @@ func Capture(tools map[string]any, facts ParseFacts) Resolved {
 	cfg, err := DecodeFromTools(tools)
 	r := FromConfig(cfg, facts)
 	r.decodeErr = err
+	if err != nil {
+		r.invalidDeclaration, _ = InspectToolsDeclaration(tools)
+	}
 	return r
 }
 
 // DecodeError reports a queue configuration error retained by Capture.
 func (r Resolved) DecodeError() error {
 	return r.decodeErr
+}
+
+// RequiresMaintenance keeps queue reconciliation for a declared queue even
+// when its settings cannot be prepared.
+func (r Resolved) RequiresMaintenance() bool {
+	return !r.DryRunSuppressed && (r.Config.Enabled || r.invalidDeclaration)
 }
 
 // FromConfig builds an initial unresolved Resolved value from decoded config
