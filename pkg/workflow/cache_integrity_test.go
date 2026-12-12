@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -392,8 +393,7 @@ func TestCacheMemoryStepsIncludeGitSetup(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Should parse tools config")
 
-	compiler := NewCompiler()
-	cacheMemoryConfig, err := compiler.extractCacheMemoryConfig(toolsConfig)
+	cacheMemoryConfig, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 	require.NoError(t, err, "Should extract cache-memory config")
 
 	parsedTools := NewTools(toolsMap)
@@ -432,8 +432,7 @@ func TestCacheMemoryStepsIntegrityAwareKey(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Should parse tools config")
 
-	compiler := NewCompiler()
-	cacheMemoryConfig, err := compiler.extractCacheMemoryConfig(toolsConfig)
+	cacheMemoryConfig, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 	require.NoError(t, err, "Should extract cache-memory config")
 
 	parsedTools := NewTools(toolsMap)
@@ -468,8 +467,7 @@ func TestCacheMemoryStepsNoPolicy(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Should parse tools config")
 
-	compiler := NewCompiler()
-	cacheMemoryConfig, err := compiler.extractCacheMemoryConfig(toolsConfig)
+	cacheMemoryConfig, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 	require.NoError(t, err, "Should extract cache-memory config")
 
 	parsedTools := NewTools(toolsMap)
@@ -496,8 +494,7 @@ func TestCacheMemoryGitCommitSteps(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Should parse tools config")
 
-	compiler := NewCompiler()
-	cacheMemoryConfig, err := compiler.extractCacheMemoryConfig(toolsConfig)
+	cacheMemoryConfig, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 	require.NoError(t, err, "Should extract cache-memory config")
 
 	data := &WorkflowData{
@@ -658,8 +655,7 @@ func TestCacheMemorySteps_PreAgentSanitizationEnvVar(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Should parse tools config")
 
-	compiler := NewCompiler()
-	cacheMemoryConfig, err := compiler.extractCacheMemoryConfig(toolsConfig)
+	cacheMemoryConfig, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 	require.NoError(t, err, "Should extract cache-memory config")
 
 	data := &WorkflowData{
@@ -702,8 +698,7 @@ func TestCacheMemorySteps_NoExtensionsNoSanitizationEnvVar(t *testing.T) {
 			})
 			require.NoError(t, err, "Should parse tools config")
 
-			compiler := NewCompiler()
-			cacheMemoryConfig, err := compiler.extractCacheMemoryConfig(toolsConfig)
+			cacheMemoryConfig, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 			require.NoError(t, err, "Should extract cache-memory config")
 			require.NotNil(t, cacheMemoryConfig)
 			require.Len(t, cacheMemoryConfig.Caches, 1)
@@ -736,11 +731,11 @@ func TestCacheMemoryAllowedExtensions_ValidationAndEscaping(t *testing.T) {
 	t.Run("isValidFileExtension helper", func(t *testing.T) {
 		valid := []string{".json", ".md", ".txt", ".csv", ".JSON", ".MD", ".1"}
 		for _, ext := range valid {
-			assert.True(t, isValidFileExtension(ext), "Expected %q to be valid", ext)
+			assert.True(t, memory.IsValidFileExtension(ext), "Expected %q to be valid", ext)
 		}
 		invalid := []string{"json", ".json.bak", ".json ", ".", ".json'evil", ".json\nevil", "", "."}
 		for _, ext := range invalid {
-			assert.False(t, isValidFileExtension(ext), "Expected %q to be invalid", ext)
+			assert.False(t, memory.IsValidFileExtension(ext), "Expected %q to be invalid", ext)
 		}
 	})
 
@@ -752,8 +747,7 @@ func TestCacheMemoryAllowedExtensions_ValidationAndEscaping(t *testing.T) {
 		}
 		toolsConfig, err := ParseToolsConfig(toolsMap)
 		require.NoError(t, err, "Should parse tools config")
-		compiler := NewCompiler()
-		_, err = compiler.extractCacheMemoryConfig(toolsConfig)
+		_, err = testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 		require.Error(t, err, "Should reject invalid extension at parse time")
 		require.ErrorContains(t, err, "no-leading-dot", "Error should identify the bad value")
 	})

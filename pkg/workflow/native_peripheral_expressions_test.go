@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,8 +44,8 @@ func TestNativePeripheralReferencesIgnoreLiterals(t *testing.T) {
 	assert.True(t, containsPostStepSecret("${{ format('}}', secrets['TOKEN']) }}"))
 	require.NoError(t, (observability.Resolved{ResourceAttributes: map[string]string{"k": "${{ 'secrets.TOKEN vars.TOKEN' }}"}}).ValidateResourceAttributes())
 	require.Error(t, (observability.Resolved{ResourceAttributes: map[string]string{"k": "${{ format('}}', vars['TOKEN']) }}"}}).ValidateResourceAttributes())
-	require.NoError(t, validateNoCacheKeyRunID("github.run_id-${{ 'github.run_id' }}"))
-	require.Error(t, validateNoCacheKeyRunID("${{ github['run_id'] }}"))
+	require.NoError(t, memory.ValidateNoCacheKeyRunID("github.run_id-${{ 'github.run_id' }}"))
+	require.Error(t, memory.ValidateNoCacheKeyRunID("${{ github['run_id'] }}"))
 	assert.Equal(t, []string{"runner"}, findUnavailableContextsInExpression("${{ format('}} matrix.os', runner['temp']) }}"))
 	assert.True(t, runnerToolCacheInRunPattern.MatchString("${{ format('}}', runner['tool_cache']) }}"))
 	assert.False(t, runnerToolCacheInRunPattern.MatchString("${{ 'runner.tool_cache' }}"))

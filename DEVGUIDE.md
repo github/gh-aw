@@ -1081,6 +1081,7 @@ New compiler features live in standalone packages under `pkg/workflow/feature/<n
   | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
   | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
   | `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
+  | `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
 
 - **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
 - **Shared decode helpers**: Reuse `pkg/workflow/slicedecode` (`StringList`, `StringOrList`, `Int`, `OnMap`), `actionslanguageservice.IsWholeExpression`, and `githubapp.Decode` / `(*githubapp.Config).Clone` instead of reimplementing YAML type switches, expression span checks, or GitHub App copying inside slices.

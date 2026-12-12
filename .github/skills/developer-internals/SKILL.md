@@ -262,6 +262,7 @@ cross-feature checks need an adapter.
 | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
 | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
 | `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
+| `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
 
 - **Types and functions**: Use one `Config` type by default (zero value means
   not configured), and add a separate `Resolved` type only when resolution

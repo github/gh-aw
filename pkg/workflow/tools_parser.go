@@ -58,6 +58,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 var toolsParserLog = logger.New("workflow:tools_parser")
@@ -166,11 +167,11 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 		tools.RepoMemory = parseRepoMemoryTool(val)
 	}
 	if val, exists := toolsMap["ledger"]; exists {
-		ledger, err := parseLedgerToolConfig(val)
+		ledger, err := memory.DecodeLedger(val)
 		if err != nil {
 			tools.ledgerParseErr = err
 		} else {
-			tools.Ledger = ledger
+			tools.Ledger = ledgerToolConfigFromSlice(ledger)
 		}
 	}
 	if val, exists := toolsMap["timeout"]; exists {
