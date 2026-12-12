@@ -28,14 +28,16 @@ func SourceCommandContext(ctx context.Context, remoteURL string, args ...string)
 
 // SourceCommandOutputContext runs an isolated source-download Git command and
 // retries without credentials if the remote rejects the configured token.
+// Stdout is capped at maxSourceCommandOutputBytes; exceeding the cap returns
+// errSourceCommandOutputTooLarge so callers can fall back instead of buffering it.
 func SourceCommandOutputContext(ctx context.Context, remoteURL string, args ...string) ([]byte, error) {
 	cmd, hasCredentials := sourceCommandContext(ctx, remoteURL, true, args...)
-	output, err := cmd.Output()
+	output, err := runSourceCommandOutput(cmd, maxSourceCommandOutputBytes)
 	if err != nil {
 		var exitErr *exec.ExitError
 		if hasCredentials && errors.As(err, &exitErr) && isSourceAuthenticationError(string(exitErr.Stderr)) {
 			anonymousCmd, _ := sourceCommandContext(ctx, remoteURL, false, args...)
-			return anonymousCmd.Output()
+			return runSourceCommandOutput(anonymousCmd, maxSourceCommandOutputBytes)
 		}
 	}
 	return output, err
@@ -182,6 +184,105 @@ func isSourceAuthenticationError(output string) bool {
 		strings.Contains(lowerOutput, "returned error: 403") ||
 		strings.Contains(lowerOutput, "could not read username") ||
 		strings.Contains(lowerOutput, "authentication failed")
+}
+
+const (
+	// maxSourceCommandOutputBytes caps stdout from source-download Git commands.
+	// Archive requests return a single file, so this leaves ample room for workflow
+	// and include files while bounding how much memory a remote can make us hold.
+	maxSourceCommandOutputBytes = 64 << 20
+	// maxSourceCommandStderrBytes is the size of each stderr end retained by
+	// exec.Cmd.Output in ExitError.Stderr.
+	maxSourceCommandStderrBytes = 32 << 10
+)
+
+// errSourceCommandOutputTooLarge reports that a source-download command wrote more
+// stdout than allowed. The command is stopped rather than buffered further.
+var errSourceCommandOutputTooLarge = errors.New("source command output exceeds size limit")
+
+// runSourceCommandOutput behaves like cmd.Output but caps stdout at limit bytes.
+// Stderr retains the same prefix and suffix as cmd.Output for authentication detection.
+func runSourceCommandOutput(cmd *exec.Cmd, limit int) ([]byte, error) {
+	stdout := &boundedBuffer{limit: limit}
+	stderr := &sourceCommandStderrBuffer{limit: maxSourceCommandStderrBytes}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	err := cmd.Run()
+	if stdout.overflowed {
+		return nil, errSourceCommandOutputTooLarge
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		exitErr.Stderr = stderr.Bytes()
+	}
+	return stdout.buf.Bytes(), err
+}
+
+// sourceCommandStderrBuffer retains a prefix and a circular suffix, discarding the middle.
+type sourceCommandStderrBuffer struct {
+	limit     int
+	prefix    []byte
+	suffix    []byte
+	suffixOff int
+	total     int64
+}
+
+func (b *sourceCommandStderrBuffer) Write(p []byte) (int, error) {
+	n := len(p)
+	b.total += int64(n)
+	prefixLen := min(len(p), b.limit-len(b.prefix))
+	b.prefix = append(b.prefix, p[:prefixLen]...)
+	p = p[prefixLen:]
+	if len(p) >= b.limit {
+		b.suffix = append(b.suffix[:0], p[len(p)-b.limit:]...)
+		b.suffixOff = 0
+		return n, nil
+	}
+	if len(b.suffix) < b.limit {
+		count := min(len(p), b.limit-len(b.suffix))
+		b.suffix = append(b.suffix, p[:count]...)
+		p = p[count:]
+	}
+	for len(p) > 0 {
+		count := copy(b.suffix[b.suffixOff:], p)
+		p = p[count:]
+		b.suffixOff = (b.suffixOff + count) % b.limit
+	}
+	return n, nil
+}
+
+func (b *sourceCommandStderrBuffer) Bytes() []byte {
+	var result bytes.Buffer
+	result.Write(b.prefix)
+	if omitted := b.total - int64(len(b.prefix)+len(b.suffix)); omitted > 0 {
+		fmt.Fprintf(&result, "\n... omitting %d bytes ...\n", omitted)
+	}
+	result.Write(b.suffix[b.suffixOff:])
+	result.Write(b.suffix[:b.suffixOff])
+	return result.Bytes()
+}
+
+// boundedBuffer retains at most limit bytes. Without discardExcess, a write past the
+// limit fails, which makes exec stop copying and the producing process receive SIGPIPE.
+// With discardExcess, excess bytes are dropped and the write always succeeds.
+type boundedBuffer struct {
+	buf           bytes.Buffer
+	limit         int
+	discardExcess bool
+	overflowed    bool
+}
+
+func (b *boundedBuffer) Write(p []byte) (int, error) {
+	room := b.limit - b.buf.Len()
+	if len(p) <= room {
+		return b.buf.Write(p)
+	}
+	b.buf.Write(p[:room])
+	if b.discardExcess {
+		return len(p), nil
+	}
+	b.overflowed = true
+	return room, errSourceCommandOutputTooLarge
 }
 
 // CreateSourceTempDir makes an absolute directory for disposable source downloads.
