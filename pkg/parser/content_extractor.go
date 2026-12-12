@@ -209,32 +209,3 @@ func extractOnSectionFieldFromMap(frontmatter map[string]any, fieldName string) 
 
 	return string(jsonData), nil
 }
-
-// extractOnSectionAnyFieldFromMap extracts a specific field from the on: section in an already-parsed
-// frontmatter map as a JSON string, handling any value type.
-// This avoids re-parsing YAML when the frontmatter has already been parsed.
-func extractOnSectionAnyFieldFromMap(frontmatter map[string]any, fieldName string) (string, error) {
-	contentExtractorLog.Printf("Extracting on: section field (any) from map: %s", fieldName)
-
-	onValue, exists := frontmatter["on"]
-	if !exists {
-		return "", nil
-	}
-
-	onMap, ok := onValue.(map[string]any)
-	if !ok {
-		return "", nil
-	}
-
-	fieldValue, exists := onMap[fieldName]
-	if !exists {
-		return "", nil
-	}
-
-	jsonData, err := json.Marshal(fieldValue)
-	if err != nil {
-		return "", nil
-	}
-
-	return string(jsonData), nil
-}

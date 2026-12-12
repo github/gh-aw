@@ -114,7 +114,7 @@ func newActivationBuildContext(data *WorkflowData, preActivationJobCreated bool,
 		statusCommentDiscussions: shouldIncludeDiscussionStatusComments(data),
 		hasLabelCommand:          len(data.LabelCommand) > 0,
 		filteredLabelEvents:      FilterLabelCommandEvents(data.LabelCommandEvents),
-		needsAppTokenForAccess:   data.ActivationGitHubApp != nil && !data.StaleCheckDisabled,
+		needsAppTokenForAccess:   data.Slices.ActivationCredentials.GitHubApp != nil && !data.StaleCheckDisabled,
 	}
 	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.LabelCommandRemoveLabel
 	return ctx
