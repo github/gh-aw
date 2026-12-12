@@ -12,8 +12,6 @@ import (
 type importAccumulator struct {
 	frontmatters             []ImportedFrontmatter
 	connectors               []ConnectorImport
-	toolsBuilder             strings.Builder
-	mcpServersBuilder        strings.Builder
 	markdownBuilder          strings.Builder // imports with substituted inputs or schema defaults (compile-time substitution)
 	importPaths              []string        // Import paths for runtime-import macro generation
 	promptImports            []PromptImportEntry
@@ -83,8 +81,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 	result := &ImportsResult{
 		Frontmatters:            acc.frontmatters,
 		Connectors:              acc.connectors,
-		MergedTools:             acc.toolsBuilder.String(),
-		MergedMCPServers:        acc.mcpServersBuilder.String(),
 		MergedEngines:           acc.engines,
 		EnginePrerequisites:     acc.enginePrerequisites,
 		MergedPlugins:           acc.plugins,

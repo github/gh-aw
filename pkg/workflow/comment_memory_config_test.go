@@ -102,8 +102,6 @@ permissions:
 }
 
 func TestExtractCommentMemoryConfigInvalidFields(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-
 	tests := []struct {
 		name      string
 		rawConfig any
@@ -124,19 +122,13 @@ func TestExtractCommentMemoryConfigInvalidFields(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.extractCommentMemoryConfig(&ToolsConfig{
-				CommentMemory: &CommentMemoryToolConfig{
-					Raw: tt.rawConfig,
-				},
-			})
+			config := testDecodeCommentMemory(tt.rawConfig)
 			assert.Nil(t, config, "CommentMemory should be disabled")
 		})
 	}
 }
 
 func TestParseCommentMemoryConfigValueBoolAndNil(t *testing.T) {
-	compiler := NewCompiler(WithVersion("1.0.0"))
-
 	tests := []struct {
 		name                  string
 		rawConfig             any
@@ -164,7 +156,7 @@ func TestParseCommentMemoryConfigValueBoolAndNil(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := compiler.parseCommentMemoryConfigValue(tt.rawConfig)
+			config := testDecodeCommentMemory(tt.rawConfig)
 			assert.Equal(t, tt.expectedCommentMemory, config)
 		})
 	}

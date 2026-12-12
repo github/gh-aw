@@ -58,8 +58,7 @@ func TestCacheMemoryScopeValidationObject(t *testing.T) {
 			toolsConfig, err := ParseToolsConfig(toolsMap)
 			require.NoError(t, err, "Should parse tools config")
 
-			compiler := NewCompiler()
-			_, err = compiler.extractCacheMemoryConfig(toolsConfig)
+			_, err = testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 
 			if tt.wantError {
 				require.Error(t, err, "Should return error for invalid scope")
@@ -111,8 +110,7 @@ func TestCacheMemoryScopeValidationArray(t *testing.T) {
 			toolsConfig, err := ParseToolsConfig(toolsMap)
 			require.NoError(t, err, "Should parse tools config")
 
-			compiler := NewCompiler()
-			_, err = compiler.extractCacheMemoryConfig(toolsConfig)
+			_, err = testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 
 			if tt.wantError {
 				require.Error(t, err, "Should return error for invalid scope")
@@ -135,8 +133,7 @@ func TestCacheMemoryScopeDefault(t *testing.T) {
 	toolsConfig, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err, "Should parse tools config")
 
-	compiler := NewCompiler()
-	config, err := compiler.extractCacheMemoryConfig(toolsConfig)
+	config, err := testDecodeCacheMemoryFromToolsConfig(toolsConfig)
 
 	require.NoError(t, err, "Should not error when scope is omitted")
 	require.NotNil(t, config, "Config should not be nil")

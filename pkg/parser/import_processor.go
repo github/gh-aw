@@ -34,6 +34,8 @@ type ConnectorImport struct {
 type ImportedFrontmatter struct {
 	Path        string
 	Frontmatter map[string]any
+	// RelaxedValidation keeps MCP servers on the separate last-wins path.
+	RelaxedValidation bool
 }
 
 // EnginePrerequisites are the job prerequisites declared alongside an imported
@@ -47,8 +49,6 @@ type EnginePrerequisites struct {
 type ImportsResult struct {
 	EnginePrerequisites           map[string]EnginePrerequisites
 	Connectors                    []ConnectorImport
-	MergedTools                   string                // Merged tools configuration from all imports
-	MergedMCPServers              string                // Merged mcp-servers configuration from all imports
 	MergedEngines                 []string              // Merged engine configurations from all imports
 	MergedPlugins                 []string              // Agent Plugin references from all imports (merged after main-workflow plugins)
 	MergedPluginObjects           []map[string]any      // Object-form Agent Plugin references from all imports
@@ -121,7 +121,7 @@ func ProcessImportsFromFrontmatterWithSource(frontmatter map[string]any, baseDir
 		return result, err
 	}
 	if result != nil {
-		importLog.Printf("Import processing complete: importedFiles=%d, mergedTools=%d bytes", len(result.ImportedFiles), len(result.MergedTools))
+		importLog.Printf("Import processing complete: importedFiles=%d, frontmatters=%d", len(result.ImportedFiles), len(result.Frontmatters))
 	}
 	return result, nil
 }

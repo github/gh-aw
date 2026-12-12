@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,6 +50,10 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 					RemoveLabel: true,
 				},
 			},
+			Memory: memory.Config{
+				Cache: &memory.CacheConfig{Caches: []memory.CacheEntry{{ID: "default"}}},
+				Drive: &memory.DriveConfig{Drives: []memory.DriveEntry{{ID: "default"}}},
+			},
 		},
 		LabelCommandRemoveLabel: true,
 		AdaptiveRouting:         true,
@@ -79,6 +84,8 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, data.AdaptiveRouting)
 	assert.True(t, result.ParsedTools.GitHub.ReadOnly)
 	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
+	assert.True(t, result.Slices.Memory.Cache.Caches[0].RestoreOnly)
+	assert.True(t, result.Slices.Memory.Drive.Drives[0].RestoreOnly)
 	assert.True(t, result.CacheMemoryConfig.Caches[0].RestoreOnly)
 	assert.True(t, result.DriveMemoryConfig.Drives[0].RestoreOnly)
 	var steps strings.Builder
@@ -97,6 +104,8 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, data.Slices.Commands.Label.RemoveLabel)
 	assert.True(t, data.LabelCommandRemoveLabel)
 	assert.True(t, isWorkQueueEnabled(data))
+	assert.False(t, data.Slices.Memory.Cache.Caches[0].RestoreOnly)
+	assert.False(t, data.Slices.Memory.Drive.Drives[0].RestoreOnly)
 	assert.False(t, data.CacheMemoryConfig.Caches[0].RestoreOnly)
 	assert.False(t, data.DriveMemoryConfig.Drives[0].RestoreOnly)
 	assert.Nil(t, data.SafeOutputs.Staged)

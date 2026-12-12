@@ -340,4 +340,42 @@ tools:
 		assert.True(t, applied)
 		assert.Contains(t, result, "  github:\n    mode: local\n  cli-proxy: false")
 	})
+
+	t.Run("apply with context respects same-file mcp-servers shadowing of imported gh-proxy", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		importContent := `---
+tools:
+  github:
+    mode: gh-proxy
+mcp-servers:
+  github:
+    url: https://github-mcp.example.com/mcp
+---
+`
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "shadowed.md"), []byte(importContent), 0o600))
+
+		content := `---
+imports:
+  - shadowed.md
+tools:
+  bash: false
+  cli-proxy: false
+---
+
+# Test
+`
+		workflowPath := filepath.Join(dir, "workflow.md")
+		require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
+
+		frontmatter := map[string]any{
+			"imports": []any{"shadowed.md"},
+			"tools":   map[string]any{"bash": false, "cli-proxy": false},
+		}
+
+		result, applied, err := codemod.ApplyWithContext(content, frontmatter, workflowPath)
+		require.NoError(t, err)
+		assert.False(t, applied, "shadowed imported tools.github.mode: gh-proxy should not trigger a rewrite")
+		assert.Equal(t, content, result)
+	})
 }
