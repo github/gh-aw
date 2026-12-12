@@ -69,6 +69,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	if docs == "" {
 		docs = importsResult.MergedMetadataDocs
 	}
+	dailyCredits, dailyCreditsExplicit := resolveMaxDailyAICWithSource(result.Frontmatter, importsResult.MergedMaxDailyAICredits)
 
 	parsedFrontmatter := toolsResult.parsedFrontmatter
 	skillRefs := extractFrontmatterSkillReferences(parsedFrontmatter)
@@ -141,7 +142,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		StrictMode:                c.strictMode,
 		AllowActionRefs:           c.allowActionRefs,
 		ValidateAWFConfig:         !c.skipValidation,
-		SecretMasking:             toolsResult.secretMasking,
 		ParsedFrontmatter:         toolsResult.parsedFrontmatter,
 		RawFrontmatter:            result.Frontmatter,
 		ResolvedMCPServers:        toolsResult.resolvedMCPServers,

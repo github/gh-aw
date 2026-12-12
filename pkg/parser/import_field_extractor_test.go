@@ -456,7 +456,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"runtimes":              map[string]any{"node": map[string]any{"version": "24"}},
 		"network":               map[string]any{"allow": []any{"github.com"}},
 		"permissions":           map[string]any{"contents": "read"},
-		"secret-masking":        map[string]any{"enabled": true},
 	}
 	second := map[string]any{
 		"max-turns":             99,
@@ -470,7 +469,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"runtimes":              map[string]any{"python": map[string]any{"version": "3.12"}},
 		"network":               map[string]any{"allow": []any{"api.github.com"}},
 		"permissions":           map[string]any{"issues": "write"},
-		"secret-masking":        map[string]any{"log-mask": true},
 	}
 
 	acc.extractConfigFields(first, "first.md")
@@ -493,8 +491,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	assert.Contains(t, acc.networkBuilder.String(), "api.github.com")
 	assert.Contains(t, acc.permissionsBuilder.String(), "contents")
 	assert.Contains(t, acc.permissionsBuilder.String(), "issues")
-	assert.Contains(t, acc.secretMaskingBuilder.String(), "enabled")
-	assert.Contains(t, acc.secretMaskingBuilder.String(), "log-mask")
 }
 
 func TestAppendModelsField_ExtractsModelPolicySets(t *testing.T) {
