@@ -546,6 +546,8 @@ engine: copilot
 strict: false
 imports:
   - shared/ambient.md
+ambient-folders:
+  - src/context
 ---
 
 # Test Ambient Folders
@@ -568,7 +570,7 @@ imports:
 
 	for _, want := range []string{
 		"Stage ambient folders for activation artifact",
-		"GH_AW_AMBIENT_FOLDERS: \".squad\"",
+		"GH_AW_AMBIENT_FOLDERS: \".squad src/context\"",
 		"/tmp/gh-aw/ambient-folders",
 		"Restore ambient folders from activation artifact",
 		".squad",
