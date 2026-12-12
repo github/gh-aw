@@ -127,7 +127,7 @@ func TestWorkQueueIssuesImportedOrphanedAge(t *testing.T) {
 
 	data, err := NewCompiler().ParseWorkflowFile(main)
 	require.NoError(t, err)
-	require.NoError(t, validateWorkQueueIssuesConfig(data))
+	require.NoError(t, data.Slices.WorkQueue.DecodeError())
 	config := workQueueIssuesConfig(data)
 	require.NotNil(t, config)
 	require.Equal(t, 7, config.OrphanedAfterDays)
