@@ -79,7 +79,7 @@ func addReactionCleanupPermissions(data *WorkflowData, permissions *Permissions)
 }
 
 func addReactionCleanupJobPermissions(data *WorkflowData, permissions *Permissions) {
-	if reactionCleanupEnabled(data) && activationTokenMayUseGitHubToken(data) {
+	if reactionCleanupEnabled(data) && data.Slices.ActivationCredentials.MayUseGitHubToken() {
 		addReactionCleanupPermissions(data, permissions)
 	}
 }
@@ -97,11 +97,11 @@ func (c *Compiler) buildReactionCleanupSteps(data *WorkflowData) []string {
 		return nil
 	}
 	var steps []string
-	if data.ActivationGitHubApp != nil {
+	if app := data.Slices.ActivationCredentials.GitHubApp; app != nil {
 		permissions := NewPermissions()
 		addReactionCleanupPermissions(data, permissions)
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
-			"conclusion", data.ActivationGitHubApp, permissions, "",
+			"conclusion", app, permissions, "",
 			"",
 			"Generate GitHub App token for reaction cleanup", "activation-app-token",
 			"always() && needs.activation.outputs.reaction_id != ''",

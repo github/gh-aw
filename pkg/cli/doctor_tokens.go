@@ -311,12 +311,28 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 			return fmt.Errorf("failed to inspect resolved safe-output token configuration in %s: %w", file, err)
 		}
 	}
-	if imports.MergedActivationGitHubToken != "" {
-		if err := scanDoctorTokenValues(imports.MergedActivationGitHubToken, "github-token", names, environments); err != nil {
+	if token := firstImportedActivationGitHubToken(imports.Frontmatters); token != "" {
+		if err := scanDoctorTokenValues(token, "github-token", names, environments); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// firstImportedActivationGitHubToken returns the first non-empty string
+// on.github-token across ordered imported frontmatters, matching compiler
+// first-wins precedence independently of any main-workflow override.
+func firstImportedActivationGitHubToken(frontmatters []parser.ImportedFrontmatter) string {
+	for _, imported := range frontmatters {
+		onMap, ok := imported.Frontmatter["on"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if token, ok := onMap["github-token"].(string); ok && token != "" {
+			return token
+		}
+	}
+	return ""
 }
 
 func scanDoctorTokenSection(section string, names, environments map[string]struct{}) error {
