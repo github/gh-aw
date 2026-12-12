@@ -309,15 +309,18 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
 			}
 		}
-		for _, sectionKey := range []string{"mcp-servers", "observability", "secret-masking", "checkout"} {
+		for _, sectionKey := range []string{"mcp-servers", "observability", "secret-masking", "checkout", "safe-outputs"} {
 			if section, ok := imported.Frontmatter[sectionKey]; ok {
 				if err := scanDoctorTokenValues(section, sectionKey, names, environments); err != nil {
+					if sectionKey == "safe-outputs" {
+						return fmt.Errorf("failed to inspect resolved safe-output token configuration in %s: %w", file, err)
+					}
 					return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
 				}
 			}
 		}
 	}
-	for _, section := range append(imports.MergedSafeOutputs, included...) {
+	for _, section := range included {
 		if err := scanDoctorTokenSectionWithScope(section, "safe-outputs", names, environments); err != nil {
 			return fmt.Errorf("failed to inspect resolved safe-output token configuration in %s: %w", file, err)
 		}

@@ -416,7 +416,7 @@ func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, erro
 		if err != nil {
 			return "", err
 		}
-		imported = append(imported, imports.MergedSafeOutputs...)
+		imported = append(imported, ExtractImportedSafeOutputs(imports.Frontmatters)...)
 	}
 	included, err := parser.ExpandIncludesForSafeOutputs(result.Markdown, filepath.Dir(mdPath), c.getSharedImportCache())
 	if err != nil {
@@ -424,11 +424,7 @@ func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, erro
 	}
 	imported = append(imported, included...)
 	if len(imported) > 0 {
-		var raw map[string]any
-		if section, isMap := result.Frontmatter["safe-outputs"].(map[string]any); isMap {
-			raw = section
-		}
-		if config, err = c.MergeSafeOutputs(config, imported, raw); err != nil {
+		if config, err = c.MergeSafeOutputs(config, imported, nil); err != nil {
 			return "", err
 		}
 	}

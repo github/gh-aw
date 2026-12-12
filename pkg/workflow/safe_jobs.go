@@ -542,24 +542,6 @@ func safeJobUnstagedCondition(global, local *TemplatableBool) string {
 	return strings.Join(conditions, " && ")
 }
 
-// extractSafeJobsFromFrontmatter extracts safe-jobs configuration from frontmatter.
-// Only checks the safe-outputs.jobs location. The top-level "safe-jobs" syntax is NOT supported.
-func extractSafeJobsFromFrontmatter(frontmatter map[string]any) map[string]*SafeJobConfig {
-	// Check location: safe-outputs.jobs
-	if safeOutputs, exists := frontmatter["safe-outputs"]; exists {
-		if safeOutputsMap, ok := safeOutputs.(map[string]any); ok {
-			if jobs, exists := safeOutputsMap["jobs"]; exists {
-				if jobsMap, ok := jobs.(map[string]any); ok {
-					c := NewCompiler() // Create a temporary compiler instance for parsing
-					return c.parseSafeJobsConfig(jobsMap)
-				}
-			}
-		}
-	}
-
-	return make(map[string]*SafeJobConfig)
-}
-
 // mergeSafeJobs merges safe-jobs from multiple sources and detects name conflicts
 func mergeSafeJobs(base map[string]*SafeJobConfig, additional map[string]*SafeJobConfig) (map[string]*SafeJobConfig, error) {
 	if additional == nil {

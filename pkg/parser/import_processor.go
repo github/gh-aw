@@ -52,7 +52,6 @@ type ImportsResult struct {
 	MergedEngines                 []string              // Merged engine configurations from all imports
 	MergedPlugins                 []string              // Agent Plugin references from all imports (merged after main-workflow plugins)
 	MergedPluginObjects           []map[string]any      // Object-form Agent Plugin references from all imports
-	MergedSafeOutputs             []string              // Merged safe-outputs configurations from all imports
 	MergedGraders                 string                // Merged graders configuration from all imports (JSON objects, one per line)
 	MergedExperiments             string                // Experiment configuration from imports (JSON objects, one per line)
 	MergedMarkdown                string                // Only contains imports WITH inputs (for compile-time substitution)
