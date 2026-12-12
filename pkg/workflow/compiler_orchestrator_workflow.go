@@ -438,14 +438,6 @@ func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext)
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	c.injectOTLPConfig(ctx.workflowData)
-	if len(ctx.engineSetup.importsResult.MergedFeatures) == 0 {
-		return nil
-	}
-	mergedFeatures, err := c.MergeFeatures(ctx.workflowData.Features, ctx.engineSetup.importsResult.MergedFeatures)
-	if err != nil {
-		return fmt.Errorf("failed to merge features from imports: %w", err)
-	}
-	ctx.workflowData.Features = mergedFeatures
 	return nil
 }
 
@@ -585,7 +577,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	workflowData.LabelNames = c.extractLabelNames(frontmatter)
 	workflowData.RateLimit = c.extractRateLimitConfig(frontmatter)
 	workflowData.AllowBotAuthoredTriggerComment = c.extractAllowBotAuthoredTriggerComment(frontmatter)
-	workflowData.TopLevelGitHubApp = resolveTopLevelGitHubApp(frontmatter, importsResult)
 
 	// Use the already extracted output configuration
 	workflowData.SafeOutputs = safeOutputs
@@ -677,7 +668,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// Force-disable threat detection when samples replay is active. This mirrors the
 	// force-disable in extractSafeOutputsConfig, but is re-applied here because
 	// workflowData.UseSamples can become true only after imported `features.samples: true`
-	// is folded in (see samplesEnabledFromImports), which happens after the main
+	// is resolved by the workflow policy slice, which happens after the main
 	// frontmatter's safe-outputs were first extracted.
 	if workflowData.UseSamples && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
 		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled (via imports)")
