@@ -72,7 +72,7 @@ func TestConnectorDocumentationRemovedBeforeInputSubstitution(t *testing.T) {
 				_, _, err := acc.prepareFrontmatter([]byte(content), importQueueItem{
 					fullPath: ".github/workflows/connectors/tracker.md",
 					inputs:   map[string]any{"payload": payload},
-				}, map[string]struct{}{})
+				})
 				require.NoError(t, err)
 				require.NotContains(t, acc.markdownBuilder.String(), "ESCAPED")
 				require.NotContains(t, acc.markdownBuilder.String(), "hidden instructions")
