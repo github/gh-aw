@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -17,6 +18,61 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestBoundedBufferEnforcesLimit(t *testing.T) {
+	t.Run("accepts writes that fill the limit exactly", func(t *testing.T) {
+		buf := &boundedBuffer{limit: 8}
+		n, err := buf.Write([]byte("12345678"))
+		require.NoError(t, err, "a write that exactly fills the limit should succeed")
+		require.Equal(t, 8, n, "all bytes should be accepted")
+		require.Equal(t, "12345678", buf.buf.String(), "all accepted bytes should be retained")
+		require.False(t, buf.overflowed, "an exact fit should not be reported as overflow")
+	})
+
+	t.Run("fails writes past the limit and retains only the prefix", func(t *testing.T) {
+		buf := &boundedBuffer{limit: 4}
+		n, err := buf.Write([]byte("abcdefgh"))
+		require.ErrorIs(t, err, errSourceCommandOutputTooLarge, "a write past the limit should fail")
+		require.Equal(t, 4, n, "only the bytes that fit should be reported as written")
+		require.Equal(t, "abcd", buf.buf.String(), "only the first limit bytes should be retained")
+		require.True(t, buf.overflowed, "overflow should be recorded")
+	})
+
+	t.Run("discards excess without failing when configured", func(t *testing.T) {
+		buf := &boundedBuffer{limit: 4, discardExcess: true}
+		n, err := buf.Write([]byte("abcdefgh"))
+		require.NoError(t, err, "discard mode should never fail a write")
+		require.Equal(t, 8, n, "discard mode should consume the whole write")
+		require.Equal(t, "abcd", buf.buf.String(), "only the first limit bytes should be retained")
+		require.False(t, buf.overflowed, "discard mode should not record overflow")
+	})
+}
+
+func TestRunSourceCommandOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell to produce command output")
+	}
+
+	t.Run("returns stdout within the limit", func(t *testing.T) {
+		output, err := runSourceCommandOutput(exec.Command("sh", "-c", "printf hello"), 16)
+		require.NoError(t, err, "a command within the limit should succeed")
+		require.Equal(t, "hello", string(output), "stdout should be returned unchanged")
+	})
+
+	t.Run("stops a command whose stdout exceeds the limit", func(t *testing.T) {
+		// head exits once its pipe is closed, so this returns without reading the full 1 MiB.
+		output, err := runSourceCommandOutput(exec.Command("sh", "-c", "head -c 1048576 /dev/zero"), 1024)
+		require.ErrorIs(t, err, errSourceCommandOutputTooLarge, "oversized stdout should fail the command")
+		require.Nil(t, output, "oversized stdout should not be returned")
+	})
+
+	t.Run("retains stderr so authentication failures are still detected", func(t *testing.T) {
+		_, err := runSourceCommandOutput(exec.Command("sh", "-c", "echo 'fatal: Authentication failed' >&2; exit 128"), 16)
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, err, &exitErr, "a failing command should return an ExitError")
+		require.True(t, isSourceAuthenticationError(string(exitErr.Stderr)), "stderr should keep the authentication failure text")
+	})
+}
 
 func TestSourceCommandContextClone(t *testing.T) {
 	ctx := context.Background()
