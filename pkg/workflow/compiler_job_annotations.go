@@ -23,7 +23,7 @@ func (c *Compiler) annotateGeneratedJobs(data *WorkflowData) {
 		if job.PermissionsComment == "" {
 			job.PermissionsComment = fmt.Sprintf("# Permissions for the %s job (workflow permissions default to none).", id)
 		}
-		if id == string(constants.PreActivationJobName) && data.OnPermissions != nil {
+		if id == string(constants.PreActivationJobName) && data.Slices.ActivationHooks.Permissions != nil {
 			job.PermissionsComment = strings.Join([]string{job.PermissionsComment, "# Includes permissions declared in on.permissions."}, "\n")
 		}
 	}

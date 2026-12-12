@@ -444,7 +444,7 @@ func validateRunScriptExpressions(workflow map[string]any, checkShellEvaluation 
 func validateAuthoredShellCodeEvaluation(data *WorkflowData) error {
 	runBlocks := extractRunBlocks(data.RawFrontmatter)
 	runBlocks = append(runBlocks, extractRunBlocks(data.Jobs)...)
-	for _, step := range data.OnSteps {
+	for _, step := range data.Slices.ActivationHooks.Steps {
 		runBlocks = append(runBlocks, extractRunBlocks(step)...)
 	}
 	if data.SafeOutputs != nil {

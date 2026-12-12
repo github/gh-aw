@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -432,9 +433,9 @@ func TestBuildCustomJobsDoesNotAutoAddActivationWhenListedInOnNeeds(t *testing.T
 	require.NoError(t, compiler.jobManager.AddJob(activationJob), "activation job should be added")
 
 	data := &WorkflowData{
-		Name:    "Test Workflow",
-		AI:      "copilot",
-		OnNeeds: []string{"secrets_fetcher"},
+		Name:   "Test Workflow",
+		AI:     "copilot",
+		Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"secrets_fetcher"}}},
 		Jobs: map[string]any{
 			"secrets_fetcher": map[string]any{
 				"runs-on": "ubuntu-latest",

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
@@ -33,6 +34,8 @@ type FeatureSlices struct {
 	DailyAICredits dailyaicredits.Resolved
 
 	SkipIfDecision skipifdecision.Config
+
+	ActivationHooks activationhooks.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

@@ -852,50 +852,8 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	// Apply label filter if specified
 	c.applyLabelFilter(workflowData)
 
-	// Extract on.steps for pre-activation step injection
-	onSteps, err := extractOnSteps(frontmatter)
-	if err != nil {
-		return err
-	}
-
-	// Apply action pinning to on.steps
-	if len(onSteps) > 0 {
-		anySteps := make([]any, len(onSteps))
-		for i, s := range onSteps {
-			anySteps[i] = s //nolint:uncheckedsliceindex // anySteps is allocated with len(onSteps).
-		}
-		typedSteps, convErr := SliceToSteps(anySteps)
-		if convErr == nil {
-			typedSteps, convErr = c.applyActionPinsToTypedSteps(typedSteps, workflowData)
-			if convErr != nil {
-				return fmt.Errorf("on.steps: %w", convErr)
-			}
-			for i, s := range typedSteps {
-				onSteps[i] = s.ToMap() //nolint:uncheckedsliceindex // Conversion and pinning preserve the onSteps length.
-			}
-		} else {
-			orchestratorWorkflowLog.Printf("Failed to convert on.steps to typed steps for action pinning: %v", convErr)
-		}
-	}
-
-	workflowData.OnSteps = onSteps
-
-	// Extract on.permissions for pre-activation job permissions
-	workflowData.OnPermissions = extractOnPermissions(frontmatter)
-
-	// Extract on.needs for pre-activation/activation job dependencies
-	onNeeds, err := extractOnNeeds(frontmatter)
-	if err != nil {
-		return err
-	}
-	workflowData.OnNeeds = onNeeds
-
-	// Extract on.restore-memory to opt in to pre-activation memory restore for on.steps.
-	onRestoreMemory, err := extractOnRestoreMemory(frontmatter)
-	if err != nil {
-		return err
-	}
-	workflowData.OnRestoreMemory = onRestoreMemory
-
-	return nil
+	// Resolve activation hooks (on.steps, on.permissions, on.restore-memory, on.needs)
+	// after workflow steps have run so action pinning sees the same shared cache state
+	// and parse errors retain their exact diagnostic format.
+	return c.resolveActivationHooks(frontmatter, workflowData)
 }

@@ -174,7 +174,7 @@ func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]st
 			}
 		}
 	}
-	for _, step := range data.OnSteps {
+	for _, step := range data.Slices.ActivationHooks.Steps {
 		removeAuthoredActionRef(generated, step)
 	}
 	for _, step := range secretMaskingSteps(data) {
