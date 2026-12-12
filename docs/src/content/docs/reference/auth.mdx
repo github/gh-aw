@@ -127,13 +127,17 @@ When this permission is present, gh-aw automatically uses the GitHub Actions tok
 > [!NOTE]
 > `copilot-requests: write` requires an organization-owned repository, a Copilot subscription with centralized billing enabled, and an Actions token with Copilot access. On GHES or another non-GitHub.com deployment, confirm with your enterprise administrator that organization-billed `copilot-requests: write` is available for inference on the target deployment before relying on it; see [Copilot Engine Prerequisites on GHES](/gh-aw/troubleshooting/common-issues/#copilot-engine-prerequisites-on-ghes). It is not available in personal repositories. If organization billing is unavailable, omit the permission and use `COPILOT_GITHUB_TOKEN` if PAT-based Copilot inference is approved.
 
-The Actions job token can see fewer Copilot models than an organization member's token, even when the missing model is enabled in your organization's Copilot settings. Check `sandbox/firewall/logs/api-proxy-logs/models.json` in the run's `agent` artifact for the model list the run received. If the model is available to you and your organization allows PAT-based inference, omit `copilot-requests: write`, set the [`COPILOT_GITHUB_TOKEN`](#copilot_github_token) secret to your fine-grained PAT, and recompile the workflow.
-
 **Why this is preferred**:
 
 - No PAT lifecycle management — tokens are minted per-run and automatically revoked.
 - Billing flows through the organization's Copilot plan, not an individual user's quota.
 - Works seamlessly in forked repos and organization workflows without sharing a personal token.
+
+#### Check the run's model list
+
+The Actions job token can see fewer Copilot models than an organization member's token, even when the model is enabled in your organization's Copilot settings. Download the same run's `agent` artifact and open `sandbox/firewall/awf-reflect.json`. In `endpoints`, find the configured Copilot provider and check its `models` array for the exact model ID. If `models_fetch_complete` is `true` and the configured provider has a valid model array that omits the ID, that endpoint did not advertise the model in this run. If the flag is `false` or missing, discovery is incomplete; a missing file, provider, or model array also leaves availability unknown. See [Audit](/gh-aw/reference/audit/) for how ambiguous or contradictory evidence is handled.
+
+If the model was not advertised but is available to you, and your organization allows PAT-based inference, omit `copilot-requests: write`, set the [`COPILOT_GITHUB_TOKEN`](#copilot_github_token) secret to your fine-grained PAT, and recompile the workflow.
 
 ---
 
