@@ -108,6 +108,11 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 			data.Enclaves = append(data.Enclaves, &EnclaveConfig{Runtime: "docker", Agent: &AgentEnclaveConfig{Model: "gpt-5"}, Repos: enclaveTestRepos()})
 		}, "cannot be mixed"},
 		{"ARC DinD", func(data *WorkflowData) { data.RunnerConfig = &RunnerConfig{Topology: RunnerTopologyArcDind} }, "runner.topology: arc-dind"},
+		{"self-hosted with supported primary pin", func(data *WorkflowData) {
+			data.NetworkPermissions.Firewall.Version = string(constants.AWFSelfHostedMicroVMMinVersion)
+			data.ParsedFrontmatter = &FrontmatterConfig{RunsOn: "self-hosted"}
+		}, "GitHub-hosted"},
+		{"container job", func(data *WorkflowData) { data.Container = "container: ubuntu:24.04" }, "without container"},
 		{"primary sbx", func(data *WorkflowData) { data.SandboxConfig.Agent.Runtime = "sbx" }, "sandbox.agent.runtime: sbx"},
 		{"primary VM", func(data *WorkflowData) {
 			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor

@@ -138,15 +138,12 @@ func getNVXGuestLibc(workflowData *WorkflowData) string {
 }
 
 func validateNVXCompatibility(workflowData *WorkflowData, agentConfig *AgentSandboxConfig) error {
+	if err := validateMicroVMRunner(workflowData, agentConfig.Runtime); err != nil {
+		return err
+	}
 	if !versionAtLeast(getAWFImageTag(getFirewallConfig(workflowData)), string(constants.DefaultFirewallVersion), string(constants.AWFNVXMinVersion)) ||
 		strings.EqualFold(getAWFImageTag(getFirewallConfig(workflowData)), "latest") {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), fmt.Sprintf("NVX requires a versioned AWF release %s or newer", constants.AWFNVXMinVersion), "Set firewall.version or sandbox.agent.version to a concrete AWF release that supports NVX.")
-	}
-	if isArcDindTopology(workflowData) {
-		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX is incompatible with runner.topology: arc-dind", "Use a Linux x86_64 KVM runner with a shared filesystem and Docker daemon.")
-	}
-	if workflowData != nil && workflowData.Container != "" {
-		return nvxValidationError("container", workflowData.Container, "NVX cannot run inside a containerized workflow job", "Run the agent job directly on a Linux x86_64 KVM runner.")
 	}
 	if ResolveEngineID(workflowData) == "claude" {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX does not support TTY or interactive agent execution", "Select a non-interactive engine or a different sandbox runtime.")

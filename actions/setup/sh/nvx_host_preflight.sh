@@ -73,9 +73,11 @@ if [[ "$(tool sudo -n "${trusted_tools[id]}" -u)" != "0" ]]; then
   echo "::error::NVX requires non-interactive sudo so AWF can run with effective UID 0."
   exit 1
 fi
-source "${BASH_SOURCE[0]%/*}/kvm_access.sh"
-prepare_kvm_access "${trusted_tools[id]}" "${trusted_tools[sudo]}" \
-  "${trusted_tools[setfacl]}" "${trusted_tools[getfacl]}" "${GITHUB_ENV:?GITHUB_ENV is required}"
+if [[ "${RUNNER_ENVIRONMENT:-}" != "self-hosted" ]]; then
+  source "${BASH_SOURCE[0]%/*}/kvm_access.sh"
+  prepare_kvm_access "${trusted_tools[id]}" "${trusted_tools[sudo]}" \
+    "${trusted_tools[setfacl]}" "${trusted_tools[getfacl]}" "${GITHUB_ENV:?GITHUB_ENV is required}"
+fi
 
 if [[ ! -r /sys/fs/cgroup/cgroup.controllers ]]; then
   echo "::error::NVX requires a readable cgroup v2 hierarchy."
@@ -190,9 +192,15 @@ if ! "${trusted_tools[jq]}" -e \
     and .release.tag == $expectedTag
     and (.release.sourceCommit | type == "string" and test("^[a-f0-9]{40}$"))
     and ((.upstream | keys | sort) == ["nvxCommit", "openvmmCommit", "releaseTag"])
-    and .upstream.releaseTag == "v0.1.0-dev.be859aa77ffa"
-    and .upstream.nvxCommit == "be859aa77ffa7a20f9ef50f68c5386acdfca9955"
-    and .upstream.openvmmCommit == "762bc1c7a203b16aee752324d6a4ab0bde1a713a"
+    and (if ($expectedTag | ltrimstr("v") | split(".") | map(tonumber)) >= [0,29,6] then
+      .upstream.releaseTag == "v0.1.0-dev.8fb0f1d64f2f"
+      and .upstream.nvxCommit == "8fb0f1d64f2f67e0017a4f94693244297852ed1f"
+      and .upstream.openvmmCommit == "0ac254109ed32fc5fa2b1a6fc526a10593b1f986"
+    else
+      .upstream.releaseTag == "v0.1.0-dev.be859aa77ffa"
+      and .upstream.nvxCommit == "be859aa77ffa7a20f9ef50f68c5386acdfca9955"
+      and .upstream.openvmmCommit == "762bc1c7a203b16aee752324d6a4ab0bde1a713a"
+    end)
     and ((.artifacts | keys | sort) == ["initramfs", "kernel", "openvmm"])
     and ([.artifacts[] | (keys | sort) == ["file", "sha256", "sizeBytes"]] | all)
     and .artifacts.openvmm.file == "openvmm"

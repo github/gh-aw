@@ -1727,7 +1727,6 @@ The following exported types were verified against source (`pkg/workflow/*.go`) 
 | `GHAWManifestMCPServer`, `GHAWManifestMemoryValidationScript` | struct | gh-aw manifest entries |
 | `MCPGatewayAgentPolicy` | struct | MCP gateway agent policy |
 | `MCPParamType`, `RunnerTopology` | alias (`string`) | String-typed enumerations |
-| `ReactionType` | alias (`reactions.Type`) | Deprecated; use `reactions.Type` |
 | `PullRequestEventTransition` | struct | Pull-request event transition description |
 | `ShellScriptResource` | struct | Embedded shell script resource |
 | `WorkflowFile`, `WorkflowFileJob`, `WorkflowFilePermissions` | struct | Parsed GitHub Actions workflow file model |
@@ -1887,9 +1886,8 @@ MCP activity, work queue accounting, and token working-set measurements:
 
 `PermissionCodeQuality`, `PermissionDrives`,
 `PermissionRepositoryAdvisories`, and `PermissionSecretScanningAlerts` name
-permission levels. The `reactions` feature package defines the supported GitHub
-reaction values. The `workflow.ReactionType*` constants are deprecated aliases
-for the corresponding `reactions.Type*` constants.
+permission levels. The `activationfeedback` feature package defines the supported
+GitHub reaction values (`activationfeedback.ReactionType`).
 
 ## Workflow Subpackages
 

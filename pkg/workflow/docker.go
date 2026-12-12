@@ -11,6 +11,8 @@ import (
 
 var dockerLog = logger.New("workflow:docker")
 
+const defaultMicroVMProbeImage = "busybox:latest"
+
 // collectDockerImages collects all Docker images used in MCP configurations.
 // When container pins are available (embedded or in the compiler's action cache),
 // the returned slice uses the pinned references (image:tag@sha256:…) instead of
@@ -24,6 +26,11 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 	imageSet := make(map[string]struct{}) // Use a set to avoid duplicates
 	var authoritativeAWFImages []string
 	authoritativeAWFImageSet := make(map[string]struct{})
+
+	if isCloudHypervisorRuntime(workflowData) || isNVXRuntime(workflowData) {
+		images = append(images, defaultMicroVMProbeImage)
+		imageSet[defaultMicroVMProbeImage] = struct{}{}
+	}
 
 	// Check for GitHub tool (uses Docker image)
 	if rawGithubTool, hasGitHub := tools["github"]; hasGitHub {
