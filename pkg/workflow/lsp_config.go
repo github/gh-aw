@@ -23,10 +23,11 @@ type LSPToolConfig struct {
 	Pins            LSPInstallPins             `json:"pins,omitzero" yaml:"pins,omitempty"`
 }
 
-// LSPStructuralDiffConfig enables structural diffs and filters snapshot paths.
+// LSPStructuralDiffConfig enables structural diffs and configures evidence collection.
 type LSPStructuralDiffConfig struct {
-	Includes []string `json:"includes,omitempty" yaml:"includes,omitempty"`
-	Excludes []string `json:"excludes,omitempty" yaml:"excludes,omitempty"`
+	Includes             []string `json:"includes,omitempty" yaml:"includes,omitempty"`
+	Excludes             []string `json:"excludes,omitempty" yaml:"excludes,omitempty"`
+	CrossRunFingerprints bool     `json:"cross-run-fingerprints,omitempty" yaml:"cross-run-fingerprints,omitempty"`
 }
 
 type resolvedWorkflowLSP struct {

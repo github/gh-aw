@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"bytes"
-	"context"
 	"os"
 	"strings"
 	"testing"
@@ -22,7 +21,6 @@ func newTestSkillWorkflowData(skills []string) *WorkflowData {
 	return &WorkflowData{
 		Skills:          append([]string(nil), skills...),
 		SkillReferences: refs,
-		Ctx:             context.Background(),
 	}
 }
 
@@ -77,7 +75,7 @@ func TestResolveFrontmatterSkillRefs_PinsNonSHARefWithNilContext(t *testing.T) {
 	compiler.actionCache = cache
 	compiler.actionResolver = resolver
 	data := newTestSkillWorkflowData([]string{"githubnext/skills@main"})
-	data.Ctx = nil
+	compiler.ctx = nil
 
 	output := withCapturedStderr(t, func() {
 		compiler.resolveFrontmatterSkillRefs(data, "workflow.md")

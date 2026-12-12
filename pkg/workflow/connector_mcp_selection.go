@@ -42,7 +42,7 @@ func narrowConnectorMCPSelection(config map[string]any, selected map[string]any)
 		return nil, err
 	}
 	var normalized map[string]any
-	if err := json.Unmarshal(data, &normalized); err != nil {
+	if err := connectors.Decode(data, &normalized); err != nil {
 		return nil, err
 	}
 	config["spec"] = normalized

@@ -76,11 +76,19 @@ type GHAWManifestWorkQueue struct {
 	Worker bool `json:"worker"`
 }
 
+// GHAWManifestConnectorConfig records parsed trigger configuration for CAO.
+type GHAWManifestConnectorConfig struct {
+	Alias   string         `json:"alias"`
+	Trigger string         `json:"trigger"`
+	Config  map[string]any `json:"config"`
+}
+
 // GHAWManifest is the single-line JSON payload embedded as a "# gh-aw-manifest: ..."
 // comment in generated lock files. It records the secrets, external actions, and
 // container images that were detected at the time the lock file was last compiled
 // so that subsequent compilations can detect newly introduced secrets when safe
-// update mode is enabled. Webhook subscriptions declare discovery metadata for CAO.
+// update mode is enabled. Webhook subscriptions and connector configs provide
+// discovery metadata for CAO.
 type GHAWManifest struct {
 	Version                     int                                  `json:"version"`
 	Secrets                     []string                             `json:"secrets"`
@@ -101,6 +109,7 @@ type GHAWManifest struct {
 	SafeOutputAuthorization     map[string]string                    `json:"safe_output_authorization,omitempty"`
 	WebhookSubscriptions        []WebhookSubscription                `json:"webhook_subscriptions,omitempty"`
 	WorkQueue                   *GHAWManifestWorkQueue               `json:"work_queue,omitempty"`
+	ConnectorConfigs            []GHAWManifestConnectorConfig        `json:"connector_configs,omitempty"`
 	MarkdownMetadata            *GHAWMarkdownMetadata                `json:"-"`
 	AgentMetadata               map[string]json.RawMessage           `json:"agent_metadata"`
 	MetadataRefs                map[string]map[string]string         `json:"metadata_refs,omitempty"`
@@ -399,6 +408,7 @@ func ExtractGHAWManifestFromLockFile(content string) (*GHAWManifest, error) {
 	if _, payload, found := strings.Cut(match, ":"); found {
 		var m GHAWManifest
 		decoder := json.NewDecoder(strings.NewReader(payload))
+		decoder.UseNumber()
 		if err := decoder.Decode(&m); err != nil {
 			return nil, fmt.Errorf("gh-aw-manifest JSON is not recognized, expected the JSON emitted by ToJSON in the lock file header: %w", err)
 		}

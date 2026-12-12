@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"context"
 	"time"
 
 	actionpins "github.com/github/gh-aw/pkg/actionpins"
@@ -196,6 +195,7 @@ type WorkflowData struct {
 	ActionMode                     ActionMode                      // action mode for workflow compilation (dev, release, script)
 	HasExplicitGitHubTool          bool                            // true if tools.github was explicitly configured in frontmatter
 	InlinedImports                 bool                            // if true, inline all imports at compile time (from inlined-imports frontmatter field)
+	stringSource                   bool                            // true when parsed via ParseWorkflowString so compile applies inline prompts and offline release behavior without mutating shared Compiler state
 	CheckoutConfigs                []*CheckoutConfig               // user-configured checkout settings from frontmatter
 	CheckoutDisabled               bool                            // true when checkout: false is set in frontmatter, or auto-disabled for pull_request_target
 	CheckoutExplicitlyDisabled     bool                            // true only when checkout: false is explicitly set in frontmatter (not auto-disabled)
@@ -266,7 +266,6 @@ func (d *WorkflowData) pinContext(pins actionPinServices) *actionpins.PinContext
 		warnings = make(map[string]bool)
 	}
 	pinCtx := &actionpins.PinContext{
-		Ctx:               d.Ctx,
 		StrictMode:        d.StrictMode,
 		EnforcePinned:     true,
 		AllowActionRefs:   d.AllowActionRefs,

@@ -107,6 +107,27 @@ Test structural capture.
 	}
 }
 
+func TestStructuralDiffCrossRunFingerprints(t *testing.T) {
+	for _, tc := range []struct {
+		name, options string
+		enabled       bool
+	}{
+		{"omitted", "structural-diffs: true", false},
+		{"false", "structural-diff: {cross-run-fingerprints: false}", false},
+		{"true", "structural-diff: {cross-run-fingerprints: true, includes: ['src/**']}", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lock, err := compileLSPMCPFixture(t, "---\non: workflow_dispatch\nstrict: false\ntools:\n  lsp:\n    languages: [typescript]\n    agent: false\n    "+tc.options+"\n---\nTest fingerprints.\n")
+			require.NoError(t, err)
+			analysis := extractJobSection(lock, structuralDiffsJobName)
+			assert.Contains(t, analysis, "Analyze structural changes offline")
+			assert.Equal(t, tc.enabled, strings.Contains(analysis, `/lsp_structural_analysis.cjs" --cross-run-fingerprints`))
+			assert.Equal(t, tc.enabled, strings.Contains(extractJobSection(lock, "conclusion"), "crossRunFingerprints: true"))
+			assert.NotContains(t, extractJobSection(lock, "agent"), "cross-run-fingerprints")
+		})
+	}
+}
+
 func TestStructuralDiffFileFilterValidation(t *testing.T) {
 	for _, tc := range []struct {
 		name, pattern, reason string

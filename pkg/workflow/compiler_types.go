@@ -91,7 +91,6 @@ type Compiler struct {
 	repoConfig               *RepoConfig              // Cached repository-level aw.json config
 	repoConfigErr            error                    // Cached repo config load error
 	repoConfigLoaded         bool                     // True once repo config has been loaded (success or failure)
-	contentOverride          string                   // If set, use this content instead of reading from disk (for Wasm/in-memory compilation)
 	skipHeader               bool                     // If true, skip ASCII art header in generated YAML (for Wasm/editor mode)
 	noLogo                   bool                     // If true, omit only the ASCII logo from generated headers
 	inlinePrompt             bool                     // If true, inline markdown content in YAML instead of using runtime-import macros (for Wasm builds)

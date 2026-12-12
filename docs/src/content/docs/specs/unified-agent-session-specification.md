@@ -1112,6 +1112,8 @@ source for opaque fields.
 | `session.collection_warning`, `session.collection` | Explicit collection diagnostics and coverage. |
 | `session.format` | Leading collector-owned file-format metadata, distinct from source-native events with the same type. |
 
+Structural analysis computes a cross-run digest for each retained, feature-backed edit with a known language. The Unified Agent Session MUST omit it unless the workflow explicitly opts in with `tools.lsp.structural-diff.cross-run-fingerprints: true`. With opt-in, an eligible edit in `sdiff.observation` can carry `xfp: {version: 1, sha256: "<64 lowercase hex characters>"}`. This additive field is absent from legacy reports and textual edits; the event types, existing fields, and per-analysis `fp` and `pathId` semantics do not change. Consumers that do not need cross-run correlation can ignore `xfp`. Consumers that reject unknown properties must update their schema before reading opted-in sessions. Digest comparisons must use the same algorithm version. Unlike `fp`, `xfp` is unkeyed and can link records across runs and repositories and confirm guesses about changed source. See the [LSP integration specification](/gh-aw/specs/lsp-integration-specification/#52-trust-bounds-and-uas) for the canonical input.
+
 Pull-request creation and branch-push outcomes also retain `data.execution_trace`,
 an ordered sequence of self-describing four-letter branch mnemonics joined by
 underscores, such as `init_bund_push_publ_capt_done`. Traces contain at most

@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -196,9 +195,7 @@ func TestGenerateRuntimeSetupSteps_GhAw_ReleaseUsesWorkflowDataPin(t *testing.T)
 	sha := "0123456789abcdef0123456789abcdef01234567"
 	cache.Set("github/gh-aw-actions/setup-cli", "v0.72.1", sha)
 
-	data := &WorkflowData{
-		Ctx: context.Background(),
-	}
+	data := &WorkflowData{}
 	pins := actionPinServices{
 		cache:    cache,
 		resolver: NewActionResolver(cache),

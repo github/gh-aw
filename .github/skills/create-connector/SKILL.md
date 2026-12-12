@@ -5,27 +5,27 @@ description: Create or extend a declaration-only third-party connector, with nar
 
 # Create a Connector
 
-For new providers or capabilities. For setup, use
-[the connector guide](../../aw/connectors.md).
+For new providers/capabilities. For setup, use the
+[connector guide](../../aw/connectors.md).
 
 ## Load the contract, not a catalog
 
 Read the [specification](../../../docs/src/content/docs/specs/connector-specification.md),
-closest declaration in `.github/workflows/connectors/`, its `docs` references
-and matching `connector-documentation` XML. Product names, old handlers and
-guessed scopes are not API evidence. Read the
-[authoring guide](../../aw/connectors.md#author-or-extend-a-declaration) for
-advanced policies. Do not discover skills remotely.
+a close declaration in `.github/workflows/connectors/`, its `docs` and matching
+`connector-documentation` XML. Product names, old handlers and guessed scopes
+are not API evidence. For advanced policies, read the
+[authoring guide](../../aw/connectors.md#author-or-extend-a-declaration).
+Never discover skills remotely.
 
-Establish one scenario, exact resources, read evidence, effect, credential route
-and trigger evidence. Mark capabilities unsupported when API/auth details are
-unavailable; never invent endpoints, scopes or tools.
+Define one scenario, exact resources, read/effect evidence, credentials and
+triggers. Mark unsupported when API/auth details are unavailable; never invent
+endpoints, scopes or tools.
 
 ## Create the smallest source
 
 Create `.github/workflows/connectors/<id>.md` with `connectors.<id>` and
-`import-schema`. Start from a nearby declaration or specification section 9;
-its synthetic API is offline-only, never a live target.
+`import-schema`. Start from a nearby declaration or spec section 9; its
+synthetic API is offline-only, never live.
 
 | Need | Declare |
 | --- | --- |
@@ -33,7 +33,7 @@ its synthetic API is offline-only, never a live target.
 | REST/fixed GraphQL read | `tools.<read>`: exact `tool`, typed inputs, fixed request, minimal checked projection. |
 | Hosted HTTP MCP read | `mcp-servers.<registration>`: fixed URL, `readOnly: true`, exact native schemas/grants. |
 | Provider mutation | `safe-outputs.<operation>`: distinct writer credential, exact resource checks. |
-| Native event | `triggers.<name>`: fixed `resourceOrigins`, verification profile, predicates, normalization and grants; no ingress deployment. |
+| Native event | `triggers.<name>`: fixed `resourceOrigins`, verification profile, predicates, normalization and grants; no ingress deployment. Optional `configSchema` validates the consumer's `on` subtree, filter keys included, and `remediation` gives agents a concise repair prompt. |
 | Content/context | A selected reader; no public `context` or automatic hydration. |
 
 Set `experimental: true` for new contracts. Add consulted official HTTPS `docs`.
@@ -62,12 +62,11 @@ retain protected attribution and sizing. Do not sanitize IDs as body text.
 Use `body-plain-compact` only for APIs whose documented representation collapses
 consecutive ASCII spaces and newlines, so exact echoed-text checks stay intact.
 
-No provider runtime code, checkout/build/install hooks, dynamic URLs/queries/scripts,
-automatic pagination, arbitrary patches, credential fallbacks or response-derived
-grants. Report unexpressible behavior; extend shared infrastructure only when
-explicitly requested.
+No provider runtime, checkout/build/install hooks, dynamic URLs/queries/scripts,
+auto-pagination, arbitrary patches, credential fallbacks or response-derived grants.
+Report gaps; extend shared infrastructure only if asked.
 
-## Supply a complete consumer and documentation
+## Supply consumer documentation
 
 Enclose the whole body in one XML/HTML comment with matching
 `connector-documentation`: purpose, acquisition/renewal, phase names/scopes,

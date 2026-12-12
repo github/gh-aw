@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -299,7 +298,6 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 
 		data := &WorkflowData{
 			Plugins: []string{"octo-org/agent-plugins/plugins/example@main"},
-			Ctx:     context.Background(),
 		}
 		compiler := NewCompiler(WithVersion("dev"))
 		compiler.actionCache = cache

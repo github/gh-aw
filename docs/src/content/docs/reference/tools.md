@@ -230,6 +230,8 @@ tools:
 
 Filters apply before either capture reads source. An omitted or empty `includes` list selects all eligible files; any `excludes` match takes precedence. These filters do not affect native LSP or the read-only MCP snapshot. Do not combine `structural-diff` with `structural-diffs: false`.
 
+Set `structural-diff.cross-run-fingerprints: true` to publish an additional versioned SHA-256 digest on retained structural edits. It defaults to `false`. The digest enables cross-run and cross-repository correlation and can confirm guesses about changed source; enable it only when that linkage is acceptable.
+
 Use case-sensitive Git path globs relative to the primary checkout, with `/` separators and no leading `./`. `*` matches within one path segment; a whole-segment `**` matches recursively. A literal directory path selects its descendants. Negation (`!`), `?`, character classes, brace expansion, and Actions expressions are not supported. Quote patterns that start with `*` in YAML.
 
 Use `tools.lsp.servers` to override native server commands, arguments, supported versions, and file extension mappings, or to declare a custom native server that you install in `pre-agent-steps`. Structural analysis and MCP do not read `servers`. For example, to use Java natively while collecting structural diffs for other languages, declare Java under `servers` instead of `languages`.
