@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -914,7 +915,7 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 	tests := []struct {
 		name    string
 		configs map[string]*ExperimentConfig
-		evals   *EvalsConfig
+		evals   evals.Config
 		graders *GradersConfig
 		wantErr string
 	}{
@@ -923,7 +924,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "aic"},
 			},
-			evals:   nil,
 			graders: nil,
 			wantErr: "",
 		},
@@ -932,8 +932,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval:builds"},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}},
 			},
 			graders: nil,
 			wantErr: "",
@@ -943,8 +943,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "evals.builds.yes_rate"},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}},
 			},
 			graders: nil,
 			wantErr: "",
@@ -954,8 +954,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval:builds"},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "tests", Question: "Do tests pass?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "tests", Question: "Do tests pass?"}},
 			},
 			graders: nil,
 			wantErr: `references unknown eval "builds"`,
@@ -965,7 +965,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval:builds"},
 			},
-			evals:   nil,
 			graders: nil,
 			wantErr: `references eval "builds" but no evals are declared`,
 		},
@@ -974,8 +973,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval:"},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}},
 			},
 			graders: nil,
 			wantErr: "expected eval reference format eval:<question_id>",
@@ -985,8 +984,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "eval: builds "},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "builds", Question: "Does it build?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "builds", Question: "Does it build?"}},
 			},
 			graders: nil,
 			wantErr: "",
@@ -996,7 +995,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader:loops"},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"loops": {ID: "loops"},
@@ -1009,7 +1007,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "graders.loops.value"},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"loops": {ID: "loops"},
@@ -1022,7 +1019,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader:loops"},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"retries": {ID: "retries"},
@@ -1035,7 +1031,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader:loops"},
 			},
-			evals:   nil,
 			graders: nil,
 			wantErr: `references grader "loops" but no graders are declared`,
 		},
@@ -1044,7 +1039,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader:"},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"loops": {ID: "loops"},
@@ -1057,7 +1051,6 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 			configs: map[string]*ExperimentConfig{
 				"prompt_style": {Metric: "grader: loops "},
 			},
-			evals: nil,
 			graders: &GradersConfig{
 				Graders: map[string]*GraderDefinition{
 					"loops": {ID: "loops"},
@@ -1096,8 +1089,8 @@ func TestValidateExperimentMetricReferences(t *testing.T) {
 					GuardrailMetrics: []GuardrailMetric{{Name: "eval:quality", Threshold: ">=0.9"}},
 				},
 			},
-			evals: &EvalsConfig{
-				Questions: []EvalDefinition{{ID: "quality", Question: "Is quality acceptable?"}},
+			evals: evals.Config{
+				Questions: []evals.Question{{ID: "quality", Question: "Is quality acceptable?"}},
 			},
 			wantErr: "",
 		},

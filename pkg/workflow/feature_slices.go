@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
@@ -37,6 +38,8 @@ type FeatureSlices struct {
 	SecretMasking secretmasking.Config
 
 	DailyAICredits dailyaicredits.Resolved
+
+	Evals evals.Config
 
 	SkipIfDecision skipifdecision.Config
 
@@ -82,7 +85,18 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveDailyAICredits(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
-	return c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine)
+	if err := c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine); err != nil {
+		return err
+	}
+	evalsCfg, err := decodeSection(ctx.frontmatter.Frontmatter, evals.FieldName, evals.Decode)
+	if err != nil {
+		return fmt.Errorf("invalid evals configuration: %w", err)
+	}
+	if err := validateProtectedSessionCaptureEvals(ctx.engineSetup.agenticEngine, evalsCfg); err != nil {
+		return err
+	}
+	ctx.workflowData.Slices.Evals = evalsCfg
+	return nil
 }
 
 // resolveTriggerFeatures resolves trigger-dependent feature slices after
