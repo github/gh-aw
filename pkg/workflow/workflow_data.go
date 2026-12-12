@@ -142,11 +142,6 @@ type WorkflowData struct {
 	LabelCommandDecentralized      bool                     // when true, label_command uses decentralized dispatch routing via agentic_commands.yml
 	LabelCommandOtherEvents        map[string]any           // for merging label-command with other events
 	LabelCommandRemoveLabel        bool                     // whether to automatically remove the triggering label (default: true)
-	AIReaction                     ReactionType             // AI reaction type like "eyes", "heart", etc.
-	ReactionRemoveOnComplete       bool                     // remove the trigger reaction in conclusion
-	ReactionIssues                 *bool                    // whether reactions are allowed on issues/issue_comment triggers (default: true)
-	ReactionPullRequests           *bool                    // whether reactions are allowed on pull_request/pull_request_review_comment triggers (default: true)
-	ReactionDiscussions            *bool                    // whether reactions are allowed on discussion/discussion_comment triggers (default: true)
 	StatusComment                  *bool                    // whether to post status comments (default: true when ai-reaction is set, false otherwise)
 	StatusCommentFailureOnly       bool                     // post only after a failed command workflow
 	StatusCommentIssues            *bool                    // whether status comments are allowed on issues/issue_comment triggers (default: true)

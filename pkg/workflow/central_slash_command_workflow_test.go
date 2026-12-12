@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,7 +35,7 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"issue_comment", "issues"},
 			CommandCentralized: true,
-			AIReaction:         "eyes",
+			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 			FrontmatterEmoji:   "🤖",
 			StatusComment:      &statusComment,
 		},
@@ -43,7 +44,7 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"pull_request", "pull_request_comment"},
 			CommandCentralized: true,
-			AIReaction:         "rocket",
+			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket}},
 			StatusComment:      &statusComment,
 		},
 		{
@@ -51,7 +52,7 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 			Command:            []string{"cloclo"},
 			CommandEvents:      []string{"discussion_comment"},
 			CommandCentralized: true,
-			AIReaction:         "heart",
+			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}},
 			StatusComment:      &statusComment,
 		},
 		{
@@ -59,7 +60,7 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 			LabelCommand:              []string{"ci-doctor"},
 			LabelCommandEvents:        []string{"pull_request"},
 			LabelCommandDecentralized: true,
-			AIReaction:                "eyes",
+			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 			FrontmatterEmoji:          "🏷️",
 			StatusComment:             &statusComment,
 		},
@@ -240,7 +241,7 @@ func TestCollectCentralLabelCommandRoutes_IncludesSlashCentralizedLabelCommands(
 			CommandCentralized: true,
 			LabelCommand:       []string{"triage"},
 			LabelCommandEvents: []string{"issues"},
-			AIReaction:         "eyes",
+			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		},
 	}
 
@@ -309,10 +310,8 @@ func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testin
 			Command:                   []string{"triage"},
 			CommandEvents:             []string{"issue_comment", "pull_request_comment"},
 			CommandCentralized:        true,
-			AIReaction:                "eyes",
+			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes, PullRequestsDisabled: true}},
 			StatusComment:             &enable,
-			ReactionIssues:            &enable,
-			ReactionPullRequests:      &disable,
 			StatusCommentIssues:       &enable,
 			StatusCommentPullRequests: &disable,
 		},
@@ -321,9 +320,8 @@ func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testin
 			Command:                   []string{"triage"},
 			CommandEvents:             []string{"pull_request_comment"},
 			CommandCentralized:        true,
-			AIReaction:                "rocket",
+			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket, PullRequestsDisabled: true}},
 			StatusComment:             &enable,
-			ReactionPullRequests:      &disable,
 			StatusCommentPullRequests: &disable,
 		},
 		{
@@ -331,9 +329,8 @@ func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testin
 			Command:                  []string{"triage"},
 			CommandEvents:            []string{"discussion_comment"},
 			CommandCentralized:       true,
-			AIReaction:               "heart",
+			Slices:                   FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}},
 			StatusComment:            &enable,
-			ReactionDiscussions:      &enable,
 			StatusCommentDiscussions: &enable,
 		},
 		{
@@ -341,7 +338,7 @@ func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testin
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"issue_comment"},
 			CommandCentralized: true,
-			AIReaction:         "none",
+			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeNone}},
 			StatusComment:      &enable,
 		},
 	}
