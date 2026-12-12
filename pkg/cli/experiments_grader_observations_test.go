@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -391,7 +392,7 @@ func TestComputeGraderBackedExperimentAnalysis(t *testing.T) {
 		Total:    6,
 	}
 
-	analysis := computeExperimentAnalysisWithObservationBundle(exp, cfg, nil, nil, set, nil)
+	analysis := computeExperimentAnalysisWithObservationBundle(exp, cfg, evals.Config{}, nil, set, nil)
 	assert.Equal(t, "trajectory-efficiency", analysis.MetricGraderID)
 	assert.Equal(t, "continuous", analysis.MetricType)
 	assert.Equal(t, "READY_FOR_ANALYSIS", analysis.Recommendation)
@@ -456,7 +457,7 @@ func TestComputeGraderBackedExperimentDecision(t *testing.T) {
 		Total:    6,
 	}
 
-	analysis := computeExperimentAnalysisWithObservationBundle(exp, cfg, nil, nil, set, nil)
+	analysis := computeExperimentAnalysisWithObservationBundle(exp, cfg, evals.Config{}, nil, set, nil)
 
 	assert.Equal(t, ExperimentReadinessReady, analysis.Readiness)
 	assert.Equal(t, ExperimentDecisionPromote, analysis.Decision)
@@ -597,7 +598,7 @@ func TestGraderReadinessUsesValidObservations(t *testing.T) {
 		Total:    20,
 	}
 
-	analysis := computeExperimentAnalysisWithObservationBundle(exp, cfg, nil, nil, set, nil)
+	analysis := computeExperimentAnalysisWithObservationBundle(exp, cfg, evals.Config{}, nil, set, nil)
 	assert.Equal(t, "EXTEND", analysis.Recommendation)
 	variants := variantsByName(analysis.Variants)
 	assert.True(t, variants["control"].BelowMinSamples)

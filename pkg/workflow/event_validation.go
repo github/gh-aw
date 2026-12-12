@@ -85,6 +85,7 @@ var ghAwOnSectionKeys = map[string]bool{
 	"allow-bot-authored-trigger-comment": true,
 	"bots":                               true,
 	"command":                            true,
+	"cooldown":                           true,
 	"github-app":                         true,
 	"github-token":                       true,
 	"label_command":                      true,

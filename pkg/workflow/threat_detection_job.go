@@ -273,7 +273,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	if engineEnabled {
 		steps = append(steps, c.buildTokenBrokerInvalidationStep(detectionAuthData)...)
 	}
-	copilotRequestsEnabled := engineEnabled && hasCopilotRequestsWritePermission(data) && !brokeredInference
+	copilotRequestsEnabled := engineEnabled && c.cachedPermissions(data).HasCopilotRequestsWrite() && !brokeredInference
 	perms := NewPermissionsContentsRead()
 	if copilotRequestsEnabled {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)

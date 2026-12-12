@@ -1,73 +1,10 @@
 package workflow
 
 import (
-	"encoding/json"
-	"fmt"
-
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/parser"
 )
 
 var workflowGitHubAppLog = logger.New("workflow:workflow_github_app")
-
-// extractTopLevelGitHubApp extracts the 'github-app' field from the top-level frontmatter.
-// This provides a single GitHub App configuration that serves as a fallback for all nested
-// github-app token minting operations (on, safe-outputs, checkout, tools.github, dependencies).
-func extractTopLevelGitHubApp(frontmatter map[string]any) *GitHubAppConfig {
-	appAny, ok := frontmatter["github-app"]
-	if !ok {
-		return nil
-	}
-	appMap, ok := appAny.(map[string]any)
-	if !ok {
-		return nil
-	}
-	app := parseAppConfig(appMap)
-	if app.AppID == "" || app.PrivateKey == "" {
-		return nil
-	}
-	return app
-}
-
-func extractTypedTopLevelGitHubApp(frontmatter map[string]any) (*GitHubAppConfig, error) {
-	appRaw, exists := frontmatter["github-app"]
-	if !exists || appRaw == nil {
-		return nil, nil
-	}
-	if appMap, ok := appRaw.(map[string]any); ok {
-		return extractTopLevelGitHubApp(map[string]any{"github-app": appMap}), nil
-	}
-	if appMap, ok := appRaw.(map[string]string); ok {
-		converted := make(map[string]any, len(appMap))
-		for key, value := range appMap {
-			converted[key] = value
-		}
-		return extractTopLevelGitHubApp(map[string]any{"github-app": converted}), nil
-	}
-	return nil, fmt.Errorf("github-app has an unsupported type, expected an object: %T", appRaw)
-}
-
-// resolveTopLevelGitHubApp resolves the top-level github-app for token minting fallback.
-// Precedence:
-//  1. Current workflow's top-level github-app (explicit override wins)
-//  2. First top-level github-app found across imported shared workflows
-//  3. Nil (no fallback configured)
-func resolveTopLevelGitHubApp(frontmatter map[string]any, importsResult *parser.ImportsResult) *GitHubAppConfig {
-	if app := extractTopLevelGitHubApp(frontmatter); app != nil {
-		return app
-	}
-	if importsResult != nil && importsResult.MergedTopLevelGitHubApp != "" {
-		var appMap map[string]any
-		if err := json.Unmarshal([]byte(importsResult.MergedTopLevelGitHubApp), &appMap); err == nil {
-			app := parseAppConfig(appMap)
-			if app.AppID != "" && app.PrivateKey != "" {
-				workflowGitHubAppLog.Print("Using top-level github-app from imported shared workflow")
-				return app
-			}
-		}
-	}
-	return nil
-}
 
 // topLevelFallbackNeeded reports whether the top-level github-app should be applied as a
 // fallback for a given section. It returns true when the section has neither an explicit
@@ -95,9 +32,9 @@ func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
 	}
 
 	// Fallback for activation (on.github-app / on.github-token)
-	if topLevelFallbackNeeded(data.ActivationGitHubApp, data.ActivationGitHubToken) {
+	if updated := data.Slices.ActivationCredentials.WithFallbackApp(fallback); updated != data.Slices.ActivationCredentials {
 		workflowGitHubAppLog.Print("Applying top-level github-app fallback for activation")
-		data.ActivationGitHubApp = fallback
+		data.Slices.ActivationCredentials = updated
 	}
 
 	// Fallback for safe-outputs (safe-outputs.github-app / safe-outputs.github-token)

@@ -211,27 +211,6 @@ func addBroadActivationInteractionPermissions(
 	}
 }
 
-func shouldIncludeIssueStatusComments(data *WorkflowData) bool {
-	if data == nil || data.StatusCommentIssues == nil {
-		return true
-	}
-	return *data.StatusCommentIssues
-}
-
-func shouldIncludePullRequestStatusComments(data *WorkflowData) bool {
-	if data == nil || data.StatusCommentPullRequests == nil {
-		return true
-	}
-	return *data.StatusCommentPullRequests
-}
-
-func shouldIncludeDiscussionStatusComments(data *WorkflowData) bool {
-	if data == nil || data.StatusCommentDiscussions == nil {
-		return true
-	}
-	return *data.StatusCommentDiscussions
-}
-
 func activationEventSet(onSection string) (map[string]struct {
 }, bool) {
 	events := make(map[string]struct {
@@ -413,7 +392,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		cm.SetCrossRepoTargetRef("${{ steps.resolve-host-repo.outputs.target_checkout_ref }}")
 		checkoutRef := cm.GetCrossRepoTargetRef()
 		if data.EngineConfig != nil && data.EngineConfig.CopilotSDK {
-			if !data.ActivationContextCurrent {
+			if !data.Slices.ActivationChecks.UsesCurrentActivationContext() {
 				checkoutRef = fmt.Sprintf("${{ (steps.resolve-host-repo.outputs.target_repo == github.repository && %s) || steps.resolve-host-repo.outputs.target_checkout_ref }}", pullRequestBaseSHAExpression)
 			}
 		} else if prCheckoutRef := activationCheckoutRef(data, "steps.resolve-host-repo.outputs.target_checkout_ref"); prCheckoutRef != "" {
@@ -433,7 +412,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		// checkout is only attempted for same-repo invocations where GITHUB_TOKEN works.
 		// For cross-repo scenarios, users can enable the checkout by configuring
 		// activation-github-token or activation-github-app in the workflow frontmatter.
-		if activationTokenMayUseGitHubToken(data) {
+		if data.Slices.ActivationCredentials.MayUseGitHubToken() {
 			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
 			checkoutSteps = addSameRepoIfConditionToSteps(checkoutSteps)
 		}
@@ -500,7 +479,7 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 // includes a pull request, or when on.activation-context: current opts out of the base
 // SHA pin. fallbackExpression must be a raw GitHub Actions expression without a ${{ }} wrapper.
 func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string {
-	if data == nil || data.ActivationContextCurrent || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
+	if data == nil || data.Slices.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return ""
 	}
 	return fmt.Sprintf("${{ %s || %s }}", pullRequestBaseSHAExpression, fallbackExpression)
@@ -509,7 +488,7 @@ func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string
 // warnActivationContextCurrentPullRequest warns once per compile when on.activation-context: current
 // disables the pull request base SHA activation pin, so PR authors can change the agent's instructions.
 func (c *Compiler) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
-	if data == nil || !data.ActivationContextCurrent || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
+	if data == nil || !data.Slices.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return
 	}
 	compilerActivationJobLog.Print("on.activation-context: current disables the pull request base SHA activation pin")
@@ -613,15 +592,6 @@ func addSameRepoIfConditionToSteps(steps []string) []string {
 		result = append(result, injectIfConditionAfterName(step, sameRepoCondition))
 	}
 	return result
-}
-
-// activationTokenMayUseGitHubToken reports whether activation authentication can
-// resolve to the repository-scoped GITHUB_TOKEN at runtime.
-func activationTokenMayUseGitHubToken(data *WorkflowData) bool {
-	if data.ActivationGitHubApp != nil {
-		return data.ActivationGitHubApp.ShouldIgnoreMissingKey()
-	}
-	return data.ActivationGitHubToken == "" || data.ActivationGitHubToken == "${{ secrets.GITHUB_TOKEN }}"
 }
 
 // injectIfConditionAfterName inserts an "if:" field immediately after the "- name:"

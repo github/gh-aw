@@ -861,10 +861,9 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 			},
 		}
 		withPermissions := &WorkflowData{
-			AI:                baseData.AI,
-			SafeOutputs:       baseData.SafeOutputs,
-			Permissions:       "contents: read",
-			CachedPermissions: NewPermissionsContentsRead(),
+			AI:          baseData.AI,
+			SafeOutputs: baseData.SafeOutputs,
+			Permissions: "contents: read",
 		}
 
 		baseSteps := strings.Join(compiler.buildPullAWFContainersStep(baseData), "")

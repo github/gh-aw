@@ -9,15 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/jsonutil"
 )
 
-func (acc *importAccumulator) extractCheckoutField(fm map[string]any, fullPath string) {
-	checkoutJSON, checkoutErr := extractFieldJSONFromMap(fm, "checkout", "")
-	if checkoutErr != nil || checkoutJSON == "" || checkoutJSON == "null" || checkoutJSON == "false" {
-		return
-	}
-	acc.checkouts = append(acc.checkouts, checkoutJSON)
-	parserLog.Printf("Extracted checkout from import: %s", fullPath)
-}
-
 // extractStepAndJobFields extracts step and job configuration fields from the frontmatter
 // map. Environment variable conflict detection is performed: if the same env var is
 // defined in two different imports, an error is returned.
@@ -63,37 +54,18 @@ func (acc *importAccumulator) extractOrderedStepFields(fm map[string]any) {
 	}
 }
 
-// extractFeatureFields extracts labels, cache, feature flags, model
-// aliases, and the run-install-scripts flag from the frontmatter map.
+// extractFeatureFields extracts cache, model aliases, and the
+// run-install-scripts flag from the frontmatter map.
 //
-// Side effects: acc.labels, acc.labelsSet, acc.caches, acc.features, acc.models,
-// acc.runInstallScripts.
+// Side effects: acc.caches, acc.models, acc.runInstallScripts.
 func (acc *importAccumulator) extractFeatureFields(fm map[string]any, fullPath string) {
-	acc.mergeLabels(fm)
 	acc.appendCacheField(fm)
-	acc.appendFeaturesField(fm)
 	acc.appendModelsField(fm, fullPath)
 	acc.extractRunInstallScripts(fm, fullPath)
-}
-func (acc *importAccumulator) mergeLabels(fm map[string]any) {
-	mergeJSONStringListField(fm, "labels", "[]", acc.labelsSet, &acc.labels, func(m map[string]any, field string) (string, error) {
-		return extractFieldJSONFromMap(m, field, "[]")
-	})
 }
 func (acc *importAccumulator) appendCacheField(fm map[string]any) {
 	if cacheContent, err := extractFieldJSONFromMap(fm, "cache", "{}"); err == nil && cacheContent != "" && cacheContent != "{}" {
 		acc.caches = append(acc.caches, cacheContent)
-	}
-}
-func (acc *importAccumulator) appendFeaturesField(fm map[string]any) {
-	featuresContent, err := extractFieldJSONFromMap(fm, "features", "{}")
-	if err != nil || featuresContent == "" || featuresContent == "{}" {
-		return
-	}
-	var featuresMap map[string]any
-	if jsonErr := jsonutil.UnmarshalString(featuresContent, &featuresMap); jsonErr == nil {
-		acc.features = append(acc.features, featuresMap)
-		parserLog.Printf("Extracted features from import: %d entries", len(featuresMap))
 	}
 }
 func (acc *importAccumulator) extractPlugins(fm map[string]any) {

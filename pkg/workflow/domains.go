@@ -825,8 +825,15 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 
+func (c *Compiler) cachedAllowedDomains(data *WorkflowData) (string, bool) {
+	if c == nil || data == nil || c.compileState.allowedDomainsData != data {
+		return "", false
+	}
+	return c.compileState.allowedDomains, true
+}
+
 // computeAllowedDomainsForFirewall computes the agent egress policy.
-// The result is cached in data.CachedAllowedDomainsStr after the first call so that
+// The result is cached in per-compile state after the first call so that
 // repeated calls (e.g. from the activation job, safe-outputs steps, and agent run step)
 // do not recompute the same domain list.
 // Additionally, results are cached on the Compiler keyed by markdown path with the
@@ -835,18 +842,18 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 // Returns an error if the engine's model is malformed (e.g. a leading slash).
 func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string, error) {
 	// Return cached result if available (engine/network/tools/runtimes do not change during compilation).
-	// CachedAllowedDomainsComputed is used as the sentinel so that a legitimately empty domain
-	// list is not confused with "not yet computed".
-	if data.CachedAllowedDomainsComputed {
-		return data.CachedAllowedDomainsStr, nil
+	// Keying by data pointer distinguishes a legitimately empty domain list from "not yet computed"
+	// and prevents cross-workflow reuse when helpers are invoked on different WorkflowData instances.
+	if cached, ok := c.cachedAllowedDomains(data); ok {
+		return cached, nil
 	}
 
 	// Check the Compiler-level cache keyed by markdown path.
 	// A cached entry is reusable only when the current frontmatter hash matches.
 	if c.markdownPath != "" && data.FrontmatterHash != "" {
 		if cached, ok := c.allowedDomainsCache[c.markdownPath]; ok && cached.frontmatterHash == data.FrontmatterHash {
-			data.CachedAllowedDomainsStr = cached.domains
-			data.CachedAllowedDomainsComputed = true
+			c.compileState.allowedDomainsData = data
+			c.compileState.allowedDomains = cached.domains
 			return cached.domains, nil
 		}
 	}
@@ -874,9 +881,8 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	}
 
 	// Cache the result for subsequent calls during the same compilation.
-	// Set the boolean sentinel first so that an empty result is also treated as cached.
-	data.CachedAllowedDomainsComputed = true
-	data.CachedAllowedDomainsStr = base
+	c.compileState.allowedDomainsData = data
+	c.compileState.allowedDomains = base
 
 	// Populate the Compiler-level cache so subsequent compilations of the same
 	// workflow path and unchanged frontmatter skip this computation entirely.

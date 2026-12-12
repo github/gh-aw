@@ -1079,6 +1079,7 @@ New compiler features live in standalone packages under `pkg/workflow/feature/<n
   | `activationhooks` | `on.steps`, `on.permissions`, `on.restore-memory`, `on.needs` |
   | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
   | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
+  | `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
 
 - **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
 - **Lean adapters and shared ADR**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `resolveImportedSection`, `resolveImportedSectionValue`) instead of hand-written decode/import loops. Put query and immutable-update methods on `Config` instead of thin nil-check wrapper functions or direct mutation in adapters, skip creating an adapter file when there is no YAML rendering or cross-feature logic, avoid deprecated alias re-exports unless external packages import them, and share the single pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`) instead of adding a new ADR per migration PR.

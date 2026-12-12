@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -37,7 +38,7 @@ func TestBuildDailyAICActivationJobEnv(t *testing.T) {
 }
 
 func TestBuildActivationTextOutputEnvLines(t *testing.T) {
-	data := &WorkflowData{Bots: []string{"dependabot[bot]", "copilot[bot]"}}
+	data := &WorkflowData{Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]", "copilot[bot]"}}}}
 	lines := buildActivationTextOutputEnvLines(data, "api.github.com")
 	require.Len(t, lines, 2)
 	assert.Contains(t, lines[0], "GH_AW_ALLOWED_BOTS")

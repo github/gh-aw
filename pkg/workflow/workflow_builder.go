@@ -2,43 +2,13 @@ package workflow
 
 import (
 	"encoding/json"
-	"fmt"
-	"os"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 )
 
 var workflowBuilderLog = logger.New("workflow:workflow_builder")
-
-// ParseStaleCheckMode returns whether stale checks are disabled or use full body checking.
-func ParseStaleCheckMode(frontmatter map[string]any) (disabled, full bool) {
-	on, ok := frontmatter["on"].(map[string]any)
-	if !ok {
-		return false, false
-	}
-	switch staleCheck := on["stale-check"].(type) {
-	case bool:
-		return !staleCheck, false
-	case string:
-		return false, staleCheck == "full"
-	default:
-		return false, false
-	}
-}
-
-// ParseActivationContextCurrent reports whether on.activation-context is "current".
-// Any other value, including the default "base", keeps the pull request base SHA pin.
-func ParseActivationContextCurrent(frontmatter map[string]any) bool {
-	on, ok := frontmatter["on"].(map[string]any)
-	if !ok {
-		return false
-	}
-	activationContext, ok := on["activation-context"].(string)
-	return ok && activationContext == "current"
-}
 
 // buildInitialWorkflowData creates the initial WorkflowData struct with basic fields populated.
 //
@@ -55,19 +25,18 @@ func (c *Compiler) buildInitialWorkflowData(
 		return nil, err
 	}
 
-	inlinedImports := resolveInlinedImports(result.Frontmatter)
+	policy, err := c.resolveWorkflowPolicy(result.Frontmatter, importsResult)
+	if err != nil {
+		return nil, err
+	}
 
 	// When inlined-imports is true, agent file content is already inlined via ImportPaths → step 1b.
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
 	agentFile := importsResult.AgentFile
 	agentImportSpec := importsResult.AgentImportSpec
-	if inlinedImports {
+	if policy.InlinedImports {
 		agentFile = ""
 		agentImportSpec = ""
-	}
-	docs := c.extractMetadataDocs(result.Frontmatter)
-	if docs == "" {
-		docs = importsResult.MergedMetadataDocs
 	}
 
 	parsedFrontmatter := toolsResult.parsedFrontmatter
@@ -76,7 +45,6 @@ func (c *Compiler) buildInitialWorkflowData(
 
 	workflowData := &WorkflowData{
 		Name:                      toolsResult.workflowName,
-		AdmissionEnabled:          c.isAdmissionEnabled(result.Frontmatter),
 		FrontmatterName:           parsedFrontmatter.Name,
 		FrontmatterEmoji:          parsedFrontmatter.Emoji,
 		FrontmatterYAML:           strings.Join(result.FrontmatterLines, "\n"),
@@ -86,7 +54,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		RawMarkdown:               result.Markdown,
 		Description:               parsedFrontmatter.Description,
 		Intent:                    parsedFrontmatter.Intent,
-		Docs:                      docs,
+		Docs:                      policy.Docs,
 		Source:                    parsedFrontmatter.Source,
 		Redirect:                  parsedFrontmatter.Redirect,
 		TrackerID:                 parsedFrontmatter.TrackerID,
@@ -137,7 +105,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
 		TrialMode:                 c.trialMode,
 		TrialLogicalRepo:          c.trialLogicalRepoSlug,
-		UseSamples:                c.samplesEnabledFromImports(result.Frontmatter, importsResult.MergedFeatures),
+		UseSamples:                policy.UseSamples,
 		StrictMode:                c.strictMode,
 		AllowActionRefs:           c.allowActionRefs,
 		ValidateAWFConfig:         !c.skipValidation,
@@ -146,7 +114,9 @@ func (c *Compiler) buildInitialWorkflowData(
 		ResolvedMCPServers:        toolsResult.resolvedMCPServers,
 		HasExplicitGitHubTool:     toolsResult.hasExplicitGitHubTool,
 		ActionMode:                c.actionMode,
-		InlinedImports:            inlinedImports,
+		InlinedImports:            policy.InlinedImports,
+		TopLevelGitHubApp:         policy.GitHubApp,
+		Slices:                    FeatureSlices{WorkflowPolicy: policy},
 		EngineConfigSteps:         engineSetup.configSteps,
 	}
 	if importsResult.MergedConcurrency != "" && !hasExplicitConcurrencyGroup(result.Frontmatter) {
@@ -159,88 +129,13 @@ func (c *Compiler) buildInitialWorkflowData(
 		}
 	}
 
-	// Populate checkout configs from parsed frontmatter.
-	workflowData.CheckoutConfigs = toolsResult.parsedFrontmatter.CheckoutConfigs
-	workflowData.CheckoutDisabled = toolsResult.parsedFrontmatter.CheckoutDisabled
-	workflowData.CheckoutExplicitlyDisabled = toolsResult.parsedFrontmatter.CheckoutExplicitlyDisabled
-	workflowData.CheckoutSkipDefault = toolsResult.parsedFrontmatter.CheckoutSkipDefault
-
-	// Merge checkout configs from imported shared workflows.
-	// Imported configs are appended after the main workflow's configs so that the main
-	// workflow's entries take precedence when CheckoutManager deduplicates by (repository, path).
-	// checkout: false in the main workflow disables all checkout (including imports).
-	if !workflowData.CheckoutDisabled && importsResult.MergedCheckout != "" {
-		for line := range strings.SplitSeq(strings.TrimSpace(importsResult.MergedCheckout), "\n") {
-			if line == "" {
-				continue
-			}
-			var raw any
-			//nolint:jsonunmarshalbytesconversion // Each imported checkout line must be one complete JSON value.
-			if err := json.Unmarshal([]byte(line), &raw); err != nil {
-				return nil, fmt.Errorf("invalid imported checkout JSON: %w", err)
-			}
-			importedConfigs, err := ParseCheckoutConfigs(raw)
-			if err != nil {
-				return nil, fmt.Errorf("invalid imported checkout configuration: %w", err)
-			}
-			workflowData.CheckoutConfigs = append(workflowData.CheckoutConfigs, importedConfigs...)
-		}
-	}
-
-	// Warn when permissions.contents: none skips the default checkout but no other
-	// checkout: entries (own repo, imports) are configured, since that leaves the
-	// agent with no working-directory checkout at all (effectively equivalent to
-	// checkout: false, but without the explicit intent that flag signals).
-	if workflowData.CheckoutSkipDefault && !workflowData.CheckoutDisabled && len(workflowData.CheckoutConfigs) == 0 {
-		warningMsg := "permissions.contents: none skips the default workflow-repository checkout, " +
-			"but no other checkout: entries are configured; the agent job will have no repository " +
-			"checked out. Add a target checkout: entry, or set checkout: false to make the intent explicit."
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(warningMsg))
-		c.IncrementWarningCount()
-	}
-
-	// Auto-disable checkout for pull_request_target-only workflows when not explicitly configured.
-	// For pull_request_target events, the head branch is often deleted (closed/merged PRs)
-	// or inaccessible (fork PRs), causing the "Checkout PR branch" step to fail.
-	// Users who need checkout can explicitly set a checkout configuration in frontmatter.
-	// This block runs after import merging so that imported checkout configs prevent auto-disable.
-	// Auto-disable is skipped when pull_request (or other checkout-compatible) triggers co-exist,
-	// because those events do have accessible head branches.
+	// Mark pull_request_target-only workflows so checkout resolution and
+	// ShouldGeneratePRCheckoutStep suppress PR head checkout regardless of
+	// checkout configuration.
 	onVal := result.Frontmatter["on"]
-	hasPRT := frontmatterHasTrigger(onVal, "pull_request_target")
-	hasPR := frontmatterHasTrigger(onVal, "pull_request")
-	if hasPRT && !hasPR {
-		// Mark the workflow as pull_request_target-only so ShouldGeneratePRCheckoutStep
-		// suppresses the checkout_pr_branch.cjs step regardless of checkout configuration.
+	if frontmatterHasTrigger(onVal, "pull_request_target") && !frontmatterHasTrigger(onVal, "pull_request") {
 		workflowData.IsPullRequestTarget = true
-
-		if !workflowData.CheckoutDisabled && len(workflowData.CheckoutConfigs) == 0 {
-			if _, checkoutExplicitlySet := result.Frontmatter["checkout"]; !checkoutExplicitlySet {
-				workflowBuilderLog.Print("Auto-disabling checkout for pull_request_target workflow")
-				workflowData.CheckoutDisabled = true
-			}
-		}
 	}
-
-	// Populate check-for-updates flag: disabled when check-for-updates: false is set in frontmatter.
-	if toolsResult.parsedFrontmatter.UpdateCheck != nil {
-		workflowData.UpdateCheckDisabled = !*toolsResult.parsedFrontmatter.UpdateCheck
-	}
-
-	workflowData.StaleCheckDisabled, workflowData.StaleCheckFull = ParseStaleCheckMode(result.Frontmatter)
-	// Populate report-blocked-version flag: disabled when on.report-blocked-version: false is
-	// set in frontmatter (suppresses only the activation-stage notification issue, independent
-	// of check-for-updates and safe-outputs.report-failure-as-issue).
-	if onVal, ok := result.Frontmatter["on"]; ok {
-		if onMap, ok := onVal.(map[string]any); ok {
-			if reportBlockedVersion, ok := onMap["report-blocked-version"]; ok {
-				if boolVal, ok := reportBlockedVersion.(bool); ok && !boolVal {
-					workflowData.ReportBlockedVersionDisabled = true
-				}
-			}
-		}
-	}
-	workflowData.ActivationContextCurrent = ParseActivationContextCurrent(result.Frontmatter)
 
 	// Populate model mappings: builtin, then imported, then main-workflow aliases (main wins).
 	workflowData.ModelMappings = MergeImportedModelAliases(importsResult.MergedModels, extractMainModelAliases(result.Frontmatter))

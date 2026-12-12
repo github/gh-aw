@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	"github.com/stretchr/testify/require"
 )
 
@@ -285,9 +286,11 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 
 	t.Run("copilot token-broker rejected", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:              &EngineConfig{ID: "copilot"},
-			NetworkPermissions:        &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-			TokenBrokerCopilotRequest: true,
+			EngineConfig:       &EngineConfig{ID: "copilot"},
+			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			Slices: FeatureSlices{
+				TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
+			},
 			SubAgents: []parser.InlineSubAgent{
 				{Name: "helper", Content: "---\nmodel: router/economy\n---\nClassify.\n"},
 			},

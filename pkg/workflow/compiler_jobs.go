@@ -510,20 +510,15 @@ func jobStepsMintOTLPOIDCToken(job *Job) bool {
 // buildPreActivationAndActivationJobs builds the pre-activation and activation jobs if needed.
 // Returns whether each job was created.
 func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, frontmatter map[string]any, lockFilename string) (preActivationJobCreated bool, activationJobCreated bool, err error) {
-	data.Cooldown, err = extractCooldown(frontmatter)
-	if err != nil {
-		return
-	}
-
 	// Determine if permission checks or stop-time checks are needed
 	needsPermissionCheck := c.needsRoleCheck(data, frontmatter)
-	hasStopTime := data.StopTime != ""
+	hasStopTime := data.Slices.RunGating.HasStopTime()
 	hasSkipConditions := skipConditionsRequirePreActivationJob(data)
 	hasCommandTrigger := len(data.Command) > 0
-	hasRateLimit := data.RateLimit != nil
-	hasCooldown := data.Cooldown > 0
-	hasOnSteps := len(data.OnSteps) > 0
-	hasOnNeeds := len(data.OnNeeds) > 0
+	hasRateLimit := data.Slices.TriggerAccess.RateLimit != nil
+	hasCooldown := data.Slices.RunGating.HasCooldown()
+	hasOnSteps := len(data.Slices.ActivationHooks.Steps) > 0
+	hasOnNeeds := len(data.Slices.ActivationHooks.Needs) > 0
 	hasLabelNames := len(data.LabelNames) > 0
 	compilerJobsLog.Printf("Job configuration: needsPermissionCheck=%v, hasStopTime=%v, hasSkipConditions=%v, hasCommand=%v, hasRateLimit=%v, hasCooldown=%v, hasOnSteps=%v, hasOnNeeds=%v, hasLabelNames=%v", needsPermissionCheck, hasStopTime, hasSkipConditions, hasCommandTrigger, hasRateLimit, hasCooldown, hasOnSteps, hasOnNeeds, hasLabelNames)
 
@@ -750,7 +745,7 @@ func (c *Compiler) buildPushExperimentsStateJobWrapper(data *WorkflowData) (stri
 // buildPushEvalsStateJobWrapper builds the push_evals_state job when evals are configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushEvalsStateJobWrapper(data *WorkflowData) (string, error) {
-	if data.Evals == nil || !data.Evals.HasEvals() {
+	if !data.Slices.Evals.HasEvals() {
 		return "", nil
 	}
 

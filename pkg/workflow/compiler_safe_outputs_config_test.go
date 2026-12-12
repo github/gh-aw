@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1224,11 +1225,13 @@ func TestAddHandlerManagerConfigEnvVar(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:                   "Test Workflow",
-				SafeOutputs:            tt.safeOutputs,
-				CommentMemoryConfig:    tt.commentMemory,
-				Tools:                  tt.tools,
-				TokenBrokerCopilotTask: tt.tokenBrokerCopilotTask,
+				Name:                "Test Workflow",
+				SafeOutputs:         tt.safeOutputs,
+				CommentMemoryConfig: tt.commentMemory,
+				Tools:               tt.tools,
+				Slices: FeatureSlices{
+					TokenBroker: tokenbroker.Resolved{CopilotTask: tt.tokenBrokerCopilotTask},
+				},
 			}
 
 			var steps []string

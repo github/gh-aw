@@ -18,12 +18,6 @@ func TestMergeFrontmatterPlugins(t *testing.T) {
 	assert.Equal(t, []string{"main-a", "import-a", "import-b"}, got)
 }
 
-func TestResolveInlinedImports(t *testing.T) {
-	assert.True(t, resolveInlinedImports(map[string]any{"inlined-imports": true}))
-	assert.False(t, resolveInlinedImports(map[string]any{"inlined-imports": false}))
-	assert.False(t, resolveInlinedImports(map[string]any{}))
-}
-
 func TestWorkflowBuilderExtractConcurrencySection(t *testing.T) {
 	compiler := NewCompiler()
 

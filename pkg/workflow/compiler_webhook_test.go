@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -123,7 +124,11 @@ func TestWebhookTriggerLoweringPreservesSource(t *testing.T) {
 `), &frontmatter))
 	original, err := json.Marshal(frontmatter)
 	require.NoError(t, err)
-	data := &WorkflowData{WorkflowID: "webhook-test", ParsedFrontmatter: &FrontmatterConfig{}}
+	data := &WorkflowData{
+		WorkflowID:        "webhook-test",
+		ParsedFrontmatter: &FrontmatterConfig{},
+		Slices:            FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
+	}
 	compiler := newWebhookCompiler()
 	lowered, err := compiler.processWebhookTriggers(frontmatter, data)
 	require.NoError(t, err)
@@ -401,7 +406,11 @@ func TestGatewayDispatchRejectsOtherTriggers(t *testing.T) {
 				require.Error(t, err)
 				var frontmatter map[string]any
 				require.NoError(t, yaml.Unmarshal([]byte("on:\n  "+trigger+"\n  gateway-dispatch:\n    projects-items: {project_id: PVT_example}\n"), &frontmatter))
-				_, err = newWebhookCompiler().processWebhookTriggers(frontmatter, &WorkflowData{WorkflowID: "webhook-test", ParsedFrontmatter: &FrontmatterConfig{}})
+				_, err = newWebhookCompiler().processWebhookTriggers(frontmatter, &WorkflowData{
+					WorkflowID:        "webhook-test",
+					ParsedFrontmatter: &FrontmatterConfig{},
+					Slices:            FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: triggeraccess.DefaultRoles()}},
+				})
 				require.ErrorContains(t, err, "on.gateway-dispatch is exclusive")
 			})
 		}

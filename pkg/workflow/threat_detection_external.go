@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	yamlparser "github.com/goccy/go-yaml"
 )
 
@@ -128,12 +129,9 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 		Jobs:                 data.Jobs,
 		Permissions:          data.Permissions,
 		ParsedFrontmatter:    data.ParsedFrontmatter,
-		CachedPermissions:    data.CachedPermissions,
 		IsDetectionRun:       true,
-		AdmissionEnabled:     admissionBudgetOutputsEnabled(data),
 		RunnerConfig:         data.RunnerConfig,
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
-		CompiledVersion:      data.CompiledVersion,
 		ContainerPinMappings: maps.Clone(data.ContainerPinMappings),
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{
@@ -144,7 +142,8 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 			},
 		},
 	}
-	inheritTokenBrokerConfig(data, detectionData)
+	detectionData.Slices.RunGating = rungating.Resolved{Admission: admissionBudgetOutputsEnabled(data)}
+	detectionData.Slices.TokenBroker = data.Slices.TokenBroker
 	if isOTLPEnabled(data) {
 		detectionData.Slices.ExcludedEnv = detectionData.Slices.ExcludedEnv.Append(otlpSandboxExcludedEnvVarNames...)
 	}

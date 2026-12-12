@@ -10,7 +10,7 @@ import (
 func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *WorkflowData) (map[string]any, error) {
 	if on, ok := frontmatter["on"].(map[string]any); ok {
 		if _, gateway := on["gateway-dispatch"]; gateway {
-			if err := c.requireWebhookTriggers(c.extractRoles(frontmatter)); err != nil {
+			if err := c.requireWebhookTriggers(data.Slices.TriggerAccess.Roles); err != nil {
 				return nil, err
 			}
 		}
@@ -42,7 +42,7 @@ func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *Work
 	// Preserve source frontmatter for metadata and hashing; only lower the trigger copy.
 	frontmatter = maps.Clone(frontmatter)
 	on = maps.Clone(on)
-	if err := c.requireWebhookTriggers(c.extractRoles(frontmatter)); err != nil {
+	if err := c.requireWebhookTriggers(data.Slices.TriggerAccess.Roles); err != nil {
 		return nil, err
 	}
 	delete(on, "gateway-dispatch")

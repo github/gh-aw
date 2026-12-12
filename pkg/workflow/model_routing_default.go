@@ -352,7 +352,7 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 }
 
 func defaultModelRoutingExecutionIneligibility(data *WorkflowData) string {
-	if data.TokenBrokerCopilotRequest || data.TokenBrokerCopilotTask || enclavesEnabled(data) {
+	if data.Slices.TokenBroker.HasCopilotCapability() || enclavesEnabled(data) {
 		return "custom inference credentials or enclaves"
 	}
 	if conflict := modelRoutingRuntimeCompatibility(data); conflict != nil {
@@ -395,10 +395,10 @@ func envMayChooseModel(env map[string]string) bool {
 // Activation would then resolve model variables in a different environment from
 // the agent, so the implicit default is skipped conservatively.
 func manualApprovalEnvironmentDiffers(data *WorkflowData) bool {
-	if data.ManualApproval == "" {
+	if !data.Slices.RunGating.HasManualApproval() {
 		return false
 	}
-	return jobEnvironmentName(data.Environment) != data.ManualApproval
+	return jobEnvironmentName(data.Environment) != data.Slices.RunGating.ManualApproval
 }
 
 // jobEnvironmentName returns the environment name from a job `environment:`

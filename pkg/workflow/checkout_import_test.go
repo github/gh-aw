@@ -296,3 +296,55 @@ checkout:
 	assert.Equal(t, "feature-branch", entry.ref, "Main workflow's ref should take precedence")
 	assert.False(t, cm.HasAppAuth(), "Checkout manager should report no app auth (main token takes precedence)")
 }
+
+// TestCheckoutImportPullRequestTargetPreventsAutoDisable verifies that a
+// pull_request_target-only workflow with no local checkout keeps an imported
+// checkout instead of auto-disabling.
+func TestCheckoutImportPullRequestTargetPreventsAutoDisable(t *testing.T) {
+	compiler := NewCompiler(WithVersion("1.0.0"))
+
+	tmpDir := t.TempDir()
+	workflowsDir := filepath.Join(tmpDir, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowsDir, 0755))
+
+	sharedWorkflow := `---
+checkout:
+  repository: org/target-repo
+  ref: main
+  path: target-repo
+---
+
+# Shared Checkout
+`
+	require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "shared-checkout.md"), []byte(sharedWorkflow), 0644))
+
+	mainWorkflow := `---
+on:
+  pull_request_target:
+    types: [opened]
+permissions:
+  contents: read
+imports:
+  - ./shared-checkout.md
+---
+
+# Main Workflow
+`
+	mainFile := filepath.Join(workflowsDir, "main.md")
+	require.NoError(t, os.WriteFile(mainFile, []byte(mainWorkflow), 0644))
+
+	origDir, err := os.Getwd()
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(workflowsDir))
+	defer func() { _ = os.Chdir(origDir) }()
+
+	data, err := compiler.ParseWorkflowFile("main.md")
+	require.NoError(t, err)
+
+	assert.True(t, data.IsPullRequestTarget)
+	assert.False(t, data.CheckoutDisabled, "Imported checkout should prevent pull_request_target auto-disable")
+	assert.False(t, data.Slices.Checkout.Disabled)
+	require.Len(t, data.CheckoutConfigs, 1)
+	require.Len(t, data.Slices.Checkout.Entries, 1)
+	assert.Equal(t, "org/target-repo", data.Slices.Checkout.Entries[0].Repository)
+}

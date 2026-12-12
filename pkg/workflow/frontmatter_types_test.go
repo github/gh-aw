@@ -486,27 +486,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 
 	})
 
-	t.Run("parses on.needs config", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"on": map[string]any{
-				"workflow_dispatch": map[string]any{},
-				"needs":             []any{"secrets_fetcher", "config_loader"},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if len(config.OnNeeds) != 2 {
-			t.Fatalf("expected 2 on.needs entries, got %d", len(config.OnNeeds))
-		}
-		if config.OnNeeds[0] != "secrets_fetcher" || config.OnNeeds[1] != "config_loader" {
-			t.Fatalf("unexpected on.needs entries: %#v", config.OnNeeds)
-		}
-	})
-
 	t.Run("handles timeout-minutes as int", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"timeout-minutes": 60,
@@ -1774,56 +1753,22 @@ func TestRuntimesConfigToMap_Cooldown(t *testing.T) {
 	}
 }
 
-func TestParseFrontmatterConfigCheckoutDisabled(t *testing.T) {
-	t.Run("checkout: false sets CheckoutDisabled", func(t *testing.T) {
+func TestParseFrontmatterConfigIgnoresCheckoutSection(t *testing.T) {
+	// checkout is decoded exclusively by the checkout feature slice rather than
+	// FrontmatterConfig.
+	for _, value := range []any{
+		false,
+		true,
+		map[string]any{"fetch-depth": 0},
+	} {
 		frontmatter := map[string]any{
 			"name":     "test-workflow",
 			"engine":   "claude",
-			"checkout": false,
+			"checkout": value,
 		}
-
 		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if !config.CheckoutDisabled {
-			t.Error("CheckoutDisabled should be true when checkout: false is set")
-		}
-		if len(config.CheckoutConfigs) != 0 {
-			t.Errorf("CheckoutConfigs should be empty when checkout: false is set, got %d entries", len(config.CheckoutConfigs))
-		}
-	})
-
-	t.Run("checkout: true is rejected", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"name":     "test-workflow",
-			"engine":   "claude",
-			"checkout": true,
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.ErrorContains(t, err, "checkout must be an object or an array of objects")
-		assert.Nil(t, config)
-	})
-
-	t.Run("checkout object leaves CheckoutDisabled false", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"name":   "test-workflow",
-			"engine": "claude",
-			"checkout": map[string]any{
-				"fetch-depth": 0,
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if config.CheckoutDisabled {
-			t.Error("CheckoutDisabled should be false when checkout is an object")
-		}
-		if len(config.CheckoutConfigs) == 0 {
-			t.Error("CheckoutConfigs should be populated when checkout is an object")
-		}
-	})
+		require.NoError(t, err)
+		require.NotNil(t, config)
+		assert.NotContains(t, config.ToMap(), "checkout")
+	}
 }

@@ -234,22 +234,6 @@ type ExperimentConfig struct {
 	Continual *ContinualExperimentConfig `json:"continual,omitempty"`
 }
 
-// RateLimitConfig represents rate limiting configuration for workflow triggers
-// Limits how many times a user can trigger a workflow within a time window
-type RateLimitConfig struct {
-	Max          int      `json:"max-runs-per-window,omitempty"` // Maximum runs allowed per user per time window (default: 5)
-	Window       int      `json:"window,omitempty"`              // Time window in minutes (default: 60)
-	Events       []string `json:"events,omitempty"`              // Event types to apply rate limiting to (e.g., ["workflow_dispatch", "issue_comment"])
-	IgnoredRoles []string `json:"ignored-roles,omitempty"`       // Roles that are exempt from rate limiting (e.g., ["admin", "maintainer"])
-}
-
-// TokenBrokerConfig selects the independent Copilot capabilities to authenticate
-// through the OIDC token broker.
-type TokenBrokerConfig struct {
-	CopilotRequest bool `json:"copilot-request,omitempty" yaml:"copilot-request,omitempty"`
-	CopilotTask    bool `json:"copilot-task,omitempty" yaml:"copilot-task,omitempty"`
-}
-
 // FrontmatterConfig represents the structured configuration from workflow frontmatter
 // This provides compile-time type safety and clearer error messages compared to map[string]any
 type FrontmatterConfig struct {
@@ -277,8 +261,7 @@ type FrontmatterConfig struct {
 	MaxTurnCacheMisses          *int32                       `json:"max-turn-cache-misses,omitempty"`
 	MaxToolDenials              *TemplatableInt32            `json:"max-tool-denials,omitempty"`
 	MaxToolCalls                *TemplatableInt32            `json:"max-tool-calls,omitempty"`
-	Strict                      *bool                        `json:"strict,omitempty"` // Pointer to distinguish unset from false
-	TokenBroker                 *TokenBrokerConfig           `json:"token-broker,omitempty" yaml:"token-broker,omitempty"`
+	Strict                      *bool                        `json:"strict,omitempty"`  // Pointer to distinguish unset from false
 	Private                     *bool                        `json:"private,omitempty"` // If true, workflow cannot be added to other repositories
 	Labels                      []string                     `json:"labels,omitempty"`
 	Skills                      []any                        `json:"skills,omitempty"`
@@ -295,8 +278,6 @@ type FrontmatterConfig struct {
 
 	// Event and trigger configuration
 	On          map[string]any `json:"on,omitempty"`          // Complex trigger config with many variants (too dynamic to type)
-	OnNeeds     []string       `json:"-"`                     // New typed field extracted from on.needs (not in JSON to avoid conflict)
-	OnStopAfter string         `json:"-"`                     // Typed field extracted from on.stop-after (not in JSON to avoid conflict). Accepts a relative delta ("+25h"), an absolute timestamp, or a GitHub Actions expression (e.g. "${{ inputs.stop-after }}").
 	Permissions map[string]any `json:"permissions,omitempty"` // Deprecated: use PermissionsTyped (can be string or map)
 	Concurrency map[string]any `json:"concurrency,omitempty"`
 	If          string         `json:"if,omitempty"`
@@ -344,21 +325,6 @@ type FrontmatterConfig struct {
 	ModelPolicyAllowed []string `json:"-"`
 	// ModelPolicyBlocked is the experimental frontmatter models.blocked (denylist), merged as a union across imports.
 	ModelPolicyBlocked []string `json:"-"`
-
-	// Update check configuration.
-	// When set to false, the version update check step is skipped in the activation job.
-	// This flag is not allowed in strict mode.
-	UpdateCheck *bool `json:"check-for-updates,omitempty"`
-
-	// Checkout configuration for the agent job.
-	// Controls how actions/checkout is invoked.
-	// Can be a single CheckoutConfig object or an array of CheckoutConfig objects.
-	// Set to false to disable the default checkout step entirely.
-	Checkout                   any               `json:"checkout,omitempty"` // Raw value (object, array, or false)
-	CheckoutConfigs            []*CheckoutConfig `json:"-"`                  // Parsed checkout configs (not in JSON)
-	CheckoutDisabled           bool              `json:"-"`                  // true when checkout: false is set in frontmatter
-	CheckoutExplicitlyDisabled bool              `json:"-"`                  // true only when checkout: false is explicitly written by the user in frontmatter
-	CheckoutSkipDefault        bool              `json:"-"`                  // true when permissions.contents: none skips only the default workflow-repository checkout
 
 	// Model is the top-level LLM model default. An engine.model value overrides it
 	// for that engine instance.

@@ -12,13 +12,13 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "central-slash-workflow-test")
-	statusComment := true
+	statusComment := activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	originalVersion := compilerVersion
 	originalIsRelease := isReleaseBuild
@@ -35,34 +35,42 @@ func TestGenerateCentralSlashCommandWorkflow_GeneratesWorkflow(t *testing.T) {
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"issue_comment", "issues"},
 			CommandCentralized: true,
-			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-			FrontmatterEmoji:   "🤖",
-			StatusComment:      &statusComment,
+			Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
+				StatusComment: statusComment,
+			}},
+			FrontmatterEmoji: "🤖",
 		},
 		{
 			WorkflowID:         "triage-pr",
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"pull_request", "pull_request_comment"},
 			CommandCentralized: true,
-			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket}},
-			StatusComment:      &statusComment,
+			Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket},
+				StatusComment: statusComment,
+			}},
 		},
 		{
 			WorkflowID:         "cloclo",
 			Command:            []string{"cloclo"},
 			CommandEvents:      []string{"discussion_comment"},
 			CommandCentralized: true,
-			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}},
-			StatusComment:      &statusComment,
+			Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart},
+				StatusComment: statusComment,
+			}},
 		},
 		{
 			WorkflowID:                "ci-doctor",
 			LabelCommand:              []string{"ci-doctor"},
 			LabelCommandEvents:        []string{"pull_request"},
 			LabelCommandDecentralized: true,
-			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-			FrontmatterEmoji:          "🏷️",
-			StatusComment:             &statusComment,
+			Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
+				StatusComment: statusComment,
+			}},
+			FrontmatterEmoji: "🏷️",
 		},
 		{
 			WorkflowID:         "daily-summary",
@@ -256,7 +264,7 @@ func TestCollectCentralLabelCommandRoutes_IncludesSlashCentralizedLabelCommands(
 			CommandCentralized: true,
 			LabelCommand:       []string{"triage"},
 			LabelCommandEvents: []string{"issues"},
-			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+			Slices:             FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}},
 		},
 	}
 
@@ -316,45 +324,61 @@ func TestCollectCentralSlashCommandRoutes_UnionizesMergedEvents(t *testing.T) {
 	require.NotContains(t, mergedEvents, "discussion")
 }
 
-func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testing.T) {
-	disable := false
-	enable := true
+func TestCollectCentralSlashCommandRoutes_RespectsFeedbackEventTargets(t *testing.T) {
 	data := []*WorkflowData{
 		{
-			WorkflowID:                "issue-only",
-			Command:                   []string{"triage"},
-			CommandEvents:             []string{"issue_comment", "pull_request_comment"},
-			CommandCentralized:        true,
-			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes, PullRequestsDisabled: true}},
-			StatusComment:             &enable,
-			StatusCommentIssues:       &enable,
-			StatusCommentPullRequests: &disable,
+			WorkflowID:         "split-feedback",
+			Command:            []string{"triage"},
+			CommandEvents:      []string{"issue_comment", "pull_request_comment"},
+			CommandCentralized: true,
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, PullRequestsDisabled: true},
+					StatusComment: activationfeedback.StatusCommentConfig{
+						Mode:           activationfeedback.StatusCommentEnabled,
+						IssuesDisabled: true,
+					},
+				},
+			},
 		},
 		{
-			WorkflowID:                "pr-only-disabled",
-			Command:                   []string{"triage"},
-			CommandEvents:             []string{"pull_request_comment"},
-			CommandCentralized:        true,
-			Slices:                    FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket, PullRequestsDisabled: true}},
-			StatusComment:             &enable,
-			StatusCommentPullRequests: &disable,
+			WorkflowID:         "pr-only-disabled",
+			Command:            []string{"triage"},
+			CommandEvents:      []string{"pull_request_comment"},
+			CommandCentralized: true,
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket, PullRequestsDisabled: true},
+					StatusComment: activationfeedback.StatusCommentConfig{
+						Mode:                 activationfeedback.StatusCommentEnabled,
+						PullRequestsDisabled: true,
+					},
+				},
+			},
 		},
 		{
-			WorkflowID:               "discussion-enabled",
-			Command:                  []string{"triage"},
-			CommandEvents:            []string{"discussion_comment"},
-			CommandCentralized:       true,
-			Slices:                   FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}},
-			StatusComment:            &enable,
-			StatusCommentDiscussions: &enable,
+			WorkflowID:         "discussion-enabled",
+			Command:            []string{"triage"},
+			CommandEvents:      []string{"discussion_comment"},
+			CommandCentralized: true,
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart},
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 		},
 		{
 			WorkflowID:         "none-reaction",
 			Command:            []string{"triage"},
 			CommandEvents:      []string{"issue_comment"},
 			CommandCentralized: true,
-			Slices:             FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeNone}},
-			StatusComment:      &enable,
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionNone},
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 		},
 	}
 
@@ -364,7 +388,7 @@ func TestCollectCentralSlashCommandRoutes_RespectsReactionEventTargets(t *testin
 	for _, route := range routesByCommand["triage"] {
 		routeReactions[route.Workflow] = append(routeReactions[route.Workflow], route.AIReaction+"|"+strconv.FormatBool(route.StatusComment)+"|"+strings.Join(route.Events, ","))
 	}
-	require.ElementsMatch(t, []string{"eyes|true|issue_comment", "|false|pull_request_comment"}, routeReactions["issue-only"])
+	require.ElementsMatch(t, []string{"eyes|false|issue_comment", "|true|pull_request_comment"}, routeReactions["split-feedback"])
 	require.Equal(t, []string{"|false|pull_request_comment"}, routeReactions["pr-only-disabled"])
 	require.Equal(t, []string{"heart|true|discussion_comment"}, routeReactions["discussion-enabled"])
 	require.Equal(t, []string{"|true|issue_comment"}, routeReactions["none-reaction"])

@@ -10,6 +10,50 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMicroVMRunnerValidation(t *testing.T) {
+	const floor = string(constants.AWFSelfHostedMicroVMMinVersion)
+	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
+		for _, tc := range []struct {
+			name                   string
+			runner                 any
+			version, command, want string
+		}{
+			{"hosted legacy", "ubuntu-24.04", "v0.28.49", "", ""},
+			{"opaque label", "build-fleet", "v0.28.49", "", ""},
+			{"self-hosted old override", []any{"self-hosted", "linux", "x64"}, "v0.29.25", "", floor},
+			{"opaque group", map[string]any{"group": "larger-runners"}, "v0.28.49", "", ""},
+			{"group with self-hosted label", map[string]any{"group": "lab", "labels": []any{"self-hosted"}}, "latest", "", floor},
+			{"branch pin", "self-hosted", "main", "", floor},
+			{"partial version", "self-hosted", "v1", "", floor},
+			{"custom installer", "self-hosted", floor, "custom-awf", "omit sandbox.agent.command"},
+			{"self-hosted at floor", "self-hosted", floor, "", ""},
+			{"effective firewall pin", "self-hosted", "", "", ""},
+		} {
+			t.Run(string(runtime)+"/"+tc.name, func(t *testing.T) {
+				data := &WorkflowData{
+					ParsedFrontmatter:  &FrontmatterConfig{RunsOn: tc.runner},
+					SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: tc.version, Command: tc.command}},
+					NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: floor}},
+					Tools:              map[string]any{"github": map[string]any{"mode": "remote"}},
+				}
+				err := validateSandboxConfig(data)
+				if tc.want == "" {
+					require.NoError(t, err)
+				} else {
+					require.ErrorContains(t, err, tc.want)
+				}
+			})
+		}
+		t.Run(string(runtime)+"/containerized", func(t *testing.T) {
+			data := &WorkflowData{
+				Container:     "container: ubuntu:24.04",
+				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: floor}},
+			}
+			require.ErrorContains(t, validateSandboxConfig(data), "containerized workflow job")
+		})
+	}
+}
+
 // TestSandboxTypeEnumValidation tests that sandbox type enum values are correctly validated
 func TestSandboxTypeEnumValidation(t *testing.T) {
 	tests := []struct {

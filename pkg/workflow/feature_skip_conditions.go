@@ -279,7 +279,7 @@ func (c *Compiler) appendSkipBotsStep(data *WorkflowData, bots []string, steps [
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_BOTS: %q\n", strings.Join(bots, ",")))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
-	if data.AllowBotAuthoredTriggerComment {
+	if data.Slices.TriggerAccess.AllowBotAuthoredTriggerComment {
 		steps = append(steps, "          GH_AW_ALLOW_BOT_AUTHORED_TRIGGER_COMMENT: \"true\"\n")
 	}
 	steps = append(steps, "        with:\n")

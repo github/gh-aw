@@ -17,7 +17,7 @@ func evalsBranchName(workflowID string) string {
 }
 
 func (c *Compiler) hasEvalsJob(data *WorkflowData) bool {
-	return data.Evals.HasEvals() || adaptiveRoutingActive(data)
+	return data.Slices.Evals.HasEvals() || adaptiveRoutingActive(data)
 }
 
 func evalsAgentSucceeded() ConditionNode {
@@ -59,7 +59,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	if adaptiveRoutingActive(data) {
 		agentFailed := ConditionNode(BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
 		if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
-			if data.Evals.HasEvals() {
+			if data.Slices.Evals.HasEvals() {
 				agentResult = BuildOr(agentResult, BuildAnd(agentFailed, prCond))
 			} else {
 				agentResult = BuildAnd(BuildOr(agentResult, agentFailed), prCond)
@@ -72,11 +72,11 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 	// Determine runs-on: use evals override if set, otherwise ubuntu-latest.
 	runsOn := "runs-on: ubuntu-latest"
-	if data.Evals != nil && data.Evals.RunsOn != "" {
-		runsOn = normalizeRunsOnSnippet(data.Evals.RunsOn)
+	if rendered := renderRunsOnSnippet(data.Slices.Evals.RunsOn); rendered != "" {
+		runsOn = normalizeRunsOnSnippet(rendered)
 	}
 
-	permissions := buildEvalsJobPermissions(data, decisionsData)
+	permissions := c.buildEvalsJobPermissions(data, decisionsData)
 	steps = append(steps, c.buildTokenBrokerInvalidationStep(decisionsData)...)
 
 	job := &Job{
@@ -91,7 +91,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 		},
 		Steps: steps,
 	}
-	if !data.Evals.HasEvals() {
+	if !data.Slices.Evals.HasEvals() {
 		// Two Decisions requests time out after two minutes each. Bound the new
 		// judge-only job without changing existing workflow evals timeouts.
 		job.TimeoutMinutes = 10
@@ -123,9 +123,9 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 	return append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 }
 
-func buildEvalsJobPermissions(data, decisionsData *WorkflowData) string {
+func (c *Compiler) buildEvalsJobPermissions(data, decisionsData *WorkflowData) string {
 	brokeredInference := usesTokenBrokerInference(decisionsData)
-	copilotRequestsEnabled := decisionsData.AI == "copilot" && hasCopilotRequestsWritePermission(data) && !brokeredInference
+	copilotRequestsEnabled := decisionsData.AI == "copilot" && c.cachedPermissions(data).HasCopilotRequestsWrite() && !brokeredInference
 	perms := NewPermissionsContentsRead()
 	if copilotRequestsEnabled {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
@@ -142,7 +142,7 @@ func buildEvalsJobPermissions(data, decisionsData *WorkflowData) string {
 // buildPushEvalsStateJob creates a job that downloads the evals artifact and commits it to a
 // git branch ("evals/{sanitizedID}") so eval results can be read even when artifacts are absent.
 func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
-	if data.Evals == nil || !data.Evals.HasEvals() {
+	if !data.Slices.Evals.HasEvals() {
 		return nil, nil
 	}
 

@@ -436,10 +436,13 @@ func (c *Compiler) pinServices() actionPinServices {
 		c.actionPinWarnings = make(map[string]bool)
 	}
 	return actionPinServices{
-		ctx:                c.requestContext(),
-		cache:              c.actionCache,
-		resolver:           c.actionResolver,
-		warnings:           c.actionPinWarnings,
-		recordGeneratedRef: c.recordGeneratedActionRef,
+		ctx:                     c.requestContext(),
+		cache:                   c.actionCache,
+		resolver:                c.actionResolver,
+		warnings:                c.actionPinWarnings,
+		recordGeneratedRef:      c.recordGeneratedActionRef,
+		recordResolutionFailure: c.recordActionResolutionFailure,
+		compiledVersion:         c.compiledVersionForEmission(),
+		allowedDomains:          c.cachedAllowedDomains,
 	}
 }

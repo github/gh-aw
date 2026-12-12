@@ -96,7 +96,7 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 			return errors.New("safe-outputs.report-issues: false is incompatible with trigger reaction cleanup requiring issues: write; disable reaction cleanup or enable issue reporting")
 		}
 	}
-	if usesStartedStatusComment(data) {
+	if data.Slices.ActivationFeedback.StatusComment.Started() {
 		ctx := newActivationBuildContext(data, false, "", "")
 		ctx.hasReaction = false
 		perms := NewPermissions()
@@ -179,7 +179,7 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 	}
 	steps = append(steps, failedJobsSteps...)
 	// Only add the conclusion update step if status comments are explicitly enabled
-	if usesStartedStatusComment(data) {
+	if data.Slices.ActivationFeedback.StatusComment.Started() {
 		var token string
 		stepCondition := "always()"
 		if data.SafeOutputs != nil && data.SafeOutputs.AddComments != nil {
@@ -234,12 +234,12 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
-	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.LSPStructuralDiffs, data.structuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
+	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.Slices.RunGating.Admission, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.LSPStructuralDiffs, data.structuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
 	if !data.GHES {
 		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
 	}
-	if data.AdmissionEnabled {
+	if data.Slices.RunGating.Admission {
 		if err := validateAdmissionWorkflowHashes(data); err != nil {
 			return nil, err
 		}

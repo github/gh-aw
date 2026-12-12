@@ -590,17 +590,13 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		ensureDefaultMCPGatewayConfig(data)
 	}
 
-	// Propagate the compiler version so engine installation steps can embed it as
-	// GH_AW_COMPILED_VERSION, enabling compat.json-based toolcache resolution at runtime.
-	// Non-release builds intentionally normalize this to "dev" to avoid lock-file churn.
-	if data.CompiledVersion == "" {
-		data.CompiledVersion = GetCompiledVersionForEmission(c.version)
-	}
-
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	pins := c.pinServices()
 	installSteps := getEngineInstallationStepsWithPins(engine, data, pins)
 	c.compileState.durableExecutionPlan = nil
+	if guard := generateMicroVMRunnerGuard(data); guard != nil {
+		installSteps = append([]GitHubActionStep{guard}, installSteps...)
+	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
 		plan, planErr := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 		if planErr != nil {
@@ -706,8 +702,8 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	//
 	// IMPORTANT: This must run BEFORE pre-agent-steps (below) so that APM-restored skills
 	// placed in .github/skills/ by pre-agent-steps are not clobbered by this restore.
-	hasPRCheckout := ShouldGeneratePRCheckoutStep(data)
-	if shouldRestoreAgentConfigFolders(data, engine) {
+	hasPRCheckout := c.shouldGeneratePRCheckoutStep(data)
+	if c.shouldRestoreAgentConfigFolders(data, engine) {
 		folders, files := resolveAgentManifestPaths(c.engineRegistry, data)
 		generateRestoreBaseGitHubFoldersStep(yaml,
 			folders,

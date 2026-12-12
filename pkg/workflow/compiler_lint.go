@@ -135,7 +135,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 	}
 	input := workflowlint.Input{
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
-		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Roles, ResolvedMCPScripts: resolvedScripts,
+		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Slices.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
 		CompiledWorkflow: true,
@@ -155,7 +155,7 @@ func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]st
 	// Authored pin failures must not inherit a matching compiler-generated fallback.
 	// Authored pre-/post-/agent steps are pinned before rendering; unresolved
 	// literal collisions are covered here without re-parsing their YAML strings.
-	for _, failure := range data.ActionResolutionFailures {
+	for _, failure := range c.allActionResolutionFailures(data) {
 		if failure.compilerGenerated {
 			continue
 		}
@@ -174,7 +174,7 @@ func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]st
 			}
 		}
 	}
-	for _, step := range data.OnSteps {
+	for _, step := range data.Slices.ActivationHooks.Steps {
 		removeAuthoredActionRef(generated, step)
 	}
 	for _, step := range secretMaskingSteps(data) {

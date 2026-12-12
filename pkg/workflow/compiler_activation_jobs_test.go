@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -66,9 +67,9 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:     "Test Workflow",
-		Command:  []string{"test"},
-		StopTime: "2024-12-31T23:59:59Z",
+		Name:    "Test Workflow",
+		Command: []string{"test"},
+		Slices:  FeatureSlices{RunGating: rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"}},
 	}
 
 	job, err := compiler.buildPreActivationJob(workflowData, false)
@@ -81,7 +82,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 		"Steps should include stop-time check")
 	assert.Contains(t, stepsStr, "GH_AW_STOP_TIME",
 		"Steps should include stop-time environment variable")
-	assert.Contains(t, stepsStr, workflowData.StopTime,
+	assert.Contains(t, stepsStr, workflowData.Slices.RunGating.StopTime,
 		"Steps should include the actual stop-time value")
 }
 
@@ -121,7 +122,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:    "Test Workflow",
 				Command: []string{"test"},
-				Slices:  FeatureSlices{Reactions: reactions.Config{Type: reactions.Type(tt.reaction)}},
+				Slices:  FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.reaction)}}},
 			}
 
 			// Pre-activation job should NOT contain the reaction step any more
@@ -239,7 +240,7 @@ func TestBuildActivationJob_WithReaction(t *testing.T) {
 		Name:            "Test Workflow",
 		Command:         []string{"echo", "test"},
 		MarkdownContent: "# Test\n\nContent",
-		Slices:          FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket}},
+		Slices:          FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket}}},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -260,7 +261,7 @@ func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		Slices:          FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}},
+		Slices:          FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart}}},
 		MarkdownContent: "# Test\n\nContent",
 	}
 
@@ -335,8 +336,8 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Environment:    tt.environment,
-				ManualApproval: tt.approval,
+				Environment: tt.environment,
+				Slices:      FeatureSlices{RunGating: rungating.Resolved{ManualApproval: tt.approval}},
 			}
 			job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
@@ -347,8 +348,8 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 
 func TestBuildActivationJob_ManualApprovalPreservesEnvironmentDeployment(t *testing.T) {
 	data := &WorkflowData{
-		Environment:    "environment:\n  name: production\n  url: https://example.com\n  deployment: false",
-		ManualApproval: "approval",
+		Environment: "environment:\n  name: production\n  url: https://example.com\n  deployment: false",
+		Slices:      FeatureSlices{RunGating: rungating.Resolved{ManualApproval: "approval"}},
 	}
 
 	job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
@@ -641,10 +642,12 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:     "Integration Test Workflow",
-		Command:  []string{"test"},
-		StopTime: "2024-12-31T23:59:59Z",
-		Slices:   FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+		Name:    "Integration Test Workflow",
+		Command: []string{"test"},
+		Slices: FeatureSlices{
+			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
+			RunGating:          rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},

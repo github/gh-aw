@@ -85,7 +85,7 @@ func TestHTTPMCPDomainsOnlyAllowedForSanitization(t *testing.T) {
 				domains, err := compiler.computeAllowedDomainsForSanitization(data)
 				require.NoError(t, err)
 				assert.Equal(t, tt.domain, domains)
-				assert.Empty(t, data.CachedAllowedDomainsStr)
+				assert.Empty(t, compiler.compileState.allowedDomains)
 				firewall, err := compiler.computeAllowedDomainsForFirewall(data)
 				require.NoError(t, err)
 				assert.Empty(t, firewall, "sanitization must not widen agent egress")

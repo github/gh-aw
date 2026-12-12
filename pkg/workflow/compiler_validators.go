@@ -388,7 +388,7 @@ func (c *Compiler) validateThreatDetectionSandboxRequirement(workflowData *Workf
 
 func (c *Compiler) validateConcurrencyConfiguration(workflowData *WorkflowData, markdownPath string) error {
 	workflowLog.Printf("Validating workflow-level concurrency configuration")
-	if err := validateWorkflowConcurrency(workflowData, markdownPath); err != nil {
+	if err := c.validateWorkflowConcurrency(workflowData, markdownPath); err != nil {
 		return err
 	}
 	if workflowData.ConcurrencyJobDiscriminator != "" {
@@ -416,27 +416,48 @@ func (c *Compiler) validateConcurrencyConfiguration(workflowData *WorkflowData, 
 	return nil
 }
 
-func validateWorkflowConcurrency(workflowData *WorkflowData, markdownPath string) error {
+func (c *Compiler) validateWorkflowConcurrency(workflowData *WorkflowData, markdownPath string) error {
 	if workflowData.Concurrency == "" {
 		return nil
 	}
 	if err := validateConcurrencyQueueConfiguration(workflowData.Concurrency); err != nil {
 		return formatCompilerError(markdownPath, "error", "workflow-level concurrency validation failed: "+err.Error(), err)
 	}
-	if workflowData.CachedConcurrencyGroupExprSet {
-		if workflowData.CachedConcurrencyGroupExprErr != nil {
-			return formatCompilerError(markdownPath, "error", "workflow-level concurrency validation failed: "+workflowData.CachedConcurrencyGroupExprErr.Error(), workflowData.CachedConcurrencyGroupExprErr)
-		}
-		return nil
-	}
-	groupExpr := extractConcurrencyGroupFromYAML(workflowData.Concurrency)
-	if groupExpr == "" {
-		return nil
-	}
-	if err := validateConcurrencyGroupExpression(groupExpr); err != nil {
+	if err := c.validateCachedConcurrencyGroupExpr(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", "workflow-level concurrency validation failed: "+err.Error(), err)
 	}
 	return nil
+}
+
+func (c *Compiler) validateCachedConcurrencyGroupExpr(workflowData *WorkflowData) error {
+	if c != nil && workflowData != nil && c.compileState.concurrencyData == workflowData {
+		return c.compileState.concurrencyGroupExprErr
+	}
+	groupExpr := extractConcurrencyGroupFromYAML(workflowData.Concurrency)
+	var groupErr error
+	if groupExpr != "" {
+		groupErr = validateConcurrencyGroupExpression(groupExpr)
+	}
+	if c != nil && workflowData != nil {
+		c.compileState.concurrencyData = workflowData
+		c.compileState.concurrencyGroupExprErr = groupErr
+	}
+	return groupErr
+}
+
+func (c *Compiler) cachedParsedGitHubToolsets(workflowData *WorkflowData) []string {
+	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+		return nil
+	}
+	if c != nil && c.compileState.parsedToolsetsData == workflowData {
+		return c.compileState.parsedToolsets
+	}
+	parsed := ParseGitHubToolsets(workflowData.ParsedTools.GitHub.GetToolsets())
+	if c != nil {
+		c.compileState.parsedToolsetsData = workflowData
+		c.compileState.parsedToolsets = parsed
+	}
+	return parsed
 }
 
 // emitSandboxRuntimeWarnings warns about deprecated sandbox runtime choices or
@@ -462,7 +483,7 @@ func (c *Compiler) emitPiThreatDetectionAuthWarning(workflowData *WorkflowData, 
 }
 
 func (c *Compiler) shouldEmitPiThreatDetectionAuthWarning(workflowData *WorkflowData) bool {
-	if workflowData == nil || hasCopilotRequestsWritePermission(workflowData) ||
+	if workflowData == nil || c.cachedPermissions(workflowData).HasCopilotRequestsWrite() ||
 		!IsDetectionJobEnabled(workflowData.SafeOutputs) {
 		return false
 	}
@@ -572,7 +593,7 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 		c.IncrementWarningCount()
 	}
 	c.emitSamplesCoverageWarnings(workflowData, markdownPath)
-	if len(workflowData.Command) > 0 && len(workflowData.Bots) > 0 {
+	if len(workflowData.Command) > 0 && len(workflowData.Slices.TriggerAccess.Bots) > 0 {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
 			"Both slash_command and bots triggers are configured. If a bot listed in bots: "+
 				"posts a comment that starts with the slash command text (e.g., /command-name), "+
@@ -617,9 +638,9 @@ var experimentalFeatureChecks = []struct {
 	{"copilot-dynamic-workflows", func(w *WorkflowData) bool {
 		return ResolveEngineID(w) == string(constants.CopilotEngine) && w.EngineConfig.DynamicWorkflowsEnabled()
 	}},
-	{"rate-limit", func(w *WorkflowData) bool { return w.RateLimit != nil }},
+	{"rate-limit", func(w *WorkflowData) bool { return w.Slices.TriggerAccess.RateLimit != nil }},
 	{"skip-if-decision", isSkipIfDecisionEnabled},
-	{"token-broker", func(w *WorkflowData) bool { return w.TokenBrokerEnabled }},
+	{"token-broker", isTokenBrokerEnabled},
 	{"databricks-oidc", func(w *WorkflowData) bool {
 		if isDatabricksOIDC(w) {
 			return true
@@ -737,10 +758,7 @@ func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData,
 	workflowLog.Printf("Validating GitHub tools against enabled toolsets")
 	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil {
 		allowedTools := workflowData.ParsedTools.GitHub.Allowed.ToStringSlice()
-		enabledToolsets := workflowData.CachedParsedToolsets
-		if enabledToolsets == nil {
-			enabledToolsets = ParseGitHubToolsets(strings.Join(workflowData.ParsedTools.GitHub.Toolset.ToStringSlice(), ","))
-		}
+		enabledToolsets := c.cachedParsedGitHubToolsets(workflowData)
 		if err := ValidateGitHubToolsAgainstToolsets(allowedTools, enabledToolsets); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}

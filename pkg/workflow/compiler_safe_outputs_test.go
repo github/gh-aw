@@ -5,7 +5,7 @@ package workflow
 import (
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,7 +19,7 @@ func TestParseOnSection(t *testing.T) {
 		markdownPath                string
 		expectedError               bool
 		expectedCommand             []string
-		expectedReaction            reactions.Type
+		expectedReaction            activationfeedback.ReactionType
 		expectedLockAgent           bool
 		expectedOn                  string
 		expectedCentralized         bool
@@ -321,11 +321,11 @@ func TestParseOnSection(t *testing.T) {
 					assert.Equal(t, tt.expectedCommand, tt.workflowData.Command, "Command mismatch")
 				}
 				if tt.expectedReaction != "" {
-					assert.Equal(t, tt.expectedReaction, tt.workflowData.Slices.Reactions.Type, "Reaction mismatch")
+					assert.Equal(t, tt.expectedReaction, tt.workflowData.Slices.ActivationFeedback.Reaction.Type, "Reaction mismatch")
 				}
 				assert.Equal(t, tt.expectedCentralized, tt.workflowData.CommandCentralized, "CommandCentralized mismatch")
 				assert.Equal(t, tt.expectedLabelDecentralized, tt.workflowData.LabelCommandDecentralized, "LabelCommandDecentralized mismatch")
-				assert.Equal(t, tt.expectedLockAgent, tt.workflowData.LockForAgent, "LockForAgent mismatch")
+				assert.Equal(t, tt.expectedLockAgent, tt.workflowData.Slices.ActivationFeedback.LockForAgent, "LockForAgent mismatch")
 				if tt.expectedConcurrencyContains != "" {
 					assert.Contains(t, tt.workflowData.Concurrency, tt.expectedConcurrencyContains)
 				}
@@ -874,7 +874,7 @@ func TestParseOnSectionWithParsedFrontmatter(t *testing.T) {
 	tests := []struct {
 		name              string
 		parsedFrontmatter *FrontmatterConfig
-		expectedReaction  reactions.Type
+		expectedReaction  activationfeedback.ReactionType
 		expectedError     bool
 	}{
 		{
@@ -913,7 +913,7 @@ func TestParseOnSectionWithParsedFrontmatter(t *testing.T) {
 			} else {
 				require.NoError(t, err, "Expected no error but got one")
 				if tt.expectedReaction != "" {
-					assert.Equal(t, tt.expectedReaction, workflowData.Slices.Reactions.Type, "Reaction mismatch")
+					assert.Equal(t, tt.expectedReaction, workflowData.Slices.ActivationFeedback.Reaction.Type, "Reaction mismatch")
 				}
 			}
 		})
@@ -1168,10 +1168,10 @@ func TestParseOnSectionReactionMapFormat(t *testing.T) {
 
 	err := c.parseOnSection(frontmatter, workflowData, "/path/to/test.md")
 	require.NoError(t, err, "reaction map format should be accepted")
-	assert.Equal(t, reactions.TypeHeart, workflowData.Slices.Reactions.Type, "reaction type should be parsed from reaction.type")
-	assert.True(t, workflowData.Slices.Reactions.IncludesIssues(), "reaction issues target should default to true")
-	assert.False(t, workflowData.Slices.Reactions.IncludesPullRequests(), "reaction pull request target should match parsed value")
-	assert.True(t, workflowData.Slices.Reactions.IncludesDiscussions(), "reaction discussions target should default to true")
+	assert.Equal(t, activationfeedback.ReactionHeart, workflowData.Slices.ActivationFeedback.Reaction.Type, "reaction type should be parsed from reaction.type")
+	assert.True(t, workflowData.Slices.ActivationFeedback.Reaction.IncludesIssues(), "reaction issues target should default to true")
+	assert.False(t, workflowData.Slices.ActivationFeedback.Reaction.IncludesPullRequests(), "reaction pull request target should match parsed value")
+	assert.True(t, workflowData.Slices.ActivationFeedback.Reaction.IncludesDiscussions(), "reaction discussions target should default to true")
 }
 
 // TestCompilerNeedsGitCommandsAllOutputTypes tests all safe output types for git command requirements
