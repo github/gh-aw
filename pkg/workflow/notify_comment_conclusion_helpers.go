@@ -500,7 +500,7 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) []string {
 	}
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_LOCKDOWN_CHECK_FAILED: ${{ needs.%s.outputs.lockdown_check_failed }}\n", constants.ActivationJobName))
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_OAUTH_TOKEN_CHECK_FAILED: ${{ needs.%s.outputs.oauth_token_check_failed }}\n", constants.ActivationJobName))
-	if !data.StaleCheckDisabled {
+	if data.Slices.ActivationChecks.StaleCheckEnabled() {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_STALE_LOCK_FILE_FAILED: ${{ needs.%s.outputs.stale_lock_file_failed }}\n", constants.ActivationJobName))
 	}
 	// SkillReferences holds structured skill refs (with github-token/github-app); Skills holds raw
@@ -767,7 +767,7 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 	lockdownCheckFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.lockdown_check_failed", constants.ActivationJobName)), BuildStringLiteral("true"))
 	oauthTokenCheckFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.oauth_token_check_failed", constants.ActivationJobName)), BuildStringLiteral("true"))
 	var oauthOrStaleCheckFailed ConditionNode = oauthTokenCheckFailed
-	if !data.StaleCheckDisabled {
+	if data.Slices.ActivationChecks.StaleCheckEnabled() {
 		staleLockFileFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.stale_lock_file_failed", constants.ActivationJobName)), BuildStringLiteral("true"))
 		oauthOrStaleCheckFailed = BuildOr(oauthTokenCheckFailed, staleLockFileFailed)
 	}

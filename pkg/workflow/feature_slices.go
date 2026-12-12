@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
@@ -39,6 +40,8 @@ type FeatureSlices struct {
 
 	SkipIfDecision skipifdecision.Config
 
+	ActivationChecks activationchecks.Config
+
 	ActivationCredentials activationcredentials.Config
 
 	ActivationHooks activationhooks.Config
@@ -51,6 +54,9 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	if err := c.resolveActivationCredentials(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	if err := c.resolveActivationChecks(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
 		return err
 	}
 	if err := c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {

@@ -223,7 +223,6 @@ func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, n
 			{name: "Env secrets", fn: c.validateEarlyEnvSecrets},
 			{name: "Steps secrets", fn: c.validateStepsSecrets},
 			{name: "Step shell scripts", fn: c.validateStepShellScripts},
-			{name: "Update check", fn: c.validateUpdateCheck},
 		}
 		for _, validation := range validations {
 			if err := validation.fn(frontmatter); err != nil {

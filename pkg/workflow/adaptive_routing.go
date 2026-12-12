@@ -259,7 +259,7 @@ func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNod
 		return nil
 	}
 	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
-	if data.ActivationContextCurrent {
+	if data.Slices.ActivationChecks.UsesCurrentActivationContext() {
 		// The lockfile does not pin activation inputs loaded from the PR commit.
 		return notPR
 	}

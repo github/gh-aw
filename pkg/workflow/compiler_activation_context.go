@@ -108,7 +108,7 @@ func newActivationBuildContext(data *WorkflowData, preActivationJobCreated bool,
 		hasStatusComment:       data.Slices.ActivationFeedback.StatusComment.Started(),
 		hasLabelCommand:        len(data.LabelCommand) > 0,
 		filteredLabelEvents:    FilterLabelCommandEvents(data.LabelCommandEvents),
-		needsAppTokenForAccess: data.Slices.ActivationCredentials.GitHubApp != nil && !data.StaleCheckDisabled,
+		needsAppTokenForAccess: data.Slices.ActivationCredentials.GitHubApp != nil && data.Slices.ActivationChecks.StaleCheckEnabled(),
 	}
 	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.LabelCommandRemoveLabel
 	return ctx
@@ -237,7 +237,7 @@ func (c *Compiler) addActivationEngineOutputs(ctx *activationJobBuildContext, en
 	ctx.outputs["aw_context"] = "${{ steps.generate_aw_info.outputs.aw_context }}"
 	ctx.outputs["lockdown_check_failed"] = "${{ steps.generate_aw_info.outputs.lockdown_check_failed == 'true' }}"
 	ctx.outputs["oauth_token_check_failed"] = "${{ steps.check-oauth-tokens.outputs.oauth_token_check_failed == 'true' }}"
-	if !ctx.data.StaleCheckDisabled {
+	if ctx.data.Slices.ActivationChecks.StaleCheckEnabled() {
 		ctx.outputs["stale_lock_file_failed"] = "${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}"
 	}
 	if hasWorkflowCallTrigger(ctx.data.On) && !ctx.data.InlinedImports {

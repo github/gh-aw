@@ -134,7 +134,7 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 	if workQueueRequiresAssignment(ctx.data) {
 		permsMap[PermissionContents] = PermissionWrite
 	}
-	if isWorkQueueEnabled(ctx.data) || !ctx.data.StaleCheckDisabled || hasMaxDailyAICGuardrail(ctx.data) {
+	if isWorkQueueEnabled(ctx.data) || ctx.data.Slices.ActivationChecks.StaleCheckEnabled() || hasMaxDailyAICGuardrail(ctx.data) {
 		permsMap[PermissionActions] = PermissionRead
 	}
 	if isSteeringIssueEnabled(ctx.data) {
@@ -158,11 +158,12 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 // downstream conclusion job and are not available this early in the
 // workflow. A workflow that only wants to suppress blocked-version
 // notifications must set report-failure-as-issue to a literal false, or set
-// on.report-blocked-version: false (see ReportBlockedVersionDisabled), which
-// is a narrower toggle that only affects this notification and does not
-// disable check-for-updates or its hard failure.
+// on.report-blocked-version: false, which is a narrower toggle that only
+// affects this notification and does not disable check-for-updates or its
+// hard failure.
 func (c *Compiler) activationBlockedVersionIssueEnabled(ctx *activationJobBuildContext) bool {
-	return !ctx.data.UpdateCheckDisabled && !ctx.data.ReportBlockedVersionDisabled && IsReleasedVersion(c.version) && conclusionReportFailureAsIssueEnabled(ctx.data)
+	checks := ctx.data.Slices.ActivationChecks
+	return checks.UpdateCheckEnabled() && checks.ReportBlockedVersionEnabled() && IsReleasedVersion(c.version) && conclusionReportFailureAsIssueEnabled(ctx.data)
 }
 
 // activationBlockedVersionReportAsIssueValue returns the templatable
@@ -177,7 +178,7 @@ func (c *Compiler) activationBlockedVersionIssueEnabled(ctx *activationJobBuildC
 // report-failure-as-issue value, since that flag is a dedicated off-switch for
 // this notification.
 func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) *string {
-	if ctx.data.ReportBlockedVersionDisabled {
+	if !ctx.data.Slices.ActivationChecks.ReportBlockedVersionEnabled() {
 		v := "false"
 		return &v
 	}

@@ -128,7 +128,7 @@ func buildPolicyStrictEnforcementStep() []string {
 func (c *Compiler) addActivationRepositoryAndOutputSteps(ctx *activationJobBuildContext) error {
 	data := ctx.data
 	compilerActivationJobLog.Printf("Adding activation repository/output steps: stale_check_disabled=%t, needs_text_output=%t, lock_for_agent=%t",
-		data.StaleCheckDisabled, data.NeedsTextOutput, data.Slices.ActivationFeedback.LockForAgent)
+		!data.Slices.ActivationChecks.StaleCheckEnabled(), data.NeedsTextOutput, data.Slices.ActivationFeedback.LockForAgent)
 	c.addActivationCheckoutAndBaseRestoreStep(ctx)
 	c.addActivationSteeringIssueStep(ctx)
 	c.addActivationLockFileStep(ctx)
@@ -164,7 +164,7 @@ func (c *Compiler) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBui
 }
 
 func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
-	if ctx.data.StaleCheckDisabled {
+	if !ctx.data.Slices.ActivationChecks.StaleCheckEnabled() {
 		return
 	}
 	ctx.steps = append(ctx.steps, "      - name: Check workflow lock file\n")
@@ -174,7 +174,7 @@ func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps, "        env:\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_WORKFLOW_FILE: \"%s\"\n", ctx.lockFilename))
 	ctx.steps = append(ctx.steps, "          GH_AW_CONTEXT_WORKFLOW_REF: \"${{ github.workflow_ref }}\"\n")
-	if ctx.data.StaleCheckFull {
+	if ctx.data.Slices.ActivationChecks.StaleCheckFull() {
 		ctx.steps = append(ctx.steps, "          GH_AW_STALE_CHECK_FULL: \"true\"\n")
 	}
 	ctx.steps = append(ctx.steps, "        with:\n")
@@ -187,7 +187,7 @@ func (c *Compiler) addActivationLockFileStep(ctx *activationJobBuildContext) {
 }
 
 func (c *Compiler) addActivationVersionCheckStep(ctx *activationJobBuildContext) {
-	if ctx.data.UpdateCheckDisabled || !IsReleasedVersion(c.version) {
+	if !ctx.data.Slices.ActivationChecks.UpdateCheckEnabled() || !IsReleasedVersion(c.version) {
 		return
 	}
 	ctx.steps = append(ctx.steps, "      - name: Check compile-agentic version\n")
