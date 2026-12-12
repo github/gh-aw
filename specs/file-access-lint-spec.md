@@ -108,7 +108,7 @@ Each case is a frontmatter and prompt pair, with the expected findings. These ca
 
 `TestFileAccessSpecTraceability` in `pkg/workflow/lint/file_access_test.go` confirms only that each FAL requirement ID is present in test references; it does not verify that those tests exercise the corresponding rule semantics.
 
-- Shell redirection (`echo x > file`) and `sudo` are not modeled. Allowlists that rely on redirection are treated as unable to write.
+- Shell redirection (`echo x > file`) is not modeled. Allowlists that rely on redirection are treated as unable to write. For Docker instructions in shell fences, FAL-X5 strips a leading `sudo` after the optional shell prompt; broader sudo behavior is not modeled.
 - Engine-specific native write tools beyond `edit` are not modeled.
 - Read restrictions are not modeled. The sandbox mounts the host filesystem read-only, so reads are never predicted to fail.
 - Path globs in `protected-files.exclude` are matched by exact path, base name, or directory prefix only.

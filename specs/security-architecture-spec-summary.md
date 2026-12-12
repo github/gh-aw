@@ -505,6 +505,10 @@ The **2026-11-29 compiled-lock check** confirms the eight-job structure in `.git
 
 ## Change Log
 
+### 2026-07-15
+
+- Fully validated the historical 1.0.0 architecture baseline.
+
 ### 2026-11-03
 
 - Added the seven REASONS headings with explicit safeguards, operational ordering, and normative-status qualifications.
@@ -514,10 +518,18 @@ The **2026-11-29 compiled-lock check** confirms the eight-job structure in `.git
 
 - Synced the current revision marker and added links from every formal requirement group to its entry in the full specification.
 
+### 2026-11-08
+
+- Revalidated requirements, including PM-08 default fork denial and explicit allowlisting; unresolved mappings remain in the validation report.
+
 ### 2026-11-11
 
 - Synced the revision marker and version summary to full specification v1.1.10.
-- Distinguished the 1.0.0 historical full-validation baseline from the 2026-11-08 requirement revalidation and compiled-lock structure check.
+- Distinguished the 1.0.0 historical full-validation baseline from the 2026-11-08 requirement revalidation and the targeted compiled-lock structure check.
+
+### 2026-11-29
+
+- Checked the representative compiled lock's eight-job structure without certifying unresolved requirement mappings or uniform workflow permissions.
 
 ## Versioning
 
