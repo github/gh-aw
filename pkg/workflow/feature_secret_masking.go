@@ -14,15 +14,12 @@ func (c *Compiler) resolveSecretMasking(
 	if frontmatter != nil {
 		mainSection = frontmatter["secret-masking"]
 	}
-	mainCfg, err := secretmasking.Decode(mainSection)
+	mainCfg, err := decodeSecretMaskingWithPlacement(mainSection)
 	if err != nil {
 		return err
 	}
-	importedCfgs, err := decodeImportedSections(importsResult, "secret-masking", secretmasking.Decode)
+	importedCfgs, err := decodeImportedSections(importsResult, "secret-masking", decodeSecretMaskingWithPlacement)
 	if err != nil {
-		return err
-	}
-	if err := validateSecretMaskingStepPlacement(mainCfg, importedCfgs); err != nil {
 		return err
 	}
 	resolved := secretmasking.Resolve(mainCfg, importedCfgs)
@@ -33,16 +30,15 @@ func (c *Compiler) resolveSecretMasking(
 	return nil
 }
 
-func validateSecretMaskingStepPlacement(mainCfg secretmasking.Config, importedCfgs []secretmasking.Config) error {
-	if err := validateNoSandboxedRunStepMaps("secret-masking.steps", mainCfg.Steps); err != nil {
-		return err
+func decodeSecretMaskingWithPlacement(section any) (secretmasking.Config, error) {
+	cfg, err := secretmasking.Decode(section)
+	if err != nil {
+		return secretmasking.Config{}, err
 	}
-	for _, imp := range importedCfgs {
-		if err := validateNoSandboxedRunStepMaps("secret-masking.steps", imp.Steps); err != nil {
-			return err
-		}
+	if err := validateNoSandboxedRunStepMaps("secret-masking.steps", cfg.Steps); err != nil {
+		return secretmasking.Config{}, err
 	}
-	return nil
+	return cfg, nil
 }
 
 func secretMaskingSteps(data *WorkflowData) []map[string]any {

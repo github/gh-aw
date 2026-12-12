@@ -113,7 +113,7 @@ func TestResolveSecretMasking(t *testing.T) {
 
 		err := c.resolveSecretMasking(frontmatter, data, imports)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "secret-masking.steps[0]")
+		assert.Contains(t, err.Error(), `import "shared/sandboxed.md": secret-masking.steps[0]`)
 		assert.Contains(t, err.Error(), "would run without AWF")
 	})
 
@@ -122,7 +122,6 @@ func TestResolveSecretMasking(t *testing.T) {
 		assert.False(t, hasSecretMaskingSteps(nil))
 		assert.Nil(t, secretMaskingSteps(&WorkflowData{}))
 		assert.False(t, hasSecretMaskingSteps(&WorkflowData{}))
-		assert.NoError(t, validateSecretMaskingStepPlacement(secretmasking.Config{}, nil))
 	})
 }
 
@@ -140,7 +139,7 @@ secret-masking:
 `), 0o600))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared-b.md"), []byte(`---
 secret-masking:
-  steps:
+  Steps:
     - name: Imported Mask B1
       run: echo mask-b1
 ---

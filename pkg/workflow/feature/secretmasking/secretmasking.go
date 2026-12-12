@@ -5,6 +5,7 @@ package secretmasking
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Config holds custom secret-masking steps decoded from a workflow's
@@ -23,8 +24,16 @@ func Decode(section any) (Config, error) {
 	if !ok {
 		return Config{}, fmt.Errorf("secret-masking must be an object, got %T", section)
 	}
-	stepsRaw, exists := maskingMap["steps"]
-	if !exists || stepsRaw == nil {
+	// Legacy imports decoded JSON into a struct, matching keys case-insensitively
+	// and applying them in sorted key order.
+	var stepsKey string
+	for key := range maskingMap {
+		if key > stepsKey && strings.EqualFold(key, "steps") {
+			stepsKey = key
+		}
+	}
+	stepsRaw := maskingMap[stepsKey]
+	if stepsKey == "" || stepsRaw == nil {
 		return Config{}, nil
 	}
 	switch steps := stepsRaw.(type) {
