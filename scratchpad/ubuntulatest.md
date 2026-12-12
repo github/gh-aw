@@ -522,7 +522,7 @@ RUN apt-get install -y \
 
 ```dockerfile
 # Install browsers and drivers (if needed for testing)
-# Note: This is optional and adds significant size
+# Note: This is optional and increases image size.
 
 # Install Chrome
 RUN wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub | apt-key add - && \
@@ -552,9 +552,9 @@ RUN mkdir -p /github/workspace /github/home
 WORKDIR /github/workspace
 ```
 
-### Complete Minimal Dockerfile Example
+### Minimal Dockerfile Example
 
-Here's a complete, minimal Dockerfile that covers the most common use cases:
+The following minimal Dockerfile installs a subset of the commonly used tools:
 
 ```dockerfile
 FROM ubuntu:24.04

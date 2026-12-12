@@ -148,7 +148,7 @@ graph TD
 
 **Risk Level**: None
 
-**Bug Found**: The compiler unconditionally references `GH_AW_ASSETS_*` environment variables in the "Setup MCPs" step even when `upload-assets` is not configured. This is harmless but indicates inconsistent code generation.
+**Bug Found**: The compiler unconditionally references `GH_AW_ASSETS_*` environment variables in the "Setup MCPs" step even when `upload-assets` is not configured. This has no runtime effect but indicates inconsistent code generation.
 
 ---
 
@@ -178,7 +178,7 @@ if workflowData.SafeOutputs.UploadAssets != nil {
 }
 ```
 
-This would eliminate unnecessary undefined variable references and make the generated workflow cleaner.
+This would remove the undefined variable references from the generated workflow.
 
 ---
 
@@ -198,7 +198,7 @@ This would eliminate unnecessary undefined variable references and make the gene
 6. ✅ Confirmed workflow trigger restrictions (schedule/workflow_dispatch only)
 
 ### Workflow Triggers
-Both workflows use secure trigger patterns with no external input:
+Both workflows use only `schedule` and `workflow_dispatch` triggers, which accept no external input:
 
 **copilot-session-insights.md**:
 ```yaml
@@ -222,7 +222,7 @@ Neither workflow accepts external input from issues, pull requests, or comments 
 
 ## Conclusion
 
-### Security Status: ✅ SAFE
+### Security Status: ✅ No exploitable template injection found
 
 Both zizmor template injection findings are **false positives**:
 1. Finding 1 uses workflow-controlled step outputs with hardcoded boolean values

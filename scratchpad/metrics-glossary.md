@@ -1,6 +1,6 @@
 # Daily Reports Metrics Glossary
 
-This document defines standardized metric names and scopes used across all daily report workflows in the gh-aw repository. Using consistent terminology enables accurate cross-report comparisons and reduces confusion when analyzing data from multiple sources.
+This document defines standardized metric names and scopes used across all daily report workflows in the gh-aw repository. Consistent terminology allows cross-report comparisons of metrics drawn from multiple sources.
 
 ## Purpose
 
@@ -8,7 +8,7 @@ Each daily report workflow was originally developed independently, leading to in
 
 - Enable accurate cross-report comparisons
 - Reduce ambiguity in metric interpretation
-- Provide clear scope documentation for each metric
+- Provide scope documentation for each metric
 - Support regulatory validation and trend analysis
 
 ## How to Use This Glossary
@@ -83,7 +83,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `issues_analyzed`
 
-**Notes**: **IMPORTANT** - This count may differ across reports due to different filtering criteria. Always document the specific filters applied in comments.
+**Notes**: This count may differ across reports due to different filtering criteria. Always document the specific filters applied in comments.
 
 **Example Scopes**:
 - Daily Issues Report: Last 1000 issues sorted by updated date
@@ -102,7 +102,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `issues_7d` or `issues_opened_7d`
 
-**Standardized Name**: Use `issues_opened_7d` for clarity
+**Standardized Name**: Use `issues_opened_7d` as the canonical name
 
 ---
 
@@ -117,7 +117,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `issues_14d` or `issues_opened_14d`
 
-**Standardized Name**: Use `issues_opened_14d` for clarity
+**Standardized Name**: Use `issues_opened_14d` as the canonical name
 
 ---
 
@@ -133,7 +133,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `issues_30d` or `issues_opened_30d`
 
-**Standardized Name**: Use `issues_opened_30d` for clarity
+**Standardized Name**: Use `issues_opened_30d` as the canonical name
 
 ---
 
@@ -148,7 +148,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `closed_last_30d` or `issues_closed_30d`
 
-**Standardized Name**: Use `issues_closed_30d` for clarity
+**Standardized Name**: Use `issues_closed_30d` as the canonical name
 
 ---
 
@@ -179,7 +179,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `unlabeled_issues` or `issues_without_labels`
 
-**Standardized Name**: Use `issues_without_labels` for clarity
+**Standardized Name**: Use `issues_without_labels` as the canonical name
 
 ---
 
@@ -194,7 +194,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `unassigned_issues` or `issues_without_assignees`
 
-**Standardized Name**: Use `issues_without_assignees` for clarity
+**Standardized Name**: Use `issues_without_assignees` as the canonical name
 
 ---
 
@@ -285,7 +285,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `workflow_runs_analyzed`
 
-**Standardized Name**: Use `workflow_runs_analyzed` for clarity
+**Standardized Name**: Use `workflow_runs_analyzed` as the canonical name
 
 **Notes**: Always specify the time range in comments (e.g., "last 7 days")
 
@@ -303,7 +303,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `firewall_enabled_workflows`
 
-**Standardized Name**: Use `firewall_enabled_workflows` for clarity
+**Standardized Name**: Use `firewall_enabled_workflows` as the canonical name
 
 ---
 
@@ -318,7 +318,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `mcp_enabled_workflows`
 
-**Standardized Name**: Use `mcp_enabled_workflows` for clarity
+**Standardized Name**: Use `mcp_enabled_workflows` as the canonical name
 
 ---
 
@@ -335,7 +335,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `firewall_requests_total`
 
-**Standardized Name**: Use `firewall_requests_total` for clarity
+**Standardized Name**: Use `firewall_requests_total` as the canonical name
 
 ---
 
@@ -350,7 +350,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `firewall_requests_allowed`
 
-**Standardized Name**: Use `firewall_requests_allowed` for clarity
+**Standardized Name**: Use `firewall_requests_allowed` as the canonical name
 
 ---
 
@@ -365,7 +365,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `firewall_requests_blocked`
 
-**Standardized Name**: Use `firewall_requests_blocked` for clarity
+**Standardized Name**: Use `firewall_requests_blocked` as the canonical name
 
 ---
 
@@ -380,7 +380,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `firewall_domains_blocked`
 
-**Standardized Name**: Use `firewall_domains_blocked` for clarity
+**Standardized Name**: Use `firewall_domains_blocked` as the canonical name
 
 ---
 
@@ -397,7 +397,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `lines_of_code_total`
 
-**Standardized Name**: Use `lines_of_code_total` for clarity
+**Standardized Name**: Use `lines_of_code_total` as the canonical name
 
 **Notes**: Report `cloc_command` and `cloc_file_count` (from `.SUM.nFiles` in the cloc JSON output) alongside this metric so day-over-day scope drift can be detected automatically.
 
@@ -414,7 +414,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `test_lines_of_code`
 
-**Standardized Name**: Use `test_lines_of_code` for clarity
+**Standardized Name**: Use `test_lines_of_code` as the canonical name
 
 ---
 
@@ -446,7 +446,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `runs_with_complete_logs`
 
-**Standardized Name**: Use `runs_with_complete_logs` for clarity
+**Standardized Name**: Use `runs_with_complete_logs` as the canonical name
 
 ---
 
@@ -461,7 +461,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `runs_with_missing_logs`
 
-**Standardized Name**: Use `runs_with_missing_logs` for clarity
+**Standardized Name**: Use `runs_with_missing_logs` as the canonical name
 
 ---
 
@@ -491,7 +491,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `agent_prs_total`
 
-**Standardized Name**: Use `agent_prs_total` for clarity
+**Standardized Name**: Use `agent_prs_total` as the canonical name
 
 ---
 
@@ -506,7 +506,7 @@ When implementing or updating daily report workflows:
 
 **Python Variable**: `agent_prs_merged`
 
-**Standardized Name**: Use `agent_prs_merged` for clarity
+**Standardized Name**: Use `agent_prs_merged` as the canonical name
 
 ---
 

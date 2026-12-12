@@ -12,7 +12,7 @@ When using the MCP server to fetch workflow logs, the output can exceed GitHub's
 Large outputs can:
 - Exceed token limits in AI models
 - Cause performance issues in MCP clients
-- Make it difficult to process and understand the data
+- Require more processing effort to interpret the data
 
 ## Solution
 
@@ -224,9 +224,9 @@ make test-unit
 
 1. **Limits response size** - Prevents context overflow in AI model responses
 2. **Provides guidance** - Suggests specific filters to get the data you need
-3. **Self-documenting** - Returns the schema so you know what fields are available
+3. **Schema reference** - Returns the schema that lists the available fields
 4. **Preserves functionality** - jq filtering works the same as before
-5. **Transparent** - Clear messaging about why guardrail triggered
+5. **Status message** - States why the guardrail triggered
 
 ## Future Enhancements
 
