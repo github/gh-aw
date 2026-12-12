@@ -194,6 +194,18 @@ func TestWorkQueueRejectsUnscopedDelegation(t *testing.T) {
 	}
 }
 
+func TestWorkQueueDispatcherAllowsOnlyRepoMemory(t *testing.T) {
+	data := awQueueDispatcherFixture()
+	data.RepoMemoryConfig = &RepoMemoryConfig{}
+	require.NoError(t, validateWorkQueueConfiguration(data))
+
+	data.LedgerConfig = &LedgerToolConfig{}
+	require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")
+	data.LedgerConfig = nil
+	data.DriveMemoryConfig = &DriveMemoryConfig{}
+	require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")
+}
+
 func TestWorkQueueRejectsPersistentStandaloneWrites(t *testing.T) {
 	for _, data := range []*WorkflowData{
 		{LedgerConfig: &LedgerToolConfig{}},
