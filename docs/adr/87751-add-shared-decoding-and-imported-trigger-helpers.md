@@ -1,7 +1,7 @@
 # ADR-87751: Add Shared Decoding and Imported-Trigger Helpers for Compiler Feature Slices
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87748](https://github.com/github/gh-aw/issues/87748), [PR #87751](https://github.com/github/gh-aw/pull/87751), [ADR-87097](87097-introduce-feature-slices-with-pre-activation-skip-conditions.md)
 
@@ -15,7 +15,7 @@ Compiler feature slices follow the pattern from ADR-87097 and each decode their 
 - Whole-expression checks and GitHub App object decoding and cloning are copy-pasted across slices.
 - Non-workflow Markdown imports can carry `on: true`, and each trigger adapter repeats a guard that skips non-mapping `on:` values.
 
-Active migration PRs touch these slices. Rewriting existing slices in the same change would create merge conflicts. Context not available from the PR or issue: the schedule for migrating existing slices to these helpers.
+Active migration PRs touch these slices. New slices can adopt the helpers immediately. Existing slices migrate after Stage 8 Wave 01 settles; existing adapters migrate separately after Stage 8 Wave 02 and its trigger-summary work settle. Keeping adoption separate avoids conflicts with active migrations.
 
 ## Decision
 
@@ -24,7 +24,7 @@ Add shared helpers as an additive change, and leave existing slices and compiled
 1. Create the leaf package `pkg/workflow/slicedecode` with pure decoders that take a raw value and a field name:
    - `StringList` and `StringOrList` decode string lists and scalar-or-list strings. An explicit empty list returns a non-nil empty slice.
    - `Int` decodes strictly. It rejects fractional floats, NaN and Inf, and out-of-range values rather than truncating.
-   - `OnMap` unwraps an `on:` mapping. Absent, nil, scalar, list, and typed-nil forms return "no options". Other types are errors.
+   - `OnMap` unwraps a workflow's `on:` mapping. Absent, nil, string, list, and typed-nil map forms return "no options". Other types are errors. Imported frontmatter can also come from non-workflow Markdown, so the import helper skips all non-mapping values instead.
    - The package imports only `fmt`, `math`, and `slices`, so it does not depend on `pkg/workflow` or `pkg/parser`.
 2. Add `actionslanguageservice.IsWholeExpression(source)`, which reports whether a string is exactly one `${{ ... }}` span without parsing the inner expression.
 3. Add `githubapp.Decode(raw, field)`, which returns `nil` for nil and typed-nil maps and errors for non-object values. It applies no credential policy; callers decide. Also add `(*githubapp.Config).Clone()`, which deep-copies `Repositories` and `Permissions`.
@@ -53,4 +53,4 @@ Add shared helpers as an additive change, and leave existing slices and compiled
 
 ---
 
-*Drafted by the Design Decision Gate from PR #87751 and issue #87748. Pending review by the PR author.*
+*Drafted by the Design Decision Gate from PR #87751 and issue #87748; reviewed by the PR author.*
