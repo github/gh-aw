@@ -150,7 +150,7 @@ func TestActivationSteeringIssueWithoutDailyGuardrail(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			data := steeringTestData()
 			if name == "disabled" {
-				data.RawFrontmatter = map[string]any{"max-daily-ai-credits": -1}
+				data.Slices.DailyAICredits.Disabled = true
 			} else {
 				data.DryRun = true
 			}

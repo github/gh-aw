@@ -160,7 +160,6 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	}
 	ctx.workflowData.TokenBrokerEnabled = ctx.workflowData.TokenBrokerEnabled ||
 		usesTokenBrokerGitHubTool(ctx.workflowData) || usesTokenBrokerSafeOutputs(ctx.workflowData)
-	resolveMaxDailyAICBackendIntoWorkflowData(ctx.workflowData, ctx.frontmatter.Frontmatter, engineSetup.importsResult.MergedMaxDailyAICredits)
 	return nil
 }
 

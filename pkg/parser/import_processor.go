@@ -100,7 +100,6 @@ type ImportsResult struct {
 	MergedMaxRuns                 string                // First max-runs value found across all imports (JSON-encoded, first-wins)
 	MergedMaxTurnCacheMisses      string                // First max-turn-cache-misses value found across all imports (JSON-encoded, first-wins)
 	MergedMaxAICredits            string                // First max-ai-credits value found across all imports (JSON-encoded, first-wins)
-	MergedMaxDailyAICredits       string                // First max-daily-ai-credits value found across all imports (JSON-encoded, first-wins)
 	MergedAdaptiveRouting         *bool                 // First model-routing.adaptive value found across all imports
 	MergedConcurrency             string                // First import-safe concurrency.group value found across all imports (JSON-encoded, first-wins)
 	MergedJobDiscriminator        string                // First concurrency.job-discriminator found across all imports (first-wins)

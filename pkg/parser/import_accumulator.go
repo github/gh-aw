@@ -74,8 +74,7 @@ type importAccumulator struct {
 	// engineModelChoiceDeclared records that an import declares a top-level model
 	// or a preference-only engine model choice, including empty values.
 	engineModelChoiceDeclared bool
-	// First top-level max-turns / max-runs / max-ai-credits /
-	// max-daily-ai-credits found across imports (first-wins).
+	// First top-level max-turns / max-runs / max-ai-credits found across imports (first-wins).
 	// Values are stored as JSON-encoded raw values so numeric literals and strings
 	// round-trip consistently through import processing.
 	mergedMaxTurns           string
@@ -85,7 +84,6 @@ type importAccumulator struct {
 	mergedMaxRuns            string
 	mergedMaxTurnCacheMisses string
 	mergedMaxAICredits       string
-	mergedMaxDailyAICredits  string
 	mergedAdaptiveRouting    *bool
 	mergedConcurrency        string
 	mergedJobDiscriminator   string
@@ -191,7 +189,6 @@ func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult
 	result.MergedMaxRuns = acc.mergedMaxRuns
 	result.MergedMaxTurnCacheMisses = acc.mergedMaxTurnCacheMisses
 	result.MergedMaxAICredits = acc.mergedMaxAICredits
-	result.MergedMaxDailyAICredits = acc.mergedMaxDailyAICredits
 	result.MergedAdaptiveRouting = acc.mergedAdaptiveRouting
 	result.MergedConcurrency = acc.mergedConcurrency
 	result.MergedJobDiscriminator = acc.mergedJobDiscriminator

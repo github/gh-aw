@@ -83,7 +83,7 @@ func (c *Compiler) buildDailyAICRepoMemoryAppendStep(data *WorkflowData, ledgerD
 	builder.WriteString("        continue-on-error: true\n")
 	fmt.Fprintf(&builder, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	builder.WriteString("        env:\n")
-	for _, line := range buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, data.MaxDailyAICredits) {
+	for _, line := range buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, dailyAICLimitPtr(data)) {
 		builder.WriteString(line)
 	}
 	fmt.Fprintf(&builder, "          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID)         //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
