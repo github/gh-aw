@@ -105,11 +105,11 @@ func TestTeamsConnectorPublicDocumentationSample(t *testing.T) {
 		t.Run(map[bool]string{false: "embedded", true: "local"}[local], func(t *testing.T) {
 			compiler, data, path, err := teamsPublicCompiler(t, source, local)
 			require.NoError(t, err)
-			require.Nil(t, data.Connectors["teams"].Context)
-			require.Equal(t, []string{"get-channel-message", "list-channel-replies"}, data.Connectors["teams"].Agent.ToolNames())
-			require.Equal(t, []string{"reply-to-activity", "reply-with-review-card"}, data.Connectors["teams"].SafeOutputs.SafeOutputNames())
-			require.Equal(t, []string{"https://graph.microsoft.com"}, data.Connectors["teams"].Agent.Origins())
-			require.Equal(t, []string{"https://smba.trafficmanager.net"}, data.Connectors["teams"].SafeOutputs.Origins())
+			require.Nil(t, data.Connectors.Resolved["teams"].Context)
+			require.Equal(t, []string{"get-channel-message", "list-channel-replies"}, data.Connectors.Resolved["teams"].Agent.ToolNames())
+			require.Equal(t, []string{"reply-to-activity", "reply-with-review-card"}, data.Connectors.Resolved["teams"].SafeOutputs.SafeOutputNames())
+			require.Equal(t, []string{"https://graph.microsoft.com"}, data.Connectors.Resolved["teams"].Agent.Origins())
+			require.Equal(t, []string{"https://smba.trafficmanager.net"}, data.Connectors.Resolved["teams"].SafeOutputs.Origins())
 			require.NoError(t, compiler.CompileWorkflow(path))
 			lock, err := os.ReadFile(strings.TrimSuffix(path, ".md") + ".lock.yml")
 			require.NoError(t, err)
@@ -159,10 +159,10 @@ func TestTeamsConnectorPublicIndependentSelections(t *testing.T) {
 			compiler, data, path, err := teamsPublicCompiler(t, teamsPublicSelection(t, test.tools, test.effects, false), false)
 			require.NoError(t, err)
 			if len(test.tools)+len(test.effects) == 0 {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			config := data.Connectors["teams"]
+			config := data.Connectors.Resolved["teams"]
 			require.Nil(t, config.Context)
 			require.Equal(t, len(test.tools) > 0, config.Agent != nil)
 			require.Equal(t, len(test.effects) > 0, config.SafeOutputs != nil)
@@ -263,7 +263,7 @@ func TestTeamsConnectorPublicRootResponseBinding(t *testing.T) {
 			require.Equal(t, "Bearer fixture-agent", request.Header.Get("Authorization"))
 			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 		})
-		result, err := data.Connectors["teams"].Agent.Execute(t.Context(), runtime, "mcp", "get-channel-message", teamsPublicReadArguments())
+		result, err := data.Connectors.Resolved["teams"].Agent.Execute(t.Context(), runtime, "mcp", "get-channel-message", teamsPublicReadArguments())
 		if otherRoot {
 			require.ErrorContains(t, err, "does not match request input")
 		} else {
@@ -277,7 +277,7 @@ func TestTeamsConnectorPublicRootResponseBinding(t *testing.T) {
 func TestTeamsConnectorPublicBotRequestsAndBounds(t *testing.T) {
 	_, data, _, err := teamsPublicCompiler(t, teamsPublicSelection(t, nil, []string{"reply-to-activity", "reply-with-review-card"}, false), false)
 	require.NoError(t, err)
-	plan := data.Connectors["teams"].SafeOutputs
+	plan := data.Connectors.Resolved["teams"].SafeOutputs
 	for _, operation := range plan.SafeOutputNames() {
 		t.Run(operation, func(t *testing.T) {
 			for _, text := range []string{"", " \n", strings.Repeat("x", 4001)} {
@@ -324,7 +324,7 @@ func TestTeamsConnectorPublicDenyBeforeCredentials(t *testing.T) {
 	for _, field := range []string{"conversation", "activity", "service-url"} {
 		args := teamsPublicWriteArguments("Fixture reply")
 		args[field] = "unapproved"
-		_, err := data.Connectors["teams"].SafeOutputs.Execute(t.Context(), runtime, "safe-output", "reply-to-activity", args)
+		_, err := data.Connectors.Resolved["teams"].SafeOutputs.Execute(t.Context(), runtime, "safe-output", "reply-to-activity", args)
 		require.Error(t, err)
 	}
 }
@@ -345,7 +345,7 @@ func TestTeamsConnectorPublicReplyPage(t *testing.T) {
 		body := `{"value":[{"id":"fixture-reply","from":{"user":{"displayName":"Fixture participant"}}}],"@odata.nextLink":"https://untrusted.example/next"}`
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	result, err := data.Connectors["teams"].Agent.Execute(t.Context(), runtime, "mcp", "list-channel-replies", teamsPublicReadArguments())
+	result, err := data.Connectors.Resolved["teams"].Agent.Execute(t.Context(), runtime, "mcp", "list-channel-replies", teamsPublicReadArguments())
 	require.NoError(t, err)
 	require.True(t, result.Untrusted)
 	require.JSONEq(t, `{"replies":[{"id":"fixture-reply","from":{"user":{"displayName":"Fixture participant"}}}]}`, string(result.Data))
@@ -364,9 +364,9 @@ func TestTeamsConnectorPublicResponseLimits(t *testing.T) {
 		{"safe-output", "reply-to-activity", `{"id":"fixture-activity"}`, 16384},
 	} {
 		t.Run(test.operation, func(t *testing.T) {
-			plan, capability, args := data.Connectors["teams"].Agent, "mcp", teamsPublicReadArguments()
+			plan, capability, args := data.Connectors.Resolved["teams"].Agent, "mcp", teamsPublicReadArguments()
 			if test.phase == "safe-output" {
-				plan, capability, args = data.Connectors["teams"].SafeOutputs, "safe-output", teamsPublicWriteArguments("Fixture reply")
+				plan, capability, args = data.Connectors.Resolved["teams"].SafeOutputs, "safe-output", teamsPublicWriteArguments("Fixture reply")
 			}
 			for _, length := range []int{test.bound, test.bound + 1} {
 				body := test.body + strings.Repeat(" ", length-len(test.body))

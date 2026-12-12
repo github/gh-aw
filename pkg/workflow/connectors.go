@@ -32,6 +32,22 @@ type ConnectorRegistration struct {
 	SafeOutputOptions map[string]ConnectorOperationOptions `json:"safe-output-options,omitempty"`
 }
 
+// ConnectorState consolidates all compiler-resolved connector state on
+// WorkflowData: resolved per-connector plans (populated after pre-schema
+// normalization and expansion), compiled webhook subscriptions (from connector
+// triggers and native gateway-dispatch), and connector inference-auth
+// provenance.
+//
+// Unlike post-schema feature slices in WorkflowData.Slices, connectors run in
+// an explicit pre-schema preprocessing phase because connector declarations
+// synthesize custom trigger events, MCP servers, safe outputs, and inference
+// settings before native JSON schema validation.
+type ConnectorState struct {
+	Resolved             map[string]*WorkflowConnector
+	WebhookSubscriptions []WebhookSubscription
+	inferenceAuth        *connectorInferenceAuthProvenance
+}
+
 // WorkflowConnector is the compiler-resolved service, not an all-or-nothing
 // integration. Each runtime receives only its selected phase snapshot.
 type WorkflowConnector struct {

@@ -102,9 +102,10 @@ func (c *Compiler) parseFrontmatterSection(markdownPath string) (*frontmatterPar
 		orchestratorFrontmatterLog.Printf("Schedule preprocessing failed: %v", err)
 		return nil, err
 	}
-	onValue, hasOnField := result.Frontmatter["on"]
-	isMain := parser.HasConnectorTriggers(result.Frontmatter) || (hasOnField && !parser.IsImportSafeSharedWorkflowOn(onValue))
-	if err := c.normalizeWorkflowConnectors(result, cleanPath, contentString, isMain && result.Markdown != ""); err != nil {
+	// Pre-schema connector preprocessing: runs before JSON schema validation on the
+	// cloned FrontmatterResult (keeping document / SourceDocument immutable) because
+	// connectors synthesize custom triggers, tools, safe-outputs, and inference config.
+	if err := c.normalizeWorkflowConnectors(result, cleanPath, contentString, isMainWorkflowFrontmatter(result.Frontmatter) && result.Markdown != ""); err != nil {
 		return nil, err
 	}
 

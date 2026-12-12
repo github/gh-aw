@@ -49,8 +49,8 @@ func (c *Compiler) buildJobLevelSafeOutputEnvVars(data *WorkflowData, workflowID
 			envVars["GH_AW_SAFE_OUTPUTS_AUTHORIZATION_COVERAGE"] = fmt.Sprintf("%q", string(encoded))
 		}
 	}
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		if plan := data.Connectors[alias].SafeOutputPlan; plan != "" {
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		if plan := data.Connectors.Resolved[alias].SafeOutputPlan; plan != "" {
 			envVars[connectorEnvPrefix(alias)+"PLAN"] = quoteYAMLEnvValue(plan)
 		}
 	}

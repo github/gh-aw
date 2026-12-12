@@ -312,7 +312,7 @@ func TestWebhookExperimentalNotices(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			data := &WorkflowData{}
 			for _, event := range events {
-				data.WebhookSubscriptions = append(data.WebhookSubscriptions, WebhookSubscription{Event: event})
+				data.Connectors.WebhookSubscriptions = append(data.Connectors.WebhookSubscriptions, WebhookSubscription{Event: event})
 			}
 			compiler := NewCompiler()
 			var output bytes.Buffer

@@ -30,7 +30,7 @@ func TestDatadogConnectorBundledNodeFrozenPlans(t *testing.T) {
 	source = strings.Replace(source, "["+datadogIncidentID+"]", "["+datadogIncidentID+", 99999999-2222-4333-8444-555555555555]", 1)
 	_, data, _, err := parseDatadogConsumer(t, source)
 	require.NoError(t, err)
-	config := data.Connectors["datadog"]
+	config := data.Connectors.Resolved["datadog"]
 	reader, err := config.Agent.Encode()
 	require.NoError(t, err)
 	writer, err := config.SafeOutputs.Encode()
@@ -84,11 +84,11 @@ const scopedRequire = name => {
 const result = new Function("require", "item", "temporaryIdMap", script)(scopedRequire, item, {});
 process.stdout.write(JSON.stringify(result));
 `)
-	command.Env = []string{"RUNNER_TEMP=" + root, connectorEnvPrefix("datadog") + "PLAN=" + data.Connectors["datadog"].SafeOutputPlan}
+	command.Env = []string{"RUNNER_TEMP=" + root, connectorEnvPrefix("datadog") + "PLAN=" + data.Connectors.Resolved["datadog"].SafeOutputPlan}
 	command.Stdin = strings.NewReader(string(input))
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
-	request, err := data.Connectors["datadog"].SafeOutputs.PrepareSafeOutput("rename-incident", map[string]any{
+	request, err := data.Connectors.Resolved["datadog"].SafeOutputs.PrepareSafeOutput("rename-incident", map[string]any{
 		"incident-id": datadogIncidentID, "title": "Staged build evidence",
 	})
 	require.NoError(t, err)

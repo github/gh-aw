@@ -25,7 +25,7 @@ func azureMonitorPlan(t *testing.T) *connectors.Plan {
 	compiler, path := prepareConnectorScenario(t, connectorCompilerScenario{provider: "azure-monitor"}, false, nil)
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	encoded, err := data.Connectors["azure-monitor"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["azure-monitor"].Agent.Encode()
 	require.NoError(t, err)
 	plan, err := connectors.DecodePlan(encoded)
 	require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestAzureMonitorOIDC(t *testing.T) {
 	})
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	config := data.Connectors["azure-monitor"]
+	config := data.Connectors.Resolved["azure-monitor"]
 	env, err := connectorEnv(config.Agent, config)
 	require.NoError(t, err)
 	socketKey := connectorAzureSocketPrefix + connectorAppSecret(config.Alias, "federated-reader")

@@ -100,6 +100,8 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 	if err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, content); err != nil {
 		return nil, err
 	}
+	// Pre-schema connector preprocessing: runs before JSON schema validation on the
+	// cloned FrontmatterResult (keeping document / SourceDocument immutable).
 	if err := c.normalizeWorkflowConnectors(result, cleanPath, content, isMainWorkflowFrontmatter(result.Frontmatter)); err != nil {
 		return nil, err
 	}

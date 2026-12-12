@@ -17,7 +17,7 @@ import (
 
 func TestAzureDevOpsNumericTargetsSkipAreaLookup(t *testing.T) {
 	_, data, _ := parseAzureDevOpsConsumer(t, "safe-outputs:\n  azure-devops-comment-on-work-item:\n")
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	var cases []map[string]any
@@ -97,7 +97,7 @@ func TestAzureDevOpsMalformedNumericTargetsFailBeforeCredentials(t *testing.T) {
 				require.ErrorContains(t, err, "resource", "empty grants must reject during compilation")
 				return
 			}
-			plan := data.Connectors["azure-devops"].SafeOutputs
+			plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 			args := azureDevOpsConsumerArgs()
 			args["work-item"] = target
 			_, err = plan.PrepareSafeOutput("link-work-items", args)
@@ -135,7 +135,7 @@ const fixture = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
 
 func TestAzureDevOpsNumericTargetTypesRemainExact(t *testing.T) {
 	_, data, _ := parseAzureDevOpsConsumer(t, "safe-outputs:\n  azure-devops-comment-on-work-item:\n")
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	for _, target := range []any{9876, nil, []string{"9876"}, "*", "9999", " 9876 ", ""} {
 		t.Run(fmt.Sprint(target), func(t *testing.T) {
 			args := azureDevOpsConsumerArgs()

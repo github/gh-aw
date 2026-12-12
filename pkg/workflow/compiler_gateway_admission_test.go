@@ -133,8 +133,8 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 			compiler.jobManager = NewJobManager()
 			data := &WorkflowData{
 				Name: "configured", WorkflowID: "configured",
-				FrontmatterHash:      strings.Repeat("a", 64),
-				WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}},
+				FrontmatterHash: strings.Repeat("a", 64),
+				Connectors:      ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
 				Slices: FeatureSlices{
 					Observability: observability.Resolved{
 						State:     observability.StateConfigured,
@@ -165,8 +165,8 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 func TestGatewayAdmissionRequiresCompiledFrontmatterHash(t *testing.T) {
 	compiler := newWebhookCompiler()
 	err := compiler.addGatewayAdmissionJob(&WorkflowData{
-		WorkflowID:           "missing-hash",
-		WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}},
+		WorkflowID: "missing-hash",
+		Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
 	})
 	require.ErrorContains(t, err, "compiler-generated frontmatter hash")
 }

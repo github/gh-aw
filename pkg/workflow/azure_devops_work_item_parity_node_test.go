@@ -110,7 +110,7 @@ func TestAzureWorkItemParityBundledNodeBodyRead(t *testing.T) {
 	_, data, _, err := parseAzureWorkItemParity(t, azureWorkItemParityGrants,
 		"tools:\n  azure-devops: [get-work-item-description, get-bug-repro-steps]\n")
 	require.NoError(t, err)
-	encoded, err := data.Connectors["azure-devops"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["azure-devops"].Agent.Encode()
 	require.NoError(t, err)
 	runAzureDevOpsNode(t, `
 const assert = require("node:assert/strict");

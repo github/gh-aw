@@ -22,7 +22,7 @@ func TestServiceNowBundledNodeRuntime(t *testing.T) {
 		"tools:\n  servicenow: [get-incident, get-requested-item]\nsafe-outputs:\n  staged: true\n  servicenow-append-incident-work-note:\n  servicenow-append-requested-item-work-note:\n")
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	config := data.Connectors["servicenow"]
+	config := data.Connectors.Resolved["servicenow"]
 	agent, err := config.Agent.Encode()
 	require.NoError(t, err)
 	effects, err := config.SafeOutputs.Encode()

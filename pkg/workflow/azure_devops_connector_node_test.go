@@ -48,7 +48,7 @@ func runAzureDevOpsNode(t *testing.T, script string, input any) {
 func TestAzureDevOpsConnectorBundledNodeMutations(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, azureDevOpsWriteSelection)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	var cases []map[string]any
@@ -139,7 +139,7 @@ assert.deepEqual(Object.keys(plan.spec.credentials), ["writer"]);
 func TestAzureDevOpsConnectorBundledNodeResponseIdentity(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, azureDevOpsWriteSelection)
-	encoded, err := data.Connectors["azure-devops"].SafeOutputs.Encode()
+	encoded, err := data.Connectors.Resolved["azure-devops"].SafeOutputs.Encode()
 	require.NoError(t, err)
 	args := map[string]any{}
 	for _, operation := range []string{"update-work-item", "comment-on-work-item", "assign-work-item", "link-work-items"} {
@@ -171,7 +171,7 @@ const fixture = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
 func TestAzureDevOpsConnectorBundledNodeMetadata(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, "tools:\n  azure-devops: [azure-devops]\n")
-	encoded, err := data.Connectors["azure-devops"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["azure-devops"].Agent.Encode()
 	require.NoError(t, err)
 	runAzureDevOpsNode(t, `
 const assert = require("node:assert/strict");
@@ -217,7 +217,7 @@ const options = {
 func TestAzureDevOpsConnectorBundledNodeStagingCLI(t *testing.T) {
 	t.Parallel()
 	_, data, _ := parseAzureDevOpsConsumer(t, azureDevOpsWriteSelection)
-	plan := data.Connectors["azure-devops"].SafeOutputs
+	plan := data.Connectors.Resolved["azure-devops"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	node, err := exec.LookPath("node")
