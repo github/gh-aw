@@ -96,6 +96,7 @@ type ValidationResult struct {
 	// configuration failures in compile JSON output.
 	ConnectorRemediation []workflow.ConnectorRemediationMetadata `json:"connector_remediation,omitempty"`
 	workflowData         *workflow.WorkflowData
+	compileResult        *workflow.CompileResult
 }
 
 func (c CompileConfig) validateSBOM() bool {

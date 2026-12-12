@@ -547,7 +547,14 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 			if tt.nilData {
 				data = nil
 			}
-			pins := actionPinServices{cache: cache, resolver: resolver}
+			var failures []GHAWManifestResolutionFailure
+			pins := actionPinServices{
+				cache:    cache,
+				resolver: resolver,
+				recordResolutionFailure: func(f GHAWManifestResolutionFailure) {
+					failures = append(failures, f)
+				},
+			}
 
 			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 				Runtime: runtime,
@@ -563,7 +570,7 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 			assert.Contains(t, steps[0], "        uses: "+wantPin)
 			assert.Contains(t, steps[0], "          python-version: '3.12'")
 			if tt.failResolve {
-				assert.NotEmpty(t, data.ActionResolutionFailures)
+				assert.NotEmpty(t, failures)
 				assert.Contains(t, resolver.GetUsedCacheKeys(), formatActionCacheKey(runtime.ActionRepo, latest.Version))
 			}
 		})

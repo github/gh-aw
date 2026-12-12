@@ -96,7 +96,7 @@ func (c *Compiler) configureActivationNeedsAndCondition(ctx *activationJobBuildC
 	data := ctx.data
 	compilerActivationJobLog.Printf("Configuring activation needs and condition: pre_activation=%t, has_if=%t", ctx.preActivationJob, data.If != "")
 	customJobsBeforeActivation := c.getCustomJobsDependingOnPreActivation(data.Jobs)
-	for _, jobName := range data.OnNeeds {
+	for _, jobName := range data.Slices.ActivationHooks.Needs {
 		if !slices.Contains(customJobsBeforeActivation, jobName) {
 			customJobsBeforeActivation = append(customJobsBeforeActivation, jobName)
 		}

@@ -364,29 +364,18 @@ func normalizeResolutionFailures(failures []GHAWManifestResolutionFailure) []GHA
 			ErrorType: errorType,
 		})
 	}
-	slices.SortFunc(normalized, func(a, b GHAWManifestResolutionFailure) int {
-		if a.Repo != b.Repo {
-			if a.Repo < b.Repo {
-				return -1
-			}
-			return 1
-		}
-		if a.Ref != b.Ref {
-			if a.Ref < b.Ref {
-				return -1
-			}
-			return 1
-		}
-		switch {
-		case a.ErrorType < b.ErrorType:
-			return -1
-		case a.ErrorType > b.ErrorType:
-			return 1
-		default:
-			return 0
-		}
-	})
+	slices.SortFunc(normalized, compareResolutionFailures)
 	return normalized
+}
+
+func compareResolutionFailures(a, b GHAWManifestResolutionFailure) int {
+	if order := strings.Compare(a.Repo, b.Repo); order != 0 {
+		return order
+	}
+	if order := strings.Compare(a.Ref, b.Ref); order != 0 {
+		return order
+	}
+	return strings.Compare(a.ErrorType, b.ErrorType)
 }
 
 // ToJSON serialises the manifest to a compact, single-line JSON string suitable

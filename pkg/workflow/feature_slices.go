@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
@@ -39,6 +40,8 @@ type FeatureSlices struct {
 	SkipIfDecision skipifdecision.Config
 
 	ActivationCredentials activationcredentials.Config
+
+	ActivationHooks activationhooks.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
