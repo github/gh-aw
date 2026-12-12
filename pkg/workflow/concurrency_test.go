@@ -479,7 +479,10 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testing.T) {
 	worker := &WorkflowData{
 		WorkflowID: "worker",
-		Tools:      map[string]any{"work-queue": map[string]any{"worker": true}},
+		Slices:     FeatureSlices{WorkQueue: workQueueWorkerSlice()},
+		EngineConfig: &EngineConfig{
+			ID: "copilot",
+		},
 	}
 	expected := "concurrency:\n  group: \"gh-aw-worker-${{ github.run_id }}\""
 	for _, on := range []string{
@@ -490,11 +493,18 @@ func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testin
 		if got := GenerateConcurrencyConfig(worker, false); got != expected {
 			t.Errorf("GenerateConcurrencyConfig() = %q, want %q for triggers %q", got, expected, on)
 		}
+		if got := GenerateJobConcurrencyConfig(worker); got != "" {
+			t.Errorf("GenerateJobConcurrencyConfig() = %q, want no default for triggers %q", got, on)
+		}
 	}
 
 	worker.Concurrency = "concurrency:\n  group: custom"
 	if got := GenerateConcurrencyConfig(worker, false); got != worker.Concurrency {
 		t.Fatalf("GenerateConcurrencyConfig() = %q, want explicit config %q", got, worker.Concurrency)
+	}
+	worker.EngineConfig.Concurrency = "concurrency:\n  group: custom-agent"
+	if got := GenerateJobConcurrencyConfig(worker); got != worker.EngineConfig.Concurrency {
+		t.Fatalf("GenerateJobConcurrencyConfig() = %q, want explicit config %q", got, worker.EngineConfig.Concurrency)
 	}
 }
 

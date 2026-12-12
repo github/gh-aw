@@ -103,6 +103,10 @@ func GenerateJobConcurrencyConfig(workflowData *WorkflowData) string {
 		return workflowData.EngineConfig.Concurrency
 	}
 
+	if isWorkQueueWorker(workflowData) {
+		return ""
+	}
+
 	// Check if this workflow has special trigger handling (issues, PRs, discussions, push, command,
 	// or workflow_dispatch-only). For these cases, no default concurrency should be applied at agent level
 	if hasSpecialTriggers(workflowData) {
