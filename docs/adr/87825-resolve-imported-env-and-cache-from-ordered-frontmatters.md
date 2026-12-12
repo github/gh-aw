@@ -14,7 +14,7 @@ Issue #87819 asks to remove this round trip. The compiler and `gh aw doctor` sho
 ## Decision
 
 1. The import accumulator stops building `env` and `cache` strings. `ImportsResult` drops `MergedEnv`, `MergedEnvSources`, and `MergedCaches`. The accumulator drops `envBuilder`, `envSources`, and `caches`.
-2. Duplicate top-level `env` keys across two imports are rejected during import extraction by `validateImportedEnvConflicts`. It compares each key against earlier entries in `ImportsResult.Frontmatters`. The error message is unchanged.
+2. Duplicate top-level `env` keys across two imports are rejected during import extraction by `validateImportedEnvConflicts`. A temporary key-to-path index avoids rescanning earlier imports and is not returned with the result. The error message is unchanged.
 3. `mergeEnv(topEnv, frontmatters)` merges imported `env` maps in frontmatter order, then applies the main workflow's `env` last so the main workflow overrides imported values.
 4. `collectImportedEnvSources` derives key-to-import-path provenance from the same ordered frontmatters. It feeds connector inference validation and the lock-header env listing. Main-workflow keys are labeled `(main workflow)`.
 5. `mergeImportedCaches` reads `cache` from each imported frontmatter in order, skips absent or empty-map values, and places them before the main workflow `cache`. Cache shape is still checked when validating parsed frontmatter, including normalization of typed Go containers to preserve the previous validation behavior. The unused typed `FrontmatterConfig.Cache` field and its `ToMap()` emission are removed.
@@ -33,7 +33,7 @@ Issue #87819 asks to remove this round trip. The compiler and `gh aw doctor` sho
 
 - Removes three import-resolver fields and one unused typed field. Lowering the hub field-count caps prevents silent regrowth.
 - One ordered source (`ImportsResult.Frontmatters`) feeds both the compiler and `gh aw doctor`, so they report the same env and secrets.
-- Validation on [the implementation commit](https://github.com/github/gh-aw/commit/89552759afa9ab97fc9af5c127cf618e0a052838) compiled all 379 repository workflows without lock-file drift and passed the Wasm golden tests. The ADR does not change compiler inputs.
+- Validation on [the initial implementation commit](https://github.com/github/gh-aw/commit/89552759afa9ab97fc9af5c127cf618e0a052838) compiled all 379 repository workflows without lock-file drift and passed the Wasm golden tests. The conflict index changes only how the parser finds the same duplicate keys.
 
 ### Negative
 

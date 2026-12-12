@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-func (acc *importAccumulator) extractImportFields(content []byte, item importQueueItem, includeOrderedSteps bool) error {
+func (state *importBFSState) extractImportFields(content []byte, item importQueueItem, includeOrderedSteps bool) error {
+	acc := state.acc
 	parserLog.Printf("Extracting all import fields: path=%s, section=%s, inputs=%d, content_size=%d bytes", item.fullPath, item.sectionName, len(item.inputs), len(content))
 
 	// Phase 1: Parse, apply defaults, substitute inputs, validate frontmatter, and extract markdown.
@@ -57,7 +58,7 @@ func (acc *importAccumulator) extractImportFields(content []byte, item importQue
 
 	// Phase 5: Extract step and job fields and validate imported env conflicts.
 	acc.extractStepAndJobFields(fm)
-	if err := validateImportedEnvConflicts(acc.frontmatters[:len(acc.frontmatters)-1], fm, item.importPath); err != nil {
+	if err := validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath); err != nil {
 		return err
 	}
 

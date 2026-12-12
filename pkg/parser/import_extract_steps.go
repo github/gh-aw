@@ -26,24 +26,20 @@ func (acc *importAccumulator) extractStepAndJobFields(fm map[string]any) {
 
 // validateImportedEnvConflicts rejects duplicate top-level env keys across two
 // imported Markdown workflows; only the main workflow may override imported values.
-func validateImportedEnvConflicts(prior []ImportedFrontmatter, fm map[string]any, importPath string) error {
+func validateImportedEnvConflicts(seen map[string]string, fm map[string]any, importPath string) error {
 	envMap, ok := fm["env"].(map[string]any)
 	if !ok || len(envMap) == 0 {
 		return nil
 	}
 	for _, key := range sliceutil.SortedKeys(envMap) {
-		for _, prev := range prior {
-			prevEnv, ok := prev.Frontmatter["env"].(map[string]any)
-			if !ok {
-				continue
-			}
-			if _, exists := prevEnv[key]; exists {
-				return fmt.Errorf("env variable %q is defined in multiple imports: %q and %q; remove the duplicate definition from one of the imports, or move it to the main workflow to override imported values", key, prev.Path, importPath)
-			}
+		if prevPath, exists := seen[key]; exists {
+			return fmt.Errorf("env variable %q is defined in multiple imports: %q and %q; remove the duplicate definition from one of the imports, or move it to the main workflow to override imported values", key, prevPath, importPath)
 		}
+		seen[key] = importPath
 	}
 	return nil
 }
+
 func (acc *importAccumulator) extractOrderedStepFields(fm map[string]any) {
 	acc.appendYAMLBuilderField(fm, "steps", &acc.stepsBuilder)
 	if preAgentStepsContent, err := extractYAMLFieldFromMap(fm, "pre-agent-steps"); err == nil && preAgentStepsContent != "" {
