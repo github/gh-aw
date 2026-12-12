@@ -1,7 +1,7 @@
 # ADR-87826: Resolve Imported Job Controls from Ordered Imported Frontmatters
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87811](https://github.com/github/gh-aw/issues/87811), [PR #87826](https://github.com/github/gh-aw/pull/87826)
 
@@ -21,7 +21,7 @@ Issue #87811 asks for these controls to be resolved directly from the ordered im
 2. **Concurrency inheritance is first-wins on ordered imports.** The imported `concurrency.group` (import-safe, first-wins) and `concurrency.job-discriminator` (first-wins) are read directly from the ordered imported frontmatters. The main workflow's explicit values still take precedence. `MergedConcurrency` and `MergedJobDiscriminator` are removed.
 3. **`runs-on` is resolved, not patched.** `resolveEffectiveRunsOn(main, importedFrontmatters)` returns the effective value and whether it came from an import. The compiler no longer writes that value into the raw frontmatter map. The resolved value is stored on typed workflow data: `WorkflowData.RunsOn` for rendering, and `WorkflowData.AgentImageRunner` (via `formatAgentImageRunnerIdentifier`) for lock-header metadata. `MergedRunsOn` is removed.
 4. **Secrets scanning follows the selected runner.** `runsOnSecretsSerializationExpressions` scans only the effective runner identifier. Shadowed imports are not scanned.
-5. **Central duplicate fields are removed.** The central typed permissions parsing and the permissions shorthand normalization are removed. `validateRunsOnValue` now validates the raw `runs-on` and `runs-on-slim` values. The hub field-count ratchets are lowered from 43 to 39 (`maxImportsResultFields`) and from 40 to 36 (`maxImportAccumulatorFields`).
+5. **Central duplicate fields are removed.** The central typed permissions parsing and the permissions shorthand normalization are removed. `validateRunsOnValue` now validates the raw `runs-on` and `runs-on-slim` values. The import resolver and accumulator field-count caps are each lowered by four.
 
 ## Alternatives Considered
 
@@ -41,7 +41,6 @@ Issue #87811 asks for these controls to be resolved directly from the ordered im
 **Negative**
 
 - The resolution logic depends on the ordering of `ImportsResult.Frontmatters`. A change to breadth-first import order or to the first-wins rule now affects permissions validation, concurrency, and `runs-on` together.
-- `CompileWorkflowData` gained a backfill for direct callers that set `RunsOn` without parsing. `AgentImageRunner` is therefore set on two paths, which must stay in sync.
-- The issue's stated acceptance check (recompiling the repository's workflows produces no lock-file changes, and Wasm golden tests pass) is not re-run as part of this draft. It needs to be confirmed by the author before merge.
+- Direct callers that set `RunsOn` without a source document populate `AgentImageRunner` before defaults are applied, so an unspecified runner does not add lock-header metadata.
 
-*Drafted by the Design Decision Gate for PR #87826 and pending review by the PR author.*
+*Drafted by the Design Decision Gate for PR #87826 and reviewed by the PR author.*
