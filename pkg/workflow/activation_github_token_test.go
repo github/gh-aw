@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
@@ -50,10 +51,13 @@ func TestActivationGitHubToken(t *testing.T) {
 	})
 
 	t.Run("custom_token_used_in_status_comment", func(t *testing.T) {
-		statusComment := true
 		workflowData := &WorkflowData{
-			Name:                  "Test Workflow",
-			StatusComment:         &statusComment,
+			Name: "Test Workflow",
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 			ActivationGitHubToken: "${{ secrets.MY_GITHUB_TOKEN }}",
 		}
 
@@ -66,10 +70,13 @@ func TestActivationGitHubToken(t *testing.T) {
 	})
 
 	t.Run("no_github_token_in_status_comment_when_using_default", func(t *testing.T) {
-		statusComment := true
 		workflowData := &WorkflowData{
-			Name:          "Test Workflow",
-			StatusComment: &statusComment,
+			Name: "Test Workflow",
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 		}
 
 		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -124,10 +131,13 @@ func TestActivationGitHubApp(t *testing.T) {
 	})
 
 	t.Run("app_token_minted_before_status_comment", func(t *testing.T) {
-		statusComment := true
 		workflowData := &WorkflowData{
-			Name:          "Test Workflow",
-			StatusComment: &statusComment,
+			Name: "Test Workflow",
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 			ActivationGitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
 				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
@@ -179,11 +189,14 @@ func TestActivationGitHubApp(t *testing.T) {
 	})
 
 	t.Run("missing_key_ignore_adds_guard_and_fallback_token", func(t *testing.T) {
-		statusComment := true
 		workflowData := &WorkflowData{
-			Name:          "Test Workflow",
-			Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-			StatusComment: &statusComment,
+			Name: "Test Workflow",
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeEyes},
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 			ActivationGitHubApp: &GitHubAppConfig{
 				AppID:           "${{ secrets.GH_AW_APP_ID }}",
 				PrivateKey:      "${{ secrets.GH_AW_APP_PRIVATE_KEY }}",
@@ -206,11 +219,14 @@ func TestActivationGitHubApp(t *testing.T) {
 	})
 
 	t.Run("app_token_minted_once_for_both_reaction_and_comment", func(t *testing.T) {
-		statusComment := true
 		workflowData := &WorkflowData{
-			Name:          "Test Workflow",
-			Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-			StatusComment: &statusComment,
+			Name: "Test Workflow",
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeEyes},
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+				},
+			},
 			ActivationGitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
 				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",

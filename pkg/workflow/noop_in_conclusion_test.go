@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -54,8 +55,12 @@ func TestCompletionCommentFooterMetadata(t *testing.T) {
 
 func TestCompletionCommentWithoutDetectionJob(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig:  &EngineConfig{ID: "copilot"},
-		StatusComment: new(true),
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		Slices: FeatureSlices{
+			ActivationFeedback: activationfeedback.Config{
+				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+			},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp:            &NoOpConfig{},
 			ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true},
@@ -105,8 +110,12 @@ func TestCompletionCommentPublicationInputs(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:  &EngineConfig{ID: "copilot"},
-				StatusComment: new(true),
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices: FeatureSlices{
+					ActivationFeedback: activationfeedback.Config{
+						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+					},
+				},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true},
 					Staged:          new(TemplatableBool("${{ inputs.staged }}")),
@@ -198,11 +207,14 @@ func TestCompletionCommentFooterMetadataUsesMainJobName(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			statusComment := true
 			data := &WorkflowData{
-				EngineConfig:  tt.engineConfig,
-				Model:         tt.model,
-				StatusComment: &statusComment,
+				EngineConfig: tt.engineConfig,
+				Model:        tt.model,
+				Slices: FeatureSlices{
+					ActivationFeedback: activationfeedback.Config{
+						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+					},
+				},
 				SafeOutputs: &SafeOutputsConfig{
 					NoOp:             &NoOpConfig{},
 					MissingTool:      &MissingToolConfig{},

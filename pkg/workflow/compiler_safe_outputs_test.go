@@ -325,7 +325,7 @@ func TestParseOnSection(t *testing.T) {
 				}
 				assert.Equal(t, tt.expectedCentralized, tt.workflowData.CommandCentralized, "CommandCentralized mismatch")
 				assert.Equal(t, tt.expectedLabelDecentralized, tt.workflowData.LabelCommandDecentralized, "LabelCommandDecentralized mismatch")
-				assert.Equal(t, tt.expectedLockAgent, tt.workflowData.LockForAgent, "LockForAgent mismatch")
+				assert.Equal(t, tt.expectedLockAgent, tt.workflowData.Slices.ActivationFeedback.LockForAgent, "LockForAgent mismatch")
 				if tt.expectedConcurrencyContains != "" {
 					assert.Contains(t, tt.workflowData.Concurrency, tt.expectedConcurrencyContains)
 				}

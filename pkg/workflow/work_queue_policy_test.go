@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/require"
 )
 
@@ -202,4 +203,31 @@ func TestWorkQueueRejectsPersistentStandaloneWrites(t *testing.T) {
 		data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
 		require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")
 	}
+}
+
+func TestWorkQueueRejectsStatusCommentModes(t *testing.T) {
+	for _, mode := range []activationfeedback.StatusCommentMode{
+		activationfeedback.StatusCommentEnabled,
+		activationfeedback.StatusCommentFailureOnly,
+	} {
+		data := &WorkflowData{
+			Tools: map[string]any{"work-queue": map[string]any{"worker": true}},
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: mode},
+				},
+			},
+		}
+		require.ErrorContains(t, validateWorkQueueConfiguration(data), "work-queue: status-comment writes are unscoped")
+	}
+
+	disabled := &WorkflowData{
+		Tools: map[string]any{"work-queue": map[string]any{"worker": true}},
+		Slices: FeatureSlices{
+			ActivationFeedback: activationfeedback.Config{
+				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentDisabled},
+			},
+		},
+	}
+	require.NoError(t, validateWorkQueueConfiguration(disabled))
 }

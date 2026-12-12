@@ -211,27 +211,6 @@ func addBroadActivationInteractionPermissions(
 	}
 }
 
-func shouldIncludeIssueStatusComments(data *WorkflowData) bool {
-	if data == nil || data.StatusCommentIssues == nil {
-		return true
-	}
-	return *data.StatusCommentIssues
-}
-
-func shouldIncludePullRequestStatusComments(data *WorkflowData) bool {
-	if data == nil || data.StatusCommentPullRequests == nil {
-		return true
-	}
-	return *data.StatusCommentPullRequests
-}
-
-func shouldIncludeDiscussionStatusComments(data *WorkflowData) bool {
-	if data == nil || data.StatusCommentDiscussions == nil {
-		return true
-	}
-	return *data.StatusCommentDiscussions
-}
-
 func activationEventSet(onSection string) (map[string]struct {
 }, bool) {
 	events := make(map[string]struct {

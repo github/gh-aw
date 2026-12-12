@@ -772,15 +772,11 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 	var hasCommand bool
 	var hasLabelCommand bool
 	var hasStopAfter bool
-	var hasStatusComment bool
 	var otherEvents map[string]any
 
 	if onMap := workflowData.ParsedFrontmatter.On; onMap != nil {
 		var err error
-		hasStopAfter, hasStatusComment, err = parseOnMapPreamble(onMap, workflowData)
-		if err != nil {
-			return err
-		}
+		_, hasStopAfter = onMap["stop-after"]
 		hasCommand, err = parseCommandTriggerFromOnMap(onMap, workflowData, markdownPath)
 		if err != nil {
 			return err
@@ -796,23 +792,8 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 		return err
 	}
 
-	return c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, workflowData.Slices.Reactions.Configured(), hasStopAfter, hasStatusComment, otherEvents, frontmatter)
-}
-
-// parseOnMapPreamble parses the stop-after, status-comment, and lock-for-agent fields
-// from the on-section map, returning the has-* flags for stop-after and status-comment.
-func parseOnMapPreamble(onMap map[string]any, workflowData *WorkflowData) (hasStopAfter, hasStatusComment bool, err error) {
-	if _, hasStopAfterKey := onMap["stop-after"]; hasStopAfterKey {
-		hasStopAfter = true
-	}
-	if statusCommentValue, hasStatusCommentField := onMap["status-comment"]; hasStatusCommentField {
-		hasStatusComment = true
-		if parseErr := parseStatusCommentFromOnMap(statusCommentValue, workflowData); parseErr != nil {
-			return false, false, parseErr
-		}
-	}
-	parseLockForAgentFromOnMap(onMap, workflowData)
-	return hasStopAfter, hasStatusComment, nil
+	c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, hasStopAfter, otherEvents, frontmatter)
+	return nil
 }
 
 // parseCommandTriggerFromOnMap detects slash_command (or deprecated command) in the on-map,
@@ -873,15 +854,14 @@ func parseLabelCommandFromOnMap(onMap map[string]any, workflowData *WorkflowData
 	return true, nil
 }
 
-// finalizeCommandTriggerState applies post-parse state updates: clears fields for absent triggers,
-// defaults status-comment, and stores other events for applyDefaults.
-// hasReaction reports whether the resolved reaction is configured, including defaults.
+// finalizeCommandTriggerState applies post-parse state updates: clears fields for absent triggers
+// and stores other events for applyDefaults.
 func (c *Compiler) finalizeCommandTriggerState(
 	workflowData *WorkflowData,
-	hasCommand, hasLabelCommand, hasReaction, hasStopAfter, hasStatusComment bool,
+	hasCommand, hasLabelCommand, hasStopAfter bool,
 	otherEvents map[string]any,
 	frontmatter map[string]any,
-) error {
+) {
 	if !hasCommand {
 		workflowData.Command = nil
 	}
@@ -890,13 +870,8 @@ func (c *Compiler) finalizeCommandTriggerState(
 		workflowData.LabelCommandEvents = nil
 		workflowData.LabelCommandDecentralized = false
 	}
-	if workflowData.StatusCommentFailureOnly && !hasCommand && !hasLabelCommand {
-		return errors.New("status-comment: failure-only requires a slash_command or label_command trigger")
-	}
-	if (hasCommand || hasLabelCommand) && !hasStatusComment && workflowData.StatusComment == nil {
-		trueVal := true
-		workflowData.StatusComment = &trueVal
-	}
+	hasReaction := workflowData.Slices.Reactions.Configured()
+	hasStatusComment := workflowData.Slices.ActivationFeedback.StatusComment.Configured()
 	if hasCommand && len(otherEvents) > 0 {
 		workflowData.On = ""
 		workflowData.CommandOtherEvents = mergeCommandOtherEvents(workflowData.CommandOtherEvents, otherEvents)
@@ -914,95 +889,6 @@ func (c *Compiler) finalizeCommandTriggerState(
 			workflowData.On = yamlStr
 		} else {
 			workflowData.On = c.extractTopLevelYAMLSection(frontmatter, "on")
-		}
-	}
-	return nil
-}
-
-// parseStatusCommentFromOnMap parses the status-comment value from the "on" section map
-// and populates the corresponding fields on workflowData.
-func parseStatusCommentFromOnMap(statusCommentValue any, workflowData *WorkflowData) error {
-	if statusCommentBool, ok := statusCommentValue.(bool); ok {
-		workflowData.StatusComment = &statusCommentBool
-		triggerParserLog.Printf("status-comment set to: %v", statusCommentBool)
-		return nil
-	}
-	if mode, ok := statusCommentValue.(string); ok && mode == "failure-only" {
-		enabled := true
-		workflowData.StatusComment = &enabled
-		workflowData.StatusCommentFailureOnly = true
-		return nil
-	}
-	statusCommentMap, ok := statusCommentValue.(map[string]any)
-	if !ok {
-		return fmt.Errorf("status-comment expects a boolean, failure-only, or an object, got %T. Example: status-comment: true", statusCommentValue)
-	}
-
-	statusCommentIssues := true
-	if issuesValue, hasIssues := statusCommentMap["issues"]; hasIssues {
-		issuesBool, ok := issuesValue.(bool)
-		if !ok {
-			return fmt.Errorf("status-comment.issues expects a boolean value, got %T. Example: status-comment:\n  issues: true", issuesValue)
-		}
-		statusCommentIssues = issuesBool
-	}
-
-	statusCommentPullRequests := true
-	if pullRequestsValue, hasPullRequests := statusCommentMap["pull-requests"]; hasPullRequests {
-		pullRequestsBool, ok := pullRequestsValue.(bool)
-		if !ok {
-			return fmt.Errorf("status-comment.pull-requests expects a boolean value, got %T. Example: status-comment:\n  pull-requests: true", pullRequestsValue)
-		}
-		statusCommentPullRequests = pullRequestsBool
-	}
-
-	statusCommentDiscussions := true
-	if discussionsValue, hasDiscussions := statusCommentMap["discussions"]; hasDiscussions {
-		discussionsBool, ok := discussionsValue.(bool)
-		if !ok {
-			return fmt.Errorf("status-comment.discussions expects a boolean value, got %T. Example: status-comment:\n  discussions: true", discussionsValue)
-		}
-		statusCommentDiscussions = discussionsBool
-	}
-
-	if !statusCommentIssues && !statusCommentPullRequests && !statusCommentDiscussions {
-		return errors.New("status-comment object requires at least one target to be enabled (issues, pull-requests, or discussions)")
-	}
-	statusCommentEnabled := true
-	workflowData.StatusComment = &statusCommentEnabled
-	workflowData.StatusCommentIssues = &statusCommentIssues
-	workflowData.StatusCommentPullRequests = &statusCommentPullRequests
-	workflowData.StatusCommentDiscussions = &statusCommentDiscussions
-	triggerParserLog.Printf(
-		"status-comment object set: issues=%v pullRequests=%v discussions=%v",
-		statusCommentIssues,
-		statusCommentPullRequests,
-		statusCommentDiscussions,
-	)
-	return nil
-}
-
-// parseLockForAgentFromOnMap extracts the lock-for-agent flag from on.issues and on.issue_comment
-// sections and sets workflowData.LockForAgent accordingly.
-func parseLockForAgentFromOnMap(onMap map[string]any, workflowData *WorkflowData) {
-	if issuesValue, hasIssues := onMap["issues"]; hasIssues {
-		if issuesMap, ok := issuesValue.(map[string]any); ok {
-			if lockForAgent, hasLockForAgent := issuesMap["lock-for-agent"]; hasLockForAgent {
-				if lockBool, ok := lockForAgent.(bool); ok {
-					workflowData.LockForAgent = lockBool
-					triggerParserLog.Printf("lock-for-agent enabled for issues: %v", lockBool)
-				}
-			}
-		}
-	}
-	if issueCommentValue, hasIssueComment := onMap["issue_comment"]; hasIssueComment {
-		if issueCommentMap, ok := issueCommentValue.(map[string]any); ok {
-			if lockForAgent, hasLockForAgent := issueCommentMap["lock-for-agent"]; hasLockForAgent {
-				if lockBool, ok := lockForAgent.(bool); ok {
-					workflowData.LockForAgent = lockBool
-					triggerParserLog.Printf("lock-for-agent enabled for issue_comment: %v", lockBool)
-				}
-			}
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 )
 
@@ -103,12 +104,15 @@ func TestBuildActivationJob(t *testing.T) {
 func TestBuildActivationJobWithReaction(t *testing.T) {
 	compiler := NewCompiler()
 
-	statusCommentTrue := true
 	workflowData := &WorkflowData{
-		Name:          "Test Workflow",
-		Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket}},
-		StatusComment: &statusCommentTrue,
-		SafeOutputs:   &SafeOutputsConfig{},
+		Name: "Test Workflow",
+		Slices: FeatureSlices{
+			Reactions: reactions.Config{Type: reactions.TypeRocket},
+			ActivationFeedback: activationfeedback.Config{
+				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+			},
+		},
+		SafeOutputs: &SafeOutputsConfig{},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")

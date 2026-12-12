@@ -131,15 +131,9 @@ type WorkflowData struct {
 	LabelCommandDecentralized      bool                     // when true, label_command uses decentralized dispatch routing via agentic_commands.yml
 	LabelCommandOtherEvents        map[string]any           // for merging label-command with other events
 	LabelCommandRemoveLabel        bool                     // whether to automatically remove the triggering label (default: true)
-	StatusComment                  *bool                    // whether to post status comments (default: true when ai-reaction is set, false otherwise)
-	StatusCommentFailureOnly       bool                     // post only after a failed command workflow
-	StatusCommentIssues            *bool                    // whether status comments are allowed on issues/issue_comment triggers (default: true)
-	StatusCommentPullRequests      *bool                    // whether status comments are allowed on pull_request/pull_request_review_comment triggers (default: true)
-	StatusCommentDiscussions       *bool                    // whether status comments are allowed on discussion/discussion_comment triggers (default: true)
 	ActivationGitHubToken          string                   // custom github token from on.github-token for reactions/comments
 	ActivationGitHubApp            *GitHubAppConfig         // github app config from on.github-app for minting activation tokens
 	TopLevelGitHubApp              *GitHubAppConfig         // top-level github-app fallback for all nested github-app token minting operations
-	LockForAgent                   bool                     // whether to lock the issue during agent workflow execution
 	Jobs                           map[string]any           // custom job configurations with dependencies
 	AgentJobNeeds                  []string                 // resolved direct dependencies of the agent job
 	Cache                          string                   // cache configuration

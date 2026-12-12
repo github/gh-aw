@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
@@ -21,8 +22,8 @@ func TestDryRunMutationLogging(t *testing.T) {
 	if os.Getenv("GH_AW_TEST_DRY_RUN_LOGGING") == "1" {
 		data := &WorkflowData{
 			On: "on: push\n", Roles: []string{"all"}, Bots: []string{"trusted-bot"},
-			LockForAgent: true, LabelCommandRemoveLabel: true,
-			AdaptiveRouting: true,
+			LabelCommandRemoveLabel: true,
+			AdaptiveRouting:         true,
 			Slices: FeatureSlices{
 				Observability: observability.Resolved{
 					State:     observability.StateConfigured,
@@ -31,6 +32,10 @@ func TestDryRunMutationLogging(t *testing.T) {
 				Reactions: reactions.Config{
 					Type:             reactions.TypeEyes,
 					RemoveOnComplete: true,
+				},
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+					LockForAgent:  true,
 				},
 				DailyAICredits: dailyaicredits.Resolved{
 					Limit:    "25",
@@ -69,7 +74,8 @@ func TestDryRunMutationLogging(t *testing.T) {
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, string(output))
 	for _, path := range []string{
-		"DryRun", "Roles", "Bots", "Slices.Reactions.Type", "Slices.Reactions.RemoveOnComplete", "LockForAgent", "LabelCommandRemoveLabel",
+		"DryRun", "Roles", "Bots", "Slices.Reactions.Type", "Slices.Reactions.RemoveOnComplete",
+		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "LabelCommandRemoveLabel",
 		"AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
 		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Tools.work-queue",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",

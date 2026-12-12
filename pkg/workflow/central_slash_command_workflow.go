@@ -309,23 +309,6 @@ func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string, includeStatu
 	return routes
 }
 
-func resolveCentralizedEventStatusComment(wd *WorkflowData, eventName string) bool {
-	if wd == nil || !usesStartedStatusComment(wd) {
-		return false
-	}
-
-	switch eventName {
-	case "issues", "issue_comment":
-		return shouldIncludeIssueStatusComments(wd)
-	case "pull_request", "pull_request_comment", "pull_request_review_comment":
-		return shouldIncludePullRequestStatusComments(wd)
-	case "discussion", "discussion_comment":
-		return shouldIncludeDiscussionStatusComments(wd)
-	default:
-		return false
-	}
-}
-
 func buildCentralSlashCommandWorkflowYAML(
 	slashRoutesByCommand map[string][]slashCommandRoute,
 	labelRoutesByCommand map[string][]slashCommandRoute,
