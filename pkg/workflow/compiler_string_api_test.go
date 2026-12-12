@@ -916,3 +916,118 @@ engine: copilot
 	assert.Equal(t, "shared-batch-id", compiler.workflowIdentifier, "workflowIdentifier must persist across resets")
 	assert.Contains(t, compiler.GetSafeUpdateWarnings(), "existing-batch-warning", "batch warning lists must persist across resets")
 }
+
+func TestCompileScratchState_IsolatedAcrossCompiles(t *testing.T) {
+	tmpDir := t.TempDir()
+	workflowsDir := filepath.Join(tmpDir, constants.GetWorkflowDir())
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+
+	richPath := filepath.Join(workflowsDir, "rich.md")
+	richWorkflow := `---
+on: workflow_dispatch
+strict: false
+engine:
+  id: copilot
+  durable: {}
+sandbox:
+  mcp:
+    version: "v0.5.19"
+safe-outputs:
+  create-issue:
+jobs:
+  release:
+    needs: activation
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - id: release
+        run: echo "id=123" >> "$GITHUB_OUTPUT"
+---
+
+# Rich Workflow
+
+Release ID: ${{ needs.release.outputs.release_id }}
+
+## agent: helper
+---
+model: small
+tools: [Read]
+---
+Assist with release checks.
+## end agent: helper
+`
+	require.NoError(t, os.WriteFile(richPath, []byte(richWorkflow), 0o600))
+
+	compiler := NewCompiler(WithSkipValidation(true))
+	compiler.SetQuiet(true)
+	compiler.gitRoot = tmpDir
+
+	// Compiling the exact same parsed WorkflowData twice produces byte-identical output.
+	richData, err := compiler.ParseWorkflowFile(richPath)
+	require.NoError(t, err)
+
+	lockPath := filepath.Join(workflowsDir, "rich.lock.yml")
+	require.NoError(t, compiler.CompileWorkflowData(richData, richPath))
+	firstLock, err := os.ReadFile(lockPath)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(firstLock), DurableRestoreStepName)
+	assert.Contains(t, string(firstLock), "Resolve deferred prompt expressions")
+	assert.Contains(t, string(firstLock), "GH_AW_INFO_MARKDOWN_METADATA")
+	assert.Contains(t, string(firstLock), ".github/workflows/rich.md")
+	assert.Equal(t, compileState{}, compiler.compileState, "per-compile scratch state must be cleared once compilation finishes")
+
+	require.NoError(t, os.Remove(lockPath))
+	require.NoError(t, compiler.CompileWorkflowData(richData, richPath))
+	secondLock, err := os.ReadFile(lockPath)
+	require.NoError(t, err)
+	assert.Equal(t, string(firstLock), string(secondLock), "compiling the same parsed workflow twice must produce identical output")
+
+	// Direct rendering helpers invoked on the same compiler for a different,
+	// non-durable workflow must not inherit scratch state from richWorkflow.
+	simpleWorkflow := `---
+name: simple-workflow
+on: workflow_dispatch
+strict: false
+engine: copilot
+---
+
+# Simple Workflow
+
+Do a basic task.
+`
+	simpleData, err := compiler.ParseWorkflowString(simpleWorkflow, "simple.md")
+	require.NoError(t, err)
+
+	engine, err := compiler.getAgenticEngine("copilot")
+	require.NoError(t, err)
+	var directExecSteps, freshExecSteps strings.Builder
+	compiler.generateEngineExecutionSteps(&directExecSteps, simpleData, engine, "/tmp/agent.log")
+	freshCompiler := NewCompiler(WithSkipValidation(true))
+	freshCompiler.SetQuiet(true)
+	freshCompiler.gitRoot = tmpDir
+	freshCompiler.generateEngineExecutionSteps(&freshExecSteps, simpleData, engine, "/tmp/agent.log")
+	assert.Equal(t, freshExecSteps.String(), directExecSteps.String(), "direct generateEngineExecutionSteps must not reuse prior durable plan")
+
+	var directHeader, freshHeader strings.Builder
+	require.NoError(t, compiler.generateManifestHeader(&directHeader, simpleData, nil, nil))
+	require.NoError(t, freshCompiler.generateManifestHeader(&freshHeader, simpleData, nil, nil))
+	assert.Equal(t, freshHeader.String(), directHeader.String(), "direct generateManifestHeader must not reuse prior markdown metadata")
+	assert.NotContains(t, directHeader.String(), "Assist with release checks.")
+
+	directDetection := strings.Join(compiler.buildPrepareDetectionFilesStep(simpleData), "")
+	assert.NotContains(t, directDetection, "GH_AW_DEFERRED_", "direct buildPrepareDetectionFilesStep must not reuse prior deferred prompt expressions")
+
+	// Reusing the same compiler for a simpler full compile matches a fresh compiler byte-for-byte.
+	reusedOutput, err := compiler.CompileToYAML(simpleData, "simple.md")
+	require.NoError(t, err)
+	assert.Equal(t, compileState{}, compiler.compileState)
+
+	freshData, err := freshCompiler.ParseWorkflowString(simpleWorkflow, "simple.md")
+	require.NoError(t, err)
+	freshOutput, err := freshCompiler.CompileToYAML(freshData, "simple.md")
+	require.NoError(t, err)
+
+	assert.Equal(t, freshOutput, reusedOutput, "reused compiler must match fresh compiler output without scratch leaks")
+}

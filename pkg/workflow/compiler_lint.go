@@ -113,7 +113,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		}
 		resolvedTools["github"] = false
 	}
-	generatedActionRefs := compilerGeneratedActionRefs(data)
+	generatedActionRefs := c.compilerGeneratedActionRefs(data)
 	// An explicit --action-tag is a caller-selected reference override. Do not
 	// let compiler ownership downgrade mutable fallback refs; callers must opt in
 	// with --allow-action-refs when the override cannot be resolved to a SHA.
@@ -150,8 +150,8 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 	return input
 }
 
-func compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
-	generated := maps.Clone(data.generatedActionRefs)
+func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
+	generated := maps.Clone(c.compileState.generatedActionRefs)
 	// Authored pin failures must not inherit a matching compiler-generated fallback.
 	// Authored pre-/post-/agent steps are pinned before rendering; unresolved
 	// literal collisions are covered here without re-parsing their YAML strings.

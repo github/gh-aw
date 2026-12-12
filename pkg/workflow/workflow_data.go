@@ -56,12 +56,10 @@ type WorkflowData struct {
 	ImportedMarkdown               string   // Only imports WITH inputs (for compile-time substitution)
 	ImportPaths                    []string // Import file paths for runtime-import macro generation (imports without inputs)
 	PromptImports                  []parser.PromptImportEntry
-	MainWorkflowMarkdown           string               // main workflow markdown without imports (for runtime-import)
-	PromptMarkdown                 string               // expanded main body preserving inline definitions for embedding
-	MainWorkflowPromptPath         string               // compiler-selected author source, not a runtime-import fragment
-	DeferredPromptExpressions      []*ExpressionMapping // prompt values resolved after activation in the agent job
-	IncludedFiles                  []string             // list of files included via @include directives (rendered as comment in lock file)
-	ImportInputs                   map[string]any       // input values from imports with inputs (for github.aw.inputs.* substitution)
+	MainWorkflowMarkdown           string         // main workflow markdown without imports (for runtime-import)
+	PromptMarkdown                 string         // expanded main body preserving inline definitions for embedding
+	IncludedFiles                  []string       // list of files included via @include directives (rendered as comment in lock file)
+	ImportInputs                   map[string]any // input values from imports with inputs (for github.aw.inputs.* substitution)
 	On                             string
 	pullRequestTargetWarned        bool // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
 	AdmissionEnabled               bool // Effective compile-time setting for admission steps
@@ -106,14 +104,12 @@ type WorkflowData struct {
 	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries
 	BashDisabled                   bool                // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
 	MarkdownContent                string
-	CompiledPromptMarkdown         []string // Actual compiler-substituted prompt templates for runtime metadata provenance
-	compiledMarkdownMetadata       *GHAWMarkdownMetadata
+	CompiledPromptMarkdown         []string               // Actual compiler-substituted prompt templates for runtime metadata provenance
 	SubAgentModels                 []parser.SubAgentModel // models declared by inline and imported sub-agents
 	SubAgents                      []parser.InlineSubAgent
-	AI                             string        // "claude" or "codex" (for backwards compatibility)
-	Model                          string        // Top-level LLM model override (from frontmatter model: field or imports)
-	EngineConfig                   *EngineConfig // Extended engine configuration
-	durableExecutionPlan           *DurableExecutionPlan
+	AI                             string          // "claude" or "codex" (for backwards compatibility)
+	Model                          string          // Top-level LLM model override (from frontmatter model: field or imports)
+	EngineConfig                   *EngineConfig   // Extended engine configuration
 	sandboxedRunStepSections       map[string]bool // Step sections containing run steps sandboxed by step-level network/sandbox
 	sandboxedRunStepCounter        int
 	engineDefinition               *EngineDefinition // Per-workflow metadata, retained across batch compiler registry resets
@@ -231,7 +227,6 @@ type WorkflowData struct {
 	ModelPolicyBlocked             []string                        // merged models.blocked policy list (union across imports + main frontmatter)
 	DefaultAiCreditsPricing        *AiCreditsPricingConfig         // fallback per-token pricing from frontmatter models.default-ai-credits-pricing; used by AWF API proxy for unrecognized models
 	ActionPinMappings              map[string]string               // action-pin redirect table from aw.json action_pins: maps "owner/repo@version" → "owner/repo@version"
-	generatedActionRefs            map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
 	dynamicSecretReferences        []string                        // computed secret selectors tracked for redaction and safe updates
 	ActionPinPrefixes              map[string]string               // repository-prefix redirects from aw.json action_pin_prefixes
 	ActionPinSourceVersions        map[string]string               // inline labels for frontmatter steps already pinned by SHA

@@ -115,8 +115,19 @@ type Compiler struct {
 	engineReleaseWarnings    map[string]bool // One metadata warning per engine release per compiler instance.
 	engineReleaseDetails     []EngineReleaseMetadataWarning
 	diagnostics              []CompilerDiagnostic
+	compileState             compileState // Per-compile scratch state reset at the start of each compile
 
 	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
+}
+
+// compileState holds per-compile scratch state that exists only during a single
+// compilation and is reset at the start of every compile.
+type compileState struct {
+	generatedActionRefs       map[string]struct{}   // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
+	compiledMarkdownMetadata  *GHAWMarkdownMetadata // full markdown metadata catalog built for the current compile
+	durableExecutionPlan      *DurableExecutionPlan // durable execution plan for the current compile's agent job
+	deferredPromptExpressions []*ExpressionMapping  // prompt values resolved after activation in the agent job
+	mainWorkflowPromptPath    string                // compiler-selected author source, not a runtime-import fragment
 }
 
 type allowedDomain struct {

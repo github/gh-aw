@@ -82,10 +82,11 @@ func getActionPin(repo string) string {
 // actionPinServices carries the compiler's shared action-pinning runtime services
 // (cache, resolver, and warning deduplication map) without storing them on WorkflowData.
 type actionPinServices struct {
-	ctx      context.Context
-	cache    *ActionCache
-	resolver *ActionResolver
-	warnings map[string]bool
+	ctx                context.Context
+	cache              *ActionCache
+	resolver           *ActionResolver
+	warnings           map[string]bool
+	recordGeneratedRef func(string)
 }
 
 func (p actionPinServices) effectiveCache() *ActionCache {
