@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -209,6 +210,35 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 	require.Equal(t, []string{"/tmp/gh-aw/agent/durable/pi-durable-custom.json"}, plan.Files)
 	require.NotContains(t, execution, "Ordinary invocation")
 	require.Equal(t, "ordinary", engine.behavior().Execution.CommandName)
+
+	t.Run("validation uses the request context for installation pins", func(t *testing.T) {
+		logFile := filepath.Join(t.TempDir(), "gh-calls.log")
+		fakeGHBin(t, "echo \"$*\" >> '"+logFile+"'\nprintf '%s\\tcommit\\n' 'abcdef0123456789abcdef0123456789abcdef01'\n")
+		c := NewCompiler(WithVersion("dev"))
+		c.gitRoot = t.TempDir()
+		require.NoError(t, c.engineRegistry.Register(engine))
+		data := *data
+		data.AI = engine.GetID()
+		data.Runtimes = map[string]any{"node": map[string]any{
+			"action-repo": "octo-org/custom-setup-node", "action-version": "v9",
+		}}
+		c.attachSharedActionResolver(&data)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		c.SetContext(ctx)
+		require.NoError(t, c.validateEngineDurable(&data))
+		_, err := os.Stat(logFile)
+		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
+
+		c.SetContext(t.Context())
+		data.ActionResolver = NewActionResolver(data.ActionCache)
+		require.NoError(t, c.validateEngineDurable(&data))
+		calls, err := os.ReadFile(logFile)
+		require.NoError(t, err)
+		require.Contains(t, string(calls), "octo-org/custom-setup-node")
+	})
+
 	definition.Behaviors.Durable.Installation[0].VerifyCommand = ""
 	_, err = engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 	require.ErrorContains(t, err, "verify-command")
