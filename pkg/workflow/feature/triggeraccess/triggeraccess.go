@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/botalias"
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 // Keep in sync with actions/setup/js/check_rate_limit.cjs and the user-rate-limit.events schema enum.
@@ -101,16 +102,14 @@ func (c Config) DryRun() Config {
 func Decode(on any, userRateLimit any) (Config, error) {
 	var cfg Config
 
-	switch onVal := on.(type) {
-	case nil, string, []any, []string:
-		// Scalar, list, and nil trigger sections have no access-control keys.
-	case map[string]any:
-		var err error
-		if raw, exists := onVal["roles"]; exists && raw != nil {
-			cfg.Roles, err = decodeStringSlice(raw, "on.roles")
-			if err != nil {
-				return Config{}, err
-			}
+	onVal, ok, err := slicedecode.OnMap(on)
+	if err != nil {
+		return Config{}, err
+	}
+	if ok {
+		cfg.Roles, err = slicedecode.StringOrList(onVal["roles"], "on.roles")
+		if err != nil {
+			return Config{}, err
 		}
 		cfg.Bots, err = DecodeBots(onVal)
 		if err != nil {
@@ -123,8 +122,6 @@ func Decode(on any, userRateLimit any) (Config, error) {
 			}
 			cfg.AllowBotAuthoredTriggerComment = allow
 		}
-	default:
-		return Config{}, fmt.Errorf("invalid on: section format, expected a string, list, or object, got %T", on)
 	}
 
 	if userRateLimit != nil {
@@ -143,11 +140,7 @@ func DecodeBots(onMap map[string]any) ([]string, error) {
 	if onMap == nil {
 		return nil, nil
 	}
-	raw, exists := onMap["bots"]
-	if !exists || raw == nil {
-		return nil, nil
-	}
-	return decodeOptionalStringSlice(raw, "on.bots")
+	return decodeOptionalStringSlice(onMap["bots"], "on.bots")
 }
 
 // Resolve applies default roles when omitted, merges imported on.bots in order
@@ -221,13 +214,7 @@ func inferRateLimitEvents(on any) []string {
 }
 
 func decodeOptionalStringSlice(raw any, field string) ([]string, error) {
-	if value, ok := raw.(string); ok {
-		if value == "" {
-			return nil, nil
-		}
-		return []string{value}, nil
-	}
-	values, err := decodeStringSlice(raw, field)
+	values, err := slicedecode.StringOrList(raw, field)
 	if err != nil {
 		return nil, err
 	}
@@ -236,27 +223,6 @@ func decodeOptionalStringSlice(raw any, field string) ([]string, error) {
 		return nil, nil
 	}
 	return values, nil
-}
-
-func decodeStringSlice(raw any, field string) ([]string, error) {
-	switch v := raw.(type) {
-	case string:
-		return []string{v}, nil
-	case []string:
-		return slices.Clone(v), nil
-	case []any:
-		out := make([]string, 0, len(v))
-		for _, item := range v {
-			s, ok := item.(string)
-			if !ok {
-				return nil, fmt.Errorf("%s list items must be strings, got %T", field, item)
-			}
-			out = append(out, s)
-		}
-		return out, nil
-	default:
-		return nil, fmt.Errorf("%s must be a string or list of strings, got %T", field, raw)
-	}
 }
 
 func decodeRateLimit(raw any, on any) (*RateLimitConfig, error) {
@@ -276,11 +242,9 @@ func decodeRateLimit(raw any, on any) (*RateLimitConfig, error) {
 
 	var events []string
 	if rawEvents, exists := rateLimitMap["events"]; exists {
-		if rawEvents != nil {
-			events, err = decodeStringSlice(rawEvents, "user-rate-limit.events")
-			if err != nil {
-				return nil, err
-			}
+		events, err = slicedecode.StringOrList(rawEvents, "user-rate-limit.events")
+		if err != nil {
+			return nil, err
 		}
 	} else {
 		events = inferRateLimitEvents(on)
@@ -288,11 +252,9 @@ func decodeRateLimit(raw any, on any) (*RateLimitConfig, error) {
 
 	var ignoredRoles []string
 	if rawIgnored, exists := rateLimitMap["ignored-roles"]; exists {
-		if rawIgnored != nil {
-			ignoredRoles, err = decodeStringSlice(rawIgnored, "user-rate-limit.ignored-roles")
-			if err != nil {
-				return nil, err
-			}
+		ignoredRoles, err = slicedecode.StringOrList(rawIgnored, "user-rate-limit.ignored-roles")
+		if err != nil {
+			return nil, err
 		}
 	} else {
 		ignoredRoles = DefaultRateLimitIgnoredRoles()
@@ -322,16 +284,5 @@ func decodeRateLimitInt(raw any, field string) (int, error) {
 	if raw == nil {
 		return 0, nil
 	}
-	switch v := raw.(type) {
-	case int:
-		return v, nil
-	case int64:
-		return int(v), nil
-	case uint64:
-		return int(v), nil
-	case float64:
-		return int(v), nil
-	default:
-		return 0, fmt.Errorf("%s must be an integer, got %T", field, raw)
-	}
+	return slicedecode.Int(raw, field)
 }

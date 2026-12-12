@@ -4,8 +4,9 @@ package excludedenv
 
 import (
 	"errors"
-	"fmt"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 // Config holds environment variable names explicitly excluded from the agent
@@ -17,40 +18,17 @@ type Config struct {
 // Decode decodes a workflow's excluded-env section.
 // Absent or null values return the zero Config.
 func Decode(section any) (Config, error) {
-	switch items := section.(type) {
-	case nil:
-		return Config{}, nil
-	case []string:
-		if len(items) == 0 {
-			return Config{}, nil
-		}
-		out := make([]string, 0, len(items))
-		for _, s := range items {
-			if s == "" {
-				return Config{}, errors.New("excluded-env list items must be non-empty strings")
-			}
-			out = append(out, s)
-		}
-		return Config{Names: out}, nil
-	case []any:
-		if len(items) == 0 {
-			return Config{}, nil
-		}
-		out := make([]string, 0, len(items))
-		for _, item := range items {
-			s, ok := item.(string)
-			if !ok {
-				return Config{}, fmt.Errorf("excluded-env list items must be strings, got %T", item)
-			}
-			if s == "" {
-				return Config{}, errors.New("excluded-env list items must be non-empty strings")
-			}
-			out = append(out, s)
-		}
-		return Config{Names: out}, nil
-	default:
-		return Config{}, fmt.Errorf("excluded-env must be a list of strings, got %T", section)
+	names, err := slicedecode.StringList(section, "excluded-env")
+	if err != nil {
+		return Config{}, err
 	}
+	if len(names) == 0 {
+		return Config{}, nil
+	}
+	if slices.Contains(names, "") {
+		return Config{}, errors.New("excluded-env list items must be non-empty strings")
+	}
+	return Config{Names: names}, nil
 }
 
 // Resolve unions excluded-env names from imports and main, deduplicates them,

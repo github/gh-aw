@@ -5,7 +5,6 @@ package checkout
 import (
 	"errors"
 	"fmt"
-	"math"
 	"path"
 	"slices"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 var log = logger.New("workflow:checkout")
@@ -349,10 +349,11 @@ func decodeEntryTargets(m map[string]any, cfg *Entry) error {
 		cfg.AllowPrivateRepos = &value
 	}
 	if v, ok := m["max-repos"]; ok {
-		cfg.MaxRepos = parseOptionalInt(v)
-		if cfg.MaxRepos == nil {
+		maxRepos, err := slicedecode.Int(v, "checkout.max-repos")
+		if err != nil {
 			return errors.New("checkout.max-repos must be a positive integer no greater than 9007199254740991")
 		}
+		cfg.MaxRepos = &maxRepos
 	}
 	if v, ok := m["pull-request"]; ok {
 		b, ok := v.(bool)
@@ -494,11 +495,10 @@ func decodeEntryAuth(m map[string]any, cfg *Entry) error {
 }
 
 func decodeAppConfig(fieldName string, value any) (*githubapp.Config, error) {
-	appMap, ok := value.(map[string]any)
-	if !ok {
+	appConfig, err := githubapp.Decode(value, "checkout."+fieldName)
+	if err != nil || appConfig == nil {
 		return nil, fmt.Errorf("checkout.%s must be an object. Example:\ncheckout:\n  %s:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_PRIVATE_KEY }}", fieldName, fieldName)
 	}
-	appConfig := githubapp.Parse(appMap)
 	if appConfig.AppID == "" || appConfig.PrivateKey == "" {
 		return nil, fmt.Errorf("checkout.%s requires both client-id (or app-id) and private-key", fieldName)
 	}
@@ -571,20 +571,8 @@ func decodeEntryFetchOptions(m map[string]any, cfg *Entry) error {
 }
 
 func decodeFetchDepth(v any) (int, error) {
-	var depth int
-	switch n := v.(type) {
-	case int:
-		depth = n
-	case int64:
-		depth = int(n)
-	case uint64:
-		depth = int(n)
-	case float64:
-		if n != float64(int64(n)) {
-			return 0, errors.New("checkout.fetch-depth must be an integer. Example:\ncheckout:\n  fetch-depth: 0")
-		}
-		depth = int(n)
-	default:
+	depth, err := slicedecode.Int(v, "checkout.fetch-depth")
+	if err != nil {
 		return 0, errors.New("checkout.fetch-depth must be an integer. Example:\ncheckout:\n  fetch-depth: 0")
 	}
 	if depth < 0 {
@@ -685,39 +673,4 @@ func validateAllowedRepos(values []string) error {
 		}
 	}
 	return nil
-}
-
-func parseOptionalInt(value any) *int {
-	switch v := value.(type) {
-	case int:
-		return &v
-	case int64:
-		if int64(int(v)) != v {
-			return nil
-		}
-		intValue := int(v)
-		return &intValue
-	case uint64:
-		if v > uint64(math.MaxInt) {
-			return nil
-		}
-		intValue := int(v)
-		return &intValue
-	case float64:
-		if math.IsNaN(v) || math.IsInf(v, 0) || v != math.Trunc(v) {
-			return nil
-		}
-		if v < float64(math.MinInt) || v > float64(math.MaxInt) {
-			return nil
-		}
-		// float64 can exactly represent integers only in [-2^53, 2^53].
-		const maxExactFloatInt = float64(1 << 53)
-		if v < -maxExactFloatInt || v > maxExactFloatInt {
-			return nil
-		}
-		intValue := int(v)
-		return &intValue
-	default:
-		return nil
-	}
 }

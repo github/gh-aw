@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 // ReactionType identifies a supported GitHub reaction value (or "none" to disable reactions).
@@ -277,36 +279,18 @@ func parseReactionValue(value any) (string, error) {
 	switch v := value.(type) {
 	case string:
 		return v, nil
-	case int:
-		return intToReactionString(int64(v))
-	case int64:
-		return intToReactionString(v)
-	case uint64:
-		if v == 1 {
-			return string(ReactionPlusOne), nil
-		}
-		return "", fmt.Errorf("reaction value '%d' is not supported, expected one of %v. Example: reaction: eyes", v, validReactions)
-	case float64:
-		if v == 1.0 {
-			return string(ReactionPlusOne), nil
-		}
-		if v == -1.0 {
-			return string(ReactionMinusOne), nil
+	case int, int64, uint64, float64:
+		if n, err := slicedecode.Int(v, "reaction"); err == nil {
+			switch n {
+			case 1:
+				return string(ReactionPlusOne), nil
+			case -1:
+				return string(ReactionMinusOne), nil
+			}
 		}
 		return "", fmt.Errorf("reaction value '%v' is not supported, expected one of %v. Example: reaction: eyes", v, validReactions)
 	default:
 		return "", fmt.Errorf("reaction has type %T, expected a string or integer value. Example: reaction: eyes", value)
-	}
-}
-
-func intToReactionString(v int64) (string, error) {
-	switch v {
-	case 1:
-		return string(ReactionPlusOne), nil
-	case -1:
-		return string(ReactionMinusOne), nil
-	default:
-		return "", fmt.Errorf("reaction value '%d' is not supported, expected one of %v. Example: reaction: eyes", v, validReactions)
 	}
 }
 

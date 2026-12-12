@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 // Config holds activation credentials decoded from or resolved for the
@@ -21,14 +22,11 @@ type Config struct {
 // section. Scalar, list, and nil trigger sections have no activation
 // credential keys and return the zero Config.
 func Decode(on any) (Config, error) {
-	switch onVal := on.(type) {
-	case nil, string, []any, []string:
-		return Config{}, nil
-	case map[string]any:
-		return decodeOnMap(onVal)
-	default:
-		return Config{}, fmt.Errorf("invalid on: section format, expected a string, list, or object, got %T", on)
+	onMap, ok, err := slicedecode.OnMap(on)
+	if err != nil || !ok {
+		return Config{}, err
 	}
+	return decodeOnMap(onMap)
 }
 
 func decodeOnMap(onMap map[string]any) (Config, error) {
@@ -41,11 +39,11 @@ func decodeOnMap(onMap map[string]any) (Config, error) {
 		cfg.GitHubToken = token
 	}
 	if raw, exists := onMap["github-app"]; exists && raw != nil {
-		appMap, ok := raw.(map[string]any)
-		if !ok {
-			return Config{}, fmt.Errorf("on.github-app must be an object, got %T", raw)
+		app, err := githubapp.Decode(raw, "on.github-app")
+		if err != nil {
+			return Config{}, err
 		}
-		cfg.GitHubApp = githubapp.Parse(appMap)
+		cfg.GitHubApp = app
 	}
 	return cfg, nil
 }
