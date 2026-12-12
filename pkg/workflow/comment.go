@@ -1,6 +1,9 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+)
 
 var commentLog = logger.New("workflow:comment")
 
@@ -65,37 +68,13 @@ func GetCommentEventByIdentifier(identifier string) *CommentEventMapping {
 // ParseCommandEvents parses the events field from command configuration
 // Returns a list of event identifiers to enable, or nil for default (all events)
 func ParseCommandEvents(eventsValue any) []string {
-	if eventsValue == nil {
-		commentLog.Print("Parsing command events: nil value, using default (all events)")
-		return nil // Default: all events
+	result := commands.ParseEvents(eventsValue)
+	if len(result) == 0 {
+		commentLog.Print("Parsing command events: using default (all events)")
+		return nil
 	}
-
-	// Handle string value (e.g., "*" or single event)
-	if str, ok := eventsValue.(string); ok {
-		if str == "*" {
-			commentLog.Print("Parsing command events: wildcard, enabling all events")
-			return nil // Explicit all events
-		}
-		commentLog.Printf("Parsing command events: single event: %s", str)
-		return []string{str}
-	}
-
-	// Handle array of strings
-	if arr, ok := eventsValue.([]any); ok {
-		result := make([]string, 0, len(arr))
-		for _, item := range arr {
-			if str, ok := item.(string); ok {
-				result = append(result, str)
-			}
-		}
-		if len(result) > 0 {
-			commentLog.Printf("Parsing command events: array of %d events", len(result))
-			return result
-		}
-	}
-
-	commentLog.Print("Parsing command events: parsing failed, using default (all events)")
-	return nil // Default if parsing fails
+	commentLog.Printf("Parsing command events: %d event(s)", len(result))
+	return result
 }
 
 // FilterCommentEvents returns only the comment events specified by the identifiers
