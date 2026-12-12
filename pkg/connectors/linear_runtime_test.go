@@ -87,6 +87,7 @@ func encodeLinear(t *testing.T, value any) []byte {
 }
 
 func TestLinearConnectorTriggerExecution(t *testing.T) {
+	t.Parallel()
 	plan := linearPlan(t)
 	for trigger, native := range map[string]string{"issue-created": "create", "issue-updated": "update", "issue-removed": "remove"} {
 		t.Run(trigger, func(t *testing.T) {
@@ -121,6 +122,7 @@ func TestLinearConnectorTriggerExecution(t *testing.T) {
 }
 
 func TestLinearConnectorReadsAndContext(t *testing.T) {
+	t.Parallel()
 	plan := linearPlan(t)
 	for _, description := range []any{"Untrusted ${{ text }}; $(not-code)", nil} {
 		for capability, operation := range map[string]string{"mcp": "get-issue", "context": "issue-details"} {
@@ -164,6 +166,7 @@ func TestLinearConnectorReadsAndContext(t *testing.T) {
 }
 
 func TestLinearConnectorReadFailures(t *testing.T) {
+	t.Parallel()
 	plan := linearPlan(t)
 	tests := []struct {
 		name   string
