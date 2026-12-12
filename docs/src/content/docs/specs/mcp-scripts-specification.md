@@ -8,7 +8,7 @@ sidebar:
 
 # MCP Scripts Specification
 
-**Version**: 1.1.0  
+**Version**: 1.2.0\
 **Status**: Draft Specification  
 **Latest Version**: [mcp-scripts-specification](/gh-aw/specs/mcp-scripts-specification/)  
 **JSON Schema**: [mcp-scripts-config.schema.json](/gh-aw/schemas/mcp-scripts-config.schema.json)  
@@ -198,6 +198,14 @@ mcp-scripts:
 ```
 
 **JSON Schema**: [mcp-scripts-config.schema.json](/gh-aw/schemas/mcp-scripts-config.schema.json)
+
+#### 4.1.1 Ordered Import Resolution
+
+The compiler decodes the main workflow's section and each imported section before merging.
+An invalid import fails compilation with its source path, even if its tool would be
+shadowed. When tool names collide, the main workflow wins; among imports, the first
+definition in import resolution order wins. Resolution does not mutate its inputs, and
+resolved input definitions are independent of the source definitions.
 
 ### 4.2 Tool Configuration Fields
 
@@ -1645,15 +1653,15 @@ and run `go test ./pkg/workflow/...` to verify conformance.
 
 | Section | Title | Primary Source File(s) |
 |---------|-------|------------------------|
-| §3 | Architecture | `pkg/workflow/mcp_scripts_parser.go` (type definitions, `MCPScriptsConfig`, `MCPScriptToolConfig`), `pkg/workflow/mcp_scripts_renderer.go` (gateway config rendering) |
-| §4 | Configuration Format | `pkg/workflow/mcp_scripts_parser.go` (`parseMCPScriptsMap`, `parseMCPScriptToolConfig`), `pkg/parser/` (frontmatter YAML parsing) |
+| §3 | Architecture | `pkg/workflow/feature/mcpscripts/mcpscripts.go` (configuration types), `pkg/workflow/mcp_scripts_renderer.go` (gateway config rendering) |
+| §4 | Configuration Format | `pkg/workflow/feature/mcpscripts/mcpscripts.go` (`Decode`, `Resolve`), `pkg/workflow/feature_slices.go` (compiler adapter), `pkg/parser/` (frontmatter YAML parsing) |
 | §5 | Tool Execution | `pkg/workflow/mcp_scripts_generator.go` (`GenerateMCPScriptJavaScriptToolScript`, `GenerateMCPScriptShellToolScript`, `GenerateMCPScriptPythonToolScript`), `actions/setup/js/` (runtime JS execution harness) |
-| §6 | Language Support | `pkg/workflow/mcp_scripts_generator.go` (per-language script generation), `actions/setup/sh/` (shell harness), `pkg/workflow/mcp_scripts_parser.go` (`parseTimeoutString`) |
-| §7 | Security Model | `pkg/workflow/mcp_scripts_renderer.go` (`collectMCPScriptsSecrets`, `renderMCPScriptsMCPConfigWithOptions`), `pkg/workflow/mcp_scripts_parser.go` (env/secret field parsing) |
+| §6 | Language Support | `pkg/workflow/mcp_scripts_generator.go` (per-language script generation), `actions/setup/sh/` (shell harness), `pkg/workflow/feature/mcpscripts/mcpscripts.go` (timeout decoding) |
+| §7 | Security Model | `pkg/workflow/mcp_scripts_renderer.go` (`collectMCPScriptsSecrets`, `renderMCPScriptsMCPConfigWithOptions`), `pkg/workflow/feature/mcpscripts/mcpscripts.go` (env field decoding) |
 | §8 | Large Output Handling | `pkg/workflow/mcp_scripts_generator.go` (output truncation logic), `actions/setup/js/mcp_scripts_mcp_server_http.cjs` (HTTP transport output streaming) |
 | §9 | Integration with MCP Gateway | `pkg/workflow/mcp_scripts_renderer.go` (`renderMCPScriptsMCPConfigWithOptions`), `pkg/workflow/mcp_scripts_generator.go` (`GenerateMCPScriptsMCPServerScript`, `GenerateMCPScriptsToolsConfig`) |
 | §10 | Safeguards | `pkg/workflow/mcp_scripts_renderer.go`, `pkg/workflow/mcp_scripts_generator.go`, `actions/setup/js/mcp_scripts_mcp_server_http.cjs` |
-| §11 | Norms | `pkg/workflow/mcp_scripts_renderer.go`, `pkg/workflow/mcp_scripts_parser.go` |
+| §11 | Norms | `pkg/workflow/mcp_scripts_renderer.go`, `pkg/workflow/feature/mcpscripts/mcpscripts.go` |
 
 Sync follow-up tasks:
 
@@ -1671,14 +1679,14 @@ Sync follow-up tasks:
 
 ### Implementation Notes
 
-- **§3 — Architecture**: The `MCPScriptsConfig` and `MCPScriptToolConfig` structs in
-  `mcp_scripts_parser.go` define the in-memory representation of the configuration format.
+- **§3 — Architecture**: The `Config` and `ToolConfig` types in the `mcpscripts` slice
+  define the in-memory representation of the configuration format.
   The `mcp_scripts_renderer.go` file translates this representation into the MCP Gateway
   JSON configuration at compile time.
 
-- **§4 — Configuration Format**: Frontmatter YAML is parsed by `parseMCPScriptsMap` in
-  `mcp_scripts_parser.go`. The `dependencies` field (added in v1.1.0) is handled in
-  `parseMCPScriptToolConfig` and propagated to `tools.json` by
+- **§4 — Configuration Format**: The compiler passes each `mcp-scripts` section to
+  `mcpscripts.Decode` and merges the decoded definitions with `mcpscripts.Resolve`.
+  The `dependencies` field is decoded in the slice and propagated to `tools.json` by
   `GenerateMCPScriptsToolsConfig` in `mcp_scripts_generator.go`. Runtime dependency
   installation is performed before first invocation in
   `actions/setup/js/mcp_dependencies_manager.cjs` via `loadToolHandlers` in
@@ -1690,8 +1698,8 @@ Sync follow-up tasks:
   generated by `GenerateMCPScriptsMCPServerScript` and executed at runtime via
   `actions/setup/js/mcp_scripts_mcp_server_http.cjs`.
 
-- **§6 — Language Support**: The `implementation` field is mapped to a language constant in
-  `mcp_scripts_parser.go`. Go tool support requires a separate container image; see
+- **§6 — Language Support**: The slice identifies the implementation language from
+  the `script`, `run`, `py`, or `go` field. Go tool support requires a separate container image; see
   `MCPScriptsMode` constants for transport mode selection.
 
 - **§7 — Security Model**: Secret environment variable injection is performed by
@@ -1779,6 +1787,10 @@ _All open action items from the 2026-05-08 audit have been resolved. No outstand
 ---
 
 ## Change Log
+
+### Version 1.2.0 (Draft)
+
+- Documented ordered import resolution and updated the compiler source map.
 
 ### Version 1.1.0 (Draft)
 
