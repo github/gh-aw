@@ -376,3 +376,21 @@ func TestHostedWebPolicyUnmarshal(t *testing.T) {
 func TestValidateStrictRejectsNilConfig(t *testing.T) {
 	require.ErrorContains(t, network.ValidateStrict(nil), "network permissions not initialized")
 }
+
+func TestDecodeImportPreservesLegacyNullSemantics(t *testing.T) {
+	empty, err := network.DecodeImport(nil)
+	require.NoError(t, err)
+	assert.True(t, empty.ExplicitlyDefined)
+
+	raw := map[string]any{
+		"blocked":    []any{"tracker.example.com"},
+		"hosted-web": nil,
+	}
+	imported, err := network.DecodeImport(raw)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tracker.example.com"}, imported.Blocked)
+	assert.Nil(t, imported.HostedWeb)
+
+	_, err = network.Decode(raw)
+	require.ErrorContains(t, err, "network.hosted-web")
+}

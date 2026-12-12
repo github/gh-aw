@@ -188,6 +188,22 @@ func Decode(section any) (Config, error) {
 		return Config{}, fmt.Errorf("network must be %q or an object, got %T", "defaults", section)
 	}
 
+	return decodeObject(raw, false)
+}
+
+// DecodeImport preserves the previous JSON import decoder's null handling.
+func DecodeImport(section any) (Config, error) {
+	if section == nil {
+		return Config{ExplicitlyDefined: true}, nil
+	}
+	raw, ok := section.(map[string]any)
+	if !ok || len(raw) == 0 {
+		return Config{}, nil
+	}
+	return decodeObject(raw, true)
+}
+
+func decodeObject(raw map[string]any, imported bool) (Config, error) {
 	log.Printf("Network permissions object format with %d fields", len(raw))
 	cfg := Config{ExplicitlyDefined: true}
 
@@ -217,7 +233,7 @@ func Decode(section any) (Config, error) {
 		log.Printf("Decoded %d blocked domains", len(cfg.Blocked))
 	}
 
-	if hostedWebVal, exists := raw["hosted-web"]; exists {
+	if hostedWebVal, exists := raw["hosted-web"]; exists && (!imported || hostedWebVal != nil) {
 		policy, err := decodeHostedWeb(hostedWebVal)
 		if err != nil {
 			return Config{}, err

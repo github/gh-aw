@@ -47,11 +47,7 @@ func (c *Compiler) resolveNetwork(
 // aborting compilation. Schema-enforced workflow imports already reject invalid
 // network fields during import parsing.
 func decodeImportedNetwork(section any) (network.Config, error) {
-	raw, ok := section.(map[string]any)
-	if !ok || len(raw) == 0 {
-		return network.Config{}, nil
-	}
-	cfg, err := network.Decode(raw)
+	cfg, err := network.DecodeImport(section)
 	if err != nil {
 		orchestratorEngineLog.Printf("Skipping invalid imported network section: %v", err)
 		return network.Config{}, nil
