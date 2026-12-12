@@ -71,14 +71,14 @@ func TestReactionCleanupConclusion(t *testing.T) {
 	assert.Contains(t, steps, "github-token: ${{ secrets.GITHUB_TOKEN }}")
 	assert.NotContains(t, steps, "Update reaction comment")
 
-	data.ActivationGitHubToken = "${{ secrets.REACTION_TOKEN }}"
+	data.Slices.ActivationCredentials.GitHubToken = "${{ secrets.REACTION_TOKEN }}"
 	steps = strings.Join(c.buildReactionCleanupSteps(data), "")
 	assert.Contains(t, steps, "github-token: ${{ secrets.REACTION_TOKEN }}")
 	baseline := *data
 	baseline.Slices.Reactions.RemoveOnComplete = false
 	assert.Equal(t, computeConclusionJobPermissions(&baseline).RenderToYAML(), computeConclusionJobPermissions(data).RenderToYAML())
 
-	data.ActivationGitHubApp = &GitHubAppConfig{
+	data.Slices.ActivationCredentials.GitHubApp = &GitHubAppConfig{
 		AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}",
 	}
 	steps = strings.Join(c.buildReactionCleanupSteps(data), "")

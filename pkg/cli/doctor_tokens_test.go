@@ -148,6 +148,37 @@ func TestDoctorTokensDiscoverImportedSecretMasking(t *testing.T) {
 	})
 }
 
+func TestDoctorTokensDiscoverImportedActivationGitHubToken(t *testing.T) {
+	t.Parallel()
+
+	t.Run("scans only first non-empty imported on.github-token when main sets none", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non:\n  workflow_dispatch:\nimports:\n  - empty-on.md\n  - import-a.md\n  - import-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "empty-on.md"), []byte("---\non:\n  github-token: \"\"\n---\nEmpty\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-a.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_A }}\n---\nImport A\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-b.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_B }}\n---\nImport B\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"TOKEN_A"}, names)
+	})
+
+	t.Run("scans first imported on.github-token even when main sets on.github-token and skips shadowed second import", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non:\n  workflow_dispatch:\n  github-token: ${{ secrets.TOKEN_MAIN }}\nimports:\n  - import-a.md\n  - import-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-a.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_A }}\n---\nImport A\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-b.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_B }}\n---\nImport B\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"TOKEN_A", "TOKEN_MAIN"}, names)
+	})
+}
+
 func TestDoctorTokenDiscoveryKeepsPartialResults(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

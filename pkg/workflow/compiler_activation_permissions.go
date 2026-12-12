@@ -15,7 +15,7 @@ func (c *Compiler) maybeAddActivationAppTokenMintStep(ctx *activationJobBuildCon
 	}
 	compilerActivationJobLog.Print("Adding activation app-token mint step")
 	appPerms := buildActivationAppTokenPermissions(ctx)
-	ctx.steps = append(ctx.steps, c.buildActivationAppTokenMintStep(ctx.data.ActivationGitHubApp, appPerms)...)
+	ctx.steps = append(ctx.steps, c.buildActivationAppTokenMintStep(ctx.data.Slices.ActivationCredentials.GitHubApp, appPerms)...)
 	ctx.outputs["activation_app_token_minting_failed"] = "${{ steps.activation-app-token.outcome == 'failure' }}"
 }
 
@@ -26,7 +26,7 @@ func (c *Compiler) maybeAddActivationAppTokenMintStep(ctx *activationJobBuildCon
 // or runtime 403s from missing scopes. TestActivationJobNeedsAppToken locks the
 // gate behavior for these triggers.
 func activationJobNeedsAppToken(ctx *activationJobBuildContext) bool {
-	if ctx.data.ActivationGitHubApp == nil {
+	if ctx.data.Slices.ActivationCredentials.GitHubApp == nil {
 		return false
 	}
 	return ctx.hasReaction ||
@@ -246,7 +246,7 @@ func (c *Compiler) addActivationLabelPermissions(permsMap map[PermissionScope]Pe
 	if ctx.data.Slices.ActivationFeedback.LockForAgent {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
-	if ctx.shouldRemoveLabel && ctx.data.ActivationGitHubApp == nil {
+	if ctx.shouldRemoveLabel && ctx.data.Slices.ActivationCredentials.GitHubApp == nil {
 		if slices.Contains(ctx.filteredLabelEvents, "issues") || slices.Contains(ctx.filteredLabelEvents, "pull_request") {
 			permsMap[PermissionIssues] = PermissionWrite
 		}

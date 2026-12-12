@@ -105,15 +105,15 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 	perms := commandFailureStatusPermissions(data)
 	jobPerms := NewPermissions()
 	jobPerms.Set(PermissionContents, PermissionRead)
-	if activationTokenMayUseGitHubToken(data) {
+	if data.Slices.ActivationCredentials.MayUseGitHubToken() {
 		jobPerms.Merge(perms)
 	}
 	steps := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	steps = append(steps, c.generateSetupStepForJob(commandFailureStatusJob, data, setupRef, SetupActionDestination, false, "", "", "")...)
-	if data.ActivationGitHubApp != nil {
+	if app := data.Slices.ActivationCredentials.GitHubApp; app != nil {
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
-			commandFailureStatusJob, data.ActivationGitHubApp, perms, "", "",
+			commandFailureStatusJob, app, perms, "", "",
 			"Generate GitHub App token for failure status comment", "activation-app-token",
 		)...)
 	}
