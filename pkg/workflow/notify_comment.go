@@ -96,7 +96,7 @@ func validateConclusionIssueReporting(data *WorkflowData) error {
 			return errors.New("safe-outputs.report-issues: false is incompatible with trigger reaction cleanup requiring issues: write; disable reaction cleanup or enable issue reporting")
 		}
 	}
-	if usesStartedStatusComment(data) {
+	if data.Slices.ActivationFeedback.StatusComment.Started() {
 		ctx := newActivationBuildContext(data, false, "", "")
 		ctx.hasReaction = false
 		perms := NewPermissions()
@@ -179,7 +179,7 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 	}
 	steps = append(steps, failedJobsSteps...)
 	// Only add the conclusion update step if status comments are explicitly enabled
-	if usesStartedStatusComment(data) {
+	if data.Slices.ActivationFeedback.StatusComment.Started() {
 		var token string
 		stepCondition := "always()"
 		if data.SafeOutputs != nil && data.SafeOutputs.AddComments != nil {

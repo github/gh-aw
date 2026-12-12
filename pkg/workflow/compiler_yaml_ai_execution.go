@@ -594,6 +594,9 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	pins := c.pinServices()
 	installSteps := getEngineInstallationStepsWithPins(engine, data, pins)
 	c.compileState.durableExecutionPlan = nil
+	if guard := generateMicroVMRunnerGuard(data); guard != nil {
+		installSteps = append([]GitHubActionStep{guard}, installSteps...)
+	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
 		plan, planErr := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, pins)
 		if planErr != nil {

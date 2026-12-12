@@ -21,7 +21,7 @@ Agentic workflows use AWF (Agent Workflow Firewall) to isolate the agent. The su
 | --- | --- | --- | --- |
 | Docker | Linux namespaces, cgroups, and the host kernel | Linux and a usable Docker daemon | Broad compatibility; the agent shares the host kernel |
 | Docker with legacy iptables | Docker with privileged AWF networking and host/service access | Linux, Docker, and host privileges | Supports host ports and Actions services but increases AWF privileges |
-| Cloud Hypervisor (preview) | A KVM-backed microVM for the agent | GitHub-hosted Ubuntu x86_64 runner with `/dev/kvm` | Stronger isolation with strict host requirements |
+| Cloud Hypervisor (preview) | A KVM-backed microVM for the agent | Eligible GitHub-hosted Ubuntu x86_64 KVM runner or [dedicated self-hosted runner](#self-hosted-microvm-requirements); Landlock | Stronger isolation with strict host requirements |
 | NVX (preview) | A one-shot NVX microVM with a workload-specific guest layer | Linux x86_64, effective root for AWF, read/write `/dev/kvm`, cgroup v2 (`cpu`, `memory`, `pids`), and seccomp `kill_process` | Strong isolation; requires trusted, attested AWF assets and explicit pre-agent provisioning |
 | ARC DinD | Standard Docker agent container in a DinD sidecar | ARC or equivalent Kubernetes runner with a privileged DinD sidecar and shared work volume | Supports Kubernetes runner fleets but adds split-filesystem complexity |
 
@@ -75,9 +75,26 @@ sandbox:
 
 This profile runs AWF with the host privileges required for legacy iptables networking. Other profiles reject `allow-host-ports` and published service connectivity.
 
+## Self-hosted microVM requirements
+
+For either preview runtime, use AWF `v0.29.26` or newer and attested runtime assets matching the selected release. Select the pool with `runs-on` (for example, `[self-hosted, linux, x64, awf-kvm]`, using your own label) and the primary agent runtime with `sandbox.agent.runtime`. Omitting the runtime still selects Docker. The minimum AWF version for existing GitHub-hosted workflows is unchanged.
+
+Provision these prerequisites on the runner before scheduling a job:
+
+| Component | Self-hosted requirement |
+| --- | --- |
+| Host | Dedicated Ubuntu 24.04 x86_64 machine or VM with usable nested virtualization. Run directly on the host, not in a job or runner container or on ARC/DinD. |
+| Devices and kernel | `/dev/kvm` and `/dev/net/tun` character devices that privileged AWF can open read/write; network namespaces, nftables, seccomp, and writable cgroup v2 with `cpu`, `memory`, and `pids` controllers. Enable Landlock for Cloud Hypervisor, or seccomp `kill_process` for NVX. |
+| Privileges and Docker | A non-root runner user with non-interactive sudo. Local rootful Docker Engine with no user namespace remapping, a local Unix socket, Compose v2, and a filesystem shared by the runner and daemon. Docker still runs the proxies, not the agent. |
+| Tools and storage | Install the selected runtime's trusted host tools and `gh` for attestation verification. Provide trusted, root-owned artifact storage on an executable filesystem. NVX also requires a reviewed, unpacked guest layer. |
+
+Generated setup uses the actual Actions runner environment, not labels or `ImageOS`. It preserves `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT` across sudo so AWF applies its self-hosted checks. Do not set these variables yourself. Self-hosted setup does not apply the GitHub-hosted KVM ACL bootstrap. If a requirement or runtime preflight fails, the job stops before the agent starts; AWF does not retry the agent in Docker. Self-hosted microVMs are for primary agents only, not Cloud Hypervisor enclaves.
+
+Qualify both runtimes on the same runner image: for each, confirm the self-hosted profile in AWF logs, verify that a benign command ran inside the requested guest, and confirm teardown. On a disposable runner missing a prerequisite, confirm the job stops before the command runs and no Docker agent starts. A successful compilation or job conclusion alone is not evidence that these checks passed. See the [AWF runner provisioning and acceptance checklist](https://github.com/github/gh-aw-firewall/blob/v0.29.26/docs/cloud-hypervisor-runner-guide.md).
+
 ## Cloud Hypervisor (preview)
 
-Cloud Hypervisor runs the agent in a KVM-backed microVM. The microVM runtimes are experimental. It is supported only on GitHub-hosted Ubuntu x86_64 runners with `/dev/kvm`.
+Cloud Hypervisor runs the primary agent in a KVM-backed microVM on eligible GitHub-hosted Ubuntu x86_64 runners or on the self-hosted profile above.
 
 ```aw wrap
 ---
@@ -91,24 +108,24 @@ sandbox:
 Investigate this issue.
 ```
 
-The compiler verifies the host environment, downloads and checksum-verifies the Cloud Hypervisor bundle from the pinned AWF release, grants the runner user scoped access to `/dev/kvm`, and starts AWF with the preview runtime flags. The default guest size is 2 vCPUs and 4096 MiB.
+Generated setup downloads and verifies the Cloud Hypervisor bundle for the pinned AWF release. The default guest size is 2 vCPUs and 4096 MiB.
 
-Cloud Hypervisor and NVX share compiler-managed KVM permission setup: verify that `/dev/kvm` exists and is a character device, grant only the runner UID read/write access through an ACL, and verify both effective access and the scoped ACL entry. Setup fails closed with separate diagnostics for a missing device, wrong device type, ACL setup failure, or access verification failure. These device ACLs are discarded when the ephemeral GitHub-hosted runner is torn down; setup does not change device ownership or grant all users access.
+On GitHub-hosted runners, Cloud Hypervisor and NVX share compiler-managed KVM permission setup: verify that `/dev/kvm` exists and is a character device, grant only the runner UID read/write access through an ACL, and verify both effective access and the scoped ACL entry. Setup fails closed with separate diagnostics for a missing device, wrong device type, ACL setup failure, or access verification failure. These device ACLs are discarded when the ephemeral GitHub-hosted runner is torn down; setup does not change device ownership or grant all users access.
 
 Cloud Hypervisor is incompatible with:
 
 - `runner.topology: arc-dind`
-- self-hosted, non-Ubuntu, or non-x86_64 runners
+- non-Ubuntu or non-x86_64 runners
 - `tools.github.mode: gh-proxy`
 - `sandbox.agent.allow-host-ports`
 - GitHub Actions services with published ports
-- enclaves
+- enclaves, except for the [documented GitHub-hosted enclave configurations](/gh-aw/experimental/enclaves/)
 
 If the runner does not meet these requirements, omit the runtime to use Docker.
 
 ## NVX (preview)
 
-NVX runs the agent in AWF's fail-closed, one-shot microVM runtime. It requires AWF `v0.28.49` or newer and a Linux x86_64 host with non-interactive sudo and effective UID 0 for AWF, a `/dev/kvm` character device, cgroup v2 `cpu`, `memory`, and `pids` controllers, and seccomp `kill_process` support. Generated preflight grants and verifies scoped KVM access using the same setup as Cloud Hypervisor; the runner user does not need pre-existing device permissions. It checks the remaining host requirements and fails the job with an actionable diagnostic; NVX never falls back to Docker or Cloud Hypervisor.
+NVX runs the agent in AWF's fail-closed, one-shot microVM runtime. It requires AWF `v0.28.49` or newer on GitHub-hosted runners and `v0.29.26` or newer on self-hosted runners. The host must provide Linux x86_64, non-interactive sudo and effective UID 0 for AWF, a `/dev/kvm` character device, cgroup v2 `cpu`, `memory`, and `pids` controllers, and seccomp `kill_process` support. GitHub-hosted setup grants scoped KVM access; self-hosted runners use the [operator-provisioned profile](#self-hosted-microvm-requirements). NVX never falls back to Docker or Cloud Hypervisor.
 
 Declare the runtime to use secure NVX defaults:
 
@@ -122,6 +139,7 @@ sandbox:
   agent:
     id: awf
     runtime: nvx
+    nvx: {}
 ---
 
 Run the workload in the pre-provisioned NVX guest.

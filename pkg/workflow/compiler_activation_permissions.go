@@ -39,6 +39,7 @@ func activationJobNeedsAppToken(ctx *activationJobBuildContext) bool {
 // interactionPermissionsOptions builds the reaction/status-comment options for the
 // given "on" section (empty when the trigger is unknown, e.g. workflow_call).
 func (ctx *activationJobBuildContext) interactionPermissionsOptions(onSection string) activationInteractionPermissionsOptions {
+	sc := ctx.data.Slices.ActivationFeedback.StatusComment
 	return activationInteractionPermissionsOptions{
 		onSection:                         onSection,
 		hasReaction:                       ctx.hasReaction,
@@ -46,9 +47,9 @@ func (ctx *activationJobBuildContext) interactionPermissionsOptions(onSection st
 		reactionIncludesPullRequests:      ctx.reactionPullRequests,
 		reactionIncludesDiscussions:       ctx.reactionDiscussions,
 		hasStatusComment:                  ctx.hasStatusComment,
-		statusCommentIncludesIssues:       ctx.statusCommentIssues,
-		statusCommentIncludesPullRequests: ctx.statusCommentPRs,
-		statusCommentIncludesDiscussions:  ctx.statusCommentDiscussions,
+		statusCommentIncludesIssues:       sc.IncludesIssues(),
+		statusCommentIncludesPullRequests: sc.IncludesPullRequests(),
+		statusCommentIncludesDiscussions:  sc.IncludesDiscussions(),
 	}
 }
 
@@ -243,7 +244,7 @@ func (c *Compiler) addWorkflowCallActivationPermissions(permsMap map[PermissionS
 }
 
 func (c *Compiler) addActivationLabelPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
-	if ctx.data.LockForAgent {
+	if ctx.data.Slices.ActivationFeedback.LockForAgent {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
 	if ctx.shouldRemoveLabel && ctx.data.Slices.ActivationCredentials.GitHubApp == nil {

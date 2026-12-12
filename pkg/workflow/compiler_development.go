@@ -41,7 +41,6 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		result.Roles = []string{"admin", "maintainer"}
 	}
 	result.Bots = nil
-	result.LockForAgent = false
 	result.LabelCommandRemoveLabel = false
 	result.Slices.ActivationChecks = result.Slices.ActivationChecks.DryRun()
 	result.AdaptiveRouting = false
@@ -102,15 +101,12 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 		result.RunName = ""
 	}
 	result.Slices.Observability = result.Slices.Observability.DryRun()
-	result.Slices.Reactions = result.Slices.Reactions.DryRun()
+	result.Slices.ActivationFeedback = result.Slices.ActivationFeedback.DryRun()
 	result.Slices.RunGating = result.Slices.RunGating.DryRun()
 	result.RawFrontmatter = maps.Clone(data.RawFrontmatter)
 	frontmatter := *data.ParsedFrontmatter
 	result.ParsedFrontmatter = &frontmatter
 	applyDryRunDailyAICredits(&result, data)
-	value := false
-	result.StatusComment = &value
-	result.StatusCommentFailureOnly = false
 	if data.SafeOutputs == nil {
 		return &result
 	}

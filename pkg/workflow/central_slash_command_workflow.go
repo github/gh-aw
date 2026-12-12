@@ -195,7 +195,7 @@ func collectCentralSlashCommandRoutes(workflowDataList []*WorkflowData) (map[str
 		}
 
 		for _, commandName := range commandNames {
-			routesByCommand[commandName] = append(routesByCommand[commandName], buildCentralizedRoutes(wd, routeEvents, true)...)
+			routesByCommand[commandName] = append(routesByCommand[commandName], buildCentralizedRoutes(wd, routeEvents)...)
 		}
 	}
 
@@ -261,7 +261,7 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 		}
 
 		for _, labelName := range wd.LabelCommand {
-			routesByLabel[labelName] = append(routesByLabel[labelName], buildCentralizedRoutes(wd, routeEvents, true)...)
+			routesByLabel[labelName] = append(routesByLabel[labelName], buildCentralizedRoutes(wd, routeEvents)...)
 		}
 	}
 
@@ -272,7 +272,7 @@ func collectCentralLabelCommandRoutes(workflowDataList []*WorkflowData, mergedEv
 	return routesByLabel
 }
 
-func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string, includeStatusComment bool) []slashCommandRoute {
+func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string) []slashCommandRoute {
 	if wd == nil {
 		return nil
 	}
@@ -284,8 +284,7 @@ func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string, includeStatu
 	eventGroups := map[routeGroup][]string{}
 	groupOrder := make([]routeGroup, 0, len(routeEvents))
 	for _, eventName := range routeEvents {
-		reaction := resolveCentralizedEventReaction(wd, eventName)
-		statusComment := includeStatusComment && resolveCentralizedEventStatusComment(wd, eventName)
+		reaction, statusComment := resolveCentralizedEventFeedback(wd, eventName)
 		groupKey := routeGroup{
 			reaction:      reaction,
 			emoji:         wd.FrontmatterEmoji,
@@ -307,23 +306,6 @@ func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string, includeStatu
 		})
 	}
 	return routes
-}
-
-func resolveCentralizedEventStatusComment(wd *WorkflowData, eventName string) bool {
-	if wd == nil || !usesStartedStatusComment(wd) {
-		return false
-	}
-
-	switch eventName {
-	case "issues", "issue_comment":
-		return shouldIncludeIssueStatusComments(wd)
-	case "pull_request", "pull_request_comment", "pull_request_review_comment":
-		return shouldIncludePullRequestStatusComments(wd)
-	case "discussion", "discussion_comment":
-		return shouldIncludeDiscussionStatusComments(wd)
-	default:
-		return false
-	}
 }
 
 func buildCentralSlashCommandWorkflowYAML(

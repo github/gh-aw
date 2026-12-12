@@ -9,7 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +39,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 
 	t.Run("adds reaction step", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+			Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}},
 		})
 		ctx.hasReaction = true
 		ctx.reactionIssues = true
@@ -56,7 +56,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 	})
 
 	t.Run("skips when reaction is disabled", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}}})
+		ctx := newActivationStepsTestContext(&WorkflowData{Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}}})
 
 		compiler.addActivationReactionStep(ctx)
 
@@ -583,20 +583,22 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds status comment step", func(t *testing.T) {
-		statusComment := true
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			Name:             "test-workflow",
-			StatusComment:    &statusComment,
 			FrontmatterEmoji: "🤖",
 			TrackerID:        "tracker-1234",
-			LockForAgent:     true,
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+					LockForAgent:  true,
+				},
+			},
 			SafeOutputs: &SafeOutputsConfig{
 				Messages: &SafeOutputMessagesConfig{
 					RunStarted: "started",
 				},
 			},
 		})
-		ctx.statusCommentIssues = true
 		ctx.hasStatusComment = true
 
 		err := compiler.addActivationStatusCommentStep(ctx)
@@ -619,9 +621,12 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 	})
 
 	t.Run("skips when status comments are disabled", func(t *testing.T) {
-		statusComment := false
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			StatusComment: &statusComment,
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentDisabled},
+				},
+			},
 		})
 
 		err := compiler.addActivationStatusCommentStep(ctx)
@@ -662,8 +667,12 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 
 	t.Run("adds issue lock step", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			LockForAgent: true,
-			Slices:       FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+			Slices: FeatureSlices{
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:     activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
+					LockForAgent: true,
+				},
+			},
 		})
 
 		compiler.addActivationIssueLockStep(ctx)

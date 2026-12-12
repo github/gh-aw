@@ -6,13 +6,13 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
@@ -32,7 +32,7 @@ type FeatureSlices struct {
 
 	AmbientFolders ambientfolders.Config
 
-	Reactions reactions.Config
+	ActivationFeedback activationfeedback.Config
 
 	SecretMasking secretmasking.Config
 
@@ -111,7 +111,7 @@ func (c *Compiler) resolveTriggerFeatures(
 	workflowData *WorkflowData,
 	hasCommandTrigger bool,
 ) error {
-	return c.resolveReactions(workflowData, hasCommandTrigger)
+	return c.resolveActivationFeedback(workflowData, hasCommandTrigger)
 }
 
 // decodeSection looks up sectionKey in frontmatter (passing nil when

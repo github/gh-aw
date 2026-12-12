@@ -169,7 +169,7 @@ func (c *Compiler) buildAzureBrokerEvidenceDownloadSteps(data *WorkflowData) []s
 
 func conclusionSafeOutputAppPermissions(data *WorkflowData) *Permissions {
 	appData := *data
-	appData.Slices.Reactions.RemoveOnComplete = false
+	appData.Slices.ActivationFeedback.Reaction.RemoveOnComplete = false
 	return computeConclusionJobPermissions(&appData)
 }
 

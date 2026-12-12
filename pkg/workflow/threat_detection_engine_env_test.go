@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -33,8 +34,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 			t.Errorf("expected conclusion steps to contain %q", want)
 		}
 		data.SafeOutputs.AddComments = &AddCommentsConfig{}
-		enabled := true
-		data.StatusComment = &enabled
+		data.Slices.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
 		job, err := compiler.buildConclusionJob(data, "agent", []string{"add_comment"})
 		if err != nil {
 			t.Fatal(err)
