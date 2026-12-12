@@ -18,28 +18,16 @@ var compilerStringAPILog = logger.New("workflow:compiler_string_api")
 // without writing to disk. This is useful for Wasm builds and programmatic usage.
 func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
 	compilerStringAPILog.Printf("CompileToYAML: markdownPath=%s", markdownPath)
-	c.markdownPath = markdownPath
-	c.skipHeader = true
-	c.configureGHESCompatibility()
-	if workflowData != nil {
-		workflowData.GHES = c.ghesArtifactCompat
-	}
-	// Clear contentOverride after compilation (set by ParseWorkflowString)
-	defer func() { c.contentOverride = "" }()
-
 	startTime := time.Now()
 	defer func() {
 		workflowLog.Printf("CompileToYAML completed in %v", time.Since(startTime))
 	}()
 
-	c.stepOrderTracker = NewStepOrderTracker()
-	c.scheduleFriendlyFormats = nil
+	c.resetForCompile(workflowData, markdownPath)
 
-	if c.artifactManager == nil {
-		c.artifactManager = NewArtifactManager()
-	} else {
-		c.artifactManager.Reset()
-	}
+	prevSkipHeader := c.skipHeader
+	c.skipHeader = true
+	defer func() { c.skipHeader = prevSkipHeader }()
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
@@ -62,17 +50,14 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*WorkflowData, error) {
 	workflowLog.Printf("ParseWorkflowString: parsing %d bytes with virtual path %s", len(content), virtualPath)
 
-	c.configureGHESCompatibility()
-
 	cleanPath := filepath.Clean(virtualPath)
+	c.resetForParse(cleanPath)
 
-	// Store content so downstream code can use it instead of reading from disk.
-	// Cleared in CompileToYAML after compilation completes.
-	c.contentOverride = content
-
-	// Enable inline prompt mode for string-based compilation (Wasm/browser)
-	// since runtime-import macros cannot resolve without filesystem access
+	// Enable inline prompt expansion only for this parse call; compile-time
+	// inline-prompt and offline release behavior travel on WorkflowData.stringSource.
+	prevInlinePrompt := c.inlinePrompt
 	c.inlinePrompt = true
+	defer func() { c.inlinePrompt = prevInlinePrompt }()
 
 	parseResult, err := c.parseStringFrontmatter(content, cleanPath)
 	if err != nil {
@@ -82,6 +67,7 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
+	ctx.workflowData.stringSource = true
 	if err := c.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}
