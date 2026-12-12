@@ -1,9 +1,9 @@
 # ADR-87476: Move Compile-Only Scratch Data from Workflow Data into Per-Compile State
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
-**Related**: [Issue #87466](https://github.com/github/gh-aw/issues/87466), [PR #87476](https://github.com/github/gh-aw/pull/87476), [ADR-87442](docs/adr/87442-move-action-pin-services-onto-compiler.md)
+**Related**: [Issue #87466](https://github.com/github/gh-aw/issues/87466), [PR #87476](https://github.com/github/gh-aw/pull/87476), [ADR-87442](87442-move-action-pin-services-onto-compiler.md)
 
 ## Context
 
@@ -24,7 +24,7 @@ Forces on the design:
 - Engine implementations and generators have many call sites, so widely changing their signatures in one step is costly.
 - ADR-87442 already moved action-pinning services from `WorkflowData` onto the `Compiler`, which sets a precedent for compile-scoped state living on the compiler.
 
-*Not verified from PR evidence:* whether any caller outside `pkg/workflow` and `pkg/cli` reads the removed `WorkflowData` fields.
+The source tree before the change has no callers outside `pkg/workflow` and `pkg/cli` that read the removed fields.
 
 ## Decision
 
@@ -46,10 +46,12 @@ Forces on the design:
 - Compiling the same parsed `WorkflowData` twice produces byte-identical output. `TestCompileScratchState_IsolatedAcrossCompiles` covers this.
 - A reused compiler starts direct helper calls and simpler compiles with empty scratch state, matching a fresh compiler.
 - `WorkflowData` loses five compile-only fields, which simplifies its construction in tests.
+- Validation on the implementation commit passed the Wasm tests and confirmed that recompiling the repository's workflows did not change the lock files.
 
 **Negative**
 
 - Correct behavior now depends on the lifecycle convention. Any new helper that reads scratch state must run inside a compile entry point or set `compileState` explicitly, as the updated tests now do.
 - Scratch state (on the compiler) and results (on `WorkflowData`) are split across two owners until the follow-up PR moves the remaining results.
 - Several test files change to set compiler state instead of `WorkflowData` fields.
-- *Not verified from PR evidence:* the acceptance criterion that recompiling the repository's workflows produces no lock-file changes and that Wasm golden tests pass. These are stated in Issue #87466 but are not shown in the PR diff.
+
+Reviewed by the PR author (`rabeckett`).
