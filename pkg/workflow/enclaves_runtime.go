@@ -45,6 +45,9 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 	if isArcDindTopology(workflowData) {
 		return errors.New("enclaves cloud-hypervisor runtime is incompatible with runner.topology: arc-dind; use GitHub-hosted Ubuntu x86_64 KVM runners")
 	}
+	if explicitlySelfHostedRunner(workflowData) || workflowData.Container != "" {
+		return errors.New("enclaves cloud-hypervisor runtime requires a GitHub-hosted Ubuntu x86_64 KVM runner; run the job directly on the host without container or use Docker enclaves")
+	}
 	if isCliProxyNeeded(workflowData) {
 		return errors.New("enclaves cloud-hypervisor runtime is incompatible with tools.github.mode: gh-proxy and integrity-reactions; remove those settings")
 	}

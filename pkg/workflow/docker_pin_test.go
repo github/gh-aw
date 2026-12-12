@@ -75,7 +75,7 @@ func TestApplyContainerPins(t *testing.T) {
 		},
 		{
 			name:   "only matching image is pinned",
-			images: []string{"node:lts-alpine", "busybox:latest"},
+			images: []string{"node:lts-alpine", "example.com/custom:1.0.0"},
 			pins: map[string]ContainerPin{
 				"node:lts-alpine": {
 					Image:       "node:lts-alpine",
@@ -83,7 +83,7 @@ func TestApplyContainerPins(t *testing.T) {
 					PinnedImage: "node:lts-alpine@sha256:abc123",
 				},
 			},
-			expectedRefs:    []string{"node:lts-alpine@sha256:abc123", "busybox:latest"},
+			expectedRefs:    []string{"node:lts-alpine@sha256:abc123", "example.com/custom:1.0.0"},
 			expectedDigests: []string{"sha256:abc123", ""},
 		},
 		{
@@ -164,6 +164,35 @@ func TestCollectDockerImages_StoresInWorkflowData(t *testing.T) {
 	// DockerImagePins should also be populated with matching Image fields.
 	require.NotEmpty(t, workflowData.DockerImagePins, "DockerImagePins should be populated")
 	assert.Len(t, workflowData.DockerImagePins, len(workflowData.DockerImages), "pin count should match image count")
+}
+
+func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
+	const expectedImage = "busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+
+	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
+		t.Run(string(runtime), func(t *testing.T) {
+			data := &WorkflowData{
+				SandboxConfig: &SandboxConfig{
+					Agent: &AgentSandboxConfig{Runtime: runtime},
+				},
+			}
+
+			images := collectDockerImages(nil, data, ActionModeRelease)
+			require.Contains(t, images, expectedImage)
+
+			var yaml strings.Builder
+			generateDownloadDockerImagesStep(&yaml, images, "never")
+			assert.Contains(t, yaml.String(), "GH_AW_DOCKER_IMAGE_PULL_POLICY: never")
+			assert.Contains(t, yaml.String(), expectedImage)
+		})
+	}
+
+	data := &WorkflowData{
+		SandboxConfig: &SandboxConfig{
+			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDocker},
+		},
+	}
+	assert.NotContains(t, collectDockerImages(nil, data, ActionModeRelease), defaultMicroVMProbeImage)
 }
 
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 )
 
 func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
+	version := strings.TrimPrefix(string(constants.DefaultFirewallVersion), "v")
 	for _, tc := range []struct {
 		name          string
 		script, agent bool
@@ -27,7 +28,6 @@ func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := enclaveWorkflowData(tc.script, tc.agent, 30, 30)
-			data.NetworkPermissions.Firewall.Version = "v0.29.5"
 			require.NoError(t, validateDefaultDockerEnclaveImagePins(data))
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
 			require.NoError(t, err)
@@ -35,10 +35,12 @@ func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
 			require.NotNil(t, config.Container)
 			assert.Empty(t, config.Container.Images, "public-debug must not get closed enclave image overrides")
-			assert.True(t, strings.HasPrefix(config.Container.ImageTag, "0.29.5,"))
+			assert.True(t, strings.HasPrefix(config.Container.ImageTag, version+","))
 			for _, role := range append([]string{"squid", "agent", "api-proxy", "cli-proxy"}, tc.roles...) {
-				image := constants.DefaultFirewallRegistry + "/" + role + ":0.29.5"
-				assert.Contains(t, config.Container.ImageTag, role+"="+lookupContainerDigest(image, data))
+				image := constants.DefaultFirewallRegistry + "/" + role + ":" + version
+				digest := lookupContainerDigest(image, nil)
+				require.NotEmpty(t, digest)
+				assert.Contains(t, config.Container.ImageTag, role+"="+digest)
 			}
 		})
 	}
