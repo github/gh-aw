@@ -55,7 +55,6 @@ type ImportsResult struct {
 	MergedSafeOutputs             []string              // Merged safe-outputs configurations from all imports
 	MergedGraders                 string                // Merged graders configuration from all imports (JSON objects, one per line)
 	MergedExperiments             string                // Experiment configuration from imports (JSON objects, one per line)
-	MergedMCPScripts              []string              // Merged mcp-scripts configurations from all imports
 	MergedMarkdown                string                // Only contains imports WITH inputs (for compile-time substitution)
 	ImportPaths                   []string              // List of import file paths for runtime-import macro generation (replaces MergedMarkdown)
 	PromptImports                 []PromptImportEntry   // Ordered import prompt contributions (runtime-import and inlined markdown interleaved)
@@ -70,7 +69,6 @@ type ImportsResult struct {
 	MergedNetwork                 string                // Merged network configuration from all imports
 	MergedSandboxAgentMounts      []string              // Merged sandbox.agent.mounts from all imports (union, deduplicated)
 	MergedPermissions             string                // Merged permissions configuration from all imports
-	MergedBots                    []string              // Merged bots list from all imports (union of bot names)
 	MergedPostSteps               string                // Merged post-steps configuration from all imports (appended in order)
 	ActionPinSourceVersions       map[string]string     // Inline labels for imported SHA-pinned action references
 	MergedCaches                  []string              // Merged cache configurations from all imports (appended in order)

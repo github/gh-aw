@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -159,7 +160,7 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				RawFrontmatter:             frontmatter,
 				Features:                   features,
 				CheckoutExplicitlyDisabled: true,
-				Roles:                      []string{"admin", "maintainer", "write"},
+				Slices:                     FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}}},
 			}
 			output := testutil.CaptureStderr(t, func() {
 				require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "workflow.md"))
@@ -183,7 +184,7 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				require.NoError(t, err)
 			}
 			data.CheckoutExplicitlyDisabled = true
-			data.Roles = []string{"all"}
+			data.Slices.TriggerAccess.Roles = []string{"all"}
 			err = compiler.validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {
 				require.ErrorContains(t, err, "on.roles containing 'all' or 'read'")

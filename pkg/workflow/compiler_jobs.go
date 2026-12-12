@@ -520,7 +520,7 @@ func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, front
 	hasStopTime := data.StopTime != ""
 	hasSkipConditions := skipConditionsRequirePreActivationJob(data)
 	hasCommandTrigger := len(data.Command) > 0
-	hasRateLimit := data.RateLimit != nil
+	hasRateLimit := data.Slices.TriggerAccess.RateLimit != nil
 	hasCooldown := data.Cooldown > 0
 	hasOnSteps := len(data.Slices.ActivationHooks.Steps) > 0
 	hasOnNeeds := len(data.Slices.ActivationHooks.Needs) > 0

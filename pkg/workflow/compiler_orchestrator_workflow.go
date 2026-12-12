@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
-	"github.com/github/gh-aw/pkg/workflow/botalias"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/goccy/go-yaml"
 )
@@ -510,7 +509,7 @@ func buildMergedEnvSources(mergedEnv map[string]any, topEnv map[string]any, impo
 	return envSources
 }
 
-// extractAdditionalConfigurations extracts cache-memory, repo-memory, mcp-scripts, and safe-outputs configurations
+// extractAdditionalConfigurations extracts cache-memory, repo-memory, and safe-outputs configurations
 func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existing orchestration phase remains centralized; this change only adds SDK validation state.
 	frontmatter map[string]any,
 	tools map[string]any,
@@ -565,7 +564,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		}
 	}
 
-	// Extract and process mcp-scripts and safe-outputs
+	// Extract and process commands, jobs, and safe-outputs
 	workflowData.Command, workflowData.CommandEvents, workflowData.CommandCentralized, workflowData.CommandPlaceholder = c.extractCommandConfig(frontmatter)
 	workflowData.LabelCommand, workflowData.LabelCommandEvents, workflowData.LabelCommandDecentralized, workflowData.LabelCommandRemoveLabel = c.extractLabelCommandConfig(frontmatter)
 	workflowData.Jobs = c.extractJobsFromFrontmatter(frontmatter)
@@ -579,11 +578,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		workflowData.Jobs = mergedJobs
 	}
 
-	workflowData.Roles = c.extractRoles(frontmatter)
-	workflowData.Bots = botalias.Expand(mergeBots(c.extractBots(frontmatter), importsResult.MergedBots))
 	workflowData.LabelNames = c.extractLabelNames(frontmatter)
-	workflowData.RateLimit = c.extractRateLimitConfig(frontmatter)
-	workflowData.AllowBotAuthoredTriggerComment = c.extractAllowBotAuthoredTriggerComment(frontmatter)
 
 	// Use the already extracted output configuration
 	workflowData.SafeOutputs = safeOutputs
@@ -605,14 +600,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		if strings.Contains(workflowData.CommentMemoryConfig.TargetRepoSlug, "${{") {
 			return fmt.Errorf("tools.comment-memory.target-repo value %q uses an expression. Expected a literal owner/repo for comment-backed ledgers. Example:\ntools:\n  comment-memory:\n    target-repo: github/gh-aw", workflowData.CommentMemoryConfig.TargetRepoSlug)
 		}
-	}
-
-	// Extract mcp-scripts configuration
-	workflowData.MCPScripts = c.extractMCPScriptsConfig(frontmatter)
-
-	// Merge mcp-scripts from imports
-	if len(importsResult.MergedMCPScripts) > 0 {
-		workflowData.MCPScripts = c.mergeMCPScripts(workflowData.MCPScripts, importsResult.MergedMCPScripts)
 	}
 
 	// Extract safe-jobs from safe-outputs.jobs location

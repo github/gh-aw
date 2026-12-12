@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 )
 
 func TestImplicitStringEnumFieldTypes(t *testing.T) {
@@ -17,7 +18,7 @@ func TestImplicitStringEnumFieldTypes(t *testing.T) {
 	}{
 		{"safe outputs URLs", SafeOutputsConfig{}.URLs, "SafeOutputsURLsPolicy"},
 		{"AI reaction", activationfeedback.ReactionConfig{}.Type, "ReactionType"},
-		{"MCP script parameter", MCPScriptParam{}.Type, "MCPParamType"},
+		{"MCP script parameter", mcpscripts.Param{}.Type, "ParamType"},
 		{"runner topology", RunnerConfig{}.Topology, "RunnerTopology"},
 	}
 

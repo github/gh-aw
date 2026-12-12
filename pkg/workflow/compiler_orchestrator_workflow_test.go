@@ -1312,8 +1312,7 @@ func TestExtractAdditionalConfigurations_BasicConfig(t *testing.T) {
 
 	frontmatter := map[string]any{
 		"on": map[string]any{
-			"roles": []any{"admin", "contributor"},
-			"bots":  []any{"copilot", "dependabot"},
+			"labels": []any{"bug", "triage"},
 		},
 	}
 
@@ -1335,8 +1334,7 @@ func TestExtractAdditionalConfigurations_BasicConfig(t *testing.T) {
 	)
 
 	require.NoError(t, err)
-	assert.NotEmpty(t, workflowData.Roles)
-	assert.NotEmpty(t, workflowData.Bots)
+	assert.Equal(t, []string{"bug", "triage"}, workflowData.LabelNames)
 }
 
 // TestExtractAdditionalConfigurations_WithSafeOutputs tests safe-outputs extraction
@@ -1819,8 +1817,8 @@ This workflow tests all sections.
 	assert.NotEmpty(t, workflowData.CustomSteps)
 	assert.NotEmpty(t, workflowData.PostSteps)
 	assert.NotEmpty(t, workflowData.Services)
-	assert.NotEmpty(t, workflowData.Roles)
-	assert.NotEmpty(t, workflowData.Bots)
+	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Roles)
+	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Bots)
 	assert.NotEmpty(t, workflowData.Jobs)
 	assert.NotNil(t, workflowData.NetworkPermissions)
 	assert.NotNil(t, workflowData.ParsedTools)
