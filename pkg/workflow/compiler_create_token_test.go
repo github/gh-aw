@@ -264,10 +264,20 @@ func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
         env:
           GITHUB_MCP_SERVER_TOKEN: %s
 `, tt.value)}}
+			if tt.jobName == "safe_outputs" {
+				job.Steps = append(job.Steps, fmt.Sprintf(`      - name: Build checkout manifest for safe-outputs handlers
+        uses: actions/github-script@v8
+        env:
+          GH_TOKEN: %s
+`, tt.value))
+			}
 			require.NoError(t, compiler.jobManager.AddJob(job))
 			require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{SafeOutputs: tt.safeOutputs, EngineConfig: tt.engineConfig}))
-			assert.Contains(t, strings.Join(job.Steps, ""), "GITHUB_MCP_SERVER_TOKEN: "+tt.value)
-			assert.NotContains(t, strings.Join(job.Steps, ""), "steps.create-token.outputs.token")
+			assert.Contains(t, job.Steps[0], "GITHUB_MCP_SERVER_TOKEN: "+tt.value)
+			assert.NotContains(t, job.Steps[0], "steps.create-token.outputs.token")
+			if tt.jobName == "safe_outputs" {
+				assert.Contains(t, job.Steps[1], "GH_TOKEN: "+combineTokenExpressions("${{ steps.create-token.outputs.token }}", tt.value))
+			}
 		})
 	}
 }

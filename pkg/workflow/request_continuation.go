@@ -424,11 +424,7 @@ func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, erro
 	}
 	imported = append(imported, included...)
 	if len(imported) > 0 {
-		var raw map[string]any
-		if section, isMap := result.Frontmatter["safe-outputs"].(map[string]any); isMap {
-			raw = section
-		}
-		if config, err = c.MergeSafeOutputs(config, imported, raw); err != nil {
+		if config, err = c.MergeSafeOutputs(config, imported, nil); err != nil {
 			return "", err
 		}
 	}

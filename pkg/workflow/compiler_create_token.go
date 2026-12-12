@@ -90,7 +90,8 @@ func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
 
 func wireCreateTokenEnv(jobName string, step *yaml.Node, lines []string, data *WorkflowData) {
 	if isCreateTokenCheckoutManifestStep(step) {
-		wireCreateTokenConsumerEnv(jobName, artifactMappingValue(step, "env"), lines, data)
+		// The manifest's fallback is compiler-owned, not a handler or job binding.
+		wireCreateTokenConsumerEnv(jobName, artifactMappingValue(step, "env"), lines, nil)
 		return
 	}
 	id := artifactMappingValue(step, "id")
