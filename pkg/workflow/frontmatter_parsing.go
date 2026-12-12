@@ -222,7 +222,7 @@ func validateParsedFrontmatterConfig(config *FrontmatterConfig, frontmatter map[
 		}
 		config.TrackerID = trackerID
 	}
-	if err := validateFrontmatterCacheShape(config.Cache); err != nil {
+	if err := validateFrontmatterCacheShape(frontmatter["cache"]); err != nil {
 		return &frontmatterConfigError{field: "cache", cause: err}
 	}
 	if err := validateThreatDetectionSuppressions(config.ThreatDetectionSuppressions); err != nil {
@@ -267,7 +267,21 @@ func wrapFrontmatterFieldError(field string, err error) error {
 }
 
 func validateFrontmatterCacheShape(cache any) error {
-	switch value := cache.(type) {
+	if cache == nil {
+		return nil
+	}
+	if _, ok := cache.(map[string]any); ok {
+		return nil
+	}
+	raw, err := json.Marshal(cache)
+	if err != nil {
+		return fmt.Errorf("invalid cache: expected a cache object or array of cache objects, got %T", cache)
+	}
+	var normalized any
+	if err := json.Unmarshal(raw, &normalized); err != nil {
+		return fmt.Errorf("invalid cache: expected a cache object or array of cache objects, got %T", cache)
+	}
+	switch value := normalized.(type) {
 	case nil, map[string]any:
 		return nil
 	case []any:

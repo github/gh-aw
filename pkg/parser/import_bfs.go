@@ -83,26 +83,28 @@ type nestedImportEntry struct {
 }
 
 type importBFSState struct {
-	queue          []importQueueItem
-	visited        map[string]struct{}
-	visitedInputs  map[string]map[string]any
-	resolvedRemote map[string]string
-	processedOrder []string
-	processedItems map[string]importQueueItem
-	dependencies   map[string][]string
-	importPaths    map[string]string
-	acc            *importAccumulator
+	queue            []importQueueItem
+	visited          map[string]struct{}
+	visitedInputs    map[string]map[string]any
+	resolvedRemote   map[string]string
+	processedOrder   []string
+	processedItems   map[string]importQueueItem
+	dependencies     map[string][]string
+	importPaths      map[string]string
+	envConflictIndex map[string]string
+	acc              *importAccumulator
 }
 
 func newImportBFSState() *importBFSState {
 	return &importBFSState{
-		visited:        make(map[string]struct{}),
-		visitedInputs:  make(map[string]map[string]any),
-		resolvedRemote: make(map[string]string),
-		processedItems: make(map[string]importQueueItem),
-		dependencies:   make(map[string][]string),
-		importPaths:    make(map[string]string),
-		acc:            newImportAccumulator(),
+		visited:          make(map[string]struct{}),
+		visitedInputs:    make(map[string]map[string]any),
+		resolvedRemote:   make(map[string]string),
+		processedItems:   make(map[string]importQueueItem),
+		dependencies:     make(map[string][]string),
+		importPaths:      make(map[string]string),
+		envConflictIndex: make(map[string]string),
+		acc:              newImportAccumulator(),
 	}
 }
 
@@ -430,7 +432,7 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 		}
 		content = []byte("---\n" + string(literals) + "---\n" + original.Markdown)
 	}
-	return state.acc.extractImportFields(content, item, false)
+	return state.extractImportFields(content, item, false)
 }
 
 func extractImportFrontmatterForNested(content []byte, item importQueueItem, cache *ImportCache, state *importBFSState) (*FrontmatterResult, error) {

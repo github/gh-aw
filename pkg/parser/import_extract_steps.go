@@ -6,16 +6,13 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/jsonutil"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-// extractStepAndJobFields extracts step and job configuration fields from the frontmatter
-// map. Environment variable conflict detection is performed: if the same env var is
-// defined in two different imports, an error is returned.
+// extractStepAndJobFields extracts step and job configuration fields from the frontmatter map.
 //
-// Side effects: acc.preStepsBuilder, acc.preAgentStepsBuilder, acc.postStepsBuilder,
-// acc.jobsBuilder, acc.envBuilder, acc.envSources.
-func (acc *importAccumulator) extractStepAndJobFields(fm map[string]any, importPath string) error {
+// Side effects: acc.preStepsBuilder, acc.jobsBuilder.
+func (acc *importAccumulator) extractStepAndJobFields(fm map[string]any) {
 	// Extract pre-steps (prepend in order).
 	if preStepsContent, err := extractYAMLFieldFromMap(fm, "pre-steps"); err == nil && preStepsContent != "" {
 		acc.preStepsBuilder.WriteString(preStepsContent + "\n")
@@ -25,25 +22,24 @@ func (acc *importAccumulator) extractStepAndJobFields(fm map[string]any, importP
 	if jobsContent, err := extractFieldJSONFromMap(fm, "jobs", "{}"); err == nil && jobsContent != "" && jobsContent != "{}" {
 		acc.jobsBuilder.WriteString(jobsContent + "\n")
 	}
+}
 
-	// Extract env (append in order; main workflow env takes precedence).
-	// Conflicts between two imports are disallowed — only the main workflow may override imported vars.
-	envContent, err := extractFieldJSONFromMap(fm, "env", "{}")
-	if err == nil && envContent != "" && envContent != "{}" {
-		var envMap map[string]any
-		if jsonErr := jsonutil.UnmarshalString(envContent, &envMap); jsonErr == nil {
-			for key := range envMap {
-				if existingSource, exists := acc.envSources[key]; exists {
-					return fmt.Errorf("env variable %q is defined in multiple imports: %q and %q; remove the duplicate definition from one of the imports, or move it to the main workflow to override imported values", key, existingSource, importPath)
-				}
-				acc.envSources[key] = importPath
-			}
-			acc.envBuilder.WriteString(envContent + "\n")
-		}
+// validateImportedEnvConflicts rejects duplicate top-level env keys across two
+// imported Markdown workflows; only the main workflow may override imported values.
+func validateImportedEnvConflicts(seen map[string]string, fm map[string]any, importPath string) error {
+	envMap, ok := fm["env"].(map[string]any)
+	if !ok || len(envMap) == 0 {
+		return nil
 	}
-
+	for _, key := range sliceutil.SortedKeys(envMap) {
+		if prevPath, exists := seen[key]; exists {
+			return fmt.Errorf("env variable %q is defined in multiple imports: %q and %q; remove the duplicate definition from one of the imports, or move it to the main workflow to override imported values", key, prevPath, importPath)
+		}
+		seen[key] = importPath
+	}
 	return nil
 }
+
 func (acc *importAccumulator) extractOrderedStepFields(fm map[string]any) {
 	acc.appendYAMLBuilderField(fm, "steps", &acc.stepsBuilder)
 	if preAgentStepsContent, err := extractYAMLFieldFromMap(fm, "pre-agent-steps"); err == nil && preAgentStepsContent != "" {
@@ -51,20 +47,6 @@ func (acc *importAccumulator) extractOrderedStepFields(fm map[string]any) {
 	}
 	if postStepsContent, err := extractYAMLFieldFromMap(fm, "post-steps"); err == nil && postStepsContent != "" {
 		acc.postStepsBuilder.WriteString(postStepsContent + "\n")
-	}
-}
-
-// extractFeatureFields extracts cache and the run-install-scripts flag from
-// the frontmatter map.
-//
-// Side effects: acc.caches, acc.runInstallScripts.
-func (acc *importAccumulator) extractFeatureFields(fm map[string]any, fullPath string) {
-	acc.appendCacheField(fm)
-	acc.extractRunInstallScripts(fm, fullPath)
-}
-func (acc *importAccumulator) appendCacheField(fm map[string]any) {
-	if cacheContent, err := extractFieldJSONFromMap(fm, "cache", "{}"); err == nil && cacheContent != "" && cacheContent != "{}" {
-		acc.caches = append(acc.caches, cacheContent)
 	}
 }
 func (acc *importAccumulator) extractPlugins(fm map[string]any) {

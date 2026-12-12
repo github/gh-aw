@@ -192,7 +192,6 @@ type FrontmatterConfig struct {
 	Environment map[string]any `json:"environment,omitempty"` // GitHub environment
 	Container   map[string]any `json:"container,omitempty"`
 	Services    map[string]any `json:"services,omitempty"`
-	Cache       any            `json:"cache,omitempty"` // Single cache object or array of cache objects
 
 	// Import and inclusion
 	Imports        any            `json:"imports,omitempty"`         // Can be string or array

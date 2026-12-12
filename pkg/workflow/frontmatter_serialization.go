@@ -184,9 +184,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if fc.Services != nil {
 		result["services"] = fc.Services
 	}
-	if fc.Cache != nil {
-		result["cache"] = fc.Cache
-	}
 
 	// Import and inclusion
 	if fc.Imports != nil {

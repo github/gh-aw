@@ -203,7 +203,7 @@ imports:
 }
 
 // TestEnvFieldExtractedFromMdImport verifies that env: in a shared .md workflow's
-// frontmatter is captured into ImportsResult.MergedEnv and merged correctly.
+// frontmatter is preserved in ImportsResult.Frontmatters with its import path.
 func TestEnvFieldExtractedFromMdImport(t *testing.T) {
 	tmpDir := t.TempDir()
 
@@ -236,12 +236,12 @@ imports:
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.NoError(t, err, "ProcessImportsFromFrontmatterWithSource should succeed")
 
-	assert.NotEmpty(t, importsResult.MergedEnv, "MergedEnv should be populated from shared .md import")
-	assert.Contains(t, importsResult.MergedEnv, "TARGET_REPOSITORY", "MergedEnv should contain TARGET_REPOSITORY")
-	assert.Contains(t, importsResult.MergedEnv, "owner/repo", "MergedEnv should contain the repository value")
-	assert.Contains(t, importsResult.MergedEnv, "SHARED_VAR", "MergedEnv should contain SHARED_VAR")
-	assert.Equal(t, "shared/target.md", importsResult.MergedEnvSources["TARGET_REPOSITORY"], "MergedEnvSources should track the import path for TARGET_REPOSITORY")
-	assert.Equal(t, "shared/target.md", importsResult.MergedEnvSources["SHARED_VAR"], "MergedEnvSources should track the import path for SHARED_VAR")
+	require.Len(t, importsResult.Frontmatters, 1, "Frontmatters should contain the shared .md import")
+	assert.Equal(t, "shared/target.md", importsResult.Frontmatters[0].Path, "Frontmatter entry should track the import path")
+	envMap, ok := importsResult.Frontmatters[0].Frontmatter["env"].(map[string]any)
+	require.True(t, ok, "Frontmatter env should be a map")
+	assert.Equal(t, "owner/repo", envMap["TARGET_REPOSITORY"], "Imported env should contain TARGET_REPOSITORY")
+	assert.Equal(t, "shared-value", envMap["SHARED_VAR"], "Imported env should contain SHARED_VAR")
 }
 
 func TestGradersFieldExtractedFromMdImport(t *testing.T) {
@@ -292,6 +292,7 @@ func TestEnvFieldConflictBetweenImports(t *testing.T) {
 	// First import defines SHARED_KEY
 	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "first.md"), []byte(`---
 env:
+  Z_SHARED_KEY: value-from-first
   SHARED_KEY: value-from-first
 ---
 
@@ -301,6 +302,7 @@ env:
 	// Second import also defines SHARED_KEY (conflict)
 	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "second.md"), []byte(`---
 env:
+  Z_SHARED_KEY: value-from-second
   SHARED_KEY: value-from-second
 ---
 
@@ -322,7 +324,7 @@ imports:
 
 	_, err = ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.Error(t, err, "Should error when two imports define the same env var")
-	require.ErrorContains(t, err, "SHARED_KEY", "Error should mention the conflicting variable name")
+	require.ErrorContains(t, err, `env variable "SHARED_KEY" is defined in multiple imports: "shared/first.md" and "shared/second.md"; remove the duplicate definition from one of the imports, or move it to the main workflow to override imported values`)
 }
 
 // TestExtractAllImportFields_BuiltinCacheHit verifies that extractAllImportFields uses the
@@ -352,19 +354,19 @@ engine: claude
 	assert.Equal(t, cachedResult, cached, "cached result should match")
 
 	// Call extractAllImportFields with no inputs — should hit the cache
-	acc := newImportAccumulator()
+	state := newImportBFSState()
 	item := importQueueItem{
 		fullPath:    builtinPath,
 		importPath:  "test/cache-hit.md",
 		sectionName: "",
 		inputs:      nil,
 	}
-	err = acc.extractImportFields(content, item, true)
+	err = state.extractImportFields(content, item, true)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file without inputs")
 
 	// Verify engine was extracted from the cached frontmatter
-	assert.NotEmpty(t, acc.engines, "engines should be populated from cached builtin file")
-	assert.Contains(t, acc.engines[0], "claude", "engine should be 'claude' from the builtin file")
+	assert.NotEmpty(t, state.acc.engines, "engines should be populated from cached builtin file")
+	assert.Contains(t, state.acc.engines[0], "claude", "engine should be 'claude' from the builtin file")
 }
 
 // TestExtractAllImportFields_BuiltinWithInputsBypassesCache verifies that builtin files
@@ -388,19 +390,19 @@ engine: copilot
 	require.NoError(t, err, "should parse builtin file without error")
 
 	// Call extractAllImportFields WITH inputs — should bypass the cache
-	acc := newImportAccumulator()
+	state := newImportBFSState()
 	item := importQueueItem{
 		fullPath:    builtinPath,
 		importPath:  "test/cache-bypass.md",
 		sectionName: "",
 		inputs:      map[string]any{"key": "value"},
 	}
-	err = acc.extractImportFields(content, item, true)
+	err = state.extractImportFields(content, item, true)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file with inputs")
 
 	// Verify engine was still extracted (from direct parse, not cache)
-	assert.NotEmpty(t, acc.engines, "engines should be populated even when bypassing cache")
-	assert.Contains(t, acc.engines[0], "copilot", "engine should be 'copilot' from the builtin file")
+	assert.NotEmpty(t, state.acc.engines, "engines should be populated even when bypassing cache")
+	assert.Contains(t, state.acc.engines[0], "copilot", "engine should be 'copilot' from the builtin file")
 }
 
 func TestValidateImportInputType_Number(t *testing.T) {

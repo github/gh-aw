@@ -167,7 +167,12 @@ func TestMergeWorkflowEnvValidatesUnresolvableImportedEnv(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true))
 	workflowData := &WorkflowData{}
 	importsResult := &parser.ImportsResult{
-		MergedEnv: `{"A":"${{ env.UNDEFINED }}"}`,
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path:        "shared/env.md",
+				Frontmatter: map[string]any{"env": map[string]any{"A": "${{ env.UNDEFINED }}"}},
+			},
+		},
 	}
 
 	err := compiler.mergeWorkflowEnv(map[string]any{}, workflowData, importsResult)
@@ -180,7 +185,12 @@ func TestMergeWorkflowEnvValidatesRawImportedRunnerContext(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true))
 	workflowData := &WorkflowData{}
 	importsResult := &parser.ImportsResult{
-		MergedEnv: `{"PLAYWRIGHT_BROWSERS_PATH":"${{ runner.temp }}/browsers"}`,
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path:        "shared/env.md",
+				Frontmatter: map[string]any{"env": map[string]any{"PLAYWRIGHT_BROWSERS_PATH": "${{ runner.temp }}/browsers"}},
+			},
+		},
 	}
 
 	err := compiler.mergeWorkflowEnv(map[string]any{}, workflowData, importsResult)

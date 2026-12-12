@@ -156,7 +156,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.Connectors.Resolved = connectorConfigs
-	if err := validateResolvedConnectorInference(ctx.workflowData, engineSetup.importsResult.MergedEnvSources); err != nil {
+	if err := validateResolvedConnectorInference(ctx.workflowData, collectImportedEnvSources(engineSetup.importsResult.Frontmatters)); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
@@ -420,7 +420,7 @@ func hasExplicitConcurrencyGroup(frontmatter map[string]any) bool {
 }
 
 func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext) error {
-	if err := c.mergeImportedCaches(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult.MergedCaches); err != nil {
+	if err := c.mergeImportedCaches(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult.Frontmatters); err != nil {
 		return fmt.Errorf("failed to merge cache from imports: %w", err)
 	}
 	if runsOn, fromImport := resolveEffectiveRunsOn(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult.Frontmatters); fromImport {
@@ -445,12 +445,12 @@ func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext)
 
 func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
 	topEnv := ExtractMapField(frontmatter, "env")
-	var importedEnvJSON string
+	var frontmatters []parser.ImportedFrontmatter
 	if importsResult != nil {
-		importedEnvJSON = importsResult.MergedEnv
+		frontmatters = importsResult.Frontmatters
 	}
 
-	mergedEnvMap, err := mergeEnv(topEnv, importedEnvJSON)
+	mergedEnvMap, err := mergeEnv(topEnv, frontmatters)
 	if err != nil {
 		return fmt.Errorf("failed to merge env from imports: %w", err)
 	}
@@ -473,36 +473,16 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 	if len(mergedEnvMap) == 0 {
 		return nil
 	}
-	if importedEnvJSON == "" {
-		setMainWorkflowEnvSources(workflowData, topEnv)
-	} else {
-		workflowData.EnvSources = buildMergedEnvSources(mergedEnvMap, topEnv, importsResult.MergedEnvSources)
+	envSources := collectImportedEnvSources(frontmatters)
+	if envSources == nil {
+		envSources = make(map[string]string, len(topEnv))
 	}
-	workflowData.Env = c.extractTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")
-	return nil
-}
-
-func setMainWorkflowEnvSources(workflowData *WorkflowData, topEnv map[string]any) {
-	if len(topEnv) == 0 {
-		return
-	}
-	envSources := make(map[string]string, len(topEnv))
 	for key := range topEnv {
 		envSources[key] = "(main workflow)"
 	}
 	workflowData.EnvSources = envSources
-}
-
-func buildMergedEnvSources(mergedEnv map[string]any, topEnv map[string]any, importedSources map[string]string) map[string]string {
-	envSources := make(map[string]string, len(mergedEnv))
-	for key := range mergedEnv {
-		if _, inTop := topEnv[key]; inTop {
-			envSources[key] = "(main workflow)"
-		} else if src, ok := importedSources[key]; ok {
-			envSources[key] = src
-		}
-	}
-	return envSources
+	workflowData.Env = c.extractTopLevelYAMLSection(map[string]any{"env": mergedEnvMap}, "env")
+	return nil
 }
 
 // extractAdditionalConfigurations extracts cache-memory, repo-memory, and safe-outputs configurations
