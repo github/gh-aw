@@ -186,6 +186,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 			Installation: []EngineInstallationDefinition{{
 				PackageManager: "npm", PackageName: "example-durable", Version: "1.2.3",
 				StepName: "Install durable dependency", VerifyCommand: "example-durable --version", VerifyStepName: "Verify durable dependency",
+				IncludeNodeSetup: true,
 			}},
 			Execution:     &EngineExecutionDefinition{CommandName: "example-durable", StepName: "Durable invocation"},
 			HarnessScript: `console.log(process.env.GH_AW_DURABLE_CHECKPOINT)`,
