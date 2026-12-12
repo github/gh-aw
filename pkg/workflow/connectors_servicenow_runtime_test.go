@@ -56,7 +56,7 @@ func TestServiceNowMarkdownRuntime(t *testing.T) {
 			compiler, path := serviceNowImportCompiler(t, with, selection)
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			config := data.Connectors["servicenow"]
+			config := data.Connectors.Resolved["servicenow"]
 			resolutions := 0
 			runtime := connectors.Runtime{Phase: "agent", AllowedOrigins: []string{server.URL}, Client: server.Client(),
 				ResolveSecret: func(_ context.Context, phase, secret string) (string, error) {
@@ -149,7 +149,7 @@ func TestServiceNowMarkdownResponseChecks(t *testing.T) {
 			compiler, path := serviceNowImportCompiler(t, with, selection)
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			config := data.Connectors["servicenow"]
+			config := data.Connectors.Resolved["servicenow"]
 			runtime := connectors.Runtime{Phase: "agent", AllowedOrigins: []string{server.URL}, Client: server.Client(),
 				ResolveSecret: func(context.Context, string, string) (string, error) { return "synthetic", nil }}
 			args := map[string]any{"record": serviceNowImportIncident}
@@ -188,7 +188,7 @@ func TestServiceNowMarkdownExactResponseBounds(t *testing.T) {
 			compiler, path := serviceNowImportCompiler(t, with, selection)
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
-			config := data.Connectors["servicenow"]
+			config := data.Connectors.Resolved["servicenow"]
 			runtime := connectors.Runtime{Phase: "agent", AllowedOrigins: []string{server.URL}, Client: server.Client(),
 				ResolveSecret: func(context.Context, string, string) (string, error) { return "synthetic", nil }}
 			args := map[string]any{"record": serviceNowImportIncident}

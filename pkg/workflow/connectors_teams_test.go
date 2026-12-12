@@ -48,7 +48,7 @@ func TestTeamsConnectorWorkflowCompilation(t *testing.T) {
 			path := filepath.Join(root, "teams-proof.md")
 			data, err := compiler.ParseWorkflowString(teamsConnectorWorkflow(t, fixture), path)
 			require.NoError(t, err)
-			config := data.Connectors["teams"]
+			config := data.Connectors.Resolved["teams"]
 			require.NotNil(t, config)
 			require.NotNil(t, config.Context)
 			require.Equal(t, []string{"TEAMS_GRAPH_CONTEXT_ACCESS_TOKEN"}, config.Context.Secrets())

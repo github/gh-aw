@@ -218,7 +218,7 @@ func compileWorkflowFile(
 
 	// Collect labels for JSON output (used by create-labels maintenance operation)
 	result.validationResult.Labels = extractSafeOutputLabels(workflowData)
-	result.validationResult.WebhookSubscriptions = workflowData.WebhookSubscriptions
+	result.validationResult.WebhookSubscriptions = workflowData.Connectors.WebhookSubscriptions
 
 	// Emit a compile-time guard-policy dry-run report in --strict mode.
 	if !opts.jsonOutput {

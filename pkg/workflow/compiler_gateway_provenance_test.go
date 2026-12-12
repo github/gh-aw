@@ -159,7 +159,7 @@ func TestGatewayProvenanceGuardsLoweredTypedAndStatusConditions(t *testing.T) {
 		}},
 	}))
 	require.NoError(t, compiler.jobManager.resolveActions())
-	data := &WorkflowData{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}}
+	data := &WorkflowData{Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}}}
 	require.NoError(t, compiler.guardGatewayProvenanceJobs(data))
 	require.NoError(t, compiler.jobManager.ValidateDependencies())
 	content := renderActionsASTJobs(compiler.jobManager)
@@ -206,7 +206,7 @@ func TestGatewayProvenanceRejectsInterpolatedConditions(t *testing.T) {
 			compiler := newWebhookCompiler()
 			compiler.jobManager = NewJobManager()
 			require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "custom", If: condition}))
-			err := compiler.guardGatewayProvenanceJobs(&WorkflowData{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}})
+			err := compiler.guardGatewayProvenanceJobs(&WorkflowData{Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}}})
 			require.ErrorContains(t, err, "jobs.custom.if must be one GitHub Actions expression")
 		})
 	}
@@ -239,7 +239,7 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 			compiler.jobManager = NewJobManager()
 			data := &WorkflowData{
 				Name: "configured", WorkflowID: "configured",
-				WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}},
+				Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
 				Slices: FeatureSlices{
 					Observability: observability.Resolved{
 						State:     observability.StateConfigured,

@@ -193,7 +193,7 @@ func TestConnectorOperationOptionsCredentialStaging(t *testing.T) {
 					selection := "safe-outputs:\n" + global + "  tracker-add-comment:\n    max: 3\n    staged: " + test.first + "\n  tracker-update-issue:\n    max: 2\n    staged: " + test.second + "\n"
 					data, err := c.ParseWorkflowString(awConnectorHeader+connectorOptionsSource(t, route, shared)+selection+"---\nReview.\n", filepath.Join(root, "proof.md"))
 					require.NoError(t, err)
-					operationSecrets, err := connectorOperationSecrets(data.Connectors["tracker"].SafeOutputs)
+					operationSecrets, err := connectorOperationSecrets(data.Connectors.Resolved["tracker"].SafeOutputs)
 					require.NoError(t, err)
 					firstSecret := operationSecrets["add-comment"][0]
 					secondSecret := operationSecrets["update-issue"][0]
@@ -348,7 +348,7 @@ Review.
 `
 			data, err := c.ParseWorkflowString(content, filepath.Join(root, "proof.md"))
 			require.NoError(t, err)
-			config := data.Connectors["tracker"]
+			config := data.Connectors.Resolved["tracker"]
 			secrets, err := connectorOperationSecrets(config.SafeOutputs)
 			require.NoError(t, err)
 			live, enabled, err := connectorCredentialLiveCondition(config, secrets["add-comment"][0], data.SafeOutputs.Staged, false)

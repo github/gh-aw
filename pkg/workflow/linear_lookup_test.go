@@ -289,9 +289,9 @@ func TestLinearAutomaticLookupFrozenHosts(t *testing.T) {
 			}
 			_, data, _, err := parseLinearConnectorWorkflow(t, imports, selection)
 			require.NoError(t, err)
-			plan := data.Connectors["linear"].SafeOutputs
+			plan := data.Connectors.Resolved["linear"].SafeOutputs
 			if capability == "mcp" {
-				plan = data.Connectors["linear"].Agent
+				plan = data.Connectors.Resolved["linear"].Agent
 			}
 			encoded, err := plan.Encode()
 			require.NoError(t, err)
@@ -320,7 +320,7 @@ func TestLinearAutomaticLookupFrozenHosts(t *testing.T) {
 func TestLinearShorthandStagingAndSchemas(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearLookupImport, "tools:\n  linear: [get-issue]\nsafe-outputs:\n  staged: true\n  linear-create-issue:\n  linear-add-comment:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	for operation, args := range map[string]map[string]any{
 		"add-comment":  {"issue-id": "ENG-123", "body": "Body"},
 		"create-issue": {"team-id": "Engineering", "project-id": "abcdef123456", "title": "A reviewed connector title", "body": "Body"},
@@ -356,7 +356,7 @@ func TestLinearShorthandStagingAndSchemas(t *testing.T) {
 func TestLinearShorthandBundledReadToolSchema(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearLookupImport, "tools:\n  linear: [get-issue]\n")
 	require.NoError(t, err)
-	encoded, err := data.Connectors["linear"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["linear"].Agent.Encode()
 	require.NoError(t, err)
 	runtimePath, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
@@ -387,7 +387,7 @@ runtime.serve(plan, Readable.from([request]), output, {
 	require.NoError(t, json.Unmarshal(output, &response))
 	require.Len(t, response.Result.Tools, 1)
 	require.Equal(t, "get-issue", response.Result.Tools[0].Name)
-	goSchema, err := data.Connectors["linear"].Agent.InputSchema("mcp", "get-issue")
+	goSchema, err := data.Connectors.Resolved["linear"].Agent.InputSchema("mcp", "get-issue")
 	require.NoError(t, err)
 	goField := goSchema["properties"].(map[string]any)["issue-id"].(map[string]any)
 	nodeField := response.Result.Tools[0].InputSchema["properties"].(map[string]any)["issue-id"].(map[string]any)

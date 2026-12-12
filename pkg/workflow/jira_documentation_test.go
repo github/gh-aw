@@ -94,7 +94,7 @@ func TestJiraDocumentationConsumers(t *testing.T) {
 				require.NotEmpty(t, example.Prompt)
 				c, data, path := parseJiraDocumentationConsumer(t, example, local)
 				require.True(t, templatableBoolIsTrue(data.SafeOutputs.Staged))
-				config := data.Connectors["jira"]
+				config := data.Connectors.Resolved["jira"]
 				require.NotNil(t, config)
 				require.NotNil(t, config.Agent)
 				require.NotNil(t, config.SafeOutputs)
@@ -122,7 +122,7 @@ func TestJiraDocumentationConsumers(t *testing.T) {
 func TestJiraDocumentationStagedChainAndExactGrants(t *testing.T) {
 	for _, example := range jiraDocumentationExamples(t) {
 		_, data, _ := parseJiraDocumentationConsumer(t, example, false)
-		plan := data.Connectors["jira"].SafeOutputs
+		plan := data.Connectors.Resolved["jira"].SafeOutputs
 		for _, step := range []struct {
 			operation string
 			args      map[string]any
@@ -150,7 +150,7 @@ func TestJiraDocumentationStagedChainAndExactGrants(t *testing.T) {
 func TestJiraDocumentationRejectsBroadenedReads(t *testing.T) {
 	for _, example := range jiraDocumentationExamples(t) {
 		_, data, _ := parseJiraDocumentationConsumer(t, example, false)
-		plan := data.Connectors["jira"].Agent
+		plan := data.Connectors.Resolved["jira"].Agent
 		resolutions := 0
 		runtime := connectors.Runtime{Phase: "agent", AllowedOrigins: []string{"https://mcp.atlassian.com"},
 			ResolveSecret: func(context.Context, string, string) (string, error) {
@@ -181,14 +181,14 @@ func TestJiraDocumentationImportDoesNotGrantCapabilities(t *testing.T) {
 		require.True(t, found)
 		example.YAML += "\n"
 		_, data, _ := parseJiraDocumentationConsumer(t, example, false)
-		assert.Empty(t, data.Connectors, "resource inputs and import alone must not select capabilities")
+		assert.Empty(t, data.Connectors.Resolved, "resource inputs and import alone must not select capabilities")
 	}
 }
 
 func TestJiraCommentEchoedPublicationResponse(t *testing.T) {
 	_, data, _, err := parseJiraMigrationWorkflow(t, jiraEmbeddedImport+"safe-outputs:\n  jira-add-comment:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["jira"].SafeOutputs
+	plan := data.Connectors.Resolved["jira"].SafeOutputs
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	assets, err := filepath.Abs("../../actions/setup/js")
@@ -275,7 +275,7 @@ const prepared = [];
 func TestJiraMCPHTTPStatusDiagnostics(t *testing.T) {
 	_, data, _, err := parseJiraMigrationWorkflow(t, jiraEmbeddedImport+"tools:\n  jira:\n    personal: [getJiraIssue]\n")
 	require.NoError(t, err)
-	plan := data.Connectors["jira"].Agent
+	plan := data.Connectors.Resolved["jira"].Agent
 	encoded, err := plan.Encode()
 	require.NoError(t, err)
 	assets, err := filepath.Abs("../../actions/setup/js")

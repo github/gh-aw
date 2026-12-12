@@ -123,8 +123,8 @@ func (c *Compiler) connectorGitHubAppSteps(data *WorkflowData, phase string) []s
 		return nil
 	}
 	var steps []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		config := data.Connectors[alias]
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		config := data.Connectors.Resolved[alias]
 		var plan *connectors.Plan
 		if phase == "agent" {
 			plan = config.Agent

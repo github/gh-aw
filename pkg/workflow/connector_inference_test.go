@@ -23,7 +23,7 @@ func TestAzureAIGatewayImportOnlyPreservesEngine(t *testing.T) {
 	})
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Empty(t, data.Connectors)
+	require.Empty(t, data.Connectors.Resolved)
 	require.Nil(t, data.EngineConfig.Auth)
 	require.Equal(t, "gpt-5.2", data.Model)
 	require.NotContains(t, data.EngineConfig.Env, "COPILOT_PROVIDER_BASE_URL")
@@ -45,8 +45,8 @@ func TestAzureAIGatewayInferenceCompilation(t *testing.T) {
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 			assertConnectorScenarioAuthority(t, data, azureAIGatewayScenario)
-			require.Nil(t, data.Connectors[azureAIGatewayScenario.provider].Agent)
-			require.Nil(t, data.Connectors[azureAIGatewayScenario.provider].SafeOutputs)
+			require.Nil(t, data.Connectors.Resolved[azureAIGatewayScenario.provider].Agent)
+			require.Nil(t, data.Connectors.Resolved[azureAIGatewayScenario.provider].SafeOutputs)
 			env := data.EngineConfig.Env
 			require.Equal(t, "https://example.ai.gateway.azure.com/default/models/openai/v1", env["COPILOT_PROVIDER_BASE_URL"])
 			require.Equal(t, "openai", env["COPILOT_PROVIDER_TYPE"])
@@ -436,21 +436,21 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 	})
 	t.Run("unrelated connector cannot supply provenance", func(t *testing.T) {
 		copyData := *data
-		other := *data.Connectors[azureAIGatewayScenario.provider].Inference
+		other := *data.Connectors.Resolved[azureAIGatewayScenario.provider].Inference
 		other.Selection.Connector = "other"
-		copyData.Connectors = map[string]*WorkflowConnector{"other": {Inference: &other}}
+		copyData.Connectors.Resolved = map[string]*WorkflowConnector{"other": {Inference: &other}}
 		require.False(t, usesConnectorInferenceOIDC(&copyData))
 		require.ErrorContains(t, validateOIDCPermissions(&copyData, nil), "requires permissions.id-token: write")
 	})
 	t.Run("matching auth without expansion cannot establish provenance", func(t *testing.T) {
-		inference := *data.Connectors[azureAIGatewayScenario.provider].Inference
+		inference := *data.Connectors.Resolved[azureAIGatewayScenario.provider].Inference
 		inference.authExpanded = false
 		engine := *data.EngineConfig
 		engine.Auth = &auth
 		copyData := *data
 		copyData.EngineConfig = &engine
-		copyData.Connectors = map[string]*WorkflowConnector{inference.Selection.Connector: {Inference: &inference}}
-		require.NoError(t, validateResolvedConnectorInference(&copyData, copyData.Connectors, nil))
+		copyData.Connectors.Resolved = map[string]*WorkflowConnector{inference.Selection.Connector: {Inference: &inference}}
+		require.NoError(t, validateResolvedConnectorInference(&copyData, nil))
 		require.False(t, usesConnectorInferenceOIDC(&copyData))
 		require.ErrorContains(t, validateOIDCPermissions(&copyData, nil), "requires permissions.id-token: write")
 	})

@@ -107,8 +107,8 @@ func (c *Compiler) appendLedgerTransactionsArtifactUpload(data *WorkflowData, st
 // appendCustomScriptFilesStep appends the setup step(s) for writing custom safe-output scripts to
 // disk, when the workflow declares any, to the accumulated job state.
 func (c *Compiler) appendCustomScriptFilesStep(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) error {
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		if data.Connectors[alias].SafeOutputs != nil {
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		if data.Connectors.Resolved[alias].SafeOutputs != nil {
 			if isWorkQueueParticipant(data) {
 				return fmt.Errorf("connectors.%s.safe-outputs is not supported for work-queue participants; independent connector effect verification is required", alias)
 			}
