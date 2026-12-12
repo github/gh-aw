@@ -129,8 +129,8 @@ type CompileResult struct {
 	RuntimeRequirements      []RuntimeRequirement
 }
 
-// compileState holds per-compile state that exists only during a single
-// compilation and is reset at the start of every compile.
+// compileState holds per-compile scratch state and caches that exist only during
+// a single compilation and are reset at the start of every compile.
 type compileState struct {
 	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
 	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
@@ -143,6 +143,27 @@ type compileState struct {
 	compiledVersion           string                          // emitted compiler version (GetCompiledVersionForEmission(c.version))
 	runtimeRequirements       []RuntimeRequirement            // cached runtime requirements detected for the current compile
 	runtimeRequirementsData   *WorkflowData                   // non-nil once runtimeRequirements has been populated; keys cache to the rendered WorkflowData
+
+	parsedPermissionsRaw    string       // data.Permissions value cached in parsedPermissions
+	parsedPermissions       *Permissions // cached parsed Permissions for the current compile
+	permissionScopeNamesRaw string       // data.Permissions value cached in permissionScopeNamesErr
+	permissionScopeNamesErr error        // cached result of ValidatePermissionScopeNames for the current compile
+	permissionScopeNamesSet bool         // true once permissionScopeNamesErr has been computed for permissionScopeNamesRaw
+}
+
+func (s *compileState) clearEmitScratch() {
+	s.compiledMarkdownMetadata = nil
+	s.durableExecutionPlan = nil
+	s.deferredPromptExpressions = nil
+	s.mainWorkflowPromptPath = ""
+}
+
+func (s *compileState) clearPermissionsCache() {
+	s.parsedPermissionsRaw = ""
+	s.parsedPermissions = nil
+	s.permissionScopeNamesRaw = ""
+	s.permissionScopeNamesErr = nil
+	s.permissionScopeNamesSet = false
 }
 
 type allowedDomain struct {

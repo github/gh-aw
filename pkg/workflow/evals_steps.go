@@ -67,12 +67,11 @@ func (c *Compiler) buildEvalsDecisionData(data *WorkflowData) *WorkflowData {
 		providerID = "codex"
 	}
 	result := &WorkflowData{
-		AI:                providerID,
-		Model:             model,
-		EngineConfig:      &EngineConfig{ID: providerID},
-		Permissions:       data.Permissions,
-		CachedPermissions: data.CachedPermissions,
-		IsEvalsRun:        true,
+		AI:           providerID,
+		Model:        model,
+		EngineConfig: &EngineConfig{ID: providerID},
+		Permissions:  data.Permissions,
+		IsEvalsRun:   true,
 	}
 	inheritTokenBrokerConfig(data, result)
 	return result
@@ -91,7 +90,7 @@ func (c *Compiler) buildEvalsDecisionSteps(data, decisionsData *WorkflowData) []
 		questions = data.Evals.Questions
 	}
 	questionsEnv := fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(questions)))
-	steps = appendEvalsDecisionEnvLines(steps, decisionsData, questionsEnv)
+	steps = c.appendEvalsDecisionEnvLines(steps, decisionsData, questionsEnv)
 	return append(steps,
 		"        with:\n",
 		"          script: |\n",
@@ -102,7 +101,7 @@ func (c *Compiler) buildEvalsDecisionSteps(data, decisionsData *WorkflowData) []
 	)
 }
 
-func appendEvalsDecisionEnvLines(steps []string, evalsData *WorkflowData, extra ...string) []string {
+func (c *Compiler) appendEvalsDecisionEnvLines(steps []string, evalsData *WorkflowData, extra ...string) []string {
 	baseURL := "https://api.githubcopilot.com/v1"
 	apiKey := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
 	provider := "github-copilot"
@@ -112,7 +111,7 @@ func appendEvalsDecisionEnvLines(steps []string, evalsData *WorkflowData, extra 
 		provider = "openai"
 	} else if usesTokenBrokerInference(evalsData) {
 		apiKey = tokenBrokerCopilotRequestOutput
-	} else if hasCopilotRequestsWritePermission(evalsData) {
+	} else if c.cachedPermissions(evalsData).HasCopilotRequestsWrite() {
 		apiKey = "${{ github.token }}"
 	}
 	steps = append(steps,
@@ -131,7 +130,7 @@ func (c *Compiler) buildRoutingJudgeStep(data, decisionsData *WorkflowData) []st
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 	}
-	steps = appendEvalsDecisionEnvLines(steps, decisionsData)
+	steps = c.appendEvalsDecisionEnvLines(steps, decisionsData)
 	return append(steps,
 		fmt.Sprintf("          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID),
 		fmt.Sprintf("          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data)),

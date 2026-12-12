@@ -116,3 +116,48 @@ func TestResolve(t *testing.T) {
 		assert.Contains(t, got.Names, fmt.Sprintf("MAIN_%d", n-1))
 	})
 }
+
+func TestConfigAppendAndPrepend(t *testing.T) {
+	t.Run("append preserves order and does not alias backing arrays", func(t *testing.T) {
+		backing := make([]string, 8)
+		copy(backing, []string{"A", "B"})
+		orig := Config{Names: backing[:2]}
+		extra := []string{"C", "D"}
+
+		got := orig.Append(extra...)
+		assert.Equal(t, []string{"A", "B", "C", "D"}, got.Names)
+		assert.Equal(t, []string{"A", "B"}, orig.Names)
+		assert.Equal(t, []string{"A", "B", "", "", "", "", "", ""}, backing)
+
+		got.Names[0] = "MUTATED_FIRST"
+		got.Names[2] = "MUTATED_THIRD"
+		assert.Equal(t, []string{"A", "B"}, orig.Names)
+		assert.Equal(t, []string{"C", "D"}, extra)
+	})
+
+	t.Run("prepend places names ahead and does not alias backing arrays", func(t *testing.T) {
+		backing := make([]string, 8)
+		copy(backing, []string{"OTLP_A", "OTLP_B"})
+		dst := Config{Names: backing[:2]}
+		srcBacking := make([]string, 8)
+		copy(srcBacking, []string{"HOST_ONLY", "CUSTOM"})
+		src := srcBacking[:2]
+
+		got := dst.Prepend(src...)
+		assert.Equal(t, []string{"HOST_ONLY", "CUSTOM", "OTLP_A", "OTLP_B"}, got.Names)
+		assert.Equal(t, []string{"OTLP_A", "OTLP_B"}, dst.Names)
+
+		got.Names[0] = "MUTATED_SRC"
+		got.Names[2] = "MUTATED_DST"
+		assert.Equal(t, []string{"HOST_ONLY", "CUSTOM"}, src)
+		assert.Equal(t, []string{"OTLP_A", "OTLP_B"}, dst.Names)
+	})
+
+	t.Run("empty arguments leave receiver unchanged", func(t *testing.T) {
+		orig := Config{Names: []string{"A"}}
+		assert.Equal(t, orig, orig.Append())
+		assert.Equal(t, orig, orig.Prepend())
+		assert.Equal(t, Config{}, Config{}.Append())
+		assert.Equal(t, Config{}, Config{}.Prepend())
+	})
+}

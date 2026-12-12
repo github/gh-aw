@@ -130,10 +130,7 @@ func (c *Compiler) clearCompileState() {
 
 func (c *Compiler) resetJobBuildCompileState() {
 	c.compileState.generatedActionRefs = nil
-	c.compileState.compiledMarkdownMetadata = nil
-	c.compileState.durableExecutionPlan = nil
-	c.compileState.deferredPromptExpressions = nil
-	c.compileState.mainWorkflowPromptPath = ""
+	c.compileState.clearEmitScratch()
 	if !c.compileState.active {
 		c.compileState.actionResolutionFailures = nil
 		c.compileState.runtimeRequirements = nil
@@ -242,11 +239,6 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 		return err
 	}
 	c.validatePromptTools(workflowData, markdownPath)
-	if !workflowData.Slices.Observability.IsResolved() {
-		if _, err := resolveObservabilityFromData(workflowData); err != nil {
-			return formatCompilerError(markdownPath, "error", err.Error(), err)
-		}
-	}
 	if err := c.validateFeatureConfig(workflowData, markdownPath); err != nil {
 		return err
 	}

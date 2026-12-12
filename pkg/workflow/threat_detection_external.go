@@ -128,7 +128,6 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 		Jobs:                 data.Jobs,
 		Permissions:          data.Permissions,
 		ParsedFrontmatter:    data.ParsedFrontmatter,
-		CachedPermissions:    data.CachedPermissions,
 		IsDetectionRun:       true,
 		AdmissionEnabled:     admissionBudgetOutputsEnabled(data),
 		RunnerConfig:         data.RunnerConfig,
@@ -145,7 +144,7 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	}
 	inheritTokenBrokerConfig(data, detectionData)
 	if isOTLPEnabled(data) {
-		appendExcludedEnvNames(detectionData, otlpSandboxExcludedEnvVarNames...)
+		detectionData.Slices.ExcludedEnv = detectionData.Slices.ExcludedEnv.Append(otlpSandboxExcludedEnvVarNames...)
 	}
 	delete(detectionData.SandboxConfig.Agent.Images, awfImageRoleRouter)
 	if sameThreatDetectionEngine(data, engineID) {

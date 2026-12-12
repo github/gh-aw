@@ -699,8 +699,8 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	//
 	// IMPORTANT: This must run BEFORE pre-agent-steps (below) so that APM-restored skills
 	// placed in .github/skills/ by pre-agent-steps are not clobbered by this restore.
-	hasPRCheckout := ShouldGeneratePRCheckoutStep(data)
-	if shouldRestoreAgentConfigFolders(data, engine) {
+	hasPRCheckout := c.shouldGeneratePRCheckoutStep(data)
+	if c.shouldRestoreAgentConfigFolders(data, engine) {
 		folders, files := resolveAgentManifestPaths(c.engineRegistry, data)
 		generateRestoreBaseGitHubFoldersStep(yaml,
 			folders,

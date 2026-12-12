@@ -112,7 +112,8 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
 
-	// Reset job manager and per-compile scratch state for this compilation
+	// Reset job manager and emit scratch for this compilation while keeping
+	// per-compile caches populated during validation available to job builders.
 	c.jobManager = NewJobManager()
 	c.prCheckoutLintBlock = ""
 	c.agentCheckoutLintBlocks = nil
@@ -242,10 +243,8 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// state into later helper calls; generatedActionRefs and compile-result fields
 	// stay until generateAndValidateYAML finishes and calls clearCompileState.
 	defer func() {
-		c.compileState.compiledMarkdownMetadata = nil
-		c.compileState.durableExecutionPlan = nil
-		c.compileState.deferredPromptExpressions = nil
-		c.compileState.mainWorkflowPromptPath = ""
+		c.compileState.clearEmitScratch()
+		c.compileState.clearPermissionsCache()
 		if !wasActive {
 			c.clearCompileState()
 		}
