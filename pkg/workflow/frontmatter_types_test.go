@@ -25,18 +25,22 @@ func TestFrontmatterConfigGitHubAppJSON(t *testing.T) {
 	assert.JSONEq(t, `{"github-app":{"client-id":"client","private-key":"key","ignore-if-missing":true}}`, string(data))
 }
 
-func TestParseFrontmatterConfigMaxTurnsAndMaxRuns(t *testing.T) {
+func TestParseFrontmatterConfigIgnoresBudgetLimits(t *testing.T) {
 	config, err := ParseFrontmatterConfig(map[string]any{
-		"name":      "test-workflow",
-		"max-turns": 15,
-		"max-runs":  "${{ inputs.max-runs }}",
+		"name":                  "test-workflow",
+		"max-turns":             15,
+		"max-runs":              "${{ inputs.max-runs }}",
+		"max-ai-credits":        "20K",
+		"max-turn-cache-misses": 4,
+		"max-tool-denials":      5,
+		"max-tool-calls":        100,
 	})
 	require.NoError(t, err)
-	require.NotNil(t, config.MaxTurns)
-	assert.Equal(t, 15, config.MaxTurns.IntValue())
-	require.NotNil(t, config.MaxRuns)
-	assert.True(t, config.MaxRuns.IsExpression())
-	assert.Equal(t, "${{ inputs.max-runs }}", config.MaxRuns.String())
+	assert.Equal(t, "test-workflow", config.Name)
+	reconstructed := config.ToMap()
+	for _, field := range []string{"max-turns", "max-runs", "max-ai-credits", "max-turn-cache-misses", "max-tool-denials", "max-tool-calls"} {
+		assert.NotContains(t, reconstructed, field)
+	}
 }
 
 func TestParseFrontmatterConfigShorthands(t *testing.T) {

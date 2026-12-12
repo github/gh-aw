@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
@@ -250,7 +251,11 @@ func (e *EngineConfig) GetMaxTurnCacheMisses() int {
 // ExtractEngineConfig extracts engine configuration from frontmatter, supporting both string and object formats.
 // It returns the resolved engine setting, the parsed engine configuration, and the resolved model string.
 func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string) {
-	topLevel := parseTopLevelEngineConfig(frontmatter)
+	return c.extractEngineConfig(frontmatter, decodeTopLevelBudgetsCompat(frontmatter))
+}
+
+func (c *Compiler) extractEngineConfig(frontmatter map[string]any, resolvedBudgets budgets.Config) (string, *EngineConfig, string) {
+	topLevel := topLevelEngineConfigFromBudgets(frontmatter, resolvedBudgets)
 	engine, exists := frontmatter["engine"]
 	if !exists {
 		return buildTopLevelOnlyEngineConfig(topLevel)
@@ -265,17 +270,14 @@ func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *Eng
 	return buildTopLevelOnlyEngineConfig(topLevel)
 }
 
-func parseTopLevelEngineConfig(frontmatter map[string]any) engineTopLevelConfig {
+func topLevelEngineConfigFromBudgets(frontmatter map[string]any, resolved budgets.Config) engineTopLevelConfig {
 	topLevel := engineTopLevelConfig{
-		maxTurns:           parseMaxTurnsValue(frontmatter["max-turns"]),
-		maxToolDenials:     parseMaxToolDenialsValue(frontmatter["max-tool-denials"]),
-		maxToolCalls:       parseMaxToolCallsValue(frontmatter["max-tool-calls"]),
-		maxAICredits:       parseMaxAICreditsValue(frontmatter["max-ai-credits"]),
-		maxTurnCacheMisses: parseMaxTurnCacheMissesValue(frontmatter["max-turn-cache-misses"]),
-		maxRuns:            parseMaxRunsValue(frontmatter["max-turns"]),
-	}
-	if topLevel.maxRuns == 0 {
-		topLevel.maxRuns = parseMaxRunsValue(frontmatter["max-runs"])
+		maxTurns:           resolved.MaxTurns,
+		maxToolDenials:     resolved.MaxToolDenials,
+		maxToolCalls:       resolved.MaxToolCalls,
+		maxAICredits:       resolved.MaxAICredits.Numeric,
+		maxTurnCacheMisses: resolved.MaxTurnCacheMisses,
+		maxRuns:            resolved.MaxRuns,
 	}
 	if model, ok := frontmatter["model"].(string); ok {
 		topLevel.model = model
@@ -490,7 +492,9 @@ func applyEngineContextWindowField(config *EngineConfig, engineObj map[string]an
 
 func applyEngineTurnFields(config *EngineConfig, engineObj map[string]any, topLevel engineTopLevelConfig) {
 	if maxTurns, hasMaxTurns := engineObj["max-turns"]; hasMaxTurns {
-		config.MaxTurns = parseMaxTurnsValue(maxTurns)
+		if parsed, err := budgets.DecodeMaxTurns(maxTurns); err == nil {
+			config.MaxTurns = parsed
+		}
 	}
 	if topLevel.maxTurns != "" {
 		config.MaxTurns = topLevel.maxTurns
@@ -620,13 +624,13 @@ func applyEngineHarnessField(config *EngineConfig, engineObj map[string]any) {
 			config.HarnessMaxRetries = parseHarnessMaxRetriesValue(v)
 		}
 		if v, ok := h["initial-delay-ms"]; ok {
-			config.HarnessInitialDelayMs = parseMaxTurnsValue(v)
+			config.HarnessInitialDelayMs = parseIntOrExpressionValue(v, 1, "harness.initial-delay-ms")
 		}
 		if v, ok := h["backoff-multiplier"]; ok {
-			config.HarnessBackoffMultiplier = parseMaxTurnsValue(v)
+			config.HarnessBackoffMultiplier = parseIntOrExpressionValue(v, 1, "harness.backoff-multiplier")
 		}
 		if v, ok := h["max-delay-ms"]; ok {
-			config.HarnessMaxDelayMs = parseMaxTurnsValue(v)
+			config.HarnessMaxDelayMs = parseIntOrExpressionValue(v, 1, "harness.max-delay-ms")
 		}
 		if v, ok := h["watchdog-timeout"]; ok {
 			config.HarnessWatchdogTimeoutMs = parseHarnessWatchdogTimeoutValue(v)
