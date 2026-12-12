@@ -12,7 +12,7 @@
 
 ### Decision
 
-We will bound stdout of source-download Git commands at 64 MiB (`maxSourceCommandOutputBytes`). `runSourceCommandOutput` replaces `cmd.Output()` in `SourceCommandOutputContext` and in its credential-free retry. Stdout goes through a `boundedBuffer`; a write past the limit fails, `os/exec` closes the pipe, and the producing process receives SIGPIPE. The function then returns `errSourceCommandOutputTooLarge`, which callers treat as a normal error and fall back to clone. Stderr keeps its leading 32 KiB, matching what `exec.Cmd.Output` stores in `ExitError.Stderr`, so authentication-failure detection and the credential-retry path behave as before. The primary driver is availability and memory safety: remote content must not control how much memory the CLI allocates.
+We will bound stdout of source-download Git commands at 64 MiB (`maxSourceCommandOutputBytes`). `runSourceCommandOutput` replaces `cmd.Output()` in `SourceCommandOutputContext` and in its credential-free retry. Stdout goes through a `boundedBuffer`; a write past the limit fails, `os/exec` closes the pipe, and the producing process receives SIGPIPE. The function then returns `errSourceCommandOutputTooLarge`, which callers treat as a normal error and fall back to clone. Stderr keeps its first and last 32 KiB, with an omission marker when truncated, matching what `exec.Cmd.Output` stores in `ExitError.Stderr`. Authentication-failure detection and the credential-retry path therefore behave as before. The primary driver is availability and memory safety: remote content must not control how much memory the CLI allocates.
 
 ### Alternatives Considered
 
@@ -22,7 +22,7 @@ Leave stdout buffering as it was. This keeps the code unchanged and avoids any n
 
 #### Alternative 2: Silently truncate stdout at the cap
 
-Use the `discardExcess` mode already present in `boundedBuffer` (used for stderr) to drop bytes past the limit and report success. This keeps memory bounded without killing the process. It was not chosen because the command would return a truncated archive with no error, so callers could not distinguish "too large" from a valid file. The fallback to clone depends on an error return.
+Drop bytes past the limit and report success. This keeps memory bounded without stopping the producer. It was not chosen because the command would return a truncated archive with no error, so callers could not distinguish "too large" from a valid file. The fallback to clone depends on an error return.
 
 ### Consequences
 
@@ -34,7 +34,6 @@ Use the `discardExcess` mode already present in `boundedBuffer` (used for stderr
 #### Negative
 - Files above 64 MiB now take the git clone fallback, which is slower and needs more disk and network.
 - The cap is a fixed constant; changing it requires a code change.
-- The new tests (`TestBoundedBufferEnforcesLimit`, `TestRunSourceCommandOutput`) and the existing `TestSourceCommandContext*` tests were not executed in the authoring sandbox. CI must run them.
 
 #### Neutral
 - Behavior is identical for responses within the limit.

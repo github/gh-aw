@@ -48,6 +48,31 @@ func TestBoundedBufferEnforcesLimit(t *testing.T) {
 	})
 }
 
+func TestSourceCommandStderrBuffer(t *testing.T) {
+	tests := []struct {
+		name   string
+		writes []string
+		want   string
+	}{
+		{"short", []string{"abc"}, "abc"},
+		{"exact", []string{"abcd", "efgh"}, "abcdefgh"},
+		{"one byte over", []string{"abcdefghi"}, "abcd\n... omitting 1 bytes ...\nfghi"},
+		{"wrapped suffix", []string{"abc", "defgh", "ij", "klm"}, "abcd\n... omitting 5 bytes ...\njklm"},
+		{"large write after wrap", []string{"abcdefghi", "j", "klmnopqrst"}, "abcd\n... omitting 12 bytes ...\nqrst"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			buf := &sourceCommandStderrBuffer{limit: 4}
+			for _, text := range tt.writes {
+				n, err := buf.Write([]byte(text))
+				require.NoError(t, err)
+				require.Equal(t, len(text), n)
+			}
+			require.Equal(t, tt.want, string(buf.Bytes()))
+		})
+	}
+}
+
 func TestRunSourceCommandOutput(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("requires a POSIX shell to produce command output")
@@ -71,6 +96,17 @@ func TestRunSourceCommandOutput(t *testing.T) {
 		var exitErr *exec.ExitError
 		require.ErrorAs(t, err, &exitErr, "a failing command should return an ExitError")
 		require.True(t, isSourceAuthenticationError(string(exitErr.Stderr)), "stderr should keep the authentication failure text")
+	})
+
+	t.Run("retains authentication failures after long stderr", func(t *testing.T) {
+		cmd := exec.Command("sh", "-c", "printf 'diagnostic start\\n' >&2; head -c 70000 /dev/zero >&2; printf '\\nfatal: Authentication failed\\n' >&2; exit 128")
+		_, err := runSourceCommandOutput(cmd, 16)
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, err, &exitErr)
+		require.True(t, strings.HasPrefix(string(exitErr.Stderr), "diagnostic start\n"))
+		require.Contains(t, string(exitErr.Stderr), "... omitting ")
+		require.True(t, isSourceAuthenticationError(string(exitErr.Stderr)))
+		require.Less(t, len(exitErr.Stderr), 2*maxSourceCommandStderrBytes+100)
 	})
 }
 

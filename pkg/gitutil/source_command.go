@@ -191,8 +191,8 @@ const (
 	// Archive requests return a single file, so this leaves ample room for workflow
 	// and include files while bounding how much memory a remote can make us hold.
 	maxSourceCommandOutputBytes = 64 << 20
-	// maxSourceCommandStderrBytes keeps the leading stderr that exec.Cmd.Output
-	// retains in ExitError.Stderr, which authentication-failure detection reads.
+	// maxSourceCommandStderrBytes is the size of each stderr end retained by
+	// exec.Cmd.Output in ExitError.Stderr.
 	maxSourceCommandStderrBytes = 32 << 10
 )
 
@@ -201,11 +201,10 @@ const (
 var errSourceCommandOutputTooLarge = errors.New("source command output exceeds size limit")
 
 // runSourceCommandOutput behaves like cmd.Output but caps stdout at limit bytes.
-// Stderr keeps its leading maxSourceCommandStderrBytes in ExitError.Stderr so that
-// authentication-failure detection works exactly as it does with cmd.Output.
+// Stderr retains the same prefix and suffix as cmd.Output for authentication detection.
 func runSourceCommandOutput(cmd *exec.Cmd, limit int) ([]byte, error) {
 	stdout := &boundedBuffer{limit: limit}
-	stderr := &boundedBuffer{limit: maxSourceCommandStderrBytes, discardExcess: true}
+	stderr := &sourceCommandStderrBuffer{limit: maxSourceCommandStderrBytes}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	err := cmd.Run()
@@ -214,9 +213,53 @@ func runSourceCommandOutput(cmd *exec.Cmd, limit int) ([]byte, error) {
 	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		exitErr.Stderr = stderr.buf.Bytes()
+		exitErr.Stderr = stderr.Bytes()
 	}
 	return stdout.buf.Bytes(), err
+}
+
+// sourceCommandStderrBuffer retains a prefix and a circular suffix, discarding the middle.
+type sourceCommandStderrBuffer struct {
+	limit     int
+	prefix    []byte
+	suffix    []byte
+	suffixOff int
+	total     int64
+}
+
+func (b *sourceCommandStderrBuffer) Write(p []byte) (int, error) {
+	n := len(p)
+	b.total += int64(n)
+	prefixLen := min(len(p), b.limit-len(b.prefix))
+	b.prefix = append(b.prefix, p[:prefixLen]...)
+	p = p[prefixLen:]
+	if len(p) >= b.limit {
+		b.suffix = append(b.suffix[:0], p[len(p)-b.limit:]...)
+		b.suffixOff = 0
+		return n, nil
+	}
+	if len(b.suffix) < b.limit {
+		count := min(len(p), b.limit-len(b.suffix))
+		b.suffix = append(b.suffix, p[:count]...)
+		p = p[count:]
+	}
+	for len(p) > 0 {
+		count := copy(b.suffix[b.suffixOff:], p)
+		p = p[count:]
+		b.suffixOff = (b.suffixOff + count) % b.limit
+	}
+	return n, nil
+}
+
+func (b *sourceCommandStderrBuffer) Bytes() []byte {
+	var result bytes.Buffer
+	result.Write(b.prefix)
+	if omitted := b.total - int64(len(b.prefix)+len(b.suffix)); omitted > 0 {
+		fmt.Fprintf(&result, "\n... omitting %d bytes ...\n", omitted)
+	}
+	result.Write(b.suffix[b.suffixOff:])
+	result.Write(b.suffix[:b.suffixOff])
+	return result.Bytes()
 }
 
 // boundedBuffer retains at most limit bytes. Without discardExcess, a write past the
