@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,7 +55,7 @@ func TestBuildAWFArgsAuditDir(t *testing.T) {
 					Enabled: true,
 				},
 			},
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		}
 
 		config := AWFCommandConfig{

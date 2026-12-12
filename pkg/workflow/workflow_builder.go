@@ -6,6 +6,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 var workflowBuilderLog = logger.New("workflow:workflow_builder")
@@ -26,6 +27,10 @@ func (c *Compiler) buildInitialWorkflowData(
 	}
 
 	policy, err := c.resolveWorkflowPolicy(result.Frontmatter, importsResult)
+	if err != nil {
+		return nil, err
+	}
+	runnerCfg, err := decodeSection(result.Frontmatter, runner.FieldName, runner.Decode)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +103,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		RepositoryImports:         importsResult.RepositoryImports,
 		NetworkPermissions:        engineSetup.networkPermissions,
 		SandboxConfig:             applySandboxDefaults(engineSetup.sandboxConfig, engineSetup.engineConfig),
-		RunnerConfig:              extractRunnerConfig(result.Frontmatter),
 		Enclaves:                  extractEnclavesConfig(result.Frontmatter),
 		NeedsTextOutput:           toolsResult.needsTextOutput,
 		ToolsTimeout:              toolsResult.toolsTimeout,
@@ -116,7 +120,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		ActionMode:                c.actionMode,
 		InlinedImports:            policy.InlinedImports,
 		TopLevelGitHubApp:         policy.GitHubApp,
-		Slices:                    FeatureSlices{WorkflowPolicy: policy},
+		Slices:                    FeatureSlices{WorkflowPolicy: policy, Runner: runnerCfg},
 		EngineConfigSteps:         engineSetup.configSteps,
 	}
 	if importsResult.MergedConcurrency != "" && !hasExplicitConcurrencyGroup(result.Frontmatter) {
