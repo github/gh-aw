@@ -416,7 +416,7 @@ func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, erro
 		if err != nil {
 			return "", err
 		}
-		imported = append(imported, imports.MergedSafeOutputs...)
+		imported = append(imported, ExtractImportedSafeOutputs(imports.Frontmatters)...)
 	}
 	included, err := parser.ExpandIncludesForSafeOutputs(result.Markdown, filepath.Dir(mdPath), c.getSharedImportCache())
 	if err != nil {

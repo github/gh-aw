@@ -171,11 +171,11 @@ func TestCreateTokenOIDCOptOuts(t *testing.T) {
 
 func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
 	tests := []struct {
-		name           string
-		jobName        string
-		value          string
-		rawFrontmatter map[string]any
-		engineConfig   *EngineConfig
+		name         string
+		jobName      string
+		value        string
+		safeOutputs  *SafeOutputsConfig
+		engineConfig *EngineConfig
 	}{
 		{
 			name:    "job token only",
@@ -183,14 +183,66 @@ func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
 			value:   "${{ secrets.GITHUB_TOKEN }}",
 		},
 		{
-			name:    "explicit safe output token",
+			name:    "explicit safe output handler token",
 			jobName: "safe_outputs",
 			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
-			rawFrontmatter: map[string]any{
-				"safe-outputs": map[string]any{
-					"create-pull-request": map[string]any{
-						"github-token": "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				CreatePullRequests: &CreatePullRequestsConfig{
+					BaseSafeOutputConfig: BaseSafeOutputConfig{
+						GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
 					},
+				},
+			},
+		},
+		{
+			name:    "explicit safe output global token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			},
+		},
+		{
+			name:    "explicit safe output mentions token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				Mentions: &MentionsConfig{
+					GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+				},
+			},
+		},
+		{
+			name:    "explicit safe output review token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				CreatePullRequests: &CreatePullRequestsConfig{
+					Review: &CreatePullRequestReviewConfig{
+						GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+					},
+				},
+			},
+		},
+		{
+			name:    "explicit safe output dispatch-repository tool token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				DispatchRepository: &DispatchRepositoryConfig{
+					Tools: map[string]*DispatchRepositoryToolConfig{
+						"deploy": {GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"},
+					},
+				},
+			},
+		},
+		{
+			name:    "explicit safe output custom job token",
+			jobName: "safe_outputs",
+			value:   "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}",
+			safeOutputs: &SafeOutputsConfig{
+				Jobs: map[string]*SafeJobConfig{
+					"notify": {GitHubToken: "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"},
 				},
 			},
 		},
@@ -213,11 +265,35 @@ func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
           GITHUB_MCP_SERVER_TOKEN: %s
 `, tt.value)}}
 			require.NoError(t, compiler.jobManager.AddJob(job))
-			require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{RawFrontmatter: tt.rawFrontmatter, EngineConfig: tt.engineConfig}))
+			require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{SafeOutputs: tt.safeOutputs, EngineConfig: tt.engineConfig}))
 			assert.Contains(t, strings.Join(job.Steps, ""), "GITHUB_MCP_SERVER_TOKEN: "+tt.value)
 			assert.NotContains(t, strings.Join(job.Steps, ""), "steps.create-token.outputs.token")
 		})
 	}
+}
+
+func TestCreateTokenIgnoresRawFrontmatterSafeOutputs(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.jobManager = NewJobManager()
+	value := "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
+	job := &Job{Name: "safe_outputs", Steps: []string{fmt.Sprintf(`      - id: create-token
+        uses: actions/create-github-app-token@v2
+      - name: Start MCP Gateway
+        id: start-mcp-gateway
+        env:
+          GITHUB_MCP_SERVER_TOKEN: %s
+`, value)}}
+	require.NoError(t, compiler.jobManager.AddJob(job))
+	require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{
+		RawFrontmatter: map[string]any{
+			"safe-outputs": map[string]any{
+				"create-pull-request": map[string]any{
+					"github-token": value,
+				},
+			},
+		},
+	}))
+	assert.Contains(t, strings.Join(job.Steps, ""), "steps.create-token.outputs.token")
 }
 
 func TestCreateTokenRedactionFallbackCollision(t *testing.T) {

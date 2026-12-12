@@ -602,8 +602,11 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		}
 	}
 
-	// Extract safe-jobs from safe-outputs.jobs location
-	topSafeJobs := extractSafeJobsFromFrontmatter(frontmatter)
+	// Reuse the already-decoded top-level safe-jobs when merging imported/included jobs.
+	var topSafeJobs map[string]*SafeJobConfig
+	if workflowData.SafeOutputs != nil {
+		topSafeJobs = workflowData.SafeOutputs.Jobs
+	}
 
 	// Process @include directives to extract additional safe-outputs configurations
 	includedSafeOutputsConfigs, err := parser.ExpandIncludesForSafeOutputs(markdown, markdownDir, c.getSharedImportCache())
@@ -613,8 +616,8 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 
 	// Combine imported safe-outputs with included safe-outputs
 	var allSafeOutputsConfigs []string
-	if len(importsResult.MergedSafeOutputs) > 0 {
-		allSafeOutputsConfigs = append(allSafeOutputsConfigs, importsResult.MergedSafeOutputs...)
+	if importsResult != nil {
+		allSafeOutputsConfigs = append(allSafeOutputsConfigs, ExtractImportedSafeOutputs(importsResult.Frontmatters)...)
 	}
 	if len(includedSafeOutputsConfigs) > 0 {
 		allSafeOutputsConfigs = append(allSafeOutputsConfigs, includedSafeOutputsConfigs...)

@@ -109,6 +109,28 @@ func getSafeOutputTypeKeys() ([]string, error) {
 	})
 }
 
+// ExtractImportedSafeOutputs returns JSON-encoded safe-outputs sections from
+// ordered imported frontmatters, skipping imports without a non-empty safe-outputs block.
+func ExtractImportedSafeOutputs(frontmatters []parser.ImportedFrontmatter) []string {
+	var configs []string
+	for _, imported := range frontmatters {
+		section, exists := imported.Frontmatter["safe-outputs"]
+		if !exists {
+			continue
+		}
+		encoded, err := json.Marshal(section)
+		if err != nil {
+			continue
+		}
+		content := strings.TrimSpace(string(encoded))
+		if content == "" || content == "{}" {
+			continue
+		}
+		configs = append(configs, content)
+	}
+	return configs
+}
+
 // MergeSafeOutputs merges safe-outputs configurations from imports into the top-level safe-outputs.
 // Returns an error if a conflict is detected (same safe-output type defined in both main and imported).
 //
@@ -573,8 +595,8 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config, explicitSafeOutput
 		result.Steps = append(result.Steps, importedConfig.Steps...)
 	}
 
-	// NOTE: Jobs are NOT merged here. They are handled separately in compiler_orchestrator.go
-	// via mergeSafeJobsFromIncludedConfigs and extractSafeJobsFromFrontmatter.
+	// NOTE: Jobs are NOT merged here. They are handled separately in compiler_orchestrator_workflow.go
+	// via mergeSafeJobsFromIncludedConfigs.
 	// The Jobs field is managed independently from other safe-output types to support
 	// complex merge scenarios and conflict detection across multiple imports.
 

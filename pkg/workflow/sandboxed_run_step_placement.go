@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -83,12 +82,9 @@ func validateUnsupportedSandboxedRunSteps(frontmatter map[string]any, imports *p
 	if imports == nil {
 		return nil
 	}
-	for _, raw := range imports.MergedSafeOutputs {
-		var output map[string]any
-		if json.Unmarshal([]byte(raw), &output) == nil {
-			if err := validateSafeOutputs(output); err != nil {
-				return err
-			}
+	for _, imported := range imports.Frontmatters {
+		if err := validateSafeOutputs(imported.Frontmatter["safe-outputs"]); err != nil {
+			return err
 		}
 	}
 	return nil

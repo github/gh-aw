@@ -76,6 +76,20 @@ func TestDoctorTokensDiscoverImportedConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"staging"}, environments)
 }
 
+func TestDoctorTokensDiscoverImportedSafeOutputsScopeAndIncludes(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-assign.md\n---\nPrompt\n@include included-outputs.md\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-assign.md"), []byte("---\nsafe-outputs:\n  environment: prod-safe\n  assign-to-agent:\n    max: 2\n---\nShared\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "included-outputs.md"), []byte("---\nsafe-outputs:\n  create-issue:\n    github-token: ${{ secrets.INCLUDED_ISSUE_TOKEN }}\n---\nIncluded\n"), 0600))
+
+	names, environments, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"GH_AW_AGENT_TOKEN", "GH_AW_GITHUB_TOKEN", "INCLUDED_ISSUE_TOKEN"}, names)
+	assert.Equal(t, []string{"prod-safe"}, environments)
+}
+
 func TestDoctorTokensDiscoverImportedObservability(t *testing.T) {
 	t.Parallel()
 

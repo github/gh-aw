@@ -15,9 +15,9 @@ import (
 // constants with blank lines to avoid gofmt rebase conflicts when parallel
 // migration PRs tighten different caps.
 
-const maxImportsResultFields = 45
+const maxImportsResultFields = 44
 
-const maxImportAccumulatorFields = 42
+const maxImportAccumulatorFields = 41
 
 func TestHubStructFieldCountRatchet(t *testing.T) {
 	tests := []struct {

@@ -131,7 +131,7 @@ func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath stri
 // frontmatter map and writes them into the appropriate accumulator builders and slices.
 //
 // Side effects: acc.runsOn, acc.mergedConcurrency, acc.mergedJobDiscriminator,
-// acc.mcpServersBuilder, acc.safeOutputs, acc.stepsBuilder, acc.runtimesBuilder,
+// acc.mcpServersBuilder, acc.stepsBuilder, acc.runtimesBuilder,
 // acc.servicesBuilder, acc.permissionsBuilder.
 func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath string) {
 	if acc.runsOn == nil {
@@ -142,7 +142,6 @@ func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath st
 
 	acc.appendJSONBuilderField(fm, "mcp-servers", "{}", &acc.mcpServersBuilder)
 	acc.extractPlugins(fm)
-	acc.appendJSONSliceField(fm, "safe-outputs", "{}", &acc.safeOutputs)
 	acc.appendJSONBuilderField(fm, "graders", "{}", &acc.gradersBuilder)
 	if experiments, ok := fm["experiments"].(map[string]any); ok {
 		settings := make(map[string]any)
@@ -219,13 +218,6 @@ func (acc *importAccumulator) appendJSONBuilderField(fm map[string]any, field, e
 		return
 	}
 	builder.WriteString(content + "\n")
-}
-func (acc *importAccumulator) appendJSONSliceField(fm map[string]any, field, emptyValue string, target *[]string) {
-	content, err := extractFieldJSONFromMap(fm, field, emptyValue)
-	if err != nil || content == "" || content == emptyValue {
-		return
-	}
-	*target = append(*target, content)
 }
 func (acc *importAccumulator) appendYAMLBuilderField(fm map[string]any, field string, builder *strings.Builder) {
 	content, err := extractYAMLFieldFromMap(fm, field)
