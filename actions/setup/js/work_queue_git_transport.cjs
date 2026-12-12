@@ -221,10 +221,24 @@ function createGitLedgerClient({ githubClient, owner, repo, branch, remote }) {
     return { data: {} };
   }
 
+  function claimRefMatches(ref, expected, branchPrefix) {
+    return (
+      !!defaultBranch &&
+      ref !== `refs/heads/${defaultBranch}` &&
+      ref !== `refs/heads/${branch}` &&
+      typeof branchPrefix === "string" &&
+      /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(branchPrefix) &&
+      ref.startsWith(`refs/heads/${branchPrefix}/claims/`) &&
+      /^[a-f0-9]{64}$/.test(ref.slice(`refs/heads/${branchPrefix}/claims/`.length)) &&
+      OID.test(expected) &&
+      advertised.get(ref) === expected
+    );
+  }
+
   const client = {
-    async pruneClaimRef(ref, expected) {
-      if (!defaultBranch || ref === `refs/heads/${defaultBranch}` || ref === `refs/heads/${branch}`) return false;
-      if (!/^refs\/heads\/(?:[A-Za-z0-9_-]+\/)+claims\/[a-f0-9]{64}$/.test(ref) || !OID.test(expected) || advertised.get(ref) !== expected) return false;
+    claimRefMatches,
+    async pruneClaimRef(ref, expected, branchPrefix) {
+      if (!claimRefMatches(ref, expected, branchPrefix)) return false;
       // The advertisement is only a prefilter: lease the deletion against the original receipt.
       await push(ref, "", expected);
       advertised.delete(ref);

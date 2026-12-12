@@ -39,7 +39,7 @@ Configure the optional `work_queue` object in `.github/workflows/aw.json`. A mis
 | `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `frequency`, and `mode` |
 | `pools.<name>.frequency` | `"every 1h"` | [Schedule expression](/gh-aw/reference/schedule-syntax/) such as `"every 10m"`, `"hourly"`, `"daily"`, or a cron expression; when the pool's [scheduled dispatcher](#scheduled-dispatchers) runs |
 | `issues` | Disabled | Boolean or settings object; see [Issue mode](#issue-mode) |
-| `prune_claim_branches` | `false` | Boolean; remove eligible Claim branches after a [maintenance checkpoint](#recovery) |
+| `prune_claim_branches` | `false` | Boolean; remove eligible Claim branches before a [maintenance checkpoint](#recovery) |
 
 ```json title=".github/workflows/aw.json"
 {
@@ -177,7 +177,7 @@ A worker whose Dispatch has no recorded launch yet fails activation at once inst
 
 Maintenance runs in `agentics-maintenance.yml`. It also converts a protocol version 3 ledger, writes a checkpoint when the log exceeds 512 lines, and runs the tracker projection. A run that starts after its Dispatch was released finds no open Claim and exits without effects.
 
-Set `work_queue.prune_claim_branches` to `true` in `aw.json` to prune completed Claim branches when maintenance drops their Work from a checkpoint. Cleanup is best effort and applies only to same-repository Git-tree deliveries with a recorded Claim branch and matching commit. It skips retained Claims, changed branches, pull-request deliveries, and older receipts without a branch name. Archive snapshots you need beyond this point before enabling cleanup.
+Set `work_queue.prune_claim_branches` to `true` in `aw.json` to prune completed Claim branches before maintenance drops their Work from a checkpoint. Cleanup applies only to same-repository Git-tree deliveries with a recorded Claim branch, adapter branch prefix, and matching commit. It skips retained Claims, changed branches, pull-request deliveries, and older receipts without a recorded ref and prefix. Maintenance processes at most 32 branches per checkpoint attempt and defers checkpointing after a failed or incomplete batch, leaving the receipts in the ledger for the next run to retry. Archive snapshots you need beyond this point before enabling cleanup.
 
 A checkpoint keeps the live queue and drops finished history. That bounds the ledger by the work in flight, not by how much work the queue has ever run. Completed and cancelled Work stays in the checkpoint only while available or claimed Work depends on it, or while its tracker still needs its final update. Their Claims and Dispatches stay with it. Request IDs stay deduplicated for at least one more checkpoint interval, up to the most recent 4096. After that, a dropped Work ID is unknown: resubmitting the same graph node creates new Work that runs again, and new Work that depends on a dropped Work is rejected with `dependency_invalid`. `gh aw work-queue` commands show only the retained records. The checkpoint commit's Git parent still holds the full history (`git log work-queue`).
 

@@ -476,6 +476,28 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 	}
 }
 
+func TestWorkQueueWorkerConcurrencyUsesRunIDUnlessExplicitlyConfigured(t *testing.T) {
+	worker := &WorkflowData{
+		WorkflowID: "worker",
+		Tools:      map[string]any{"work-queue": map[string]any{"worker": true}},
+	}
+	expected := "concurrency:\n  group: \"gh-aw-worker-${{ github.run_id }}\""
+	for _, on := range []string{
+		"on:\n  workflow_dispatch:",
+		"on:\n  schedule:\n    - cron: '0 * * * *'\n  workflow_dispatch:",
+	} {
+		worker.On = on
+		if got := GenerateConcurrencyConfig(worker, false); got != expected {
+			t.Errorf("GenerateConcurrencyConfig() = %q, want %q for triggers %q", got, expected, on)
+		}
+	}
+
+	worker.Concurrency = "concurrency:\n  group: custom"
+	if got := GenerateConcurrencyConfig(worker, false); got != worker.Concurrency {
+		t.Fatalf("GenerateConcurrencyConfig() = %q, want explicit config %q", got, worker.Concurrency)
+	}
+}
+
 // TestGenerateJobConcurrencyConfig tests the job-level concurrency configuration for agentic workflow runs
 func TestGenerateJobConcurrencyConfig(t *testing.T) {
 	tests := []struct {

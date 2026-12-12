@@ -59,11 +59,14 @@ describe("Git work queue ledger transport", { timeout: 60000 }, () => {
     await readWorkQueueLog(f.options);
     const main = f.git(["rev-parse", "refs/heads/main"]);
     expect(await f.ledger.pruneClaimRef("refs/heads/main", main)).toBe(false);
-    expect(await f.ledger.pruneClaimRef(ref, main)).toBe(false);
+    expect(f.ledger.claimRefMatches(ref, expected, "automation/code")).toBe(false);
+    expect(f.ledger.claimRefMatches(ref, expected, "memory/data")).toBe(true);
+    expect(await f.ledger.pruneClaimRef(ref, main, "memory/data")).toBe(false);
+    expect(await f.ledger.pruneClaimRef(ref, expected, "automation/code")).toBe(false);
     f.git(["update-ref", ref, main]);
-    await expect(f.ledger.pruneClaimRef(ref, expected)).rejects.toMatchObject({ status: 409 });
+    await expect(f.ledger.pruneClaimRef(ref, expected, "memory/data")).rejects.toMatchObject({ status: 409 });
     expect(f.git(["rev-parse", ref])).toBe(main);
-    expect(await f.ledger.pruneClaimRef(ref, main)).toBe(true);
+    expect(await f.ledger.pruneClaimRef(ref, main, "memory/data")).toBe(true);
     expect(f.git(["for-each-ref", ref])).toBe("");
     expect(f.head()).toBe(expected);
   });

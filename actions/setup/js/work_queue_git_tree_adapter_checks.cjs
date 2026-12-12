@@ -180,7 +180,7 @@ function registerTests({ describe, it }) {
               assert.ok(effects.some(effect => effect.kind === "git_ref" && effect.id === result.commit && effect.outcome === "succeeded"));
               const filename = path.join(root, "verified.jsonl");
               assert.equal(appendClaimEffects(effects, filename), 1);
-              assert.deepEqual(JSON.parse(fs.readFileSync(filename, "utf8")).resource, { repository: "owner/repo", id: result.commit, claim_ref: `refs/heads/${result.branch}` });
+              assert.deepEqual(JSON.parse(fs.readFileSync(filename, "utf8")).resource, { repository: "owner/repo", id: result.commit, claim_ref: `refs/heads/${result.branch}`, claim_ref_prefix: "automation/code" });
             } else {
               await assert.rejects(handler(input), /Memory snapshot/);
               assert.ok(!effects.some(effect => effect.kind === "git_ref" && effect.outcome === "succeeded"));

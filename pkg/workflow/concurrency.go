@@ -53,6 +53,10 @@ func GenerateConcurrencyConfig(workflowData *WorkflowData, isCommandTrigger bool
 		return workflowData.Concurrency
 	}
 
+	if isWorkQueueWorker(workflowData) {
+		return fmt.Sprintf("concurrency:\n  group: \"gh-aw-%s-${{ github.run_id }}\"", workflowCallBaseKey(workflowData))
+	}
+
 	// Build concurrency group keys using the original workflow-specific logic
 	keys := buildConcurrencyGroupKeys(workflowData, isCommandTrigger)
 	if isCommandTrigger && shouldEnableCancelInProgress(workflowData, true) {

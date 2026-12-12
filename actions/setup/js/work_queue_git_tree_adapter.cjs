@@ -210,7 +210,7 @@ function createGitTreeEffectHandler(adapter, suppliedClient) {
       const created = memoryPath ? await publishMemoryRoot(github.rest.git, target, createdTree.data.sha, tree[0]) : await github.rest.git.createRef(target);
       // Keep only verified, branch-only snapshot receipts for maintenance. Never mark PR heads.
       if (!config["pull-request"] && (memoryPath || (created?.data?.ref === target.ref && created.data.object?.type === "commit" && created.data.object.sha === target.sha))) {
-        markClaimEffects("git_ref", { claim_ref: target.ref }, effect => effect.repository === repository && effect.expected?.ref === target.ref && effect.id === target.sha);
+        markClaimEffects("git_ref", { claim_ref: target.ref, claim_ref_prefix: config["branch-prefix"] }, effect => effect.repository === repository && effect.expected?.ref === target.ref && effect.id === target.sha);
       }
       let pull;
       if (config["pull-request"]) {

@@ -726,6 +726,7 @@ function effectLine(effect) {
     ...(effect.number ? { number: effect.number } : {}),
     ...(effect.id ? { id: String(effect.id) } : {}),
     ...(effect.kind === "git_ref" && effect.claim_ref ? { claim_ref: effect.claim_ref } : {}),
+    ...(effect.kind === "git_ref" && effect.claim_ref_prefix ? { claim_ref_prefix: effect.claim_ref_prefix } : {}),
     ...(effect.commit ? { commit: effect.commit } : {}),
     ...(effect.status ? { status: effect.status } : {}),
   };
