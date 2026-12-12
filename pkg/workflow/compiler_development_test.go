@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,7 +37,7 @@ func TestDevelopmentPushJobs(t *testing.T) {
 func TestDryRunWorkflowMutationControls(t *testing.T) {
 	enabled := true
 	data := &WorkflowData{
-		AIReaction: "eyes", StatusComment: &enabled, LockForAgent: true, LabelCommandRemoveLabel: true,
+		Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}}, StatusComment: &enabled, LockForAgent: true, LabelCommandRemoveLabel: true,
 		AdaptiveRouting:   true,
 		Tools:             map[string]any{"work-queue": true, "github": true},
 		ParsedTools:       &Tools{GitHub: &GitHubToolConfig{}},
@@ -51,7 +52,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	compiler.SetDryRun(true)
 	result := compiler.dryRunWorkflowData(data)
 	assert.True(t, result.DryRun)
-	assert.Equal(t, ReactionType("none"), result.AIReaction)
+	assert.Equal(t, reactions.TypeNone, result.Slices.Reactions.Type)
 	assert.False(t, *result.StatusComment)
 	assert.False(t, result.LockForAgent)
 	assert.False(t, result.LabelCommandRemoveLabel)
@@ -75,7 +76,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	generateDriveMemoryGitCommitSteps(&steps, result)
 	generateDriveMemoryPersistence(&steps, result, compiler.getActionPin)
 	assert.Empty(t, steps.String())
-	assert.Equal(t, ReactionType("eyes"), data.AIReaction)
+	assert.Equal(t, reactions.TypeEyes, data.Slices.Reactions.Type)
 	assert.True(t, *data.StatusComment)
 	assert.True(t, data.LockForAgent)
 	assert.True(t, data.LabelCommandRemoveLabel)

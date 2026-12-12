@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -174,9 +175,9 @@ func TestConclusionJob(t *testing.T) {
 			// Create a test workflow
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:       "Test Workflow",
-				AIReaction: ReactionType(tt.aiReaction),
-				Command:    tt.command,
+				Name:    "Test Workflow",
+				Slices:  FeatureSlices{Reactions: reactions.Config{Type: reactions.Type(tt.aiReaction)}},
+				Command: tt.command,
 			}
 
 			if tt.addCommentConfig {
@@ -515,7 +516,7 @@ func TestConclusionJobIntegration(t *testing.T) {
 	statusCommentTrue := true
 	workflowData := &WorkflowData{
 		Name:          "Test Workflow",
-		AIReaction:    "eyes",
+		Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		StatusComment: &statusCommentTrue, // Explicitly enable status comments
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
@@ -580,7 +581,7 @@ func TestConclusionJobSafeOutputsResult(t *testing.T) {
 	statusCommentTrue := true
 	workflowData := &WorkflowData{
 		Name:          "Test Workflow",
-		AIReaction:    "eyes",
+		Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		StatusComment: &statusCommentTrue,
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
@@ -665,7 +666,7 @@ func TestConclusionJobActivationCommentLinks(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:          "Test Workflow",
-				AIReaction:    "eyes",
+				Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 				StatusComment: &statusCommentTrue,
 				SafeOutputs:   tt.safeOutputs,
 			}
@@ -690,7 +691,7 @@ func TestConclusionJobWithMessages(t *testing.T) {
 	statusCommentTrue := true
 	workflowData := &WorkflowData{
 		Name:          "Test Workflow",
-		AIReaction:    "eyes",
+		Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		StatusComment: &statusCommentTrue, // Explicitly enable status comments
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
@@ -742,8 +743,8 @@ func TestConclusionJobWithoutMessages(t *testing.T) {
 	// Test that the conclusion job does NOT include messages env var when not configured
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name:       "Test Workflow",
-		AIReaction: "eyes",
+		Name:   "Test Workflow",
+		Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -785,7 +786,7 @@ func TestActivationJobWithMessages(t *testing.T) {
 	statusCommentTrue := true
 	workflowData := &WorkflowData{
 		Name:          "Test Workflow",
-		AIReaction:    "eyes",
+		Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		StatusComment: &statusCommentTrue, // Explicitly enable status comments
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
@@ -834,8 +835,8 @@ func TestActivationJobWithoutMessages(t *testing.T) {
 	// Test that the activation job does NOT include messages env var when not configured
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name:       "Test Workflow",
-		AIReaction: "eyes",
+		Name:   "Test Workflow",
+		Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -886,7 +887,7 @@ func TestConclusionJobWithGeneratedAssets(t *testing.T) {
 			},
 			NoOp: &NoOpConfig{},
 		},
-		AIReaction: "eyes",
+		Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 	}
 
 	// Define safe output jobs that should have URL outputs
@@ -1200,7 +1201,7 @@ func TestStatusCommentDecoupling(t *testing.T) {
 			// Test activation job
 			workflowData := &WorkflowData{
 				Name:          "Test Workflow",
-				AIReaction:    ReactionType(tt.aiReaction),
+				Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.Type(tt.aiReaction)}},
 				StatusComment: tt.statusComment,
 				SafeOutputs: &SafeOutputsConfig{
 					MissingTool: &MissingToolConfig{},

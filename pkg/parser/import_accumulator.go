@@ -92,9 +92,6 @@ type importAccumulator struct {
 	mergedAdaptiveRouting    *bool
 	mergedConcurrency        string
 	mergedJobDiscriminator   string
-	// Union of excluded-env lists from all imported files (deduplicated).
-	excludedEnv    []string
-	excludedEnvSet map[string]bool
 	// Best-effort sub-agent frontmatter warnings collected during BFS traversal.
 	warnings       []string
 	subAgentModels []SubAgentModel
@@ -112,7 +109,6 @@ func newImportAccumulator() *importAccumulator {
 		importInputs:            make(map[string]any),
 		envSources:              make(map[string]string),
 		sandboxAgentMountsSet:   make(map[string]bool),
-		excludedEnvSet:          make(map[string]bool),
 		actionPinSourceVersions: make(map[string]string),
 	}
 }
@@ -205,5 +201,4 @@ func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult
 	result.MergedAdaptiveRouting = acc.mergedAdaptiveRouting
 	result.MergedConcurrency = acc.mergedConcurrency
 	result.MergedJobDiscriminator = acc.mergedJobDiscriminator
-	result.MergedExcludedEnv = acc.excludedEnv
 }

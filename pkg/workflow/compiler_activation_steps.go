@@ -12,31 +12,6 @@ import (
 
 // compiler_activation_steps contains activation job step generation helpers.
 
-func (c *Compiler) addActivationReactionStep(ctx *activationJobBuildContext) {
-	if !ctx.hasReaction {
-		return
-	}
-	reactionCondition := BuildReactionConditionForTargets(
-		ctx.reactionIssues,
-		ctx.reactionPullRequests,
-		ctx.reactionDiscussions,
-		ctx.data.CommandCentralized,
-	)
-	ctx.steps = append(ctx.steps, fmt.Sprintf("      - name: Add %s reaction for immediate feedback\n", ctx.data.AIReaction))
-	ctx.steps = append(ctx.steps, "        id: react\n")
-	ctx.steps = append(ctx.steps, fmt.Sprintf("        if: %s\n", RenderCondition(dailyAICQuotaStepCondition(ctx.data, reactionCondition))))
-	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)))
-	ctx.steps = append(ctx.steps, "        env:\n")
-	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_REACTION: %q\n", ctx.data.AIReaction))
-	ctx.steps = append(ctx.steps, "        with:\n")
-	ctx.steps = append(ctx.steps, fmt.Sprintf("          github-token: %s\n", c.resolveActivationToken(ctx.data)))
-	ctx.steps = append(ctx.steps, "          script: |\n")
-	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("add_reaction.cjs"))
-	if reactionCleanupEnabled(ctx.data) {
-		ctx.outputs["reaction_id"] = "${{ steps.react.outputs.reaction-id }}"
-	}
-}
-
 func (c *Compiler) addActivationSecretValidationStep(ctx *activationJobBuildContext) {
 	var stepIDs []string
 	if secretValidationStep := ctx.engine.GetSecretValidationStep(ctx.data); len(secretValidationStep) > 0 {
@@ -453,7 +428,7 @@ func (c *Compiler) addActivationIssueLockStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps, "          script: |\n")
 	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("lock-issue.cjs"))
 	ctx.outputs["issue_locked"] = "${{ steps.lock-issue.outputs.locked }}"
-	if ctx.data.AIReaction != "" && ctx.data.AIReaction != "none" {
+	if ctx.data.Slices.Reactions.Active() {
 		compilerActivationJobLog.Print("Adding lock notification to reaction message")
 	}
 }

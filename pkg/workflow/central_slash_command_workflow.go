@@ -302,29 +302,6 @@ func buildCentralizedRoutes(wd *WorkflowData, routeEvents []string, includeStatu
 	return routes
 }
 
-func resolveCentralizedEventReaction(wd *WorkflowData, eventName string) string {
-	if wd == nil || wd.AIReaction == "" || wd.AIReaction == "none" {
-		return ""
-	}
-
-	switch eventName {
-	case "issues", "issue_comment":
-		if shouldIncludeIssueReactions(wd) {
-			return string(wd.AIReaction)
-		}
-	case "pull_request", "pull_request_comment", "pull_request_review_comment":
-		if shouldIncludePullRequestReactions(wd) {
-			return string(wd.AIReaction)
-		}
-	case "discussion", "discussion_comment":
-		if shouldIncludeDiscussionReactions(wd) {
-			return string(wd.AIReaction)
-		}
-	}
-
-	return ""
-}
-
 func resolveCentralizedEventStatusComment(wd *WorkflowData, eventName string) bool {
 	if wd == nil || !usesStartedStatusComment(wd) {
 		return false

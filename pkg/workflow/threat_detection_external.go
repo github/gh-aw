@@ -146,7 +146,7 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	}
 	inheritTokenBrokerConfig(data, detectionData)
 	if isOTLPEnabled(data) {
-		detectionData.ExcludedEnv = append(detectionData.ExcludedEnv, otlpSandboxExcludedEnvVarNames...)
+		appendExcludedEnvNames(detectionData, otlpSandboxExcludedEnvVarNames...)
 	}
 	delete(detectionData.SandboxConfig.Agent.Images, awfImageRoleRouter)
 	if sameThreatDetectionEngine(data, engineID) {

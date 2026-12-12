@@ -5,6 +5,8 @@ package workflow
 import (
 	"reflect"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 )
 
 func TestImplicitStringEnumFieldTypes(t *testing.T) {
@@ -14,7 +16,7 @@ func TestImplicitStringEnumFieldTypes(t *testing.T) {
 		typeName string
 	}{
 		{"safe outputs URLs", SafeOutputsConfig{}.URLs, "SafeOutputsURLsPolicy"},
-		{"AI reaction", WorkflowData{}.AIReaction, "ReactionType"},
+		{"AI reaction", reactions.Config{}.Type, "Type"},
 		{"MCP script parameter", MCPScriptParam{}.Type, "MCPParamType"},
 		{"runner topology", RunnerConfig{}.Topology, "RunnerTopology"},
 	}

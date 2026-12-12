@@ -211,27 +211,6 @@ func addBroadActivationInteractionPermissions(
 	}
 }
 
-func shouldIncludeIssueReactions(data *WorkflowData) bool {
-	if data == nil || data.ReactionIssues == nil {
-		return true
-	}
-	return *data.ReactionIssues
-}
-
-func shouldIncludePullRequestReactions(data *WorkflowData) bool {
-	if data == nil || data.ReactionPullRequests == nil {
-		return true
-	}
-	return *data.ReactionPullRequests
-}
-
-func shouldIncludeDiscussionReactions(data *WorkflowData) bool {
-	if data == nil || data.ReactionDiscussions == nil {
-		return true
-	}
-	return *data.ReactionDiscussions
-}
-
 func shouldIncludeIssueStatusComments(data *WorkflowData) bool {
 	if data == nil || data.StatusCommentIssues == nil {
 		return true
