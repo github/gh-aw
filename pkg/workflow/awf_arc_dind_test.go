@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -173,7 +174,7 @@ func TestBuildAWFImageTagWithDigests(t *testing.T) {
 			buildToolsImage+"@sha256:1111111111111111111111111111111111111111111111111111111111111111",
 		)
 		workflowData := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		}
 		tag := buildAWFImageTagWithDigestsWithCache(imageTag, workflowData, cache)
 
@@ -226,7 +227,7 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 			Name:            "Test",
 			AI:              "copilot",
 			MarkdownContent: "test",
-			RunnerConfig:    &RunnerConfig{Topology: RunnerTopologyArcDind},
+			Slices:          FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			SandboxConfig: &SandboxConfig{
 				Agent: &AgentSandboxConfig{ID: "awf"},
 			},
