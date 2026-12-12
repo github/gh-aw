@@ -1,7 +1,7 @@
 # ADR-87484: Enforce Hub Struct Field Counts with Unit-Test Ratchets
 
 **Date:** 2026-12-12
-**Status:** Draft
+**Status:** Accepted
 **Deciders:** rabeckett (PR author)
 **Pull Request:** #87484
 **Related Issue:** #87481 (closed by this PR)
@@ -14,14 +14,14 @@ Nothing mechanically prevents a contributor or coding agent from adding a new fl
 
 ## Decision
 
-Add two ordinary unit tests, one in `pkg/workflow` and one in `pkg/parser`. Each test reads `reflect.Type.NumField()` for the hub structs and asserts that the count is less than or equal to a recorded cap:
+Add ordinary unit tests in `pkg/workflow` and `pkg/parser`. The tests use `reflect.Type.NumField()` to count each hub's root fields and assert that the count is less than or equal to its recorded cap:
 
 - `WorkflowData`: 222
 - `FrontmatterConfig`: 64
 - `ImportsResult`: 69
 - `importAccumulator`: 69
 
-The caps equal the root field counts when the PR was written, as stated in the PR body. A failure message points contributors to a standalone feature slice (see `DEVGUIDE.md`) and asks them to lower the cap as migrations remove fields.
+A failure message points contributors to a standalone feature slice (see `DEVGUIDE.md`) and asks them to lower the cap as migrations remove fields.
 
 The check is an upper bound, not an equality check. Deleting a field always passes, so parallel cleanup PRs are not blocked. Each cap constant is separated by a blank line to reduce rebase conflicts when different migration PRs tighten different caps. No production code, CI workflow, or dependency changes.
 
@@ -42,3 +42,5 @@ The check is an upper bound, not an equality check. Deleting a field always pass
 
 - The caps are hand-maintained. Each migration that removes fields should lower the matching cap, or the unused headroom allows regressions that the ratchet would otherwise block.
 - The check counts only root struct fields. It does not detect growth through nested structs, maps, or helper fields that carry feature state.
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
