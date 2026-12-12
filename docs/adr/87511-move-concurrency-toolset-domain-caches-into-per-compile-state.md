@@ -7,25 +7,25 @@
 
 ## Context
 
-`WorkflowData` still carries three groups of compile-only memoization that the compiler computes once per compile:
+Before this change, `WorkflowData` carried three groups of compile-only memoization:
 
 - Concurrency: `ConcurrencyGroupExpr`, `CachedConcurrencyGroupExprErr`, and `CachedConcurrencyGroupExprSet`, covering the group expression and its validation result.
 - Toolsets: `CachedParsedToolsets`, the parsed GitHub toolsets for the `github` tool.
 - Allowed domains: `CachedAllowedDomainsStr` and `CachedAllowedDomainsComputed`, the agent firewall policy string and its "computed" flag.
 
-ADR-87476 moved five scratch fields onto a compiler-held `compileState` and deferred the remaining results and caches to follow-up work. These three groups were not part of that change. Because they live on the parsed struct, compiling the same parsed workflow twice, or reusing one compiler across workflows with different network, toolset, or concurrency settings, depends on values left behind by an earlier compile (issue #87502).
+ADR-87476 moved five scratch fields onto a compiler-held `compileState` and deferred the remaining results and caches to follow-up work. These three groups were not part of that change. Keeping them on the parsed struct left earlier compile values behind when compiling the same parsed workflow again (issue #87502).
 
 Forces on the design:
 
 - Compiled output must not change. Lock files and Wasm golden output must stay identical.
 - These values are emit-time memoization, not parsed workflow settings, so they should not sit on the parsed struct.
 - Permissions caching and runtime requirements are out of scope. Runtime requirements are read after compilation (for the SBOM export), so they stay on `WorkflowData` for a separate change.
-- The allowed-domains helper is called from several engines (Claude, Codex, Copilot, Gemini, Pi, and the universal LLM consumer), so threading a new parameter through every call site must be contained.
+- Several engines read the allowed-domains cache (Claude, Codex, Copilot, Gemini, and Pi), so threading a new parameter through every call site must be contained.
 
 ## Decision
 
 1. **Hold the caches in `compileState`.** Add paired fields to the compiler-held `compileState` (in `compiler_types.go`): `concurrencyData` with `concurrencyGroupExprErr`, `parsedToolsetsData` with `parsedToolsets`, and `allowedDomainsData` with `allowedDomains`. Each cache entry records the `*WorkflowData` it was computed for. A nil data pointer means "not yet computed".
-2. **Remove the fields from `WorkflowData`.** Delete the six cache fields listed above from `workflow_data.go`. `populateWorkflowDataCache` in `tools.go` stops computing them and keeps only the permissions cache.
+2. **Remove the fields from `WorkflowData`.** Delete the six cache fields listed above. With permissions caching already moved by PR #87507, the defaults phase no longer needs to precompute any of these caches.
 3. **Key cache hits by data identity.** `cachedAllowedDomains`, `cachedParsedGitHubToolsets`, and `validateCachedConcurrencyGroupExpr` return a cached value only when the stored `*WorkflowData` pointer matches the argument. Pointer keying lets a legitimately empty result count as cached, without a separate boolean sentinel.
 4. **Expose the allowed-domains cache to engines through `actionPinServices`.** `pinServices()` wires `allowedDomains: c.cachedAllowedDomains`. Engine helpers that read the cache (`claudeAllowedDomains`, `codexAllowedDomains`, `buildCopilotAllowedDomains`, `piAllowedDomains`, and the Gemini execution path) take `pins actionPinServices`.
 5. **Reset with the existing lifecycle.** The new fields start empty on each compile and are cleared when compilation finishes, matching ADR-87476. `TestCompileCaches_IsolatedAcrossCompiles` asserts the empty state after compiles.
@@ -40,14 +40,14 @@ Forces on the design:
 
 **Positive**
 
-- `WorkflowData` holds only parsed workflow settings plus the permissions cache and runtime requirements that are deferred to follow-up work.
+- None of the three caches remain on `WorkflowData`. Runtime requirements are deferred to follow-up work.
 - A reused compiler produces the same output for each workflow as a fresh compiler, including different network and toolset configurations and repeated concurrency validation errors. `TestCompileCaches_IsolatedAcrossCompiles` covers these cases.
 - Compiling the same parsed workflow twice produces identical output, as required by the acceptance criteria in issue #87502.
 
 **Negative**
 
 - Cache hits depend on pointer identity. A shallow copy of `WorkflowData` misses the cache, and a miss recomputes the allow-list through a different path. `pi_engine.go` therefore rebinds the cache for its model-only copy. The Pi test covers a configured proxy host that would otherwise be dropped. Any future copy site needs the same explicit handling.
-- Scratch state is split across owners. Caches live on the compiler, while the permissions cache and runtime requirements stay on `WorkflowData` until the follow-up changes land.
+- Scratch state is split across owners. Caches live on the compiler, while runtime requirements stay on `WorkflowData` until callers receive them explicitly.
 - Several engine helper signatures change to accept `actionPinServices`, and tests that call them must construct it.
 
 Reviewed by the PR author.

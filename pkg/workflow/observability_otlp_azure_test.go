@@ -35,10 +35,10 @@ func TestOTLPAzureValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			identity := map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID, "azure-cloud": tt.cloud}
-			data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+			data := resolveTestObservability(t, nil, map[string]any{"observability": map[string]any{"otlp": map[string]any{
 				"workload-identity": identity,
 				"endpoint":          map[string]any{"url": tt.endpoint, "metrics-url": tt.metrics},
-			}}}}
+			}}})
 			err := validateOTLPWorkloadIdentity(data)
 			if tt.valid {
 				require.NoError(t, err)
@@ -60,10 +60,10 @@ func TestOTLPAzureRequiresUUIDIdentifiers(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+			data := resolveTestObservability(t, nil, map[string]any{"observability": map[string]any{"otlp": map[string]any{
 				"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": tt.tenant, "azure-client-id": tt.client},
 				"endpoint":          "https://dce.ingest.monitor.azure.com",
-			}}}}
+			}}})
 			err := validateOTLPWorkloadIdentity(data)
 			if tt.field == "" {
 				require.NoError(t, err)
@@ -77,10 +77,10 @@ func TestOTLPAzureRequiresUUIDIdentifiers(t *testing.T) {
 }
 
 func TestOTLPAzureWiring(t *testing.T) {
-	data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+	data := resolveTestObservability(t, nil, map[string]any{"observability": map[string]any{"otlp": map[string]any{
 		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": "${{ vars.TENANT }}", "azure-client-id": testOTLPAzureClientID},
 		"endpoint":          "https://dce.ingest.monitor.azure.com", "metrics-endpoint": "https://dce.metrics.ingest.monitor.azure.com",
-	}}}}
+	}}})
 	resolved := resolvedObservability(data)
 	require.Len(t, resolved.Endpoints, 1)
 	assert.Equal(t, "https://dce.metrics.ingest.monitor.azure.com", resolved.Endpoints[0].MetricsURL)
@@ -128,13 +128,13 @@ func TestOTLPAzureEndpointAuthority(t *testing.T) {
 }
 
 func TestOTLPEndpointErrorsAreActionableAndSafe(t *testing.T) {
-	data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+	data := resolveTestObservability(t, nil, map[string]any{"observability": map[string]any{"otlp": map[string]any{
 		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID, "azure-cloud": "china"},
 		"endpoint": []any{
 			map[string]any{"url": "https://good.ingest.monitor.azure.cn"},
 			map[string]any{"url": "https://good.ingest.monitor.azure.cn", "metrics-url": "http://" + "user" + ":" + "password" + "@bad.example/private?token=secret"},
 		},
-	}}}}
+	}}})
 	err := validateOTLPWorkloadIdentity(data)
 	require.Error(t, err)
 	for _, want := range []string{"endpoint[1].metrics-url", "bad.example", ".ingest.monitor.azure.cn", "https://dce.ingest.monitor.azure.cn"} {
@@ -167,10 +167,10 @@ func TestOTLPEndpointErrorFields(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.field, func(t *testing.T) {
-			data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+			data := resolveTestObservability(t, nil, map[string]any{"observability": map[string]any{"otlp": map[string]any{
 				"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID},
 				"endpoint":          tt.endpoint, "metrics-endpoint": tt.metrics,
-			}}}}
+			}}})
 			err := validateOTLPWorkloadIdentity(data)
 			require.ErrorContains(t, err, tt.field)
 		})
@@ -178,9 +178,9 @@ func TestOTLPEndpointErrorFields(t *testing.T) {
 }
 
 func TestOTLPProviderErrorIncludesAzureExample(t *testing.T) {
-	data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+	data := resolveTestObservability(t, nil, map[string]any{"observability": map[string]any{"otlp": map[string]any{
 		"workload-identity": map[string]any{"provider": "azur"},
-	}}}}
+	}}})
 	err := validateOTLPWorkloadIdentity(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "provider: azure")
@@ -199,9 +199,9 @@ func TestOTLPMetricsURLValidation(t *testing.T) {
 		{"http://example.com", false},
 		{"https://user@example.com", false},
 	} {
-		data := &WorkflowData{RawFrontmatter: map[string]any{"observability": map[string]any{"otlp": map[string]any{
+		data := resolveTestObservability(t, nil, map[string]any{"observability": map[string]any{"otlp": map[string]any{
 			"endpoint": "https://example.com", "metrics-endpoint": tc.url,
-		}}}}
+		}}})
 		assert.Equal(t, tc.valid, validateOTLPMetricsURLs(data) == nil, tc.url)
 	}
 }

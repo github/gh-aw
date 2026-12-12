@@ -61,26 +61,11 @@ var permissionsCompilerLog = logger.New("workflow:permissions_compiler_validator
 // branch security, GitHub MCP toolset permissions, and the id-token write reminder.
 // It returns the parsed *Permissions for reuse in subsequent validation steps.
 func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath string) (*Permissions, error) { //nolint:largefunc // Orchestrates the ordered permission validation pipeline.
-	// Use the cached *Permissions object when available to avoid repeated YAML parsing.
-	// CachedPermissions is populated by applyDefaults after all permission mutations are applied.
-	// Fall back to parsing from the raw string for code paths that bypass applyDefaults
-	// (e.g., tests that construct WorkflowData directly).
-	var workflowPermissions *Permissions
-	if workflowData.CachedPermissions != nil {
-		workflowPermissions = workflowData.CachedPermissions
-	} else {
-		workflowPermissions = NewPermissionsParser(workflowData.Permissions).ToPermissions()
-	}
+	workflowPermissions := c.cachedPermissions(workflowData)
 
 	// Validate permission scope names for typos (e.g. "contnts" → "contents")
 	workflowLog.Printf("Validating permission scope names")
-	var scopeValidationErr error
-	if workflowData.CachedPermissionScopeNamesSet {
-		scopeValidationErr = workflowData.CachedPermissionScopeNamesErr
-	} else {
-		scopeValidationErr = ValidatePermissionScopeNames(workflowData.Permissions)
-	}
-	if scopeValidationErr != nil {
+	if scopeValidationErr := c.cachedPermissionScopeNamesErr(workflowData); scopeValidationErr != nil {
 		return nil, formatCompilerError(markdownPath, "error", scopeValidationErr.Error(), scopeValidationErr)
 	}
 

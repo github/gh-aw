@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,7 +56,7 @@ func TestConclusionWorkQueueTerminationUsesOnlyQueuePermissions(t *testing.T) {
 	actions, ok := computeConclusionJobPermissions(data).Get(PermissionActions)
 	require.True(t, ok)
 	require.Equal(t, PermissionRead, actions)
-	data.RawFrontmatter = map[string]any{"observability": map[string]any{"otlp": map[string]any{"github-app": map[string]any{"audience": "https://otel.example.com"}}}}
+	data.Slices.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{Audience: "https://otel.example.com"}}
 	oidc, ok := computeConclusionJobPermissions(data).Get(PermissionIdToken)
 	require.True(t, ok)
 	require.Equal(t, PermissionWrite, oidc)

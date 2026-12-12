@@ -12,6 +12,15 @@ import (
 const determinismTestIterations = 10
 const authPlaceholder = "******"
 
+func resolveTestObservability(t *testing.T, data *WorkflowData, frontmatter map[string]any) *WorkflowData {
+	t.Helper()
+	if data == nil {
+		data = &WorkflowData{}
+	}
+	require.NoError(t, NewCompiler().resolveObservability(frontmatter, data, nil))
+	return data
+}
+
 func resolveTestOTLPEndpoints(frontmatter map[string]any) []observability.ResolvedEndpoint {
 	if frontmatter == nil {
 		return nil
@@ -211,29 +220,35 @@ func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 		assert.Empty(t, observability.NormalizeIfMissingMode(mode))
 	}
 
+	require.Error(t, (&Compiler{}).resolveObservability(map[string]any{
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"endpoint":   "https://traces.example.com:4317",
+				"if-missing": "fail",
+			},
+		},
+	}, &WorkflowData{}, nil))
+
 	workflowData := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"endpoint":   "https://traces.example.com:4317",
-					"if-missing": "fail",
-				},
+		Slices: FeatureSlices{
+			Observability: observability.Resolved{
+				State:              observability.StateConfigured,
+				Endpoints:          []observability.ResolvedEndpoint{{URL: "https://traces.example.com:4317"}},
+				EffectiveIfMissing: "fail",
 			},
 		},
 	}
 	(&Compiler{}).injectOTLPConfig(workflowData)
 	assert.NotContains(t, workflowData.Env, "GH_AW_OTLP_IF_MISSING")
 
-	validWorkflowData := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"endpoint":   "https://traces.example.com:4317",
-					"if-missing": "warn",
-				},
+	validWorkflowData := resolveTestObservability(t, nil, map[string]any{
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"endpoint":   "https://traces.example.com:4317",
+				"if-missing": "warn",
 			},
 		},
-	}
+	})
 	(&Compiler{}).injectOTLPConfig(validWorkflowData)
 	assert.Contains(t, validWorkflowData.Env, "GH_AW_OTLP_IF_MISSING")
 	assert.Contains(t, validWorkflowData.Env, "warn")
@@ -251,49 +266,43 @@ func TestFormal_AbsentObservabilityProducesNoEndpoints(t *testing.T) {
 // workflow data without error.
 func TestFormal_SecretRefResourceAttributeRejected(t *testing.T) {
 	// Nil workflow data is safe — no attributes to reject.
-	assert.NoError(t, validateOTLPResourceAttributes(nil))
+	require.NoError(t, validateOTLPResourceAttributes(nil))
 
 	// Literal string values are accepted.
-	literalData := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"resource-attributes": map[string]any{
-						"deployment.environment": "production",
-						"team.name":              "platform",
-					},
+	literalData := resolveTestObservability(t, nil, map[string]any{
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"resource-attributes": map[string]any{
+					"deployment.environment": "production",
+					"team.name":              "platform",
 				},
 			},
 		},
-	}
-	assert.NoError(t, validateOTLPResourceAttributes(literalData))
+	})
+	require.NoError(t, validateOTLPResourceAttributes(literalData))
 
 	// References to secrets.* must be rejected.
-	secretsData := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"resource-attributes": map[string]any{
-						"auth.token": "${{ secrets.MY_TOKEN }}",
-					},
+	secretsData := resolveTestObservability(t, nil, map[string]any{
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"resource-attributes": map[string]any{
+					"auth.token": "${{ secrets.MY_TOKEN }}",
 				},
 			},
 		},
-	}
+	})
 	require.Error(t, validateOTLPResourceAttributes(secretsData))
 
 	// References to vars.* must also be rejected.
-	varsData := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"resource-attributes": map[string]any{
-						"config.value": "${{ vars.SOME_VAR }}",
-					},
+	varsData := resolveTestObservability(t, nil, map[string]any{
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"resource-attributes": map[string]any{
+					"config.value": "${{ vars.SOME_VAR }}",
 				},
 			},
 		},
-	}
+	})
 	require.Error(t, validateOTLPResourceAttributes(varsData))
 }
 

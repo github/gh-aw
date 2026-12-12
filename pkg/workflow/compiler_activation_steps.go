@@ -64,7 +64,7 @@ func (c *Compiler) addActivationOAuthTokenCheckStep(ctx *activationJobBuildConte
 	// PAT-free) and does not reference secrets.COPILOT_GITHUB_TOKEN anywhere else in
 	// the compiled workflow, so checking it here would needlessly re-introduce the
 	// secret reference into the lock file and its gh-aw-manifest.
-	if !hasCopilotRequestsWritePermission(ctx.data) {
+	if !c.cachedPermissions(ctx.data).HasCopilotRequestsWrite() {
 		// Resolve COPILOT_GITHUB_TOKEN expression, respecting engine.env overrides.
 		copilotTokenExpr := fmt.Sprintf("${{ secrets.%s }}", constants.CopilotGitHubToken)
 		if overrides := getEngineEnvOverrides(ctx.data); overrides != nil {
@@ -147,7 +147,7 @@ func (c *Compiler) addActivationRepositoryAndOutputSteps(ctx *activationJobBuild
 func (c *Compiler) addActivationCheckoutAndBaseRestoreStep(ctx *activationJobBuildContext) {
 	data := ctx.data
 	stageCopilotSDKAgents := data.EngineConfig != nil && data.EngineConfig.CopilotSDK
-	saveBase := shouldRestoreAgentConfigFolders(data, ctx.engine) || stageCopilotSDKAgents
+	saveBase := c.shouldRestoreAgentConfigFolders(data, ctx.engine) || stageCopilotSDKAgents
 	// Symlink targets may be anywhere in the trusted repository, including outside
 	// sparse checkout paths. Fetch them during checkout, before credentials are removed.
 	checkoutSteps := c.generateCheckoutGitHubFolderForActivation(data, saveBase)

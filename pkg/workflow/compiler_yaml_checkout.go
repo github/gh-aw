@@ -102,7 +102,7 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 
 	if checkoutMgr.HasAppAuth() {
 		compilerYamlLog.Print("Generating checkout app token minting steps in agent job")
-		for _, step := range checkoutMgr.GenerateCheckoutAppTokenSteps(c, resolveCheckoutAppTokenPermissions(data)) {
+		for _, step := range checkoutMgr.GenerateCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data)) {
 			yaml.WriteString(step)
 		}
 	}

@@ -23,17 +23,24 @@ var directPRTargetExpression = regexp.MustCompile(`^\$\{\{\s*(?:inputs|github\.e
 // checkout_pr_branch.cjs fetches refs/pull/<n>/head (the untrusted PR head),
 // which replaces any safe base-SHA checkout and is inaccessible for fork PRs.
 func ShouldGeneratePRCheckoutStep(data *WorkflowData) bool {
+	return shouldGeneratePRCheckoutStepWithPerms(data, nil)
+}
+
+func (c *Compiler) shouldGeneratePRCheckoutStep(data *WorkflowData) bool {
+	return shouldGeneratePRCheckoutStepWithPerms(data, c.cachedPermissions(data))
+}
+
+func shouldGeneratePRCheckoutStepWithPerms(data *WorkflowData, perms *Permissions) bool {
 	if data.CheckoutDisabled || data.IsPullRequestTarget || isPRCheckoutDisabled(data) {
 		return false
 	}
 	if !canRestoreAgentConfigFolders(data) {
 		return false
 	}
-	if data.CachedPermissions != nil {
-		return data.CachedPermissions.HasContentsReadAccess()
+	if perms != nil {
+		return perms.HasContentsReadAccess()
 	}
-	permParser := NewPermissionsParser(data.Permissions)
-	return permParser.HasContentsReadAccess()
+	return NewPermissionsParser(data.Permissions).HasContentsReadAccess()
 }
 
 func isPRCheckoutDisabled(data *WorkflowData) bool {
@@ -48,8 +55,8 @@ func isPRCheckoutDisabled(data *WorkflowData) bool {
 	return false
 }
 
-func shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
-	return ShouldGeneratePRCheckoutStep(data) ||
+func (c *Compiler) shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
+	return c.shouldGeneratePRCheckoutStep(data) ||
 		(dynamicWorkflowsEnabled(engine, data.EngineConfig) && canRestoreAgentConfigFolders(data))
 }
 
@@ -170,7 +177,7 @@ func generateRestoreBaseGitHubFoldersStep(yaml *strings.Builder, folders, files 
 func (c *Compiler) generatePRReadyForReviewCheckout(yaml *strings.Builder, data *WorkflowData) {
 	prLog.Print("Generating PR checkout step")
 	// Check that permissions allow contents read access
-	if !ShouldGeneratePRCheckoutStep(data) {
+	if !c.shouldGeneratePRCheckoutStep(data) {
 		prLog.Print("Skipping PR checkout step: no contents read access")
 		return // No contents read access, cannot checkout
 	}

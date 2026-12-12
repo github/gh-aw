@@ -132,10 +132,10 @@ func (c *Compiler) buildSharedPRCheckoutLayout(data *WorkflowData, checkoutMgr *
 	// the default workflow-repository checkout. The suppressed default checkout entry
 	// itself mints no token (SetSkipDefaultCheckout above).
 	if checkoutMgr.HasAppAuth() {
-		steps = append(steps, injectStepCondition(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, resolveCheckoutAppTokenPermissions(data), "safe_outputs"), condition)...)
+		steps = append(steps, injectStepCondition(checkoutMgr.generateCheckoutAppTokenStepsForJob(c, c.resolveCheckoutAppTokenPermissions(data), "safe_outputs"), condition)...)
 	}
 	if checkoutMgr.HasSafeOutputAppAuth() {
-		steps = append(steps, checkoutMgr.GenerateSafeOutputCheckoutAppTokenSteps(c, resolveCheckoutAppTokenPermissions(data))...)
+		steps = append(steps, checkoutMgr.GenerateSafeOutputCheckoutAppTokenSteps(c, c.resolveCheckoutAppTokenPermissions(data))...)
 	}
 
 	// Default workspace checkout (identical to the agent job). Skipped when

@@ -76,7 +76,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 		runsOn = normalizeRunsOnSnippet(data.Evals.RunsOn)
 	}
 
-	permissions := buildEvalsJobPermissions(data, decisionsData)
+	permissions := c.buildEvalsJobPermissions(data, decisionsData)
 	steps = append(steps, c.buildTokenBrokerInvalidationStep(decisionsData)...)
 
 	job := &Job{
@@ -123,9 +123,9 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 	return append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 }
 
-func buildEvalsJobPermissions(data, decisionsData *WorkflowData) string {
+func (c *Compiler) buildEvalsJobPermissions(data, decisionsData *WorkflowData) string {
 	brokeredInference := usesTokenBrokerInference(decisionsData)
-	copilotRequestsEnabled := decisionsData.AI == "copilot" && hasCopilotRequestsWritePermission(data) && !brokeredInference
+	copilotRequestsEnabled := decisionsData.AI == "copilot" && c.cachedPermissions(data).HasCopilotRequestsWrite() && !brokeredInference
 	perms := NewPermissionsContentsRead()
 	if copilotRequestsEnabled {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
