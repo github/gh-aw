@@ -260,6 +260,7 @@ cross-feature checks need an adapter.
 | `activationhooks` | `on.steps`, `on.permissions`, `on.restore-memory`, `on.needs` |
 | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
 | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
+| `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
 | `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
 
 - **Types and functions**: Use one `Config` type by default (zero value means

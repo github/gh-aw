@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/goccy/go-yaml"
 )
 
@@ -61,7 +62,7 @@ func modelRoutingRuntimeCompatibility(data *WorkflowData) *modelRoutingRuntimeCo
 	if isArcDindTopology(data) {
 		return &modelRoutingRuntimeConflict{
 			Field:  "runner.topology",
-			Value:  string(RunnerTopologyArcDind),
+			Value:  string(runner.TopologyArcDind),
 			Reason: "model routing is not supported with Docker-in-Docker runner topology",
 			Detail: "AWF refuses model routing with Docker-in-Docker and split runner/Docker filesystems. Remove runner.topology: arc-dind.",
 		}

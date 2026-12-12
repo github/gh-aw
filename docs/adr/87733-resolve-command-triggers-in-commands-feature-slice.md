@@ -15,7 +15,7 @@
 
 Results were carried on ten flat `WorkflowData` fields (`Command*`, `LabelCommand*`). Forces on the design:
 
-- The feature-slice pattern expects a feature's settings to be decoded and validated inside its own slice, not from raw frontmatter or shared trigger helpers. Sibling ADRs (for example ADR-87587 for `mcp-scripts`) follow the same approach.
+- [ADR-87097](./87097-introduce-feature-slices-with-pre-activation-skip-conditions.md) defines the shared feature-slice pattern. This record documents how the commands migration applies it, not a separate pattern.
 - Downstream readers (activation, conclusion, and the centralized dispatcher builders) consume the flat fields. Migrating them in the same PR would widen review scope, so the migration is split across two PRs.
 - Issue #87727 requires that only the commands slice decodes these keys during compilation, that the slice has unit tests, and that recompiling repository workflows produces no lock file changes.
 
