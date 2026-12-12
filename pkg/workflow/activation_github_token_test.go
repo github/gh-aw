@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
@@ -21,9 +22,11 @@ func TestActivationGitHubToken(t *testing.T) {
 
 	t.Run("custom_token_used_in_reaction_step", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:                  "Test Workflow",
-			Slices:                FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-			ActivationGitHubToken: "${{ secrets.MY_GITHUB_TOKEN }}",
+			Name: "Test Workflow",
+			Slices: FeatureSlices{
+				Reactions:             reactions.Config{Type: reactions.TypeEyes},
+				ActivationCredentials: activationcredentials.Config{GitHubToken: "${{ secrets.MY_GITHUB_TOKEN }}"},
+			},
 		}
 
 		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -52,9 +55,11 @@ func TestActivationGitHubToken(t *testing.T) {
 	t.Run("custom_token_used_in_status_comment", func(t *testing.T) {
 		statusComment := true
 		workflowData := &WorkflowData{
-			Name:                  "Test Workflow",
-			StatusComment:         &statusComment,
-			ActivationGitHubToken: "${{ secrets.MY_GITHUB_TOKEN }}",
+			Name:          "Test Workflow",
+			StatusComment: &statusComment,
+			Slices: FeatureSlices{
+				ActivationCredentials: activationcredentials.Config{GitHubToken: "${{ secrets.MY_GITHUB_TOKEN }}"},
+			},
 		}
 
 		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -96,11 +101,15 @@ func TestActivationGitHubApp(t *testing.T) {
 
 	t.Run("app_token_minted_before_reaction", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:   "Test Workflow",
-			Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ vars.APP_ID }}",
-				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+			Name: "Test Workflow",
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeEyes},
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ vars.APP_ID }}",
+						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+					},
+				},
 			},
 		}
 
@@ -128,9 +137,13 @@ func TestActivationGitHubApp(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:          "Test Workflow",
 			StatusComment: &statusComment,
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ vars.APP_ID }}",
-				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+			Slices: FeatureSlices{
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ vars.APP_ID }}",
+						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+					},
+				},
 			},
 		}
 
@@ -152,12 +165,16 @@ func TestActivationGitHubApp(t *testing.T) {
 
 	t.Run("repositories_wildcard_omits_repositories_input_in_activation_mint_step", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:   "Test Workflow",
-			Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:        "${{ vars.APP_ID }}",
-				PrivateKey:   "${{ secrets.APP_PRIVATE_KEY }}",
-				Repositories: []string{"*"},
+			Name: "Test Workflow",
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeEyes},
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:        "${{ vars.APP_ID }}",
+						PrivateKey:   "${{ secrets.APP_PRIVATE_KEY }}",
+						Repositories: []string{"*"},
+					},
+				},
 			},
 		}
 
@@ -182,12 +199,16 @@ func TestActivationGitHubApp(t *testing.T) {
 		statusComment := true
 		workflowData := &WorkflowData{
 			Name:          "Test Workflow",
-			Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 			StatusComment: &statusComment,
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:           "${{ secrets.GH_AW_APP_ID }}",
-				PrivateKey:      "${{ secrets.GH_AW_APP_PRIVATE_KEY }}",
-				IgnoreIfMissing: true,
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeEyes},
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:           "${{ secrets.GH_AW_APP_ID }}",
+						PrivateKey:      "${{ secrets.GH_AW_APP_PRIVATE_KEY }}",
+						IgnoreIfMissing: true,
+					},
+				},
 			},
 		}
 
@@ -209,11 +230,15 @@ func TestActivationGitHubApp(t *testing.T) {
 		statusComment := true
 		workflowData := &WorkflowData{
 			Name:          "Test Workflow",
-			Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 			StatusComment: &statusComment,
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ vars.APP_ID }}",
-				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+			Slices: FeatureSlices{
+				Reactions: reactions.Config{Type: reactions.TypeEyes},
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ vars.APP_ID }}",
+						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+					},
+				},
 			},
 		}
 
@@ -233,15 +258,19 @@ func TestActivationGitHubApp(t *testing.T) {
 		assert.Equal(t, 4, strings.Count(stepsStr, "github-token: ${{ steps.activation-app-token.outputs.token }}"), "Reaction, comment, hash check, and daily guardrail steps should all use app token")
 	})
 	t.Run("app_token_minted_for_hash_check_even_without_reaction_or_comment", func(t *testing.T) {
-		// Regression test: when ActivationGitHubApp is set but no reaction/comment/label step
+		// Regression test: when ActivationCredentials.GitHubApp is set but no reaction/comment/label step
 		// is configured, the mint step must still be generated because the hash check step
 		// references ${{ steps.activation-app-token.outputs.token }}.
 		workflowData := &WorkflowData{
 			Name: "Test Workflow",
 			// No AIReaction, no StatusComment, no LabelCommand
-			ActivationGitHubApp: &GitHubAppConfig{
-				AppID:      "${{ vars.APP_ID }}",
-				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+			Slices: FeatureSlices{
+				ActivationCredentials: activationcredentials.Config{
+					GitHubApp: &GitHubAppConfig{
+						AppID:      "${{ vars.APP_ID }}",
+						PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
+					},
+				},
 			},
 		}
 
@@ -264,8 +293,10 @@ func TestActivationGitHubApp(t *testing.T) {
 func TestActivationJobNeedsAppToken(t *testing.T) {
 	newCtx := func(app *GitHubAppConfig) *activationJobBuildContext {
 		return &activationJobBuildContext{data: &WorkflowData{
-			ActivationGitHubApp: app,
-			Slices:              FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Disabled: true}},
+			Slices: FeatureSlices{
+				ActivationCredentials: activationcredentials.Config{GitHubApp: app},
+				DailyAICredits:        dailyaicredits.Resolved{Disabled: true},
+			},
 		}}
 	}
 	app := &GitHubAppConfig{AppID: "1", PrivateKey: "key"}
@@ -352,8 +383,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 			},
 		}
 
-		token := compiler.extractActivationGitHubToken(frontmatter)
-		assert.Equal(t, "${{ secrets.MY_TOKEN }}", token, "Should extract github-token from on section")
+		data := &WorkflowData{}
+		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		assert.Equal(t, "${{ secrets.MY_TOKEN }}", data.Slices.ActivationCredentials.GitHubToken, "Should extract github-token from on section")
 	})
 
 	t.Run("returns_empty_when_no_github_token", func(t *testing.T) {
@@ -363,8 +395,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 			},
 		}
 
-		token := compiler.extractActivationGitHubToken(frontmatter)
-		assert.Empty(t, token, "Should return empty string when github-token not set")
+		data := &WorkflowData{}
+		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		assert.Empty(t, data.Slices.ActivationCredentials.GitHubToken, "Should return empty string when github-token not set")
 	})
 
 	t.Run("extracts_github_app_from_on_section", func(t *testing.T) {
@@ -378,7 +411,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 			},
 		}
 
-		app := compiler.extractActivationGitHubApp(frontmatter)
+		data := &WorkflowData{}
+		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		app := data.Slices.ActivationCredentials.GitHubApp
 		require.NotNil(t, app, "Should extract github-app from on section")
 		assert.Equal(t, "${{ vars.APP_ID }}", app.AppID, "App ID should match")
 		assert.Equal(t, "${{ secrets.KEY }}", app.PrivateKey, "Private key should match")
@@ -391,8 +426,9 @@ func TestActivationGitHubTokenExtraction(t *testing.T) {
 			},
 		}
 
-		app := compiler.extractActivationGitHubApp(frontmatter)
-		assert.Nil(t, app, "Should return nil when github-app not set")
+		data := &WorkflowData{}
+		require.NoError(t, compiler.resolveActivationCredentials(frontmatter, data, nil))
+		assert.Nil(t, data.Slices.ActivationCredentials.GitHubApp, "Should return nil when github-app not set")
 	})
 }
 
