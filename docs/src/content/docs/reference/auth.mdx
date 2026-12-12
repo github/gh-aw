@@ -593,7 +593,7 @@ Common authentication errors and how to resolve them:
 
 **`403 Forbidden` or inference failure with `copilot-requests: write`**
 
-The GitHub Actions token does not have Copilot inference access for this organization. Confirm that your organization has an active Copilot subscription with centralized billing and that the workflow's `permissions:` block includes `copilot-requests: write`. If centralized billing is not available, fall back to [`COPILOT_GITHUB_TOKEN`](#copilot_github_token).
+Confirm that the workflow repository is organization-owned, your organization has an active Copilot subscription with centralized billing, the Actions token has Copilot access, and the workflow's `permissions:` block includes `copilot-requests: write`. If centralized billing is not available, fall back to [`COPILOT_GITHUB_TOKEN`](#copilot_github_token).
 
 **`403 "Resource not accessible by personal access token"` (Copilot)**
 

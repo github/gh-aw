@@ -21,17 +21,21 @@ Inference costs depend on which engine the workflow uses.
 
 There are two billing paths for the Copilot engine (`engine: copilot`, the default):
 
-**Organization billing** — Inference is charged as AI Credits (AIC) against the organization's Copilot tenant. This requires all three of the following:
+**Organization billing** — Inference is charged as AI Credits (AIC) against the organization's Copilot tenant. This requires all of the following:
 
-1. The organization has centralized billing enabled for Copilot requests in its Copilot policies. Enable it under **Organization → Settings → Copilot → Policies → Copilot CLI → "Allow use of Copilot CLI billed to the organization"**. See also [Authentication](/gh-aw/reference/auth/#copilot-requests-write-permission).
+1. The workflow repository is organization-owned.
 
-2. The workflow declares `copilot-requests: write` under `permissions`:
+2. The organization has a Copilot subscription with centralized billing enabled for Copilot requests in its Copilot policies. Enable it under **Organization → Settings → Copilot → Policies → Copilot CLI → "Allow use of Copilot CLI billed to the organization"**. See also [Authentication](/gh-aw/reference/auth/#copilot-requests-write-permission).
+
+3. The Actions token has Copilot access.
+
+4. The workflow declares `copilot-requests: write` under `permissions`:
 
        permissions:
          contents: read
          copilot-requests: write
 
-3. The workflow has been compiled (`gh aw compile`) and the updated `.lock.yml` committed to the repository.
+5. The workflow has been compiled (`gh aw compile`) and the updated `.lock.yml` committed to the repository.
 
 The Actions job token used for organization billing can see fewer Copilot models than an organization member's token. Check `sandbox/firewall/logs/api-proxy-logs/models.json` in the run's `agent` artifact for the model list the run received. If a model is missing from that list but is available to you, and your organization allows PAT-based inference, switch to individual/seat billing with your fine-grained PAT as [`COPILOT_GITHUB_TOKEN`](/gh-aw/reference/auth/#copilot_github_token) and omit `copilot-requests: write`.
 
