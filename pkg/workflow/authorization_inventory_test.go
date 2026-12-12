@@ -103,3 +103,27 @@ func TestAuthorizationCompilerRejectsUncontrolledInputs(t *testing.T) {
 	_, _, err = NewCompiler().CompileAuthorizationSnapshot(path)
 	require.ErrorContains(t, err, "read-only")
 }
+
+func TestAuthorizationCompilerRejectsUnresolvedActionPins(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "workflow.md")
+	content := `---
+on: workflow_dispatch
+permissions:
+  contents: read
+strict: false
+steps:
+  - name: Unpinned action
+    uses: unknown-org/unpinned-action@v1
+---
+
+# Unpinned Authorization Test
+
+Do nothing.
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	compiler := NewAuthorizationVerificationCompiler(root)
+	_, _, err := compiler.CompileAuthorizationSnapshot(path)
+	require.ErrorContains(t, err, "protected verification requires all action references to be pinned")
+}

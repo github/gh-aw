@@ -82,11 +82,13 @@ func getActionPin(repo string) string {
 // actionPinServices carries the compiler's shared action-pinning runtime services
 // (cache, resolver, and warning deduplication map) without storing them on WorkflowData.
 type actionPinServices struct {
-	ctx                context.Context
-	cache              *ActionCache
-	resolver           *ActionResolver
-	warnings           map[string]bool
-	recordGeneratedRef func(string)
+	ctx                     context.Context
+	cache                   *ActionCache
+	resolver                *ActionResolver
+	warnings                map[string]bool
+	recordGeneratedRef      func(string)
+	recordResolutionFailure func(GHAWManifestResolutionFailure)
+	compiledVersion         string
 }
 
 func (p actionPinServices) effectiveCache() *ActionCache {
@@ -386,9 +388,9 @@ func (c *Compiler) getGeneratedActionPinWithData(actionRepo, version string, dat
 func resolveActionPinWithPins(actionRepo, version string, data *WorkflowData, generated bool, pins actionPinServices) (string, error) {
 	pinCtx := pinContextWithoutActionMappings(data, pins)
 	if pinCtx != nil {
-		if generated {
+		if generated && pins.recordResolutionFailure != nil {
 			pinCtx.RecordResolutionFailure = func(f actionpins.ResolutionFailure) {
-				data.ActionResolutionFailures = append(data.ActionResolutionFailures, GHAWManifestResolutionFailure{
+				pins.recordResolutionFailure(GHAWManifestResolutionFailure{
 					Repo: f.Repo, Ref: f.Ref, ErrorType: string(f.ErrorType), compilerGenerated: true,
 				})
 			}
@@ -632,7 +634,13 @@ func applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*
 }
 
 func (c *Compiler) applyActionPinsToTypedSteps(steps []*WorkflowStep, data *WorkflowData) ([]*WorkflowStep, error) {
-	return applyActionPinsToTypedStepsWithPins(steps, data, c.pinServices())
+	pins := c.pinServices()
+	if !c.compileState.active && data != nil {
+		pins.recordResolutionFailure = func(f GHAWManifestResolutionFailure) {
+			data.parseActionResolutionFailures = append(data.parseActionResolutionFailures, f)
+		}
+	}
+	return applyActionPinsToTypedStepsWithPins(steps, data, pins)
 }
 
 func applyActionPinsToTypedStepsWithPins(steps []*WorkflowStep, data *WorkflowData, pins actionPinServices) ([]*WorkflowStep, error) {

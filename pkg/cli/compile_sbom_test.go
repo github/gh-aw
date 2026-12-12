@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -232,4 +233,68 @@ func TestCompileSBOMFinalLockBinding(t *testing.T) {
 		require.NoError(t, err)
 		require.Zero(t, info.Mode()&os.ModeSymlink)
 	}
+}
+
+func TestCompileSBOMIncludesCompilerAndRuntimeEntries(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, initTestGitRepo(root))
+	t.Chdir(root)
+	dir := filepath.Join(root, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+
+	source := filepath.Join(dir, "runtime.md")
+	content := `---
+on: workflow_dispatch
+engine: copilot
+strict: false
+steps:
+  - name: Check python
+    run: python3 --version
+---
+
+# Runtime SBOM Test
+
+Run python.
+`
+	require.NoError(t, os.WriteFile(source, []byte(content), 0o644))
+
+	_, err := CompileWorkflows(context.Background(), CompileConfig{
+		MarkdownFiles: []string{source},
+		SBOM:          true,
+	})
+	require.NoError(t, err)
+
+	lockFile := filepath.Join(dir, "runtime.lock.yml")
+	companion := compileSBOMPath(lockFile)
+	exported, err := os.ReadFile(companion)
+	require.NoError(t, err)
+	require.NoError(t, bom.Validate(exported))
+	require.NoError(t, validateCompileSBOM(lockFile))
+
+	lockContent, err := os.ReadFile(lockFile)
+	require.NoError(t, err)
+	require.Contains(t, string(lockContent), `"Kind":"compiler"`)
+	require.Contains(t, string(lockContent), `"Name":"gh-aw"`)
+	require.Contains(t, string(lockContent), `"Kind":"runtime"`)
+	require.Contains(t, string(lockContent), `"Name":"python"`)
+
+	var doc struct {
+		Components []struct {
+			Type    string `json:"type"`
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		} `json:"components"`
+	}
+	require.NoError(t, json.Unmarshal(exported, &doc))
+	var hasCompiler, hasPython bool
+	for _, component := range doc.Components {
+		if component.Type == "application" && component.Name == "gh-aw" && component.Version != "" {
+			hasCompiler = true
+		}
+		if component.Type == "platform" && component.Name == "python" && component.Version != "" {
+			hasPython = true
+		}
+	}
+	require.True(t, hasCompiler, "exported SBOM must include compiler entry")
+	require.True(t, hasPython, "exported SBOM must include detected python runtime entry")
 }

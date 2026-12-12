@@ -120,14 +120,29 @@ type Compiler struct {
 	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
 }
 
-// compileState holds per-compile scratch state that exists only during a single
+// CompileResult holds post-compile results returned explicitly to callers
+// rather than written back onto WorkflowData.
+type CompileResult struct {
+	DynamicSecretReferences  []string
+	ActionResolutionFailures []GHAWManifestResolutionFailure
+	CompiledVersion          string
+	RuntimeRequirements      []RuntimeRequirement
+}
+
+// compileState holds per-compile state that exists only during a single
 // compilation and is reset at the start of every compile.
 type compileState struct {
-	generatedActionRefs       map[string]struct{}   // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
-	compiledMarkdownMetadata  *GHAWMarkdownMetadata // full markdown metadata catalog built for the current compile
-	durableExecutionPlan      *DurableExecutionPlan // durable execution plan for the current compile's agent job
-	deferredPromptExpressions []*ExpressionMapping  // prompt values resolved after activation in the agent job
-	mainWorkflowPromptPath    string                // compiler-selected author source, not a runtime-import fragment
+	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
+	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
+	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
+	durableExecutionPlan      *DurableExecutionPlan           // durable execution plan for the current compile's agent job
+	deferredPromptExpressions []*ExpressionMapping            // prompt values resolved after activation in the agent job
+	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
+	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
+	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
+	compiledVersion           string                          // emitted compiler version (GetCompiledVersionForEmission(c.version))
+	runtimeRequirements       []RuntimeRequirement            // cached runtime requirements detected for the current compile
+	runtimeRequirementsData   *WorkflowData                   // non-nil once runtimeRequirements has been populated; keys cache to the rendered WorkflowData
 }
 
 type allowedDomain struct {

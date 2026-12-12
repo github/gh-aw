@@ -65,12 +65,12 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 	var generated string
 	c.verificationYAML = &generated
 	defer func() { c.verificationYAML = nil }()
-	err = c.CompileWorkflowData(data, path)
+	result, err := c.CompileWorkflowDataWithResult(data, path)
 	if err != nil {
 		return nil, "", err
 	}
-	if len(data.ActionResolutionFailures) > 0 {
-		authorizationCompilerLog.Printf("Rejecting snapshot: unpinned action references=%d", len(data.ActionResolutionFailures))
+	if result != nil && len(result.ActionResolutionFailures) > 0 {
+		authorizationCompilerLog.Printf("Rejecting snapshot: unpinned action references=%d", len(result.ActionResolutionFailures))
 		return nil, "", errors.New("protected verification requires all action references to be pinned")
 	}
 	for _, spec := range data.Skills {

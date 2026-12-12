@@ -590,13 +590,6 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		ensureDefaultMCPGatewayConfig(data)
 	}
 
-	// Propagate the compiler version so engine installation steps can embed it as
-	// GH_AW_COMPILED_VERSION, enabling compat.json-based toolcache resolution at runtime.
-	// Non-release builds intentionally normalize this to "dev" to avoid lock-file churn.
-	if data.CompiledVersion == "" {
-		data.CompiledVersion = GetCompiledVersionForEmission(c.version)
-	}
-
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	pins := c.pinServices()
 	installSteps := getEngineInstallationStepsWithPins(engine, data, pins)

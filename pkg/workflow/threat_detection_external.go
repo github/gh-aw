@@ -133,7 +133,6 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 		AdmissionEnabled:     admissionBudgetOutputsEnabled(data),
 		RunnerConfig:         data.RunnerConfig,
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
-		CompiledVersion:      data.CompiledVersion,
 		ContainerPinMappings: maps.Clone(data.ContainerPinMappings),
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{
