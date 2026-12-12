@@ -1,41 +1,12 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
-
-	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 )
 
 const defaultCheckoutMaxRepos = 10
-
-// Only direct configuration-variable references establish trusted policy provenance.
-var checkoutAllowedReposVariablePattern = actionslanguageservice.ReferencePattern(true, false, func(path []string) []string {
-	if len(path) == 2 && strings.EqualFold(path[0], "vars") && credentialIdentifier(path[1], false) {
-		return []string{}
-	}
-	return nil
-})
-
-func validateCheckoutAllowedRepos(values []string) error {
-	for _, value := range values {
-		if hasExpressionMarker(value) {
-			if !checkoutAllowedReposVariablePattern.MatchString(strings.TrimSpace(value)) {
-				return errors.New("checkout.allowed-repos expressions must be a direct repository or organization variable reference such as ${{ vars.ALLOWED_REPOS }}; use literal scoped patterns or a trusted configuration variable instead of caller-controlled or composite expressions")
-			}
-			continue
-		}
-		for _, pattern := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' }) {
-			pattern = strings.TrimSpace(pattern)
-			if pattern != "" && strings.Trim(pattern, "*/") == "" {
-				return errors.New("checkout.allowed-repos must not allow every repository; use scoped patterns such as owner/* or */repo instead of *")
-			}
-		}
-	}
-	return nil
-}
 
 func generateSingleCheckoutValidationStep(entry *resolvedCheckout, index int, getActionPin func(string) string) string {
 	var env strings.Builder

@@ -9,15 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/jsonutil"
 )
 
-func (acc *importAccumulator) extractCheckoutField(fm map[string]any, fullPath string) {
-	checkoutJSON, checkoutErr := extractFieldJSONFromMap(fm, "checkout", "")
-	if checkoutErr != nil || checkoutJSON == "" || checkoutJSON == "null" || checkoutJSON == "false" {
-		return
-	}
-	acc.checkouts = append(acc.checkouts, checkoutJSON)
-	parserLog.Printf("Extracted checkout from import: %s", fullPath)
-}
-
 // extractStepAndJobFields extracts step and job configuration fields from the frontmatter
 // map. Environment variable conflict detection is performed: if the same env var is
 // defined in two different imports, an error is returned.

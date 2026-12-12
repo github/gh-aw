@@ -49,8 +49,6 @@ type importAccumulator struct {
 	agentImportSpec          string
 	repositoryImports        []string
 	importInputs             map[string]any
-	// Checkout configs from all imported files (append in order; main workflow's checkouts take precedence)
-	checkouts []string // JSON-encoded checkout values, one per import
 	// First engine.mcp.tool-timeout / engine.mcp.session-timeout found across all imported files (first-wins strategy)
 	mergedEngineMCPToolTimeout    string // Go duration string (e.g. "10m", "30s")
 	mergedEngineMCPSessionTimeout string // Go duration string (e.g. "4h", "30m")
@@ -154,7 +152,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 	return result
 }
 func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult) {
-	result.MergedCheckout = strings.Join(acc.checkouts, "\n")
 	result.MergedEngineMCPToolTimeout = acc.mergedEngineMCPToolTimeout
 	result.MergedEngineMCPSessionTimeout = acc.mergedEngineMCPSessionTimeout
 	result.MergedEngineModel = acc.mergedEngineModel
