@@ -4,8 +4,6 @@ package dailyaicredits
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -103,7 +101,7 @@ func (r Resolved) DryRun(hasPerRunLimit, perRunDisabled bool) (Resolved, DryRunO
 		}
 	}
 	limit := strings.TrimSpace(r.Limit)
-	if isExpression(limit) {
+	if actionslanguageservice.IsWholeExpression(limit) {
 		return suppressed, DryRunOverride{
 			Set: true,
 			Raw: limit,
@@ -159,7 +157,7 @@ func Resolve(main Config, imports []Config) Resolved {
 
 	resolved := Resolved{
 		Disabled:  main.Disabled,
-		GitHubApp: cloneGitHubApp(main.GitHubApp),
+		GitHubApp: main.GitHubApp.Clone(),
 	}
 
 	switch {
@@ -268,15 +266,10 @@ func decodeLimitValue(raw any) (string, bool, error) {
 	if normalized, ok := typeutil.NormalizeInt64KMSuffix(trimmed); ok {
 		return normalized, false, nil
 	}
-	if isExpression(trimmed) {
+	if actionslanguageservice.IsWholeExpression(trimmed) {
 		return trimmed, false, nil
 	}
 	return "", false, nil
-}
-
-func isExpression(source string) bool {
-	spans, err := actionslanguageservice.ExtractExpressions(source)
-	return err == nil && len(spans) == 1 && spans[0].Start == 0 && spans[0].End == len(source)
 }
 
 func parseNumericLimit(raw string) int64 {
@@ -287,18 +280,4 @@ func parseNumericLimit(raw string) int64 {
 		return parsed
 	}
 	return 0
-}
-
-func cloneGitHubApp(app *githubapp.Config) *githubapp.Config {
-	if app == nil {
-		return nil
-	}
-	cp := *app
-	if app.Repositories != nil {
-		cp.Repositories = slices.Clone(app.Repositories)
-	}
-	if app.Permissions != nil {
-		cp.Permissions = maps.Clone(app.Permissions)
-	}
-	return &cp
 }

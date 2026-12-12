@@ -3,6 +3,7 @@
 package checkout
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -91,6 +92,13 @@ func TestDecode(t *testing.T) {
 	t.Run("rejects path escaping workspace", func(t *testing.T) {
 		_, err := Decode(map[string]any{"path": "../outside"})
 		require.ErrorContains(t, err, "checkout.path must not contain \"..\" segments")
+	})
+
+	t.Run("rejects fractional and out-of-range fetch-depth values", func(t *testing.T) {
+		for _, value := range []any{1.5, ^uint64(0), float64(1 << 54), math.NaN()} {
+			_, err := Decode(map[string]any{"fetch-depth": value})
+			require.ErrorContains(t, err, "checkout.fetch-depth must be an integer")
+		}
 	})
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 const (
@@ -43,7 +44,7 @@ type Config struct {
 // NeedsLockStopTime reports whether resolving this config's stop-after value
 // may reuse an existing lock file stop time when refresh is not requested.
 func (c Config) NeedsLockStopTime() bool {
-	return c.StopAfter != "" && !isExpression(c.StopAfter)
+	return c.StopAfter != "" && !actionslanguageservice.IsWholeExpression(c.StopAfter)
 }
 
 // ResolveOptions supplies compiler-owned inputs needed to resolve run-gating
@@ -111,14 +112,14 @@ func (r Resolved) DryRun() Resolved {
 // on.admission from a workflow's on: section. Nil, string, and list trigger
 // forms have no run-gating keys and return the zero Config.
 func Decode(on any) (Config, error) {
-	switch onVal := on.(type) {
-	case nil, string, []any, []string:
-		return Config{}, nil
-	case map[string]any:
-		return decodeOnMap(onVal)
-	default:
+	onMap, ok, err := slicedecode.OnMap(on)
+	if err != nil {
 		return Config{}, fmt.Errorf("invalid on: section format, got %T. Expected string or object. Example: on: push or on:\n  push:\n    branches: [main]", on)
 	}
+	if !ok {
+		return Config{}, nil
+	}
+	return decodeOnMap(onMap)
 }
 
 func decodeOnMap(onMap map[string]any) (Config, error) {
@@ -187,7 +188,7 @@ func resolveStopAfter(raw string, opts ResolveOptions) (stopTime string, authore
 	if raw == "" {
 		return "", false, "", nil
 	}
-	if isExpression(raw) {
+	if actionslanguageservice.IsWholeExpression(raw) {
 		return raw, false, "Stop-after is a GitHub Actions expression, resolved at runtime: " + raw, nil
 	}
 
@@ -262,11 +263,6 @@ func decodeCooldown(raw any) (time.Duration, error) {
 		return 0, fmt.Errorf("on.cooldown: duration %q must be at least %s", str, minimumCooldown)
 	}
 	return duration, nil
-}
-
-func isExpression(source string) bool {
-	spans, err := actionslanguageservice.ExtractExpressions(source)
-	return err == nil && len(spans) == 1 && spans[0].Start == 0 && spans[0].End == len(source)
 }
 
 func parseStopAfterDelta(deltaStr string) (*stopAfterDelta, error) {

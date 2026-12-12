@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -159,18 +158,10 @@ func (a *GitHubAppAuth) Clone() *GitHubAppAuth {
 	if a == nil {
 		return nil
 	}
-	cp := &GitHubAppAuth{Audience: a.Audience}
-	if a.Credentials != nil {
-		cred := *a.Credentials
-		if a.Credentials.Repositories != nil {
-			cred.Repositories = slices.Clone(a.Credentials.Repositories)
-		}
-		if a.Credentials.Permissions != nil {
-			cred.Permissions = maps.Clone(a.Credentials.Permissions)
-		}
-		cp.Credentials = &cred
+	return &GitHubAppAuth{
+		Audience:    a.Audience,
+		Credentials: a.Credentials.Clone(),
 	}
-	return cp
 }
 
 // WorkloadIdentity configures cloud workload identity federation for OTLP export.
@@ -859,13 +850,8 @@ func shouldRewriteAuthorizationForSentry(endpoint string) bool {
 			return strings.Contains(host, "sentry")
 		}
 	}
-	if isWholeExpression(trimmed) {
+	if actionslanguageservice.IsWholeExpression(trimmed) {
 		return sentryEndpointExpressionPattern.MatchString(trimmed)
 	}
 	return strings.Contains(lowerTrimmed, "sentry")
-}
-
-func isWholeExpression(source string) bool {
-	spans, err := actionslanguageservice.ExtractExpressions(source)
-	return err == nil && len(spans) == 1 && spans[0].Start == 0 && spans[0].End == len(source)
 }

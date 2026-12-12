@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -375,9 +375,13 @@ func decodeHostedWeb(raw any) (*HostedWebPolicy, error) {
 			policy.Blocked = blocked
 		}
 		if maxUsesVal, exists := value["max-uses"]; exists && maxUsesVal != nil {
-			maxUses, err := decodeInt("network.hosted-web.max-uses", maxUsesVal)
+			maxUses, err := slicedecode.Int(maxUsesVal, "network.hosted-web.max-uses")
 			if err != nil {
-				return nil, err
+				switch maxUsesVal.(type) {
+				case int64, uint64:
+					return nil, err
+				}
+				return nil, fmt.Errorf("network.hosted-web.max-uses: expected integer, got %s", describeValueType(maxUsesVal))
 			}
 			policy.MaxUses = maxUses
 		}
@@ -406,30 +410,6 @@ func decodeStringSlice(fieldPath string, value any) ([]string, error) {
 		return result, nil
 	default:
 		return nil, fmt.Errorf("%s: expected array of strings, got %s", fieldPath, describeValueType(value))
-	}
-}
-
-func decodeInt(fieldPath string, value any) (int, error) {
-	switch v := value.(type) {
-	case int:
-		return v, nil
-	case int64:
-		if v < math.MinInt || v > math.MaxInt {
-			return 0, fmt.Errorf("%s: integer value %d out of range", fieldPath, v)
-		}
-		return int(v), nil
-	case uint64:
-		if v > math.MaxInt {
-			return 0, fmt.Errorf("%s: integer value %d out of range", fieldPath, v)
-		}
-		return int(v), nil
-	case float64:
-		if math.IsNaN(v) || math.IsInf(v, 0) || v != math.Trunc(v) || v < math.MinInt || v > math.MaxInt {
-			return 0, fmt.Errorf("%s: expected integer, got number", fieldPath)
-		}
-		return int(v), nil
-	default:
-		return 0, fmt.Errorf("%s: expected integer, got %s", fieldPath, describeValueType(value))
 	}
 }
 

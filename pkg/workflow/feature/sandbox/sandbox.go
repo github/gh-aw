@@ -641,7 +641,7 @@ func decodeAgentScalarFields(agentObj map[string]any, cfg *AgentConfig) {
 			}
 			cfg.ModelFallback = &value
 		case string:
-			if isExpression(v) {
+			if actionslanguageservice.IsWholeExpression(v) {
 				value := v
 				cfg.ModelFallback = &value
 			}
@@ -939,9 +939,4 @@ func extractIntList(raw any) []int {
 	default:
 		return nil
 	}
-}
-
-func isExpression(source string) bool {
-	spans, err := actionslanguageservice.ExtractExpressions(source)
-	return err == nil && len(spans) == 1 && spans[0].Start == 0 && spans[0].End == len(source)
 }

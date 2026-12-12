@@ -259,22 +259,10 @@ func decodeDockerImagePullPolicy(raw any) (DockerImagePullPolicy, error) {
 }
 
 func decodeGitHubApp(raw any) (*githubapp.Config, error) {
-	if raw == nil {
-		return nil, nil
-	}
-	var appMap map[string]any
-	switch typed := raw.(type) {
-	case map[string]any:
-		appMap = typed
-	case map[string]string:
-		appMap = make(map[string]any, len(typed))
-		for key, value := range typed {
-			appMap[key] = value
-		}
-	default:
+	app, err := githubapp.Decode(raw, "github-app")
+	if err != nil {
 		return nil, fmt.Errorf("github-app has an unsupported type, expected an object: %T", raw)
 	}
-	app := githubapp.Parse(appMap)
 	if !app.HasRequiredCredentials() {
 		return nil, nil
 	}

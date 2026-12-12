@@ -8,6 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 var (
@@ -76,36 +78,32 @@ type ResolveOptions struct {
 // Decode decodes on.slash_command (or deprecated on.command) and on.label_command
 // from a workflow's on: section.
 func Decode(onSection any) (Config, error) {
-	switch onVal := onSection.(type) {
-	case nil, string, []any, []string:
-		return Config{}, nil
-	case map[string]any:
-		var cfg Config
-		var err error
-
-		if raw, exists := onVal["slash_command"]; exists {
-			cfg.Slash, err = decodeSlash(raw, "slash_command", false)
-			if err != nil {
-				return Config{}, err
-			}
-		} else if raw, exists := onVal["command"]; exists {
-			cfg.Slash, err = decodeSlash(raw, "command", true)
-			if err != nil {
-				return Config{}, err
-			}
-		}
-
-		if raw, exists := onVal["label_command"]; exists {
-			cfg.Label, err = decodeLabel(raw)
-			if err != nil {
-				return Config{}, err
-			}
-		}
-
-		return cfg, nil
-	default:
-		return Config{}, fmt.Errorf("invalid on: section format, expected a string, list, or object, got %T", onSection)
+	onVal, ok, err := slicedecode.OnMap(onSection)
+	if err != nil || !ok {
+		return Config{}, err
 	}
+
+	var cfg Config
+	if raw, exists := onVal["slash_command"]; exists {
+		cfg.Slash, err = decodeSlash(raw, "slash_command", false)
+		if err != nil {
+			return Config{}, err
+		}
+	} else if raw, exists := onVal["command"]; exists {
+		cfg.Slash, err = decodeSlash(raw, "command", true)
+		if err != nil {
+			return Config{}, err
+		}
+	}
+
+	if raw, exists := onVal["label_command"]; exists {
+		cfg.Label, err = decodeLabel(raw)
+		if err != nil {
+			return Config{}, err
+		}
+	}
+
+	return cfg, nil
 }
 
 func decodeSlash(raw any, key string, deprecated bool) (SlashConfig, error) {
@@ -292,31 +290,16 @@ func hasOnlyAllowedEventTypes(eventValue any, allowed ...string) bool {
 	if !exists {
 		return false
 	}
-	switch v := rawTypes.(type) {
-	case []string:
-		if len(v) == 0 {
-			return false
-		}
-		for _, t := range v {
-			if !slices.Contains(allowed, t) {
-				return false
-			}
-		}
-		return true
-	case []any:
-		if len(v) == 0 {
-			return false
-		}
-		for _, item := range v {
-			t, ok := item.(string)
-			if !ok || !slices.Contains(allowed, t) {
-				return false
-			}
-		}
-		return true
-	default:
+	types, err := slicedecode.StringList(rawTypes, "types")
+	if err != nil || len(types) == 0 {
 		return false
 	}
+	for _, t := range types {
+		if !slices.Contains(allowed, t) {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizeStringSlice(raw any) []string {

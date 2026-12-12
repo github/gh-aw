@@ -194,8 +194,20 @@ func TestDecodeUserRateLimit(t *testing.T) {
 		_, err = triggeraccess.Decode(nil, map[string]any{"max-runs-per-window": true})
 		require.ErrorContains(t, err, "user-rate-limit.max-runs-per-window must be an integer")
 
+		_, err = triggeraccess.Decode(nil, map[string]any{"max-runs-per-window": 1.5})
+		require.ErrorContains(t, err, "user-rate-limit.max-runs-per-window must be an integer, got fractional number 1.5")
+
+		_, err = triggeraccess.Decode(nil, map[string]any{"max-runs-per-window": ^uint64(0)})
+		require.ErrorContains(t, err, "user-rate-limit.max-runs-per-window integer value")
+
 		_, err = triggeraccess.Decode(nil, map[string]any{"window": "60m"})
 		require.ErrorContains(t, err, "user-rate-limit.window must be an integer")
+
+		_, err = triggeraccess.Decode(nil, map[string]any{"window": 3.5})
+		require.ErrorContains(t, err, "user-rate-limit.window must be an integer, got fractional number 3.5")
+
+		_, err = triggeraccess.Decode(nil, map[string]any{"window": float64(1 << 54)})
+		require.ErrorContains(t, err, "user-rate-limit.window integer value")
 
 		_, err = triggeraccess.Decode(nil, map[string]any{"events": 123})
 		require.ErrorContains(t, err, "user-rate-limit.events must be a string or list of strings")

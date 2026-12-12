@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 var folderPattern = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
@@ -21,23 +23,11 @@ type Config struct {
 // Decode decodes, validates, normalizes, and deduplicates an ambient-folders
 // frontmatter section. A nil or empty list returns the zero Config.
 func Decode(section any) (Config, error) {
-	if section == nil {
-		return Config{}, nil
-	}
-	var raw []string
-	switch values := section.(type) {
-	case []any:
-		raw = make([]string, 0, len(values))
-		for _, value := range values {
-			folder, ok := value.(string)
-			if !ok {
-				return Config{}, errors.New("ambient-folders entry has an unsupported type, expected a string folder path. Example: ambient-folders: [docs, src/lib]")
-			}
-			raw = append(raw, folder)
+	raw, err := slicedecode.StringList(section, "ambient-folders")
+	if err != nil {
+		if _, isSlice := section.([]any); isSlice {
+			return Config{}, errors.New("ambient-folders entry has an unsupported type, expected a string folder path. Example: ambient-folders: [docs, src/lib]")
 		}
-	case []string:
-		raw = values
-	default:
 		return Config{}, errors.New("ambient-folders has an unsupported type, expected an array of folder path strings. Example: ambient-folders: [docs, src/lib]")
 	}
 	normalized, err := normalizeFolders(raw)
