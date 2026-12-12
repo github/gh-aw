@@ -23,7 +23,10 @@ checkout:
 # Workflow with an explicitly blank checkout setting
 `), 0644))
 
-	data, err := NewCompiler().ParseWorkflowFile(workflowPath)
+	compiler := NewCompiler()
+	// Null is rejected by the schema; exercise the compiler's skip-validation path.
+	compiler.SetSkipValidation(true)
+	data, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err)
 	require.True(t, data.IsPullRequestTarget)
 	assert.False(t, data.CheckoutDisabled)
