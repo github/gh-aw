@@ -14,16 +14,13 @@ func (c *Compiler) resolveCheckout(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	section, present := frontmatter[checkout.FieldName]
-	mainCfg, err := checkout.Decode(section)
+	mainCfg, err := decodeSection(frontmatter, checkout.FieldName, checkout.Decode)
 	if err != nil {
 		return &frontmatterConfigError{
 			field: checkout.FieldName,
 			cause: fmt.Errorf("invalid checkout configuration: %w", err),
 		}
 	}
-	// A present YAML null counts as explicit for pull_request_target auto-disable.
-	mainCfg.Present = present
 
 	var importedCfgs []checkout.Config
 	if !mainCfg.Disabled {

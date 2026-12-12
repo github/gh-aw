@@ -11,28 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPullRequestTargetCheckoutNullPreservesExplicitSetting(t *testing.T) {
-	workflowPath := filepath.Join(t.TempDir(), "null-checkout.md")
-	require.NoError(t, os.WriteFile(workflowPath, []byte(`---
-on: pull_request_target
-permissions:
-  contents: read
-checkout:
----
-
-# Workflow with an explicitly blank checkout setting
-`), 0644))
-
-	compiler := NewCompiler()
-	// Null is rejected by the schema; exercise the compiler's skip-validation path.
-	compiler.SetSkipValidation(true)
-	data, err := compiler.ParseWorkflowFile(workflowPath)
-	require.NoError(t, err)
-	require.True(t, data.IsPullRequestTarget)
-	assert.False(t, data.CheckoutDisabled)
-	assert.Empty(t, data.CheckoutConfigs)
-}
-
 // TestCheckoutImportFromSharedWorkflow tests that a checkout block defined in a shared
 // workflow is inherited by the importing workflow.
 func TestCheckoutImportFromSharedWorkflow(t *testing.T) {
