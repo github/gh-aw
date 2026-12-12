@@ -134,22 +134,44 @@ func TestSpec_PublicAPI_ResolvePullRequest_ExplicitPriority(t *testing.T) {
 
 // TestSpec_Types_IntentRecord_IndependentState checks the documented lack of
 // shared mutable state between a returned record and its caller.
-// SPEC_MISMATCH: Explicit intent records currently share their Labels slice with
-// the caller, contrary to the README's independent-state guarantee.
 func TestSpec_Types_IntentRecord_IndependentState(t *testing.T) {
 	t.Parallel()
+	key := "original"
 	explicit := &intent.IntentRecord{
-		Status: intent.AttributionMapped,
-		Source: intent.SourceExplicitMetadata,
-		Labels: []string{"security"},
+		Status:    intent.AttributionMapped,
+		Source:    intent.SourceExplicitMetadata,
+		Labels:    []string{"security"},
+		Domains:   []string{"production"},
+		IntentKey: &key,
 	}
 	record := (intent.Resolver{}).ResolvePullRequest(intent.PullRequestData{ExplicitIntent: explicit})
 
 	explicit.Labels[0] = "changed-input"
+	explicit.Domains[0] = "changed-input"
+	*explicit.IntentKey = "changed-input"
 	assert.Equal(t, []string{"security"}, record.Labels, "changing caller-owned labels should not change the returned record")
+	assert.Equal(t, []string{"production"}, record.Domains)
+	require.NotNil(t, record.IntentKey)
+	assert.Equal(t, "original", *record.IntentKey)
 	require.Len(t, record.Labels, 1, "the returned record should retain its label")
+	require.Len(t, record.Domains, 1)
 	record.Labels[0] = "changed-result"
+	record.Domains[0] = "changed-result"
+	*record.IntentKey = "changed-result"
 	assert.Equal(t, []string{"changed-input"}, explicit.Labels, "changing returned labels should not change the caller-owned record")
+	assert.Equal(t, []string{"changed-input"}, explicit.Domains)
+	assert.Equal(t, "changed-input", *explicit.IntentKey)
+}
+
+func TestSpec_Types_IntentRecord_EmptyState(t *testing.T) {
+	t.Parallel()
+	for _, explicit := range []intent.IntentRecord{
+		{},
+		{Labels: []string{}, Domains: []string{}},
+	} {
+		record := (intent.Resolver{}).ResolvePullRequest(intent.PullRequestData{ExplicitIntent: &explicit})
+		assert.Equal(t, explicit, record)
+	}
 }
 
 // TestSpec_PublicAPI_ResolvePullRequest_SingleClosingIssue validates that a single
