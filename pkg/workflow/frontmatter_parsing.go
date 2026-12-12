@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
@@ -40,6 +41,10 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 		return nil, &frontmatterConfigError{field: "github-app", cause: err}
 	}
 	githubApp := policyCfg.GitHubApp
+	networkCfg, err := decodeMainNetwork(frontmatter)
+	if err != nil {
+		return nil, err
+	}
 	if value, exists := frontmatter["tracker-id"]; exists {
 		if _, ok := value.(string); !ok {
 			frontmatterTypesLog.Printf("Invalid tracker-id type: %T", value)
@@ -50,9 +55,14 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 		}
 	}
 	normalized := normalizeFrontmatterConfig(frontmatter)
+	delete(normalized, network.FieldName)
 	config, err := decodeFrontmatterConfig(normalized)
 	if err != nil {
 		return nil, err
+	}
+	if networkCfg.ExplicitlyDefined {
+		cfg := networkCfg
+		config.Network = &cfg
 	}
 	config.Description = strings.TrimSpace(config.Description)
 	config.Intent = strings.TrimSpace(config.Intent)

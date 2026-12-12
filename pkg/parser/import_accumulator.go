@@ -24,7 +24,6 @@ type importAccumulator struct {
 	preAgentStepsBuilder     strings.Builder
 	runtimesBuilder          strings.Builder
 	servicesBuilder          strings.Builder
-	networkBuilder           strings.Builder
 	permissionsBuilder       strings.Builder
 	postStepsBuilder         strings.Builder
 	jobsBuilder              strings.Builder   // Jobs from imported YAML workflows
@@ -125,7 +124,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedRunsOn:                  acc.runsOn,
 		MergedRunInstallScripts:       acc.runInstallScripts,
 		MergedServices:                acc.servicesBuilder.String(),
-		MergedNetwork:                 acc.networkBuilder.String(),
 		MergedPermissions:             acc.permissionsBuilder.String(),
 		MergedPostSteps:               acc.postStepsBuilder.String(),
 		MergedCaches:                  acc.caches,

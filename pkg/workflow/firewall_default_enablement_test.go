@@ -200,10 +200,11 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 		}
 
 		// Extract network permissions
-		networkPerms := c.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
+		networkPerms := &decoded
 
 		// Enable firewall by default
 		enableFirewallByDefaultForCopilot(engineConfig.ID, networkPerms, nil)
@@ -269,10 +270,11 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 		}
 
 		// Extract network permissions
-		networkPerms := c.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
+		networkPerms := &decoded
 
 		sandboxSlice, err := c.resolveSandbox(frontmatter, nil)
 		if err != nil {
@@ -333,10 +335,11 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 		}
 
 		// Extract network permissions
-		networkPerms := c.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
+		networkPerms := &decoded
 
 		// Enable firewall by default (should not affect non-copilot engines)
 		enableFirewallByDefaultForCopilot(engineConfig.ID, networkPerms, nil)
@@ -376,10 +379,11 @@ func TestDailyTeamStatusFirewallEnabled(t *testing.T) {
 		}
 
 		// Extract network permissions
-		networkPerms := c.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
+		networkPerms := &decoded
 
 		if len(networkPerms.Allowed) != 1 || networkPerms.Allowed[0] != "defaults" {
 			t.Errorf("Expected network allowed to be ['defaults'], got %v", networkPerms.Allowed)

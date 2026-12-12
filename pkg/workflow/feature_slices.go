@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
@@ -70,6 +71,8 @@ type FeatureSlices struct {
 	Sandbox sandbox.Config
 
 	MCPScripts mcpscripts.Config
+
+	Network network.Config
 
 	Runner runner.Config
 

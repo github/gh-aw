@@ -9,10 +9,7 @@ import (
 
 // TestFirewallLogLevelParsing tests handling of deprecated network.firewall parsing.
 func TestFirewallLogLevelParsing(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.SetSkipValidation(true)
-
-	t.Run("network.firewall object is ignored during extraction", func(t *testing.T) {
+	t.Run("network.firewall object is ignored during decoding", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"network": map[string]any{
 				"firewall": map[string]any{
@@ -21,9 +18,9 @@ func TestFirewallLogLevelParsing(t *testing.T) {
 			},
 		}
 
-		networkPerms := compiler.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Network permissions should not be nil")
+		networkPerms, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Network permissions decode failed: %v", err)
 		}
 
 		if networkPerms.Firewall != nil {

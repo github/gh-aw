@@ -453,7 +453,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"mcp-servers":           map[string]any{"server-a": map[string]any{"url": "https://a.example.com"}},
 		"safe-outputs":          map[string]any{"enabled": true},
 		"runtimes":              map[string]any{"node": map[string]any{"version": "24"}},
-		"network":               map[string]any{"allow": []any{"github.com"}},
 		"permissions":           map[string]any{"contents": "read"},
 	}
 	second := map[string]any{
@@ -465,7 +464,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"mcp-servers":           map[string]any{"server-b": map[string]any{"url": "https://b.example.com"}},
 		"safe-outputs":          map[string]any{"mode": "strict"},
 		"runtimes":              map[string]any{"python": map[string]any{"version": "3.12"}},
-		"network":               map[string]any{"allow": []any{"api.github.com"}},
 		"permissions":           map[string]any{"issues": "write"},
 	}
 
@@ -484,8 +482,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	assert.Contains(t, acc.mcpServersBuilder.String(), "server-b")
 	assert.Contains(t, acc.runtimesBuilder.String(), "node")
 	assert.Contains(t, acc.runtimesBuilder.String(), "python")
-	assert.Contains(t, acc.networkBuilder.String(), "github.com")
-	assert.Contains(t, acc.networkBuilder.String(), "api.github.com")
 	assert.Contains(t, acc.permissionsBuilder.String(), "contents")
 	assert.Contains(t, acc.permissionsBuilder.String(), "issues")
 }

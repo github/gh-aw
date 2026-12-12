@@ -130,6 +130,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		TopLevelGitHubApp:         policy.GitHubApp,
 		Slices: FeatureSlices{
 			WorkflowPolicy: policy,
+			Network:        networkSliceValue(engineSetup.networkPermissions),
 			Sandbox:        resolvedSandbox,
 			Runner:         runnerCfg,
 			LSP:            toolsResult.lsp,

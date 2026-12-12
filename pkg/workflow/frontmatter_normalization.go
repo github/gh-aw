@@ -26,9 +26,6 @@ func normalizePermissionsShorthand(frontmatter map[string]any) {
 }
 
 func normalizeStringObjectShorthands(frontmatter map[string]any) {
-	if network, ok := frontmatter["network"].(string); ok {
-		frontmatter["network"] = map[string]any{"allowed": []any{network}}
-	}
 	if environment, ok := frontmatter["environment"].(string); ok {
 		frontmatter["environment"] = map[string]any{"name": environment}
 	}

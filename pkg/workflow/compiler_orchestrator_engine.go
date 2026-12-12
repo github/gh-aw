@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
@@ -46,8 +47,12 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		return nil, err
 	}
 	preservedMaxTurns, preservedMaxAICredits, preservedMaxRuns, preservedMaxTurnCacheMisses := extractEngineBudgetLimits(engineConfig)
-	networkPermissions := defaultNetworkPermissions(c.extractNetworkPermissions(result.Frontmatter))
-	if err := c.runStrictFrontmatterValidations(result.Frontmatter, networkPermissions); err != nil {
+	mainNetwork, err := decodeMainNetwork(result.Frontmatter)
+	if err != nil {
+		return nil, err
+	}
+	preMergeNetwork := network.ApplyDefault(mainNetwork)
+	if err := c.runStrictFrontmatterValidations(result.Frontmatter, &preMergeNetwork); err != nil {
 		return nil, err
 	}
 	engineSetting, engineConfig = c.applyEngineOverride(engineSetting, engineConfig)
@@ -55,10 +60,11 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err := c.validateEarlyEngineSetting(result.Frontmatter, engineSetting, engineConfig); err != nil {
 		return nil, c.formatUnknownEngineError(result, cleanPath, content, err)
 	}
-	importsResult, networkPermissions, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, engineSetting, networkPermissions)
+	importsResult, resolvedNetwork, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, engineSetting, mainNetwork)
 	if err != nil {
 		return nil, err
 	}
+	networkPermissions := &resolvedNetwork
 	sandboxSlice, err := c.resolveSandbox(result.Frontmatter, importsResult)
 	if err != nil {
 		return nil, err
@@ -192,13 +198,6 @@ func extractEngineBudgetLimits(engineConfig *EngineConfig) (string, int64, int, 
 	return engineConfig.MaxTurns, engineConfig.MaxAICredits, engineConfig.MaxRuns, engineConfig.MaxTurnCacheMisses
 }
 
-func defaultNetworkPermissions(networkPermissions *NetworkPermissions) *NetworkPermissions {
-	if networkPermissions != nil {
-		return networkPermissions
-	}
-	return &NetworkPermissions{Allowed: []string{"defaults"}}
-}
-
 func (c *Compiler) validateAndRegisterInlineEngineConfig(engineConfig *EngineConfig) error {
 	if engineConfig == nil || !engineConfig.IsInlineDefinition {
 		return nil
@@ -281,8 +280,8 @@ func (c *Compiler) processEngineImportsAndMerge(
 	content []byte,
 	markdownDir string,
 	engineSetting string,
-	networkPermissions *NetworkPermissions,
-) (*parser.ImportsResult, *NetworkPermissions, error) {
+	mainNetwork network.Config,
+) (*parser.ImportsResult, network.Config, error) {
 	orchestratorEngineLog.Printf("Processing imports from frontmatter")
 	importCache := c.getSharedImportCache()
 	importsResult, err := parser.ProcessImportsFromFrontmatterWithSource(result.Frontmatter, markdownDir, importCache, cleanPath, string(content))
@@ -290,30 +289,27 @@ func (c *Compiler) processEngineImportsAndMerge(
 		orchestratorEngineLog.Printf("Import processing failed: %v", err)
 		var cycleErr *parser.ImportCycleError
 		if errors.As(err, &cycleErr) {
-			return nil, nil, parser.FormatImportCycleError(cycleErr)
+			return nil, network.Config{}, parser.FormatImportCycleError(cycleErr)
 		}
-		return nil, nil, err
+		return nil, network.Config{}, err
 	}
 	if err := scanImportedMarkdownFiles(importsResult.ImportedFiles, markdownDir, importCache); err != nil {
-		return nil, nil, err
+		return nil, network.Config{}, err
 	}
-	if importsResult.MergedNetwork != "" {
-		orchestratorEngineLog.Printf("Merging network permissions from imports")
-		networkPermissions, err = c.MergeNetworkPermissions(networkPermissions, importsResult.MergedNetwork)
-		if err != nil {
-			orchestratorEngineLog.Printf("Network permissions merge failed: %v", err)
-			return nil, nil, fmt.Errorf("failed to merge network permissions: %w", err)
-		}
+	resolvedNetwork, err := c.resolveNetwork(result.Frontmatter, mainNetwork, importsResult)
+	if err != nil {
+		orchestratorEngineLog.Printf("Network permissions resolution failed: %v", err)
+		return nil, network.Config{}, err
 	}
 	if importsResult.MergedPermissions != "" {
 		orchestratorEngineLog.Printf("Validating included permissions")
 		topLevelPermissions := c.extractPermissions(result.Frontmatter)
 		if err := c.ValidateIncludedPermissions(topLevelPermissions, importsResult.MergedPermissions); err != nil {
 			orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
-			return nil, nil, fmt.Errorf("permission validation failed: %w", err)
+			return nil, network.Config{}, fmt.Errorf("permission validation failed: %w", err)
 		}
 	}
-	return importsResult, networkPermissions, nil
+	return importsResult, resolvedNetwork, nil
 }
 
 func scanImportedMarkdownFiles(importedFiles []string, markdownDir string, importCache *parser.ImportCache) error {
