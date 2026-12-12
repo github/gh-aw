@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -302,7 +303,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("enclaves include the selected executor and shared MCP server", func(t *testing.T) {
 		data := newData()
-		data.Enclaves = EnclavesConfig{&EnclaveConfig{Script: &ScriptEnclaveConfig{}}}
+		data.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -508,8 +509,8 @@ func TestCloudHypervisorValidationAllowsEnclaves(t *testing.T) {
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
 		},
-		Tools:    map[string]any{"github": map[string]any{"mode": "remote"}},
-		Enclaves: EnclavesConfig{{}},
+		Tools:  map[string]any{"github": map[string]any{"mode": "remote"}},
+		Slices: FeatureSlices{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{{}}}},
 	}
 
 	require.NoError(t, validateSandboxConfig(workflowData))

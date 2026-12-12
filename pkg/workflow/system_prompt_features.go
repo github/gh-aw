@@ -162,13 +162,7 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 		features["mcp-cli"] = cliServers
 	}
 	features["checkouts"] = checkouts
-	var enclaves []*EnclaveRepository
-	for _, enclave := range data.Enclaves {
-		if enclave != nil && enclave.Agent != nil {
-			enclaves = append(enclaves, enclave.Repos...)
-		}
-	}
-	features["enclave-repositories"] = enclaves
+	features["enclave-repositories"] = data.Slices.Enclaves.AgentRepositories()
 	maps.Copy(features, systemPromptMemoryFeatures(data))
 	features["safe-outputs"] = systemPromptSafeOutputs(data)
 	return features

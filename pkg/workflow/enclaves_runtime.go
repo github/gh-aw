@@ -9,15 +9,7 @@ import (
 )
 
 func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
-	if workflowData == nil {
-		return false
-	}
-	for _, enclave := range workflowData.Enclaves {
-		if enclave != nil && enclave.Runtime == string(AgentRuntimeCloudHypervisor) {
-			return true
-		}
-	}
-	return false
+	return workflowData != nil && workflowData.Slices.Enclaves.HasCloudHypervisor()
 }
 
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
@@ -59,7 +51,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 	if err := validateCloudHypervisorEnclaveAWFArgs(args, primaryRuntime); err != nil {
 		return err
 	}
-	for i, enclave := range workflowData.Enclaves {
+	for i, enclave := range workflowData.Slices.Enclaves.Entries {
 		if enclave.Runtime != string(AgentRuntimeCloudHypervisor) {
 			return errors.New("enclaves cloud-hypervisor runtime cannot be mixed with Docker or default enclave runtimes; set runtime: cloud-hypervisor on every enclave entry")
 		}
@@ -81,7 +73,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 			if enclave.Agent.Engine != "" && enclave.Agent.Engine != "copilot" {
 				return fmt.Errorf("enclaves[%d].agent.engine %q is not implemented for runtime: cloud-hypervisor; use copilot", i, enclave.Agent.Engine)
 			}
-			if enclave.Agent.GitHub != nil || enclaveGitHubToolsConfig(enclave) != nil {
+			if enclave.Agent.GitHub != nil || enclave.GitHubTools() != nil {
 				return fmt.Errorf("enclaves[%d] cloud-hypervisor static GitHub tools require a scoped executor bearer handoff that is not yet supported; remove agent.github and agent.tools.github", i)
 			}
 			if hasEnabledAWFArg(args, "--no-enable-api-proxy") {
@@ -124,19 +116,10 @@ func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *Enclave
 		strings.TrimSpace(stripExpressionWrapper(data.If)) != cloudHypervisorAgentAcceptanceCondition {
 		return fmt.Errorf("agent acceptance requires workflow %s and if: %s", cloudHypervisorAgentAcceptanceWorkflowID, cloudHypervisorAgentAcceptanceCondition)
 	}
-	manualOnly := false
-	switch triggers := data.RawFrontmatter["on"].(type) {
-	case string:
-		manualOnly = triggers == "workflow_dispatch"
-	case map[string]any:
-		if len(triggers) == 1 {
-			_, manualOnly = triggers["workflow_dispatch"]
-		}
-	}
-	if !manualOnly {
+	if !data.Slices.Enclaves.WorkflowDispatchOnly {
 		return errors.New("agent acceptance requires on: workflow_dispatch without other triggers")
 	}
-	if len(data.Enclaves) != 1 || len(enclave.Repos) != 1 {
+	if len(data.Slices.Enclaves.Entries) != 1 || len(enclave.Repos) != 1 {
 		return fmt.Errorf("agent acceptance requires exactly one agent enclave with only the static public %s repository", cloudHypervisorAgentAcceptanceRepo)
 	}
 	for _, repo := range enclave.Repos {

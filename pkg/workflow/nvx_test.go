@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -173,7 +174,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 		}},
 		{"host ports", func(d *WorkflowData) { d.SandboxConfig.Agent.AllowHostPorts = []int{8080} }},
 		{"service ports", func(d *WorkflowData) { d.ServicePortExpressions = "SERVICE_PORT: ${{ job.services.api.ports['80'] }}" }},
-		{"primary-agent enclaves", func(d *WorkflowData) { d.Enclaves = EnclavesConfig{&EnclaveConfig{}} }},
+		{"primary-agent enclaves", func(d *WorkflowData) { d.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{}}} }},
 		{"custom AWF arguments", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Args = []string{"--enable-host-access"} }},
 	}
 

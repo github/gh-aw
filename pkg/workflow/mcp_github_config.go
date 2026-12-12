@@ -209,7 +209,7 @@ func staticEnclaveWriteSinkGuardPolicy(workflowData *WorkflowData) map[string]an
 	if enclave == nil {
 		return nil
 	}
-	repos := enclaveGitHubAllowedRepos(enclave)
+	repos := enclave.GitHubAllowedRepos()
 	if len(repos) == 0 {
 		return nil
 	}
