@@ -111,3 +111,24 @@ Say hello.
 	assert.Contains(t, lock, "--exclude-env OTEL_EXPORTER_OTLP_HEADERS")
 	assert.Contains(t, lock, "--exclude-env WORKFLOW_PRIVATE_HEADER")
 }
+
+func TestCompileExcludedEnvRejectsMalformedMarkdownImport(t *testing.T) {
+	dir := t.TempDir()
+	mainPath := filepath.Join(dir, "main.md")
+	require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+imports: [shared.md]
+---
+Say hello.
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte(`---
+excluded-env: HOST_ONLY
+---
+Shared instructions.
+`), 0o600))
+
+	err := NewCompiler().CompileWorkflow(mainPath)
+	require.ErrorContains(t, err, `import "shared.md"`)
+	require.ErrorContains(t, err, "excluded-env must be a list of strings")
+}

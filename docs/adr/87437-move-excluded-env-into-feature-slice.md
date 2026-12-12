@@ -31,7 +31,7 @@ Three consumers read the result: AWF agent exclusions (`ComputeAWFExcludeEnvVarN
 **Positive**
 - One decoder and one resolver own `excluded-env`, with unit tests for decoding, union, deduplication, sorting, and non-aliasing.
 - All three consumers read through one adapter.
-- Malformed imported values are reported with the import path, as covered by tests.
+- Malformed imported values fail compilation with the import path, even in plain Markdown includes. Previously, a scalar exclusion in such an include could be silently dropped.
 - The change gives later agent-side migrations a small, concrete template.
 
 **Negative**
