@@ -2,10 +2,8 @@ package workflow
 
 import (
 	"maps"
-	"strconv"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
@@ -106,10 +104,9 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	result.Slices.Observability = result.Slices.Observability.DryRun()
 	result.Slices.Reactions = result.Slices.Reactions.DryRun()
 	result.RawFrontmatter = maps.Clone(data.RawFrontmatter)
-	delete(result.RawFrontmatter, maxDailyAICreditsField)
 	frontmatter := *data.ParsedFrontmatter
 	result.ParsedFrontmatter = &frontmatter
-	prepareDryRunCreditLimits(&result, data)
+	applyDryRunDailyAICredits(&result, data)
 	value := false
 	result.StatusComment = &value
 	result.StatusCommentFailureOnly = false
@@ -122,47 +119,6 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	disableConclusionIssueReporting(&outputs)
 	result.SafeOutputs = &outputs
 	return &result
-}
-
-func prepareDryRunCreditLimits(result, original *WorkflowData) {
-	result.MaxDailyAICredits = nil
-	result.MaxDailyAICreditsExplicit = false
-	result.MaxDailyAICBackend = ""
-	result.MaxDailyAICreditsGitHubApp = nil
-	result.MaxDailyAICContinueOnError = false
-	if original.MaxDailyAICredits == nil {
-		return
-	}
-	if original.EngineConfig != nil && original.EngineConfig.MaxAICredits > 0 {
-		return
-	}
-	if value, ok := original.RawFrontmatter["max-ai-credits"].(string); ok && isExpression(value) {
-		return
-	}
-	if !original.MaxDailyAICreditsExplicit && (original.EngineConfig == nil || original.EngineConfig.MaxAICredits == 0) {
-		return
-	}
-	budget := *original.MaxDailyAICredits
-	engine := EngineConfig{}
-	if original.EngineConfig != nil {
-		engine = *original.EngineConfig
-	}
-	if isExpression(budget) {
-		engine.MaxAICredits = 0
-	} else {
-		engine.MaxAICredits = parseMaxAICreditsValue(budget)
-	}
-	if !original.MaxDailyAICreditsExplicit {
-		engine.MaxAICredits = constants.DefaultMaxAICredits
-		budget = strconv.FormatInt(engine.MaxAICredits, 10)
-	}
-	result.EngineConfig = &engine
-	if result.RawFrontmatter == nil {
-		result.RawFrontmatter = make(map[string]any)
-	}
-	result.RawFrontmatter["max-ai-credits"] = budget
-	value := TemplatableInt32(budget)
-	result.ParsedFrontmatter.MaxAICredits = &value
 }
 
 func disableConclusionIssueCreation(config *IssueReportingConfig) *IssueReportingConfig {

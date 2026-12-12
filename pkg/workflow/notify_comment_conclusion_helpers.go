@@ -516,7 +516,7 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) []string {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_TOTAL: ${{ needs.%s.outputs.daily_ai_credits_total }}\n", constants.ActivationJobName))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_ESTIMATED: ${{ needs.%s.outputs.daily_ai_credits_estimated }}\n", constants.ActivationJobName))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_THRESHOLD: ${{ needs.%s.outputs.daily_ai_credits_threshold }}\n", constants.ActivationJobName))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_CONTINUE_ON_ERROR: %q\n", strconv.FormatBool(data.MaxDailyAICContinueOnError)))
+		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_CONTINUE_ON_ERROR: %q\n", strconv.FormatBool(data.Slices.DailyAICredits.ContinueOnError)))
 	}
 	return envVars
 }
@@ -884,7 +884,7 @@ func (c *Compiler) buildConclusionCustomPrerequisitesFailedCondition(data *Workf
 		&NotNode{Child: BuildFunctionCall("cancelled")},
 		BuildEquals(BuildPropertyAccess("needs.activation.result"), BuildStringLiteral("success")),
 	)
-	if hasMaxDailyAICGuardrail(data) && !data.MaxDailyAICContinueOnError {
+	if hasMaxDailyAICGuardrail(data) && !data.Slices.DailyAICredits.ContinueOnError {
 		gate = BuildAnd(gate, BuildNotEquals(BuildPropertyAccess("needs.activation.outputs.daily_ai_credits_guardrail_status"), BuildStringLiteral("quota_blocked")))
 	}
 	return BuildAnd(gate, failed)

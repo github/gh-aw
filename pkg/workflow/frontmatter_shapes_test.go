@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,11 +37,11 @@ max-daily-ai-credits:
 	config, err := ParseFrontmatterConfig(frontmatter)
 	require.NoError(t, err)
 	require.NotNil(t, config)
-	daily, found := resolveMaxDailyAICFromRaw(frontmatter[maxDailyAICreditsField])
-	require.True(t, found)
-	require.NotNil(t, daily)
-	assert.Equal(t, "10000", *daily)
-	assert.Equal(t, "repo-memory", resolveMaxDailyAICBackend(frontmatter, ""))
+	decoded, err := dailyaicredits.Decode(frontmatter[dailyaicredits.FieldName])
+	require.NoError(t, err)
+	daily := dailyaicredits.Resolve(decoded, nil)
+	assert.Equal(t, "10000", daily.Limit)
+	assert.Equal(t, dailyaicredits.BackendRepoMemory, daily.Backend)
 	after, err := json.Marshal(frontmatter)
 	require.NoError(t, err)
 	assert.JSONEq(t, string(before), string(after))
@@ -91,28 +92,33 @@ func TestParseFrontmatterConfigAICreditShapes(t *testing.T) {
 		})
 	}
 
-	for _, value := range []any{10000, "20K", "${{ inputs.budget }}"} {
-		t.Run(fmt.Sprintf("daily object/%v", value), func(t *testing.T) {
+	for _, tc := range []struct {
+		value any
+		want  string
+	}{
+		{10000, "10000"},
+		{"20K", "20000"},
+		{"${{ inputs.budget }}", "${{ inputs.budget }}"},
+	} {
+		t.Run(fmt.Sprintf("daily object/%v", tc.value), func(t *testing.T) {
 			daily := map[string]any{
-				"value": value, "backend": "repo-memory", "continue-on-error": true,
+				"value": tc.value, "backend": "repo-memory", "continue-on-error": true,
 				"github-app": map[string]any{"client-id": "${{ vars.APP_ID }}", "private-key": "${{ secrets.APP_KEY }}"},
 			}
-			frontmatter := map[string]any{"on": "workflow_dispatch", maxDailyAICreditsField: daily}
+			frontmatter := map[string]any{"on": "workflow_dispatch", dailyaicredits.FieldName: daily}
 			before, err := json.Marshal(frontmatter)
 			require.NoError(t, err)
 			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
 			config, err := ParseFrontmatterConfig(frontmatter)
 			require.NoError(t, err)
 			require.NotNil(t, config)
-			resolved, found := resolveMaxDailyAICFromRaw(frontmatter[maxDailyAICreditsField])
-			require.True(t, found)
-			require.NotNil(t, resolved)
-			want := parseMaxDailyAICValue(value)
-			require.NotNil(t, want)
-			assert.Equal(t, *want, *resolved)
-			assert.Equal(t, "repo-memory", resolveMaxDailyAICBackend(frontmatter, ""))
-			assert.True(t, resolveMaxDailyAICContinueOnError(frontmatter, ""))
-			require.NotNil(t, extractMaxDailyAICGitHubApp(frontmatter))
+			decoded, err := dailyaicredits.Decode(frontmatter[dailyaicredits.FieldName])
+			require.NoError(t, err)
+			resolved := dailyaicredits.Resolve(decoded, nil)
+			assert.Equal(t, tc.want, resolved.Limit)
+			assert.Equal(t, dailyaicredits.BackendRepoMemory, resolved.Backend)
+			assert.True(t, resolved.ContinueOnError)
+			require.NotNil(t, resolved.GitHubApp)
 			after, err := json.Marshal(frontmatter)
 			require.NoError(t, err)
 			assert.JSONEq(t, string(before), string(after))
@@ -125,15 +131,15 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 	// must not drop the rest of the central typed view; each feature's own
 	// decoder owns parsing and validating its section.
 	frontmatter := map[string]any{
-		"name":                 "smaller-sections-test",
-		"max-ai-credits":       "20K",
-		"secret-masking":       "non-object-shape",
-		"user-rate-limit":      map[string]any{"max-runs-per-window": "${{ inputs.max }}"},
-		"lsp":                  "non-map-shape",
-		"evals":                []any{"shorthand-question"},
-		"ambient-folders":      []any{"../outside-repo"},
-		"observability":        map[string]any{"otlp": map[string]any{"if-missing": 123}},
-		maxDailyAICreditsField: map[string]any{"backend": "repo-memory"},
+		"name":                   "smaller-sections-test",
+		"max-ai-credits":         "20K",
+		"secret-masking":         "non-object-shape",
+		"user-rate-limit":        map[string]any{"max-runs-per-window": "${{ inputs.max }}"},
+		"lsp":                    "non-map-shape",
+		"evals":                  []any{"shorthand-question"},
+		"ambient-folders":        []any{"../outside-repo"},
+		"observability":          map[string]any{"otlp": map[string]any{"if-missing": 123}},
+		dailyaicredits.FieldName: map[string]any{"backend": "repo-memory"},
 	}
 	before, err := json.Marshal(frontmatter)
 	require.NoError(t, err)

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -222,8 +223,8 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 					}
 				}
 				data := &WorkflowData{
-					RepoMemoryConfig:   &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}},
-					MaxDailyAICBackend: maxDailyAICBackendRepoMemory,
+					RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}},
+					Slices:           FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory}},
 				}
 				c := NewCompiler()
 				activation := strings.Join(c.buildActivationDailyAICGuardrailStep(data), "")

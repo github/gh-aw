@@ -388,7 +388,7 @@ func TestConclusionCustomPrerequisitesPreserveReportingGates(t *testing.T) {
 			}
 			require.Contains(t, job.If, "!(needs.add_comment.outputs.comment_id)")
 			if reporting == "true" {
-				data.MaxDailyAICContinueOnError = true
+				data.Slices.DailyAICredits.ContinueOnError = true
 				require.NotContains(t, RenderCondition(compiler.buildConclusionCustomPrerequisitesFailedCondition(data, "agent")), "quota_blocked")
 			}
 		})
@@ -2242,9 +2242,9 @@ func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
 
 	t.Run("no actions: write when guardrail is explicitly disabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:           "Test Workflow",
-			WorkflowID:     "my-workflow",
-			RawFrontmatter: disableAICGuardrailFrontmatter(),
+			Name:       "Test Workflow",
+			WorkflowID: "my-workflow",
+			Slices:     disableAICGuardrailSlices(),
 			SafeOutputs: &SafeOutputsConfig{
 				AddComments: &AddCommentsConfig{
 					BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
