@@ -1,7 +1,7 @@
 # ADR-87428: Use One Per-Workflow Reset Path for Every Parse and Compile Entry Point
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87416](https://github.com/github/gh-aw/issues/87416), [PR #87428](https://github.com/github/gh-aw/pull/87428)
 
@@ -18,7 +18,7 @@ Long-lived state (compiler options, shared action, import, and release caches, b
 ## Decision
 
 1. Add two shared helpers in `pkg/workflow/compiler.go`:
-   - `resetForParse(markdownPath)` resets per-workflow parse state: the markdown path, GHES compatibility, the engine registry and catalog, and schedule parse state. It is called from `ParseWorkflowFile`, `ParseWorkflowString`, and `resolveEffectiveEngineConfig`.
+   - `resetForParse(markdownPath)` resets per-workflow parse state: the markdown path, GHES compatibility, the engine registry and catalog, and schedule parse state. File and string parsing use this reset directly. Engine inspection uses it on a scoped compiler copy so it cannot replace the active workflow's parse state.
    - `resetForCompile(workflowData, markdownPath)` resets per-workflow compile state: the markdown path, step-order tracker, wildcard app-token steps, schedule state, the artifact manager, and the GHES flag on `workflowData`. It is called from `CompileWorkflowData` and `CompileToYAML`.
 2. Remove `Compiler.contentOverride`. `ParseWorkflowString` marks the returned `WorkflowData` with a new `stringSource` field. Compile-time behavior reads that field: `usesInlinePrompt(data)` checks `c.inlinePrompt || data.stringSource`, and `engineReleaseMetadata(target, now, stringSource)` skips online release lookups for string-sourced workflows. The flag is copied to behavior-engine detectors in `engine_release_cooldown.go`.
 3. Scope mode flags to a single call. `ParseWorkflowString` restores `inlinePrompt` in a deferred call, and `CompileToYAML` restores `skipHeader` the same way.
@@ -28,6 +28,7 @@ Long-lived state (compiler options, shared action, import, and release caches, b
 
 - **Keep the per-entry-point reset blocks and fix each drift case.** Rejected. The pre-PR code had four copies of the reset logic, and they diverged in exactly the places the new tests cover. Each new entry point would need the same audit.
 - **Keep string-source state on the shared `Compiler` and clear it in a deferred cleanup.** Rejected. This is the pre-PR `contentOverride` design. Clearing happened only in `CompileToYAML`, so a parse that failed before compile left state behind. Carrying the mode on `WorkflowData` ties it to the workflow it describes.
+- **Store the engine registry and catalog on `WorkflowData`.** Rejected. These are compiler runtime services, not workflow data. The supported lifecycle preserves custom engine registrations from a workflow's parse through its matching compile.
 
 ## Consequences
 
@@ -37,7 +38,7 @@ Long-lived state (compiler options, shared action, import, and release caches, b
 - Inline-prompt and offline release behavior belong to the workflow they describe. A file compile after a failed string parse keeps its own name, prompt reference, and online release check.
 
 **Negative**
-- Correctness depends on call order. `resetForParse` replaces the engine registry, so a caller that parses several workflows before compiling them may see only the most recent parse's custom engines. The diff does not show whether any caller does this. This is an unverified hypothesis.
-- `stringSource` must be copied by hand to any configuration derived from `WorkflowData`. The diff shows one such copy in `engine_release_cooldown.go`. A missed copy would let a string-sourced detector perform online release lookups.
-- `resolveEffectiveEngineConfig` now also resets the markdown path, schedule state, and GHES compatibility. Previously it reset only the engine registry, so its side effects grow.
-- `engineReleaseMetadata` gains a boolean parameter, and every caller must pass the string-source flag explicitly.
+- Callers must compile a parsed workflow before starting another parse if the compile needs its custom engine registrations. Engine inspection does not start a new parse on the active compiler.
+- Derived detector data must preserve the source mode so offline compiles do not perform online release lookups.
+
+Reviewed by the PR author.

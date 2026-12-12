@@ -39,8 +39,10 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
 
-	c.resetForParse(cleanPath)
-	setup, err := c.resolveWorkflowEngine(result, cleanPath, []byte(content), filepath.Dir(cleanPath))
+	// Inspect with fresh parse state without replacing the active workflow's engines or schedule.
+	resolver := *c
+	resolver.resetForParse(cleanPath)
+	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), filepath.Dir(cleanPath))
 	if err != nil {
 		return nil, err
 	}

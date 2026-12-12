@@ -830,6 +830,12 @@ imports:
 	require.NoError(t, os.WriteFile(withImportFile, []byte(withImportContent), 0o600))
 	fileData, err := compiler.ParseWorkflowFile(withImportFile)
 	require.NoError(t, err)
+	inspectedPath := filepath.Join(workflowsDir, "inspected.md")
+	inspectedEngine, err := compiler.ResolveEffectiveEngineID("---\nengine: copilot\n---\n", inspectedPath)
+	require.NoError(t, err)
+	assert.Equal(t, "copilot", inspectedEngine)
+	assert.Equal(t, withImportFile, compiler.markdownPath)
+	require.NotNil(t, compiler.engineCatalog.Get("reuse-custom"), "engine inspection must preserve the active workflow's custom engine")
 	require.NoError(t, compiler.CompileWorkflowData(fileData, withImportFile))
 
 	// 2. Next string parse resets custom engine registrations so reuse-custom cannot leak.
