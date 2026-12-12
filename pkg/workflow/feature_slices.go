@@ -199,6 +199,32 @@ func decodeImportedSections[T any](
 	return decoded, nil
 }
 
+// decodeImportedOnMappings decodes each imported frontmatter's on: section
+// when its value is a non-nil mapping, wrapping decode errors with the
+// import's source path. Non-mapping on: values (such as scalar triggers,
+// lists, null, or non-workflow Markdown metadata like `on: true`) are skipped.
+func decodeImportedOnMappings[T any](
+	importsResult *parser.ImportsResult,
+	decode func(map[string]any) (T, error),
+) ([]T, error) {
+	if importsResult == nil || len(importsResult.Frontmatters) == 0 {
+		return nil, nil
+	}
+	var decoded []T
+	for _, imp := range importsResult.Frontmatters {
+		onMap, ok := imp.Frontmatter["on"].(map[string]any)
+		if !ok || onMap == nil {
+			continue
+		}
+		cfg, err := decode(onMap)
+		if err != nil {
+			return nil, fmt.Errorf("import %q: %w", imp.Path, err)
+		}
+		decoded = append(decoded, cfg)
+	}
+	return decoded, nil
+}
+
 // resolveImportedSection decodes sectionKey from the main frontmatter and
 // ordered imports, then combines them with resolve.
 func resolveImportedSection[T, R any](

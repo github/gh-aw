@@ -270,10 +270,16 @@ cross-feature checks need an adapter.
   feature merges imports, applies defaults, or validates, and an optional
   `DryRun()` method when it has dry-run rules. Do not introduce a shared plugin
   interface or registration table.
+- **Shared decode helpers**: Reuse `pkg/workflow/slicedecode` (`StringList`,
+  `StringOrList`, `Int`, `OnMap`), `actionslanguageservice.IsWholeExpression`,
+  and `githubapp.Decode` / `(*githubapp.Config).Clone` instead of repeating YAML
+  type switches, single-expression span checks, or GitHub App object validation
+  and cloning inside slice packages.
 - **Lean adapters & no per-migration ADRs**: Reuse the generic helpers in
   `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`,
-  `resolveImportedSection`, `resolveImportedSectionValue`) instead of repeating
-  decode/import loops. Put query and immutable-update methods (such as
+  `decodeImportedOnMappings`, `resolveImportedSection`,
+  `resolveImportedSectionValue`) instead of repeating decode/import loops or
+  non-mapping `on:` guards. Put query and immutable-update methods (such as
   `Append`/`Prepend`) on `Config` instead of thin nil-check wrapper functions
   or direct slice mutation in adapters. Skip creating a `feature_*.go` adapter
   file when a slice has no YAML rendering or cross-feature logic. Avoid
