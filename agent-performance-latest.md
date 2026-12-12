@@ -1,5 +1,14 @@
 # Agent Performance Analyzer - Latest Run (2026-12-09)
 
+## 2026-12-12 run (noop; weekly discussion due Mon 2026-12-14)
+- Data basis: `metrics/latest.json` partial window (2026-12-11T02:43Z to 2026-12-12T02:43Z, 19.16 of 24 h), `collection_status: partial`, `github_api_fallback`. 378 workflows, 2,083 completed runs, 1,068 executed, 903 succeeded (84.6% of executed; was 84.2% in the 12-11 window). Quality, token, cost, and safe-output fields are null, so no quality scores.
+- Bottom (executed >= 3, non-command): eslint-monster 0/9 and eslint-refiner 0/9 (unchanged, Critical); scooby-doo-dispatcher 1/19 (5.3%; was 3/23 on 12-11, so the 24h basis differs); auditor 13/19 (68.4%, Warning; matches WH). Four Critical 1/3 workflows (daily-graft-intelligence, daily-security-observability, issue-triage-agent, squad-game-planner) are small-sample.
+- Top: issue-monster 69/69, auto-triage-issues 46/46, aw-failure-investigator 39/39, daily-trajectory-grader-implementer 38/38, pr-sous-chef 83/85 (97.6%).
+- Gating, reported separately: squad 348 runs, 248 skipped and 100 action_required, 0 executed (approval/trigger gating, not scored). q 155 runs, 0 executed (command gating, expected). Action_required outside squad is 2 runs (ai-moderator, pr-specification-reviewer). No CI-workflow approval-pending runs appear in the metrics.
+- Pattern labels: none assigned. Output counts are null, so over-creation, under-creation, repetition, and scope-creep cannot be assessed. Scooby and eslint failures are reliability issues owned by WH, not inconsistency labels.
+- Tracker verification: not repeated this run; WH owns the P1 trackers. Actions: none filed. Emitted `noop`.
+- Next run: weekly discussion due Mon 2026-12-14 with 7-day trend data if daily snapshots permit. Recheck scooby and eslint 24h rates and the squad action_required count.
+
 ## 2026-12-11 run (noop; no new discussion or issue)
 - Data basis: `metrics/latest.json` 24h partial window (2026-12-10T02:48Z to 2026-12-11T02:48Z), `collection_status: partial`, `github_api_fallback`. 2,455 runs summed from `workflow_runs.total`, 84.2% ecosystem success, 56 workflows with executed >= 3. Quality, token, cost, and safe-output attribution are null, so no quality scores.
 - Bottom (24h, executed >= 3, non-command): eslint-monster 0/6 and eslint-refiner 0/6 (both Critical); scooby-doo-dispatcher 3/23 (13.0%; was 1/23 on 12-10). Auditor 17/24 (70.8%, Warning): 1/24, 0/24, 0/24 on 12-08 to 12-10, so recovery is one window and unstable. Mattpocock 29/40 (72.5%; 10-day pooled 83.9%). Design Decision Gate 41/49 (83.7%; 10-day pooled 90.0%). Impeccable 1/1 (insufficient data).
