@@ -19,7 +19,7 @@ Issue #87819 asks to remove this round trip. The compiler and `gh aw doctor` sho
 4. `collectImportedEnvSources` derives key-to-import-path provenance from the same ordered frontmatters. It feeds connector inference validation and the lock-header env listing. Main-workflow keys are labeled `(main workflow)`.
 5. `mergeImportedCaches` reads `cache` from each imported frontmatter in order, skips absent or empty-map values, and places them before the main workflow `cache`. Cache shape is still checked when validating parsed frontmatter, including normalization of typed Go containers to preserve the previous validation behavior. The unused typed `FrontmatterConfig.Cache` field and its `ToMap()` emission are removed.
 6. `gh aw doctor` (`scanDoctorImportedTokens`) scans imported `env` from `imports.Frontmatters` rather than `imports.MergedEnv`.
-7. Hub field-count ratchets are lowered to match: `ImportsResult` 43 to 40, `importAccumulator` 40 to 37, `FrontmatterConfig` 45 to 44.
+7. Hub field-count ratchets are lowered by three each for `ImportsResult` and `importAccumulator`, and by one for `FrontmatterConfig`.
 
 ## Alternatives Considered
 

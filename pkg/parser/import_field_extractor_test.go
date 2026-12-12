@@ -448,7 +448,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-turn-cache-misses": 4,
 		"max-ai-credits":        1234,
 		"mcp-servers":           map[string]any{"server-a": map[string]any{"url": "https://a.example.com"}},
-		"safe-outputs":          map[string]any{"enabled": true},
 		"runtimes":              map[string]any{"node": map[string]any{"version": "24"}},
 		"permissions":           map[string]any{"contents": "read"},
 	}
@@ -459,7 +458,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-turn-cache-misses": 99,
 		"max-ai-credits":        55,
 		"mcp-servers":           map[string]any{"server-b": map[string]any{"url": "https://b.example.com"}},
-		"safe-outputs":          map[string]any{"mode": "strict"},
 		"runtimes":              map[string]any{"python": map[string]any{"version": "3.12"}},
 		"permissions":           map[string]any{"issues": "write"},
 	}
@@ -467,7 +465,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	acc.extractConfigFields(first, "first.md")
 	acc.extractConfigFields(second, "second.md")
 
-	assert.Len(t, acc.safeOutputs, 2, "safe-outputs should accumulate across imports")
 	assert.Contains(t, acc.runtimesBuilder.String(), "node")
 	assert.Contains(t, acc.runtimesBuilder.String(), "python")
 	assert.Contains(t, acc.permissionsBuilder.String(), "contents")

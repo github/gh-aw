@@ -90,7 +90,8 @@ func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
 
 func wireCreateTokenEnv(jobName string, step *yaml.Node, lines []string, data *WorkflowData) {
 	if isCreateTokenCheckoutManifestStep(step) {
-		wireCreateTokenConsumerEnv(jobName, artifactMappingValue(step, "env"), lines, data)
+		// The manifest's fallback is compiler-owned, not a handler or job binding.
+		wireCreateTokenConsumerEnv(jobName, artifactMappingValue(step, "env"), lines, nil)
 		return
 	}
 	id := artifactMappingValue(step, "id")
@@ -157,27 +158,37 @@ func isExplicitCreateTokenBinding(jobName string, data *WorkflowData, key, value
 			}
 		}
 	}
-	return jobName == "safe_outputs" && containsExplicitGitHubToken(data.RawFrontmatter["safe-outputs"], value)
+	return jobName == "safe_outputs" && safeOutputsHasExplicitGitHubToken(data.SafeOutputs, value)
 }
 
-func containsExplicitGitHubToken(value any, token string) bool {
-	switch typed := value.(type) {
-	case map[string]any:
-		for key, child := range typed {
-			if key == "github-token" {
-				if configured, ok := child.(string); ok && configured == token {
-					return true
-				}
-			}
-			if containsExplicitGitHubToken(child, token) {
+func safeOutputsHasExplicitGitHubToken(config *SafeOutputsConfig, token string) bool {
+	if config == nil || token == "" {
+		return false
+	}
+	if config.GitHubToken == token {
+		return true
+	}
+	if config.Mentions != nil && config.Mentions.GitHubToken == token {
+		return true
+	}
+	if config.CreatePullRequests != nil && config.CreatePullRequests.Review != nil && config.CreatePullRequests.Review.GitHubToken == token {
+		return true
+	}
+	for _, handler := range safeOutputHandlers {
+		if handler.StructField != "" && getHandlerGitHubToken(config, handler.StructField) == token {
+			return true
+		}
+	}
+	if config.DispatchRepository != nil {
+		for _, tool := range config.DispatchRepository.Tools {
+			if tool != nil && tool.GitHubToken == token {
 				return true
 			}
 		}
-	case []any:
-		for _, child := range typed {
-			if containsExplicitGitHubToken(child, token) {
-				return true
-			}
+	}
+	for _, job := range config.Jobs {
+		if job != nil && job.GitHubToken == token {
+			return true
 		}
 	}
 	return false

@@ -798,7 +798,9 @@ func TestExtractSafeJobsFromFrontmatter(t *testing.T) {
 		},
 	}
 
-	result := extractSafeJobsFromFrontmatter(frontmatter)
+	config := NewCompiler().extractSafeOutputsConfig(frontmatter)
+	require.NotNil(t, config)
+	result := config.Jobs
 
 	if len(result) != 1 {
 		t.Errorf("Expected 1 safe-job, got %d", len(result))
