@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 )
 
 // TestValidateSafeJobNeeds_NoSafeOutputs verifies that validation is a no-op
@@ -108,7 +109,7 @@ func TestValidateSafeJobNeeds_ValidTargets(t *testing.T) {
 		{
 			name: "needs unlock – valid when lock-for-agent is enabled",
 			data: &WorkflowData{
-				LockForAgent: true,
+				Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
 				SafeOutputs: &SafeOutputsConfig{
 					Jobs: map[string]*SafeJobConfig{
 						"packaging": {
@@ -233,7 +234,6 @@ func TestValidateSafeJobNeeds_ValidTargets(t *testing.T) {
 			wantErr:     true,
 			errContains: "unknown needs target",
 			data: &WorkflowData{
-				LockForAgent: false,
 				SafeOutputs: &SafeOutputsConfig{
 					Jobs: map[string]*SafeJobConfig{
 						"packaging": {
@@ -481,8 +481,8 @@ func TestComputeValidSafeJobNeeds(t *testing.T) {
 
 	t.Run("with lock-for-agent enabled", func(t *testing.T) {
 		data := &WorkflowData{
-			LockForAgent: true,
-			SafeOutputs:  &SafeOutputsConfig{},
+			Slices:      FeatureSlices{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
+			SafeOutputs: &SafeOutputsConfig{},
 		}
 		valid := computeValidSafeJobNeeds(data)
 		assert.True(t, setutil.Contains(valid, "unlock"))

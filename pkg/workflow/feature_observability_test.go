@@ -226,36 +226,43 @@ func TestResolveObservability_IgnoresUnrelatedAndLocalOnlyImportSettings(t *test
 	assert.Equal(t, "not-an-object", otlp["workload-identity"])
 }
 
-func TestCompileToYAML_ResolvesObservabilityOnCallerProvidedData(t *testing.T) {
-	for _, tt := range []struct {
-		name        string
-		metadataKey string
-		wantErr     string
-	}{
-		{name: "known metadata", metadataKey: "version"},
-		{name: "missing metadata", metadataKey: "missing", wantErr: `references missing metadata key "missing"`},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
-			data, err := compiler.ParseWorkflowString("---\nname: Telemetry\non: workflow_dispatch\nengine: copilot\n---\n\nRecord telemetry.\n", "workflow.md")
-			require.NoError(t, err)
-			data.Slices = FeatureSlices{}
-			data.RawFrontmatter["metadata"] = map[string]any{"version": "v1"}
-			data.RawFrontmatter["observability"] = map[string]any{"otlp": map[string]any{
-				"endpoint":   "https://collector.example.com/v1/traces",
-				"attributes": map[string]any{"build": "${{ github.aw.metadata." + tt.metadataKey + " }}"},
-			}}
+func TestObservabilityReadersIgnoreRawFrontmatterWhenSliceUnset(t *testing.T) {
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+	data, err := compiler.ParseWorkflowString("---\nname: Telemetry\non: workflow_dispatch\nengine: copilot\n---\n\nRecord telemetry.\n", "workflow.md")
+	require.NoError(t, err)
+	data.Slices = FeatureSlices{}
+	data.Env = ""
+	data.NetworkPermissions = nil
+	data.RawFrontmatter["metadata"] = map[string]any{"version": "v1"}
+	data.RawFrontmatter["observability"] = map[string]any{"otlp": map[string]any{
+		"endpoint":            "https://collector.example.com/v1/traces",
+		"attributes":          map[string]any{"build": "${{ github.aw.metadata.version }}"},
+		"resource-attributes": map[string]any{"env": "prod"},
+		"github-app":          map[string]any{"audience": "https://collector.example.com"},
+	}}
 
-			_, err = compiler.CompileToYAML(data, "workflow.md")
-			if tt.wantErr != "" {
-				require.ErrorContains(t, err, tt.wantErr)
-				return
-			}
-			require.NoError(t, err)
-			assert.False(t, data.Slices.Observability.IsResolved(), "validateWorkflowData should validate without mutating an unwired slice")
-			assert.Equal(t, "v1", resolvedObservability(data).Attributes["build"])
-		})
-	}
+	resolved := resolvedObservability(data)
+	assert.False(t, resolved.IsResolved())
+	assert.Empty(t, resolved.Endpoints)
+	assert.False(t, hasOTLPGitHubOIDCAuth(data))
+	assert.False(t, requiresOTLPUserIDTokenPermission(data))
+	assert.Nil(t, getOTLPResourceAttributes(data))
+	assert.Empty(t, compiler.generateOTLPOIDCMintStep(data))
+
+	compiler.injectOTLPConfig(data)
+	assert.Empty(t, data.Env)
+	assert.Nil(t, data.NetworkPermissions)
+	assert.False(t, data.Slices.Observability.IsResolved())
+
+	// Also ensure CompileToYAML does not lazily re-decode invalid raw observability frontmatter.
+	data.RawFrontmatter["observability"] = map[string]any{"otlp": map[string]any{
+		"endpoint":   "https://collector.example.com/v1/traces",
+		"attributes": map[string]any{"build": "${{ github.aw.metadata.missing }}"},
+	}}
+	compiled, err := compiler.CompileToYAML(data, "workflow.md")
+	require.NoError(t, err)
+	assert.NotContains(t, compiled, "collector.example.com")
+	assert.NotContains(t, compiled, "mint-otlp-oidc-token")
 }
 
 func TestCompileObservability_SliceReadersEndToEnd(t *testing.T) {

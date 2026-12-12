@@ -115,8 +115,61 @@ type Compiler struct {
 	engineReleaseWarnings    map[string]bool // One metadata warning per engine release per compiler instance.
 	engineReleaseDetails     []EngineReleaseMetadataWarning
 	diagnostics              []CompilerDiagnostic
+	compileState             compileState // Per-compile scratch state reset at the start of each compile
 
 	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
+}
+
+// CompileResult holds post-compile results returned explicitly to callers
+// rather than written back onto WorkflowData.
+type CompileResult struct {
+	DynamicSecretReferences  []string
+	ActionResolutionFailures []GHAWManifestResolutionFailure
+	CompiledVersion          string
+	RuntimeRequirements      []RuntimeRequirement
+}
+
+// compileState holds per-compile scratch state and caches that exist only during
+// a single compilation and are reset at the start of every compile.
+type compileState struct {
+	active                    bool                            // true while compiling (used to scope nested helper resets and route compile-time pin failures)
+	generatedActionRefs       map[string]struct{}             // compiler-owned references, including tag fallbacks when SHA resolution is unavailable
+	compiledMarkdownMetadata  *GHAWMarkdownMetadata           // full markdown metadata catalog built for the current compile
+	durableExecutionPlan      *DurableExecutionPlan           // durable execution plan for the current compile's agent job
+	deferredPromptExpressions []*ExpressionMapping            // prompt values resolved after activation in the agent job
+	mainWorkflowPromptPath    string                          // compiler-selected author source, not a runtime-import fragment
+	dynamicSecretReferences   []string                        // computed secret selectors tracked for redaction, manifest, and safe updates
+	actionResolutionFailures  []GHAWManifestResolutionFailure // compile-time unresolved action/container pinning failures
+	compiledVersion           string                          // emitted compiler version (GetCompiledVersionForEmission(c.version))
+	runtimeRequirements       []RuntimeRequirement            // cached runtime requirements detected for the current compile
+	runtimeRequirementsData   *WorkflowData                   // non-nil once runtimeRequirements has been populated; keys cache to the rendered WorkflowData
+
+	concurrencyData         *WorkflowData // workflow data the cached concurrency validation belongs to; nil until computed
+	concurrencyGroupExprErr error         // cached result of validateConcurrencyGroupExpression; nil = valid
+	parsedToolsetsData      *WorkflowData // workflow data the cached parsed GitHub toolsets belong to; nil until computed
+	parsedToolsets          []string      // cached result of ParseGitHubToolsets for the GitHub tool
+	allowedDomainsData      *WorkflowData // workflow data the cached allowed-domains string belongs to; nil until computed
+	allowedDomains          string        // cached agent firewall policy; sanitization-only domains must not be stored here
+	parsedPermissionsRaw    string        // data.Permissions value cached in parsedPermissions
+	parsedPermissions       *Permissions  // cached parsed Permissions for the current compile
+	permissionScopeNamesRaw string        // data.Permissions value cached in permissionScopeNamesErr
+	permissionScopeNamesErr error         // cached result of ValidatePermissionScopeNames for the current compile
+	permissionScopeNamesSet bool          // true once permissionScopeNamesErr has been computed for permissionScopeNamesRaw
+}
+
+func (s *compileState) clearEmitScratch() {
+	s.compiledMarkdownMetadata = nil
+	s.durableExecutionPlan = nil
+	s.deferredPromptExpressions = nil
+	s.mainWorkflowPromptPath = ""
+}
+
+func (s *compileState) clearPermissionsCache() {
+	s.parsedPermissionsRaw = ""
+	s.parsedPermissions = nil
+	s.permissionScopeNamesRaw = ""
+	s.permissionScopeNamesErr = nil
+	s.permissionScopeNamesSet = false
 }
 
 type allowedDomain struct {

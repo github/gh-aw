@@ -300,7 +300,7 @@ func TestClaudeEngineAllowedDomainsFollowEffectiveTarget(t *testing.T) {
 	engine := NewClaudeEngine()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			domains := strings.Split(engine.claudeAllowedDomains(tt.data), ",")
+			domains := strings.Split(engine.claudeAllowedDomains(tt.data, actionPinServices{}), ",")
 			assert.Equal(t, tt.wantAPI, slices.Contains(domains, "api.anthropic.com"))
 			assert.NotContains(t, domains, "anthropic.com")
 			if tt.wantTarget != "" {

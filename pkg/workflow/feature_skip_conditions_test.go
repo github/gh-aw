@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -200,8 +201,10 @@ func TestResolveSkipConditions(t *testing.T) {
 			},
 		}
 		data := &WorkflowData{
-			Roles: []string{"admin", "maintainer", "write"},
 			Slices: FeatureSlices{
+				TriggerAccess: triggeraccess.Config{
+					Roles: []string{"admin", "maintainer", "write"},
+				},
 				SkipConditions: skipconditions.Config{
 					IfMatch: &skipconditions.MatchConfig{Query: "is:issue is:open", Max: 1},
 				},
@@ -209,7 +212,7 @@ func TestResolveSkipConditions(t *testing.T) {
 		}
 		assert.True(t, c.needsRoleCheck(data, frontmatter))
 
-		data.Roles = []string{"all"}
+		data.Slices.TriggerAccess.Roles = []string{"all"}
 		assert.False(t, c.needsRoleCheck(data, frontmatter))
 	})
 }

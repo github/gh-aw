@@ -1,10 +1,10 @@
 ---
-description: Guide for defining inline sub-agents in workflow markdown files — syntax, engine placement, frontmatter fields, and best practices.
+description: Define inline sub-agents in workflow markdown.
 ---
 
 # Inline Sub-Agents
 
-Define specialised agents directly in a workflow markdown file. At runtime, sub-agent sections are extracted (after `{{#runtime-import}}` macros resolve) and written to the engine-specific agents directory for the engine CLI to discover.
+Define specialised agents in workflow markdown. At runtime, after `{{#runtime-import}}` resolves, sub-agent sections are written to the engine-specific agents directory for CLI discovery.
 
 ---
 
@@ -15,12 +15,11 @@ Define a sub-agent with a level-2 Markdown heading of the form `## agent: \`name
 ```markdown
 ## agent: `file-summarizer`
 ---
-description: Summarizes the content of a file in a few concise sentences
+description: Summarizes a file
 model: small
 ---
-You are a file summarization assistant. When given a file path, read the
-file and return a brief summary (2–4 sentences) describing its purpose
-and key contents. Be concise and factual.
+Read the requested file and summarise its purpose and contents in 2–4
+concise, factual sentences.
 ```
 
 ### Name rules
@@ -116,50 +115,7 @@ tools:
 
 ### 1 — Parallel specialised tasks with smaller models
 
-Break a large workflow into parallel units handled by small/cheap models, then let the parent (large) model reason over the aggregated results:
-
-```markdown
-# Investigate: Repository Health
-
-## Step 1 — gather data
-
-Use the `dependency-scanner` agent to list all outdated packages.
-Use the `test-coverage` agent to summarise uncovered code paths.
-Use the `secret-scanner` agent to check for leaked credentials.
-
-## Step 2 — synthesise
-
-Combine the three reports above into a prioritised action plan.
-The top item must have a linked PR draft or issue.
-
-## agent: `dependency-scanner`
----
-description: Lists outdated npm/pip/go packages
-model: small
----
-Run the appropriate package-manager audit command and return a
-machine-readable list of outdated packages with their current and
-latest versions.
-
-## agent: `test-coverage`
----
-description: Summarises low-coverage code paths
-model: small
----
-Read the most recent test coverage report and list the top 5 files or
-functions with coverage below 60 %. Include the file path and line range.
-
-## agent: `secret-scanner`
----
-description: Checks for potential credential leaks
-model: small
----
-Scan staged changes and recently modified files for patterns that
-resemble API keys, tokens, or passwords. Report any findings with the
-file name and approximate line number.
-```
-
-The parent model orchestrates; sub-agents do the heavy lifting with `small` at lower cost.
+Split work among `small` sub-agents; the parent orchestrates and synthesises their results. See the [parallel example](#parallel-tasks-example).
 
 ### 2 — Reusable specialised helpers
 
@@ -195,7 +151,7 @@ See also: [token-optimization.md](token-optimization.md) and [workflow-patterns.
 - Sub-agents cannot define their own safe-output jobs.
 - Sub-agent blocks must appear in the main workflow file body; they are not resolved inside imported shared files.
 
-Read the complete PR Review Assistant example below only when a full working sub-agent workflow is needed.
+Read the examples below when a full workflow is needed.
 
 <!-- instruction-prefix-end -->
 
@@ -217,16 +173,48 @@ tools:
 
 # PR Review Assistant
 
-1. Use the `diff-explainer` agent to produce a plain-English summary of the
-   diff for PR #${{ github.event.pull_request.number }}.
-2. Post the summary as a PR comment.
+Use `diff-explainer` to summarise the diff for PR
+#${{ github.event.pull_request.number }}, then post the summary as a comment.
 
 ## agent: `diff-explainer`
 ---
-description: Produces a plain-English summary of a pull request diff
+description: Summarises a pull request diff
 model: small
 ---
-You receive a unified diff. Describe each changed file in one sentence,
-focusing on *what changed* and *why it matters*. Ignore formatting-only
-changes. Return a bulleted list, one bullet per file.
+Summarise each changed file in one bullet: what changed and why it matters.
+Ignore formatting-only changes.
+```
+
+---
+
+## Parallel Tasks Example
+
+```markdown
+# Repository Health
+
+Run `dependencies`, `coverage`, and `secrets` in parallel. Combine their
+reports into a prioritised action plan; link a PR draft or issue for the top item.
+
+## agent: `dependencies`
+---
+description: Lists outdated packages
+model: small
+---
+List outdated npm/pip/go packages and versions in machine-readable form.
+
+## agent: `coverage`
+---
+description: Finds low coverage
+model: small
+---
+From the latest report, list the top 5 files or functions below 60% coverage,
+with paths and line ranges.
+
+## agent: `secrets`
+---
+description: Finds potential credential leaks
+model: small
+---
+Scan staged and recently modified files for potential secrets; report paths
+and approximate line numbers.
 ```

@@ -132,7 +132,7 @@ func tryResolveSetupSHA(ctx context.Context, resolver SHAResolver, actionRepo, t
 // For action mode: converts to SHA-pinned reference in external repo if possible (e.g., "github/gh-aw-actions/create-issue@SHA # version")
 func (c *Compiler) resolveActionReference(localActionPath string, data *WorkflowData) (reference string) {
 	defer func() {
-		data.recordGeneratedActionRef(reference)
+		c.recordGeneratedActionRef(reference)
 	}()
 	hasActionTag, frontmatterActionTag := getFrontmatterActionTag(data)
 
@@ -158,15 +158,15 @@ func (c *Compiler) resolveActionReference(localActionPath string, data *Workflow
 	return localActionPath
 }
 
-func (data *WorkflowData) recordGeneratedActionRef(reference string) {
-	if data == nil || reference == "" {
+func (c *Compiler) recordGeneratedActionRef(reference string) {
+	if c == nil || reference == "" {
 		return
 	}
-	if data.generatedActionRefs == nil {
-		data.generatedActionRefs = make(map[string]struct{})
+	if c.compileState.generatedActionRefs == nil {
+		c.compileState.generatedActionRefs = make(map[string]struct{})
 	}
 	ref, _, _ := strings.Cut(reference, " # ")
-	data.generatedActionRefs[ref] = struct{}{}
+	c.compileState.generatedActionRefs[ref] = struct{}{}
 }
 
 func getFrontmatterActionTag(data *WorkflowData) (bool, string) {

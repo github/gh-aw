@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -424,11 +425,10 @@ func TestValidatePermissions(t *testing.T) {
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 				Permissions:     "permissions:\n  contents: read\n",
-				RawFrontmatter: map[string]any{
-					"observability": map[string]any{
-						"otlp": map[string]any{
-							"github-app": map[string]any{},
-						},
+				Slices: FeatureSlices{
+					Observability: observability.Resolved{
+						State:     observability.StateConfigured,
+						GitHubApp: &observability.GitHubAppAuth{},
 					},
 				},
 			},
@@ -443,11 +443,10 @@ func TestValidatePermissions(t *testing.T) {
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 				Permissions:     "permissions:\n  contents: read\n  id-token: write\n",
-				RawFrontmatter: map[string]any{
-					"observability": map[string]any{
-						"otlp": map[string]any{
-							"github-app": map[string]any{},
-						},
+				Slices: FeatureSlices{
+					Observability: observability.Resolved{
+						State:     observability.StateConfigured,
+						GitHubApp: &observability.GitHubAppAuth{},
 					},
 				},
 			},
@@ -556,12 +555,13 @@ func TestValidatePermissions(t *testing.T) {
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 				Permissions:     "permissions:\n  contents: read\n",
-				RawFrontmatter: map[string]any{
-					"observability": map[string]any{
-						"otlp": map[string]any{
-							"github-app": map[string]any{
-								"app-id":      "${{ vars.APP_ID }}",
-								"private-key": "${{ secrets.APP_PRIVATE_KEY }}",
+				Slices: FeatureSlices{
+					Observability: observability.Resolved{
+						State: observability.StateConfigured,
+						GitHubApp: &observability.GitHubAppAuth{
+							Credentials: &GitHubAppConfig{
+								AppID:      "${{ vars.APP_ID }}",
+								PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
 							},
 						},
 					},
@@ -676,15 +676,17 @@ func TestValidatePermissions_UsesCachedPermissionScopeValidation(t *testing.T) {
 
 	cachedErr := errors.New("cached permission scope validation failure")
 	workflowData := &WorkflowData{
-		Name:                          "Test",
-		MarkdownContent:               "# Test",
-		AI:                            "copilot",
-		Permissions:                   "permissions:\n  contents: read\n",
-		CachedPermissionScopeNamesSet: true,
-		CachedPermissionScopeNamesErr: cachedErr,
+		Name:            "Test",
+		MarkdownContent: "# Test",
+		AI:              "copilot",
+		Permissions:     "permissions:\n  contents: read\n",
 	}
 
 	compiler := NewCompiler()
+	compiler.compileState.permissionScopeNamesRaw = workflowData.Permissions
+	compiler.compileState.permissionScopeNamesSet = true
+	compiler.compileState.permissionScopeNamesErr = cachedErr
+
 	_, err := compiler.validatePermissions(workflowData, markdownPath)
 	require.Error(t, err)
 	require.ErrorContains(t, err, cachedErr.Error())

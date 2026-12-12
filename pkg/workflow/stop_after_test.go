@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestExtractStopTimeFromLockFile tests the ExtractStopTimeFromLockFile function
@@ -110,58 +109,6 @@ jobs:
 	})
 }
 
-// TestResolveStopTimeRejectsMinutes tests that resolveStopTime properly rejects minute units
-func TestResolveStopTimeRejectsMinutes(t *testing.T) {
-	baseTime := time.Date(2025, 8, 15, 12, 0, 0, 0, time.UTC)
-
-	tests := []struct {
-		name     string
-		stopTime string
-		errorMsg string
-	}{
-		{
-			name:     "reject minutes only",
-			stopTime: "+30m",
-			errorMsg: "minute unit 'm' is not allowed for stop-after",
-		},
-		{
-			name:     "reject days hours and minutes",
-			stopTime: "+2d5h30m",
-			errorMsg: "minute unit 'm' is not allowed for stop-after",
-		},
-		{
-			name:     "reject complex with minutes",
-			stopTime: "+1d12h30m",
-			errorMsg: "minute unit 'm' is not allowed for stop-after",
-		},
-		{
-			name:     "reject only minutes at end",
-			stopTime: "+1w5m",
-			errorMsg: "minute unit 'm' is not allowed for stop-after",
-		},
-		{
-			name:     "reject 90 minutes",
-			stopTime: "+90m",
-			errorMsg: "minute unit 'm' is not allowed for stop-after",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := resolveStopTime(tt.stopTime, baseTime)
-
-			if err == nil {
-				t.Errorf("resolveStopTime(%q, %v) expected error but got result: %s", tt.stopTime, baseTime, result)
-				return
-			}
-
-			if !strings.Contains(err.Error(), tt.errorMsg) {
-				t.Errorf("resolveStopTime(%q, %v) error = %v, want to contain %v", tt.stopTime, baseTime, err.Error(), tt.errorMsg)
-			}
-		})
-	}
-}
-
 // TestRefreshStopTimeBehavior tests that the refreshStopTime flag controls stop time preservation
 func TestRefreshStopTimeBehavior(t *testing.T) {
 	// Create a temporary directory for test files
@@ -206,13 +153,16 @@ jobs:
 		}
 
 		workflowData := &WorkflowData{}
-		err := compiler.processStopAfterConfiguration(frontmatter, workflowData, mdFile)
+		err := compiler.resolveRunGating(frontmatter, workflowData, mdFile)
 		if err != nil {
-			t.Fatalf("processStopAfterConfiguration failed: %v", err)
+			t.Fatalf("resolveRunGating failed: %v", err)
 		}
 
-		if workflowData.StopTime != existingStopTime {
-			t.Errorf("Expected stop time to be preserved as %q, got %q", existingStopTime, workflowData.StopTime)
+		if workflowData.Slices.RunGating.StopTime != existingStopTime {
+			t.Errorf("Expected stop time to be preserved as %q, got %q", existingStopTime, workflowData.Slices.RunGating.StopTime)
+		}
+		if !workflowData.Slices.RunGating.AuthoredRelativeStopAfter {
+			t.Error("Expected AuthoredRelativeStopAfter to remain true when lock stop time is preserved")
 		}
 	})
 
@@ -229,17 +179,17 @@ jobs:
 		}
 
 		workflowData := &WorkflowData{}
-		err := compiler.processStopAfterConfiguration(frontmatter, workflowData, mdFile)
+		err := compiler.resolveRunGating(frontmatter, workflowData, mdFile)
 		if err != nil {
-			t.Fatalf("processStopAfterConfiguration failed: %v", err)
+			t.Fatalf("resolveRunGating failed: %v", err)
 		}
 
-		if workflowData.StopTime == existingStopTime {
-			t.Errorf("Expected stop time to be refreshed, but got the same value: %q", workflowData.StopTime)
+		if workflowData.Slices.RunGating.StopTime == existingStopTime {
+			t.Errorf("Expected stop time to be refreshed, but got the same value: %q", workflowData.Slices.RunGating.StopTime)
 		}
 
 		// Verify the new stop time is a valid timestamp
-		if workflowData.StopTime == "" {
+		if workflowData.Slices.RunGating.StopTime == "" {
 			t.Error("Expected stop time to be set, got empty string")
 		}
 	})
@@ -260,190 +210,22 @@ jobs:
 		}
 
 		workflowData := &WorkflowData{}
-		err := compiler.processStopAfterConfiguration(frontmatter, workflowData, mdFile)
+		err := compiler.resolveRunGating(frontmatter, workflowData, mdFile)
 		if err != nil {
-			t.Fatalf("processStopAfterConfiguration failed: %v", err)
+			t.Fatalf("resolveRunGating failed: %v", err)
 		}
 
 		// Verify a new stop time was generated
-		if workflowData.StopTime == "" {
+		if workflowData.Slices.RunGating.StopTime == "" {
 			t.Error("Expected stop time to be set, got empty string")
 		}
 	})
 }
 
-// TestParseOnStopAfterValue tests the shared parseOnStopAfterValue helper used both by
-// ParseFrontmatterConfig (to populate the typed OnStopAfter field) and by
-// extractStopAfterFromOn, ensuring the two never diverge.
-func TestParseOnStopAfterValue(t *testing.T) {
-	tests := []struct {
-		name        string
-		onMap       map[string]any
-		expected    string
-		expectError bool
-	}{
-		{
-			name:     "no stop-after key",
-			onMap:    map[string]any{"push": nil},
-			expected: "",
-		},
-		{
-			name:     "relative delta",
-			onMap:    map[string]any{"stop-after": "+48h"},
-			expected: "+48h",
-		},
-		{
-			name:     "absolute timestamp",
-			onMap:    map[string]any{"stop-after": "2025-12-31 23:59:59"},
-			expected: "2025-12-31 23:59:59",
-		},
-		{
-			name:     "GitHub Actions expression",
-			onMap:    map[string]any{"stop-after": "${{ inputs.stop-after }}"},
-			expected: "${{ inputs.stop-after }}",
-		},
-		{
-			name:        "wrong type",
-			onMap:       map[string]any{"stop-after": 123},
-			expectError: true,
-		},
-		{
-			name:     "nil map",
-			onMap:    nil,
-			expected: "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseOnStopAfterValue(tt.onMap)
-			if tt.expectError {
-				if err == nil {
-					t.Fatalf("expected error, got nil")
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if got != tt.expected {
-				t.Errorf("parseOnStopAfterValue() = %q, want %q", got, tt.expected)
-			}
-		})
-	}
-}
-
-// TestParseFrontmatterConfigOnStopAfter verifies that ParseFrontmatterConfig populates
-// the typed FrontmatterConfig.OnStopAfter field from on.stop-after.
-func TestParseFrontmatterConfigOnStopAfter(t *testing.T) {
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"workflow_dispatch": nil,
-			"stop-after":        "+48h",
-		},
-	}
-
-	config, err := ParseFrontmatterConfig(frontmatter)
-	if err != nil {
-		t.Fatalf("ParseFrontmatterConfig failed: %v", err)
-	}
-	if config.OnStopAfter != "+48h" {
-		t.Errorf("Expected OnStopAfter to be %q, got %q", "+48h", config.OnStopAfter)
-	}
-}
-
-// TestExtractStopAfterFromOnMatchesTypedFieldValue verifies that extractStopAfterFromOn,
-// when given a cached ParsedFrontmatter, returns a value consistent with the typed
-// OnStopAfter field populated by ParseFrontmatterConfig — both derive from the same
-// shared parseOnStopAfterValue helper, so they cannot diverge.
-func TestExtractStopAfterFromOnMatchesTypedFieldValue(t *testing.T) {
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"workflow_dispatch": nil,
-			"stop-after":        "+48h",
-		},
-	}
-
-	parsedFrontmatter, err := ParseFrontmatterConfig(frontmatter)
-	if err != nil {
-		t.Fatalf("ParseFrontmatterConfig failed: %v", err)
-	}
-	if parsedFrontmatter.OnStopAfter != "+48h" {
-		t.Fatalf("Expected typed field to be populated, got %q", parsedFrontmatter.OnStopAfter)
-	}
-
-	compiler := NewCompiler()
-	workflowData := &WorkflowData{ParsedFrontmatter: parsedFrontmatter}
-	stopAfter, err := compiler.extractStopAfterFromOn(frontmatter, workflowData)
-	if err != nil {
-		t.Fatalf("extractStopAfterFromOn failed: %v", err)
-	}
-	if stopAfter != "+48h" {
-		t.Errorf("extractStopAfterFromOn() = %q, want %q", stopAfter, "+48h")
-	}
-}
-
-// TestExtractStopAfterFromOnPrefersTypedFieldOverRawMap is a sentinel test proving that
-// extractStopAfterFromOn returns the typed OnStopAfter field instead of reparsing the raw
-// frontmatter map, by making the two diverge: the typed field is set explicitly to a
-// different value than on.stop-after in the raw map. If production code ever regresses to
-// reparsing the raw map instead of consuming the typed field, this test will fail.
-func TestExtractStopAfterFromOnPrefersTypedFieldOverRawMap(t *testing.T) {
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"workflow_dispatch": nil,
-			"stop-after":        "+24h",
-		},
-	}
-
-	parsedFrontmatter := &FrontmatterConfig{
-		On:          frontmatter["on"].(map[string]any),
-		OnStopAfter: "+999h", // deliberately diverges from the raw map's "+24h"
-	}
-
-	compiler := NewCompiler()
-	workflowData := &WorkflowData{ParsedFrontmatter: parsedFrontmatter}
-	stopAfter, err := compiler.extractStopAfterFromOn(frontmatter, workflowData)
-	if err != nil {
-		t.Fatalf("extractStopAfterFromOn failed: %v", err)
-	}
-	if stopAfter != "+999h" {
-		t.Errorf("extractStopAfterFromOn() = %q, want %q (the typed field value, not the raw map's %q)", stopAfter, "+999h", "+24h")
-	}
-}
-
-// TestExtractStopAfterFromOnSurfacesErrorWhenTypedFieldParseFailed verifies that when
-// ParseFrontmatterConfig leaves OnStopAfter empty because the raw value failed to parse
-// (e.g. a non-string value), extractStopAfterFromOn still surfaces the original parse
-// error instead of silently treating stop-after as unset.
-func TestExtractStopAfterFromOnSurfacesErrorWhenTypedFieldParseFailed(t *testing.T) {
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"workflow_dispatch": nil,
-			"stop-after":        123, // invalid: must be a string
-		},
-	}
-
-	parsedFrontmatter, err := ParseFrontmatterConfig(frontmatter)
-	if err != nil {
-		t.Fatalf("ParseFrontmatterConfig failed: %v", err)
-	}
-	if parsedFrontmatter.OnStopAfter != "" {
-		t.Fatalf("Expected typed field to remain empty on parse failure, got %q", parsedFrontmatter.OnStopAfter)
-	}
-
-	compiler := NewCompiler()
-	workflowData := &WorkflowData{ParsedFrontmatter: parsedFrontmatter}
-	_, err = compiler.extractStopAfterFromOn(frontmatter, workflowData)
-	if err == nil {
-		t.Fatal("Expected extractStopAfterFromOn to return an error for invalid stop-after type, got nil")
-	}
-}
-
-// TestProcessStopAfterConfigurationGitHubExpression verifies that a stop-after value
+// TestResolveRunGatingStopAfterGitHubExpression verifies that a stop-after value
 // expressed as a GitHub Actions expression is passed through verbatim without being
 // parsed as a relative delta or absolute timestamp.
-func TestProcessStopAfterConfigurationGitHubExpression(t *testing.T) {
+func TestResolveRunGatingStopAfterGitHubExpression(t *testing.T) {
 	tmpDir := t.TempDir()
 	mdFile := filepath.Join(tmpDir, "test-workflow.md")
 
@@ -456,12 +238,36 @@ func TestProcessStopAfterConfigurationGitHubExpression(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{}
-	err := compiler.processStopAfterConfiguration(frontmatter, workflowData, mdFile)
+	err := compiler.resolveRunGating(frontmatter, workflowData, mdFile)
 	if err != nil {
-		t.Fatalf("processStopAfterConfiguration failed: %v", err)
+		t.Fatalf("resolveRunGating failed: %v", err)
 	}
 
-	if workflowData.StopTime != "${{ inputs.stop-after }}" {
-		t.Errorf("Expected stop time expression to be passed through verbatim, got %q", workflowData.StopTime)
+	if workflowData.Slices.RunGating.StopTime != "${{ inputs.stop-after }}" {
+		t.Errorf("Expected stop time expression to be passed through verbatim, got %q", workflowData.Slices.RunGating.StopTime)
+	}
+	if workflowData.Slices.RunGating.AuthoredRelativeStopAfter {
+		t.Error("Expected expression stop-after not to set AuthoredRelativeStopAfter")
+	}
+}
+
+// TestEmptyStopAfterStrippedFromRenderedOn verifies that declaring an empty
+// on.stop-after key keeps the exact rendered on: block (excluding stop-after)
+// without emitting a stop-time check step.
+func TestEmptyStopAfterStrippedFromRenderedOn(t *testing.T) {
+	source := "---\non:\n  workflow_dispatch:\n  stop-after: \"\"\nengine: claude\n---\nTest\n"
+	compiler := NewCompiler(WithNoEmit(true))
+	data, err := compiler.ParseWorkflowString(source, filepath.Join(t.TempDir(), "empty-stop-after.md"))
+	if err != nil {
+		t.Fatalf("ParseWorkflowString failed: %v", err)
+	}
+	if !data.Slices.RunGating.StopAfterDeclared {
+		t.Fatal("Expected StopAfterDeclared to be true for empty stop-after key")
+	}
+	if data.Slices.RunGating.HasStopTime() {
+		t.Fatalf("Expected HasStopTime to be false, got %q", data.Slices.RunGating.StopTime)
+	}
+	if strings.Contains(data.On, "stop-after") {
+		t.Errorf("Expected empty stop-after key to be stripped from rendered on: section, got:\n%s", data.On)
 	}
 }

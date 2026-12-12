@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,13 +25,9 @@ func TestErrorMessageQuality(t *testing.T) {
 		{
 			name: "manual-approval type error includes example",
 			testFunc: func() error {
-				c := NewCompiler()
-				frontmatter := map[string]any{
-					"on": map[string]any{
-						"manual-approval": 123, // Wrong type
-					},
-				}
-				_, err := c.extractManualApprovalFromOn(frontmatter)
+				_, err := rungating.Decode(map[string]any{
+					"manual-approval": 123, // Wrong type
+				})
 				return err
 			},
 			shouldContain: []string{
@@ -43,11 +40,7 @@ func TestErrorMessageQuality(t *testing.T) {
 		{
 			name: "invalid on section format includes example",
 			testFunc: func() error {
-				c := NewCompiler()
-				frontmatter := map[string]any{
-					"on": []string{"invalid"}, // Wrong type
-				}
-				_, err := c.extractManualApprovalFromOn(frontmatter)
+				_, err := rungating.Decode(123) // Wrong type
 				return err
 			},
 			shouldContain: []string{
@@ -146,13 +139,9 @@ func TestErrorMessageQuality(t *testing.T) {
 		{
 			name: "stop-after type error shows actual type and example",
 			testFunc: func() error {
-				c := NewCompiler()
-				frontmatter := map[string]any{
-					"on": map[string]any{
-						"stop-after": 123, // Wrong type: integer instead of string
-					},
-				}
-				_, err := c.extractStopAfterFromOn(frontmatter)
+				_, err := rungating.Decode(map[string]any{
+					"stop-after": 123, // Wrong type: integer instead of string
+				})
 				return err
 			},
 			shouldContain: []string{

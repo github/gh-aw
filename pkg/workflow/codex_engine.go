@@ -446,7 +446,7 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *WorkflowData, log
 			LogFile:            logFile,
 			WorkflowData:       workflowData,
 			UsesTTY:            false,
-			AllowedDomains:     e.codexAllowedDomains(workflowData),
+			AllowedDomains:     e.codexAllowedDomains(workflowData, pins),
 			PathSetup:          e.codexPathSetup(workflowData, detectionSchemaWriteCmd),
 			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
 			actionPins:         pins,
@@ -473,9 +473,9 @@ mkdir -p "$CODEX_HOME/logs"
 %s%s 2>&1 | tee %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, schemaWritePrefix, codexCommand, logFile)
 }
 
-func (e *CodexEngine) codexAllowedDomains(workflowData *WorkflowData) string {
-	allowedDomains := workflowData.CachedAllowedDomainsStr
-	if !workflowData.CachedAllowedDomainsComputed {
+func (e *CodexEngine) codexAllowedDomains(workflowData *WorkflowData, pins actionPinServices) string {
+	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+	if !ok {
 		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {

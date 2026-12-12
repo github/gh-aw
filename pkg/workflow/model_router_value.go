@@ -204,8 +204,8 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && isReservedRouterModelName(data.SafeOutputs.ThreatDetection.Model) {
 		return otherJob("safe-outputs.threat-detection.model", data.SafeOutputs.ThreatDetection.Model)
 	}
-	if data.Evals != nil && isReservedRouterModelName(data.Evals.Model) {
-		return otherJob("evals.model", data.Evals.Model)
+	if isReservedRouterModelName(data.Slices.Evals.Model) {
+		return otherJob("evals.model", data.Slices.Evals.Model)
 	}
 	for i, enclave := range data.Enclaves {
 		if enclave != nil && enclave.Agent != nil && isReservedRouterModelName(enclave.Agent.Model) {

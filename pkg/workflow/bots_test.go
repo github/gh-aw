@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -85,17 +86,17 @@ Test workflow content.`,
 			}
 
 			// Check the extracted bots
-			if len(workflowData.Bots) != len(tt.expectedBots) {
-				t.Errorf("Expected %d bots, got %d", len(tt.expectedBots), len(workflowData.Bots))
+			if len(workflowData.Slices.TriggerAccess.Bots) != len(tt.expectedBots) {
+				t.Errorf("Expected %d bots, got %d", len(tt.expectedBots), len(workflowData.Slices.TriggerAccess.Bots))
 			}
 
 			for i, expectedBot := range tt.expectedBots {
-				if i >= len(workflowData.Bots) {
-					t.Errorf("Expected bot '%s' at index %d, but only got %d bots", expectedBot, i, len(workflowData.Bots))
+				if i >= len(workflowData.Slices.TriggerAccess.Bots) {
+					t.Errorf("Expected bot '%s' at index %d, but only got %d bots", expectedBot, i, len(workflowData.Slices.TriggerAccess.Bots))
 					continue
 				}
-				if workflowData.Bots[i] != expectedBot {
-					t.Errorf("Expected bot '%s' at index %d, got '%s'", expectedBot, i, workflowData.Bots[i])
+				if workflowData.Slices.TriggerAccess.Bots[i] != expectedBot {
+					t.Errorf("Expected bot '%s' at index %d, got '%s'", expectedBot, i, workflowData.Slices.TriggerAccess.Bots[i])
 				}
 			}
 		})
@@ -202,7 +203,7 @@ Test workflow content with bot and default roles.`
 	}
 }
 
-// TestMergeBots tests the mergeBots helper function
+// TestMergeBots tests bot merging via triggeraccess.Resolve
 func TestMergeBots(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -238,14 +239,18 @@ func TestMergeBots(t *testing.T) {
 			name:     "both nil",
 			top:      nil,
 			imported: nil,
-			expected: []string{},
+			expected: nil,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := mergeBots(tt.top, tt.imported)
-			assert.Equal(t, tt.expected, result, "mergeBots result mismatch")
+			var imported [][]string
+			if len(tt.imported) > 0 {
+				imported = [][]string{tt.imported}
+			}
+			result := triggeraccess.Resolve(triggeraccess.Config{Bots: tt.top}, imported).Bots
+			assert.Equal(t, tt.expected, result, "merged bots mismatch")
 		})
 	}
 }

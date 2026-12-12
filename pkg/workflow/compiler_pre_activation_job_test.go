@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,8 +22,8 @@ func TestBuildPreActivationActivatedExpression(t *testing.T) {
 		name string
 		data WorkflowData
 	}{
-		{"custom steps", WorkflowData{OnSteps: []map[string]any{{"run": "echo gate"}}}},
-		{"custom needs", WorkflowData{OnNeeds: []string{"prepare"}}},
+		{"custom steps", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo gate"}}}}}},
+		{"custom needs", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Needs: []string{"prepare"}}}}},
 		{"author associations", WorkflowData{Slices: FeatureSlices{SkipConditions: skipconditions.Config{AuthorAssociations: map[string][]string{"issues": {"BOT"}}}}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,18 +99,22 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 		c.SetActionMode(ActionModeScript)
 
 		data := &WorkflowData{
-			Name:      "wf",
-			RateLimit: &RateLimitConfig{},
+			Name: "wf",
 			Slices: FeatureSlices{
+				TriggerAccess: triggeraccess.Config{
+					RateLimit: &triggeraccess.RateLimitConfig{},
+				},
 				SkipConditions: skipconditions.Config{
 					IfMatch: &skipconditions.MatchConfig{Query: "is:issue is:open"},
+				},
+				ActivationHooks: activationhooks.Config{
+					Permissions: &activationhooks.Permissions{
+						Scopes: map[string]string{"issues": "write"},
+					},
 				},
 			},
 			LabelCommandDecentralized: true,
 			LabelCommandEvents:        []string{"pull_request"},
-			OnPermissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
-				PermissionIssues: PermissionWrite,
-			}),
 		}
 
 		steps, permissions := c.buildPreActivationPermissions(data, "./actions/setup")
@@ -169,7 +175,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 		data := &WorkflowData{
 			LabelNames: []string{"bug"},
 			On:         "issue_comment:\n  types: [created]\n",
-			Bots:       []string{"dependabot[bot]"},
+			Slices:     FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]"}}},
 		}
 
 		result := c.applyPreActivationIfConditionGuards(data, true, baseIf)
@@ -183,8 +189,8 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	t.Run("does not add comment-author guard for expression-based bot list", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			On:   "issue_comment:\n  types: [created]\n",
-			Bots: []string{"${{ vars.ALLOWED_BOT }}"},
+			On:     "issue_comment:\n  types: [created]\n",
+			Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"${{ vars.ALLOWED_BOT }}"}}},
 		}
 
 		result := c.applyPreActivationIfConditionGuards(data, true, baseIf)
@@ -221,13 +227,19 @@ func TestBuildPreActivationJob(t *testing.T) {
 		If:         "github.ref == 'refs/heads/main'",
 		LabelNames: []string{"bug"},
 		On:         "issue_comment:\n  types: [created]\n",
-		Bots:       []string{"dependabot[bot]"},
-		OnNeeds:    []string{"prepare", "prepare"},
-		OnSteps: []map[string]any{
-			{
-				"id":   "gate",
-				"run":  "echo gate",
-				"name": "gate",
+		Slices: FeatureSlices{
+			TriggerAccess: triggeraccess.Config{
+				Bots: []string{"dependabot[bot]"},
+			},
+			ActivationHooks: activationhooks.Config{
+				Needs: []string{"prepare", "prepare"},
+				Steps: []map[string]any{
+					{
+						"id":   "gate",
+						"run":  "echo gate",
+						"name": "gate",
+					},
+				},
 			},
 		},
 	}

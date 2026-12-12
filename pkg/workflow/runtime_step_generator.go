@@ -12,11 +12,9 @@ import (
 
 var runtimeStepGeneratorLog = logger.New("workflow:runtime_step_generator")
 
-// GenerateRuntimeSetupSteps creates GitHub Actions steps for runtime setup.
-// data is the WorkflowData for the workflow being compiled; it is forwarded to
-// generateSetupStep so that setup actions can use lock-file-aware pin resolution
-// rather than the static embedded-pins fallback.
-// Pass nil only when WorkflowData is unavailable.
+// GenerateRuntimeSetupSteps creates standalone GitHub Actions steps for runtime setup.
+// Pass data for lock-file-aware pin resolution, or nil when it is unavailable.
+// This function does not record generated references for compiler linting.
 func GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, data *WorkflowData) []GitHubActionStep {
 	return generateRuntimeSetupStepsWithPins(requirements, data, actionPinServices{})
 }

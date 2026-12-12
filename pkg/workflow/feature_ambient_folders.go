@@ -17,19 +17,13 @@ func (c *Compiler) resolveAmbientFolders(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	var mainSection any
-	if frontmatter != nil {
-		mainSection = frontmatter["ambient-folders"]
-	}
-	mainCfg, err := ambientfolders.Decode(mainSection)
-	if err != nil {
-		return err
-	}
-	importedCfgs, err := decodeImportedSections(importsResult, "ambient-folders", ambientfolders.Decode)
-	if err != nil {
-		return err
-	}
-	resolved, err := ambientfolders.Resolve(mainCfg, importedCfgs)
+	resolved, err := resolveImportedSection(
+		frontmatter,
+		importsResult,
+		"ambient-folders",
+		ambientfolders.Decode,
+		ambientfolders.Resolve,
+	)
 	if err != nil {
 		return err
 	}

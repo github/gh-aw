@@ -148,6 +148,67 @@ func TestDoctorTokensDiscoverImportedSecretMasking(t *testing.T) {
 	})
 }
 
+func TestDoctorTokensDiscoverImportedCheckout(t *testing.T) {
+	t.Parallel()
+
+	t.Run("discovers tokens across single-object and array imported checkouts", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - checkout-single.md\n  - checkout-array.md\n  - checkout-disabled.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "checkout-single.md"), []byte("---\ncheckout:\n  repository: org/first\n  github-token: ${{ secrets.CHECKOUT_FIRST_CRED }}\n---\nSingle\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "checkout-array.md"), []byte("---\ncheckout:\n  - repository: org/second\n    token: ${{ secrets.CHECKOUT_SECOND_CRED }}\n  - repository: org/third\n    github-token: ${{ secrets.CHECKOUT_THIRD_TOKEN }}\n---\nArray\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "checkout-disabled.md"), []byte("---\ncheckout: false\n---\nDisabled\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"CHECKOUT_FIRST_CRED", "CHECKOUT_SECOND_CRED", "CHECKOUT_THIRD_TOKEN"}, names)
+	})
+
+	t.Run("reports imported checkout tokens even when main sets checkout: false", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - checkout-single.md\ncheckout: false\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "checkout-single.md"), []byte("---\ncheckout:\n  repository: org/first\n  github-token: ${{ secrets.IMPORTED_CHECKOUT_CRED }}\n---\nSingle\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"IMPORTED_CHECKOUT_CRED"}, names)
+	})
+}
+
+func TestDoctorTokensDiscoverImportedActivationGitHubToken(t *testing.T) {
+	t.Parallel()
+
+	t.Run("scans only first non-empty imported on.github-token when main sets none", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non:\n  workflow_dispatch:\nimports:\n  - empty-on.md\n  - import-a.md\n  - import-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "empty-on.md"), []byte("---\non:\n  github-token: \"\"\n---\nEmpty\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-a.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_A }}\n---\nImport A\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-b.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_B }}\n---\nImport B\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"TOKEN_A"}, names)
+	})
+
+	t.Run("scans first imported on.github-token even when main sets on.github-token and skips shadowed second import", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non:\n  workflow_dispatch:\n  github-token: ${{ secrets.TOKEN_MAIN }}\nimports:\n  - import-a.md\n  - import-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-a.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_A }}\n---\nImport A\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "import-b.md"), []byte("---\non:\n  github-token: ${{ secrets.TOKEN_B }}\n---\nImport B\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"TOKEN_A", "TOKEN_MAIN"}, names)
+	})
+}
+
 func TestDoctorTokenDiscoveryKeepsPartialResults(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

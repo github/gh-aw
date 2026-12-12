@@ -20,7 +20,7 @@ var compilerUnlockJobLog = logger.New("workflow:compiler_unlock_job")
 func (c *Compiler) buildUnlockJob(data *WorkflowData, threatDetectionEnabled bool) (*Job, error) {
 	compilerUnlockJobLog.Print("Building dedicated unlock job")
 
-	if !data.LockForAgent {
+	if !data.Slices.ActivationFeedback.LockForAgent {
 		compilerUnlockJobLog.Print("Lock-for-agent not enabled, skipping unlock job")
 		return nil, nil
 	}

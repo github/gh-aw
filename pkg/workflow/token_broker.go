@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 )
 
 const tokenBrokerURLEnv = "GH_AW_TOKEN_BROKER_URL"
@@ -17,6 +18,29 @@ var (
 	errTokenBrokerInferenceRequiresRenewal  = errors.New("token-broker.copilot-request does not support Copilot inference in the main agent job: AWF requires a renewable credential provider, which is not supported by the current runtime")
 	errTokenBrokerRequestPermissionConflict = errors.New("token-broker.copilot-request is incompatible with permissions.copilot-requests: write")
 )
+
+func (c *Compiler) resolveTokenBroker(frontmatter map[string]any, workflowData *WorkflowData) error {
+	cfg, err := decodeSection(frontmatter, "token-broker", tokenbroker.Decode)
+	if err != nil {
+		return err
+	}
+	workflowData.Slices.TokenBroker = tokenbroker.Resolve(
+		cfg,
+		usesTokenBrokerGitHubTool(workflowData),
+		usesTokenBrokerSafeOutputs(workflowData),
+	)
+	return nil
+}
+
+func isTokenBrokerEnabled(data *WorkflowData) bool {
+	if data == nil {
+		return false
+	}
+	return data.Slices.TokenBroker.WithExternalUsage(
+		usesTokenBrokerGitHubTool(data),
+		usesTokenBrokerSafeOutputs(data),
+	).Enabled()
+}
 
 func sectionTokenBrokerEnabled(config map[string]any) bool {
 	value, present := config["token-broker"]
@@ -44,11 +68,11 @@ func usesTokenBrokerInference(data *WorkflowData) bool {
 }
 
 func tokenBrokerRequestEnabled(data *WorkflowData) bool {
-	return data != nil && data.TokenBrokerCopilotRequest
+	return data != nil && data.Slices.TokenBroker.CopilotRequest
 }
 
 func usesTokenBrokerTasks(data *WorkflowData) bool {
-	if data == nil || !data.TokenBrokerCopilotTask || data.SafeOutputs == nil {
+	if data == nil || !data.Slices.TokenBroker.CopilotTask || data.SafeOutputs == nil {
 		return false
 	}
 	outputs := data.SafeOutputs
@@ -154,12 +178,6 @@ func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Perm
 		return errTokenBrokerRequestPermissionConflict
 	}
 	return nil
-}
-
-func inheritTokenBrokerConfig(source, destination *WorkflowData) {
-	destination.TokenBrokerEnabled = source.TokenBrokerEnabled
-	destination.TokenBrokerCopilotRequest = source.TokenBrokerCopilotRequest
-	destination.TokenBrokerCopilotTask = source.TokenBrokerCopilotTask
 }
 
 func (c *Compiler) buildTokenBrokerRequestStep(data *WorkflowData, condition string) []string {

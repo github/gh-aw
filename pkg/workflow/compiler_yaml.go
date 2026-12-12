@@ -112,10 +112,12 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
 
-	// Reset job manager for this compilation
+	// Reset job manager and emit scratch for this compilation while keeping
+	// per-compile caches populated during validation available to job builders.
 	c.jobManager = NewJobManager()
 	c.prCheckoutLintBlock = ""
 	c.agentCheckoutLintBlocks = nil
+	c.resetJobBuildCompileState()
 
 	// Build all jobs
 	if err := c.validateDryRunEffects(data); err != nil {
@@ -232,6 +234,23 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 }
 
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
+	wasActive := c.compileState.active
+	c.compileState.active = true
+	if c.compileState.compiledVersion == "" {
+		c.compileState.compiledVersion = GetCompiledVersionForEmission(c.version)
+	}
+	// Clear emit-time scratch on return so direct generateYAML callers cannot leak
+	// state into later helper calls; generatedActionRefs and compile-result fields
+	// stay until generateAndValidateYAML finishes and calls clearCompileState.
+	defer func() {
+		c.compileState.clearEmitScratch()
+		c.compileState.clearPermissionsCache()
+		c.compileState.allowedDomainsData = nil
+		c.compileState.allowedDomains = ""
+		if !wasActive {
+			c.clearCompileState()
+		}
+	}()
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
 	frontmatterYAML := data.FrontmatterYAML
 	if data.ResolvedFrontmatterYAML != "" {
@@ -241,8 +260,8 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("collect dynamic secret references from frontmatter: %w", err)
 	}
-	data.dynamicSecretReferences = dynamicSecretReferences
-	if len(data.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.On) && len(workflowCallSecretNames(data.On)) == 0 {
+	c.compileState.dynamicSecretReferences = dynamicSecretReferences
+	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.On) && len(workflowCallSecretNames(data.On)) == 0 {
 		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 
@@ -351,26 +370,18 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if adaptiveActive && routingGenerationHash(data) == "" {
 		return "", nil, nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
-	data.generatedActionRefs = make(map[string]struct{})
-	sourceData := data
 	data = workflowDataWithArtifactRetention(data, repoConfig)
 	data, err = c.prepareDryRunWorkflowData(data)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	// Appending failures can replace a slice's backing array; generatedActionRefs
-	// is a shared map and needs no copy-back.
-	defer func() {
-		sourceData.ActionResolutionFailures = data.ActionResolutionFailures
-		sourceData.dynamicSecretReferences = data.dynamicSecretReferences
-	}()
 
 	// Build all jobs and validate dependencies
 	if err := c.buildJobsAndValidate(data, markdownPath); err != nil {
 		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 	}
 	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(data)
-	data.compiledMarkdownMetadata = fullMetadata
+	c.compileState.compiledMarkdownMetadata = fullMetadata
 	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return "", nil, nil, err
 	}
@@ -408,10 +419,10 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// These are returned to the caller so they can be used for safe update enforcement
 	// without requiring a second scan of the full YAML content.
 	secrets := CollectSecretReferences(bodyContent)
-	data.dynamicSecretReferences = append(data.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent)...)
-	slices.Sort(data.dynamicSecretReferences)
-	data.dynamicSecretReferences = slices.Compact(data.dynamicSecretReferences)
-	if len(data.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.On) && len(workflowCallSecretNames(data.On)) == 0 {
+	c.compileState.dynamicSecretReferences = append(c.compileState.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent)...)
+	slices.Sort(c.compileState.dynamicSecretReferences)
+	c.compileState.dynamicSecretReferences = slices.Compact(c.compileState.dynamicSecretReferences)
+	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.On) && len(workflowCallSecretNames(data.On)) == 0 {
 		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 	if hasWorkflowCallTrigger(data.On) {

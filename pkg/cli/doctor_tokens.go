@@ -290,7 +290,7 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		imports.MergedTools, imports.MergedMCPServers, imports.MergedEnv,
 		imports.MergedJobs, imports.MergedSteps, imports.MergedPreSteps,
 		imports.MergedPreAgentSteps, imports.MergedPostSteps,
-		imports.CopilotSetupSteps, imports.MergedCheckout, imports.MergedServices,
+		imports.CopilotSetupSteps, imports.MergedServices,
 	}, imports.MergedEngines...)
 	for _, section := range sections {
 		if err := scanDoctorTokenSection(section, names, environments); err != nil {
@@ -298,7 +298,7 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		}
 	}
 	for _, imported := range imports.Frontmatters {
-		for _, sectionKey := range []string{"observability", "secret-masking"} {
+		for _, sectionKey := range []string{"observability", "secret-masking", "checkout"} {
 			if section, ok := imported.Frontmatter[sectionKey]; ok {
 				if err := scanDoctorTokenValues(section, sectionKey, names, environments); err != nil {
 					return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
@@ -311,12 +311,28 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 			return fmt.Errorf("failed to inspect resolved safe-output token configuration in %s: %w", file, err)
 		}
 	}
-	if imports.MergedActivationGitHubToken != "" {
-		if err := scanDoctorTokenValues(imports.MergedActivationGitHubToken, "github-token", names, environments); err != nil {
+	if token := firstImportedActivationGitHubToken(imports.Frontmatters); token != "" {
+		if err := scanDoctorTokenValues(token, "github-token", names, environments); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// firstImportedActivationGitHubToken returns the first non-empty string
+// on.github-token across ordered imported frontmatters, matching compiler
+// first-wins precedence independently of any main-workflow override.
+func firstImportedActivationGitHubToken(frontmatters []parser.ImportedFrontmatter) string {
+	for _, imported := range frontmatters {
+		onMap, ok := imported.Frontmatter["on"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if token, ok := onMap["github-token"].(string); ok && token != "" {
+			return token
+		}
+	}
+	return ""
 }
 
 func scanDoctorTokenSection(section string, names, environments map[string]struct{}) error {

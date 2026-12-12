@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/require"
 )
 
@@ -176,15 +177,12 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 		level, ok := permissions.Get(PermissionIdToken)
 		require.True(t, ok)
 		require.Equal(t, PermissionWrite, level)
-		data.AdmissionEnabled = true
+		data.Slices.RunGating.Admission = true
 		require.Equal(t, permissions.RenderToYAML(), computeConclusionJobPermissions(data).RenderToYAML())
 
-		data.RawFrontmatter = map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"github-app": map[string]any{"audience": "https://otel.example.com"},
-				},
-			},
+		data.Slices.Observability = observability.Resolved{
+			State:     observability.StateConfigured,
+			GitHubApp: &observability.GitHubAppAuth{Audience: "https://otel.example.com"},
 		}
 
 		level, ok = computeConclusionJobPermissions(data).Get(PermissionIdToken)
@@ -252,8 +250,8 @@ func TestConclusionIssueReportingCompatibility(t *testing.T) {
 		{"steering", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steer: true}}, "steer"},
 		{"issue queue worker", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}}}, "work queue"},
 		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}, ""},
-		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", StatusComment: &enabled}, "status comments"},
-		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes, RemoveOnComplete: true}}}, "reaction cleanup"},
+		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}}}}, "status comments"},
+		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}}}, "reaction cleanup"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

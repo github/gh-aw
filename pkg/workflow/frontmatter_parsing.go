@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 type frontmatterConfigError struct {
@@ -33,10 +35,11 @@ func (e *frontmatterConfigError) Unwrap() error {
 // a structured configuration with better error handling.
 func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, error) {
 	frontmatterTypesLog.Printf("Parsing frontmatter config with %d fields", len(frontmatter))
-	githubApp, err := extractTypedTopLevelGitHubApp(frontmatter)
+	policyCfg, err := workflowpolicy.Decode(workflowpolicy.Section{GitHubApp: frontmatter["github-app"]})
 	if err != nil {
 		return nil, &frontmatterConfigError{field: "github-app", cause: err}
 	}
+	githubApp := policyCfg.GitHubApp
 	if value, exists := frontmatter["tracker-id"]; exists {
 		if _, ok := value.(string); !ok {
 			frontmatterTypesLog.Printf("Invalid tracker-id type: %T", value)
@@ -58,11 +61,7 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	if err := validateParsedFrontmatterConfig(config, frontmatter); err != nil {
 		return nil, err
 	}
-	parseTypedFrontmatterSections(config, frontmatter)
-	if err := parseFrontmatterCheckout(config); err != nil {
-		return nil, &frontmatterConfigError{field: "checkout", cause: err}
-	}
-	parseFrontmatterTriggers(config)
+	parseTypedFrontmatterSections(config)
 	parseFrontmatterReferences(config, frontmatter)
 	config.GitHubApp = githubApp
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
@@ -313,7 +312,7 @@ func validateSafeOutputRunsOn(value any) error {
 	return nil
 }
 
-func parseTypedFrontmatterSections(config *FrontmatterConfig, frontmatter map[string]any) {
+func parseTypedFrontmatterSections(config *FrontmatterConfig) {
 	if len(config.Runtimes) > 0 {
 		if runtimes, err := parseRuntimesConfig(config.Runtimes); err == nil {
 			config.RuntimesTyped = runtimes
@@ -325,44 +324,6 @@ func parseTypedFrontmatterSections(config *FrontmatterConfig, frontmatter map[st
 			config.PermissionsTyped = permissions
 			frontmatterTypesLog.Print("Parsed typed permissions config")
 		}
-	}
-	if checkoutSkipDefaultFromPermissions(frontmatter["permissions"]) {
-		config.CheckoutSkipDefault = true
-		frontmatterTypesLog.Print("Skipping default checkout: permissions.contents is none")
-	}
-}
-
-func parseFrontmatterCheckout(config *FrontmatterConfig) error {
-	if checkoutValue, ok := config.Checkout.(bool); ok && !checkoutValue {
-		config.CheckoutDisabled = true
-		config.CheckoutExplicitlyDisabled = true
-		frontmatterTypesLog.Print("Checkout disabled via checkout: false")
-		return nil
-	}
-	if config.Checkout == nil {
-		return nil
-	}
-	checkoutConfigs, err := ParseCheckoutConfigs(config.Checkout)
-	if err != nil {
-		return fmt.Errorf("invalid checkout configuration: %w", err)
-	}
-	config.CheckoutConfigs = checkoutConfigs
-	frontmatterTypesLog.Printf("Parsed checkout config: %d entries", len(checkoutConfigs))
-	return nil
-}
-
-func parseFrontmatterTriggers(config *FrontmatterConfig) {
-	if len(config.On) == 0 {
-		return
-	}
-	if onNeeds, err := parseOnNeedsConfig(config.On); err == nil {
-		config.OnNeeds = onNeeds
-		frontmatterTypesLog.Printf("Parsed typed on.needs config with %d entries", len(onNeeds))
-	}
-	// Invalid stop-after values are revalidated by extractStopAfterFromOn where consumed.
-	if stopAfter, err := parseOnStopAfterValue(config.On); err == nil {
-		config.OnStopAfter = stopAfter
-		frontmatterTypesLog.Printf("Parsed typed on.stop-after config: %q", stopAfter)
 	}
 }
 
@@ -410,10 +371,6 @@ func parseModelPolicyList(value any) []string {
 		return nil
 	}
 	return result
-}
-
-func parseOnNeedsConfig(on map[string]any) ([]string, error) {
-	return parseOnNeedsValues(on)
 }
 
 // parseRuntimesConfig converts a map[string]any to RuntimesConfig

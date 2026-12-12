@@ -274,12 +274,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 	// 11. PR context (if comment-related triggers and checkout is needed)
 	hasCommentTriggers := c.hasCommentRelatedTriggers(data)
 	needsCheckout := c.shouldAddCheckoutStep(data)
-	var hasContentsRead bool
-	if data.CachedPermissions != nil {
-		hasContentsRead = data.CachedPermissions.HasContentsReadAccess()
-	} else {
-		hasContentsRead = NewPermissionsParser(data.Permissions).HasContentsReadAccess()
-	}
+	hasContentsRead := c.cachedPermissions(data).HasContentsReadAccess()
 
 	if hasCommentTriggers && needsCheckout && hasContentsRead {
 		unifiedPromptLog.Print("Adding PR context section with condition")
@@ -397,7 +392,7 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 	}
 
 	renderConfig := promptRenderConfig{Items: []promptRenderItem{}}
-	if data.MainWorkflowPromptPath != "" {
+	if c.compileState.mainWorkflowPromptPath != "" {
 		renderConfig.AuthorExpressions = promptAuthorExpressions(expressionMappings)
 		renderConfig.BodyImportsInPlace = true
 	}
@@ -448,8 +443,8 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 	userBlankRun := 0
 	for chunkIdx, chunk := range userPromptChunks {
 		unifiedPromptLog.Printf("Preparing user prompt chunk %d/%d", chunkIdx+1, len(userPromptChunks))
-		if data.MainWorkflowPromptPath != "" && chunk == "{{#runtime-import "+data.MainWorkflowPromptPath+"}}" {
-			renderConfig.Items = append(renderConfig.Items, promptRenderItem{AuthorFile: data.MainWorkflowPromptPath})
+		if c.compileState.mainWorkflowPromptPath != "" && chunk == "{{#runtime-import "+c.compileState.mainWorkflowPromptPath+"}}" {
+			renderConfig.Items = append(renderConfig.Items, promptRenderItem{AuthorFile: c.compileState.mainWorkflowPromptPath})
 			userBlankRun = 0
 			continue
 		}

@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,7 +35,7 @@ func TestActivationContextNotTreatedAsCommandOtherEvent(t *testing.T) {
 // workflows with default roles.
 func TestActivationContextDoesNotAddRoleCheckToDispatchOnlyWorkflow(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{Roles: []string{"admin", "maintainer", "write"}}
+	data := &WorkflowData{Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}}}}
 
 	baseline := map[string]any{"on": map[string]any{"workflow_dispatch": nil}}
 	require.False(t, compiler.needsRoleCheck(data, baseline), "dispatch-only workflow should not need a role check")

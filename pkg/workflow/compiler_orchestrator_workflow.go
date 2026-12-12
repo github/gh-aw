@@ -10,7 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
-	"github.com/github/gh-aw/pkg/workflow/botalias"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/goccy/go-yaml"
 )
 
@@ -134,6 +134,13 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
+	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, engineSetup.importsResult); err != nil {
+		var fcErr *frontmatterConfigError
+		if errors.As(err, &fcErr) {
+			return formatFrontmatterConfigError(ctx, fcErr)
+		}
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
 	if err := c.validateCopilotWebToolsSupport(engineSetup.agenticEngine, ctx.workflowData); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
@@ -153,13 +160,6 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	ctx.workflowData.Connectors = connectorConfigs
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
 	ctx.workflowData.SourceDocument = ctx.document
-	if tokenBroker := ctx.workflowData.ParsedFrontmatter.TokenBroker; tokenBroker != nil {
-		ctx.workflowData.TokenBrokerCopilotRequest = tokenBroker.CopilotRequest
-		ctx.workflowData.TokenBrokerCopilotTask = tokenBroker.CopilotTask
-		ctx.workflowData.TokenBrokerEnabled = tokenBroker.CopilotRequest || tokenBroker.CopilotTask
-	}
-	ctx.workflowData.TokenBrokerEnabled = ctx.workflowData.TokenBrokerEnabled ||
-		usesTokenBrokerGitHubTool(ctx.workflowData) || usesTokenBrokerSafeOutputs(ctx.workflowData)
 	return nil
 }
 
@@ -210,9 +210,6 @@ func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int
 
 // validateWorkflowBuildContext runs model, engine, and tool validations for the workflow.
 func (c *Compiler) validateWorkflowBuildContext(ctx *workflowBuildContext) error {
-	if err := validateProtectedSessionCaptureEvals(ctx.engineSetup.agenticEngine, ctx.workflowData.Evals); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
 	if err := c.validateWorkflowModelAliasMap(ctx); err != nil {
 		return err
 	}
@@ -231,12 +228,11 @@ func (c *Compiler) validateWorkflowBuildContext(ctx *workflowBuildContext) error
 	return c.validateWorkflowToolConfigurations(ctx)
 }
 
-func validateProtectedSessionCaptureEvals(engine CodingAgentEngine, evals *EvalsConfig) error {
-	behaviorEngine, ok := engine.(*BehaviorDefinedEngine)
-	if !ok || !behaviorEngine.protectedSessionCaptureEnabled() || evals == nil || !evals.HasEvals() {
+func validateProtectedSessionCaptureEvals(engine CodingAgentEngine, cfg evals.Config) error {
+	if !engineHasProtectedSessionCapture(engine) || !cfg.HasEvals() {
 		return nil
 	}
-	return errors.New("engine.behaviors.execution.protected-session-capture is not supported with evals because the evals job runs a secondary engine invocation that reads evals.log; remove evals or disable protected-session-capture, for example:\nengine:\n  behaviors:\n    execution:\n      protected-session-capture: false")
+	return errors.New("engine.behaviors.execution.protected-session-capture is not supported with evals; remove evals or disable protected-session-capture, for example:\nengine:\n  behaviors:\n    execution:\n      protected-session-capture: false")
 }
 
 func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) error {
@@ -363,7 +359,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 		}
 		return err
 	}
-	if err := validateSkipIfDecisionEngine(ctx.engineSetup.agenticEngine, ctx.workflowData); err != nil {
+	if err := c.resolveTokenBroker(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
@@ -448,14 +444,6 @@ func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext)
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	c.injectOTLPConfig(ctx.workflowData)
-	if len(ctx.engineSetup.importsResult.MergedFeatures) == 0 {
-		return nil
-	}
-	mergedFeatures, err := c.MergeFeatures(ctx.workflowData.Features, ctx.engineSetup.importsResult.MergedFeatures)
-	if err != nil {
-		return fmt.Errorf("failed to merge features from imports: %w", err)
-	}
-	ctx.workflowData.Features = mergedFeatures
 	return nil
 }
 
@@ -521,7 +509,7 @@ func buildMergedEnvSources(mergedEnv map[string]any, topEnv map[string]any, impo
 	return envSources
 }
 
-// extractAdditionalConfigurations extracts cache-memory, repo-memory, mcp-scripts, and safe-outputs configurations
+// extractAdditionalConfigurations extracts cache-memory, repo-memory, and safe-outputs configurations
 func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existing orchestration phase remains centralized; this change only adds SDK validation state.
 	frontmatter map[string]any,
 	tools map[string]any,
@@ -576,7 +564,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		}
 	}
 
-	// Extract and process mcp-scripts and safe-outputs
+	// Extract and process commands, jobs, and safe-outputs
 	workflowData.Command, workflowData.CommandEvents, workflowData.CommandCentralized, workflowData.CommandPlaceholder = c.extractCommandConfig(frontmatter)
 	workflowData.LabelCommand, workflowData.LabelCommandEvents, workflowData.LabelCommandDecentralized, workflowData.LabelCommandRemoveLabel = c.extractLabelCommandConfig(frontmatter)
 	workflowData.Jobs = c.extractJobsFromFrontmatter(frontmatter)
@@ -590,14 +578,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		workflowData.Jobs = mergedJobs
 	}
 
-	workflowData.Roles = c.extractRoles(frontmatter)
-	workflowData.Bots = botalias.Expand(mergeBots(c.extractBots(frontmatter), importsResult.MergedBots))
 	workflowData.LabelNames = c.extractLabelNames(frontmatter)
-	workflowData.RateLimit = c.extractRateLimitConfig(frontmatter)
-	workflowData.AllowBotAuthoredTriggerComment = c.extractAllowBotAuthoredTriggerComment(frontmatter)
-	workflowData.ActivationGitHubToken = c.resolveActivationGitHubToken(frontmatter, importsResult)
-	workflowData.ActivationGitHubApp = c.resolveActivationGitHubApp(frontmatter, importsResult)
-	workflowData.TopLevelGitHubApp = resolveTopLevelGitHubApp(frontmatter, importsResult)
 
 	// Use the already extracted output configuration
 	workflowData.SafeOutputs = safeOutputs
@@ -619,14 +600,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		if strings.Contains(workflowData.CommentMemoryConfig.TargetRepoSlug, "${{") {
 			return fmt.Errorf("tools.comment-memory.target-repo value %q uses an expression. Expected a literal owner/repo for comment-backed ledgers. Example:\ntools:\n  comment-memory:\n    target-repo: github/gh-aw", workflowData.CommentMemoryConfig.TargetRepoSlug)
 		}
-	}
-
-	// Extract mcp-scripts configuration
-	workflowData.MCPScripts = c.extractMCPScriptsConfig(frontmatter)
-
-	// Merge mcp-scripts from imports
-	if len(importsResult.MergedMCPScripts) > 0 {
-		workflowData.MCPScripts = c.mergeMCPScripts(workflowData.MCPScripts, importsResult.MergedMCPScripts)
 	}
 
 	// Extract safe-jobs from safe-outputs.jobs location
@@ -697,7 +670,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// Force-disable threat detection when samples replay is active. This mirrors the
 	// force-disable in extractSafeOutputsConfig, but is re-applied here because
 	// workflowData.UseSamples can become true only after imported `features.samples: true`
-	// is folded in (see samplesEnabledFromImports), which happens after the main
+	// is resolved by the workflow policy slice, which happens after the main
 	// frontmatter's safe-outputs were first extracted.
 	if workflowData.UseSamples && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
 		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled (via imports)")
@@ -730,8 +703,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// Apply the top-level github-app as a fallback for all nested github-app token minting operations.
 	// This runs last so that all section-specific configurations have been resolved first.
 	applyTopLevelGitHubAppFallbacks(workflowData)
-	workflowData.TokenBrokerEnabled = workflowData.TokenBrokerEnabled ||
-		usesTokenBrokerGitHubTool(workflowData) || usesTokenBrokerSafeOutputs(workflowData)
 
 	frontmatter, err = mergeImportedExperimentBrokerSettings(frontmatter, importsResult.MergedExperiments)
 	if err != nil {
@@ -764,20 +735,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// or workflowData.Model is empty, so no extra guard is needed here.
 	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Experiments)
 
-	// Extract BinEval evals configuration.
-	evalsConfig, err := c.parseEvalsFromFrontmatter(frontmatter)
-	if err != nil {
-		return fmt.Errorf("invalid evals configuration: %w", err)
-	}
-	workflowData.Evals = evalsConfig
-	workflowData.SkipIfDecision, err = parseSkipIfDecision(frontmatter)
-	if err != nil {
-		return err
-	}
-	if len(workflowData.SkipIfDecision) > 0 && !isFirewallEnabled(workflowData) {
-		return errors.New("skip-if-decision requires the AWF agent sandbox: enable sandbox.agent or remove skip-if-decision")
-	}
-
 	// Extract deterministic graders configuration, including graders contributed by imports.
 	gradersFrontmatter, err := mergeImportedGradersFrontmatter(frontmatter, importsResult.MergedGraders)
 	if err != nil {
@@ -788,7 +745,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		return fmt.Errorf("invalid graders configuration: %w", err)
 	}
 	workflowData.Graders = gradersConfig
-	if err := validateExperimentMetricReferences(workflowData.ExperimentConfigs, workflowData.Evals, workflowData.Graders); err != nil {
+	if err := validateExperimentMetricReferences(workflowData.ExperimentConfigs, workflowData.Slices.Evals, workflowData.Graders); err != nil {
 		return fmt.Errorf("invalid experiments configuration: %w", err)
 	}
 
@@ -830,16 +787,6 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 		return err
 	}
 
-	// Process stop-after configuration from the on: section
-	if err := c.processStopAfterConfiguration(frontmatter, workflowData, cleanPath); err != nil {
-		return err
-	}
-
-	// Process manual-approval configuration from the on: section
-	if err := c.processManualApprovalConfiguration(frontmatter, workflowData); err != nil {
-		return err
-	}
-
 	// Parse the "on" section for command triggers, reactions, and other events
 	if err := c.parseOnSection(frontmatter, workflowData, cleanPath); err != nil {
 		return err
@@ -862,50 +809,8 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	// Apply label filter if specified
 	c.applyLabelFilter(workflowData)
 
-	// Extract on.steps for pre-activation step injection
-	onSteps, err := extractOnSteps(frontmatter)
-	if err != nil {
-		return err
-	}
-
-	// Apply action pinning to on.steps
-	if len(onSteps) > 0 {
-		anySteps := make([]any, len(onSteps))
-		for i, s := range onSteps {
-			anySteps[i] = s //nolint:uncheckedsliceindex // anySteps is allocated with len(onSteps).
-		}
-		typedSteps, convErr := SliceToSteps(anySteps)
-		if convErr == nil {
-			typedSteps, convErr = c.applyActionPinsToTypedSteps(typedSteps, workflowData)
-			if convErr != nil {
-				return fmt.Errorf("on.steps: %w", convErr)
-			}
-			for i, s := range typedSteps {
-				onSteps[i] = s.ToMap() //nolint:uncheckedsliceindex // Conversion and pinning preserve the onSteps length.
-			}
-		} else {
-			orchestratorWorkflowLog.Printf("Failed to convert on.steps to typed steps for action pinning: %v", convErr)
-		}
-	}
-
-	workflowData.OnSteps = onSteps
-
-	// Extract on.permissions for pre-activation job permissions
-	workflowData.OnPermissions = extractOnPermissions(frontmatter)
-
-	// Extract on.needs for pre-activation/activation job dependencies
-	onNeeds, err := extractOnNeeds(frontmatter)
-	if err != nil {
-		return err
-	}
-	workflowData.OnNeeds = onNeeds
-
-	// Extract on.restore-memory to opt in to pre-activation memory restore for on.steps.
-	onRestoreMemory, err := extractOnRestoreMemory(frontmatter)
-	if err != nil {
-		return err
-	}
-	workflowData.OnRestoreMemory = onRestoreMemory
-
-	return nil
+	// Resolve activation hooks (on.steps, on.permissions, on.restore-memory, on.needs)
+	// after workflow steps have run so action pinning sees the same shared cache state
+	// and parse errors retain their exact diagnostic format.
+	return c.resolveActivationHooks(frontmatter, workflowData)
 }

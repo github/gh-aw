@@ -320,10 +320,10 @@ func (c *Compiler) buildPrepareDetectionFilesStep(data *WorkflowData) []string {
 			"        env:\n",
 			"          ACTIVATION_DOWNLOAD_OUTCOME: ${{ steps."+detectionActivationDownloadID+".outcome }}\n",
 		)
-	} else if len(data.DeferredPromptExpressions) > 0 {
+	} else if len(c.compileState.deferredPromptExpressions) > 0 {
 		steps = append(steps, "        env:\n")
 	}
-	for _, mapping := range data.DeferredPromptExpressions {
+	for _, mapping := range c.compileState.deferredPromptExpressions {
 		steps = append(steps, fmt.Sprintf("          %s: ${{ %s }}\n", mapping.EnvVar, mapping.Content))
 	}
 	activationDir := "\"${RUNNER_TEMP}" + detectionActivationArtifactDir + "\""
@@ -332,7 +332,7 @@ func (c *Compiler) buildPrepareDetectionFilesStep(data *WorkflowData) []string {
 	}
 	var command strings.Builder
 	command.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh\" " + activationDir + " \"/tmp/gh-aw\"")
-	for _, mapping := range data.DeferredPromptExpressions {
+	for _, mapping := range c.compileState.deferredPromptExpressions {
 		command.WriteString(" ")
 		command.WriteString(shellEscapeArg(mapping.EnvVar))
 	}

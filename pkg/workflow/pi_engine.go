@@ -335,6 +335,15 @@ func (e *PiEngine) getExecutionSteps(workflowData *WorkflowData, logFile string,
 	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.ModelMappings[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
 	if workflowData.Model == "" && !hasDeferredDefaultAlias {
 		withModel := *workflowData
+		// Preserve the per-compile allowed-domains cache hit across the model-only copy.
+		if cached, ok := pins.cachedAllowedDomains(workflowData); ok {
+			pins.allowedDomains = func(d *WorkflowData) (string, bool) {
+				if d == &withModel {
+					return cached, true
+				}
+				return "", false
+			}
+		}
 		if len(workflowData.ModelMappings[""]) > 0 {
 			// On unsandboxed or model-catalog: false compatibility paths, keep the first authored default entry.
 			withModel.Model = workflowData.ModelMappings[""][0]
@@ -643,7 +652,7 @@ func (e *PiEngine) buildPiExecutionCommand(workflowData *WorkflowData, logFile, 
 			LogFile:            logFile,
 			WorkflowData:       workflowData,
 			UsesTTY:            false,
-			AllowedDomains:     e.piAllowedDomains(workflowData, modelConfigured),
+			AllowedDomains:     e.piAllowedDomains(workflowData, modelConfigured, pins),
 			PathSetup:          pathSetup,
 			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, e.GetSupportedEnvVarKeys()),
 			actionPins:         pins,
@@ -662,9 +671,9 @@ touch %s
 %s 2>&1 | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, buildShellHarnessCommand("pi", piCommand), logFile)
 }
 
-func (e *PiEngine) piAllowedDomains(workflowData *WorkflowData, modelConfigured bool) string {
-	allowedDomains := workflowData.CachedAllowedDomainsStr
-	if !workflowData.CachedAllowedDomainsComputed {
+func (e *PiEngine) piAllowedDomains(workflowData *WorkflowData, modelConfigured bool, pins actionPinServices) string {
+	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+	if !ok {
 		model := ""
 		if modelConfigured {
 			model = workflowData.Model

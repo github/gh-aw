@@ -113,7 +113,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		}
 		resolvedTools["github"] = false
 	}
-	generatedActionRefs := compilerGeneratedActionRefs(data)
+	generatedActionRefs := c.compilerGeneratedActionRefs(data)
 	// An explicit --action-tag is a caller-selected reference override. Do not
 	// let compiler ownership downgrade mutable fallback refs; callers must opt in
 	// with --allow-action-refs when the override cannot be resolved to a SHA.
@@ -135,7 +135,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 	}
 	input := workflowlint.Input{
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
-		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Roles, ResolvedMCPScripts: resolvedScripts,
+		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Slices.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
 		CompiledWorkflow: true,
@@ -150,12 +150,12 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 	return input
 }
 
-func compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
-	generated := maps.Clone(data.generatedActionRefs)
+func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
+	generated := maps.Clone(c.compileState.generatedActionRefs)
 	// Authored pin failures must not inherit a matching compiler-generated fallback.
 	// Authored pre-/post-/agent steps are pinned before rendering; unresolved
 	// literal collisions are covered here without re-parsing their YAML strings.
-	for _, failure := range data.ActionResolutionFailures {
+	for _, failure := range c.allActionResolutionFailures(data) {
 		if failure.compilerGenerated {
 			continue
 		}
@@ -174,7 +174,7 @@ func compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
 			}
 		}
 	}
-	for _, step := range data.OnSteps {
+	for _, step := range data.Slices.ActivationHooks.Steps {
 		removeAuthoredActionRef(generated, step)
 	}
 	for _, step := range secretMaskingSteps(data) {

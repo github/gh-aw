@@ -10,9 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,17 +21,25 @@ import (
 func TestDryRunMutationLogging(t *testing.T) {
 	if os.Getenv("GH_AW_TEST_DRY_RUN_LOGGING") == "1" {
 		data := &WorkflowData{
-			On: "on: push\n", Roles: []string{"all"}, Bots: []string{"trusted-bot"},
-			LockForAgent: true, LabelCommandRemoveLabel: true,
-			AdaptiveRouting: true,
+			On:                      "on: push\n",
+			LabelCommandRemoveLabel: true,
+			AdaptiveRouting:         true,
 			Slices: FeatureSlices{
+				TriggerAccess: triggeraccess.Config{
+					Roles: []string{"all"},
+					Bots:  []string{"trusted-bot"},
+				},
 				Observability: observability.Resolved{
 					State:     observability.StateConfigured,
 					Endpoints: []observability.ResolvedEndpoint{{URL: "private-endpoint-canary"}},
 				},
-				Reactions: reactions.Config{
-					Type:             reactions.TypeEyes,
-					RemoveOnComplete: true,
+				ActivationFeedback: activationfeedback.Config{
+					Reaction: activationfeedback.ReactionConfig{
+						Type:             activationfeedback.ReactionEyes,
+						RemoveOnComplete: true,
+					},
+					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
+					LockForAgent:  true,
 				},
 				DailyAICredits: dailyaicredits.Resolved{
 					Limit:    "25",
@@ -69,7 +78,8 @@ func TestDryRunMutationLogging(t *testing.T) {
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, string(output))
 	for _, path := range []string{
-		"DryRun", "Roles", "Bots", "Slices.Reactions.Type", "Slices.Reactions.RemoveOnComplete", "LockForAgent", "LabelCommandRemoveLabel",
+		"DryRun", "Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
+		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "LabelCommandRemoveLabel",
 		"AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
 		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Tools.work-queue",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",
@@ -81,7 +91,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 	for _, secret := range []string{"private-endpoint-canary", "private-env-canary", "private-source-canary", "private-config-canary"} {
 		assert.NotContains(t, string(output), secret)
 	}
-	for _, mutation := range []string{`Dry-run mutation: "Roles"`, `removed env key "OTEL_SERVICE_NAME"`, `disable job "push_custom"`} {
+	for _, mutation := range []string{`Dry-run mutation: "Slices.TriggerAccess.Roles"`, `removed env key "OTEL_SERVICE_NAME"`, `disable job "push_custom"`} {
 		assert.Equal(t, 1, strings.Count(string(output), mutation), "repeated preparation must not duplicate mutation logs")
 	}
 }

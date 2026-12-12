@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,7 +57,7 @@ func TestConclusionWorkQueueTerminationUsesOnlyQueuePermissions(t *testing.T) {
 	actions, ok := computeConclusionJobPermissions(data).Get(PermissionActions)
 	require.True(t, ok)
 	require.Equal(t, PermissionRead, actions)
-	data.RawFrontmatter = map[string]any{"observability": map[string]any{"otlp": map[string]any{"github-app": map[string]any{"audience": "https://otel.example.com"}}}}
+	data.Slices.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{Audience: "https://otel.example.com"}}
 	oidc, ok := computeConclusionJobPermissions(data).Get(PermissionIdToken)
 	require.True(t, ok)
 	require.Equal(t, PermissionWrite, oidc)
@@ -104,10 +106,10 @@ func TestConclusionWorkQueueReferencesOnlyGeneratedSteps(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AdmissionEnabled: true,
-				FrontmatterHash:  strings.Repeat("a", 64),
-				BodyHash:         strings.Repeat("b", 64),
-				Tools:            map[string]any{"work-queue": tc.queue},
+				Slices:          FeatureSlices{RunGating: rungating.Resolved{Admission: true}},
+				FrontmatterHash: strings.Repeat("a", 64),
+				BodyHash:        strings.Repeat("b", 64),
+				Tools:           map[string]any{"work-queue": tc.queue},
 				SafeOutputs: &SafeOutputsConfig{
 					NoOp:             &NoOpConfig{},
 					MissingTool:      &MissingToolConfig{},

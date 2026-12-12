@@ -4,6 +4,8 @@ package workflow
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -79,7 +81,7 @@ func TestTokenBrokerGitHubCompileConsumers(t *testing.T) {
 				mode = "mode: gh-proxy"
 			}
 			data, output, jobs := compileGitHubBrokerTest(t, "tools:\n  github:\n    "+mode+"\n    token-broker: true\nsafe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-issue:\n")
-			assert.True(t, data.TokenBrokerEnabled)
+			assert.True(t, data.Slices.TokenBroker.Enabled())
 			assert.True(t, data.ParsedTools.GitHub.TokenBroker)
 			assert.True(t, data.SafeOutputs.TokenBroker)
 			assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
@@ -200,7 +202,7 @@ func TestTokenBrokerGitHubOptInIsolation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fields := tc.fields + "safe-outputs:\n  threat-detection: false\n  token-broker:" + map[bool]string{true: "", false: " false"}[tc.safeBroker] + "\n  create-issue:\n"
 			data, output, jobs := compileGitHubBrokerTest(t, fields)
-			assert.Equal(t, tc.agentBroker || tc.safeBroker, data.TokenBrokerEnabled)
+			assert.Equal(t, tc.agentBroker || tc.safeBroker, data.Slices.TokenBroker.Enabled())
 			if tc.agentBroker {
 				assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
 			} else {
@@ -330,6 +332,35 @@ func TestTokenBrokerGitHubImport(t *testing.T) {
 			assert.NotNil(t, result.CreateIssues)
 		})
 	}
+}
+
+func TestTokenBrokerImportedSafeOutputsEnablesSlice(t *testing.T) {
+	dir := t.TempDir()
+	sharedDir := filepath.Join(dir, "shared")
+	require.NoError(t, os.MkdirAll(sharedDir, 0o755))
+	require.NoError(t, os.WriteFile(
+		filepath.Join(sharedDir, "broker.md"),
+		[]byte("---\nsafe-outputs:\n  token-broker: true\n  create-issue:\n---\n"),
+		0o644,
+	))
+	mainPath := filepath.Join(dir, "main.md")
+	require.NoError(t, os.WriteFile(
+		mainPath,
+		[]byte("---\non: workflow_dispatch\nstrict: false\nengine: claude\nimports:\n  - shared/broker.md\nsafe-outputs:\n  threat-detection: false\n---\nTest imported broker.\n"),
+		0o644,
+	))
+
+	compiler := NewCompiler()
+	data, err := compiler.ParseWorkflowFile(mainPath)
+	require.NoError(t, err)
+	assert.True(t, data.Slices.TokenBroker.Enabled())
+	assert.True(t, data.SafeOutputs.TokenBroker)
+	assert.False(t, data.Slices.TokenBroker.HasCopilotCapability())
+	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), tokenBrokerURLEnv)
+
+	var warningOut strings.Builder
+	compiler.emitExperimentalFeatureWarningsTo(data, &warningOut)
+	assert.Contains(t, warningOut.String(), "Using experimental feature: token-broker")
 }
 
 func TestTokenBrokerGitHubImportConflictingCredentials(t *testing.T) {
