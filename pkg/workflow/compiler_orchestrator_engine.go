@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
@@ -26,6 +27,7 @@ type engineSetupResult struct {
 	agenticEngine      CodingAgentEngine
 	networkPermissions *NetworkPermissions
 	sandboxSlice       sandbox.Config
+	modelPolicy        modelpolicy.Resolved
 	importsResult      *parser.ImportsResult
 	configSteps        []map[string]any // steps returned by RenderConfig (may be nil)
 	// modelChoiceDeclared is true when the workflow or its resolved imports choose a
@@ -42,7 +44,8 @@ type engineSetupResult struct {
 // - Strict mode validations
 func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, cleanPath string, content []byte, markdownDir string) (*engineSetupResult, error) {
 	orchestratorEngineLog.Printf("Setting up engine and processing imports")
-	engineSetting, engineConfig, model, err := c.extractAndValidateEngineConfig(result.Frontmatter)
+	mainModelPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
+	engineSetting, engineConfig, model, err := c.extractAndValidateEngineConfig(result.Frontmatter, mainModelPolicy.Model)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +76,11 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err != nil {
 		return nil, err
 	}
-	modelChoiceDeclared := declaresModelOrRoutingChoice(result.Frontmatter, model, importedEngineDefinitions, importsResult.MergedEngineModel, importsResult.EngineModelChoiceDeclared)
+	modelPolicy, err := c.resolveModelPolicy(mainModelPolicy, importsResult)
+	if err != nil {
+		return nil, err
+	}
+	modelChoiceDeclared := declaresModelOrRoutingChoice(result.Frontmatter, model, importedEngineDefinitions, importsResult.MergedEngineModel, importsResult.EngineModelChoiceDeclared, modelPolicy)
 	engineConfig, model = c.applyEngineImportDefaults(engineImportDefaultsOptions{
 		engineConfig:                engineConfig,
 		model:                       model,
@@ -85,11 +92,7 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		preservedMaxRuns:            preservedMaxRuns,
 		preservedMaxTurnCacheMisses: preservedMaxTurnCacheMisses,
 	})
-	shortlist, err := workflowRouterShortlist(result.Frontmatter, importsResult.RouterShortlists)
-	if err != nil {
-		return nil, err
-	}
-	model, err = applyRouterModelValue(engineConfig, model, shortlist)
+	model, err = applyRouterModelValue(engineConfig, model, modelPolicy.RouterShortlist)
 	if err != nil {
 		return nil, err
 	}
@@ -115,14 +118,15 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		agenticEngine:       agenticEngine,
 		networkPermissions:  networkPermissions,
 		sandboxSlice:        sandboxSlice,
+		modelPolicy:         modelPolicy,
 		importsResult:       importsResult,
 		configSteps:         configSteps,
 		modelChoiceDeclared: modelChoiceDeclared,
 	}, nil
 }
 
-func (c *Compiler) extractAndValidateEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string, error) {
-	setting, config, model := c.ExtractEngineConfig(frontmatter)
+func (c *Compiler) extractAndValidateEngineConfig(frontmatter map[string]any, topLevelModel string) (string, *EngineConfig, string, error) {
+	setting, config, model := c.extractEngineConfigWithTopLevelModel(frontmatter, topLevelModel)
 	if err := c.withEffectiveStrictMode(frontmatter, func() error {
 		return validateEngineCooldown(config)
 	}); err != nil {

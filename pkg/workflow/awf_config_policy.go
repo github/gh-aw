@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 var awfConfigPolicyLog = logger.New("workflow:awf_config_policy")
@@ -54,7 +55,7 @@ func resolveModelPolicyForAWFConfig(workflowData *WorkflowData) ([]string, []str
 	for _, model := range blocked {
 		blockedSet[model] = struct{}{}
 	}
-	allowed = filterAllowedModelConflictsWithSet(allowed, blockedSet)
+	allowed = modelpolicy.FilterAllowedConflicts(allowed, blockedSet)
 	awfConfigPolicyLog.Printf("Resolved model policy: allowed=%d, blocked=%d", len(allowed), len(blocked))
 	return allowed, blocked
 }

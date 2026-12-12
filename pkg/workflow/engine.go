@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
@@ -250,7 +251,11 @@ func (e *EngineConfig) GetMaxTurnCacheMisses() int {
 // ExtractEngineConfig extracts engine configuration from frontmatter, supporting both string and object formats.
 // It returns the resolved engine setting, the parsed engine configuration, and the resolved model string.
 func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string) {
-	topLevel := parseTopLevelEngineConfig(frontmatter)
+	return c.extractEngineConfigWithTopLevelModel(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
+}
+
+func (c *Compiler) extractEngineConfigWithTopLevelModel(frontmatter map[string]any, topLevelModel string) (string, *EngineConfig, string) {
+	topLevel := parseTopLevelEngineConfig(frontmatter, topLevelModel)
 	engine, exists := frontmatter["engine"]
 	if !exists {
 		return buildTopLevelOnlyEngineConfig(topLevel)
@@ -265,7 +270,7 @@ func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *Eng
 	return buildTopLevelOnlyEngineConfig(topLevel)
 }
 
-func parseTopLevelEngineConfig(frontmatter map[string]any) engineTopLevelConfig {
+func parseTopLevelEngineConfig(frontmatter map[string]any, topLevelModel string) engineTopLevelConfig {
 	topLevel := engineTopLevelConfig{
 		maxTurns:           parseMaxTurnsValue(frontmatter["max-turns"]),
 		maxToolDenials:     parseMaxToolDenialsValue(frontmatter["max-tool-denials"]),
@@ -273,12 +278,10 @@ func parseTopLevelEngineConfig(frontmatter map[string]any) engineTopLevelConfig 
 		maxAICredits:       parseMaxAICreditsValue(frontmatter["max-ai-credits"]),
 		maxTurnCacheMisses: parseMaxTurnCacheMissesValue(frontmatter["max-turn-cache-misses"]),
 		maxRuns:            parseMaxRunsValue(frontmatter["max-turns"]),
+		model:              topLevelModel,
 	}
 	if topLevel.maxRuns == 0 {
 		topLevel.maxRuns = parseMaxRunsValue(frontmatter["max-runs"])
-	}
-	if model, ok := frontmatter["model"].(string); ok {
-		topLevel.model = model
 	}
 	return topLevel
 }

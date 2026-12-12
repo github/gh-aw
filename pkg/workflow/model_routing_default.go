@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
 )
 
@@ -173,19 +174,8 @@ func generateModelRoutingDecisionStep(data *WorkflowData) string {
 // imports choose a model or routing: a top-level or engine model (including
 // aliases, auto, expressions, and empty values), engine.model-routing (including
 // false), fallback models, or a recognized engine.env model override.
-func declaresModelOrRoutingChoice(frontmatter map[string]any, model string, engineSpecs []string, mergedEngineModel string, importedModelChoice bool) bool {
-	if model != "" || mergedEngineModel != "" || importedModelChoice {
-		return true
-	}
-	if _, ok := frontmatter["model"]; ok {
-		return true
-	}
-	if rawModels, ok := frontmatter["models"].(map[string]any); ok {
-		if _, hasDefaultAlias := rawModels[""]; hasDefaultAlias {
-			return true
-		}
-	}
-	if declaresTopLevelRoutingChoice(frontmatter) {
+func declaresModelOrRoutingChoice(frontmatter map[string]any, model string, engineSpecs []string, mergedEngineModel string, importedModelChoice bool, modelPolicy modelpolicy.Resolved) bool {
+	if model != "" || mergedEngineModel != "" || importedModelChoice || modelPolicy.DeclaresMainModelOrRoutingChoice() {
 		return true
 	}
 	if engineObj, ok := frontmatter["engine"].(map[string]any); ok && engineObjectDeclaresModelChoice(engineObj) {

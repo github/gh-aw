@@ -13,7 +13,9 @@ import (
 // Side effects: acc.engines, acc.mergedEngineMCPToolTimeout,
 // acc.mergedEngineMCPSessionTimeout, acc.mergedEngineModel.
 func (acc *importAccumulator) extractEngineConfig(fm map[string]any, fullPath string) {
-	acc.extractTopLevelRouting(fm, fullPath)
+	if routing, ok := fm["model-routing"].(bool); ok && !routing {
+		acc.engineModelChoiceDeclared = true
+	}
 	if _, ok := fm["model"]; ok {
 		acc.engineModelChoiceDeclared = true
 	}
@@ -102,24 +104,6 @@ func (acc *importAccumulator) extractDetectionPrerequisites(fm map[string]any) e
 	}
 	acc.enginePrerequisites[id] = prereqs
 	return nil
-}
-
-func (acc *importAccumulator) extractTopLevelRouting(fm map[string]any, fullPath string) {
-	switch routing := fm["model-routing"].(type) {
-	case bool:
-		if !routing {
-			acc.routerDisabled = true
-			acc.engineModelChoiceDeclared = true
-		}
-	case map[string]any:
-		if list, ok := routing["allowed-models"]; ok {
-			acc.routerShortlists = append(acc.routerShortlists, parseStringSliceField(list, true))
-		}
-		if enabled, ok := routing["adaptive"].(bool); ok && acc.mergedAdaptiveRouting == nil {
-			acc.mergedAdaptiveRouting = &enabled
-			parserLog.Printf("Extracted model-routing.adaptive from import %s: %t", fullPath, enabled)
-		}
-	}
 }
 
 // extractEngineMCPSettings extracts engine.mcp.tool-timeout and engine.mcp.session-timeout

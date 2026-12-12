@@ -73,15 +73,9 @@ type ImportsResult struct {
 	MergedJobs                    string                // Merged jobs from imported YAML workflows (JSON format)
 	MergedEnv                     string                // Merged env configuration from all imports (JSON format)
 	MergedEnvSources              map[string]string     // env var name → source import path (for conflict detection and lock file header listing)
-	MergedModels                  []map[string][]string // Merged model alias definitions from all imports (first import to define a key wins among imports)
-	MergedModelPolicies           []map[string][]string // Merged model policy sets from all imports (models.allowed/blocked)
-	MergedModelCosts              []map[string]any      // Merged model pricing overlays (models.json provider structure) from all imports
-	MergedDefaultAiCreditsPricing map[string]any        // First models.default-ai-credits-pricing object found across all imports (first-wins)
 	MergedEngineMCPToolTimeout    string                // First engine.mcp.tool-timeout found across all imports (Go duration string, e.g. "10m")
 	MergedEngineMCPSessionTimeout string                // First engine.mcp.session-timeout found across all imports (Go duration string, e.g. "4h")
 	MergedEngineModel             string                // First engine.model found in imports that have no engine.id (model preference without engine selection)
-	RouterShortlists              [][]string            // Top-level main-agent shortlists, kept separate to detect conflicting declarations.
-	RouterDisabled                bool                  // An import opts out of default routing without selecting an engine or model.
 	EngineModelChoiceDeclared     bool                  // An import declares a top-level model, or a preference-only engine object declares model, model-routing, or fallback-models (including empty values)
 	MergedMaxTurns                string                // First max-turns value found across all imports (JSON-encoded, first-wins)
 	MergedMaxToolDenials          string                // First max-tool-denials value found across all imports (JSON-encoded, first-wins)
@@ -89,7 +83,6 @@ type ImportsResult struct {
 	MergedMaxRuns                 string                // First max-runs value found across all imports (JSON-encoded, first-wins)
 	MergedMaxTurnCacheMisses      string                // First max-turn-cache-misses value found across all imports (JSON-encoded, first-wins)
 	MergedMaxAICredits            string                // First max-ai-credits value found across all imports (JSON-encoded, first-wins)
-	MergedAdaptiveRouting         *bool                 // First model-routing.adaptive value found across all imports
 	MergedConcurrency             string                // First import-safe concurrency.group value found across all imports (JSON-encoded, first-wins)
 	MergedJobDiscriminator        string                // First concurrency.job-discriminator found across all imports (first-wins)
 	ImportedFiles                 []string              // List of imported file paths (for manifest)
