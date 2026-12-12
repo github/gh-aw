@@ -197,8 +197,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 }
 
 func buildCLIWorkflowDataForMounts(workflowData *WorkflowData, tools map[string]any, safeOutputs *SafeOutputsConfig, mcpScripts *MCPScriptsConfig) *WorkflowData {
-	synthetic := workflowData == nil
-	if synthetic {
+	if workflowData == nil {
 		workflowData = &WorkflowData{}
 	}
 
@@ -215,12 +214,6 @@ func buildCLIWorkflowDataForMounts(workflowData *WorkflowData, tools map[string]
 	if copied.ParsedTools == nil && copied.Tools != nil {
 		copied.ParsedTools = NewTools(copied.Tools)
 	}
-	if synthetic && copied.Tools != nil {
-		if cfg, err := workqueueslice.DecodeFromTools(copied.Tools); err == nil {
-			copied.Slices.WorkQueue = workqueueslice.FromConfig(cfg, workqueueslice.ParseFacts{})
-		}
-	}
-
 	return &copied
 }
 

@@ -15,6 +15,11 @@ func workQueueObserverSlice() workqueueslice.Resolved {
 	return workqueueslice.FromConfig(workqueueslice.Config{Enabled: true}, workqueueslice.ParseFacts{})
 }
 
+func decodeWorkQueue(frontmatter, tools map[string]any) (workqueueslice.Resolved, error) {
+	resolved := captureWorkQueue(frontmatter, tools)
+	return resolved, resolved.DecodeError()
+}
+
 func workQueueWorkerSlice() workqueueslice.Resolved {
 	return workqueueslice.FromConfig(workqueueslice.Config{Enabled: true, Worker: true}, workqueueslice.ParseFacts{})
 }

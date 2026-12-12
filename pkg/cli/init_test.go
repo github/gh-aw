@@ -177,6 +177,7 @@ func TestEnsureMaintenanceWorkflow(t *testing.T) {
 		name                    string
 		setupWorkflows          bool
 		workflowsWithExpires    bool
+		invalidQueueSettings    bool
 		expectMaintenanceFile   bool
 		expectMaintenanceDelete bool
 	}{
@@ -184,6 +185,13 @@ func TestEnsureMaintenanceWorkflow(t *testing.T) {
 			name:                  "generates maintenance workflow when expires field present",
 			setupWorkflows:        true,
 			workflowsWithExpires:  true,
+			expectMaintenanceFile: true,
+		},
+		{
+			name:                  "retains expiry settings when queue policy is invalid",
+			setupWorkflows:        true,
+			workflowsWithExpires:  true,
+			invalidQueueSettings:  true,
 			expectMaintenanceFile: true,
 		},
 		{
@@ -251,6 +259,9 @@ on:
   create-discussion:
     expires: 168
 `
+				}
+				if tt.invalidQueueSettings {
+					workflowContent += "tools:\n  work-queue:\n    issues:\n      label: " + strings.Repeat("\u00e9", 17) + "\n"
 				}
 				workflowContent += `---
 

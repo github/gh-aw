@@ -7,8 +7,6 @@ import (
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
-type WorkQueueIssuesConfig = workqueueslice.IssuesConfig
-
 func workQueueProjectorPermissions() *Permissions {
 	permissions := NewPermissions()
 	permissions.Set(PermissionContents, PermissionWrite)
@@ -51,7 +49,7 @@ func (c *Compiler) addWorkQueueProjectorToken(steps *[]string, data *WorkflowDat
 	*steps = append(*steps, fmt.Sprintf("          github-token: %s\n", token))
 }
 
-func workQueueIssuesConfig(data *WorkflowData) *WorkQueueIssuesConfig {
+func workQueueIssuesConfig(data *WorkflowData) *workqueueslice.IssuesConfig {
 	if data == nil {
 		return nil
 	}

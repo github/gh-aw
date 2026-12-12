@@ -128,6 +128,21 @@ type Resolved struct {
 	Backoff              *Backoff
 	RepoIssuesConfigured bool
 	DryRunSuppressed     bool
+	decodeErr            error
+}
+
+// Capture decodes queue settings while retaining any error for policy preparation.
+// This lets callers collect unrelated workflow metadata even if the queue is invalid.
+func Capture(tools map[string]any, facts ParseFacts) Resolved {
+	cfg, err := DecodeFromTools(tools)
+	r := FromConfig(cfg, facts)
+	r.decodeErr = err
+	return r
+}
+
+// DecodeError reports a queue configuration error retained by Capture.
+func (r Resolved) DecodeError() error {
+	return r.decodeErr
 }
 
 // FromConfig builds an initial unresolved Resolved value from decoded config

@@ -11,15 +11,11 @@ import (
 
 const workQueueWorkerRunName = workqueueslice.WorkerRunName
 
-// decodeWorkQueue decodes tools.work-queue from the merged tools map and
+// captureWorkQueue decodes tools.work-queue from the merged tools map and
 // captures the narrow frontmatter facts needed for policy validation at the
 // parse boundary so validation never reads RawFrontmatter later.
-func decodeWorkQueue(frontmatter, tools map[string]any) (workqueueslice.Resolved, error) {
-	cfg, err := workqueueslice.DecodeFromTools(tools)
-	if err != nil {
-		return workqueueslice.Resolved{}, err
-	}
-	return workqueueslice.FromConfig(cfg, captureWorkQueueParseFacts(frontmatter)), nil
+func captureWorkQueue(frontmatter, tools map[string]any) workqueueslice.Resolved {
+	return workqueueslice.Capture(tools, captureWorkQueueParseFacts(frontmatter))
 }
 
 func captureWorkQueueParseFacts(frontmatter map[string]any) workqueueslice.ParseFacts {
@@ -56,6 +52,9 @@ func hasWorkQueueScheduleTrigger(data *WorkflowData) bool {
 func validateWorkQueueConfiguration(data *WorkflowData) error {
 	if data == nil {
 		return nil
+	}
+	if err := data.Slices.WorkQueue.DecodeError(); err != nil {
+		return err
 	}
 	if err := configureWorkQueueMemory(data); err != nil {
 		return err
