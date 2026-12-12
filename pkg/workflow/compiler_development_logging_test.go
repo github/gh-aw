@@ -13,7 +13,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,11 +33,11 @@ func TestDryRunMutationLogging(t *testing.T) {
 					State:     observability.StateConfigured,
 					Endpoints: []observability.ResolvedEndpoint{{URL: "private-endpoint-canary"}},
 				},
-				Reactions: reactions.Config{
-					Type:             reactions.TypeEyes,
-					RemoveOnComplete: true,
-				},
 				ActivationFeedback: activationfeedback.Config{
+					Reaction: activationfeedback.ReactionConfig{
+						Type:             activationfeedback.ReactionEyes,
+						RemoveOnComplete: true,
+					},
 					StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 					LockForAgent:  true,
 				},
@@ -79,7 +78,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, string(output))
 	for _, path := range []string{
-		"DryRun", "Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.Reactions.Type", "Slices.Reactions.RemoveOnComplete",
+		"DryRun", "Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
 		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "LabelCommandRemoveLabel",
 		"AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
 		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Tools.work-queue",

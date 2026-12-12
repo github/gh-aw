@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -121,7 +121,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:    "Test Workflow",
 				Command: []string{"test"},
-				Slices:  FeatureSlices{Reactions: reactions.Config{Type: reactions.Type(tt.reaction)}},
+				Slices:  FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.reaction)}}},
 			}
 
 			// Pre-activation job should NOT contain the reaction step any more
@@ -239,7 +239,7 @@ func TestBuildActivationJob_WithReaction(t *testing.T) {
 		Name:            "Test Workflow",
 		Command:         []string{"echo", "test"},
 		MarkdownContent: "# Test\n\nContent",
-		Slices:          FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket}},
+		Slices:          FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket}}},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -260,7 +260,7 @@ func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		Slices:          FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}},
+		Slices:          FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart}}},
 		MarkdownContent: "# Test\n\nContent",
 	}
 
@@ -644,7 +644,7 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 		Name:     "Integration Test Workflow",
 		Command:  []string{"test"},
 		StopTime: "2024-12-31T23:59:59Z",
-		Slices:   FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+		Slices:   FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},

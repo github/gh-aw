@@ -13,7 +13,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -178,7 +177,7 @@ func TestConclusionJob(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
 				Name:    "Test Workflow",
-				Slices:  FeatureSlices{Reactions: reactions.Config{Type: reactions.Type(tt.aiReaction)}},
+				Slices:  FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.aiReaction)}}},
 				Command: tt.command,
 			}
 
@@ -518,8 +517,8 @@ func TestConclusionJobIntegration(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
 		Slices: FeatureSlices{
-			Reactions: reactions.Config{Type: reactions.TypeEyes},
 			ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 			},
 		},
@@ -586,8 +585,8 @@ func TestConclusionJobSafeOutputsResult(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
 		Slices: FeatureSlices{
-			Reactions: reactions.Config{Type: reactions.TypeEyes},
 			ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 			},
 		},
@@ -674,8 +673,8 @@ func TestConclusionJobActivationCommentLinks(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name: "Test Workflow",
 				Slices: FeatureSlices{
-					Reactions: reactions.Config{Type: reactions.TypeEyes},
 					ActivationFeedback: activationfeedback.Config{
+						Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 					},
 				},
@@ -702,8 +701,8 @@ func TestConclusionJobWithMessages(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
 		Slices: FeatureSlices{
-			Reactions: reactions.Config{Type: reactions.TypeEyes},
 			ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 			},
 		},
@@ -758,7 +757,7 @@ func TestConclusionJobWithoutMessages(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
 		Name:   "Test Workflow",
-		Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+		Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -800,8 +799,8 @@ func TestActivationJobWithMessages(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
 		Slices: FeatureSlices{
-			Reactions: reactions.Config{Type: reactions.TypeEyes},
 			ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 			},
 		},
@@ -853,7 +852,7 @@ func TestActivationJobWithoutMessages(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
 		Name:   "Test Workflow",
-		Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+		Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}},
 		SafeOutputs: &SafeOutputsConfig{
 			AddComments: &AddCommentsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{
@@ -895,8 +894,8 @@ func TestConclusionJobWithGeneratedAssets(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
 		Slices: FeatureSlices{
-			Reactions: reactions.Config{Type: reactions.TypeEyes},
 			ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 			},
 		},
@@ -1222,8 +1221,8 @@ func TestStatusCommentDecoupling(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name: "Test Workflow",
 				Slices: FeatureSlices{
-					Reactions: reactions.Config{Type: reactions.Type(tt.aiReaction)},
 					ActivationFeedback: activationfeedback.Config{
+						Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.aiReaction)},
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: tt.statusComment},
 					},
 				},

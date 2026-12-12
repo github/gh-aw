@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,7 +40,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 
 	t.Run("adds reaction step", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
+			Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}},
 		})
 		ctx.hasReaction = true
 		ctx.reactionIssues = true
@@ -58,7 +57,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 	})
 
 	t.Run("skips when reaction is disabled", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}}})
+		ctx := newActivationStepsTestContext(&WorkflowData{Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}}}})
 
 		compiler.addActivationReactionStep(ctx)
 
@@ -670,8 +669,10 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 	t.Run("adds issue lock step", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			Slices: FeatureSlices{
-				Reactions:          reactions.Config{Type: reactions.TypeEyes},
-				ActivationFeedback: activationfeedback.Config{LockForAgent: true},
+				ActivationFeedback: activationfeedback.Config{
+					Reaction:     activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
+					LockForAgent: true,
+				},
 			},
 		})
 

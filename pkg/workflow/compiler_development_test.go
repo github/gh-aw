@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,8 +37,8 @@ func TestDevelopmentPushJobs(t *testing.T) {
 func TestDryRunWorkflowMutationControls(t *testing.T) {
 	data := &WorkflowData{
 		Slices: FeatureSlices{
-			Reactions: reactions.Config{Type: reactions.TypeEyes},
 			ActivationFeedback: activationfeedback.Config{
+				Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 				StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 				LockForAgent:  true,
 			},
@@ -59,7 +58,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	compiler.SetDryRun(true)
 	result := compiler.dryRunWorkflowData(data)
 	assert.True(t, result.DryRun)
-	assert.Equal(t, reactions.TypeNone, result.Slices.Reactions.Type)
+	assert.Equal(t, activationfeedback.ReactionNone, result.Slices.ActivationFeedback.Reaction.Type)
 	assert.False(t, result.Slices.ActivationFeedback.StatusComment.Enabled())
 	assert.False(t, result.Slices.ActivationFeedback.LockForAgent)
 	assert.False(t, result.LabelCommandRemoveLabel)
@@ -84,7 +83,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	generateDriveMemoryGitCommitSteps(&steps, result)
 	generateDriveMemoryPersistence(&steps, result, compiler.getActionPin)
 	assert.Empty(t, steps.String())
-	assert.Equal(t, reactions.TypeEyes, data.Slices.Reactions.Type)
+	assert.Equal(t, activationfeedback.ReactionEyes, data.Slices.ActivationFeedback.Reaction.Type)
 	assert.True(t, data.Slices.ActivationFeedback.StatusComment.Started())
 	assert.True(t, data.Slices.ActivationFeedback.LockForAgent)
 	assert.True(t, data.LabelCommandRemoveLabel)
