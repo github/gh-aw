@@ -136,7 +136,6 @@ compiler notices and the feature lookup API.
 | `CheckoutConfig` | struct | Parsed `checkout:` entry controlling repository/ref/path/auth/fetch behavior for generated checkout steps |
 | `CheckoutManager` | struct | Merges and resolves one or more `checkout:` entries into deterministic checkout-step plans |
 | `ObservabilityConfig` | struct | OTLP/observability configuration |
-| `RateLimitConfig` | struct | Rate limit settings |
 | `OTLPConfig` | struct | OpenTelemetry protocol configuration |
 | `EngineConfig` | struct | Parsed `engine:` frontmatter block — see [Engine Configuration Fields](#engine-configuration-fields) |
 | `EngineAuthConfig` | struct | Engine-level auth config (`engine.auth.*` → `AWF_AUTH_*` env vars for API proxy) |
@@ -1492,7 +1491,6 @@ This appendix is generated from the current non-test Go source files in this pac
 | `github_cli_wasm.go` | `ExecGHWithOutput` | `func ExecGHWithOutput(args ...string) (stdout, stderr bytes.Buffer, err error)` | Returns empty output buffers and an error because the GitHub CLI is unavailable in Wasm. |
 | `github_toolset_validation_error.go` | `NewGitHubToolsetValidationError` | `func NewGitHubToolsetValidationError(missingToolsets map[string][]string) *GitHubToolsetValidationError` | NewGitHubToolsetValidationError creates a new validation error |
 | `github_toolsets.go` | `ParseGitHubToolsets` | `func ParseGitHubToolsets(toolsetsStr string) []string` | ParseGitHubToolsets parses the toolsets string and expands "default" and "all" into their constituent toolsets. |
-| `imports.go` | `(*Compiler).MergeFeatures` | `func (*Compiler).MergeFeatures(topFeatures map[string]any, importedFeatures []map[string]any) (map[string]any, error)` | MergeFeatures merges features configurations from imports with top-level features Features from top-level take precedence over imported features |
 | `imports.go` | `(*Compiler).MergeMCPServers` | `func (*Compiler).MergeMCPServers(topMCPServers map[string]any, importedMCPServersJSON string) (map[string]any, error)` | MergeMCPServers merges mcp-servers from imports with top-level mcp-servers Takes object maps and merges them directly |
 | `imports.go` | `(*Compiler).MergeNetworkPermissions` | `func (*Compiler).MergeNetworkPermissions(topNetwork *NetworkPermissions, importedNetworkJSON string) (*NetworkPermissions, error)` | MergeNetworkPermissions merges network permissions from imports with top-level network permissions Combines allowed domains from both sources into a single list |
 | `imports.go` | `(*Compiler).MergeSafeOutputs` | `func (*Compiler).MergeSafeOutputs(topSafeOutputs *SafeOutputsConfig, importedSafeOutputsJSON []string, topRawSafeOutputs map[string]any) (*SafeOutputsConfig, error)` | MergeSafeOutputs merges safe-outputs configurations from imports into the top-level safe-outputs. |

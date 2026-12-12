@@ -37,16 +37,9 @@ type importAccumulator struct {
 	safeOutputs              []string
 	gradersBuilder           strings.Builder
 	experimentsBuilder       strings.Builder
-	mcpScripts               []string
-	bots                     []string
-	botsSet                  map[string]bool
-	labels                   []string
-	labelsSet                map[string]bool
 	sandboxAgentMounts       []string
 	sandboxAgentMountsSet    map[string]bool
 	caches                   []string
-	features                 []map[string]any
-	metadataDocs             string
 	models                   []map[string][]string // model alias maps from each imported file (appended in import order)
 	modelPolicies            []map[string][]string // model policy sets from each imported file (appended in import order)
 	modelCosts               []map[string]any      // model pricing overlays from each imported file (appended in import order)
@@ -56,8 +49,6 @@ type importAccumulator struct {
 	agentImportSpec          string
 	repositoryImports        []string
 	importInputs             map[string]any
-	// First top-level github-app found across all imported files (first-wins strategy)
-	topLevelGitHubApp string // JSON-encoded GitHubAppConfig
 	// Checkout configs from all imported files (append in order; main workflow's checkouts take precedence)
 	checkouts []string // JSON-encoded checkout values, one per import
 	// First engine.mcp.tool-timeout / engine.mcp.session-timeout found across all imported files (first-wins strategy)
@@ -91,12 +82,10 @@ type importAccumulator struct {
 }
 
 // newImportAccumulator creates and initializes a new importAccumulator.
-// Maps (botsSet, etc.) are explicitly initialized to prevent nil map panics
+// Maps (labelsSet, etc.) are explicitly initialized to prevent nil map panics
 // during deduplication. Slices are left as nil, which is valid for append operations.
 func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
-		botsSet:                 make(map[string]bool),
-		labelsSet:               make(map[string]bool),
 		importInputs:            make(map[string]any),
 		envSources:              make(map[string]string),
 		sandboxAgentMountsSet:   make(map[string]bool),
@@ -107,8 +96,8 @@ func newImportAccumulator() *importAccumulator {
 // toImportsResult converts the accumulated state to a final ImportsResult.
 // topologicalOrder is the result from topologicalSortImports.
 func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *ImportsResult {
-	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d, engines=%d, bots=%d, labels=%d",
-		len(topologicalOrder), len(acc.importPaths), len(acc.engines), len(acc.bots), len(acc.labels))
+	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d, engines=%d",
+		len(topologicalOrder), len(acc.importPaths), len(acc.engines))
 	result := acc.buildImportsResult()
 	result.ImportedFiles = topologicalOrder
 	return result
@@ -129,7 +118,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedSafeOutputs:             acc.safeOutputs,
 		MergedGraders:                 acc.gradersBuilder.String(),
 		MergedExperiments:             acc.experimentsBuilder.String(),
-		MergedMCPScripts:              acc.mcpScripts,
 		MergedMarkdown:                acc.markdownBuilder.String(),
 		ImportPaths:                   acc.importPaths,
 		PromptImports:                 acc.promptImports,
@@ -145,15 +133,11 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedNetwork:                 acc.networkBuilder.String(),
 		MergedSandboxAgentMounts:      acc.sandboxAgentMounts,
 		MergedPermissions:             acc.permissionsBuilder.String(),
-		MergedBots:                    acc.bots,
 		MergedPostSteps:               acc.postStepsBuilder.String(),
-		MergedLabels:                  acc.labels,
 		MergedCaches:                  acc.caches,
 		MergedJobs:                    acc.jobsBuilder.String(),
 		MergedEnv:                     acc.envBuilder.String(),
 		MergedEnvSources:              acc.envSources,
-		MergedFeatures:                acc.features,
-		MergedMetadataDocs:            acc.metadataDocs,
 		MergedModels:                  acc.models,
 		MergedModelPolicies:           acc.modelPolicies,
 		MergedModelCosts:              acc.modelCosts,
@@ -170,7 +154,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 	return result
 }
 func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult) {
-	result.MergedTopLevelGitHubApp = acc.topLevelGitHubApp
 	result.MergedCheckout = strings.Join(acc.checkouts, "\n")
 	result.MergedEngineMCPToolTimeout = acc.mergedEngineMCPToolTimeout
 	result.MergedEngineMCPSessionTimeout = acc.mergedEngineMCPSessionTimeout

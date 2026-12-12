@@ -593,7 +593,7 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 		c.IncrementWarningCount()
 	}
 	c.emitSamplesCoverageWarnings(workflowData, markdownPath)
-	if len(workflowData.Command) > 0 && len(workflowData.Bots) > 0 {
+	if len(workflowData.Command) > 0 && len(workflowData.Slices.TriggerAccess.Bots) > 0 {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
 			"Both slash_command and bots triggers are configured. If a bot listed in bots: "+
 				"posts a comment that starts with the slash command text (e.g., /command-name), "+
@@ -638,7 +638,7 @@ var experimentalFeatureChecks = []struct {
 	{"copilot-dynamic-workflows", func(w *WorkflowData) bool {
 		return ResolveEngineID(w) == string(constants.CopilotEngine) && w.EngineConfig.DynamicWorkflowsEnabled()
 	}},
-	{"rate-limit", func(w *WorkflowData) bool { return w.RateLimit != nil }},
+	{"rate-limit", func(w *WorkflowData) bool { return w.Slices.TriggerAccess.RateLimit != nil }},
 	{"skip-if-decision", isSkipIfDecisionEnabled},
 	{"token-broker", isTokenBrokerEnabled},
 	{"databricks-oidc", func(w *WorkflowData) bool {

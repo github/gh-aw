@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 type frontmatterConfigError struct {
@@ -33,10 +35,11 @@ func (e *frontmatterConfigError) Unwrap() error {
 // a structured configuration with better error handling.
 func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, error) {
 	frontmatterTypesLog.Printf("Parsing frontmatter config with %d fields", len(frontmatter))
-	githubApp, err := extractTypedTopLevelGitHubApp(frontmatter)
+	policyCfg, err := workflowpolicy.Decode(workflowpolicy.Section{GitHubApp: frontmatter["github-app"]})
 	if err != nil {
 		return nil, &frontmatterConfigError{field: "github-app", cause: err}
 	}
+	githubApp := policyCfg.GitHubApp
 	if value, exists := frontmatter["tracker-id"]; exists {
 		if _, ok := value.(string); !ok {
 			frontmatterTypesLog.Printf("Invalid tracker-id type: %T", value)

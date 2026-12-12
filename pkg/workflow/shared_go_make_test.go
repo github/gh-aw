@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,11 +22,10 @@ func sharedGoMakeTools(t *testing.T) *MCPScriptsConfig {
 	require.NoError(t, err)
 	frontmatter, err := parser.ExtractFrontmatterFromContent(string(content))
 	require.NoError(t, err)
-	scripts, ok := frontmatter.Frontmatter["mcp-scripts"].(map[string]any)
-	require.True(t, ok)
-	config, ok := parseMCPScriptsMap(scripts)
-	require.True(t, ok)
-	return config
+	config, err := mcpscripts.Decode(frontmatter.Frontmatter["mcp-scripts"])
+	require.NoError(t, err)
+	require.True(t, config.Enabled())
+	return &config
 }
 
 func TestSharedGoMakeArguments(t *testing.T) {

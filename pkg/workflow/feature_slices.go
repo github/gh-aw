@@ -12,12 +12,15 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 // FeatureSlices holds resolved per-feature slice state on WorkflowData.
@@ -51,12 +54,21 @@ type FeatureSlices struct {
 	RunGating rungating.Resolved
 
 	TokenBroker tokenbroker.Resolved
+
+	TriggerAccess triggeraccess.Config
+
+	WorkflowPolicy workflowpolicy.Resolved
+
+	MCPScripts mcpscripts.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
 // workflow and ordered imports before environment merging and trigger lowering.
 func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	if err := c.resolveTriggerAccess(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
 	if err := c.resolveActivationCredentials(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
@@ -102,6 +114,27 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	ctx.workflowData.Slices.Evals = evalsCfg
+	// Populate the compatibility Features map during populateWorkflowBuildContext
+	// (matching the previous extractYAMLSections/mergeImportedWorkflowConfiguration
+	// lifecycle boundary, after validateWorkflowBuildContext).
+	ctx.workflowData.Features = ctx.workflowData.Slices.WorkflowPolicy.Features
+	mcpScriptsCfg, err := resolveImportedSectionValue(
+		ctx.frontmatter.Frontmatter,
+		ctx.engineSetup.importsResult,
+		mcpscripts.FieldName,
+		mcpscripts.Decode,
+		mcpscripts.Resolve,
+	)
+	if err != nil {
+		return err
+	}
+	ctx.workflowData.Slices.MCPScripts = mcpScriptsCfg
+	if mcpScriptsCfg.Enabled() {
+		cfg := mcpScriptsCfg
+		ctx.workflowData.MCPScripts = &cfg
+	} else {
+		ctx.workflowData.MCPScripts = nil
+	}
 	return nil
 }
 

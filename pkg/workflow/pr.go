@@ -232,8 +232,8 @@ func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowDa
 			break
 		}
 	}
-	if len(data.Bots) > 0 {
-		yaml.WriteString("          GH_AW_ALLOWED_BOTS: " + strconv.Quote(strings.Join(data.Bots, ",")) + "\n")
+	if len(data.Slices.TriggerAccess.Bots) > 0 {
+		yaml.WriteString("          GH_AW_ALLOWED_BOTS: " + strconv.Quote(strings.Join(data.Slices.TriggerAccess.Bots, ",")) + "\n")
 	}
 
 	yaml.WriteString("        with:\n")
