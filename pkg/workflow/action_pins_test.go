@@ -23,7 +23,7 @@ const checkoutLatestExpectedUsesPlaceholder = "__checkout_latest__"
 func expectedPinnedUses(t *testing.T, repo, version string) string {
 	t.Helper()
 
-	result, err := getActionPinWithData(repo, version, &WorkflowData{})
+	result, err := getActionPinWithData(t.Context(), repo, version, &WorkflowData{})
 	if err != nil {
 		t.Fatalf("getActionPinWithData(%s, %s) returned error: %v", repo, version, err)
 	}
@@ -262,7 +262,7 @@ func TestApplyActionPinToStep(t *testing.T) {
 			}
 
 			// Apply action pinning using typed version
-			pinnedStep, pinErr := applyActionPinToTypedStep(typedStep, data)
+			pinnedStep, pinErr := applyActionPinToTypedStep(t.Context(), typedStep, data)
 			if pinErr != nil {
 				t.Fatalf("applyActionPinToTypedStep() returned error: %v", pinErr)
 			}
@@ -513,7 +513,7 @@ func TestApplyActionPinToTypedStep(t *testing.T) {
 			// Create a test WorkflowData
 			data := &WorkflowData{}
 
-			result, err := applyActionPinToTypedStep(tt.step, data)
+			result, err := applyActionPinToTypedStep(t.Context(), tt.step, data)
 
 			if tt.step == nil {
 				if err != nil {
@@ -595,7 +595,7 @@ func TestApplyActionPinToTypedStep_Immutability(t *testing.T) {
 	originalUses := originalStep.Uses
 
 	data := &WorkflowData{}
-	result, err := applyActionPinToTypedStep(originalStep, data)
+	result, err := applyActionPinToTypedStep(t.Context(), originalStep, data)
 	if err != nil {
 		t.Fatalf("applyActionPinToTypedStep() returned error: %v", err)
 	}
@@ -678,7 +678,7 @@ func TestGetActionPinWithData_SemverPreference(t *testing.T) {
 				StrictMode: tt.strictMode,
 			}
 
-			result, err := getActionPinWithData(tt.repo, tt.requestedVer, data)
+			result, err := getActionPinWithData(t.Context(), tt.repo, tt.requestedVer, data)
 
 			if err != nil {
 				t.Fatalf("getActionPinWithData(%s, %s) returned error: %v", tt.repo, tt.requestedVer, err)
@@ -754,7 +754,7 @@ func TestGetActionPinWithData_AlreadySHA(t *testing.T) {
 			r, w, _ := os.Pipe()
 			os.Stderr = w
 
-			result, err := getActionPinWithData(tt.repo, tt.sha, data)
+			result, err := getActionPinWithData(t.Context(), tt.repo, tt.sha, data)
 
 			w.Close()
 			os.Stderr = oldStderr
@@ -892,7 +892,7 @@ func TestApplyActionPinsToTypedSteps(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := applyActionPinsToTypedSteps(tt.steps, data)
+			got, err := applyActionPinsToTypedSteps(t.Context(), tt.steps, data)
 
 			if tt.wantErr {
 				if err == nil {
@@ -965,7 +965,7 @@ func TestGetActionPinWithData_V7Fallback(t *testing.T) {
 		StrictMode: false,
 	}
 
-	result, err := getActionPinWithData("actions/upload-artifact", "v7", data)
+	result, err := getActionPinWithData(t.Context(), "actions/upload-artifact", "v7", data)
 
 	if err != nil {
 		t.Fatalf("getActionPinWithData returned error: %v", err)
@@ -1042,7 +1042,7 @@ func TestGetActionPinWithData_ExactVersionResolution(t *testing.T) {
 				ActionCache:    cache,
 			}
 
-			result, err := getActionPinWithData(tt.repo, tt.requestedVer, data)
+			result, err := getActionPinWithData(t.Context(), tt.repo, tt.requestedVer, data)
 
 			if err != nil {
 				t.Fatalf("getActionPinWithData returned error: %v", err)
@@ -1099,7 +1099,7 @@ func TestFallbackVersionUsesResolvedVersionInComment(t *testing.T) {
 				StrictMode: false,
 			}
 
-			result, err := getActionPinWithData(tt.repo, tt.requestedVer, data)
+			result, err := getActionPinWithData(t.Context(), tt.repo, tt.requestedVer, data)
 			if err != nil {
 				t.Fatalf("getActionPinWithData(%s, %s) returned error: %v", tt.repo, tt.requestedVer, err)
 			}
@@ -1166,7 +1166,7 @@ func TestActionPinWarningDeduplication(t *testing.T) {
 
 			// Call getActionPinWithData multiple times
 			for range tt.callCount {
-				_, _ = getActionPinWithData(tt.repo, tt.version, data)
+				_, _ = getActionPinWithData(t.Context(), tt.repo, tt.version, data)
 			}
 
 			w.Close()
@@ -1209,12 +1209,12 @@ func TestActionPinWarningDeduplicationAcrossDifferentVersions(t *testing.T) {
 	os.Stderr = w
 
 	// Call with v1.0.0 twice
-	_, _ = getActionPinWithData("unknown/action", "v1.0.0", data)
-	_, _ = getActionPinWithData("unknown/action", "v1.0.0", data)
+	_, _ = getActionPinWithData(t.Context(), "unknown/action", "v1.0.0", data)
+	_, _ = getActionPinWithData(t.Context(), "unknown/action", "v1.0.0", data)
 
 	// Call with v2.0.0 twice
-	_, _ = getActionPinWithData("unknown/action", "v2.0.0", data)
-	_, _ = getActionPinWithData("unknown/action", "v2.0.0", data)
+	_, _ = getActionPinWithData(t.Context(), "unknown/action", "v2.0.0", data)
+	_, _ = getActionPinWithData(t.Context(), "unknown/action", "v2.0.0", data)
 
 	w.Close()
 	os.Stderr = oldStderr
@@ -1393,7 +1393,7 @@ func TestMapToStepWithActionPinning(t *testing.T) {
 			}
 
 			// Apply action pinning using typed version
-			pinnedStep, pinErr := applyActionPinToTypedStep(typedStep, data)
+			pinnedStep, pinErr := applyActionPinToTypedStep(t.Context(), typedStep, data)
 			if pinErr != nil {
 				t.Fatalf("applyActionPinToTypedStep() returned error: %v", pinErr)
 			}
@@ -1500,7 +1500,7 @@ func TestSliceToStepsWithActionPinning(t *testing.T) {
 			}
 
 			// Apply action pinning using typed version
-			pinnedSteps, pinErr := applyActionPinsToTypedSteps(typedSteps, data)
+			pinnedSteps, pinErr := applyActionPinsToTypedSteps(t.Context(), typedSteps, data)
 			if pinErr != nil {
 				t.Fatalf("applyActionPinsToTypedSteps() returned unexpected error: %v", pinErr)
 			}
@@ -1961,7 +1961,7 @@ func TestApplyActionPinToTypedStep_OutdatedWarning(t *testing.T) {
 	data := &WorkflowData{}
 	var pinErr error
 	output := captureStderrOutput(t, func() {
-		_, pinErr = applyActionPinToTypedStep(step, data)
+		_, pinErr = applyActionPinToTypedStep(t.Context(), step, data)
 	})
 
 	if pinErr != nil {
@@ -1990,7 +1990,7 @@ func TestApplyActionPinToTypedStep_NoOutdatedWarningForCurrentVersion(t *testing
 	data := &WorkflowData{}
 	var pinErr error
 	output := captureStderrOutput(t, func() {
-		_, pinErr = applyActionPinToTypedStep(step, data)
+		_, pinErr = applyActionPinToTypedStep(t.Context(), step, data)
 	})
 
 	if pinErr != nil {
@@ -2209,7 +2209,7 @@ func TestApplyActionPinToTypedStepRejectsUnresolvedExactMapping(t *testing.T) {
 	}
 	step := &WorkflowStep{Uses: "actions/github-script@v9"}
 
-	_, err := applyActionPinToTypedStep(step, data)
+	_, err := applyActionPinToTypedStep(t.Context(), step, data)
 	if err == nil {
 		t.Fatal("expected unresolved exact mapping to fail")
 	}

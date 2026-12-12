@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
@@ -17,6 +18,8 @@ type FeatureSlices struct {
 
 	Observability observability.Resolved
 
+	ExcludedEnv excludedenv.Config
+
 	Reactions reactions.Config
 }
 
@@ -26,7 +29,10 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
-	return c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
+	if err := c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	return c.resolveExcludedEnv(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 }
 
 // resolveTriggerFeatures resolves trigger-dependent feature slices after

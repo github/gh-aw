@@ -64,23 +64,16 @@ func (acc *importAccumulator) extractOrderedStepFields(fm map[string]any) {
 }
 
 // extractFeatureFields extracts labels, cache, feature flags, model
-// aliases, the run-install-scripts flag, and excluded-env
-// from the frontmatter map.
+// aliases, and the run-install-scripts flag from the frontmatter map.
 //
 // Side effects: acc.labels, acc.labelsSet, acc.caches, acc.features, acc.models,
-// acc.runInstallScripts, acc.excludedEnv, acc.excludedEnvSet.
+// acc.runInstallScripts.
 func (acc *importAccumulator) extractFeatureFields(fm map[string]any, fullPath string) {
 	acc.mergeLabels(fm)
 	acc.appendCacheField(fm)
 	acc.appendFeaturesField(fm)
 	acc.appendModelsField(fm, fullPath)
 	acc.extractRunInstallScripts(fm, fullPath)
-	acc.mergeExcludedEnv(fm)
-}
-func (acc *importAccumulator) mergeExcludedEnv(fm map[string]any) {
-	mergeJSONStringListField(fm, "excluded-env", "[]", acc.excludedEnvSet, &acc.excludedEnv, func(m map[string]any, field string) (string, error) {
-		return extractFieldJSONFromMap(m, field, "[]")
-	})
 }
 func (acc *importAccumulator) mergeLabels(fm map[string]any) {
 	mergeJSONStringListField(fm, "labels", "[]", acc.labelsSet, &acc.labels, func(m map[string]any, field string) (string, error) {

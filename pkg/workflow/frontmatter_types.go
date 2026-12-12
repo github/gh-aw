@@ -369,10 +369,4 @@ type FrontmatterConfig struct {
 	// post-agent trace files. Can be {} for zero-config (all built-ins) or a map
 	// of grader IDs with optional enabled/script overrides.
 	Graders any `json:"graders,omitempty"`
-
-	// ExcludedEnv lists additional environment variable names that must be excluded from
-	// the agent container via AWF's --exclude-env flag.  Use this when an env var is set
-	// from a source that the compiler cannot automatically detect as credential-bearing
-	// (e.g. a workflow_dispatch input that carries a token).
-	ExcludedEnv []string `json:"excluded-env,omitempty"`
 }

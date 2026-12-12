@@ -270,12 +270,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		workflowData.DefaultAiCreditsPricing = pricing
 	}
 
-	// Populate explicitly excluded env var names: union of imported workflows' excluded-env
-	// and the main workflow's excluded-env. Deduplicate and sort for stability.
-	if names := mergeExcludedEnvVarNames(importsResult.MergedExcludedEnv, toolsResult.parsedFrontmatter.ExcludedEnv); len(names) > 0 {
-		workflowData.ExcludedEnv = names
-	}
-
 	return workflowData, nil
 }
 

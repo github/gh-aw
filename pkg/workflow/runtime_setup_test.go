@@ -581,13 +581,13 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 		{name: "default setup", generate: generateNodeJsSetupStep},
 		{name: "npm engine installation", generate: func(data *WorkflowData) GitHubActionStep {
 			data.Runtimes = map[string]any{"node": map[string]any{"version": "22"}}
-			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true)
+			steps := buildStandardNpmEngineInstallSteps(t.Context(), "test-cli", "1.0.0", "Install CLI", "test-cli", data, true)
 			require.NotEmpty(t, steps)
 			assert.Contains(t, steps[0], "          node-version: '22'")
 			return steps[0]
 		}},
 		{name: "existing installation step", generate: func(data *WorkflowData) GitHubActionStep {
-			return applyNodeSetupOverrides([]GitHubActionStep{GenerateNodeJsSetupStep()}, data)[0]
+			return applyNodeSetupOverrides(t.Context(), []GitHubActionStep{GenerateNodeJsSetupStep()}, data)[0]
 		}},
 		{name: "runtime action override", generate: func(data *WorkflowData) GitHubActionStep {
 			data.Runtimes = map[string]any{"node": map[string]any{"action-repo": repo}}

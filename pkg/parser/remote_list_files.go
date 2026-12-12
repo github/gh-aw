@@ -301,13 +301,47 @@ func ListDirAllFilesForHost(ctx context.Context, owner, repo, ref, dirPath, host
 	return listDirAllFilesForHost(ctx, owner, repo, ref, dirPath, host)
 }
 
-func listDirAllFilesForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
-	remoteLog.Printf("Listing all files in dir for %s/%s@%s (path: %s)", owner, repo, ref, dirPath)
+// dirEntryKind describes a flavour of direct-children directory listing
+// (files vs. subdirectories) so the API, git, and public-API code paths can be shared.
+type dirEntryKind struct {
+	// apiType is the GitHub contents API entry type to keep ("file" or "dir").
+	apiType string
+	// label is a human-readable plural noun used in log and error messages.
+	label string
+	// lsTreeFlags are the git ls-tree flags (before the tree-ish) that select the entries.
+	lsTreeFlags []string
+}
+
+var (
+	dirEntryKindFiles   = dirEntryKind{apiType: "file", label: "dir files", lsTreeFlags: []string{"-r", "--name-only"}}
+	dirEntryKindSubdirs = dirEntryKind{apiType: "dir", label: "subdirs", lsTreeFlags: []string{"--name-only", "-d"}}
+)
+
+// filterContentsByType returns the paths of entries whose type matches entryType.
+func filterContentsByType(contents []struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+	Type string `json:"type"`
+}, entryType string) []string {
+	var paths []string
+	for _, item := range contents {
+		if item.Type == entryType {
+			paths = append(paths, item.Path)
+		}
+	}
+	return paths
+}
+
+// listDirEntriesForHost lists the direct children of dirPath matching kind, using the
+// authenticated REST API first and falling back to a git clone and then (for github.com)
+// the unauthenticated public API.
+func listDirEntriesForHost(ctx context.Context, kind dirEntryKind, owner, repo, ref, dirPath, host string) ([]string, error) {
+	remoteLog.Printf("Listing %s in %s/%s@%s (path: %s)", kind.label, owner, repo, ref, dirPath)
 
 	client, err := createRESTClientForHost(host)
 	if err != nil {
 		remoteLog.Printf("Failed to create REST client, attempting git fallback: %v", err)
-		return listDirAllFilesViaGitForHost(ctx, owner, repo, ref, dirPath, host)
+		return listDirEntriesViaGitForHost(ctx, kind, owner, repo, ref, dirPath, host)
 	}
 
 	var contents []struct {
@@ -322,47 +356,44 @@ func listDirAllFilesForHost(ctx context.Context, owner, repo, ref, dirPath, host
 		errStr := err.Error()
 		if errorutil.IsAuthError(errStr) {
 			remoteLog.Printf("GitHub API auth failed, attempting git fallback for %s/%s@%s", owner, repo, ref)
-			files, gitErr := listDirAllFilesViaGitForHost(ctx, owner, repo, ref, dirPath, host)
+			entries, gitErr := listDirEntriesViaGitForHost(ctx, kind, owner, repo, ref, dirPath, host)
 			if gitErr != nil {
 				if host == "" || host == "github.com" {
 					remoteLog.Printf("Git fallback also failed, attempting unauthenticated API for %s/%s@%s", owner, repo, ref)
-					return listDirAllFilesViaPublicAPI(ctx, owner, repo, ref, dirPath)
+					return listDirEntriesViaPublicAPI(ctx, kind, owner, repo, ref, dirPath)
 				}
-				return nil, fmt.Errorf("failed to list dir files via API (auth error) and git fallback: API error: %w, Git error: %w", err, gitErr)
+				return nil, fmt.Errorf("failed to list %s via API (auth error) and git fallback: API error: %w, Git error: %w", kind.label, err, gitErr)
 			}
-			return files, nil
+			return entries, nil
 		}
-		return nil, fmt.Errorf("failed to list dir files from %s/%s@%s (path: %s): %w", owner, repo, ref, dirPath, err)
+		return nil, fmt.Errorf("failed to list %s from %s/%s@%s (path: %s): %w", kind.label, owner, repo, ref, dirPath, err)
 	}
 
-	var files []string
-	for _, item := range contents {
-		if item.Type == "file" {
-			files = append(files, item.Path)
-		}
-	}
-
-	remoteLog.Printf("Found %d files in dir %s/%s@%s (path: %s)", len(files), owner, repo, ref, dirPath)
-	return files, nil
+	entries := filterContentsByType(contents, kind.apiType)
+	remoteLog.Printf("Found %d %s in %s/%s@%s (path: %s)", len(entries), kind.label, owner, repo, ref, dirPath)
+	return entries, nil
 }
 
-func listDirAllFilesViaGitForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
-	remoteLog.Printf("Git fallback for listing all dir files: %s/%s@%s (path: %s)", owner, repo, ref, dirPath)
+// listDirEntriesViaGitForHost lists the direct children of dirPath matching kind using a
+// (cached) shallow git clone.
+func listDirEntriesViaGitForHost(ctx context.Context, kind dirEntryKind, owner, repo, ref, dirPath, host string) ([]string, error) {
+	remoteLog.Printf("Git fallback for listing %s: %s/%s@%s (path: %s)", kind.label, owner, repo, ref, dirPath)
 
 	tmpDir, err := getOrCreateListRepoClone(ctx, owner, repo, ref, host)
 	if err != nil {
 		return nil, err
 	}
 
-	lsTreeCmd := gitutil.SourceCommandContext(ctx, "", "-C", tmpDir, "ls-tree", "-r", "--name-only", "HEAD", dirPath+"/")
-	lsTreeOutput, err := lsTreeCmd.CombinedOutput()
+	args := append([]string{"-C", tmpDir, "ls-tree"}, kind.lsTreeFlags...)
+	args = append(args, "HEAD", dirPath+"/")
+	lsTreeOutput, err := gitutil.SourceCommandContext(ctx, "", args...).CombinedOutput()
 	if err != nil {
-		remoteLog.Printf("Failed to list dir files: %s", string(lsTreeOutput))
-		return nil, fmt.Errorf("failed to list dir files: %w", err)
+		remoteLog.Printf("Failed to list %s: %s", kind.label, string(lsTreeOutput))
+		return nil, fmt.Errorf("failed to list %s: %w", kind.label, err)
 	}
 
 	lines := strings.Split(strings.TrimSpace(string(lsTreeOutput)), "\n")
-	var files []string
+	var entries []string
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -371,25 +402,26 @@ func listDirAllFilesViaGitForHost(ctx context.Context, owner, repo, ref, dirPath
 		// Only include direct children (no additional path separator after dirPath/)
 		afterDirPath := strings.TrimPrefix(line, dirPath+"/")
 		if !strings.Contains(afterDirPath, "/") && afterDirPath != "" {
-			files = append(files, line)
+			entries = append(entries, line)
 		}
 	}
 
-	remoteLog.Printf("Found %d files in dir via git for %s/%s@%s (path: %s)", len(files), owner, repo, ref, dirPath)
-	return files, nil
+	remoteLog.Printf("Found %d %s via git for %s/%s@%s (path: %s)", len(entries), kind.label, owner, repo, ref, dirPath)
+	return entries, nil
 }
 
-// listDirAllFilesViaPublicAPI lists files in a directory using an unauthenticated
-// call to the public GitHub API. Used as a last-resort fallback when both
-// authenticated API and git clone fail.
-func listDirAllFilesViaPublicAPI(ctx context.Context, owner, repo, ref, dirPath string) ([]string, error) {
-	remoteLog.Printf("Attempting unauthenticated public API for listing dir files: %s/%s@%s (path: %s)", owner, repo, ref, dirPath)
+// listDirEntriesViaPublicAPI lists the direct children of dirPath matching kind using an
+// unauthenticated call to the public GitHub API. Used as a last-resort fallback when both
+// the authenticated API and git clone fail (e.g. enterprise SAML tokens).
+func listDirEntriesViaPublicAPI(ctx context.Context, kind dirEntryKind, owner, repo, ref, dirPath string) ([]string, error) {
+	remoteLog.Printf("Attempting unauthenticated public API for listing %s: %s/%s@%s (path: %s)", kind.label, owner, repo, ref, dirPath)
 	body, err := fetchPublicGitHubContentsAPI(ctx, owner, repo, dirPath, ref)
 	if err != nil {
 		return nil, fmt.Errorf("unauthenticated public API also failed for %s/%s@%s (path: %s): %w", owner, repo, ref, dirPath, err)
 	}
 
 	var contents []struct {
+		Name string `json:"name"`
 		Path string `json:"path"`
 		Type string `json:"type"`
 	}
@@ -397,14 +429,25 @@ func listDirAllFilesViaPublicAPI(ctx context.Context, owner, repo, ref, dirPath 
 		return nil, fmt.Errorf("failed to parse public API response: %w", err)
 	}
 
-	var files []string
-	for _, item := range contents {
-		if item.Type == "file" {
-			files = append(files, item.Path)
-		}
-	}
-	remoteLog.Printf("Found %d files via public API for %s/%s@%s (path: %s)", len(files), owner, repo, ref, dirPath)
-	return files, nil
+	entries := filterContentsByType(contents, kind.apiType)
+	remoteLog.Printf("Found %d %s via public API for %s/%s@%s (path: %s)", len(entries), kind.label, owner, repo, ref, dirPath)
+	return entries, nil
+}
+
+func listDirAllFilesForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
+	return listDirEntriesForHost(ctx, dirEntryKindFiles, owner, repo, ref, dirPath, host)
+}
+
+func listDirAllFilesViaGitForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
+	return listDirEntriesViaGitForHost(ctx, dirEntryKindFiles, owner, repo, ref, dirPath, host)
+}
+
+func listDirSubdirsForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
+	return listDirEntriesForHost(ctx, dirEntryKindSubdirs, owner, repo, ref, dirPath, host)
+}
+
+func listDirSubdirsViaGitForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
+	return listDirEntriesViaGitForHost(ctx, dirEntryKindSubdirs, owner, repo, ref, dirPath, host)
 }
 
 // ListDirAllFilesRecursivelyForHost lists all files (any extension) that are under the
@@ -519,111 +562,4 @@ func listDirAllFilesRecursivelyViaGitForHost(ctx context.Context, owner, repo, r
 // directory in a remote GitHub repository. This is used for auto-discovering skill dirs.
 func ListDirSubdirsForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
 	return listDirSubdirsForHost(ctx, owner, repo, ref, dirPath, host)
-}
-
-func listDirSubdirsForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
-	remoteLog.Printf("Listing subdirs in %s/%s@%s (path: %s)", owner, repo, ref, dirPath)
-
-	client, err := createRESTClientForHost(host)
-	if err != nil {
-		remoteLog.Printf("Failed to create REST client, attempting git fallback: %v", err)
-		return listDirSubdirsViaGitForHost(ctx, owner, repo, ref, dirPath, host)
-	}
-
-	var contents []struct {
-		Name string `json:"name"`
-		Path string `json:"path"`
-		Type string `json:"type"`
-	}
-
-	endpoint := buildContentsAPIPath(owner, repo, dirPath, ref)
-	err = client.DoWithContext(ctx, http.MethodGet, endpoint, nil, &contents)
-	if err != nil {
-		errStr := err.Error()
-		if errorutil.IsAuthError(errStr) {
-			remoteLog.Printf("GitHub API auth failed, attempting git fallback for %s/%s@%s", owner, repo, ref)
-			dirs, gitErr := listDirSubdirsViaGitForHost(ctx, owner, repo, ref, dirPath, host)
-			if gitErr != nil {
-				if host == "" || host == "github.com" {
-					remoteLog.Printf("Git fallback also failed, attempting unauthenticated API for %s/%s@%s", owner, repo, ref)
-					return listDirSubdirsViaPublicAPI(ctx, owner, repo, ref, dirPath)
-				}
-				return nil, fmt.Errorf("failed to list subdirs via API (auth error) and git fallback: API error: %w, Git error: %w", err, gitErr)
-			}
-			return dirs, nil
-		}
-		return nil, fmt.Errorf("failed to list subdirs from %s/%s@%s (path: %s): %w", owner, repo, ref, dirPath, err)
-	}
-
-	var dirs []string
-	for _, item := range contents {
-		if item.Type == "dir" {
-			dirs = append(dirs, item.Path)
-		}
-	}
-
-	remoteLog.Printf("Found %d subdirs in %s/%s@%s (path: %s)", len(dirs), owner, repo, ref, dirPath)
-	return dirs, nil
-}
-
-func listDirSubdirsViaGitForHost(ctx context.Context, owner, repo, ref, dirPath, host string) ([]string, error) {
-	remoteLog.Printf("Git fallback for listing subdirs: %s/%s@%s (path: %s)", owner, repo, ref, dirPath)
-
-	tmpDir, err := getOrCreateListRepoClone(ctx, owner, repo, ref, host)
-	if err != nil {
-		return nil, err
-	}
-
-	// Use ls-tree -d to list only direct subdirectory entries.
-	lsTreeDirsCmd := gitutil.SourceCommandContext(ctx, "", "-C", tmpDir, "ls-tree", "--name-only", "-d", "HEAD", dirPath+"/")
-	lsTreeDirsOutput, err := lsTreeDirsCmd.CombinedOutput()
-	if err != nil {
-		remoteLog.Printf("Failed to list tree subdirs: %s", string(lsTreeDirsOutput))
-		return nil, fmt.Errorf("failed to list subdirs: %w", err)
-	}
-
-	lines := strings.Split(strings.TrimSpace(string(lsTreeDirsOutput)), "\n")
-	var dirs []string
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		afterDirPath := strings.TrimPrefix(line, dirPath+"/")
-		if !strings.Contains(afterDirPath, "/") && afterDirPath != "" {
-			dirs = append(dirs, line)
-		}
-	}
-
-	remoteLog.Printf("Found %d subdirs via git for %s/%s@%s (path: %s)", len(dirs), owner, repo, ref, dirPath)
-	return dirs, nil
-}
-
-// listDirSubdirsViaPublicAPI lists subdirectories using an unauthenticated call
-// to the public GitHub API. Used as a last-resort fallback when both
-// authenticated API and git clone fail (e.g. enterprise SAML tokens).
-func listDirSubdirsViaPublicAPI(ctx context.Context, owner, repo, ref, dirPath string) ([]string, error) {
-	remoteLog.Printf("Attempting unauthenticated public API for listing subdirs: %s/%s@%s (path: %s)", owner, repo, ref, dirPath)
-	body, err := fetchPublicGitHubContentsAPI(ctx, owner, repo, dirPath, ref)
-	if err != nil {
-		return nil, fmt.Errorf("unauthenticated public API also failed for %s/%s@%s (path: %s): %w", owner, repo, ref, dirPath, err)
-	}
-
-	var contents []struct {
-		Name string `json:"name"`
-		Path string `json:"path"`
-		Type string `json:"type"`
-	}
-	if err := json.Unmarshal(body, &contents); err != nil {
-		return nil, fmt.Errorf("failed to parse public API response: %w", err)
-	}
-
-	var dirs []string
-	for _, item := range contents {
-		if item.Type == "dir" {
-			dirs = append(dirs, item.Path)
-		}
-	}
-	remoteLog.Printf("Found %d subdirs via public API for %s/%s@%s (path: %s)", len(dirs), owner, repo, ref, dirPath)
-	return dirs, nil
 }

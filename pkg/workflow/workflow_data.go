@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"context"
 	"time"
 
 	actionpins "github.com/github/gh-aw/pkg/actionpins"
@@ -177,7 +176,6 @@ type WorkflowData struct {
 	ToolsTimeout                   string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ToolsStartupTimeout            string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	Features                       map[string]any                  // feature flags and configuration options from frontmatter (supports bool and string values)
-	Ctx                            context.Context                 // context propagated from the caller for network operations (e.g. SHA resolution)
 	ActionCache                    *ActionCache                    // cache for action pin resolutions
 	ActionResolver                 *ActionResolver                 // resolver for action pins
 	DockerImages                   []string                        // container images collected at compile time (pinned refs when pins are cached)
@@ -246,7 +244,6 @@ type WorkflowData struct {
 	Evals                          *EvalsConfig                    // BinEval evaluation configuration parsed from frontmatter evals field
 	SkipIfDecision                 []string                        // Advisory skip questions evaluated before eligible sandboxed agent invocations
 	Graders                        *GradersConfig                  // Deterministic graders configuration parsed from frontmatter graders field
-	ExcludedEnv                    []string                        // additional env var names to exclude from agent container via AWF --exclude-env (from frontmatter excluded-env field)
 }
 
 // PinContext returns an actionpins.PinContext backed by this WorkflowData.
@@ -266,7 +263,6 @@ func (d *WorkflowData) PinContext() *actionpins.PinContext {
 		d.ActionPinWarnings = make(map[string]bool)
 	}
 	pinCtx := &actionpins.PinContext{
-		Ctx:               d.Ctx,
 		StrictMode:        d.StrictMode,
 		EnforcePinned:     true,
 		AllowActionRefs:   d.AllowActionRefs,

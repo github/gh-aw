@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"path"
@@ -214,12 +215,16 @@ func (e *PiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubAct
 // If engine.extensions is configured, additional `pi install <extension>` steps are emitted
 // after the main CLI install step.
 func (e *PiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(context.Background(), workflowData)
+}
+
+func (e *PiEngine) getInstallationSteps(ctx context.Context, workflowData *WorkflowData) []GitHubActionStep {
 	piLog.Printf("Generating installation steps for Pi engine: workflow=%s", workflowData.Name)
 
 	var steps []GitHubActionStep
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		piLog.Printf("Skipping Pi CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		steps = buildNpmEngineInstallStepsWithAWF(nil, workflowData, false)
+		steps = buildNpmEngineInstallStepsWithAWF(ctx, nil, workflowData, false)
 	} else {
 		version := string(constants.DefaultPiVersion)
 		if workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
@@ -253,7 +258,7 @@ func (e *PiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActi
 			))
 		}
 
-		steps = BuildNpmEngineInstallStepsWithAWF(npmSteps, workflowData)
+		steps = buildNpmEngineInstallStepsWithAWF(ctx, npmSteps, workflowData, false)
 		steps = append(steps, GitHubActionStep{
 			"      - name: Record Pi package location",
 			"        run: | # zizmor: ignore[github-env] - value is derived from npm root -g and a constant package name, not user input.",

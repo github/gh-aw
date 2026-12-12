@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"slices"
@@ -15,6 +16,24 @@ const (
 	detectionExecutionEvidencePath = constants.ThreatDetectionDir + "/execution.json"
 	evalsExecutionEvidencePath     = constants.TmpGhAwDirSlash + "evals/execution.json"
 )
+
+func (c *Compiler) engineInstallationSteps(engine CodingAgentEngine, data *WorkflowData) []GitHubActionStep {
+	if ctxEngine, ok := engine.(interface {
+		getInstallationSteps(context.Context, *WorkflowData) []GitHubActionStep
+	}); ok {
+		return ctxEngine.getInstallationSteps(c.requestContext(), data)
+	}
+	return engine.GetInstallationSteps(data)
+}
+
+func (c *Compiler) engineDurableExecutionPlan(engine CodingAgentEngine, data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
+	if ctxEngine, ok := engine.(interface {
+		getDurableExecutionPlan(context.Context, *WorkflowData, string) (*DurableExecutionPlan, error)
+	}); ok {
+		return ctxEngine.getDurableExecutionPlan(c.requestContext(), data, logFile)
+	}
+	return engine.GetDurableExecutionPlan(data, logFile)
+}
 
 func (c *Compiler) generateAgentRateLimitSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) {
 	if data == nil {
@@ -598,9 +617,9 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	}
 
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
-	installSteps := engine.GetInstallationSteps(data)
+	installSteps := c.engineInstallationSteps(engine, data)
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
-		plan, planErr := engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
+		plan, planErr := c.engineDurableExecutionPlan(engine, data, constants.AgentStdioLogPath)
 		if planErr != nil {
 			return nil, planErr
 		}

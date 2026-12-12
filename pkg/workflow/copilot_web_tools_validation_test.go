@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -62,7 +63,7 @@ func TestGeminiWebFetchProxyEnvironment(t *testing.T) {
 	data := &WorkflowData{
 		Tools:         map[string]any{"web-fetch": nil},
 		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
-		ExcludedEnv:   []string{"http_proxy"},
+		Slices:        FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"http_proxy"}}},
 	}
 	allowed := NewGeminiEngine().geminiShellEnvironment(data)
 	require.NotContains(t, allowed, "HTTP_PROXY")

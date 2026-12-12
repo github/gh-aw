@@ -143,7 +143,7 @@ func buildThreatDetectionWorkflowData(data *WorkflowData, engineID string) *Work
 	}
 	inheritTokenBrokerConfig(data, detectionData)
 	if isOTLPEnabled(data) {
-		detectionData.ExcludedEnv = append(detectionData.ExcludedEnv, otlpSandboxExcludedEnvVarNames...)
+		appendExcludedEnvNames(detectionData, otlpSandboxExcludedEnvVarNames...)
 	}
 	delete(detectionData.SandboxConfig.Agent.Images, awfImageRoleRouter)
 	if sameThreatDetectionEngine(data, engineID) {
@@ -510,7 +510,7 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 		return c.buildImportedDetectorInstallation(data, threatDetectionData, imported)
 	}
 
-	installSteps := engine.GetInstallationSteps(threatDetectionData)
+	installSteps := c.engineInstallationSteps(engine, threatDetectionData)
 	filteredInstallSteps := make([]GitHubActionStep, 0, len(installSteps))
 	for _, step := range installSteps {
 		if isAWFBinaryInstallStep(step) {
@@ -524,7 +524,7 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 		filteredInstallSteps = append([]GitHubActionStep{generateNodeJsSetupStep(data)}, filteredInstallSteps...)
 	}
 
-	filteredInstallSteps = applyNodeSetupOverrides(filteredInstallSteps, data)
+	filteredInstallSteps = applyNodeSetupOverrides(c.requestContext(), filteredInstallSteps, data)
 
 	var yaml strings.Builder
 	arcDind := isArcDindTopology(threatDetectionData)
@@ -557,8 +557,8 @@ func (c *Compiler) buildImportedDetectorInstallation(data, detectionData *Workfl
 	runtimes := map[string]any{"node": map[string]any{}} // the harness always needs Node
 	maps.Copy(runtimes, prereqs.Runtimes)
 	requirements := DetectRuntimeRequirements(&WorkflowData{Runtimes: runtimes, ParsedFrontmatter: &FrontmatterConfig{}})
-	steps := GenerateRuntimeSetupSteps(requirements, data)
-	for _, step := range engine.GetInstallationSteps(detectionData) {
+	steps := generateRuntimeSetupSteps(c.requestContext(), requirements, data)
+	for _, step := range c.engineInstallationSteps(engine, detectionData) {
 		// Node was provisioned above, and AWF is installed separately.
 		if !isAWFBinaryInstallStep(step) && extractStepName(strings.Join(step, "\n")) != "Setup Node.js" {
 			steps = append(steps, step)

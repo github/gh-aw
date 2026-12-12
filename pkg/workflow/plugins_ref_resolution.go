@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 
-	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/gitutil"
 )
 
@@ -28,7 +27,7 @@ func (c *Compiler) resolveFrontmatterPluginRefs(workflowData *WorkflowData) erro
 		}
 
 		sha, err := workflowData.ActionResolver.ResolveSHA(
-			ctxutil.OrBackground(workflowData.Ctx),
+			c.requestContext(),
 			parsed.repoPath,
 			parsed.ref,
 		)
