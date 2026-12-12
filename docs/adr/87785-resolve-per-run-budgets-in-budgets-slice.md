@@ -1,7 +1,7 @@
 # ADR-87785: Resolve Per-Run Engine Budget Limits in a Budgets Feature Slice
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87775](https://github.com/github/gh-aw/issues/87775), [PR #87785](https://github.com/github/gh-aw/pull/87785), [ADR-87751](87751-add-shared-decoding-and-imported-trigger-helpers.md), [ADR-87758](87758-consolidate-feature-slice-decoding-helpers.md)
 
@@ -21,10 +21,10 @@ The same rules (integer, `K`/`M` suffix, `-1` disable sentinel, and Actions expr
 Create a `budgets` feature slice (`pkg/workflow/feature/budgets`) that owns:
 
 1. Decoding of all six limits for the main workflow and each import, including integers, K/M suffixes, `-1`, and expressions.
-2. Resolution of main-workflow, `engine.*`, and ordered import precedence, producing a single `budgets.Config`.
-3. Dry-run conversion of an explicit daily AI credit limit into a per-run `max-ai-credits` budget, without patching raw frontmatter.
+2. Resolution of main-workflow settings, the `engine.max-turns` override, and ordered imports, producing a single `budgets.Config`.
+3. Dry-run conversion of an explicit daily AI credit limit into a per-run `max-ai-credits` budget without mutating raw frontmatter in the slice.
 
-In this PR, the compiler adapter passes the slice's resolved values into engine config and keeps the existing compatibility fields populated for AWF, engine, and metadata readers. The six import-resolver fields and their central typed settings fields are deleted, and the hub struct field-count ratchets are lowered to match. The follow-up PR switches those readers to the slice directly.
+The compiler adapter passes the slice's resolved values into engine config and keeps the existing compatibility fields populated for AWF, engine, and metadata readers. In dry-run mode, it still publishes resolved `max-ai-credits` expressions to raw frontmatter for compatibility. The follow-up PR switches those readers to the slice directly and removes that write.
 
 ## Alternatives Considered
 
@@ -37,7 +37,7 @@ In this PR, the compiler adapter passes the slice's resolved values into engine 
 **Positive**
 
 - One decode and precedence path covers all six limits, and the dry-run credit-limit conversion is owned by the slice.
-- The import resolver and central typed settings no longer hold budget limit fields, and the hub struct field-count caps are lowered (`maxImportsResultFields` 58 to 52, `maxImportAccumulatorFields` 55 to 49).
+- The import resolver and central typed settings no longer hold budget limit fields, and their field-count caps are lowered accordingly.
 - Recompiling the repository's workflows produces no lock-file drift, per the PR validation.
 
 **Negative**
@@ -47,4 +47,4 @@ In this PR, the compiler adapter passes the slice's resolved values into engine 
 
 ---
 
-*Drafted by the Design Decision Gate from PR #87785, issue #87775, and the PR diff (new `pkg/workflow/feature/budgets` package); pending review by the PR author.*
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
