@@ -1,7 +1,5 @@
 package workflow
 
-import "reflect"
-
 func hostedWebPolicyToMap(policy *HostedWebPolicy) map[string]any {
 	m := make(map[string]any)
 	if len(policy.Allowed) > 0 {
@@ -128,15 +126,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if fc.On != nil {
 		result["on"] = fc.On
 	}
-	// Prefer PermissionsTyped over Permissions for conversion
-	if fc.PermissionsTyped != nil {
-		result["permissions"] = permissionsConfigToMap(fc.PermissionsTyped)
-	} else if fc.Permissions != nil {
-		result["permissions"] = fc.Permissions
-	}
-	if fc.Concurrency != nil {
-		result["concurrency"] = fc.Concurrency
-	}
 	if fc.If != "" {
 		result["if"] = fc.If
 	}
@@ -183,12 +172,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	}
 
 	// Execution settings
-	if !isNilValue(fc.RunsOn) {
-		result["runs-on"] = fc.RunsOn
-	}
-	if !isEmptyRunsOnValue(fc.RunsOnSlim) {
-		result["runs-on-slim"] = fc.RunsOnSlim
-	}
 	if fc.RunName != "" {
 		result["run-name"] = fc.RunName
 	}
@@ -249,20 +232,6 @@ func githubAppConfigToMap(app *GitHubAppConfig) map[string]any {
 	return result
 }
 
-func isNilValue(v any) bool {
-	if v == nil {
-		return true
-	}
-
-	rv := reflect.ValueOf(v)
-	switch rv.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return rv.IsNil()
-	default:
-		return false
-	}
-}
-
 // runtimeConfigToMap converts a single RuntimeConfig to map[string]any
 func runtimeConfigToMap(rc *RuntimeConfig) map[string]any {
 	m := map[string]any{}
@@ -319,174 +288,6 @@ func runtimesConfigToMap(config *RuntimesConfig) map[string]any {
 				result[r.key] = m
 			}
 		}
-	}
-
-	if len(result) == 0 {
-		return nil
-	}
-
-	return result
-}
-
-// permissionsConfigToMap converts PermissionsConfig back to map[string]any
-func permissionsConfigToMap(config *PermissionsConfig) map[string]any { //nolint:largefunc // Permission scopes remain an explicit mapping.
-	if config == nil {
-		return nil
-	}
-
-	// If shorthand is set, return it directly
-	if config.Shorthand != "" {
-		frontmatterTypesLog.Printf("Converting PermissionsConfig to map via shorthand: %s", config.Shorthand)
-		return map[string]any{config.Shorthand: config.Shorthand}
-	}
-
-	frontmatterTypesLog.Print("Converting detailed PermissionsConfig to map")
-	result := make(map[string]any)
-
-	// GitHub Actions permission scopes
-	if config.Actions != "" {
-		result["actions"] = config.Actions
-	}
-	if config.Checks != "" {
-		result["checks"] = config.Checks
-	}
-	if config.CodeQuality != "" {
-		result["code-quality"] = config.CodeQuality
-	}
-	if config.Contents != "" {
-		result["contents"] = config.Contents
-	}
-	if config.Deployments != "" {
-		result["deployments"] = config.Deployments
-	}
-	if config.IDToken != "" {
-		result["id-token"] = config.IDToken
-	}
-	if config.Issues != "" {
-		result["issues"] = config.Issues
-	}
-	if config.Discussions != "" {
-		result["discussions"] = config.Discussions
-	}
-	if config.Drives != "" {
-		result["drives"] = config.Drives
-	}
-	if config.Packages != "" {
-		result["packages"] = config.Packages
-	}
-	if config.Pages != "" {
-		result["pages"] = config.Pages
-	}
-	if config.PullRequests != "" {
-		result["pull-requests"] = config.PullRequests
-	}
-	if config.RepositoryProjects != "" {
-		result["repository-projects"] = config.RepositoryProjects
-	}
-	if config.SecurityEvents != "" {
-		result["security-events"] = config.SecurityEvents
-	}
-	if config.Statuses != "" {
-		result["statuses"] = config.Statuses
-	}
-	if config.VulnerabilityAlerts != "" {
-		result["vulnerability-alerts"] = config.VulnerabilityAlerts
-	}
-	if config.OrganizationProjects != "" {
-		result["organization-projects"] = config.OrganizationProjects
-	}
-
-	// GitHub App-only permission scopes - repository-level
-	if config.Administration != "" {
-		result["administration"] = config.Administration
-	}
-	if config.Environments != "" {
-		result["environments"] = config.Environments
-	}
-	if config.GitSigning != "" {
-		result["git-signing"] = config.GitSigning
-	}
-	if config.Workflows != "" {
-		result["workflows"] = config.Workflows
-	}
-	if config.RepositoryHooks != "" {
-		result["repository-hooks"] = config.RepositoryHooks
-	}
-	if config.SingleFile != "" {
-		result["single-file"] = config.SingleFile
-	}
-	if config.Codespaces != "" {
-		result["codespaces"] = config.Codespaces
-	}
-	if config.RepositoryCustomProperties != "" {
-		result["repository-custom-properties"] = config.RepositoryCustomProperties
-	}
-
-	// GitHub App-only permission scopes - organization-level
-	if config.Members != "" {
-		result["members"] = config.Members
-	}
-	if config.OrganizationAdministration != "" {
-		result["organization-administration"] = config.OrganizationAdministration
-	}
-	if config.TeamDiscussions != "" {
-		result["team-discussions"] = config.TeamDiscussions
-	}
-	if config.OrganizationHooks != "" {
-		result["organization-hooks"] = config.OrganizationHooks
-	}
-	if config.OrganizationMembers != "" {
-		result["organization-members"] = config.OrganizationMembers
-	}
-	if config.OrganizationPackages != "" {
-		result["organization-packages"] = config.OrganizationPackages
-	}
-	if config.OrganizationSelfHostedRunners != "" {
-		result["organization-self-hosted-runners"] = config.OrganizationSelfHostedRunners
-	}
-	if config.OrganizationCustomOrgRoles != "" {
-		result["organization-custom-org-roles"] = config.OrganizationCustomOrgRoles
-	}
-	if config.OrganizationCustomProperties != "" {
-		result["organization-custom-properties"] = config.OrganizationCustomProperties
-	}
-	if config.OrganizationCustomRepositoryRoles != "" {
-		result["organization-custom-repository-roles"] = config.OrganizationCustomRepositoryRoles
-	}
-	if config.OrganizationAnnouncementBanners != "" {
-		result["organization-announcement-banners"] = config.OrganizationAnnouncementBanners
-	}
-	if config.OrganizationEvents != "" {
-		result["organization-events"] = config.OrganizationEvents
-	}
-	if config.OrganizationPlan != "" {
-		result["organization-plan"] = config.OrganizationPlan
-	}
-	if config.OrganizationUserBlocking != "" {
-		result["organization-user-blocking"] = config.OrganizationUserBlocking
-	}
-	if config.OrganizationPersonalAccessTokenReqs != "" {
-		result["organization-personal-access-token-requests"] = config.OrganizationPersonalAccessTokenReqs
-	}
-	if config.OrganizationPersonalAccessTokens != "" {
-		result["organization-personal-access-tokens"] = config.OrganizationPersonalAccessTokens
-	}
-	if config.OrganizationCopilot != "" {
-		result["organization-copilot"] = config.OrganizationCopilot
-	}
-	if config.OrganizationCodespaces != "" {
-		result["organization-codespaces"] = config.OrganizationCodespaces
-	}
-
-	// GitHub App-only permission scopes - user-level
-	if config.EmailAddresses != "" {
-		result["email-addresses"] = config.EmailAddresses
-	}
-	if config.CodespacesLifecycleAdmin != "" {
-		result["codespaces-lifecycle-admin"] = config.CodespacesLifecycleAdmin
-	}
-	if config.CodespacesMetadata != "" {
-		result["codespaces-metadata"] = config.CodespacesMetadata
 	}
 
 	if len(result) == 0 {

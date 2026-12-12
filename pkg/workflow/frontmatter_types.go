@@ -33,82 +33,6 @@ type RuntimesConfig struct {
 	Ruby    *RuntimeConfig `json:"ruby,omitempty"`    // Ruby runtime
 }
 
-// GitHubActionsPermissionsConfig holds permission scopes supported by the GitHub Actions GITHUB_TOKEN.
-// These scopes can be declared in the workflow's top-level permissions block and are enforced
-// natively by GitHub Actions.
-type GitHubActionsPermissionsConfig struct {
-	Actions             string `json:"actions,omitempty"`
-	Checks              string `json:"checks,omitempty"`
-	CodeQuality         string `json:"code-quality,omitempty"`
-	Contents            string `json:"contents,omitempty"`
-	Deployments         string `json:"deployments,omitempty"`
-	IDToken             string `json:"id-token,omitempty"`
-	Issues              string `json:"issues,omitempty"`
-	Discussions         string `json:"discussions,omitempty"`
-	Drives              string `json:"drives,omitempty"`
-	Packages            string `json:"packages,omitempty"`
-	Pages               string `json:"pages,omitempty"`
-	PullRequests        string `json:"pull-requests,omitempty"`
-	RepositoryProjects  string `json:"repository-projects,omitempty"`
-	SecurityEvents      string `json:"security-events,omitempty"`
-	Statuses            string `json:"statuses,omitempty"`
-	VulnerabilityAlerts string `json:"vulnerability-alerts,omitempty"`
-}
-
-// GitHubAppPermissionsConfig holds permission scopes that are exclusive to GitHub App
-// installation access tokens (not supported by GITHUB_TOKEN). When any of these are
-// specified, a GitHub App must be configured in the workflow.
-type GitHubAppPermissionsConfig struct {
-	// Organization-level permissions (the common use-case placed first)
-	OrganizationProjects                string `json:"organization-projects,omitempty"`
-	Members                             string `json:"members,omitempty"`
-	OrganizationAdministration          string `json:"organization-administration,omitempty"`
-	TeamDiscussions                     string `json:"team-discussions,omitempty"`
-	OrganizationHooks                   string `json:"organization-hooks,omitempty"`
-	OrganizationMembers                 string `json:"organization-members,omitempty"`
-	OrganizationPackages                string `json:"organization-packages,omitempty"`
-	OrganizationSelfHostedRunners       string `json:"organization-self-hosted-runners,omitempty"`
-	OrganizationCustomOrgRoles          string `json:"organization-custom-org-roles,omitempty"`
-	OrganizationCustomProperties        string `json:"organization-custom-properties,omitempty"`
-	OrganizationCustomRepositoryRoles   string `json:"organization-custom-repository-roles,omitempty"`
-	OrganizationAnnouncementBanners     string `json:"organization-announcement-banners,omitempty"`
-	OrganizationEvents                  string `json:"organization-events,omitempty"`
-	OrganizationPlan                    string `json:"organization-plan,omitempty"`
-	OrganizationUserBlocking            string `json:"organization-user-blocking,omitempty"`
-	OrganizationPersonalAccessTokenReqs string `json:"organization-personal-access-token-requests,omitempty"`
-	OrganizationPersonalAccessTokens    string `json:"organization-personal-access-tokens,omitempty"`
-	OrganizationCopilot                 string `json:"organization-copilot,omitempty"`
-	OrganizationCodespaces              string `json:"organization-codespaces,omitempty"`
-	// Repository-level permissions
-	Administration             string `json:"administration,omitempty"`
-	Environments               string `json:"environments,omitempty"`
-	GitSigning                 string `json:"git-signing,omitempty"`
-	Workflows                  string `json:"workflows,omitempty"`
-	RepositoryHooks            string `json:"repository-hooks,omitempty"`
-	SingleFile                 string `json:"single-file,omitempty"`
-	Codespaces                 string `json:"codespaces,omitempty"`
-	RepositoryCustomProperties string `json:"repository-custom-properties,omitempty"`
-	// User-level permissions
-	EmailAddresses           string `json:"email-addresses,omitempty"`
-	CodespacesLifecycleAdmin string `json:"codespaces-lifecycle-admin,omitempty"`
-	CodespacesMetadata       string `json:"codespaces-metadata,omitempty"`
-}
-
-// PermissionsConfig represents GitHub Actions permissions configuration.
-// Supports both shorthand (read-all, write-all) and detailed scope-based permissions.
-// Embeds GitHubActionsPermissionsConfig for standard GITHUB_TOKEN scopes and
-// GitHubAppPermissionsConfig for GitHub App-only scopes.
-type PermissionsConfig struct {
-	// Shorthand permission (read-all, write-all, read, write, none)
-	Shorthand string `json:"-"` // Not in JSON, set when parsing shorthand format
-
-	// GitHub Actions GITHUB_TOKEN permission scopes
-	GitHubActionsPermissionsConfig
-
-	// GitHub App-only permission scopes (require a GitHub App to be configured)
-	GitHubAppPermissionsConfig
-}
-
 // GuardrailMetric defines a metric threshold that must not degrade during an experiment.
 // If the threshold is violated the experiment should be aborted regardless of primary metric outcome.
 type GuardrailMetric struct {
@@ -248,16 +172,13 @@ type FrontmatterConfig struct {
 	GitHubApp                   *GitHubAppConfig             `json:"github-app,omitempty"`
 
 	// Configuration sections - using strongly-typed structs
-	RuntimesTyped    *RuntimesConfig    `json:"-"`                  // New typed field (not in JSON to avoid conflict)
-	Runtimes         map[string]any     `json:"runtimes,omitempty"` // Deprecated: use RuntimesTyped
-	Jobs             map[string]any     `json:"jobs,omitempty"`     // Custom workflow jobs (too dynamic to type)
-	PermissionsTyped *PermissionsConfig `json:"-"`                  // New typed field (not in JSON to avoid conflict)
+	RuntimesTyped *RuntimesConfig `json:"-"`                  // New typed field (not in JSON to avoid conflict)
+	Runtimes      map[string]any  `json:"runtimes,omitempty"` // Deprecated: use RuntimesTyped
+	Jobs          map[string]any  `json:"jobs,omitempty"`     // Custom workflow jobs (too dynamic to type)
 
 	// Event and trigger configuration
-	On          map[string]any `json:"on,omitempty"`          // Complex trigger config with many variants (too dynamic to type)
-	Permissions map[string]any `json:"permissions,omitempty"` // Deprecated: use PermissionsTyped (can be string or map)
-	Concurrency map[string]any `json:"concurrency,omitempty"`
-	If          string         `json:"if,omitempty"`
+	On map[string]any `json:"on,omitempty"` // Complex trigger config with many variants (too dynamic to type)
+	If string         `json:"if,omitempty"`
 
 	// Network configuration
 	Network *NetworkPermissions `json:"network,omitempty"`
@@ -267,8 +188,6 @@ type FrontmatterConfig struct {
 	Secrets  map[string]any `json:"secrets,omitempty"`
 
 	// Workflow execution settings
-	RunsOn      any            `json:"runs-on,omitempty"`      // Supports string, array, or object GitHub Actions runner forms
-	RunsOnSlim  any            `json:"runs-on-slim,omitempty"` // Runner for all framework/generated jobs; supports the same forms as runs-on
 	RunName     string         `json:"run-name,omitempty"`
 	Environment map[string]any `json:"environment,omitempty"` // GitHub environment
 	Container   map[string]any `json:"container,omitempty"`

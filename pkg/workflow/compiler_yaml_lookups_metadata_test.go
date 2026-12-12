@@ -154,18 +154,36 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 	})
 }
 
-func TestResolveAgentImageRunnerIdentifier(t *testing.T) {
+func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 	t.Run("string value", func(t *testing.T) {
-		frontmatter := map[string]any{"runs-on": "ubuntu-latest"}
-		if got := resolveAgentImageRunnerIdentifier(frontmatter); got != "ubuntu-latest" {
+		if got := formatAgentImageRunnerIdentifier("ubuntu-latest"); got != "ubuntu-latest" {
 			t.Fatalf("Expected string runner identifier, got: %q", got)
 		}
 	})
 
 	t.Run("array value", func(t *testing.T) {
-		frontmatter := map[string]any{"runs-on": []any{"self-hosted", "linux"}}
-		if got := resolveAgentImageRunnerIdentifier(frontmatter); got != `["self-hosted","linux"]` {
+		if got := formatAgentImageRunnerIdentifier([]any{"self-hosted", "linux"}); got != `["self-hosted","linux"]` {
 			t.Fatalf("Expected serialized array runner identifier, got: %q", got)
+		}
+	})
+
+	t.Run("object value", func(t *testing.T) {
+		got := formatAgentImageRunnerIdentifier(map[string]any{"group": "linux-pool", "labels": []any{"linux"}})
+		if got != `{"group":"linux-pool","labels":["linux"]}` {
+			t.Fatalf("Expected serialized object runner identifier, got: %q", got)
+		}
+	})
+
+	t.Run("lock metadata header falls back to RunsOn when AgentImageRunner unset", func(t *testing.T) {
+		compiler := NewCompiler()
+		var header strings.Builder
+		data := &WorkflowData{
+			AI:     "copilot",
+			RunsOn: "runs-on:\n  - self-hosted\n  - linux",
+		}
+		compiler.generateLockMetadataHeader(&header, data, "abc123", "def456")
+		if !strings.Contains(header.String(), `"agent_image_runner":"[\"self-hosted\",\"linux\"]"`) {
+			t.Fatalf("Expected fallback agent_image_runner in header, got:\n%s", header.String())
 		}
 	})
 }

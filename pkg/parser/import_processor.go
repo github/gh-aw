@@ -63,10 +63,8 @@ type ImportsResult struct {
 	MergedPreSteps                string                // Merged pre-steps configuration from all imports (prepended in order)
 	MergedPreAgentSteps           string                // Merged pre-agent-steps configuration from all imports (prepended in order)
 	MergedRuntimes                string                // Merged runtimes configuration from all imports
-	MergedRunsOn                  any                   // First imported top-level runner specification
 	MergedRunInstallScripts       bool                  // true if any imported workflow sets runtimes.node.run-install-scripts: true
 	MergedServices                string                // Merged services configuration from all imports
-	MergedPermissions             string                // Merged permissions configuration from all imports
 	MergedPostSteps               string                // Merged post-steps configuration from all imports (appended in order)
 	ActionPinSourceVersions       map[string]string     // Inline labels for imported SHA-pinned action references
 	MergedCaches                  []string              // Merged cache configurations from all imports (appended in order)
@@ -77,8 +75,6 @@ type ImportsResult struct {
 	MergedEngineMCPSessionTimeout string                // First engine.mcp.session-timeout found across all imports (Go duration string, e.g. "4h")
 	MergedEngineModel             string                // First engine.model found in imports that have no engine.id (model preference without engine selection)
 	EngineModelChoiceDeclared     bool                  // An import declares a top-level model, or a preference-only engine object declares model, model-routing, or fallback-models (including empty values)
-	MergedConcurrency             string                // First import-safe concurrency.group value found across all imports (JSON-encoded, first-wins)
-	MergedJobDiscriminator        string                // First concurrency.job-discriminator found across all imports (first-wins)
 	ImportedFiles                 []string              // List of imported file paths (for manifest)
 	Frontmatters                  []ImportedFrontmatter // Ordered imported workflow frontmatters after defaults and with: substitution (BFS extraction order)
 	MetadataDocuments             map[string]string     // Raw selected Markdown imports, keyed by compiler-resolved path

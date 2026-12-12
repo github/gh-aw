@@ -7,7 +7,6 @@ import "maps"
 func normalizeFrontmatterConfig(frontmatter map[string]any) map[string]any {
 	normalized := maps.Clone(frontmatter)
 	normalizeTriggerShorthand(normalized)
-	normalizePermissionsShorthand(normalized)
 	normalizeStringObjectShorthands(normalized)
 	return normalized
 }
@@ -18,19 +17,9 @@ func normalizeTriggerShorthand(frontmatter map[string]any) {
 	}
 }
 
-func normalizePermissionsShorthand(frontmatter map[string]any) {
-	permission, ok := frontmatter["permissions"].(string)
-	if ok {
-		frontmatter["permissions"] = map[string]any{permission: permission}
-	}
-}
-
 func normalizeStringObjectShorthands(frontmatter map[string]any) {
 	if environment, ok := frontmatter["environment"].(string); ok {
 		frontmatter["environment"] = map[string]any{"name": environment}
-	}
-	if concurrency, ok := frontmatter["concurrency"].(string); ok {
-		frontmatter["concurrency"] = map[string]any{"group": concurrency}
 	}
 	if container, ok := frontmatter["container"].(string); ok {
 		frontmatter["container"] = map[string]any{"image": container}

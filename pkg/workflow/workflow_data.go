@@ -73,6 +73,7 @@ type WorkflowData struct {
 	activationJobOmitted           bool                                  // set when compilation emits no activation job; detection then has no trusted prompt
 	PostSteps                      string                                // steps to run after AI execution
 	RunsOn                         string
+	AgentImageRunner               string // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
 	RunsOnSlim                     string // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)
 	Environment                    string // environment setting for the main job
 	Container                      string // container setting for the main job

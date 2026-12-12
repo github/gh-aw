@@ -236,10 +236,10 @@ func supportsSelfHostedMicroVM(data *WorkflowData) bool {
 }
 
 func explicitlySelfHostedRunner(data *WorkflowData) bool {
-	if data == nil || data.ParsedFrontmatter == nil {
+	if data == nil {
 		return false
 	}
-	runsOn := data.ParsedFrontmatter.RunsOn
+	runsOn := parseRunsOnSnippetValue(data.RunsOn)
 	if group, ok := runsOn.(map[string]any); ok {
 		// A group may contain GitHub-hosted larger runners. Only its labels
 		// can establish self-hosting before the workflow runs.

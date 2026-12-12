@@ -97,7 +97,10 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 			agentInfo.DetectionAgentModel = data.SafeOutputs.ThreatDetection.Model
 		}
 		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
-		agentInfo.AgentImageRunner = resolveAgentImageRunnerIdentifier(data.RawFrontmatter)
+		agentInfo.AgentImageRunner = data.AgentImageRunner
+		if agentInfo.AgentImageRunner == "" && data.RunsOn != "" {
+			agentInfo.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(data.RunsOn))
+		}
 		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.effectiveStrictMode(data.RawFrontmatter), agentInfo)
 		metadata.Docs = data.Docs
 		metadata.DryRun = data.DryRun

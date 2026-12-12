@@ -44,8 +44,8 @@ func loadWorkflowMeta(workflowName string, verbose bool) workflowMeta {
 	// Collect active trigger names.
 	meta.activeTriggers = extractTriggerNames(cfg)
 
-	// Concurrency limit: read the `cancel-in-progress` or derive from the concurrency map.
-	meta.concurrencyLimit = extractConcurrencyLimit(cfg)
+	// Concurrency limit: read the `cancel-in-progress` or derive from the concurrency value.
+	meta.concurrencyLimit = extractConcurrencyLimit(result.Frontmatter["concurrency"])
 
 	// Collect experiment variant names (counts come from run history later).
 	meta.variants = extractExperimentVariantStubs(cfg)
@@ -132,24 +132,31 @@ func extractTriggerNames(cfg *workflow.FrontmatterConfig) []string {
 
 // extractConcurrencyLimit returns the workflow-level concurrency limit.
 // Returns 0 when unlimited (no concurrency config) and 1 when concurrency is configured
-// (either via cancel-in-progress or a concurrency group, since GitHub Actions queues at
-// most one pending run when a concurrency group is set).
-func extractConcurrencyLimit(cfg *workflow.FrontmatterConfig) int {
-	if cfg.Concurrency == nil {
-		return 0
-	}
-	// When concurrency is configured with cancel-in-progress: true, effective concurrency = 1.
-	if v, ok := cfg.Concurrency["cancel-in-progress"]; ok {
-		if b, _ := v.(bool); b {
+// (either via string shorthand, cancel-in-progress, or a concurrency group, since GitHub Actions
+// queues at most one pending run when a concurrency group is set).
+func extractConcurrencyLimit(raw any) int {
+	switch concurrency := raw.(type) {
+	case string:
+		if strings.TrimSpace(concurrency) != "" {
 			return 1
 		}
+		return 0
+	case map[string]any:
+		// When concurrency is configured with cancel-in-progress: true, effective concurrency = 1.
+		if v, ok := concurrency["cancel-in-progress"]; ok {
+			if b, _ := v.(bool); b {
+				return 1
+			}
+		}
+		// When there's a concurrency group without cancel-in-progress, runs queue up; treat as 1
+		// active at a time by convention (GitHub Actions queues at most one pending run).
+		if _, hasGroup := concurrency["group"]; hasGroup {
+			return 1
+		}
+		return 0
+	default:
+		return 0
 	}
-	// When there's a concurrency group without cancel-in-progress, runs queue up; treat as 1
-	// active at a time by convention (GitHub Actions queues at most one pending run).
-	if _, hasGroup := cfg.Concurrency["group"]; hasGroup {
-		return 1
-	}
-	return 0
 }
 
 // extractExperimentVariantStubs extracts experiment variant metadata from frontmatter.
