@@ -2445,6 +2445,37 @@ describe("dynamically routed sub-agent assertions", () => {
     expect(subFailed.failures).toEqual([expect.stringMatching(/^FAIL S3 sub-agent economy-whoami: no 200 request for copilot\/gpt-5\.6-luna on \/responses.*\/responses 500/)]);
   });
 
+  it("keeps a shared-model request in main policy checks without a matching proxy agent ID", () => {
+    const agentId = "agent-economy";
+    const main = luna(200, "/responses", { agent_id: "main" });
+    const linked = luna();
+    write("usage/aw_session.jsonl", [
+      workflowInfo(),
+      routerSelection("gpt-5.6-luna", "/responses", { selectedEffort: "high" }),
+      subagentClassification("economy-whoami"),
+      subagentSelection("economy-whoami", "gpt-5.6-luna"),
+      modelResolution("economy-whoami", "router/economy", "gpt-5.6-luna"),
+      ...subagentLifecycle("economy-whoami", agentId, "gpt-5.6-luna", { requestId: linked.request_id }),
+      ...[main, linked].map((request, index) => ({
+        type: "firewall.model_routing",
+        data: { stage: "request", requestId: request.request_id, requestedModel: request.model, requestedEffort: index ? "medium" : "high" },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", index: 5 + index },
+      })),
+    ]);
+    write(TOKEN_USAGE, [classifier(), classifier(), main, linked]);
+    write("sandbox/firewall/awf-reflect.json", reflect);
+
+    const results = checkModelRoutingEvidence({
+      rootDir: root,
+      buildSession: false,
+      allowedModels: ["gpt-5.6-luna"],
+      expectRequestedEffortMatchesSelection: true,
+      subAgents: [{ name: "economy-whoami", routed: true }],
+    });
+    expect(results.passes).toContain("PASS S3 sub-agent economy-whoami request gpt-5.6-luna /responses 200");
+    expect(results.failures).toContain(`FAIL H3 1 of 2 main-agent request(s) did not request the selected effort: ${linked.request_id} requested=medium selected=high`);
+  });
+
   it("handles uncorrelated overlap with main's model and prevents double-counting a single 200 response", () => {
     const overlapEvents = [
       workflowInfo(),
@@ -2464,12 +2495,21 @@ describe("dynamically routed sub-agent assertions", () => {
     expect(passed.passes).toContain("PASS R4 all 3 main-agent request(s) used allowed models");
     expect(passed.passes).toContain("PASS S3 sub-agent economy-whoami request gpt-5.6-luna /responses 200");
 
+    const mainResponse = luna(200, "/responses", { x_initiator: "user" });
     const singleResponse = evalRouted({
       events: overlapEvents,
-      requests: [classifier(), classifier(), luna(200, "/responses", { x_initiator: "user" })],
-      extraExpectations: { mainEndpoint: "/responses" },
+      requests: [classifier(), classifier(), mainResponse, { ...mainResponse }, luna(200, "/chat/completions")],
     });
-    expect(singleResponse.failures).toEqual(["FAIL S3 sub-agent economy-whoami: only 1 uncorrelated 200 request(s) for gpt-5.6-luna, need at least 2 across sharing agents [main, economy-whoami]; observed: /responses 200"]);
+    expect(singleResponse.failures).toEqual([
+      "FAIL S3 sub-agent economy-whoami: only 1 uncorrelated 200 request(s) for gpt-5.6-luna, need at least 2 across sharing agents [main, economy-whoami]; observed: /responses 200, /responses 200, /chat/completions 200",
+    ]);
+  });
+
+  it("does not infer a missing static endpoint from reflect", () => {
+    const results = evalRouted({
+      subAgents: [{ name: "economy-whoami", model: "claude-haiku-4.5", endpoint: /** @type {any} */ undefined }],
+    });
+    expect(results.failures).toContainEqual(expect.stringMatching(/^FAIL S3 sub-agent economy-whoami: no 200 request/));
   });
 
   it("requires protected token-usage.jsonl when routed sub-agent expectations are present", () => {
@@ -2616,15 +2656,16 @@ describe("dynamically routed sub-agent assertions", () => {
     const multiProviderReflect = {
       endpoints: [{ provider: "openai", routing_models: [{ model_id: "gpt-5.4-mini", supported_endpoints: ["responses"] }] }, reflect.endpoints[1]],
     };
+    const providerEvents = [
+      workflowInfo(),
+      routerSelection(),
+      subagentClassification("economy-whoami", { provider: "openai" }),
+      subagentSelection("economy-whoami", "gpt-5.4-mini", { provider: "openai" }),
+      modelResolution("economy-whoami", "router/economy", "gpt-5.4-mini", { provider: "openai" }),
+      ...subagentLifecycle("economy-whoami", "agent-economy-provider", "openai/gpt-5.4-mini"),
+    ];
     const wrongProvider = evalRouted({
-      events: [
-        workflowInfo(),
-        routerSelection(),
-        subagentClassification("economy-whoami", { provider: "openai" }),
-        subagentSelection("economy-whoami", "gpt-5.4-mini", { provider: "openai" }),
-        modelResolution("economy-whoami", "router/economy", "gpt-5.4-mini", { provider: "openai" }),
-        ...subagentLifecycle("economy-whoami", "agent-economy-provider", "openai/gpt-5.4-mini"),
-      ],
+      events: providerEvents,
       requests: [classifier(), classifier(), luna(), usage("gpt-5.4-mini", "/responses", 200, { provider: "copilot" }), luna()],
       reflectData: multiProviderReflect,
     });
@@ -2633,6 +2674,24 @@ describe("dynamically routed sub-agent assertions", () => {
         expect.stringMatching(/^FAIL S3 sub-agent economy-whoami: no 200 request for openai\/gpt-5\.4-mini on \/responses or \/v1\/responses/),
         "FAIL R4 main-agent request(s) on models outside allowed-models [gpt-5.6-luna]: gpt-5.4-mini /responses 200",
       ])
+    );
+
+    const child = usage("gpt-5.4-mini", "/v1/responses", 200, { provider: "openai", agent_id: "agent-economy-provider" });
+    const checkProvider = (events, requests = [child]) =>
+      evalRouted({
+        events,
+        requests: [classifier(), classifier(), luna(), ...requests],
+        reflectData: multiProviderReflect,
+        extraExpectations: { nativeProvider: "anthropic" },
+      });
+    expect(checkProvider(providerEvents).passes).toContain("PASS S3 sub-agent economy-whoami request gpt-5.4-mini /v1/responses 200");
+    expect(checkProvider(providerEvents, [{ ...child, agent_id: "another-agent" }]).failures).toContainEqual(expect.stringMatching(/^FAIL S3 .*no 200 request/));
+    expect(checkProvider(providerEvents, [child, { ...child, provider: "copilot" }]).failures).toContainEqual(expect.stringMatching(/^FAIL S3 .*different model or provider/));
+    expect(checkProvider(providerEvents.map(event => (event.data?.stage === "subagent_selection" ? { ...event, data: { ...event.data, provider: undefined } } : event))).failures).toContain(
+      "FAIL S5 sub-agent economy-whoami: protected subagent_selection has no provider"
+    );
+    expect(checkProvider(providerEvents.map(event => (event.type === "model.resolution" ? { ...event, data: { ...event.data, provider: "copilot" } } : event))).failures).toContain(
+      "FAIL S5 sub-agent economy-whoami: model.resolution provider copilot does not match protected subagent_selection provider openai"
     );
 
     const cancelledOnly = evalRouted({

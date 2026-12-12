@@ -462,9 +462,10 @@ function resolveRoutedSubAgentProvenance({ agent, events, routingLogIncomplete }
         const described = protectedSelections.map(event => `${servedModel(event.data?.wireModel)} (${event.data?.selectionSource ?? "<missing>"})`).join(", ");
         problems.push(`conflicting protected firewall subagent_selection records: ${described}`);
       } else {
-        protectedModel = observedModels[0];
         const latest = protectedSelections.at(-1)?.data;
         protectedProvider = normalizeReflectProvider(latest?.selectedProvider ?? latest?.provider);
+        if (protectedProvider) protectedModel = observedModels[0];
+        else problems.push("protected subagent_selection has no provider");
         const actualSource = latest?.selectionSource;
         if (validExpectedSource) {
           if (actualSource === undefined || actualSource === null || actualSource === "") {
@@ -508,6 +509,10 @@ function resolveRoutedSubAgentProvenance({ agent, events, routingLogIncomplete }
     } else if (protectedModel && resolutionModel !== protectedModel) {
       problems.push(`model.resolution resolved_model ${resolutionModel} does not match protected subagent_selection wireModel ${protectedModel}`);
     }
+    const resolutionProvider = normalizeReflectProvider(data.provider);
+    if (protectedProvider && resolutionProvider && resolutionProvider !== protectedProvider) {
+      problems.push(`model.resolution provider ${resolutionProvider} does not match protected subagent_selection provider ${protectedProvider}`);
+    }
     if (validExpectedSource) {
       const actualSource = data.selection_source;
       if (actualSource === undefined || actualSource === null || actualSource === "") {
@@ -539,17 +544,25 @@ function resolveSubAgentEvidence({ subAgents, events, agentTraffic, allowed }) {
     const model = provenance ? provenance.model : servedModel(agent.model);
     const { started, ids, activity } = subAgentLifecycle(subagentEvents, agent.name);
     const eventRequestIds = new Set(activity.map(eventRequestId).filter(Boolean));
-    const correlated = agentTraffic.filter(request => eventRequestIds.has(requestId(request)) || ids.has(requestAgentId(request)));
-    return { agent, routed, model, provenance, started, activity, eventRequestIds, correlated };
+    const correlated = agentTraffic.filter(request => {
+      const agentId = requestAgentId(request);
+      return ids.has(agentId) || ((!routed || !agentId) && eventRequestIds.has(requestId(request)));
+    });
+    return { agent, routed, model, provenance, started, activity, correlated };
   });
 
   const correlatedRequests = new Set(entries.flatMap(entry => entry.correlated));
-  const correlatedRequestIds = new Set([...entries.flatMap(entry => [...entry.eventRequestIds]), ...[...correlatedRequests].map(requestId).filter(Boolean)]);
   const attributed = entries.map(entry => {
-    if (entry.correlated.length) return { related: entry.correlated, exclusive: entry.correlated };
+    if (!entry.routed && entry.correlated.length) return { related: entry.correlated, exclusive: entry.correlated };
     if (!entry.model) return { related: [], exclusive: [] };
-    const requiredProvider = entry.routed ? entry.provenance?.provider : undefined;
-    const byModel = agentTraffic.filter(request => !correlatedRequests.has(request) && servedModel(request.model) === entry.model && (!requiredProvider || normalizeReflectProvider(request.provider) === requiredProvider));
+    /** @param {any} request */
+    const matchesSelection = request => servedModel(request.model) === entry.model && (!entry.routed || normalizeReflectProvider(request.provider) === entry.provenance?.provider);
+    if (entry.correlated.length) {
+      // A lifecycle request ID alone is not enough to exempt shared-model traffic from main-agent checks.
+      const exclusive = entry.correlated.filter(request => matchesSelection(request) && (requestAgentId(request) || !allowed.has(entry.model)));
+      return { related: entry.correlated, exclusive };
+    }
+    const byModel = agentTraffic.filter(request => !correlatedRequests.has(request) && matchesSelection(request) && (!entry.routed || !requestAgentId(request)));
     // When a routed sub-agent selects a model also in main's allowedModels and
     // no session correlation exists, keep uncorrelated traffic in mainRequests
     // so main-agent checks do not lose all traffic on a valid shared-model run.
@@ -559,7 +572,8 @@ function resolveSubAgentEvidence({ subAgents, events, agentTraffic, allowed }) {
 
   const subagentRequests = new Set(attributed.flatMap(item => item.exclusive));
   const mainRequests = agentTraffic.filter(request => !subagentRequests.has(request));
-  const exclusiveSubAgentModels = entries.filter(entry => entry.model && (!entry.routed || !allowed.has(entry.model))).map(entry => entry.model);
+  const exclusiveSubAgentModels = entries.filter(entry => entry.model && !entry.routed).map(entry => entry.model);
+  const correlatedRequestIds = new Set(attributed.flatMap((item, index) => (entries[index].routed ? item.exclusive.map(requestId).filter(Boolean) : [])));
 
   return { subagentEvents, entries, attributed, mainRequests, exclusiveSubAgentModels, correlatedRequestIds };
 }
@@ -848,18 +862,21 @@ function evaluateModelRoutingEvidenceWithExclusions({ events, requests, reflect 
     if (routed && !model) {
       fail("S3", `${label}: no resolved model from protected subagent_selection to verify`);
     } else {
-      const endpoints =
-        agent.endpoint !== undefined ? (Array.isArray(agent.endpoint) ? agent.endpoint : [agent.endpoint]).map(normalizeEndpoint).filter(Boolean) : [...supportedEndpoints(model, null, reflect, metadataProvider ?? provenance?.provider)];
+      const endpoints = routed && agent.endpoint === undefined ? [...supportedEndpoints(model, null, reflect, provenance?.provider)] : (Array.isArray(agent.endpoint) ? agent.endpoint : [agent.endpoint]).map(normalizeEndpoint);
       if (routed && !endpoints.length) {
         fail("S3", `${label}: no supported-endpoint metadata for ${model} in /reflect`);
       } else {
         const requiredProvider = routed ? provenance?.provider : undefined;
         const onModel = related.filter(request => servedModel(request.model) === model && (!requiredProvider || normalizeReflectProvider(request.provider) === requiredProvider));
-        const ok = onModel.find(request => Number(request.status) === 200 && endpoints.includes(requestEndpoint(request)));
+        const successful = onModel.filter(request => Number(request.status) === 200 && endpoints.includes(requestEndpoint(request)));
+        const ok = successful[0];
         const recorded = activity.flatMap(event => [event.data?.model, event.data?.selectedModel, event.data?.resolvedModel, event.data?.firstDispatchedModel]).filter(value => typeof value === "string" && value !== "");
         const mismatched = [...new Set(recorded.filter(value => servedModel(value) !== model))];
         const s3Problems = [];
         if (!ok) s3Problems.push(`no 200 request for ${requiredProvider ? `${requiredProvider}/` : ""}${model} on ${endpoints.join(" or ")}`);
+        if (routed && correlated.length && onModel.length !== correlated.length) {
+          s3Problems.push(`correlated request(s) on a different model or provider: ${describeRequests(correlated.filter(request => !onModel.includes(request)))}`);
+        }
         // Prevent one uncorrelated 200 response from passing both main and a routed child (or two children sharing a model).
         if (routed && ok && !correlated.length) {
           const mainProvider = normalizeReflectProvider(selection?.selectedProvider ?? selection?.provider);
@@ -868,7 +885,7 @@ function evaluateModelRoutingEvidenceWithExclusions({ events, requests, reflect 
             ...(sharesMain ? ["main"] : []),
             ...subAgentEvidence.filter(other => !other.correlated.length && other.model === model && (!requiredProvider || !other.provenance?.provider || other.provenance.provider === requiredProvider)).map(other => other.agent.name),
           ];
-          const distinct200Count = onModel.filter(request => Number(request.status) === 200).length;
+          const distinct200Count = new Set(successful.map(request => requestId(request) || request)).size;
           if (sharingAgents.length > 1 && distinct200Count < sharingAgents.length) {
             s3Problems.push(`only ${distinct200Count} uncorrelated 200 request(s) for ${model}, need at least ${sharingAgents.length} across sharing agents [${sharingAgents.join(", ")}]`);
           }
