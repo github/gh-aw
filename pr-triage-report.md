@@ -1,40 +1,33 @@
-### Executive Summary
-
-- Open PRs scanned: 31
-- Open PRs authored by `app/github-copilot`: 0
-- Eligible PRs after 1-hour cooldown: 0
-- Result: no labels or comments were added because no eligible agent-authored PRs met the cooldown gate.
+### Executive totals
+- Repository: github/gh-aw
+- Run ID: 48907420037
+- Open PRs: 21
+- Eligible app/github-copilot PRs: 0
+- After 1-hour cooldown gate: 0 eligible
+- Label/comment actions: none
 
 ### Distribution
+- Category: docs 0, test 0, formatting 0, chore 0, refactor 0, bug 0, feature 0
+- Risk: low 0, medium 0, high 0
+- Priority: low 0, medium 0, high 0
+- Action: auto_merge 0, fast_track 0, batch_review 0, defer 0, close 0
 
-- Category: docs=0, test=0, formatting=0, chore=0, refactor=0, bug=0, feature=0
-- Risk: low=0, medium=0, high=0
-- Priority: low=0, medium=0, high=0
-- Action: auto_merge=0, fast_track=0, batch_review=0, defer=0, close=0
+### Top-priority PRs
+- None eligible after cooldown.
 
-### Top Priority PRs
+### Auto-merge candidates
+- None.
 
-- None
+### Fast-track items
+- None.
 
-### Auto-merge Candidates
+### Batch opportunities
+- None.
 
-- None
+### Close candidates
+- None.
 
-### Fast-track Items
-
-- None
-
-### Batch Opportunities
-
-- None
-
-### Close Candidates
-
-- None
-
-### Key Trends and Next Actions
-
-- No open `app/github-copilot` PRs were present in this repo snapshot after the 1-hour cooldown gate.
-- The repository is currently quiet for agent-authored PR triage.
-- Re-run once a fresh Copilot-authored PR is opened or after a recently updated PR has aged past the cooldown window.
-
+### Key trends and next actions
+- No open PRs from app/github-copilot were eligible for triage this cycle.
+- The 1-hour cooldown excluded any recently opened or updated agent-authored PRs.
+- Re-run once a new app/github-copilot PR appears or an existing one ages past the cooldown.
