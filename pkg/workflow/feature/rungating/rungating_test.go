@@ -64,6 +64,7 @@ func TestDecodeAndResolveStopAfter(t *testing.T) {
 			{name: "relative days", stopAfter: "+3d", wantResolved: "2025-08-18 12:00:00", wantRelative: true, wantLockRead: true},
 			{name: "relative weeks", stopAfter: "+1w", wantResolved: "2025-08-22 12:00:00", wantRelative: true, wantLockRead: true},
 			{name: "relative months", stopAfter: "+1mo", wantResolved: "2025-09-15 12:00:00", wantRelative: true, wantLockRead: true},
+			{name: "relative days and hours", stopAfter: "+1d12h", wantResolved: "2025-08-17 00:00:00", wantRelative: true, wantLockRead: true},
 			{name: "relative composite", stopAfter: "+1mo1w2d5h", wantResolved: "2025-09-24 17:00:00", wantRelative: true, wantLockRead: true},
 			{name: "relative reversed units", stopAfter: "+5h2d", wantResolved: "2025-08-17 17:00:00", wantRelative: true, wantLockRead: true},
 			{name: "actions expression", stopAfter: "${{ inputs.stop-after }}", wantResolved: "${{ inputs.stop-after }}"},
@@ -118,7 +119,7 @@ func TestDecodeAndResolveStopAfter(t *testing.T) {
 			{name: "too many weeks", raw: "+53w", errContains: []string{"53 weeks exceeds maximum"}},
 			{name: "too many hours", raw: "+8761h", errContains: []string{"8761 hours exceeds maximum"}},
 			{name: "bare plus", raw: "+", errContains: []string{"empty time delta after '+'"}},
-			{name: "invalid relative", raw: "+invalid", errContains: []string{"invalid time delta format"}},
+			{name: "invalid relative", raw: "+invalid", errContains: []string{"invalid time delta format", "+1d12h. Example: +1d12h"}},
 			{name: "invalid absolute", raw: "not-a-date", errContains: []string{"invalid stop-after format", "unable to parse date-time"}},
 		}
 		for _, tt := range tests {

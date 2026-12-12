@@ -284,7 +284,7 @@ func parseStopAfterDelta(deltaStr string) (*stopAfterDelta, error) {
 
 	matches := stopAfterDeltaPattern.FindAllStringSubmatch(body, -1)
 	if len(matches) == 0 {
-		return nil, fmt.Errorf("invalid time delta format: +%s. Expected format like +25h, +3d, +1w, +1mo, +1d12h30m. Example: +1d12h30m", body)
+		return nil, fmt.Errorf("invalid time delta format: +%s. Expected format like +25h, +3d, +1w, +1mo, +1d12h. Example: +1d12h", body)
 	}
 
 	consumed := 0
