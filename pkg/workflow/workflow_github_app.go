@@ -95,9 +95,9 @@ func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
 	}
 
 	// Fallback for activation (on.github-app / on.github-token)
-	if topLevelFallbackNeeded(data.ActivationGitHubApp, data.ActivationGitHubToken) {
+	if updated := data.Slices.ActivationCredentials.WithFallbackApp(fallback); updated != data.Slices.ActivationCredentials {
 		workflowGitHubAppLog.Print("Applying top-level github-app fallback for activation")
-		data.ActivationGitHubApp = fallback
+		data.Slices.ActivationCredentials = updated
 	}
 
 	// Fallback for safe-outputs (safe-outputs.github-app / safe-outputs.github-token)

@@ -56,9 +56,6 @@ type importAccumulator struct {
 	agentImportSpec          string
 	repositoryImports        []string
 	importInputs             map[string]any
-	// First on.github-token / on.github-app found across all imported files (first-wins strategy)
-	activationGitHubToken string
-	activationGitHubApp   string // JSON-encoded GitHubAppConfig
 	// First top-level github-app found across all imported files (first-wins strategy)
 	topLevelGitHubApp string // JSON-encoded GitHubAppConfig
 	// Checkout configs from all imported files (append in order; main workflow's checkouts take precedence)
@@ -173,8 +170,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 	return result
 }
 func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult) {
-	result.MergedActivationGitHubToken = acc.activationGitHubToken
-	result.MergedActivationGitHubApp = acc.activationGitHubApp
 	result.MergedTopLevelGitHubApp = acc.topLevelGitHubApp
 	result.MergedCheckout = strings.Join(acc.checkouts, "\n")
 	result.MergedEngineMCPToolTimeout = acc.mergedEngineMCPToolTimeout

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -285,11 +286,11 @@ func TestActivationStepsAddLockFileStep(t *testing.T) {
 
 	t.Run("adds stale lock step", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			ActivationGitHubToken: "${{ secrets.CUSTOM_TOKEN }}",
 			Slices: FeatureSlices{
 				ActivationChecks: activationchecks.Config{
 					StaleCheck: activationchecks.StaleCheckFull,
 				},
+				ActivationCredentials: activationcredentials.Config{GitHubToken: "${{ secrets.CUSTOM_TOKEN }}"},
 			},
 		})
 
