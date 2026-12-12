@@ -258,9 +258,12 @@ function assertClaimIdentity(identity) {
   if (canonical(claimIdentity(currentClaimHandle())) !== canonical(identity)) throw scopeError("factory cannot escape its original immutable Claim identity");
 }
 
+function claimNamespace(identity) {
+  return crypto.createHash("sha256").update(canonical(identity)).digest("hex");
+}
+
 function claimArtifactPath(base, handle, assignment) {
-  const identity = claimIdentity(handle, assignment);
-  return path.join(base, "claims", crypto.createHash("sha256").update(canonical(identity)).digest("hex"));
+  return path.join(base, "claims", claimNamespace(claimIdentity(handle, assignment)));
 }
 
 function assertClaimArtifactDirectory(directory) {
@@ -359,11 +362,12 @@ function recordClaimEffect(effect) {
  * when a single readback still reports processing). Returns the number annotated.
  * @param {string} kind
  * @param {Record<string, unknown>} fields
+ * @param {(effect: any) => boolean} [matches]
  */
-function markClaimEffects(kind, fields) {
+function markClaimEffects(kind, fields, matches = () => true) {
   const execution = claimExecution.getStore();
   if (!execution || !Array.isArray(execution.effects)) return 0;
-  const matching = execution.effects.filter(effect => effect.kind === kind && effect.outcome === "succeeded");
+  const matching = execution.effects.filter(effect => effect.kind === kind && effect.outcome === "succeeded" && matches(effect));
   for (const effect of matching) Object.assign(effect, fields);
   return matching.length;
 }
@@ -416,6 +420,7 @@ module.exports = {
   withClaimExecution,
   withClaimOutputType,
   claimArtifactPath,
+  claimNamespace,
   claimIdentity,
   assertClaimIdentity,
   assertClaimArtifactDirectory,

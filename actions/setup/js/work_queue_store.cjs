@@ -263,7 +263,7 @@ async function publishWorkQueueRequestImpl({ githubClient, owner, repo, branch =
 /**
  * Replace the log with one Checkpoint commit (Git history keeps the prior content).
  * @param {QueueReadOptions & {actor: import("./work_queue_policy.cjs").QueueActor, minimumLines?: number, now?: () => number}} options
- * @returns {Promise<{checkpointed: boolean, sha: string | null, state: any}>}
+ * @returns {Promise<{checkpointed: boolean, sha: string | null, state: any, retainedClaims?: Record<string, unknown>}>}
  */
 async function publishWorkQueueCheckpoint({ githubClient, owner, repo, branch = WORK_QUEUE_BRANCH, actor, minimumLines = 0, core: coreApi = undefined, now = Date.now }) {
   validateBranch(branch);
@@ -275,7 +275,7 @@ async function publishWorkQueueCheckpoint({ githubClient, owner, repo, branch = 
     try {
       const sha = await writeQueueContent({ githubClient, owner, repo, branch, parent: current.sha, treeSha: current.treeSha, content: canonical(checkpoint) + "\n", message: "work queue: checkpoint" });
       coreApi?.info?.(`Work queue: checkpointed ${current.state.transactions.length} lines`);
-      return { checkpointed: true, sha, state: current.state };
+      return { checkpointed: true, sha, state: current.state, retainedClaims: checkpoint.operations[0].state.claims };
     } catch (error) {
       if (!refConflict(error) && !ambiguousWrite(error)) throw error;
     }

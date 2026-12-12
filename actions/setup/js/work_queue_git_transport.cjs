@@ -222,6 +222,14 @@ function createGitLedgerClient({ githubClient, owner, repo, branch, remote }) {
   }
 
   const client = {
+    async pruneClaimRef(ref, expected) {
+      if (!defaultBranch || ref === `refs/heads/${defaultBranch}` || ref === `refs/heads/${branch}`) return false;
+      if (!/^refs\/heads\/(?:[A-Za-z0-9_-]+\/)+claims\/[a-f0-9]{64}$/.test(ref) || !OID.test(expected) || advertised.get(ref) !== expected) return false;
+      // The advertisement is only a prefilter: lease the deletion against the original receipt.
+      await push(ref, "", expected);
+      advertised.delete(ref);
+      return true;
+    },
     rest: {
       repos: {
         get: async () => {

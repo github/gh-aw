@@ -33,9 +33,12 @@ tools:
 
 - Dispatchers: `tools.work-queue: true`, worker allowlist in
   `safe-outputs.dispatch-workflow.workflows`, bounded `dispatch-workflow.max`.
+  Use `tools.repo-memory` for planner state, not for worker outputs.
+- Workers: set `tools.work-queue.allow-submit: false` to block child submissions.
+  Omit `tools.work-queue.memory.base-revision` for a parentless JSON snapshot.
 - `aw.json` `work_queue`: `concurrency` (default 16), `pending_limit` (4,096),
-  `retry.max_attempts` (3), `mode` (`issue` or `project`), `pools.<name>`
-  (`concurrency`, `retry`, `mode`), `issues`. Unknown
+  `retry.max_attempts` (3 including the first attempt), `mode` (`issue` or `project`), `pools.<name>`
+  (`concurrency`, `retry`, `mode`), `issues`, `prune_claim_branches` (off). Unknown
   keys fail compilation.
 - The compiler emits pool limits as `GH_AW_WORK_QUEUE_POLICY` on every run.
   Config edits apply on the next run after recompilation; nothing is installed

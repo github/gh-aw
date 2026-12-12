@@ -85,6 +85,11 @@
       "properties": {
         "concurrency": { "type": "integer", "minimum": 1, "maximum": 4096 },
         "pending_limit": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "prune_claim_branches": {
+          "type": "boolean",
+          "default": false,
+          "description": "Delete unchanged Claim snapshot branches when maintenance checkpoints their completed Claims out of the ledger."
+        },
         "retry": { "$ref": "#/definitions/workQueueRetry" },
         "runs_on": {
           "description": "The runner or runners for the dispatch job of every generated wq-<pool>.yml work queue dispatcher. Defaults to maintenance.runs_on, then ubuntu-slim; it is the only way to select a runner when maintenance is disabled. Accepts a single label string or an array of labels.",

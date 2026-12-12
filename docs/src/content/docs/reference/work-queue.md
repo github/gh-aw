@@ -32,13 +32,14 @@ Configure the optional `work_queue` object in `.github/workflows/aw.json`. A mis
 
 | Field | Default | Accepted values |
 | --- | --- | --- |
-| `concurrency` | 1 | Integer 1–4,096; maximum non-closed Dispatches per pool |
+| `concurrency` | 16 | Integer 1–4,096; maximum non-closed Dispatches per pool |
 | `pending_limit` | 4,096 | Integer 1–4,096; maximum `available` plus `claimed` Work per pool |
-| `retry.max_attempts` | 1 | Integer 1–16; Claims per Work, including the first, before `attempts_exhausted`; 1 means no retries |
+| `retry.max_attempts` | 3 | Integer 1–16; Claims per Work, including the first, before `attempts_exhausted`; 1 means no retries |
 | `mode` | `"issue"` | `"issue"` or `"project"`; how pools track their Work, see [Trackers](#trackers) |
 | `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `frequency`, and `mode` |
 | `pools.<name>.frequency` | `"every 1h"` | [Schedule expression](/gh-aw/reference/schedule-syntax/) such as `"every 10m"`, `"hourly"`, `"daily"`, or a cron expression; when the pool's [scheduled dispatcher](#scheduled-dispatchers) runs |
 | `issues` | Disabled | Boolean or settings object; see [Issue mode](#issue-mode) |
+| `prune_claim_branches` | `false` | Boolean; remove eligible Claim branches after a [maintenance checkpoint](#recovery) |
 
 ```json title=".github/workflows/aw.json"
 {
@@ -66,7 +67,7 @@ tools:
     worker: true
 ```
 
-Dispatchers also declare the worker workflows in `safe-outputs.dispatch-workflow.workflows` and bound launches per run with `max`. The [deployment example](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue) combines these declarations. Standalone `tools.repo-memory` persistence is unsupported in native queue workers; memory-backed queues are separate [alternative patterns](/gh-aw/patterns/workqueue-ops/).
+Dispatchers also declare the worker workflows in `safe-outputs.dispatch-workflow.workflows` and bound launches per run with `max`. The [deployment example](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue) combines these declarations. A dispatcher can use [repo-memory](/gh-aw/reference/repo-memory/) for planner state across runs. Memory updates and queue submissions are separate writes. Workers must use [Claim-scoped memory](#claim-scoped-memory) instead.
 
 A worker with `on.schedule` does not run its agent on scheduled runs. A compiler-owned `work_queue_schedule` job instead submits one Work item for the worker, after the workflow's activation checks (`skip-if-match`, `stop-after`, `if:`, `manual-approval` and `environment` protection) pass, and every other job is skipped. Re-running a scheduled run does not submit a second item once an earlier attempt submitted one. The Work goes to the `default` pool unless `tools.work-queue.schedule-pool` names another pool configured in `aw.json`. The pool dispatcher delivers the Work as a `workflow_dispatch` run, so a scheduled worker's `if:` cannot test `github.event_name` or `github.event.schedule`, and `jobs.work_queue_schedule` cannot be customized:
 
@@ -85,7 +86,9 @@ tools:
 | --- | --- |
 | Observer | `work_queue_read` only. |
 | Dispatcher | `work_queue_read`, `work_queue_submit`, `work_queue_dispatch_next`. |
-| Worker | `work_queue_read`, `work_queue_submit` (child Work), `work_queue_claim_finish`. |
+| Worker | `work_queue_read`, `work_queue_submit` (unless `allow-submit: false`), `work_queue_claim_finish`. |
+
+Set `tools.work-queue.allow-submit: false` on a worker to hide `work_queue_submit` and reject worker `submit` intents during trusted processing. The default is `true`. For a leaf worker, also omit any separately configured `request-continuation` route that creates successor Work.
 
 | MCP tool | Input | Purpose |
 | --- | --- | --- |
@@ -150,6 +153,8 @@ Beyond built-in safe outputs, declare `safe-outputs.claim-adapters` for Claim-sc
 
 `tools.work-queue.memory` generates a structured output tool and protected Git-tree publication adapter for a worker. It is not standalone `tools.repo-memory`. Configuration fields are `name` (default `persist_work_queue_memory`), `path`, `target-repo`, `base-revision`, `branch-prefix`, `schema`, and `max-bytes` (default and maximum `262144`, including the final newline).
 
+Omit `base-revision` to publish a parentless commit containing only the configured JSON file. This mode does not read the repository's base tree. To build on an existing tree instead, supply a full 40- or 64-character commit SHA. The pinned tree must be complete and contain at most 4,096 entries.
+
 Each call supplies the Claim's `claim_handle` and a `memory` object matching the schema. Preparation validates the selector and any `memory.work_id` without repository credentials.
 
 Schemas are limited to 16 KiB and 16 nested levels. Supported keywords are `type`, `description`, `properties`, `required`, boolean `additionalProperties`, `items`, scalar `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, and `maxItems`. Each nested schema declares one type; references, regexes, combinators, and executable validators are unsupported.
@@ -171,6 +176,8 @@ Recovery is driven by GitHub run state, never by elapsed time:
 A worker whose Dispatch has no recorded launch yet fails activation at once instead of waiting. The dispatcher records the launch seconds after its request, so this is rare; the failed run consumes one attempt and the Work returns to the pool.
 
 Maintenance runs in `agentics-maintenance.yml`. It also converts a protocol version 3 ledger, writes a checkpoint when the log exceeds 512 lines, and runs the tracker projection. A run that starts after its Dispatch was released finds no open Claim and exits without effects.
+
+Set `work_queue.prune_claim_branches` to `true` in `aw.json` to prune completed Claim branches when maintenance drops their Work from a checkpoint. Cleanup is best effort and applies only to same-repository Git-tree deliveries with a recorded Claim branch and matching commit. It skips retained Claims, changed branches, pull-request deliveries, and older receipts without a branch name. Archive snapshots you need beyond this point before enabling cleanup.
 
 A checkpoint keeps the live queue and drops finished history. That bounds the ledger by the work in flight, not by how much work the queue has ever run. Completed and cancelled Work stays in the checkpoint only while available or claimed Work depends on it, or while its tracker still needs its final update. Their Claims and Dispatches stay with it. Request IDs stay deduplicated for at least one more checkpoint interval, up to the most recent 4096. After that, a dropped Work ID is unknown: resubmitting the same graph node creates new Work that runs again, and new Work that depends on a dropped Work is rejected with `dependency_invalid`. `gh aw work-queue` commands show only the retained records. The checkpoint commit's Git parent still holds the full history (`git log work-queue`).
 

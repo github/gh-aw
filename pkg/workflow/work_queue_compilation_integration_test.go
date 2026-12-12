@@ -519,6 +519,7 @@ Process the assigned work.
 on: workflow_dispatch
 tools:
   work-queue: true
+  repo-memory: true
 safe-outputs:
   dispatch-workflow:
     workflows: [worker]
@@ -532,6 +533,7 @@ Read the queue and dispatch an available Work identity.
 	require.NoError(t, err)
 	require.Contains(t, string(compiled), `work_queue_enabled`)
 	require.Contains(t, string(compiled), `work_queue_workflows`)
+	require.Contains(t, string(compiled), "push_repo_memory.cjs")
 	require.NotContains(t, string(compiled), "WORK_QUEUE_HMAC_SECRET")
 	require.NotContains(t, string(compiled), "capture_work_queue_intent_origin.cjs")
 	require.NotContains(t, string(compiled), "GH_AW_WORK_QUEUE_INTENT_ORIGIN")

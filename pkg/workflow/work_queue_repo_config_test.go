@@ -126,6 +126,24 @@ func TestAWQueueDocumentedSettings(t *testing.T) {
 	}
 }
 
+func TestAWQueuePruneClaimBranches(t *testing.T) {
+	for config, enabled := range map[string]bool{
+		`{}`: false,
+		`{"work_queue":{"prune_claim_branches":false}}`: false,
+		`{"work_queue":{"prune_claim_branches":true}}`:  true,
+	} {
+		c, path := awQueueCompilerFixture(t, config)
+		data := awQueueDispatcherFixture()
+		policy := compileAWQueuePolicy(t, c, data, path)
+		require.Equal(t, enabled, policy.PruneClaimBranches)
+		require.Equal(t, enabled, strings.Contains(workQueueRepositoryPolicyJSON([]*WorkflowData{data}), `"prune_claim_branches":true`))
+	}
+	for _, value := range []string{`null`, `1`, `"true"`} {
+		_, err := workqueue.ParseSettings([]byte(`{"prune_claim_branches":` + value + `}`))
+		require.ErrorContains(t, err, "work_queue.prune_claim_branches")
+	}
+}
+
 func TestAWQueueConfigErrorsDoNotFallBackToDefaults(t *testing.T) {
 	for _, config := range []string{
 		`{"work_queue":null}`, `{"work_queue":{"concurrency":0}}`,

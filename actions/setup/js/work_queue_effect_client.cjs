@@ -717,7 +717,7 @@ function effectsPath() {
 
 /**
  * One effects-file line per succeeded visible effect:
- * `{claim_handle, kind: <safe-output type>, resource: {repository, number?, id?, commit?, status?}}`.
+ * `{claim_handle, kind: <safe-output type>, resource: {repository, number?, id?, commit?, status?, claim_ref?}}`.
  * @param {Record<string, any>} effect
  */
 function effectLine(effect) {
@@ -725,6 +725,7 @@ function effectLine(effect) {
     repository: effect.repository ?? null,
     ...(effect.number ? { number: effect.number } : {}),
     ...(effect.id ? { id: String(effect.id) } : {}),
+    ...(effect.kind === "git_ref" && effect.claim_ref ? { claim_ref: effect.claim_ref } : {}),
     ...(effect.commit ? { commit: effect.commit } : {}),
     ...(effect.status ? { status: effect.status } : {}),
   };

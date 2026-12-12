@@ -46,7 +46,9 @@ func TestWorkQueueMemorySchema(t *testing.T) {
 		}, "worker.md")
 	}
 	require.NoError(t, validate(memory))
-	for _, field := range []string{"path", "target-repo", "base-revision", "branch-prefix", "schema"} {
+	delete(memory, "base-revision")
+	require.NoError(t, validate(memory))
+	for _, field := range []string{"path", "target-repo", "branch-prefix", "schema"} {
 		invalid := maps.Clone(memory)
 		delete(invalid, field)
 		require.Error(t, validate(invalid))

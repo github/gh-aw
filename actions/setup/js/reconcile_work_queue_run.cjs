@@ -7,6 +7,8 @@ const { CHECKPOINT_AFTER_LINES } = require("./work_queue_limits.cjs");
 const { actorFromContext, readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 const { openClaim } = require("./work_queue_replay.cjs");
 const { publishWorkQueueCheckpoint } = require("./work_queue_store.cjs");
+const { queueLedgerClient } = require("./work_queue_git_transport.cjs");
+const { claimNamespace } = require("./work_queue_claim_scope.cjs");
 const { loadQueue } = require("./work_queue_binding.cjs");
 const { API_VERSION } = require("./work_queue_native.cjs");
 const { releaseAssignment } = require("./work_queue_reconciler.cjs");
@@ -103,6 +105,29 @@ async function abandonedReason(options, dispatch) {
   return response.data?.status === "completed" ? "run_terminal" : null;
 }
 
+async function pruneClaimBranches(options, { state, retainedClaims }) {
+  const { owner, repo } = options.context.repo;
+  if (state.repository !== `${owner}/${repo}` || options.policy.effect_scope !== state.repository) return;
+  const client = queueLedgerClient(options.githubClient, owner, repo, options.branch);
+  let deleted = 0;
+  for (const claim of state.claims.values()) {
+    if (claim.state !== "completed" || Object.hasOwn(retainedClaims, claim.claim_id)) continue;
+    const work = state.works.get(claim.work_id);
+    if (work?.state !== "completed" || work.claim_id !== claim.claim_id || work.completion_id !== claim.terminal_commit_id || !claim.effects?.length || canonical(work.effects) !== canonical(claim.effects)) continue;
+    const namespace = claimNamespace({ dispatch_id: claim.dispatch_id, claim_id: claim.claim_id, work_id: claim.work_id, claim_handle: claim.handle });
+    for (const { resource } of claim.effects) {
+      if (resource?.repository !== state.repository || typeof resource.claim_ref !== "string" || !resource.claim_ref.endsWith(`/claims/${namespace}`) || typeof resource.id !== "string") continue;
+      try {
+        if (await client.pruneClaimRef(resource.claim_ref, resource.id)) deleted++;
+      } catch (error) {
+        log.failure("maintenance.prune.failed", error, true);
+        options.core?.warning?.(`Work queue maintenance could not prune a branch for Claim ${claim.claim_id}.`);
+      }
+    }
+  }
+  options.core?.info?.(`Work queue: pruned ${deleted} completed Claim branches`);
+}
+
 /**
  * agentics-maintenance: convert a v3 head, release Dispatches whose worker is gone,
  * checkpoint a long ledger and project Issues. Only conversion and checkpoint
@@ -150,6 +175,7 @@ async function maintenance(options = {}) {
     minimumLines: CHECKPOINT_AFTER_LINES,
     core: configured.core,
   });
+  if (checkpoint.checkpointed && configured.policy?.prune_claim_branches === true) await pruneClaimBranches(configured, checkpoint);
   if (options.projectIssues === true) await projectIssues(configured);
   log.diagnostic("maintenance.complete", { released: released.length, checkpointed: checkpoint.checkpointed });
   return { released, checkpointed: checkpoint.checkpointed };

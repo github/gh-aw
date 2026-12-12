@@ -18,7 +18,7 @@ type WorkQueueMemoryConfig struct {
 	Name         string         `json:"name"`
 	Path         string         `json:"path"`
 	TargetRepo   string         `json:"target-repo"`
-	BaseRevision string         `json:"base-revision"`
+	BaseRevision string         `json:"base-revision,omitempty"`
 	BranchPrefix string         `json:"branch-prefix"`
 	MaxBytes     int            `json:"max-bytes"`
 	Schema       map[string]any `json:"schema"`
@@ -91,12 +91,19 @@ func buildWorkQueueMemoryPreparation(config *WorkQueueMemoryConfig) (*SafeScript
 		MemoryDefinition: string(encoded),
 		Max:              1,
 	}
-	adapter := &WorkQueueClaimAdapter{
+	return script, workQueueMemoryAdapter(config), nil
+}
+
+func workQueueMemoryAdapter(config *WorkQueueMemoryConfig) *WorkQueueClaimAdapter {
+	tree := &WorkQueueGitTree{BaseRevision: config.BaseRevision, BranchPrefix: config.BranchPrefix}
+	if config.BaseRevision == "" {
+		tree.OrphanMemoryPath = config.Path
+	}
+	return &WorkQueueClaimAdapter{
 		Mode: "script", EffectType: "git_tree", TargetRepo: config.TargetRepo,
 		FieldMap: map[string]string{"files": "files"},
-		GitTree:  &WorkQueueGitTree{BaseRevision: config.BaseRevision, BranchPrefix: config.BranchPrefix},
+		GitTree:  tree,
 	}
-	return script, adapter, nil
 }
 
 func validateWorkQueueMemoryConflicts(outputs *SafeOutputsConfig, name string, script *SafeScriptConfig, adapter *WorkQueueClaimAdapter) error {
@@ -165,6 +172,9 @@ func parseWorkQueueMemory(raw any) (*WorkQueueMemoryConfig, error) {
 	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
 		return nil, errors.New("tools.work-queue.memory must be a single JSON object")
 	}
+	if _, exists := fields["base-revision"]; exists && !workQueueImmutableRevision.MatchString(config.BaseRevision) {
+		return nil, errors.New("tools.work-queue.memory.base-revision requires an immutable commit SHA; omit it for a parentless snapshot")
+	}
 	for _, field := range []string{"name", "max-bytes"} {
 		if value, exists := fields[field]; exists && value == nil {
 			return nil, fmt.Errorf("tools.work-queue.memory.%s cannot be null; omit the field to use its default", field)
@@ -200,11 +210,10 @@ func validateWorkQueueMemoryTarget(config *WorkQueueMemoryConfig) error {
 			return errors.New("tools.work-queue.memory.path cannot contain control characters")
 		}
 	}
-	adapter := &WorkQueueClaimAdapter{Mode: "script", EffectType: "git_tree", TargetRepo: config.TargetRepo, FieldMap: map[string]string{"files": "files"}, GitTree: &WorkQueueGitTree{BaseRevision: config.BaseRevision, BranchPrefix: config.BranchPrefix}}
 	if !repoSlugPattern.MatchString(config.TargetRepo) || strings.Contains(config.TargetRepo, "${{") {
 		return errors.New("tools.work-queue.memory.target-repo requires a fixed repository")
 	}
-	if err := validateWorkQueueGitTreeAdapter(config.Name, adapter); err != nil {
+	if err := validateWorkQueueGitTreeAdapter(config.Name, workQueueMemoryAdapter(config)); err != nil {
 		return fmt.Errorf("tools.work-queue.memory: %w", err)
 	}
 	return nil
