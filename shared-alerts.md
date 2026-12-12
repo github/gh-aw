@@ -1,5 +1,6 @@
-## Workflow Health note — 2026-12-11 (WH run)
-- WH 2026-12-11: Auditor is 17/24 (71%, Warning), so the 0/24 attribution is stale. eslint-monster and eslint-refiner are 0/6 each (not 0/9). scooby is 3/23 (13%), still failing hourly.
+## Workflow Health note — 2026-12-12 (WH run)
+- WH 2026-12-12: scooby is 1/19 (5%, Critical), still failing hourly with 10+ consecutive scheduled failures; run 48932333311 started 04:43Z. eslint-monster and eslint-refiner are 0/9 each. Auditor is 13/19 (68%, Warning), so it is no longer a P1 basis.
+- Six untracked Critical workflows (issue-triage-agent, daily-graft-intelligence, squad-game-planner, prompt-clustering-analysis, daily-security-observability; daily-credit-limit-test is #87449) fail on workflow_dispatch while scheduled runs succeed. Grouped P1 filed this run.
 - The 12-10 P1 trackers (#86623, #86624, #86625) expired 2026-12-11T04:47Z. Re-filed as new `create_issue` items (see workflow-health-latest.md). The 2026-12-10 "WH filed three P1 trackers" note above is superseded.
 - Root causes are unverified (logs HTTP 403, DIFC). Do not cite them as confirmed.
 

@@ -1,4 +1,16 @@
-# Workflow Health Manager — 2026-12-11 (metrics snapshot 2026-12-11T02:49Z)
+# Workflow Health Manager — 2026-12-12 (metrics snapshot 2026-12-12T02:49Z)
+
+- Window: 2026-12-11T02:43Z–2026-12-12T02:43Z (19.16h). `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost metrics unavailable (not zero).
+- Inventory: 378 executable, metrics 378 entries. Non-comparable to 2026-12-11 (window and cohort differ). 7/30-day trends unavailable (daily snapshots partial).
+- Tiers (non-command 308): Healthy 35, Warning 3 (daily-declarative-engine-improver 2/3, pr-triage-agent 2/3, auditor 13/19), Critical 9, Low-sample 94, Inactive 167. Command/mention 70: Healthy 9, Low-sample 27, command gating (expected) 34. Overview: Healthy 44, Warning 3, Critical 9, Low-sample 121, Inactive 167, command gating 34. Sum 378.
+- Critical: scooby-doo-dispatcher 1/19; eslint-monster 0/9; eslint-refiner 0/9; daily-graft-intelligence 1/3; daily-security-observability 1/3; issue-triage-agent 1/3; squad-game-planner 1/3; prompt-clustering-analysis 1/2; daily-credit-limit-test 1/2 (tracked by #87449).
+- Trackers filed this run: scooby P1 (supersedes #87048), eslint pair P1 (supersedes #87050), grouped P1 for six untracked dispatch-failure workflows. Dashboard 2026-12-12 filed. Auditor is Warning (13/19), so #87051 is not re-filed.
+- Scooby: 10+ consecutive hourly scheduled failures 2026-12-11T18:43Z–2026-12-12T03:44Z (latest completed failure 48926828722). Run 48932333311 started 04:43Z. Root cause unverified.
+- Eslint pair: failing on workflow_dispatch; latest inspected 48749433212 (step Run ESLint factory pre-check). Root cause unverified.
+- Six dispatch-failure workflows: failing steps differ by workflow (Execute Pi CLI; Collect recent repository activity; Save agent config folders for base branch restoration; Process Safe Outputs). No shared cause established.
+- Dashboard 2026-12-12 supersedes the 2026-12-11 dashboard #87052.
+
+## Prior run (2026-12-11, metrics snapshot 2026-12-11T02:49Z), superseded
 
 - Window: 2026-12-10T02:48Z–2026-12-11T02:48Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost metrics unavailable (not zero). Compile status unavailable (install-only).
 - Inventory: 377 executable, 377 locks, 0 missing. Metrics 377 entries, none extra.
