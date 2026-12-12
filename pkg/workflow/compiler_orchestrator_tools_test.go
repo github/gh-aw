@@ -580,50 +580,6 @@ safe-outputs:
 	assert.NotNil(t, result.safeOutputs, "Safe outputs config should be extracted")
 }
 
-// TestProcessToolsAndMarkdown_SecretMaskingConfig tests secret masking configuration
-func TestProcessToolsAndMarkdown_SecretMaskingConfig(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "tools-secret-masking")
-
-	testContent := `---
-on: push
-engine: copilot
-secret-masking:
-  enabled: true
----
-
-# Test Workflow
-`
-
-	testFile := filepath.Join(tmpDir, "test.md")
-	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0644))
-
-	compiler := NewCompiler()
-
-	frontmatterResult, err := parser.ExtractFrontmatterFromContent(testContent)
-	require.NoError(t, err)
-
-	agenticEngine, err := compiler.getAgenticEngine("copilot")
-	require.NoError(t, err)
-
-	importsResult := &parser.ImportsResult{}
-
-	result, err := compiler.processToolsAndMarkdown(
-		frontmatterResult,
-		testFile,
-		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
-	)
-
-	require.NoError(t, err)
-	require.NotNil(t, result)
-
-	// Secret masking is extracted (may be nil if config is minimal)
-	// Just verify the result structure is valid
-	assert.NotNil(t, result)
-}
-
 // TestProcessToolsAndMarkdown_TrackerID tests tracker ID extraction
 func TestProcessToolsAndMarkdown_TrackerID(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "tools-tracker")

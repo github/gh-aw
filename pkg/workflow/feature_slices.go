@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 )
 
@@ -21,6 +22,8 @@ type FeatureSlices struct {
 	ExcludedEnv excludedenv.Config
 
 	Reactions reactions.Config
+
+	SecretMasking secretmasking.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
@@ -32,7 +35,10 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
-	return c.resolveExcludedEnv(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
+	if err := c.resolveExcludedEnv(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	return c.resolveSecretMasking(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 }
 
 // resolveTriggerFeatures resolves trigger-dependent feature slices after

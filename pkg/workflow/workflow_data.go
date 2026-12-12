@@ -184,7 +184,6 @@ type WorkflowData struct {
 	StrictMode                     bool                            // strict mode for action pinning
 	AllowActionRefs                bool                            // if true, unresolved action refs are warnings instead of errors
 	ValidateAWFConfig              bool                            // if true, validate generated AWF config JSON against schema (set by --validate)
-	SecretMasking                  *SecretMaskingConfig            // secret masking configuration
 	ParsedFrontmatter              *FrontmatterConfig              // parsed typed frontmatter configuration (always populated after parsing)
 	RawFrontmatter                 map[string]any                  // raw parsed frontmatter map (for passing to hash functions without re-parsing)
 	ResolvedMCPServers             map[string]any                  // fully merged mcp-servers from main workflow and all imports (for mcp inspect)

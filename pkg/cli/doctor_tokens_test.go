@@ -119,6 +119,35 @@ func TestDoctorTokensDiscoverImportedObservability(t *testing.T) {
 	})
 }
 
+func TestDoctorTokensDiscoverImportedSecretMasking(t *testing.T) {
+	t.Parallel()
+
+	t.Run("discovers secrets across multiple imported secret-masking entries", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - mask-a.md\n  - mask-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "mask-a.md"), []byte("---\nsecret-masking:\n  steps:\n    - name: Mask A\n      env:\n        MASK_TOKEN: ${{ secrets.FIRST_MASK_CRED }}\n      run: echo mask-a\n---\nA\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "mask-b.md"), []byte("---\nsecret-masking:\n  steps:\n    - name: Mask B\n      env:\n        OTHER: ${{ secrets.SECOND_MASK_TOKEN }}\n      run: echo mask-b\n---\nB\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"FIRST_MASK_CRED", "SECOND_MASK_TOKEN"}, names)
+	})
+
+	t.Run("scans malformed imported secret-masking entries as written", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - malformed-mask.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "malformed-mask.md"), []byte("---\nsecret-masking:\n  steps: ${{ secrets.MALFORMED_MASK_TOKEN }}\n---\nBad\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"MALFORMED_MASK_TOKEN"}, names)
+	})
+}
+
 func TestDoctorTokenDiscoveryKeepsPartialResults(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

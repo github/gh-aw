@@ -416,7 +416,7 @@ func validateConnectorAzureReaderTools(data *WorkflowData) error {
 
 func connectorAzureReaderHasRunnerHooks(data *WorkflowData) bool {
 	if data.PreSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "" || data.CustomSteps != "" ||
-		(data.SecretMasking != nil && len(data.SecretMasking.Steps) != 0) {
+		hasSecretMaskingSteps(data) {
 		return true
 	}
 	if agentJob, ok := data.Jobs["agent"].(map[string]any); ok {

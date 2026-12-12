@@ -70,7 +70,6 @@ type ImportsResult struct {
 	MergedNetwork                 string                // Merged network configuration from all imports
 	MergedSandboxAgentMounts      []string              // Merged sandbox.agent.mounts from all imports (union, deduplicated)
 	MergedPermissions             string                // Merged permissions configuration from all imports
-	MergedSecretMasking           string                // Merged secret-masking steps from all imports
 	MergedBots                    []string              // Merged bots list from all imports (union of bot names)
 	MergedAmbientFolders          []string              // Merged top-level ambient-folders list from all imports (union, deduplicated)
 	MergedActivationGitHubToken   string                // GitHub token from on.github-token in first imported workflow that defines it
