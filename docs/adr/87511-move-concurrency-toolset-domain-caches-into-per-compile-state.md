@@ -1,7 +1,7 @@
 # ADR-87511: Move Concurrency, Toolset, and Allowed-Domains Caches from Workflow Data into Per-Compile State
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87502](https://github.com/github/gh-aw/issues/87502), [PR #87511](https://github.com/github/gh-aw/pull/87511), [ADR-87476](87476-move-compile-scratch-data-into-per-compile-state.md), [ADR-87442](87442-move-action-pin-services-onto-compiler.md)
 
@@ -49,3 +49,5 @@ Forces on the design:
 - Cache hits depend on pointer identity. A shallow copy of `WorkflowData` misses the cache, and a miss recomputes the allow-list through a different path. `pi_engine.go` therefore rebinds the cache for its model-only copy. The Pi test covers a configured proxy host that would otherwise be dropped. Any future copy site needs the same explicit handling.
 - Scratch state is split across owners. Caches live on the compiler, while the permissions cache and runtime requirements stay on `WorkflowData` until the follow-up changes land.
 - Several engine helper signatures change to accept `actionPinServices`, and tests that call them must construct it.
+
+Reviewed by the PR author.
