@@ -43,7 +43,6 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		result.Roles = []string{"admin", "maintainer"}
 	}
 	result.Bots = nil
-	result.AIReaction = "none"
 	result.LockForAgent = false
 	result.LabelCommandRemoveLabel = false
 	result.ReportBlockedVersionDisabled = true
@@ -101,11 +100,11 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	result := *data
 	defer logDryRunWorkflowChanges(data, &result)
 	result.DryRun = true
-	result.ReactionRemoveOnComplete = false
 	if result.RunName == workQueueWorkerRunName {
 		result.RunName = ""
 	}
 	result.Slices.Observability = result.Slices.Observability.DryRun()
+	result.Slices.Reactions = result.Slices.Reactions.DryRun()
 	result.RawFrontmatter = maps.Clone(data.RawFrontmatter)
 	delete(result.RawFrontmatter, maxDailyAICreditsField)
 	frontmatter := *data.ParsedFrontmatter

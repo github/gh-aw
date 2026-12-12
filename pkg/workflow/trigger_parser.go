@@ -771,14 +771,13 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 	triggerParserLog.Printf("Parsing on section: workflow=%s, markdownPath=%s", workflowData.Name, markdownPath)
 	var hasCommand bool
 	var hasLabelCommand bool
-	var hasReaction bool
 	var hasStopAfter bool
 	var hasStatusComment bool
 	var otherEvents map[string]any
 
 	if onMap := workflowData.ParsedFrontmatter.On; onMap != nil {
 		var err error
-		hasReaction, hasStopAfter, hasStatusComment, err = parseOnMapPreamble(onMap, workflowData)
+		hasStopAfter, hasStatusComment, err = parseOnMapPreamble(onMap, workflowData)
 		if err != nil {
 			return err
 		}
@@ -793,46 +792,27 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 		otherEvents = excludeMapKeys(onMap, "slash_command", "command", "label_command", "reaction", "status-comment", "stop-after", "github-token", "github-app", "needs", "activation-context")
 	}
 
-	return c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, hasReaction, hasStopAfter, hasStatusComment, otherEvents, frontmatter)
+	if err := c.resolveTriggerFeatures(workflowData, hasCommand || hasLabelCommand); err != nil {
+		return err
+	}
+
+	return c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, workflowData.Slices.Reactions.Configured(), hasStopAfter, hasStatusComment, otherEvents, frontmatter)
 }
 
-// parseOnMapPreamble parses the stop-after, reaction, status-comment, and lock-for-agent fields
-// from the on-section map, returning the has-* flags for each.
-func parseOnMapPreamble(onMap map[string]any, workflowData *WorkflowData) (hasReaction, hasStopAfter, hasStatusComment bool, err error) {
+// parseOnMapPreamble parses the stop-after, status-comment, and lock-for-agent fields
+// from the on-section map, returning the has-* flags for stop-after and status-comment.
+func parseOnMapPreamble(onMap map[string]any, workflowData *WorkflowData) (hasStopAfter, hasStatusComment bool, err error) {
 	if _, hasStopAfterKey := onMap["stop-after"]; hasStopAfterKey {
 		hasStopAfter = true
-	}
-	if reactionValue, hasReactionField := onMap["reaction"]; hasReactionField {
-		hasReaction = true
-		reactionStr, reactionIssues, reactionPullRequests, reactionDiscussions, parseErr := parseReactionConfig(reactionValue)
-		if parseErr != nil {
-			return false, false, false, parseErr
-		}
-		if !isValidReaction(reactionStr) {
-			return false, false, false, fmt.Errorf("reaction value '%s' is not supported. Valid reactions are: %v. Example: reaction: eyes", reactionStr, getValidReactions())
-		}
-		workflowData.AIReaction = ReactionType(reactionStr)
-		workflowData.ReactionIssues = reactionIssues
-		workflowData.ReactionPullRequests = reactionPullRequests
-		workflowData.ReactionDiscussions = reactionDiscussions
-		if reactionMap, ok := reactionValue.(map[string]any); ok {
-			if value, exists := reactionMap["remove-on-complete"]; exists {
-				remove, ok := value.(bool)
-				if !ok {
-					return false, false, false, fmt.Errorf("reaction.remove-on-complete has type %T, expected a boolean value. Example: reaction:\n  remove-on-complete: true", value)
-				}
-				workflowData.ReactionRemoveOnComplete = remove
-			}
-		}
 	}
 	if statusCommentValue, hasStatusCommentField := onMap["status-comment"]; hasStatusCommentField {
 		hasStatusComment = true
 		if parseErr := parseStatusCommentFromOnMap(statusCommentValue, workflowData); parseErr != nil {
-			return false, false, false, parseErr
+			return false, false, parseErr
 		}
 	}
 	parseLockForAgentFromOnMap(onMap, workflowData)
-	return hasReaction, hasStopAfter, hasStatusComment, nil
+	return hasStopAfter, hasStatusComment, nil
 }
 
 // parseCommandTriggerFromOnMap detects slash_command (or deprecated command) in the on-map,
@@ -894,7 +874,8 @@ func parseLabelCommandFromOnMap(onMap map[string]any, workflowData *WorkflowData
 }
 
 // finalizeCommandTriggerState applies post-parse state updates: clears fields for absent triggers,
-// auto-enables the eyes reaction and status-comment, and stores other events for applyDefaults.
+// defaults status-comment, and stores other events for applyDefaults.
+// hasReaction reports whether the resolved reaction is configured, including defaults.
 func (c *Compiler) finalizeCommandTriggerState(
 	workflowData *WorkflowData,
 	hasCommand, hasLabelCommand, hasReaction, hasStopAfter, hasStatusComment bool,
@@ -911,9 +892,6 @@ func (c *Compiler) finalizeCommandTriggerState(
 	}
 	if workflowData.StatusCommentFailureOnly && !hasCommand && !hasLabelCommand {
 		return errors.New("status-comment: failure-only requires a slash_command or label_command trigger")
-	}
-	if (hasCommand || hasLabelCommand) && !hasReaction && workflowData.AIReaction == "" {
-		workflowData.AIReaction = "eyes"
 	}
 	if (hasCommand || hasLabelCommand) && !hasStatusComment && workflowData.StatusComment == nil {
 		trueVal := true

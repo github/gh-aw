@@ -42,6 +42,7 @@ func TestParseFrontmatterConfigMaxTurnsAndMaxRuns(t *testing.T) {
 func TestParseFrontmatterConfigShorthands(t *testing.T) {
 	for _, trigger := range []any{"workflow_dispatch", map[string]any{"workflow_dispatch": nil}} {
 		frontmatter := map[string]any{
+			"name":         "shorthand-workflow",
 			"on":           trigger,
 			"excluded-env": []any{"OTEL_EXPORTER_OTLP_HEADERS"},
 		}
@@ -50,8 +51,9 @@ func TestParseFrontmatterConfigShorthands(t *testing.T) {
 
 		config, err := ParseFrontmatterConfig(frontmatter)
 		require.NoError(t, err)
+		assert.Equal(t, "shorthand-workflow", config.Name)
 		assert.Equal(t, map[string]any{"workflow_dispatch": nil}, config.On)
-		assert.Equal(t, []string{"OTEL_EXPORTER_OTLP_HEADERS"}, config.ExcludedEnv)
+		assert.NotContains(t, config.ToMap(), "excluded-env")
 
 		after, err := json.Marshal(frontmatter)
 		require.NoError(t, err)
@@ -121,9 +123,9 @@ func TestParseFrontmatterConfigIgnoresToolsAndMCPSections(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, config)
 	assert.Equal(t, "ignored-sections", config.Name)
-	assert.Equal(t, []string{"WORKFLOW_PRIVATE_HEADER"}, config.ExcludedEnv)
 
 	reconstructed := config.ToMap()
+	assert.NotContains(t, reconstructed, "excluded-env")
 	assert.NotContains(t, reconstructed, "tools")
 	assert.NotContains(t, reconstructed, "mcp-servers")
 	assert.NotContains(t, reconstructed, "mcp-scripts")
