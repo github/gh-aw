@@ -832,6 +832,9 @@ function evaluateModelRoutingEvidenceWithExclusions({ events, requests, reflect 
     results.failures.push(...native.failures);
   }
 
+  const subAgentEndpoints = subAgentEvidence.map(({ agent, routed, model, provenance }) =>
+    routed && agent.endpoint === undefined ? [...supportedEndpoints(model, null, reflect, provenance?.provider)] : (Array.isArray(agent.endpoint) ? agent.endpoint : [agent.endpoint]).map(normalizeEndpoint)
+  );
   for (const [index, { agent, routed, model, provenance, started, activity, correlated }] of subAgentEvidence.entries()) {
     const label = `sub-agent ${agent.name}`;
 
@@ -862,14 +865,13 @@ function evaluateModelRoutingEvidenceWithExclusions({ events, requests, reflect 
     if (routed && !model) {
       fail("S3", `${label}: no resolved model from protected subagent_selection to verify`);
     } else {
-      const endpoints = routed && agent.endpoint === undefined ? [...supportedEndpoints(model, null, reflect, provenance?.provider)] : (Array.isArray(agent.endpoint) ? agent.endpoint : [agent.endpoint]).map(normalizeEndpoint);
+      const endpoints = subAgentEndpoints[index];
       if (routed && !endpoints.length) {
         fail("S3", `${label}: no supported-endpoint metadata for ${model} in /reflect`);
       } else {
         const requiredProvider = routed ? provenance?.provider : undefined;
         const onModel = related.filter(request => servedModel(request.model) === model && (!requiredProvider || normalizeReflectProvider(request.provider) === requiredProvider));
-        const successful = onModel.filter(request => Number(request.status) === 200 && endpoints.includes(requestEndpoint(request)));
-        const ok = successful[0];
+        const ok = onModel.find(request => Number(request.status) === 200 && endpoints.includes(requestEndpoint(request)));
         const recorded = activity.flatMap(event => [event.data?.model, event.data?.selectedModel, event.data?.resolvedModel, event.data?.firstDispatchedModel]).filter(value => typeof value === "string" && value !== "");
         const mismatched = [...new Set(recorded.filter(value => servedModel(value) !== model))];
         const s3Problems = [];
@@ -881,11 +883,22 @@ function evaluateModelRoutingEvidenceWithExclusions({ events, requests, reflect 
         if (routed && ok && !correlated.length) {
           const mainProvider = normalizeReflectProvider(selection?.selectedProvider ?? selection?.provider);
           const sharesMain = selectedModel === model && (!requiredProvider || !mainProvider || mainProvider === requiredProvider);
-          const sharingAgents = [
-            ...(sharesMain ? ["main"] : []),
-            ...subAgentEvidence.filter(other => !other.correlated.length && other.model === model && (!requiredProvider || !other.provenance?.provider || other.provenance.provider === requiredProvider)).map(other => other.agent.name),
-          ];
-          const distinct200Count = new Set(successful.map(request => requestId(request) || request)).size;
+          const siblings = [...subAgentEvidence.entries()].filter(([, other]) => !other.correlated.length && other.model === model && (!other.provenance?.provider || other.provenance.provider === requiredProvider));
+          const sharingAgents = [...(sharesMain ? ["main"] : []), ...siblings.map(([, other]) => other.agent.name)];
+          const candidates = siblings.flatMap(([siblingIndex]) => {
+            const endpoints = subAgentEndpoints[siblingIndex];
+            return attributed[siblingIndex].related.filter(request => !requestAgentId(request) && normalizeReflectProvider(request.provider) === requiredProvider && endpoints.includes(requestEndpoint(request)));
+          });
+          if (sharesMain) {
+            const mainEndpoints = expectations.mainEndpoint ? new Set([normalizeEndpoint(expectations.mainEndpoint)]) : supportedEndpoints(model, selection, reflect, mainProvider);
+            candidates.push(
+              ...mainRequests.filter(
+                request =>
+                  servedModel(request.model) === model && normalizeReflectProvider(request.provider) === requiredProvider && (!requestAgentId(request) || requestAgentId(request) === "main") && mainEndpoints.has(requestEndpoint(request))
+              )
+            );
+          }
+          const distinct200Count = new Set(candidates.filter(request => Number(request.status) === 200).map(request => requestId(request) || request)).size;
           if (sharingAgents.length > 1 && distinct200Count < sharingAgents.length) {
             s3Problems.push(`only ${distinct200Count} uncorrelated 200 request(s) for ${model}, need at least ${sharingAgents.length} across sharing agents [${sharingAgents.join(", ")}]`);
           }

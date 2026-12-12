@@ -2357,7 +2357,7 @@ describe("dynamically routed sub-agent assertions", () => {
       ...subagentLifecycle("auto-whoami", "agent-auto-1", "copilot/gpt-5.4-mini"),
       harnessOutcome(),
     ]);
-    write(TOKEN_USAGE, [classifier(), classifier(), classifier(), luna(200, "/responses", { x_initiator: "user" }), sdkHaiku(), sdkHaiku(), usage("gpt-5.4-mini", "/responses", 200), luna()]);
+    write(TOKEN_USAGE, [classifier(), classifier(), classifier(), luna(200, "/responses", { x_initiator: "user" }), sdkHaiku(), sdkHaiku(200, "/v1/messages"), usage("gpt-5.4-mini", "/responses", 200), luna()]);
     write("sandbox/firewall/awf-reflect.json", reflect);
 
     const results = checkModelRoutingEvidence({
@@ -2369,7 +2369,7 @@ describe("dynamically routed sub-agent assertions", () => {
       requireDeclaredAgentNames: true,
       subAgents: [
         { name: "haiku-whoami", model: "claude-haiku-4.5", endpoint: "/chat/completions" },
-        { name: "economy-whoami", routed: true, configuredModel: "router/economy", expectedSelectionSource: "router" },
+        { name: "economy-whoami", routed: true, configuredModel: "router/economy", expectedSelectionSource: "router", endpoint: "/v1/messages" },
         { name: "auto-whoami", routed: true, configuredModel: "auto" },
       ],
     });
@@ -2383,7 +2383,7 @@ describe("dynamically routed sub-agent assertions", () => {
         "PASS S5 sub-agent economy-whoami resolved claude-haiku-4.5 (configured=router/economy, selection_source=router, classification=ok)",
         "PASS S5 sub-agent auto-whoami resolved gpt-5.4-mini (configured=auto, selection_source=router, classification=ok)",
         "PASS S3 sub-agent haiku-whoami request claude-haiku-4.5 /chat/completions 200",
-        "PASS S3 sub-agent economy-whoami request claude-haiku-4.5 /chat/completions 200",
+        "PASS S3 sub-agent economy-whoami request claude-haiku-4.5 /v1/messages 200",
         "PASS S3 sub-agent auto-whoami request gpt-5.4-mini /responses 200",
       ])
     );
@@ -2494,6 +2494,13 @@ describe("dynamically routed sub-agent assertions", () => {
     expect(passed.failures).toEqual([]);
     expect(passed.passes).toContain("PASS R4 all 3 main-agent request(s) used allowed models");
     expect(passed.passes).toContain("PASS S3 sub-agent economy-whoami request gpt-5.6-luna /responses 200");
+
+    const identifiedMain = evalRouted({
+      events: overlapEvents,
+      requests: [classifier(), classifier(), luna(200, "/responses", { agent_id: "main" }), luna()],
+      extraExpectations: { mainEndpoint: "/responses" },
+    });
+    expect(identifiedMain.failures).toEqual([]);
 
     const mainResponse = luna(200, "/responses", { x_initiator: "user" });
     const singleResponse = evalRouted({
