@@ -1733,7 +1733,7 @@ The following exported types were verified against source (`pkg/workflow/*.go`) 
 | `MemoryJSONSchemaConfig` | struct | JSON schema file/format settings for memory validation |
 | `AgyEngine` | struct | Agy engine (constructed with `NewAgyEngine`) |
 | `WorkQueueClaimAdapter`, `WorkQueueGraphQL`, `WorkQueueGitTree`, `WorkQueueRestRequest`, `WorkQueueRestVerifier` | struct | Work queue claim adapter binding custom output to a verified effect |
-| `WorkQueueIssuesConfig`, `WorkQueueMemoryConfig`, `WorkQueuePolicyConfig` | struct | Work queue issues, memory, and policy configuration (policy is a proposal; the installed ledger policy grants authority) |
+| `WorkQueueMemoryConfig` | struct | Work queue memory configuration (issue configuration and resolved policy live in `FeatureSlices.WorkQueue`) |
 
 ### Additional exported declarations (verified 2026-11-26)
 

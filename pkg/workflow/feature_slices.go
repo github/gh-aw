@@ -31,6 +31,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
 // FeatureSlices holds resolved per-feature slice state on WorkflowData.
@@ -90,6 +91,8 @@ type FeatureSlices struct {
 	Budgets budgets.Config
 
 	Memory memory.Config
+
+	WorkQueue workqueueslice.Resolved
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

@@ -658,6 +658,9 @@ func TestWorkQueueCLIMountSelection(t *testing.T) {
 				EngineConfig: &EngineConfig{ID: tc.engine},
 				SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 			}
+			if tc.enabled != false {
+				data.Slices.WorkQueue = mustDecodeWorkQueueTest(t, tc.enabled)
+			}
 			require.Equal(t, tc.expected, getMCPCLIServerNames(data))
 
 			section := buildMCPCLIPromptSection(data)

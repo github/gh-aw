@@ -300,52 +300,26 @@ func workQueueAssignmentOpenCondition() ConditionNode {
 }
 
 func isWorkQueueEnabled(data *WorkflowData) bool {
-	if data == nil || data.Tools == nil {
-		return false
-	}
-	value, configured := data.Tools["work-queue"]
-	return configured && value != false
+	return data != nil && data.Slices.WorkQueue.Enabled()
 }
 
 func isWorkQueueWorker(data *WorkflowData) bool {
-	if data == nil || data.Tools == nil {
-		return false
-	}
-	config, ok := data.Tools["work-queue"].(map[string]any)
-	if !ok {
-		return false
-	}
-	worker, ok := config["worker"].(bool)
-	return ok && worker
+	return data != nil && data.Slices.WorkQueue.IsWorker()
 }
 
 func workQueueRuntimeRole(data *WorkflowData) string {
-	if workQueueRequiresAssignment(data) {
-		return "worker"
+	if data == nil {
+		return "observer"
 	}
-	if data != nil && data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil && len(data.SafeOutputs.DispatchWorkflow.Workflows) > 0 {
-		return "dispatcher"
-	}
-	return "observer"
+	return data.Slices.WorkQueue.RuntimeRole(hasWorkQueueDispatchTargets(data))
 }
 
 func isWorkQueueParticipant(data *WorkflowData) bool {
-	return isWorkQueueEnabled(data) && workQueueRuntimeRole(data) != "observer"
+	return data != nil && data.Slices.WorkQueue.IsParticipant(hasWorkQueueDispatchTargets(data))
 }
 
 func workQueueRequiresAssignment(data *WorkflowData) bool {
-	if isWorkQueueWorker(data) {
-		return true
-	}
-	if data == nil || data.Tools == nil {
-		return false
-	}
-	config, ok := data.Tools["work-queue"].(map[string]any)
-	if !ok {
-		return false
-	}
-	required, ok := config["require-assignment"].(bool)
-	return ok && required
+	return data != nil && data.Slices.WorkQueue.RequiresAssignment()
 }
 
 // addActivationInfoArtifactUploadStep appends an archived upload of aw_info.json.
