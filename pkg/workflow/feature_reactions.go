@@ -6,6 +6,24 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 )
 
+// ReactionType is a supported GitHub reaction.
+//
+// Deprecated: use reactions.Type instead.
+type ReactionType = reactions.Type
+
+// Deprecated: use the corresponding Type constants in package reactions.
+const (
+	ReactionTypePlusOne  = reactions.TypePlusOne
+	ReactionTypeMinusOne = reactions.TypeMinusOne
+	ReactionTypeLaugh    = reactions.TypeLaugh
+	ReactionTypeConfused = reactions.TypeConfused
+	ReactionTypeHeart    = reactions.TypeHeart
+	ReactionTypeHooray   = reactions.TypeHooray
+	ReactionTypeRocket   = reactions.TypeRocket
+	ReactionTypeEyes     = reactions.TypeEyes
+	ReactionTypeNone     = reactions.TypeNone
+)
+
 func (c *Compiler) resolveReactions(
 	workflowData *WorkflowData,
 	hasCommandTrigger bool,

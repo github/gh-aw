@@ -874,7 +874,8 @@ func parseLabelCommandFromOnMap(onMap map[string]any, workflowData *WorkflowData
 }
 
 // finalizeCommandTriggerState applies post-parse state updates: clears fields for absent triggers,
-// auto-enables the eyes reaction and status-comment, and stores other events for applyDefaults.
+// defaults status-comment, and stores other events for applyDefaults.
+// hasReaction reports whether the resolved reaction is configured, including defaults.
 func (c *Compiler) finalizeCommandTriggerState(
 	workflowData *WorkflowData,
 	hasCommand, hasLabelCommand, hasReaction, hasStopAfter, hasStatusComment bool,
