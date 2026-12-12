@@ -30,7 +30,7 @@ func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
 			unsupported = append(unsupported, section.name)
 		}
 	}
-	if len(data.OnSteps) > 0 {
+	if len(data.Slices.ActivationHooks.Steps) > 0 {
 		unsupported = append(unsupported, "on.steps")
 	}
 	if len(data.ResolvedMCPServers) > 0 || (data.ParsedTools != nil && len(data.ParsedTools.Custom) > 0) {
@@ -47,10 +47,8 @@ func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
 	if level, _ := permissions.Get(PermissionIdToken); level == PermissionWrite {
 		unsupported = append(unsupported, "permissions.id-token")
 	}
-	if data.OnPermissions != nil {
-		if level, _ := data.OnPermissions.Get(PermissionIdToken); level == PermissionWrite {
-			unsupported = append(unsupported, "on.permissions.id-token")
-		}
+	if data.Slices.ActivationHooks.Permissions.GrantsIDTokenWrite() {
+		unsupported = append(unsupported, "on.permissions.id-token")
 	}
 	unsupported = append(unsupported, dryRunBuiltinJobEffects(data.Jobs)...)
 	if len(unsupported) > 0 {

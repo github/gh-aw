@@ -522,8 +522,8 @@ func (c *Compiler) buildPreActivationAndActivationJobs(data *WorkflowData, front
 	hasCommandTrigger := len(data.Command) > 0
 	hasRateLimit := data.RateLimit != nil
 	hasCooldown := data.Cooldown > 0
-	hasOnSteps := len(data.OnSteps) > 0
-	hasOnNeeds := len(data.OnNeeds) > 0
+	hasOnSteps := len(data.Slices.ActivationHooks.Steps) > 0
+	hasOnNeeds := len(data.Slices.ActivationHooks.Needs) > 0
 	hasLabelNames := len(data.LabelNames) > 0
 	compilerJobsLog.Printf("Job configuration: needsPermissionCheck=%v, hasStopTime=%v, hasSkipConditions=%v, hasCommand=%v, hasRateLimit=%v, hasCooldown=%v, hasOnSteps=%v, hasOnNeeds=%v, hasLabelNames=%v", needsPermissionCheck, hasStopTime, hasSkipConditions, hasCommandTrigger, hasRateLimit, hasCooldown, hasOnSteps, hasOnNeeds, hasLabelNames)
 
