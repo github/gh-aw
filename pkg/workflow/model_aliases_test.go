@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -348,20 +349,22 @@ Say hello.
 		"compiled AWF config must emit the imported models.auto override for runtime")
 }
 
-// correctly by ParseFrontmatterConfig.
+// TestFrontmatterModelsField verifies that models: settings are decoded by the
+// modelpolicy slice and ignored by central ParseFrontmatterConfig.
 func TestFrontmatterModelsField(t *testing.T) {
 	t.Run("models field is optional", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"name": "test-workflow",
 		}
 
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err, "ParseFrontmatterConfig should succeed without models field")
-		require.NotNil(t, config, "parsed config should not be nil")
-		assert.Nil(t, config.ModelCosts, "ModelCosts should be nil when not specified in frontmatter")
+		cfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, cfg.Validate())
+		assert.Nil(t, cfg.Providers)
+		assert.Nil(t, cfg.Allowed)
+		assert.Nil(t, cfg.Blocked)
 	})
 
-	t.Run("models field with providers structure populates ModelCosts", func(t *testing.T) {
+	t.Run("models field with providers structure populates Providers", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"name": "test-workflow",
 			"models": map[string]any{
@@ -380,18 +383,13 @@ func TestFrontmatterModelsField(t *testing.T) {
 			},
 		}
 
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err, "ParseFrontmatterConfig should succeed with models providers structure")
-		require.NotNil(t, config, "parsed config should not be nil")
-
-		require.NotNil(t, config.ModelCosts, "ModelCosts should be populated from models providers structure")
-
-		providers, ok := config.ModelCosts["providers"].(map[string]any)
-		require.True(t, ok, "ModelCosts should contain a providers key")
-		assert.Contains(t, providers, "anthropic", "providers should contain anthropic")
+		cfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, cfg.Validate())
+		require.NotNil(t, cfg.Providers)
+		assert.Contains(t, cfg.Providers, "anthropic", "providers should contain anthropic")
 	})
 
-	t.Run("models policy fields populate parsed model policy lists", func(t *testing.T) {
+	t.Run("models policy fields populate modelpolicy allowed and blocked lists", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"name": "test-workflow",
 			"models": map[string]any{
@@ -400,11 +398,10 @@ func TestFrontmatterModelsField(t *testing.T) {
 			},
 		}
 
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err, "ParseFrontmatterConfig should succeed with model policy fields")
-		require.NotNil(t, config, "parsed config should not be nil")
-		assert.Equal(t, []string{"gpt-5", "claude-sonnet"}, config.ModelPolicyAllowed)
-		assert.Equal(t, []string{"gpt-5-pro"}, config.ModelPolicyBlocked)
+		cfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, []string{"gpt-5", "claude-sonnet"}, cfg.Allowed)
+		assert.Equal(t, []string{"gpt-5-pro"}, cfg.Blocked)
 	})
 
 	t.Run("models policy fields ignore invalid entries but keep valid strings", func(t *testing.T) {
@@ -416,11 +413,10 @@ func TestFrontmatterModelsField(t *testing.T) {
 			},
 		}
 
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err, "ParseFrontmatterConfig should succeed with mixed policy entries")
-		require.NotNil(t, config, "parsed config should not be nil")
-		assert.Equal(t, []string{"gpt-5"}, config.ModelPolicyAllowed)
-		assert.Equal(t, []string{"claude-opus"}, config.ModelPolicyBlocked)
+		cfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, cfg.Validate())
+		assert.Equal(t, []string{"gpt-5"}, cfg.Allowed)
+		assert.Equal(t, []string{"claude-opus"}, cfg.Blocked)
 	})
 }
 
@@ -444,13 +440,15 @@ func TestMainWorkflowModelAliasesMerged(t *testing.T) {
 	assert.NotContains(t, lock, `\"allowed\":[`, "reserved models keys must not become aliases")
 	assert.Zero(t, compiler.GetWarningCount(), "Codex resolves aliases at runtime, so no compatibility warning is expected")
 
-	merged := MergeImportedModelAliases(nil, extractMainModelAliases(map[string]any{"models": map[string]any{
+	decoded := modelpolicy.Decode(modelPolicySection(map[string]any{"models": map[string]any{
 		"luna":                       []any{"copilot/gpt-5.6*"},
 		"providers":                  map[string]any{},
 		"default-ai-credits-pricing": map[string]any{},
 		"allowed":                    []any{"copilot/*"},
 		"blocked":                    []any{"copilot/gpt-4*"},
 	}}))
+	require.NoError(t, decoded.Validate())
+	merged := MergeImportedModelAliases(nil, decoded.Aliases)
 	assert.Equal(t, []string{"copilot/gpt-5.6*"}, merged["luna"])
 	for _, key := range []string{"providers", "default-ai-credits-pricing", "allowed", "blocked"} {
 		assert.NotContains(t, merged, key)
