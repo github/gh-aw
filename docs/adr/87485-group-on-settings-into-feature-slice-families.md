@@ -31,7 +31,7 @@ PR evidence: the diff adds `decodeSection`, `resolveImportedSection`, and `resol
    | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
    | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
 
-   Other top-level features that migrate to slices use one slice per key. Core compiler subsystems are outside this decision.
+   A top-level key joins a family only when listed above. Other top-level features that migrate to slices use one slice per key. Core compiler subsystems are outside this decision.
 
 3. **Shared resolve helpers.** Slice adapters use `decodeSection`, `resolveImportedSection`, and `resolveImportedSectionValue` in `pkg/workflow/feature_slices.go` instead of hand-written decode and import loops. The helpers receive each slice's decode and resolve functions as values, so the slice packages still do not import `pkg/parser`.
 

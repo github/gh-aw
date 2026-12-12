@@ -247,8 +247,9 @@ cross-feature checks need an adapter.
   or network I/O, and never reads another feature's settings. Its unit tests
   run directly without constructing a `Compiler`.
 - **Granularity (`on.*` families vs. top-level keys)**: Group `on.*` options
-  into cohesive named families instead of single-field packages, and use one
-  slice per top-level workflow key for all other top-level keys:
+  into cohesive named families instead of single-field packages. A top-level
+  key joins a family only when listed below; otherwise use one slice per
+  top-level feature key:
 
 | Family slice | Settings owned |
 |---|---|

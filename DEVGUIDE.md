@@ -1068,7 +1068,7 @@ The expression system (`expressions.go`) demonstrates cohesive design:
 New compiler features live in standalone packages under `pkg/workflow/feature/<name>/`. See `pkg/workflow/feature/excludedenv` for a lean slice resolved directly with no adapter file, and `pkg/workflow/feature/skipconditions` + `pkg/workflow/feature_skip_conditions.go` for a slice with YAML rendering and cross-feature checks:
 
 - **Uniform isolated package**: Keep one standalone-package rule for all features (no plain-file exceptions) so the Go compiler enforces isolation. Never import `pkg/workflow` or `pkg/parser`, avoid file or network access, and decode only the feature's own settings section (`Decode(section)`).
-- **Granularity (`on.*` families vs. top-level keys)**: Group `on.*` options into cohesive named families instead of single-field packages, and use one slice per top-level workflow key for all other top-level keys:
+- **Granularity (`on.*` families vs. top-level keys)**: Group `on.*` options into cohesive named families instead of single-field packages. A top-level key joins a family only when listed below; otherwise use one slice per top-level feature key:
 
   | Family slice | Settings owned |
   |---|---|
