@@ -263,6 +263,27 @@ func TestCompilerForceRefreshClearsOnlyOnce(t *testing.T) {
 	}
 }
 
+func TestAWFFallbackValidationSharesContainerMappingWarnings(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.gitRoot = t.TempDir()
+	data := &WorkflowData{
+		EngineConfig:       &EngineConfig{ID: "copilot", FallbackModels: []string{"secondary"}},
+		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	}
+	image := defaultAWFImageForRole(awfImageRoleAPIProxy, getAWFImageTag(getFirewallConfig(data)))
+	data.ContainerPinMappings = map[string]string{
+		image: "ghcr.io/octo-org/proxy:9.9.9@sha256:" + strings.Repeat("a", 64),
+	}
+	config := (AWFCommandConfig{EngineName: "copilot", WorkflowData: data}).WithCompilerActionPins(compiler)
+
+	stderr := captureStderrOutput(t, func() {
+		require.NoError(t, compiler.validateEngineFallbackModels(data))
+		_, err := BuildAWFConfigJSON(config)
+		require.NoError(t, err)
+	})
+	require.Equal(t, 1, strings.Count(stderr, "Container pin mapping applied: "+image), stderr)
+}
+
 func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testing.T) {
 	const syntheticTag = "9.9.9"
 	seedAWFRouterPins := func(c *Compiler) {
