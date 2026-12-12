@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,24 +23,24 @@ func TestResolveWorkflowLSPLanguageSelectors(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	require.True(t, resolved.structuralDiffs)
-	require.Len(t, resolved.agentServers, 3)
-	require.Len(t, resolved.analysisServers, 3)
-	require.Equal(t, "typescript-language-server", resolved.agentServers["typescript"].Command)
-	require.Equal(t, "/typescript/node_modules/.bin/typescript-language-server", resolved.analysisServers["typescript"].Command)
-	require.Equal(t, []string{"--stdio"}, resolved.analysisServers["typescript"].Args)
+	require.True(t, resolved.StructuralDiffs)
+	require.Len(t, resolved.AgentServers, 3)
+	require.Len(t, resolved.AnalysisServers, 3)
+	require.Equal(t, "typescript-language-server", resolved.AgentServers["typescript"].Command)
+	require.Equal(t, "/typescript/node_modules/.bin/typescript-language-server", resolved.AnalysisServers["typescript"].Command)
+	require.Equal(t, []string{"--stdio"}, resolved.AnalysisServers["typescript"].Args)
 	require.Equal(t, map[string]string{
 		".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".cjs": "javascript",
 		".ts": "typescript", ".tsx": "typescriptreact", ".mts": "typescript", ".cts": "typescript",
-	}, resolved.analysisServers["typescript"].FileExtensions)
-	require.Equal(t, map[string]string{".go": "go"}, resolved.analysisServers["go"].FileExtensions)
-	require.Equal(t, map[string]string{".yaml": "yaml", ".yml": "yaml"}, resolved.analysisServers["yaml"].FileExtensions)
+	}, resolved.AnalysisServers["typescript"].FileExtensions)
+	require.Equal(t, map[string]string{".go": "go"}, resolved.AnalysisServers["go"].FileExtensions)
+	require.Equal(t, map[string]string{".yaml": "yaml", ".yml": "yaml"}, resolved.AnalysisServers["yaml"].FileExtensions)
 
-	onlyJavaScript, err := resolveLSPToolConfig(LSPToolConfig{Languages: []string{"javascript"}})
+	onlyJavaScript, err := lsp.ResolveToolConfig(LSPToolConfig{Languages: []string{"javascript"}})
 	require.NoError(t, err)
-	require.False(t, onlyJavaScript.structuralDiffs)
-	require.Empty(t, onlyJavaScript.analysisServers)
-	require.NotContains(t, onlyJavaScript.agentServers["typescript"].FileExtensions, ".ts")
+	require.False(t, onlyJavaScript.StructuralDiffs)
+	require.Empty(t, onlyJavaScript.AnalysisServers)
+	require.NotContains(t, onlyJavaScript.AgentServers["typescript"].FileExtensions, ".ts")
 }
 
 func TestMarkdownLSPOverrideDoesNotAffectAnalysis(t *testing.T) {
@@ -48,20 +50,20 @@ func TestMarkdownLSPOverrideDoesNotAffectAnalysis(t *testing.T) {
 		FileExtensions: map[string]string{".mdx": "mdx"},
 		Version:        "2026-02-08",
 	}
-	resolved, err := resolveLSPToolConfig(LSPToolConfig{
+	resolved, err := lsp.ResolveToolConfig(LSPToolConfig{
 		Languages:       []string{"markdown"},
 		StructuralDiffs: new(true),
 		Servers:         map[string]LSPServerConfig{"markdown": override},
 	})
 	require.NoError(t, err)
-	require.Equal(t, override, resolved.agentServers["markdown"])
+	require.Equal(t, override, resolved.AgentServers["markdown"])
 	require.Equal(t, LSPServerConfig{
 		Command:        "/tools/bin/marksman",
 		Args:           []string{"server"},
 		FileExtensions: map[string]string{".md": "markdown", ".markdown": "markdown"},
-	}, resolved.analysisServers["markdown"])
+	}, resolved.AnalysisServers["markdown"])
 
-	data := &WorkflowData{AI: "copilot", LSP: resolved.agentServers, lspAgentConfigPath: resolved.agentConfigPath}
+	data := &WorkflowData{AI: "copilot", LSP: resolved.AgentServers, lspAgentConfigPath: resolved.AgentConfigPath}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
 	override.Version = "latest"
 	data.LSP["markdown"] = override
@@ -112,14 +114,14 @@ Inspect the code.
 func TestResolveWorkflowLSPRejectsAgentOnlyStructuralSelections(t *testing.T) {
 	for _, language := range []string{"java", "rust"} {
 		t.Run(language, func(t *testing.T) {
-			_, err := resolveLSPToolConfig(LSPToolConfig{
+			_, err := lsp.ResolveToolConfig(LSPToolConfig{
 				Languages:       []string{"go", language},
 				StructuralDiffs: new(true),
 			})
 			require.ErrorContains(t, err, `"`+language+`" does not support tools.lsp.structural-diffs`)
 			require.ErrorContains(t, err, "remove the structural diff configuration")
 
-			_, err = resolveLSPToolConfig(LSPToolConfig{
+			_, err = lsp.ResolveToolConfig(LSPToolConfig{
 				Languages:       []string{language},
 				Agent:           new(false),
 				StructuralDiffs: new(true),
@@ -161,6 +163,73 @@ func TestResolveWorkflowLSPRejectsInvalidConfiguration(t *testing.T) {
 	}
 }
 
+func TestResolveWorkflowLSPPreservesValidationDiagnostics(t *testing.T) {
+	for _, tt := range []struct {
+		name, field, reason, suggestion string
+		config                          map[string]any
+	}{
+		{
+			name: "invalid structural-diff glob",
+			config: map[string]any{
+				"structural-diff": map[string]any{"includes": []string{"../outside/**"}},
+			},
+			field:      "tools.lsp.structural-diff.includes[0]",
+			reason:     "pattern must use normalized checkout-relative path segments",
+			suggestion: "Use a checkout-relative path or glob",
+		},
+		{
+			name: "conflicting structural-diff settings",
+			config: map[string]any{
+				"structural-diffs": false,
+				"structural-diff":  map[string]any{},
+			},
+			field:      "tools.lsp.structural-diff",
+			reason:     "structural diff capture is explicitly disabled by structural-diffs: false",
+			suggestion: "Remove structural-diffs: false to enable structural-diff",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := resolveWorkflowLSP(nil, map[string]any{"lsp": tt.config})
+			var diagnostic *WorkflowValidationError
+			require.ErrorAs(t, err, &diagnostic)
+			require.Equal(t, tt.field, diagnostic.Field)
+			require.Equal(t, tt.reason, diagnostic.Reason)
+			require.Contains(t, diagnostic.Suggestion, tt.suggestion)
+			require.NotEmpty(t, diagnostic.Category)
+		})
+	}
+}
+
+func TestWorkflowLSPServerValidationOrder(t *testing.T) {
+	const header = "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\n"
+	const legacy = `lsp:
+  custom:
+    command: '   '
+    fileExtensions:
+      .x: x
+`
+	const toolsLSP = `  lsp:
+    servers:
+      custom:
+        command: '   '
+        fileExtensions:
+          .x: x
+`
+	for _, tt := range []struct{ name, settings, want string }{
+		{"legacy", legacy, "lsp.custom.command is required"},
+		{"tools", "tools:\n" + toolsLSP, "tools.lsp.servers.custom.command is required"},
+		{"earlier engine-setting error", "tools:\n  playwright:\n    mode: mcp\n" + toolsLSP, "built-in Playwright MCP support has been removed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(testutil.TempDir(t, "lsp-validation"), "workflow.md")
+			require.NoError(t, os.WriteFile(path, []byte(header+tt.settings+"---\nInspect the code.\n"), 0o600))
+			_, err := NewCompiler().ParseWorkflowFile(path)
+			require.ErrorContains(t, err, tt.want)
+			require.Contains(t, err.Error(), "workflow.md:")
+		})
+	}
+}
+
 func TestWorkflowLSPExplicitAgentTrueDeprecation(t *testing.T) {
 	for _, tt := range []struct {
 		name, setting string
@@ -191,9 +260,9 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 	require.NoError(t, err)
 	data := &WorkflowData{
 		AI:                 "codex",
-		LSP:                resolved.agentServers,
-		LSPStructuralDiffs: resolved.structuralDiffs,
-		LSPAnalysisServers: resolved.analysisServers,
+		LSP:                resolved.AgentServers,
+		LSPStructuralDiffs: resolved.StructuralDiffs,
+		LSPAnalysisServers: resolved.AnalysisServers,
 		RunInstallScripts:  true,
 		Runtimes:           map[string]any{"go": map[string]any{"version-file": "project-go.mod"}},
 	}
@@ -259,14 +328,14 @@ func TestWorkflowLSPToolDoesNotEnterMCPConfiguration(t *testing.T) {
 	config, err := compiler.resolveToolsConfiguration(result, "", t.TempDir(), &parser.ImportsResult{}, engine, "copilot")
 	require.NoError(t, err)
 	require.NotContains(t, config.tools, "lsp")
-	require.Contains(t, config.lsp.agentServers, "typescript")
+	require.Contains(t, config.lsp.AgentServers, "typescript")
 	require.Contains(t, extractToolsMapFromFrontmatter(frontmatter), "lsp")
 
 	frontmatter["mcp-servers"] = map[string]any{"lsp": map[string]any{"command": "my-mcp-tool"}}
 	config, err = compiler.resolveToolsConfiguration(result, "", t.TempDir(), &parser.ImportsResult{}, engine, "copilot")
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"command": "my-mcp-tool"}, config.tools["lsp"])
-	require.Contains(t, config.lsp.agentServers, "typescript")
+	require.Contains(t, config.lsp.AgentServers, "typescript")
 	require.Contains(t, NewTools(config.tools).Custom, "lsp")
 }
 
@@ -282,7 +351,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	data := &WorkflowData{AI: "copilot", LSP: resolved.agentServers, lspAgentConfigPath: resolved.agentConfigPath}
+	data := &WorkflowData{AI: "copilot", LSP: resolved.AgentServers, lspAgentConfigPath: resolved.AgentConfigPath}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
 	settings := buildCopilotSettingsContent(data)
 	require.Contains(t, settings, `"command":"custom-yaml"`)
@@ -291,10 +360,10 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	agentSteps := stepsToString(NewLSPManager(data.LSP).GenerateInstallSteps(data))
 	require.Contains(t, agentSteps, "yaml-language-server@1.16.0")
 	require.Contains(t, agentSteps, "pyright@1.1.398")
-	require.NotContains(t, resolved.analysisServers, "python")
-	require.Equal(t, "/tools/bin/yaml-language-server", resolved.analysisServers["yaml"].Command)
-	require.Contains(t, resolved.analysisServers["yaml"].FileExtensions, ".yaml")
-	data.LSPAnalysisServers = resolved.analysisServers
+	require.NotContains(t, resolved.AnalysisServers, "python")
+	require.Equal(t, "/tools/bin/yaml-language-server", resolved.AnalysisServers["yaml"].Command)
+	require.Contains(t, resolved.AnalysisServers["yaml"].FileExtensions, ".yaml")
+	data.LSPAnalysisServers = resolved.AnalysisServers
 	data.LSPStructuralDiffs = true
 	analysisSteps := stepsToString(buildLSPAnalysisSetupSteps(data))
 	require.Contains(t, analysisSteps, "yaml-language-server@1.15.0")
@@ -302,4 +371,49 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.NotContains(t, analysisSteps, "pyright")
 	data.AI = "codex"
 	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "set tools.lsp.agent: false")
+}
+
+func TestLSPSliceMatchesWorkflowRegistriesAndPopulatesWorkflowData(t *testing.T) {
+	builtInKeys := lsp.BuiltInKeys()
+	require.Equal(t, builtInKeys, sliceutil.SortedKeys(lspInstallSpecs))
+
+	var mcpSupported []string
+	for _, key := range builtInKeys {
+		spec, ok := lsp.BuiltIn(key)
+		require.True(t, ok)
+		if spec.MCPSupported {
+			mcpSupported = append(mcpSupported, key)
+		}
+	}
+	require.Equal(t, mcpSupported, sliceutil.SortedKeys(lspMCPBackends))
+
+	const source = `---
+on: workflow_dispatch
+strict: false
+engine: copilot
+tools:
+  lsp:
+    languages: [go, yaml]
+    mcp: true
+    refactor: true
+    structural-diff:
+      excludes: ['**/*.gen.go']
+      cross-run-fingerprints: true
+---
+Inspect code.
+`
+	data, err := NewCompiler().ParseWorkflowString(source, "lsp-slice.md")
+	require.NoError(t, err)
+	require.Equal(t, data.LSP, data.Slices.LSP.AgentServers)
+	require.Equal(t, data.LSPAnalysisServers, data.Slices.LSP.AnalysisServers)
+	require.Equal(t, data.lspPins, data.Slices.LSP.Pins)
+	require.Equal(t, data.lspMCPExtensions, data.Slices.LSP.MCPExtensions)
+	require.Equal(t, data.lspMCPBackends, data.Slices.LSP.MCPBackends)
+	require.Equal(t, data.lspMCPRefactor, data.Slices.LSP.MCPRefactor)
+	require.Equal(t, data.LSPStructuralDiffs, data.Slices.LSP.StructuralDiffs)
+	require.Equal(t, data.lspStructuralDiffFiles, data.Slices.LSP.StructuralDiffFiles)
+	require.Equal(t, data.lspAgentConfigPath, data.Slices.LSP.AgentConfigPath)
+	require.Equal(t, []string{"go", "yaml"}, data.Slices.LSP.MCPBackends)
+	require.True(t, data.Slices.LSP.Enabled())
+	require.True(t, data.Slices.LSP.MCPEnabled())
 }

@@ -27,7 +27,7 @@ var csharpMCPPins = []struct{ arch, rid, multiarch, sdkSHA512, roslynSHA256, ssl
 }
 
 // csharpLSPMCPBackend is the C# entry for lspMCPBackends. C# has no native agent LSP server;
-// resolveLSPToolConfig already rejects it unless structural diffs or tools.lsp.mcp consume it.
+// lsp.ResolveToolConfig already rejects it unless structural diffs or tools.lsp.mcp consume it.
 var csharpLSPMCPBackend = lspMCPBackend{
 	RuntimeFiles: []string{"lsp_mcp_csharp.cjs"},
 	Mounts: func(*WorkflowData) []string {
@@ -43,18 +43,6 @@ var csharpLSPMCPBackend = lspMCPBackend{
 
 // csharpAnalysisDir holds Roslyn for structural diffs; the analysis container mounts lspAnalysisDir at /tools.
 const csharpAnalysisDir = lspAnalysisDir + "/csharp"
-
-// csharpAnalysisArgs launch Roslyn through /usr/bin/env in the structural-diff container with the
-// .NET host offline and kept in the container's temporary storage. Never add --extension.
-var csharpAnalysisArgs = []string{
-	"PATH=/tools/csharp/dotnet:/usr/bin:/bin", "HOME=/tmp", "TMPDIR=/tmp", "DOTNET_CLI_HOME=/tmp", "NUGET_PACKAGES=/tmp/nuget",
-	"LD_LIBRARY_PATH=/tools/csharp/native",
-	"DOTNET_ROOT=/tools/csharp/dotnet", "DOTNET_MULTILEVEL_LOOKUP=0", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1",
-	"DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1", "DOTNET_gcServer=0", "DOTNET_EnableDiagnostics=0",
-	"MSBUILDDISABLENODEREUSE=1",
-	"/tools/csharp/dotnet/dotnet", "/tools/csharp/roslyn/Microsoft.CodeAnalysis.LanguageServer.dll",
-	"--stdio", "--logLevel", "Warning", "--telemetryLevel", "off", "--extensionLogDirectory", "/tmp/logs",
-}
 
 // csharpInstallStep verifies and extracts the SDK, Roslyn, and native libraries outside the checkout.
 func csharpInstallStep(name, root string) GitHubActionStep {
