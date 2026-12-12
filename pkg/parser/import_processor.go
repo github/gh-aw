@@ -71,17 +71,13 @@ type ImportsResult struct {
 	MergedSandboxAgentMounts      []string              // Merged sandbox.agent.mounts from all imports (union, deduplicated)
 	MergedPermissions             string                // Merged permissions configuration from all imports
 	MergedBots                    []string              // Merged bots list from all imports (union of bot names)
-	MergedTopLevelGitHubApp       string                // JSON-encoded top-level github-app from first imported workflow that defines it
 	MergedCheckout                string                // JSON-encoded checkout configurations from imported workflows (one JSON value per line)
 	MergedPostSteps               string                // Merged post-steps configuration from all imports (appended in order)
 	ActionPinSourceVersions       map[string]string     // Inline labels for imported SHA-pinned action references
-	MergedLabels                  []string              // Merged labels from all imports (union of label names)
 	MergedCaches                  []string              // Merged cache configurations from all imports (appended in order)
 	MergedJobs                    string                // Merged jobs from imported YAML workflows (JSON format)
 	MergedEnv                     string                // Merged env configuration from all imports (JSON format)
 	MergedEnvSources              map[string]string     // env var name → source import path (for conflict detection and lock file header listing)
-	MergedFeatures                []map[string]any      // Merged features configuration from all imports (parsed YAML structures)
-	MergedMetadataDocs            string                // metadata.docs from the first imported workflow that defines it
 	MergedModels                  []map[string][]string // Merged model alias definitions from all imports (first import to define a key wins among imports)
 	MergedModelPolicies           []map[string][]string // Merged model policy sets from all imports (models.allowed/blocked)
 	MergedModelCosts              []map[string]any      // Merged model pricing overlays (models.json provider structure) from all imports
