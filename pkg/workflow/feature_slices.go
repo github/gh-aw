@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 )
@@ -15,6 +16,8 @@ type FeatureSlices struct {
 	SkipConditions skipconditions.Config
 
 	Observability observability.Resolved
+
+	ExcludedEnv excludedenv.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
@@ -23,7 +26,10 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
-	return c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
+	if err := c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	return c.resolveExcludedEnv(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 }
 
 // decodeImportedSections decodes sectionKey from each ordered imported

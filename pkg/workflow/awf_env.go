@@ -221,7 +221,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 
 	// Explicitly excluded env vars from the frontmatter excluded-env field.
 	// These are always excluded regardless of their value content.
-	for _, name := range workflowData.ExcludedEnv {
+	for _, name := range excludedEnvNames(workflowData) {
 		addUnique(name)
 	}
 

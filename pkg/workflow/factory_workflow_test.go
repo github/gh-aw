@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -56,7 +57,7 @@ func TestFactorySampleExecution(t *testing.T) {
 		Name:         "factory-test",
 		Model:        "copilot/gpt-5.2",
 		EngineConfig: &EngineConfig{ID: "factory", Version: def.Version},
-		ExcludedEnv:  factoryExcludedEnv,
+		Slices:       FeatureSlices{ExcludedEnv: excludedenv.Config{Names: factoryExcludedEnv}},
 	}
 	var installation strings.Builder
 	for _, step := range engine.GetInstallationSteps(data) {
@@ -74,7 +75,7 @@ func TestFactorySampleExecution(t *testing.T) {
 	assert.Contains(t, execution.String(), "factory_harness.cjs")
 	assert.Contains(t, execution.String(), "FACTORY_MODEL: copilot/gpt-5.2")
 	assert.NotContains(t, execution.String(), "FACTORY_API_KEY: ${{ secrets.FACTORY_API_KEY }}")
-	for _, name := range data.ExcludedEnv {
+	for _, name := range excludedEnvNames(data) {
 		assert.Contains(t, execution.String(), "--exclude-env "+name)
 	}
 	assert.Contains(t, execution.String(), "GH_AW_ENGINE_VERSION: "+def.Version)

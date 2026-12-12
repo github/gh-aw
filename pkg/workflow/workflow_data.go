@@ -249,7 +249,6 @@ type WorkflowData struct {
 	Evals                          *EvalsConfig                    // BinEval evaluation configuration parsed from frontmatter evals field
 	SkipIfDecision                 []string                        // Advisory skip questions evaluated before eligible sandboxed agent invocations
 	Graders                        *GradersConfig                  // Deterministic graders configuration parsed from frontmatter graders field
-	ExcludedEnv                    []string                        // additional env var names to exclude from agent container via AWF --exclude-env (from frontmatter excluded-env field)
 }
 
 // PinContext returns an actionpins.PinContext backed by this WorkflowData.

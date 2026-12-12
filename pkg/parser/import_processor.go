@@ -106,7 +106,6 @@ type ImportsResult struct {
 	MergedAdaptiveRouting         *bool                 // First model-routing.adaptive value found across all imports
 	MergedConcurrency             string                // First import-safe concurrency.group value found across all imports (JSON-encoded, first-wins)
 	MergedJobDiscriminator        string                // First concurrency.job-discriminator found across all imports (first-wins)
-	MergedExcludedEnv             []string              // Union of excluded-env lists from all imports (deduplicated, used to extend the main workflow's excluded-env)
 	ImportedFiles                 []string              // List of imported file paths (for manifest)
 	Frontmatters                  []ImportedFrontmatter // Ordered imported workflow frontmatters after defaults and with: substitution (BFS extraction order)
 	MetadataDocuments             map[string]string     // Raw selected Markdown imports, keyed by compiler-resolved path
