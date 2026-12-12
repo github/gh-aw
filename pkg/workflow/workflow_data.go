@@ -10,13 +10,10 @@ import (
 var workflowDataLog = logger.New("workflow:workflow_data")
 
 type WorkflowData struct {
-	RepoProtectedFilesExclude      []string     // Repository-root path globs from aw.json, additive to handler exclusions
-	SourceDocument                 *aw.Document // Authored source before preprocessing, import merging, or defaults
-	WorkQueuePolicy                *WorkQueuePolicyConfig
-	workQueueRepoIssuesConfigured  bool
+	RepoProtectedFilesExclude      []string         // Repository-root path globs from aw.json, additive to handler exclusions
+	SourceDocument                 *aw.Document     // Authored source before preprocessing, import merging, or defaults
 	scheduleSources                []scheduleSource // on.schedule entries before scattering, in order
-	workQueueBackoff               *workQueueBackoff
-	DryRun                         bool // Disable compiler-managed GitHub mutations while retaining local diagnostics
+	DryRun                         bool             // Disable compiler-managed GitHub mutations while retaining local diagnostics
 	Name                           string
 	WorkflowID                     string            // workflow identifier derived from markdown filename (basename without extension)
 	TrialMode                      bool              // whether the workflow is running in trial mode

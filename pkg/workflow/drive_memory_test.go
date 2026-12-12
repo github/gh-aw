@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,8 +97,7 @@ func TestExtractDriveMemoryConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			config, err := compiler.extractDriveMemoryConfig(&ToolsConfig{
+			config, err := testDecodeDriveMemory(&ToolsConfig{
 				DriveMemory: &DriveMemoryToolConfig{Raw: tt.raw},
 			})
 			if tt.wantErr != "" {
@@ -129,7 +129,7 @@ func TestDriveMemoryEmitsExperimentalWarning(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.SetBatchMode(true)
 	compiler.emitExperimentalFeatureWarnings(&WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: defaultDriveMemoryEntries()},
+		DriveMemoryConfig: &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()},
 	})
 
 	assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: drive-memory"])
@@ -137,7 +137,7 @@ func TestDriveMemoryEmitsExperimentalWarning(t *testing.T) {
 }
 
 func TestValidateDriveMemoryRuntime(t *testing.T) {
-	driveConfig := &DriveMemoryConfig{Drives: defaultDriveMemoryEntries()}
+	driveConfig := &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()}
 	tests := []struct {
 		name    string
 		data    *WorkflowData
@@ -274,8 +274,7 @@ func TestDriveMemoryPersistenceWithoutValidationUsesDefaultSuccessCondition(t *t
 // config, passed through as VALIDATION_SCRIPT_B64 to validate_memory_step.cjs,
 // and gating persistence on the validation step's outcome.
 func TestDriveMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
-	compiler := NewCompiler()
-	config, err := compiler.extractDriveMemoryConfig(&ToolsConfig{
+	config, err := testDecodeDriveMemory(&ToolsConfig{
 		DriveMemory: &DriveMemoryToolConfig{Raw: []any{
 			map[string]any{
 				"id":         "default",
@@ -326,7 +325,7 @@ func TestDriveMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 func TestDriveMemoryRestorePreservesIntegrityLevel(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: defaultDriveMemoryEntries()},
+		DriveMemoryConfig: &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()},
 		ParsedTools: &ToolsConfig{GitHub: &GitHubToolConfig{
 			MinIntegrity: GitHubIntegrityApproved,
 		}},

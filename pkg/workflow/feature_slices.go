@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
@@ -30,6 +31,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
 // FeatureSlices holds resolved per-feature slice state on WorkflowData.
@@ -87,6 +89,10 @@ type FeatureSlices struct {
 	ModelPolicy modelpolicy.Resolved
 
 	Budgets budgets.Config
+
+	Memory memory.Config
+
+	WorkQueue workqueueslice.Resolved
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

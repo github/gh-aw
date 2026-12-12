@@ -224,7 +224,7 @@ func addHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
 // addConditionalHandlerManagerOutputs exposes trusted queue-control and handler-manager
 // outputs only when the corresponding queue role or safe-output type is configured.
 func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]string) {
-	if isWorkQueueParticipant(data) && data.WorkQueuePolicy != nil {
+	if isWorkQueueParticipant(data) && data.Slices.WorkQueue.HasPolicy() {
 		outputs["work_queue_requests"] = "${{ steps.work_queue_controls.outputs.work_queue_requests }}"
 	}
 	if workQueueRequiresAssignment(data) {

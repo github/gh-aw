@@ -113,12 +113,11 @@ func TestCacheMemorySyntaxVariations(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
 			tools := map[string]any{
 				"cache-memory": tt.cacheValue,
 			}
 
-			config, err := compiler.extractCacheMemoryConfigFromMap(tools)
+			config, err := testDecodeCacheMemory(tools)
 
 			// Check if error matches expectation
 			if !tt.shouldWork {
@@ -199,7 +198,7 @@ func TestCacheMemorySyntaxVariations(t *testing.T) {
 
 func TestCacheMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	compiler := NewCompiler()
-	config, err := compiler.extractCacheMemoryConfigFromMap(map[string]any{
+	config, err := testDecodeCacheMemory(map[string]any{
 		"cache-memory": []any{
 			map[string]any{
 				"id":  "default",

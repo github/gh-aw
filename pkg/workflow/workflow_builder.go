@@ -38,6 +38,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	if err != nil {
 		return nil, err
 	}
+	workQueueCfg := captureWorkQueue(result.Frontmatter, toolsResult.tools)
 
 	// When inlined-imports is true, agent file content is already inlined via ImportPaths → step 1b.
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
@@ -137,6 +138,7 @@ func (c *Compiler) buildInitialWorkflowData(
 			Enclaves:       enclavesCfg,
 			ModelPolicy:    engineSetup.modelPolicy,
 			Budgets:        engineSetup.budgetsSlice,
+			WorkQueue:      workQueueCfg,
 		},
 		EngineConfigSteps: engineSetup.configSteps,
 	}

@@ -82,7 +82,7 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 		FieldMap: map[string]string{"body": "content", "item_number": "number"},
 	}
 	data := &WorkflowData{
-		Name: "Claim adapter", Tools: map[string]any{"work-queue": map[string]any{"worker": true}},
+		Name: "Claim adapter", Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()},
 		Env: "env:\n  PRIVATE_TOKEN: ${{ secrets.WRITE_TOKEN }}\n  GITHUB_TOKEN: ${{ secrets.WRITE_TOKEN }}\n",
 		SafeOutputs: &SafeOutputsConfig{
 			ClaimAdapters: map[string]*WorkQueueClaimAdapter{"custom": adapter},
@@ -157,7 +157,7 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 		},
 	}
 	data := &WorkflowData{
-		Tools: map[string]any{"work-queue": map[string]any{"worker": true}},
+		Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()},
 		SafeOutputs: &SafeOutputsConfig{
 			ClaimAdapters: map[string]*WorkQueueClaimAdapter{"custom": adapter},
 			Jobs:          map[string]*SafeJobConfig{"custom": {Steps: []any{map[string]any{"run": "node prepare.cjs"}}}},
@@ -195,7 +195,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 			},
 		}},
 	}})
-	data := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}, SafeOutputs: config}
+	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.Equal(t, strings.Repeat("a", 40), config.ClaimAdapters["code"].GitTree.BaseRevision)
 	adapterOnly := &SafeOutputsConfig{ClaimAdapters: config.ClaimAdapters}
@@ -225,9 +225,10 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	require.Equal(t, PermissionWrite, level)
 	level, _ = permissions.Get(PermissionPullRequests)
 	require.NotEqual(t, PermissionWrite, level)
-	data.Tools = nil
+	data.Slices.WorkQueue = workQueueObserverSlice()
+	data.Slices.WorkQueue.Config.Enabled = false
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "require a declared work-queue worker")
-	data.Tools = map[string]any{"work-queue": true}
+	data.Slices.WorkQueue = workQueueObserverSlice()
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "unassigned dispatchers")
 }
 
@@ -247,7 +248,7 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 			},
 		}},
 	}})
-	data := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}, SafeOutputs: config}
+	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	adapter := config.ClaimAdapters["discussion"]
 	require.Equal(t, "createDiscussion", adapter.GraphQL.Mutation)
@@ -291,7 +292,7 @@ func TestWorkQueueCustomAdapterRuntimeAndOrdinaryBehavior(t *testing.T) {
 			"field-map": map[string]any{"body": "content"}, "expected": map[string]any{"item_number": 42},
 		}},
 	}})
-	data := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}, SafeOutputs: config}
+	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	var runtime []string
 	compiler.addHandlerManagerConfigEnvVar(&runtime, data)
@@ -320,7 +321,7 @@ func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing
 			"field-map": map[string]any{"body": "content"}, "expected": map[string]any{"item_number": 42},
 		}},
 	}})
-	data := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}, SafeOutputs: config}
+	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}, SafeOutputs: config}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 	require.NoError(t, err)

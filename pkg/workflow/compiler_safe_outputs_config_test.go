@@ -1233,6 +1233,11 @@ func TestAddHandlerManagerConfigEnvVar(t *testing.T) {
 					TokenBroker: tokenbroker.Resolved{CopilotTask: tt.tokenBrokerCopilotTask},
 				},
 			}
+			if tt.tools != nil {
+				wq, err := decodeWorkQueue(nil, tt.tools)
+				require.NoError(t, err)
+				workflowData.Slices.WorkQueue = wq
+			}
 
 			var steps []string
 			compiler.addHandlerManagerConfigEnvVar(&steps, workflowData)

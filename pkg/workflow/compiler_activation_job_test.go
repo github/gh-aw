@@ -173,8 +173,8 @@ func TestCopilotDynamicWorkflowsSnapshotWithPRCheckoutDisabled(t *testing.T) {
 func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Name:  "Work Queue",
-		Tools: map[string]any{"work-queue": true},
+		Name:   "Work Queue",
+		Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
 	}
 	job, err := compiler.buildActivationJob(data, false, "", "queue.lock.yml")
 	require.NoError(t, err)
@@ -193,9 +193,9 @@ func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
 
 func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{"work-queue": map[string]any{"worker": true}},
 		Slices: FeatureSlices{
 			ActivationChecks: activationchecks.Config{StaleCheck: activationchecks.StaleCheckDisabled},
+			WorkQueue:        workQueueWorkerSlice(),
 		},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))

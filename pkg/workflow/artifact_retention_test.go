@@ -347,7 +347,7 @@ Test retention.
 }
 
 func TestMaintenanceArtifactRetention(t *testing.T) {
-	ledger, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{}})
+	ledger, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 	require.NoError(t, err)
 	for _, config := range []*RepoConfig{nil, {ArtifactRetentionDays: new(TemplatableInt32("7"))}} {
 		dir := t.TempDir()

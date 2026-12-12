@@ -430,7 +430,7 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 		}
 		content = []byte("---\n" + string(literals) + "---\n" + original.Markdown)
 	}
-	return state.acc.extractImportFields(content, item, state.visited, false)
+	return state.acc.extractImportFields(content, item, false)
 }
 
 func extractImportFrontmatterForNested(content []byte, item importQueueItem, cache *ImportCache, state *importBFSState) (*FrontmatterResult, error) {

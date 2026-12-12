@@ -46,14 +46,14 @@ func buildMaintenanceWorkQueueCompactionJobs(opts buildMaintenanceWorkflowYAMLOp
 func workQueueRepositoryPolicyJSON(workflowDataList []*WorkflowData) string {
 	selected := ""
 	for _, data := range workflowDataList {
-		if data == nil || data.WorkQueuePolicy == nil || data.WorkQueuePolicy.PolicyJSON == "" {
+		if data == nil || !data.Slices.WorkQueue.HasPolicy() || data.Slices.WorkQueue.PolicyJSON == "" {
 			continue
 		}
 		if workQueueIssuesConfig(data) != nil {
-			return data.WorkQueuePolicy.PolicyJSON
+			return data.Slices.WorkQueue.PolicyJSON
 		}
 		if selected == "" {
-			selected = data.WorkQueuePolicy.PolicyJSON
+			selected = data.Slices.WorkQueue.PolicyJSON
 		}
 	}
 	return selected

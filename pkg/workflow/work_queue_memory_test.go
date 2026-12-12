@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
 
@@ -22,7 +23,16 @@ func workQueueMemoryFixture() map[string]any {
 }
 
 func memoryWorker(raw any) *WorkflowData {
-	return &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true, "memory": raw}}}
+	return &WorkflowData{
+		Slices: FeatureSlices{
+			WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{
+				Enabled:   true,
+				Worker:    true,
+				HasMemory: true,
+				RawMemory: raw,
+			}, workqueueslice.ParseFacts{}),
+		},
+	}
 }
 
 func TestWorkQueueMemoryLowering(t *testing.T) {
@@ -74,7 +84,7 @@ func TestWorkQueueMemoryValidation(t *testing.T) {
 	}
 	require.Error(t, configureWorkQueueMemory(memoryWorker(nil)))
 	worker := memoryWorker(workQueueMemoryFixture())
-	worker.Tools["work-queue"].(map[string]any)["worker"] = false
+	worker.Slices.WorkQueue.Config.Worker = false
 	require.ErrorContains(t, configureWorkQueueMemory(worker), "worker")
 	ordinary := &WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"custom": {Script: "return item;"}}}}
 	require.NoError(t, validateWorkQueueConfiguration(ordinary))

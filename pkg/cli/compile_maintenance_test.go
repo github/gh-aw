@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
 func TestCompileSpecificFiles_GeneratesMaintenanceWorkflow(t *testing.T) {
@@ -603,8 +604,13 @@ func TestCompileDirectoryWorkQueueDispatcherFailuresAreFatal(t *testing.T) {
 			}
 			data := &workflow.WorkflowData{
 				Name: "worker", WorkflowID: "worker",
-				Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
-				WorkQueuePolicy: &workflow.WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
+				Slices: workflow.FeatureSlices{
+					WorkQueue: workqueueslice.Resolved{
+						Config:         workqueueslice.Config{Enabled: true, Worker: true},
+						PolicyResolved: true,
+						PolicyJSON:     `{"version":5}`,
+					},
+				},
 			}
 			err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{Strict: strict}, ".github/workflows", root, 0, 0)
 			if !errors.Is(err, workflow.ErrWorkQueueDispatcherWorkflow) {
@@ -633,8 +639,13 @@ func TestCompileDirectoryKeepsWorkQueueDispatchersAfterCompileErrors(t *testing.
 	}
 	data := &workflow.WorkflowData{
 		Name: "worker", WorkflowID: "worker",
-		Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
-		WorkQueuePolicy: &workflow.WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
+		Slices: workflow.FeatureSlices{
+			WorkQueue: workqueueslice.Resolved{
+				Config:         workqueueslice.Config{Enabled: true, Worker: true},
+				PolicyResolved: true,
+				PolicyJSON:     `{"version":5}`,
+			},
+		},
 	}
 	if err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{}, ".github/workflows", root, 1, 0); err != nil {
 		t.Fatal(err)

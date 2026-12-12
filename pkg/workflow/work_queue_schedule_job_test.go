@@ -12,12 +12,12 @@ import (
 const scheduledWorkerOn = "on:\n  schedule:\n    - cron: \"17 9 * * *\"\n  workflow_dispatch:\n"
 
 func scheduledWorkerData() *WorkflowData {
-	return &WorkflowData{On: scheduledWorkerOn, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}
+	return &WorkflowData{On: scheduledWorkerOn, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
 }
 
 func TestIsScheduledWorkQueueWorker(t *testing.T) {
 	assert.True(t, isScheduledWorkQueueWorker(scheduledWorkerData()))
-	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{On: "on:\n  workflow_dispatch:\n", Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}))
+	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{On: "on:\n  workflow_dispatch:\n", Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}))
 	assert.False(t, isScheduledWorkQueueWorker(&WorkflowData{On: scheduledWorkerOn}))
 }
 

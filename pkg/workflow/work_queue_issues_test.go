@@ -36,8 +36,10 @@ func TestWorkQueueIssuesProjectorAppTokensStayInConclusion(t *testing.T) {
 
 func TestWorkQueueIssuesBrokerProjectorUsesJobLocalCredential(t *testing.T) {
 	compiler := NewCompiler()
+	wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}})
+	require.NoError(t, err)
 	data := &WorkflowData{
-		Tools:       map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}},
+		Slices:      FeatureSlices{WorkQueue: wq},
 		SafeOutputs: &SafeOutputsConfig{TokenBroker: true},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
@@ -91,13 +93,13 @@ func TestWorkQueueIssuesConfiguration(t *testing.T) {
 		{"title-c1-control", map[string]any{"title_prefix": "queue\u0085"}, false, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true, "issues": test.value}}}
+			wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": map[string]any{"worker": true, "issues": test.value}})
 			if !test.valid {
-				require.Error(t, validateWorkQueueIssuesConfig(data))
+				require.Error(t, err)
 				return
 			}
-			require.NoError(t, validateWorkQueueIssuesConfig(data))
-			config := workQueueIssuesConfig(data)
+			require.NoError(t, err)
+			config := workQueueIssuesConfig(&WorkflowData{Slices: FeatureSlices{WorkQueue: wq}})
 			if test.label == "" {
 				require.Nil(t, config)
 				return
@@ -115,6 +117,20 @@ func TestWorkQueueIssuesConfiguration(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWorkQueueIssuesImportedOrphanedAge(t *testing.T) {
+	dir := t.TempDir()
+	main := filepath.Join(dir, "worker.md")
+	require.NoError(t, os.WriteFile(main, []byte("---\non: workflow_dispatch\nengine: claude\ntracker-id: queue-worker\nimports: [queue.md]\nsafe-outputs:\n  noop:\n---\nProcess claims.\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "queue.md"), []byte("---\ntools:\n  work-queue:\n    worker: true\n    issues:\n      orphaned_after_days: 7\n---\n"), 0o600))
+
+	data, err := NewCompiler().ParseWorkflowFile(main)
+	require.NoError(t, err)
+	require.NoError(t, data.Slices.WorkQueue.DecodeError())
+	config := workQueueIssuesConfig(data)
+	require.NotNil(t, config)
+	require.Equal(t, 7, config.OrphanedAfterDays)
 }
 
 func TestWorkQueueIssuesCompilationUsesExistingJobs(t *testing.T) {
