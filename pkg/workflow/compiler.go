@@ -171,9 +171,11 @@ func (c *Compiler) compiledVersionForEmission() string {
 }
 
 func (c *Compiler) buildCompileResult(data *WorkflowData) *CompileResult {
+	failures := c.allActionResolutionFailures(data)
+	slices.SortFunc(failures, compareResolutionFailures)
 	return &CompileResult{
 		DynamicSecretReferences:  slices.Clone(c.compileState.dynamicSecretReferences),
-		ActionResolutionFailures: c.allActionResolutionFailures(data),
+		ActionResolutionFailures: failures,
 		CompiledVersion:          c.compiledVersionForEmission(),
 		RuntimeRequirements:      cloneRuntimeRequirements(c.compileState.runtimeRequirements),
 	}
@@ -290,6 +292,10 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	} else if repoConfig != nil {
 		requireSelfHostedRunners = requireSelfHostedRunners || repoConfig.RequireSelfHostedRunners
 	}
+
+	// Runtime setup consumes redundant steps only for the current rendering.
+	customSteps := workflowData.CustomSteps
+	defer func() { workflowData.CustomSteps = customSteps }()
 
 	if outputs := workflowData.SafeOutputs; outputs != nil && len(outputs.Actions) > 0 {
 		// Resolved action metadata belongs to this compile, including any fallback refs.

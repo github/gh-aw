@@ -1211,6 +1211,8 @@ safe-outputs:
   actions:
     custom-output:
       uses: unknown-org/unpinned-action@v1
+    another-output:
+      uses: unknown-org/another-action@v1
 ---
 
 # Safe Output Action
@@ -1224,9 +1226,10 @@ safe-outputs:
 	compiler.actionResolver.offline = true
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	action := data.SafeOutputs.Actions["custom-output"]
-	require.NotNil(t, action)
-	action.Inputs = map[string]*ActionYAMLInput{}
+	require.Len(t, data.SafeOutputs.Actions, 2)
+	for _, action := range data.SafeOutputs.Actions {
+		action.Inputs = map[string]*ActionYAMLInput{}
+	}
 
 	for range 2 {
 		result, err := compiler.CompileWorkflowDataWithResult(data, path)
@@ -1236,11 +1239,54 @@ safe-outputs:
 		manifest, err := ExtractGHAWManifestFromLockFile(string(lock))
 		require.NoError(t, err)
 		require.NotNil(t, manifest)
-		failure := GHAWManifestResolutionFailure{Repo: "unknown-org/unpinned-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"}
-		assert.Contains(t, result.ActionResolutionFailures, failure)
-		assert.Contains(t, manifest.ResolutionFailures, failure)
-		assert.Empty(t, action.ResolvedRef, "compilation must not store fallback refs on parsed actions")
+		var failures []GHAWManifestResolutionFailure
+		for _, failure := range result.ActionResolutionFailures {
+			if strings.HasPrefix(failure.Repo, "unknown-org/") {
+				failures = append(failures, failure)
+			}
+		}
+		assert.Equal(t, []GHAWManifestResolutionFailure{
+			{Repo: "unknown-org/another-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
+			{Repo: "unknown-org/unpinned-action", Ref: "v1", ErrorType: "dynamic_resolution_failed"},
+		}, failures)
+		for _, failure := range failures {
+			assert.Contains(t, manifest.ResolutionFailures, failure)
+		}
+		for _, action := range data.SafeOutputs.Actions {
+			assert.Empty(t, action.ResolvedRef, "compilation must not store fallback refs on parsed actions")
+		}
 	}
+}
+
+func TestCompileResult_RuntimeSetupPreservesParsedSteps(t *testing.T) {
+	compiler := NewCompiler(WithSkipValidation(true))
+	compiler.SetQuiet(true)
+	const filename = "runtime-setup.md"
+	data, err := compiler.ParseWorkflowString(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+steps:
+  - uses: actions/setup-node@v4
+    with:
+      node-version: "22"
+      cache: npm
+  - run: node --version
+---
+# Runtime setup
+`, filename)
+	require.NoError(t, err)
+	steps := data.CustomSteps
+
+	first, err := compiler.CompileToYAML(data, filename)
+	require.NoError(t, err)
+	assert.Contains(t, first, "cache: 'npm'")
+	require.Equal(t, steps, data.CustomSteps)
+
+	second, err := compiler.CompileToYAML(data, filename)
+	require.NoError(t, err)
+	assert.Equal(t, first, second)
+	assert.Equal(t, steps, data.CustomSteps)
 }
 
 func TestCompileCaches_IsolatedAcrossCompiles(t *testing.T) {
