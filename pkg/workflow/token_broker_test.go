@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -305,7 +306,7 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			AssignToAgent: &AssignToAgentConfig{},
 		},
-		Evals: &EvalsConfig{Questions: []EvalDefinition{{ID: "result", Question: "Done?"}}},
+		Slices: FeatureSlices{Evals: evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}}},
 	}
 	require.True(t, usesTokenBrokerTasks(data))
 	assert.False(t, usesTokenBrokerTasks(compiler.buildEvalsDecisionData(data)))
@@ -446,7 +447,7 @@ func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 		EngineConfig:              &EngineConfig{ID: "copilot"},
 		TokenBrokerEnabled:        true,
 		TokenBrokerCopilotRequest: true,
-		Evals:                     &EvalsConfig{Questions: []EvalDefinition{{ID: "result", Question: "Done?"}}},
+		Slices:                    FeatureSlices{Evals: evals.Config{Questions: []evals.Question{{ID: "result", Question: "Done?"}}}},
 	}
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)

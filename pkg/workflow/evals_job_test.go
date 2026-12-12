@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -8,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 )
 
 func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
@@ -15,9 +18,11 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 
 	data := &WorkflowData{
 		AI: "copilot",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
-				{ID: "q1", Question: "Does it build?"},
+		Slices: FeatureSlices{
+			Evals: evals.Config{
+				Questions: []evals.Question{
+					{ID: "q1", Question: "Does it build?"},
+				},
 			},
 		},
 		SafeOutputs: &SafeOutputsConfig{},
@@ -61,9 +66,11 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 
 	data := &WorkflowData{
 		AI: "copilot",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
-				{ID: "q1", Question: "Does it build?"},
+		Slices: FeatureSlices{
+			Evals: evals.Config{
+				Questions: []evals.Question{
+					{ID: "q1", Question: "Does it build?"},
+				},
 			},
 		},
 		SafeOutputs: &SafeOutputsConfig{
@@ -91,9 +98,11 @@ func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		AI: "copilot",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
-				{ID: "q1", Question: "Does it build?"},
+		Slices: FeatureSlices{
+			Evals: evals.Config{
+				Questions: []evals.Question{
+					{ID: "q1", Question: "Does it build?"},
+				},
 			},
 		},
 		SafeOutputs: &SafeOutputsConfig{},
@@ -112,9 +121,11 @@ func TestBuildEvalsJobRestoresSetupActionInDevMode(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		AI: "copilot",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
-				{ID: "q1", Question: "Does it build?"},
+		Slices: FeatureSlices{
+			Evals: evals.Config{
+				Questions: []evals.Question{
+					{ID: "q1", Question: "Does it build?"},
+				},
 			},
 		},
 		SafeOutputs: &SafeOutputsConfig{},
@@ -130,4 +141,32 @@ func TestBuildEvalsJobRestoresSetupActionInDevMode(t *testing.T) {
 	assert.Greater(t, restoreIndex, uploadIndex)
 	assert.Contains(t, steps, "if: always()")
 	assert.Contains(t, steps, "sparse-checkout: |\n            actions/setup")
+}
+
+func TestEvalsSliceEndToEndParityAndRunsOn(t *testing.T) {
+	compileEvalsJob := func(t *testing.T, evalsYAML string) string {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "evals-parity.md")
+		source := "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\n" + evalsYAML + "---\nReview the repository.\n"
+		require.NoError(t, os.WriteFile(file, []byte(source), 0o600))
+		require.NoError(t, NewCompiler().CompileWorkflow(file))
+		content, err := os.ReadFile(strings.TrimSuffix(file, ".md") + ".lock.yml")
+		require.NoError(t, err)
+		return extractJobSection(string(content), "evals")
+	}
+
+	shorthand := compileEvalsJob(t, "evals:\n  - id: fix\n    question: Did the agent fix the bug?\n")
+	extended := compileEvalsJob(t, "evals:\n  questions:\n    - id: fix\n      question: Did the agent fix the bug?\n")
+	assert.Equal(t, shorthand, extended, "shorthand list and extended object forms should compile to identical evals jobs")
+	assert.Contains(t, shorthand, "    runs-on: ubuntu-latest\n")
+
+	customRunsOn := compileEvalsJob(t, "evals:\n  questions:\n    - id: fix\n      question: Did the agent fix the bug?\n  runs-on: ubuntu-24.04\n")
+	assert.Contains(t, customRunsOn, "    runs-on: ubuntu-24.04\n")
+	assert.Equal(t, strings.Replace(shorthand, "runs-on: ubuntu-latest", "runs-on: ubuntu-24.04", 1), customRunsOn)
+
+	arrayRunsOn := compileEvalsJob(t, "evals:\n  questions:\n    - id: fix\n      question: Did the agent fix the bug?\n  runs-on:\n    - self-hosted\n    - linux\n")
+	assert.Contains(t, arrayRunsOn, "    runs-on:\n      - self-hosted\n      - linux\n")
+
+	objectRunsOn := compileEvalsJob(t, "evals:\n  questions:\n    - id: fix\n      question: Did the agent fix the bug?\n  runs-on:\n    group: eval-runners\n    labels:\n      - linux\n")
+	assert.Contains(t, objectRunsOn, "    runs-on:\n      group: eval-runners\n      labels:\n        - linux\n")
 }
