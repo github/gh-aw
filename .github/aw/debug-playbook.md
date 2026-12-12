@@ -265,7 +265,7 @@ or bypass profiles/effect scope.
 | `work_queue_dispatch_budget_exceeded`|Requested dispatches vs remaining run budget.|Reduce `max_dispatches` or adjust the safe-output dispatch maximum.|
 | `work_queue_profile_not_approved`|Worker profile vs pool policy.|Use a configured profile; recompile.|
 | `work_queue_worker_not_allowlisted`|Pool profiles vs dispatcher allowlist.|Allowlist the worker in the dispatcher; recompile.|
-| `work_queue_worker_dispatch_unsupported`|Worker/dispatcher role and requested operation.|Run `dispatch_next` from a dispatcher; workers cannot claim Work.|
+| `work_queue_worker_dispatch_unsupported`, `work_queue_worker_submit_disabled`|Role, operation, `allow-submit`.|Run `dispatch_next` from a dispatcher; workers cannot claim Work or submit when `allow-submit: false`.|
 | `work_queue_control_claim_not_authorized`|Open Claim and run binding.|Submit child Work only from the worker's bound, open Claim.|
 | `external_admission_unverified`|External dependency, subject, or backing Issue identity.|Correct the reference and verify dependency-read access.|
 | `ownership_conflict`, `claim_conflict`, `claim_missing`, `work_missing`, `work_terminal`|Work state/owner, Claim ID reuse.|Release before cancel; respect terminal Work.|
