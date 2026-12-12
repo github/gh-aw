@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 )
 
 func loadSharedMCPScripts(t *testing.T, filename string) *MCPScriptsConfig {
@@ -24,11 +25,11 @@ func loadSharedMCPScripts(t *testing.T, filename string) *MCPScriptsConfig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scripts, err := json.Marshal(result.Frontmatter["mcp-scripts"])
+	cfg, err := mcpscripts.Decode(result.Frontmatter["mcp-scripts"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewCompiler().mergeMCPScripts(nil, []string{string(scripts)})
+	return &cfg
 }
 
 func requireSharedGitHubQueryPrerequisites(t *testing.T) {

@@ -452,7 +452,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-ai-credits":        1234,
 		"mcp-servers":           map[string]any{"server-a": map[string]any{"url": "https://a.example.com"}},
 		"safe-outputs":          map[string]any{"enabled": true},
-		"mcp-scripts":           map[string]any{"setup": "echo first"},
 		"runtimes":              map[string]any{"node": map[string]any{"version": "24"}},
 		"network":               map[string]any{"allow": []any{"github.com"}},
 		"permissions":           map[string]any{"contents": "read"},
@@ -465,7 +464,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 		"max-ai-credits":        55,
 		"mcp-servers":           map[string]any{"server-b": map[string]any{"url": "https://b.example.com"}},
 		"safe-outputs":          map[string]any{"mode": "strict"},
-		"mcp-scripts":           map[string]any{"teardown": "echo second"},
 		"runtimes":              map[string]any{"python": map[string]any{"version": "3.12"}},
 		"network":               map[string]any{"allow": []any{"api.github.com"}},
 		"permissions":           map[string]any{"issues": "write"},
@@ -482,7 +480,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	assert.Equal(t, "1234", acc.mergedMaxAICredits, "max-ai-credits should be first-wins")
 
 	assert.Len(t, acc.safeOutputs, 2, "safe-outputs should accumulate across imports")
-	assert.Len(t, acc.mcpScripts, 2, "mcp-scripts should accumulate across imports")
 	assert.Contains(t, acc.mcpServersBuilder.String(), "server-a")
 	assert.Contains(t, acc.mcpServersBuilder.String(), "server-b")
 	assert.Contains(t, acc.runtimesBuilder.String(), "node")

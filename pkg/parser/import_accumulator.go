@@ -37,7 +37,6 @@ type importAccumulator struct {
 	safeOutputs              []string
 	gradersBuilder           strings.Builder
 	experimentsBuilder       strings.Builder
-	mcpScripts               []string
 	sandboxAgentMounts       []string
 	sandboxAgentMountsSet    map[string]bool
 	caches                   []string
@@ -119,7 +118,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedSafeOutputs:             acc.safeOutputs,
 		MergedGraders:                 acc.gradersBuilder.String(),
 		MergedExperiments:             acc.experimentsBuilder.String(),
-		MergedMCPScripts:              acc.mcpScripts,
 		MergedMarkdown:                acc.markdownBuilder.String(),
 		ImportPaths:                   acc.importPaths,
 		PromptImports:                 acc.promptImports,
