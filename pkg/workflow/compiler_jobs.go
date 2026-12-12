@@ -750,7 +750,7 @@ func (c *Compiler) buildPushExperimentsStateJobWrapper(data *WorkflowData) (stri
 // buildPushEvalsStateJobWrapper builds the push_evals_state job when evals are configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushEvalsStateJobWrapper(data *WorkflowData) (string, error) {
-	if data.Evals == nil || !data.Evals.HasEvals() {
+	if !data.Slices.Evals.HasEvals() {
 		return "", nil
 	}
 

@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 )
 
 var experimentsLog = logger.New("workflow:compiler_experiments")
@@ -495,17 +496,15 @@ func ParseExperimentMetricOutcomeReference(metric string) (string, bool) {
 
 // validateExperimentMetricReferences validates outcome kinds and maturity windows,
 // and ensures metrics that reference evals or graders point to declared IDs.
-func validateExperimentMetricReferences(configs map[string]*ExperimentConfig, evals *EvalsConfig, graders *GradersConfig) error {
+func validateExperimentMetricReferences(configs map[string]*ExperimentConfig, evalsCfg evals.Config, graders *GradersConfig) error {
 	if len(configs) == 0 {
 		return nil
 	}
 
 	evalIDs := map[string]struct{}{}
-	if evals != nil {
-		for _, q := range evals.Questions {
-			if q.ID != "" {
-				evalIDs[q.ID] = struct{}{}
-			}
+	for _, q := range evalsCfg.Questions {
+		if q.ID != "" {
+			evalIDs[q.ID] = struct{}{}
 		}
 	}
 	graderIDs := map[string]struct{}{}

@@ -10,16 +10,17 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func evalsTestData() *WorkflowData {
-	return &WorkflowData{Evals: &EvalsConfig{Questions: []EvalDefinition{
+	return &WorkflowData{Slices: FeatureSlices{Evals: evals.Config{Questions: []evals.Question{
 		{ID: "builds", Question: "Does it build?"},
 		{ID: "tests", Question: "Did tests pass?"},
-	}}}
+	}}}}
 }
 
 func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
@@ -47,7 +48,7 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 
 func TestEvalsDecisionsQuestionsAreYAMLData(t *testing.T) {
 	data := evalsTestData()
-	data.Evals.Questions = []EvalDefinition{{ID: `id'"\\;$(touch /tmp/pwned)`, Question: "line one\nline two; `echo unsafe`"}}
+	data.Slices.Evals.Questions = []evals.Question{{ID: `id'"\\;$(touch /tmp/pwned)`, Question: "line one\nline two; `echo unsafe`"}}
 	var steps []struct {
 		Env map[string]string `yaml:"env"`
 	}
@@ -57,8 +58,8 @@ func TestEvalsDecisionsQuestionsAreYAMLData(t *testing.T) {
 	var decoded []struct{ ID, Question string }
 	require.NoError(t, json.Unmarshal([]byte(steps[0].Env["GH_AW_EVALS_QUESTIONS"]), &decoded))
 	require.Len(t, decoded, 1)
-	assert.Equal(t, data.Evals.Questions[0].ID, decoded[0].ID)
-	assert.Equal(t, data.Evals.Questions[0].Question, decoded[0].Question)
+	assert.Equal(t, data.Slices.Evals.Questions[0].ID, decoded[0].ID)
+	assert.Equal(t, data.Slices.Evals.Questions[0].Question, decoded[0].Question)
 }
 
 func TestEvalsDecisionsModelAndProvider(t *testing.T) {
@@ -68,7 +69,7 @@ func TestEvalsDecisionsModelAndProvider(t *testing.T) {
 	assert.Equal(t, "copilot/gpt-6-luna-decisions", compiler.resolveEvalsExecutionModel(data))
 	t.Setenv(compilerenv.DefaultEvalsModel, "copilot/decision-model")
 	assert.Equal(t, "copilot/decision-model", compiler.resolveEvalsExecutionModel(data))
-	data.Evals.Model = "openai/gpt-6-luna"
+	data.Slices.Evals.Model = "openai/gpt-6-luna"
 	steps := strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), "")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_BASE_URL: https://api.openai.com/v1")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_PROVIDER: openai")
@@ -91,7 +92,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			compiler := NewCompiler()
 			data := evalsTestData()
-			data.Evals.Model = model
+			data.Slices.Evals.Model = model
 			before := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 			assert.NotContains(t, before, "Ask the routing judge")
 			assert.NotContains(t, before, "needs.agent.result")
@@ -130,7 +131,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 
 func TestEvalsDecisionsFailureAndPublicationContract(t *testing.T) {
 	data := evalsTestData()
-	data.Evals.Model = "${{ inputs.model }}"
+	data.Slices.Evals.Model = "${{ inputs.model }}"
 	compiler := NewCompiler()
 	steps := strings.Join(compiler.buildEvalsJobSteps(data, compiler.buildEvalsDecisionData(data)), "")
 	assert.Contains(t, steps, "GH_AW_EVALS_MODEL: ${{ inputs.model }}")
@@ -151,9 +152,9 @@ func TestEvalsDecisionsFailureAndPublicationContract(t *testing.T) {
 
 func TestEvalsDecisionsSecretRedaction(t *testing.T) {
 	data := evalsTestData()
-	data.Evals.Model = "${{ secrets.EVAL_MODEL }}"
-	data.Evals.Questions[0].Question = "Does it use ${{ secrets.EVAL_PROMPT }}?"
-	redaction := strings.Join(NewCompiler().buildRedactEvalsSecretsStep(data, data.Evals.Model), "")
+	data.Slices.Evals.Model = "${{ secrets.EVAL_MODEL }}"
+	data.Slices.Evals.Questions[0].Question = "Does it use ${{ secrets.EVAL_PROMPT }}?"
+	redaction := strings.Join(NewCompiler().buildRedactEvalsSecretsStep(data, data.Slices.Evals.Model), "")
 	assert.Contains(t, redaction, "SECRET_EVAL_MODEL: ${{ secrets.EVAL_MODEL }}")
 	assert.Contains(t, redaction, "SECRET_EVAL_PROMPT: ${{ secrets.EVAL_PROMPT }}")
 }
@@ -166,7 +167,7 @@ func TestEvalsDecisionsPermissions(t *testing.T) {
 	permissions := compiler.buildEvalsJobPermissions(data, decisionsData)
 	assert.Contains(t, permissions, "copilot-requests: write")
 	assert.Contains(t, strings.Join(compiler.buildEvalsDecisionSteps(data, decisionsData), ""), "GH_AW_DECISIONS_API_KEY: ${{ github.token }}")
-	data.Evals.Model = "openai/gpt-6-luna"
+	data.Slices.Evals.Model = "openai/gpt-6-luna"
 	permissions = compiler.buildEvalsJobPermissions(data, compiler.buildEvalsDecisionData(data))
 	assert.NotContains(t, permissions, "copilot-requests")
 	assert.Contains(t, permissions, "contents: read")

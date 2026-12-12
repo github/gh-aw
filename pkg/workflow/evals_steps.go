@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 )
 
 const (
@@ -24,7 +25,7 @@ func (c *Compiler) buildEvalsJobSteps(data, decisionsData *WorkflowData) []strin
 	if judge {
 		workflowEvalsCondition = evalsAgentSucceeded()
 	}
-	hasWorkflowEvals := data.Evals.HasEvals()
+	hasWorkflowEvals := data.Slices.Evals.HasEvals()
 	if hasWorkflowEvals {
 		steps = append(steps, injectStepCondition([]string{strings.Join(buildPrepareEvalsFilesStep(), "")}, workflowEvalsCondition)...)
 	}
@@ -85,11 +86,7 @@ func (c *Compiler) buildEvalsDecisionSteps(data, decisionsData *WorkflowData) []
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 	}
-	var questions []EvalDefinition
-	if data.Evals != nil {
-		questions = data.Evals.Questions
-	}
-	questionsEnv := fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(questions)))
+	questionsEnv := fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(data.Slices.Evals.Questions)))
 	steps = c.appendEvalsDecisionEnvLines(steps, decisionsData, questionsEnv)
 	return append(steps,
 		"        with:\n",
@@ -149,7 +146,7 @@ func (c *Compiler) buildParseEvalsResultsStep(data *WorkflowData, model string) 
 		"        continue-on-error: true\n",
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
-		fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(data.Evals.Questions))),
+		fmt.Sprintf("          GH_AW_EVALS_QUESTIONS: '%s'\n", escapeYAMLSingleQuoted(marshalEvalsQuestions(data.Slices.Evals.Questions))),
 	}
 	steps = appendEvalsModelEnvLines(steps, model)
 	steps = append(steps,
@@ -251,8 +248,8 @@ func (c *Compiler) buildUploadEvalsArtifactStep(data *WorkflowData) []string {
 }
 
 func (c *Compiler) resolveEvalsExecutionModel(data *WorkflowData) string {
-	if data.Evals != nil && data.Evals.Model != "" {
-		return data.Evals.Model
+	if data.Slices.Evals.Model != "" {
+		return data.Slices.Evals.Model
 	}
 	return compilerenv.ResolveDefaultEvalsModel(defaultDecisionsModel)
 }
@@ -274,21 +271,16 @@ func buildEvalsModelFallbackExpression() string {
 }
 
 func collectEvalsSecretReferences(data *WorkflowData, model string) []string {
-	if data.Evals == nil {
+	if !data.Slices.Evals.HasEvals() && data.Slices.Evals.Model == "" {
 		return nil
 	}
-	return CollectSecretReferences(marshalEvalsQuestions(data.Evals.Questions) + "\n" + model)
+	return CollectSecretReferences(marshalEvalsQuestions(data.Slices.Evals.Questions) + "\n" + model)
 }
 
-func marshalEvalsQuestions(questions []EvalDefinition) string {
-	type question struct {
-		ID       string `json:"id"`
-		Question string `json:"question"`
+func marshalEvalsQuestions(questions []evals.Question) string {
+	if len(questions) == 0 {
+		return "[]"
 	}
-	result := make([]question, 0, len(questions))
-	for _, q := range questions {
-		result = append(result, question(q))
-	}
-	encoded, _ := json.Marshal(result) //nolint:jsonmarshalignoredeerror // marshaling strings cannot fail
+	encoded, _ := json.Marshal(questions) //nolint:jsonmarshalignoredeerror // marshaling strings cannot fail
 	return string(encoded)
 }

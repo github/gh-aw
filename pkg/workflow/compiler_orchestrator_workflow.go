@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/botalias"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/goccy/go-yaml"
 )
 
@@ -203,9 +204,6 @@ func locateFrontmatterField(result *parser.FrontmatterResult, field string) (int
 
 // validateWorkflowBuildContext runs model, engine, and tool validations for the workflow.
 func (c *Compiler) validateWorkflowBuildContext(ctx *workflowBuildContext) error {
-	if err := validateProtectedSessionCaptureEvals(ctx.engineSetup.agenticEngine, ctx.workflowData.Evals); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
 	if err := c.validateWorkflowModelAliasMap(ctx); err != nil {
 		return err
 	}
@@ -224,12 +222,11 @@ func (c *Compiler) validateWorkflowBuildContext(ctx *workflowBuildContext) error
 	return c.validateWorkflowToolConfigurations(ctx)
 }
 
-func validateProtectedSessionCaptureEvals(engine CodingAgentEngine, evals *EvalsConfig) error {
-	behaviorEngine, ok := engine.(*BehaviorDefinedEngine)
-	if !ok || !behaviorEngine.protectedSessionCaptureEnabled() || evals == nil || !evals.HasEvals() {
+func validateProtectedSessionCaptureEvals(engine CodingAgentEngine, cfg evals.Config) error {
+	if !engineHasProtectedSessionCapture(engine) || !cfg.HasEvals() {
 		return nil
 	}
-	return errors.New("engine.behaviors.execution.protected-session-capture is not supported with evals because the evals job runs a secondary engine invocation that reads evals.log; remove evals or disable protected-session-capture, for example:\nengine:\n  behaviors:\n    execution:\n      protected-session-capture: false")
+	return errors.New("engine.behaviors.execution.protected-session-capture is not supported with evals; remove evals or disable protected-session-capture, for example:\nengine:\n  behaviors:\n    execution:\n      protected-session-capture: false")
 }
 
 func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) error {
@@ -753,13 +750,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// or workflowData.Model is empty, so no extra guard is needed here.
 	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Experiments)
 
-	// Extract BinEval evals configuration.
-	evalsConfig, err := c.parseEvalsFromFrontmatter(frontmatter)
-	if err != nil {
-		return fmt.Errorf("invalid evals configuration: %w", err)
-	}
-	workflowData.Evals = evalsConfig
-
 	// Extract deterministic graders configuration, including graders contributed by imports.
 	gradersFrontmatter, err := mergeImportedGradersFrontmatter(frontmatter, importsResult.MergedGraders)
 	if err != nil {
@@ -770,7 +760,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		return fmt.Errorf("invalid graders configuration: %w", err)
 	}
 	workflowData.Graders = gradersConfig
-	if err := validateExperimentMetricReferences(workflowData.ExperimentConfigs, workflowData.Evals, workflowData.Graders); err != nil {
+	if err := validateExperimentMetricReferences(workflowData.ExperimentConfigs, workflowData.Slices.Evals, workflowData.Graders); err != nil {
 		return fmt.Errorf("invalid experiments configuration: %w", err)
 	}
 
