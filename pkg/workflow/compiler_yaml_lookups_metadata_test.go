@@ -198,6 +198,18 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, string(explicitLock), `"agent_image_runner":"[\"self-hosted\",\"linux\"]"`)
 
+		explicitData.RunsOn = "runs-on: ubuntu-24.04"
+		require.NoError(t, NewCompiler().CompileWorkflowData(explicitData, explicitPath))
+		explicitLock, err = os.ReadFile(filepath.Join(dir, "explicit.lock.yml"))
+		require.NoError(t, err)
+		assert.Contains(t, string(explicitLock), `"agent_image_runner":"ubuntu-24.04"`)
+
+		explicitData.RunsOn = ""
+		require.NoError(t, NewCompiler().CompileWorkflowData(explicitData, explicitPath))
+		explicitLock, err = os.ReadFile(filepath.Join(dir, "explicit.lock.yml"))
+		require.NoError(t, err)
+		assert.NotContains(t, string(explicitLock), `"agent_image_runner"`)
+
 		defaultPath := filepath.Join(dir, "default.md")
 		require.NoError(t, os.WriteFile(defaultPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		defaultData := &WorkflowData{

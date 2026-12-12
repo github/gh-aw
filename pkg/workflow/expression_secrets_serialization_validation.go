@@ -151,19 +151,19 @@ func runsOnSecretsSerializationExpressions(workflowData *WorkflowData) []string 
 		return nil
 	}
 	if runner := workflowData.AgentImageRunner; runner != "" {
+		found := findSecretsSerializationExpressions(runner)
 		if strings.HasPrefix(runner, "[") || strings.HasPrefix(runner, "{") {
 			var decoded any
 			if err := json.Unmarshal([]byte(runner), &decoded); err == nil {
-				found := findFrontmatterSecretsSerializationExpressions(decoded)
+				found = append(found, findFrontmatterSecretsSerializationExpressions(decoded)...)
 				if m, ok := decoded.(map[string]any); ok {
 					for k := range m {
 						found = append(found, findSecretsSerializationExpressions(k)...)
 					}
 				}
-				return found
 			}
 		}
-		return findSecretsSerializationExpressions(runner)
+		return found
 	}
 	return findFrontmatterSecretsSerializationExpressions(parseRunsOnSnippetValue(workflowData.RunsOn))
 }
