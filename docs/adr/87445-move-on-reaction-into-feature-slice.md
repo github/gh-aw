@@ -17,7 +17,7 @@ Issue #87434 asks for this behavior to move into a standalone feature slice, fol
 Make `pkg/workflow/feature/reactions` the single owner of `on.reaction` semantics:
 
 - **Decoding and validation:** `reactions.Decode` accepts the scalar form (reaction name, including `none`, or integer `+1`/`-1`) and the object form (`type`, `issues`, `pull-requests`, `discussions`, `remove-on-complete`). Error messages are unchanged.
-- **Defaults:** `reactions.Resolve(cfg, hasCommandTrigger)` sets `eyes` when a command trigger is present and no reaction was configured (including an explicit `none`).
+- **Defaults:** `reactions.Resolve(cfg, hasCommandTrigger)` sets `eyes` when a command trigger is present and no reaction was configured. An explicit `none` remains disabled.
 - **Dry run:** `Config.DryRun()` disables reactions and completion cleanup in one place.
 - **Compiler adapter** (`pkg/workflow/feature_reactions.go`): `resolveReactions` reads `on.reaction` from parsed frontmatter, passes command-trigger presence as a plain boolean, and stores the result in `WorkflowData.Slices.Reactions`. The activation reaction step, conclusion cleanup step, and central slash command routing all consume that resolved value. The explicit `resolveTriggerFeatures` phase runs after command triggers are known.
 - **Cleanup:** Remove the five flattened reaction fields, raw `on.reaction` decoding from the trigger parser, and the reaction-specific dry-run overrides.
