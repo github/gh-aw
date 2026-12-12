@@ -1,7 +1,7 @@
 # ADR-87733: Resolve Command Triggers Only in the Commands Feature Slice
 
 **Date**: 2026-12-12\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87727](https://github.com/github/gh-aw/issues/87727), [PR #87733](https://github.com/github/gh-aw/pull/87733)
 
@@ -30,7 +30,7 @@ Move decoding, validation, dispatch-strategy resolution, default naming, placeho
 - The deprecation warning for `on.command` is emitted by the adapter, not by the decoder.
 - The legacy extraction helpers and the trigger-parser command functions are removed. `parseOnSection` now calls `resolveCommands` and `finalizeNonCommandOnSection`.
 
-The slice performs no file or network I/O and does not import the compiler.
+The slice performs no file or network I/O and imports neither the compiler nor the parser. Parser schema validation remains in place, and gateway command subscriptions retain their own event selection rules.
 
 ## Alternatives Considered
 
@@ -50,9 +50,9 @@ The slice performs no file or network I/O and does not import the compiler.
 **Negative:**
 
 - Until the follow-up migration, `WorkflowData.Slices.Commands` and the ten compatibility fields hold the same data. `syncCommandsCompatFields` must keep them in step.
-- Event-type checks moved from `parser.IsNonConflictingCommandEvent` and `parser.IsLabelOnlyEvent` into the slice as `hasOnlyAllowedEventTypes`. Behavioral parity relies on the new tests and the existing compile tests, not on a side-by-side comparison.
-- The `ParseCommandEvents` wrapper in `comment.go` is kept, so there are two entry points for event parsing until readers migrate.
+- The slice owns native command conflict checks, while parser schema validation remains separate. Tests cover compatibility between these boundaries.
+- The exported `ParseCommandEvents` wrapper remains for compatibility and delegates to the slice.
 
 ---
 
-*Drafted by the Design Decision Gate for PR #87733 from PR diff evidence. Review and complete before merging.*
+*Drafted by the Design Decision Gate for PR #87733 and reviewed by the PR author.*
