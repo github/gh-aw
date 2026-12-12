@@ -909,12 +909,17 @@ Prompt.
 		assert.NotContains(t, githubTool, "mode")
 	})
 
-	t.Run("imported integer playwright version is preserved from YAML", func(t *testing.T) {
+	t.Run("imported integer tool versions are preserved from YAML", func(t *testing.T) {
 		tmpDir := testutil.TempDir(t, "tools-playwright-int-version")
 		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "pw.md"), []byte(`---
 tools:
   playwright:
     version: 1
+mcp-servers:
+  custom:
+    type: stdio
+    container: example/mcp
+    version: 2
 ---
 `), 0o600))
 		mainPath := filepath.Join(tmpDir, "main.md")
@@ -933,6 +938,8 @@ Prompt.
 		require.NotNil(t, data.ParsedTools)
 		require.NotNil(t, data.ParsedTools.Playwright)
 		assert.Equal(t, "1", data.ParsedTools.Playwright.Version)
+		require.Contains(t, data.ParsedTools.Custom, "custom")
+		assert.Equal(t, "2", data.ParsedTools.Custom["custom"].Version)
 
 		require.NoError(t, compiler.CompileWorkflow(mainPath))
 		lock, err := os.ReadFile(strings.TrimSuffix(mainPath, ".md") + ".lock.yml")

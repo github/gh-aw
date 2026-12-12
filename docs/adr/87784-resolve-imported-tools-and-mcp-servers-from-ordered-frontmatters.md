@@ -18,7 +18,7 @@ This round trip duplicated merge logic across packages and added fields to `Impo
 ## Decision
 
 1. Fold imported definitions in breadth-first order. Within each import, `mcp-servers` shadows a same-named `tools` entry, except that `mcp-servers.lsp` stays outside tool resolution. Merge each import's tool projection in turn so earlier HTTP MCP allowlists survive; the separate resolved MCP-server map retains last-wins precedence.
-2. Have `gh aw doctor` token scanning and the bash-allowlist and CLI-proxy codemods read `tools` and `mcp-servers` from `ImportsResult.Frontmatters` instead of parsing JSON strings.
+2. Have `gh aw doctor` token scanning and the bash-allowlist and CLI-proxy codemods read `tools` and `mcp-servers` from `ImportsResult.Frontmatters` instead of parsing JSON strings. Doctor skips tool entries shadowed within the same import.
 3. Build `gh aw mcp inspect` frontmatter from the immutable `SourceDocument`, overlaid with the resolved tools and servers, instead of the mutable raw frontmatter map.
 4. Remove `MergedTools` and `MergedMCPServers` from `ImportsResult` and the import accumulator. Validate unchanged imported frontmatter from the existing parse instead of rereading the file.
 5. Keep legacy markdown include tool blocks on their existing text path.

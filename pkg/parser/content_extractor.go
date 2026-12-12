@@ -40,8 +40,7 @@ func extractToolsFromFrontmatter(frontmatter map[string]any) (string, error) {
 		return "{}", nil
 	}
 
-	// Convert to JSON string. On marshal failure, return an empty object to
-	// match the behaviour of extractToolsFromContent (defensive, not a hard error).
+	// Legacy include extraction treats unencodable tool configuration as empty.
 	extractedJSON, err := json.Marshal(extracted)
 	if err != nil {
 		return "{}", nil

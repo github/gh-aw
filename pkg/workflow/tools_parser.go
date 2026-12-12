@@ -687,10 +687,13 @@ func parseMCPServerConfig(val any) MCPServerConfig { //nolint:largefunc // Exist
 		config.Type = mcpType
 	}
 
-	if version, ok := configMap["version"].(string); ok {
+	switch version := configMap["version"].(type) {
+	case string:
 		config.Version = version
-	} else if versionNum, ok := configMap["version"].(float64); ok {
-		config.Version = fmt.Sprintf("%.0f", versionNum)
+	case int, int64, uint, uint64:
+		config.Version = fmt.Sprint(version)
+	case float64:
+		config.Version = fmt.Sprintf("%.0f", version)
 	}
 
 	if toolsets, ok := configMap["toolsets"].([]any); ok {

@@ -82,7 +82,7 @@ func TestDoctorTokensDiscoverImportedToolsAndMCPServers(t *testing.T) {
 	file := filepath.Join(root, "main.md")
 	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - tools-shared.md\n  - mcp-shared.md\n---\nPrompt\n"), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "tools-shared.md"), []byte("---\ntools:\n  github:\n    github-token: ${{ secrets.IMPORTED_GITHUB_TOKEN }}\n---\nTools\n"), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "mcp-shared.md"), []byte("---\nmcp-servers:\n  custom:\n    url: https://mcp.example.com\n    headers:\n      Authorization: Bearer ${{ secrets.IMPORTED_MCP_TOKEN }}\n---\nMCP\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "mcp-shared.md"), []byte("---\ntools:\n  github:\n    github-token: ${{ secrets.SHADOWED_TOKEN }}\nmcp-servers:\n  github:\n    url: https://mcp.example.com\n    headers:\n      Authorization: Bearer ${{ secrets.IMPORTED_MCP_TOKEN }}\n---\nMCP\n"), 0600))
 
 	names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
 	require.NoError(t, err)
