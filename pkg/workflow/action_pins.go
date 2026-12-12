@@ -430,8 +430,11 @@ func (c *Compiler) getCachedActionPin(repo string, data *WorkflowData) string {
 // preferring the compiler's shared cache and resolver over embedded pins.
 func getCachedActionPinWithPins(repo string, data *WorkflowData, pins actionPinServices) string {
 	pinCtx := pinContextWithoutActionMappings(data, pins)
-	cache := pins.effectiveCache()
-	if data != nil && pins.resolver != nil && cache != nil {
+	return resolveCachedActionPin(repo, pinCtx, pins.effectiveCache())
+}
+
+func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *ActionCache) string {
+	if pinCtx != nil && pinCtx.Resolver != nil && cache != nil {
 		latestEmbedded, hasEmbedded := getLatestActionPinByRepo(repo)
 		newestVersion := semverutil.ParseVersion(latestEmbedded.Version)
 		version := latestEmbedded.Version

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -84,6 +85,11 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 	actionMode := DetectActionMode(GetVersion())
 	resolver := opts.Resolver
 	setupActionRef := ResolveSetupActionReference(ctx, actionMode, GetVersion(), "", resolver)
+	var cache *ActionCache
+	if shared, ok := resolver.(*ActionResolver); ok && shared != nil {
+		cache = shared.cache
+	}
+	pinContext := &actionpins.PinContext{Ctx: ctx, Resolver: resolver}
 
 	helpCommands := buildHelpCommandEntries(workflowDataList)
 	helpCommandEnabled := repoConfig.IsHelpCommandEnabled()
@@ -94,7 +100,8 @@ func GenerateCentralSlashCommandWorkflow(ctx context.Context, opts GenerateCentr
 		mergedEvents,
 		resolveCentralSlashRunsOn(workflowDataList),
 		setupActionRef,
-		resolver,
+		resolveCachedActionPin("actions/checkout", pinContext, cache),
+		resolveCachedActionPin("actions/github-script", pinContext, cache),
 		helpCommands,
 		helpCommandEnabled,
 		shouldIncludeLockFileLogo(repoConfig, opts.NoLogo),
@@ -325,7 +332,8 @@ func buildCentralSlashCommandWorkflowYAML(
 	mergedEvents map[string]map[string]struct{},
 	runsOn string,
 	setupActionRef string,
-	resolver SHAResolver,
+	checkoutRef string,
+	githubScriptRef string,
 	helpCommands []helpCommandEntry,
 	helpCommandEnabled bool,
 	logo bool,
@@ -373,7 +381,7 @@ jobs:
 	b.WriteString(`
     steps:
       - name: Checkout repository
-        uses: ` + getCachedActionPinFromResolver("actions/checkout", resolver) + `
+        uses: ` + checkoutRef + `
         with:
           persist-credentials: false
 
@@ -383,7 +391,7 @@ jobs:
           destination: ` + SetupActionDestination + `
 
       - name: Route slash command
-        uses: ` + getCachedActionPinFromResolver("actions/github-script", resolver) + `
+        uses: ` + githubScriptRef + `
         # runner-guard:ignore RGS-016 -- routing tables below contain emoji variation selectors (U+FE0F) and zero-width joiners (U+200D) used to render standard emoji sequences, not steganographic payloads.
         env:
           GH_AW_SLASH_ROUTING: '` + escapeYAMLSingleQuoted(string(slashRoutesJSON)) + `'
