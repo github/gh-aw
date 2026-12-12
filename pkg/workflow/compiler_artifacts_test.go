@@ -568,16 +568,13 @@ ambient-folders:
 	}
 	lockYAML := string(lockContent)
 
-	for _, want := range []string{
-		"Stage ambient folders for activation artifact",
-		"GH_AW_AMBIENT_FOLDERS: \".squad src/context\"",
-		"/tmp/gh-aw/ambient-folders",
+	for _, stepName := range []string{
+		constants.ActivationStageAmbientFoldersStepName,
 		"Restore ambient folders from activation artifact",
-		".squad",
 	} {
-		if !strings.Contains(lockYAML, want) {
-			t.Fatalf("Expected compiled workflow to contain %q, got:\n%s", want, lockYAML)
-		}
+		step := extractWorkflowStepByName(t, lockYAML, stepName)
+		assert.Contains(t, step, "\n          GH_AW_AMBIENT_FOLDERS: \".squad src/context\"\n", stepName)
+		assert.Contains(t, step, "/tmp/gh-aw/ambient-folders", stepName)
 	}
 }
 
