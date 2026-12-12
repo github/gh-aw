@@ -243,18 +243,25 @@ const OTELSentryEndpointSecretName = "GH_AW_OTEL_SENTRY_ENDPOINT"
 // Strict security (no sudo) is the default since AWF v0.27.32.
 const AWFDefaultCommand CommandPrefix = "awf"
 
-// AWFPrivilegedCommand names exported variables explicitly because sudo-rs ignores
+// privilegedAWFEnv names exported variables explicitly because sudo-rs ignores
 // whole-environment preservation (-E). Only names, never credential values, enter
 // sudo's arguments. Restore PATH for host tools but execute the trusted system AWF.
-const AWFPrivilegedCommand = `sudo --preserve-env="$(compgen -e | paste -sd, -)" /usr/bin/env PATH="$PATH" /usr/local/bin/awf`
+const privilegedAWFEnv = `sudo --preserve-env="$(compgen -e | paste -sd, -)" /usr/bin/env PATH="$PATH"`
+
+// AWFPrivilegedCommand runs the trusted system AWF with the invoking environment.
+const AWFPrivilegedCommand = privilegedAWFEnv + ` /usr/local/bin/awf`
+
+// AWF checks the runner identity on the host before launching a microVM. Pass
+// the runner-provided values across sudo even if its environment policy drops them.
+const privilegedMicroVMAWFCommand = privilegedAWFEnv + ` GITHUB_ACTIONS="${GITHUB_ACTIONS:-}" RUNNER_ENVIRONMENT="${RUNNER_ENVIRONMENT:-}" /usr/local/bin/awf`
 
 // AWFCloudHypervisorCommand runs AWF with the host privileges required to
 // create a Cloud Hypervisor VM while preserving the runner paths it consumes.
 // sudo supplies SUDO_UID and SUDO_GID for AWF to recover the invoking identity.
-const AWFCloudHypervisorCommand = AWFPrivilegedCommand
+const AWFCloudHypervisorCommand = privilegedMicroVMAWFCommand
 
 // AWFNVXCommand runs AWF with the host privileges required to create NVX microVMs.
-const AWFNVXCommand = AWFPrivilegedCommand
+const AWFNVXCommand = privilegedMicroVMAWFCommand
 
 // DefaultCloudHypervisorVCPUs and DefaultCloudHypervisorMemoryMiB are the
 // minimum viable guest sizing defaults for the Cloud Hypervisor agent runtime.

@@ -11,6 +11,12 @@ import (
 
 func TestZeroConfig(t *testing.T) {
 	var cfg Config
+	assert.False(t, cfg.Reaction.Configured())
+	assert.False(t, cfg.Reaction.Active())
+	assert.True(t, cfg.Reaction.IncludesIssues())
+	assert.True(t, cfg.Reaction.IncludesPullRequests())
+	assert.True(t, cfg.Reaction.IncludesDiscussions())
+	assert.False(t, cfg.Reaction.CleanupEnabled())
 	assert.False(t, cfg.StatusComment.Configured())
 	assert.False(t, cfg.StatusComment.Enabled())
 	assert.False(t, cfg.StatusComment.Started())
@@ -19,6 +25,146 @@ func TestZeroConfig(t *testing.T) {
 	assert.True(t, cfg.StatusComment.IncludesPullRequests())
 	assert.True(t, cfg.StatusComment.IncludesDiscussions())
 	assert.False(t, cfg.LockForAgent)
+}
+
+func TestDecodeReactionScalar(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    any
+		wantType ReactionType
+		wantErr  string
+	}{
+		{name: "string +1", input: "+1", wantType: ReactionPlusOne},
+		{name: "string -1", input: "-1", wantType: ReactionMinusOne},
+		{name: "string laugh", input: "laugh", wantType: ReactionLaugh},
+		{name: "string confused", input: "confused", wantType: ReactionConfused},
+		{name: "string heart", input: "heart", wantType: ReactionHeart},
+		{name: "string hooray", input: "hooray", wantType: ReactionHooray},
+		{name: "string rocket", input: "rocket", wantType: ReactionRocket},
+		{name: "string eyes", input: "eyes", wantType: ReactionEyes},
+		{name: "string none", input: "none", wantType: ReactionNone},
+		{name: "int 1 becomes +1", input: int(1), wantType: ReactionPlusOne},
+		{name: "int -1 becomes -1", input: int(-1), wantType: ReactionMinusOne},
+		{name: "int64 1 becomes +1", input: int64(1), wantType: ReactionPlusOne},
+		{name: "int64 -1 becomes -1", input: int64(-1), wantType: ReactionMinusOne},
+		{name: "uint64 1 becomes +1", input: uint64(1), wantType: ReactionPlusOne},
+		{name: "float64 1.0 becomes +1", input: float64(1.0), wantType: ReactionPlusOne},
+		{name: "float64 -1.0 becomes -1", input: float64(-1.0), wantType: ReactionMinusOne},
+		{name: "unsupported string", input: "thumbsup", wantErr: "reaction value 'thumbsup' is not supported. Valid reactions are:"},
+		{name: "empty string", input: "", wantErr: "reaction value '' is not supported. Valid reactions are:"},
+		{name: "random string", input: "random", wantErr: "reaction value 'random' is not supported. Valid reactions are:"},
+		{name: "uppercase rejected", input: "HEART", wantErr: "reaction value 'HEART' is not supported. Valid reactions are:"},
+		{name: "mixed case rejected", input: "Laugh", wantErr: "reaction value 'Laugh' is not supported. Valid reactions are:"},
+		{name: "int 2 invalid", input: int(2), wantErr: "reaction value '2' is not supported, expected one of"},
+		{name: "int 0 invalid", input: int(0), wantErr: "reaction value '0' is not supported, expected one of"},
+		{name: "uint64 2 invalid", input: uint64(2), wantErr: "reaction value '2' is not supported, expected one of"},
+		{name: "float64 2.0 invalid", input: float64(2.0), wantErr: "reaction value '2' is not supported, expected one of"},
+		{name: "bool invalid", input: true, wantErr: "reaction has type bool, expected a string or integer value"},
+		{name: "nil invalid", input: nil, wantErr: "reaction has type <nil>, expected a string or integer value"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Decode(map[string]any{"reaction": tt.input})
+			if tt.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantType, cfg.Reaction.Type)
+			assert.True(t, cfg.Reaction.Configured())
+			assert.True(t, cfg.Reaction.IncludesIssues())
+			assert.True(t, cfg.Reaction.IncludesPullRequests())
+			assert.True(t, cfg.Reaction.IncludesDiscussions())
+			assert.False(t, cfg.Reaction.RemoveOnComplete)
+		})
+	}
+}
+
+func TestDecodeReactionObject(t *testing.T) {
+	t.Run("empty object defaults to eyes with all targets enabled", func(t *testing.T) {
+		cfg, err := Decode(map[string]any{"reaction": map[string]any{}})
+		require.NoError(t, err)
+		assert.Equal(t, ReactionConfig{Type: ReactionEyes}, cfg.Reaction)
+		assert.True(t, cfg.Reaction.Active())
+		assert.True(t, cfg.Reaction.IncludesIssues())
+		assert.True(t, cfg.Reaction.IncludesPullRequests())
+		assert.True(t, cfg.Reaction.IncludesDiscussions())
+		assert.False(t, cfg.Reaction.CleanupEnabled())
+	})
+
+	t.Run("per-event switches and remove-on-complete", func(t *testing.T) {
+		cfg, err := Decode(map[string]any{
+			"reaction": map[string]any{
+				"type":               "rocket",
+				"issues":             false,
+				"pull-requests":      true,
+				"discussions":        false,
+				"remove-on-complete": true,
+			},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, ReactionConfig{
+			Type:                 ReactionRocket,
+			RemoveOnComplete:     true,
+			IssuesDisabled:       true,
+			PullRequestsDisabled: false,
+			DiscussionsDisabled:  true,
+		}, cfg.Reaction)
+		assert.False(t, cfg.Reaction.IncludesIssues())
+		assert.True(t, cfg.Reaction.IncludesPullRequests())
+		assert.False(t, cfg.Reaction.IncludesDiscussions())
+		assert.True(t, cfg.Reaction.CleanupEnabled())
+	})
+
+	t.Run("type none disables cleanup even when remove-on-complete is true", func(t *testing.T) {
+		cfg, err := Decode(map[string]any{
+			"reaction": map[string]any{
+				"type":               "none",
+				"remove-on-complete": true,
+			},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, ReactionNone, cfg.Reaction.Type)
+		assert.True(t, cfg.Reaction.Configured())
+		assert.False(t, cfg.Reaction.Active())
+		assert.True(t, cfg.Reaction.RemoveOnComplete)
+		assert.False(t, cfg.Reaction.CleanupEnabled())
+	})
+
+	t.Run("numeric type in object", func(t *testing.T) {
+		cfg, err := Decode(map[string]any{"reaction": map[string]any{"type": 1}})
+		require.NoError(t, err)
+		assert.Equal(t, ReactionPlusOne, cfg.Reaction.Type)
+	})
+
+	t.Run("all targets disabled is rejected", func(t *testing.T) {
+		_, err := Decode(map[string]any{
+			"reaction": map[string]any{
+				"type":          "eyes",
+				"issues":        false,
+				"pull-requests": false,
+				"discussions":   false,
+			},
+		})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "reaction object has all targets disabled")
+	})
+
+	t.Run("non-boolean target fields are rejected", func(t *testing.T) {
+		for _, field := range []string{"issues", "pull-requests", "discussions", "remove-on-complete"} {
+			_, err := Decode(map[string]any{"reaction": map[string]any{field: "sometimes"}})
+			require.Error(t, err, field)
+			assert.Contains(t, err.Error(), "reaction."+field+" has type string, expected a boolean value")
+		}
+	})
+
+	t.Run("invalid object type is rejected", func(t *testing.T) {
+		_, err := Decode(map[string]any{"reaction": map[string]any{"type": "thumbsup"}})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "reaction value 'thumbsup' is not supported. Valid reactions are:")
+	})
 }
 
 func TestDecodeEmptyOrNilOnMap(t *testing.T) {
@@ -202,17 +348,21 @@ func TestDecodeLockForAgent(t *testing.T) {
 }
 
 func TestResolve(t *testing.T) {
-	t.Run("non-command workflow leaves unconfigured status-comment off", func(t *testing.T) {
+	t.Run("non-command workflow leaves unconfigured reaction and status-comment off", func(t *testing.T) {
 		resolved, err := Resolve(Config{}, false)
 		require.NoError(t, err)
+		assert.False(t, resolved.Reaction.Configured())
+		assert.False(t, resolved.Reaction.Active())
 		assert.False(t, resolved.StatusComment.Configured())
 		assert.False(t, resolved.StatusComment.Enabled())
 		assert.False(t, resolved.StatusComment.Started())
 	})
 
-	t.Run("command workflow defaults unconfigured status-comment to enabled", func(t *testing.T) {
+	t.Run("command workflow defaults unconfigured reaction to eyes and status-comment to enabled", func(t *testing.T) {
 		resolved, err := Resolve(Config{}, true)
 		require.NoError(t, err)
+		assert.Equal(t, ReactionConfig{Type: ReactionEyes}, resolved.Reaction)
+		assert.True(t, resolved.Reaction.Active())
 		assert.True(t, resolved.StatusComment.Configured())
 		assert.True(t, resolved.StatusComment.Enabled())
 		assert.True(t, resolved.StatusComment.Started())
@@ -222,11 +372,30 @@ func TestResolve(t *testing.T) {
 		assert.True(t, resolved.StatusComment.IncludesDiscussions())
 	})
 
+	t.Run("explicit reaction none overrides command default without suppressing status-comment", func(t *testing.T) {
+		resolved, err := Resolve(Config{
+			Reaction: ReactionConfig{Type: ReactionNone},
+		}, true)
+		require.NoError(t, err)
+		assert.Equal(t, ReactionConfig{Type: ReactionNone}, resolved.Reaction)
+		assert.True(t, resolved.Reaction.Configured())
+		assert.False(t, resolved.Reaction.Active())
+		assert.True(t, resolved.StatusComment.Started())
+	})
+
+	t.Run("explicit reaction is preserved with command trigger", func(t *testing.T) {
+		in := ReactionConfig{Type: ReactionHeart, RemoveOnComplete: true, PullRequestsDisabled: true}
+		resolved, err := Resolve(Config{Reaction: in}, true)
+		require.NoError(t, err)
+		assert.Equal(t, in, resolved.Reaction)
+	})
+
 	t.Run("explicit false stays disabled on command workflow", func(t *testing.T) {
 		resolved, err := Resolve(Config{
 			StatusComment: StatusCommentConfig{Mode: StatusCommentDisabled},
 		}, true)
 		require.NoError(t, err)
+		assert.Equal(t, ReactionEyes, resolved.Reaction.Type)
 		assert.True(t, resolved.StatusComment.Configured())
 		assert.False(t, resolved.StatusComment.Enabled())
 		assert.False(t, resolved.StatusComment.Started())
@@ -245,6 +414,7 @@ func TestResolve(t *testing.T) {
 			LockForAgent:  true,
 		}, true)
 		require.NoError(t, err)
+		assert.Equal(t, ReactionEyes, resolved.Reaction.Type)
 		assert.True(t, resolved.StatusComment.Configured())
 		assert.True(t, resolved.StatusComment.Enabled())
 		assert.False(t, resolved.StatusComment.Started())
@@ -269,6 +439,11 @@ func TestResolve(t *testing.T) {
 
 func TestDryRun(t *testing.T) {
 	original := Config{
+		Reaction: ReactionConfig{
+			Type:                 ReactionEyes,
+			RemoveOnComplete:     true,
+			PullRequestsDisabled: true,
+		},
 		StatusComment: StatusCommentConfig{
 			Mode:                 StatusCommentFailureOnly,
 			PullRequestsDisabled: true,
@@ -277,6 +452,10 @@ func TestDryRun(t *testing.T) {
 	}
 
 	dry := original.DryRun()
+	assert.Equal(t, ReactionNone, dry.Reaction.Type)
+	assert.False(t, dry.Reaction.RemoveOnComplete)
+	assert.False(t, dry.Reaction.Active())
+	assert.False(t, dry.Reaction.CleanupEnabled())
 	assert.Equal(t, StatusCommentDisabled, dry.StatusComment.Mode)
 	assert.False(t, dry.StatusComment.Enabled())
 	assert.False(t, dry.StatusComment.Started())
@@ -285,6 +464,8 @@ func TestDryRun(t *testing.T) {
 	assert.Equal(t, dry, dry.DryRun(), "DryRun must be idempotent")
 
 	// Verify original is not mutated.
+	assert.Equal(t, ReactionEyes, original.Reaction.Type)
+	assert.True(t, original.Reaction.RemoveOnComplete)
 	assert.Equal(t, StatusCommentFailureOnly, original.StatusComment.Mode)
 	assert.True(t, original.LockForAgent)
 }

@@ -25,19 +25,18 @@ func (c *Compiler) buildInitialWorkflowData(
 		return nil, err
 	}
 
-	inlinedImports := resolveInlinedImports(result.Frontmatter)
+	policy, err := c.resolveWorkflowPolicy(result.Frontmatter, importsResult)
+	if err != nil {
+		return nil, err
+	}
 
 	// When inlined-imports is true, agent file content is already inlined via ImportPaths → step 1b.
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
 	agentFile := importsResult.AgentFile
 	agentImportSpec := importsResult.AgentImportSpec
-	if inlinedImports {
+	if policy.InlinedImports {
 		agentFile = ""
 		agentImportSpec = ""
-	}
-	docs := c.extractMetadataDocs(result.Frontmatter)
-	if docs == "" {
-		docs = importsResult.MergedMetadataDocs
 	}
 
 	parsedFrontmatter := toolsResult.parsedFrontmatter
@@ -56,7 +55,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		RawMarkdown:               result.Markdown,
 		Description:               parsedFrontmatter.Description,
 		Intent:                    parsedFrontmatter.Intent,
-		Docs:                      docs,
+		Docs:                      policy.Docs,
 		Source:                    parsedFrontmatter.Source,
 		Redirect:                  parsedFrontmatter.Redirect,
 		TrackerID:                 parsedFrontmatter.TrackerID,
@@ -107,7 +106,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
 		TrialMode:                 c.trialMode,
 		TrialLogicalRepo:          c.trialLogicalRepoSlug,
-		UseSamples:                c.samplesEnabledFromImports(result.Frontmatter, importsResult.MergedFeatures),
+		UseSamples:                policy.UseSamples,
 		StrictMode:                c.strictMode,
 		AllowActionRefs:           c.allowActionRefs,
 		ValidateAWFConfig:         !c.skipValidation,
@@ -116,7 +115,9 @@ func (c *Compiler) buildInitialWorkflowData(
 		ResolvedMCPServers:        toolsResult.resolvedMCPServers,
 		HasExplicitGitHubTool:     toolsResult.hasExplicitGitHubTool,
 		ActionMode:                c.actionMode,
-		InlinedImports:            inlinedImports,
+		InlinedImports:            policy.InlinedImports,
+		TopLevelGitHubApp:         policy.GitHubApp,
+		Slices:                    FeatureSlices{WorkflowPolicy: policy},
 		EngineConfigSteps:         engineSetup.configSteps,
 	}
 	if importsResult.MergedConcurrency != "" && !hasExplicitConcurrencyGroup(result.Frontmatter) {

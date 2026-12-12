@@ -11,20 +11,20 @@ Use these instructions when creating or updating workflows that mention Docker, 
 
 - Omit `sandbox.agent.runtime` for the default Docker agent runtime.
 - Set `sandbox.agent.runtime: docker-sudo-iptables` only when the workflow needs `sandbox.agent.allow-host-ports` or published GitHub Actions service ports.
-- Set `sandbox.agent.runtime: cloud-hypervisor` only for the preview microVM runtime on a GitHub-hosted Ubuntu x86_64 runner with `/dev/kvm`.
+- Select `sandbox.agent.runtime: cloud-hypervisor` or `nvx` explicitly for a microVM primary agent.
 - Set `runner.topology: arc-dind` for ARC or equivalent Kubernetes runners that use a Docker-in-Docker sidecar. This is a runner topology, not an agent runtime.
 
 ## Compatibility
 
-- Do not combine `runner.topology: arc-dind` with `sandbox.agent.runtime: cloud-hypervisor`.
+- Do not combine `runner.topology: arc-dind` with either microVM runtime.
 - ARC DinD workflows must be rootless: do not add `sudo`, `apt-get install`, or other host package bootstrap steps.
-- Cloud Hypervisor requires `RUNNER_ENVIRONMENT=github-hosted`, Ubuntu Linux x86_64, and `/dev/kvm`; it is not supported on self-hosted or ARC DinD runners.
+- For self-hosted microVMs, use AWF `v0.29.26+` and the [operator-provisioned runner profile](../../docs/src/content/docs/reference/agent-runtimes.md#self-hosted-microvm-requirements). Do not use containerized jobs or override runner metadata. Failed checks stop the job; no Docker agent fallback.
 
 ## Cloud Hypervisor guidance (preview)
 
 - The compiler emits host preflight and release-asset provisioning steps that download and checksum-verify the pinned Cloud Hypervisor bundle before AWF starts.
 - AWF launches with the host privileges required to create the VM but keeps strict network isolation. The guest defaults to 2 vCPUs and 4096 MiB.
-- Not supported: `tools.github.mode: gh-proxy`, integrity reactions, `sandbox.agent.allow-host-ports`, GitHub Actions services with published ports, and enclaves.
+- Not supported: `tools.github.mode: gh-proxy`, integrity reactions, `sandbox.agent.allow-host-ports`, or published service ports. Cloud Hypervisor [enclaves](enclaves.md) remain GitHub-hosted only.
 - If the runner does not meet the preview requirements, omit `sandbox.agent.runtime` to use Docker.
 
 ## ARC DinD guidance

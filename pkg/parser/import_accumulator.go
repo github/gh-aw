@@ -40,13 +40,9 @@ type importAccumulator struct {
 	mcpScripts               []string
 	bots                     []string
 	botsSet                  map[string]bool
-	labels                   []string
-	labelsSet                map[string]bool
 	sandboxAgentMounts       []string
 	sandboxAgentMountsSet    map[string]bool
 	caches                   []string
-	features                 []map[string]any
-	metadataDocs             string
 	models                   []map[string][]string // model alias maps from each imported file (appended in import order)
 	modelPolicies            []map[string][]string // model policy sets from each imported file (appended in import order)
 	modelCosts               []map[string]any      // model pricing overlays from each imported file (appended in import order)
@@ -56,8 +52,6 @@ type importAccumulator struct {
 	agentImportSpec          string
 	repositoryImports        []string
 	importInputs             map[string]any
-	// First top-level github-app found across all imported files (first-wins strategy)
-	topLevelGitHubApp string // JSON-encoded GitHubAppConfig
 	// First engine.mcp.tool-timeout / engine.mcp.session-timeout found across all imported files (first-wins strategy)
 	mergedEngineMCPToolTimeout    string // Go duration string (e.g. "10m", "30s")
 	mergedEngineMCPSessionTimeout string // Go duration string (e.g. "4h", "30m")
@@ -94,7 +88,6 @@ type importAccumulator struct {
 func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
 		botsSet:                 make(map[string]bool),
-		labelsSet:               make(map[string]bool),
 		importInputs:            make(map[string]any),
 		envSources:              make(map[string]string),
 		sandboxAgentMountsSet:   make(map[string]bool),
@@ -105,8 +98,8 @@ func newImportAccumulator() *importAccumulator {
 // toImportsResult converts the accumulated state to a final ImportsResult.
 // topologicalOrder is the result from topologicalSortImports.
 func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *ImportsResult {
-	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d, engines=%d, bots=%d, labels=%d",
-		len(topologicalOrder), len(acc.importPaths), len(acc.engines), len(acc.bots), len(acc.labels))
+	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d, engines=%d, bots=%d",
+		len(topologicalOrder), len(acc.importPaths), len(acc.engines), len(acc.bots))
 	result := acc.buildImportsResult()
 	result.ImportedFiles = topologicalOrder
 	return result
@@ -145,13 +138,10 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedPermissions:             acc.permissionsBuilder.String(),
 		MergedBots:                    acc.bots,
 		MergedPostSteps:               acc.postStepsBuilder.String(),
-		MergedLabels:                  acc.labels,
 		MergedCaches:                  acc.caches,
 		MergedJobs:                    acc.jobsBuilder.String(),
 		MergedEnv:                     acc.envBuilder.String(),
 		MergedEnvSources:              acc.envSources,
-		MergedFeatures:                acc.features,
-		MergedMetadataDocs:            acc.metadataDocs,
 		MergedModels:                  acc.models,
 		MergedModelPolicies:           acc.modelPolicies,
 		MergedModelCosts:              acc.modelCosts,
@@ -168,7 +158,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 	return result
 }
 func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult) {
-	result.MergedTopLevelGitHubApp = acc.topLevelGitHubApp
 	result.MergedEngineMCPToolTimeout = acc.mergedEngineMCPToolTimeout
 	result.MergedEngineMCPSessionTimeout = acc.mergedEngineMCPSessionTimeout
 	result.MergedEngineModel = acc.mergedEngineModel

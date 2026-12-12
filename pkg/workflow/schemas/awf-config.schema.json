@@ -826,7 +826,7 @@
         "containerRuntime": {
           "type": "string",
           "enum": ["docker", "gvisor", "sbx", "cloud-hypervisor", "nvx"],
-          "description": "Runtime for the primary agent, independent of enclave executor runtimes. The nvx runtime selects the explicit Linux x86_64 KVM one-shot microVM preview."
+          "description": "Runtime for the primary agent. \"gvisor\" uses runsc in Docker Compose. \"sbx\" uses a Docker sbx microVM. \"cloud-hypervisor\" selects the explicit Ubuntu x86_64 KVM Cloud Hypervisor v53.0 workload preview. \"nvx\" selects the explicit Linux x86_64 KVM NVX one-shot microVM preview. Infrastructure containers always use the default runc runtime."
         },
         "memoryLimit": {
           "type": "string",
@@ -968,13 +968,18 @@
     },
     "cloudHypervisor": {
       "type": "object",
-      "description": "Cloud Hypervisor v53.0 microVM preview configuration. Requires the --container-runtime cloud-hypervisor CLI flag (or enclaves[].runtime: \"cloud-hypervisor\"), plus previewEnabled, to execute workloads; supported only on GitHub-hosted Ubuntu x86_64 KVM runners.",
+      "description": "Cloud Hypervisor v53.0 microVM preview configuration. Requires either container.containerRuntime: \"cloud-hypervisor\" or enclaves[].runtime: \"cloud-hypervisor\", plus previewEnabled, to execute workloads.",
       "additionalProperties": false,
       "properties": {
         "previewEnabled": {
           "type": "boolean",
           "default": false,
-          "description": "Enable the Cloud Hypervisor v53.0 workload-execution preview. Requires the --container-runtime cloud-hypervisor CLI flag (or enclaves[].runtime: \"cloud-hypervisor\"), plus a GitHub-hosted Ubuntu x86_64 KVM runner."
+          "description": "Enable the Cloud Hypervisor v53.0 workload-execution preview. Runs on GitHub-hosted Ubuntu x86_64 KVM runners; self-hosted Actions runners automatically use the strict self-hosted profile."
+        },
+        "selfHosted": {
+          "type": "boolean",
+          "default": false,
+          "description": "Require a self-hosted Ubuntu 24.04 x86_64 GitHub Actions runner with KVM. The same profile is selected automatically on self-hosted runners. Primary agent only, without enclaves or unattested artifacts. Never falls back to Docker."
         },
         "mountPolicy": {
           "type": "string",

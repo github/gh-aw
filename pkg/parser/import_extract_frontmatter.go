@@ -57,8 +57,8 @@ func (acc *importAccumulator) extractImportFields(content []byte, item importQue
 	// Phase 4: Extract scalar and builder-based configuration fields.
 	acc.extractConfigFields(fm, item.fullPath)
 
-	// Phase 5: Extract activation, authentication, and access-control fields.
-	acc.extractActivationFields(fm, item)
+	// Phase 5: Merge bot allowlists.
+	acc.mergeBots(fm)
 
 	// Phase 6: Extract step, job, and environment fields.
 	if err := acc.extractStepAndJobFields(fm, item.importPath); err != nil {

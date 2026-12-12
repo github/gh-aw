@@ -214,8 +214,6 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 	assert.Contains(t, workflowData.RunName, "Test Run")
 	assert.NotEmpty(t, workflowData.Env)
 	assert.Contains(t, workflowData.Env, "NODE_ENV")
-	assert.NotEmpty(t, workflowData.Features)
-	assert.Contains(t, workflowData.Features, "mcp-scripts")
 	assert.NotEmpty(t, workflowData.If)
 	assert.Contains(t, workflowData.If, "github.event_name")
 	assert.NotEmpty(t, workflowData.TimeoutMinutes)
@@ -247,7 +245,6 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, workflowData.Env)
-	assert.Empty(t, workflowData.Features)
 	assert.Empty(t, workflowData.If)
 	assert.Empty(t, workflowData.TimeoutMinutes)
 	assert.Empty(t, workflowData.RunsOn)
@@ -1926,7 +1923,7 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 			"contents": "read",
 		},
 		"timeout-minutes": 30,
-		// Missing: network, concurrency, run-name, env, features, if, runs-on, environment, container, cache
+		// Missing: network, concurrency, run-name, env, if, runs-on, environment, container, cache
 	}
 
 	compiler.extractYAMLSections(frontmatter, workflowData)
@@ -1941,7 +1938,6 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, workflowData.Env)
-	assert.Empty(t, workflowData.Features)
 	assert.Empty(t, workflowData.If)
 	assert.Empty(t, workflowData.RunsOn)
 	assert.Empty(t, workflowData.Environment)
