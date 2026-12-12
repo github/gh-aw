@@ -160,6 +160,21 @@ func TestDecodeEmptyStringImplementationMatchesSchema(t *testing.T) {
 	assert.Empty(t, cfg.Tools["empty-script"].Script)
 }
 
+func TestDecodeToolNames(t *testing.T) {
+	tool := map[string]any{"description": "Example tool", "run": "echo hello"}
+	cfg, err := Decode(map[string]any{"tool_2-name": tool, "mode": "http"})
+	require.NoError(t, err)
+	require.Len(t, cfg.Tools, 1)
+	require.Contains(t, cfg.Tools, "tool_2-name")
+
+	for _, name := range []string{"", "Tool", "2tool", "tool name", "invalid/name"} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Decode(map[string]any{name: tool})
+			require.ErrorContains(t, err, "must start with a lowercase letter")
+		})
+	}
+}
+
 func TestDecodeValidationErrors(t *testing.T) {
 	tests := []struct {
 		name    string

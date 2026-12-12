@@ -199,6 +199,9 @@ mcp-scripts:
 
 **JSON Schema**: [mcp-scripts-config.schema.json](/gh-aw/schemas/mcp-scripts-config.schema.json)
 
+Tool names must start with a lowercase ASCII letter and contain only lowercase ASCII
+letters, digits, hyphens, or underscores. The reserved `mode` key is ignored.
+
 #### 4.1.1 Ordered Import Resolution
 
 The compiler decodes the main workflow's section and each imported section before merging.

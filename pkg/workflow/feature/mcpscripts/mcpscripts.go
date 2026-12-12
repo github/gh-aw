@@ -4,10 +4,10 @@ package mcpscripts
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +17,8 @@ import (
 )
 
 var log = logger.New("workflow:mcp_scripts")
+
+var toolNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
 // FieldName is the top-level frontmatter key for MCP scripts.
 const FieldName = "mcp-scripts"
@@ -96,8 +98,8 @@ func Decode(section any) (Config, error) {
 		if toolName == "mode" {
 			continue
 		}
-		if strings.TrimSpace(toolName) == "" {
-			return Config{}, errors.New("mcp-scripts tool name must be non-empty")
+		if !toolNamePattern.MatchString(toolName) {
+			return Config{}, fmt.Errorf("mcp-scripts tool name %q must start with a lowercase letter and contain only lowercase letters, digits, hyphens, or underscores", toolName)
 		}
 
 		toolMap, ok := raw[toolName].(map[string]any)
