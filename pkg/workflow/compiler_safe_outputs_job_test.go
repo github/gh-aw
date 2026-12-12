@@ -2470,11 +2470,12 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 	for _, test := range []struct {
 		name   string
 		queue  any
+		dryRun bool
 		staged bool
 		worker bool
 	}{
 		{name: "ordinary"},
-		{name: "queue-disabled", queue: false},
+		{name: "dry-run-worker", queue: map[string]any{"worker": true}, dryRun: true},
 		{name: "queue-reader", queue: true},
 		{name: "worker", queue: map[string]any{"worker": true}, worker: true},
 		{name: "staged-worker", queue: map[string]any{"worker": true}, staged: true},
@@ -2487,6 +2488,9 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 				wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": test.queue})
 				require.NoError(t, err)
 				data.Slices.WorkQueue = wq
+			}
+			if test.dryRun {
+				applyDryRunWorkQueue(data)
 			}
 			before := []string{
 				"      - name: Process Safe Outputs\n",
