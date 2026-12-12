@@ -439,7 +439,7 @@ func staticEnclaveInformationBudgetPromptLines(data *WorkflowData) []string {
 		return nil
 	}
 	var repoLines []string
-	for _, enclave := range data.Enclaves {
+	for _, enclave := range data.Slices.Enclaves.Entries {
 		if enclave == nil || enclave.Agent == nil {
 			continue
 		}

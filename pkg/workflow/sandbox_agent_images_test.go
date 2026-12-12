@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -168,10 +169,10 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 
 	t.Run("requires the shared MCP server and selected enclave executors", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.Enclaves = EnclavesConfig{
-			&EnclaveConfig{Script: &ScriptEnclaveConfig{}},
-			&EnclaveConfig{Agent: &AgentEnclaveConfig{}},
-		}
+		data.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{
+			{Script: &ScriptEnclaveConfig{}},
+			{Agent: &AgentEnclaveConfig{}},
+		}}
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), awfImageRoleEnclaveScript)

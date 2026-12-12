@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
@@ -72,6 +73,8 @@ type FeatureSlices struct {
 	LSP lsp.Resolved
 
 	Commands commands.Config
+
+	Enclaves enclaves.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

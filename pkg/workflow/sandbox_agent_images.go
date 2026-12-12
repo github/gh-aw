@@ -186,8 +186,8 @@ func requiredAWFImageRolesForSidecar(workflowData *WorkflowData, routerSidecar b
 	}
 
 	enclaveEnabled := false
-	for _, enclave := range workflowData.Enclaves {
-		executor, ok := enclaveExecutor(enclave)
+	for _, enclave := range workflowData.Slices.Enclaves.Entries {
+		executor, ok := enclave.Executor()
 		if !ok {
 			continue
 		}
@@ -404,7 +404,7 @@ func validateNoConflictingAWFImageSelectors(workflowData *WorkflowData, firewall
 			"AWF rejects a custom image manifest together with security.sslBump because SSL bump selects a different Squid image.\n\nExample: remove the ssl_bump firewall setting or the images manifest.",
 		)
 	}
-	for _, enclave := range workflowData.Enclaves {
+	for _, enclave := range workflowData.Slices.Enclaves.Entries {
 		if enclave != nil && enclave.Image != "" {
 			return NewValidationError(
 				"sandbox.agent.images",

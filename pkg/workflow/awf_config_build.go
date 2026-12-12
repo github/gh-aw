@@ -53,7 +53,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 		awfConfig.Experimental = &AWFExperimentalConfig{ModelRouting: true}
 	}
 	if config.WorkflowData != nil {
-		awfConfig.Enclaves = buildAWFEnclavesConfig(config.WorkflowData.Enclaves)
+		awfConfig.Enclaves = buildAWFEnclavesConfig(config.WorkflowData.Slices.Enclaves)
 		if err := validateEnclaveDiagnosticsWithCache(config.WorkflowData, actionCache); err != nil {
 			return "", err
 		}

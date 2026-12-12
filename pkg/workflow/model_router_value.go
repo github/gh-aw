@@ -207,7 +207,7 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 	if isReservedRouterModelName(data.Slices.Evals.Model) {
 		return otherJob("evals.model", data.Slices.Evals.Model)
 	}
-	for i, enclave := range data.Enclaves {
+	for i, enclave := range data.Slices.Enclaves.Entries {
 		if enclave != nil && enclave.Agent != nil && isReservedRouterModelName(enclave.Agent.Model) {
 			return otherJob(fmt.Sprintf("enclaves[%d].agent.model", i), enclave.Agent.Model)
 		}

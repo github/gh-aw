@@ -93,7 +93,7 @@ func defaultDockerEnclaveImageRolesWithCache(data *WorkflowData, cache *ActionCa
 		return nil
 	}
 	var roles []string
-	for _, enclave := range data.Enclaves {
+	for _, enclave := range data.Slices.Enclaves.Entries {
 		if enclave == nil || enclave.Runtime == string(AgentRuntimeCloudHypervisor) {
 			continue
 		}
