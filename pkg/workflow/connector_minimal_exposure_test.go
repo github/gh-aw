@@ -32,7 +32,7 @@ func TestConnectorMinimalReadCommentExposure(t *testing.T) {
 				_, parsed, _ := parseAzureDevOpsConsumer(t, "tools:\n  azure-devops: [get-work-item-description]\nsafe-outputs:\n  azure-devops-comment-on-work-item:\n")
 				data, readers, secrets = parsed, []string{"get_work_item_description"}, []string{"AZURE_DEVOPS_READ_TOKEN"}
 			}
-			connector := data.Connectors[provider]
+			connector := data.Connectors.Resolved[provider]
 			require.Equal(t, readers, connector.Agent.ToolNames())
 			require.Equal(t, secrets, connector.Agent.Secrets())
 			effect := "add-comment"

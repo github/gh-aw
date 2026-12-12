@@ -10,7 +10,7 @@ import (
 const gatewayAdmissionJobName = "gateway_admission"
 
 func (c *Compiler) addGatewayAdmissionJob(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	if _, exists := data.Jobs[gatewayAdmissionJobName]; exists {

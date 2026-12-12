@@ -23,8 +23,8 @@ func TestGatewayCommands(t *testing.T) {
 			compiler := newWebhookCompiler()
 			data, err := compiler.ParseWorkflowString(webhookWorkflow("on:\n  gateway-dispatch:\n    orgs: [Github]\n    repos: [github/repo]\n    "+trigger+"\n"), "gateway-review.md")
 			require.NoError(t, err)
-			require.Len(t, data.WebhookSubscriptions, 1)
-			subscription := data.WebhookSubscriptions[0]
+			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+			subscription := data.Connectors.WebhookSubscriptions[0]
 			require.NotNil(t, subscription.CommandFilter)
 			assert.NotEmpty(t, subscription.CommandFilter.Names)
 			assert.NotEmpty(t, subscription.CommandFilter.Events)

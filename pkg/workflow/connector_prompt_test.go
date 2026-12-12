@@ -30,10 +30,10 @@ func TestConnectorContextIsNotImplicitPromptInput(t *testing.T) {
 			data, err := c.ParseWorkflowString(connectorWorkflow(selection.fields), filepath.Join(root, "proof.md"))
 			require.NoError(t, err)
 			if selection.guard {
-				require.NotNil(t, data.Connectors["tracker"])
-				assert.Equal(t, selection.context, data.Connectors["tracker"].Context != nil)
+				require.NotNil(t, data.Connectors.Resolved["tracker"])
+				assert.Equal(t, selection.context, data.Connectors.Resolved["tracker"].Context != nil)
 			} else {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 			}
 
 			sections := c.collectPromptSections(data)
@@ -123,9 +123,9 @@ func TestConnectorRuntimeSetupKeepsSelectedPhaseCredentials(t *testing.T) {
 			assert.NotContains(t, output.String(), "Mint connector "+route+" token tracker/writer")
 			assert.Contains(t, output.String(), "id: "+connectorAppStepID(connectorAppSecret("tracker", "reader")))
 			assert.NotContains(t, output.String(), connectorAppStepID(connectorAppSecret("tracker", "writer")))
-			assert.Equal(t, []string{connectorAppSecret("tracker", "reader")}, data.Connectors["tracker"].Agent.Secrets())
-			assert.Equal(t, []string{connectorAppSecret("tracker", "writer")}, data.Connectors["tracker"].SafeOutputs.Secrets())
-			assert.Equal(t, []string{"get-issue"}, data.Connectors["tracker"].Agent.ToolNames())
+			assert.Equal(t, []string{connectorAppSecret("tracker", "reader")}, data.Connectors.Resolved["tracker"].Agent.Secrets())
+			assert.Equal(t, []string{connectorAppSecret("tracker", "writer")}, data.Connectors.Resolved["tracker"].SafeOutputs.Secrets())
+			assert.Equal(t, []string{"get-issue"}, data.Connectors.Resolved["tracker"].Agent.ToolNames())
 
 			compiled, err := c.CompileToYAML(data, filepath.Join(root, "proof.md"))
 			require.NoError(t, err)

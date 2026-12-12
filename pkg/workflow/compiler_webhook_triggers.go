@@ -53,7 +53,7 @@ func validateCompiledWebhookTriggers(data *WorkflowData) error {
 }
 
 func (c *Compiler) validateWebhookWorkflow(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	if err := c.requireWebhookTriggers(data.Slices.TriggerAccess.Roles); err != nil {

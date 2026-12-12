@@ -130,7 +130,7 @@ func TestServiceNowMarkdownDocumentation(t *testing.T) {
 	compiler.version = "v0.0.0-1-gdc0f368c6c"
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	config := data.Connectors["servicenow"]
+	config := data.Connectors.Resolved["servicenow"]
 	require.NotNil(t, config)
 	assert.Nil(t, config.Context)
 	require.NotNil(t, config.Agent)
@@ -174,7 +174,7 @@ func TestServiceNowMarkdownIndependentSelections(t *testing.T) {
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 			if test.read || test.write {
-				config := data.Connectors["servicenow"]
+				config := data.Connectors.Resolved["servicenow"]
 				require.NotNil(t, config)
 				assert.Equal(t, test.read, config.Agent != nil)
 				assert.Equal(t, test.write, config.SafeOutputs != nil)
@@ -201,7 +201,7 @@ func TestServiceNowMarkdownIndependentSelections(t *testing.T) {
 					assert.Contains(t, string(plan), "x_example.journal")
 				}
 			} else {
-				assert.Empty(t, data.Connectors)
+				assert.Empty(t, data.Connectors.Resolved)
 			}
 			output, err := compiler.CompileToYAML(data, path)
 			require.NoError(t, err)

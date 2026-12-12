@@ -53,11 +53,11 @@ func TestConfluenceConnectorGroupedCompilation(t *testing.T) {
 			c, data, err := parseConfluenceWorkflow(t, document)
 			require.NoError(t, err)
 			if selection == "registration" {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			require.Contains(t, data.Connectors, "confluence")
-			config := data.Connectors["confluence"]
+			require.Contains(t, data.Connectors.Resolved, "confluence")
+			config := data.Connectors.Resolved["confluence"]
 			if selection == "combined" || selection == "tools" {
 				require.NotNil(t, config.Agent)
 				require.Equal(t, []string{"CONFLUENCE_READ_ACCESS_TOKEN"}, config.Agent.Secrets())

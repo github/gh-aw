@@ -27,7 +27,7 @@ func TestConnectorPlanHumanReadable(t *testing.T) {
 	require.NoError(t, os.WriteFile(specPath, spec, 0600))
 	data, err := compiler.ParseWorkflowString(connectorWorkflow("    tools: [get-issue]\n    safe-outputs: [add-comment]\n"), filepath.Join(root, "readable.md"))
 	require.NoError(t, err)
-	config := data.Connectors["tracker"]
+	config := data.Connectors.Resolved["tracker"]
 	env, err := connectorEnv(config.Agent, config)
 	require.NoError(t, err)
 	snapshot, ok := env["GH_AW_CONNECTOR_PLAN"].(string)
@@ -98,7 +98,7 @@ func TestConnectorPlanRenderedMCPPreservesGraphQLVariables(t *testing.T) {
 	require.NoError(t, err)
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearConnectorImport, "tools:\n  linear: [list-issues]\n")
 	require.NoError(t, err)
-	plan := data.Connectors["linear"].Agent
+	plan := data.Connectors.Resolved["linear"].Agent
 	snapshot, err := plan.EncodeJSON()
 	require.NoError(t, err)
 	tool, ok := data.Tools["linear"].(map[string]any)
@@ -270,7 +270,7 @@ func TestConnectorSmokeIssuesMessageMetadata(t *testing.T) {
 	data, err := compiler.ParseWorkflowString(string(source), filepath.Join(root, ".github/workflows/smoke-issues.md"))
 	require.NoError(t, err)
 	plans := map[string]string{}
-	for alias, config := range data.Connectors {
+	for alias, config := range data.Connectors.Resolved {
 		plans[connectorEnvPrefix(alias)+"PLAN"] = config.SafeOutputPlan
 	}
 	for _, test := range []struct {

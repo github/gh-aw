@@ -86,6 +86,8 @@ func newWorkflowBuildContext(parseResult *frontmatterParseResult) *workflowBuild
 
 // setupWorkflowBuildContext initializes engine/tools processing and builds base workflow data.
 func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { //nolint:largefunc // Existing orchestration phase remains centralized.
+	// After schema validation, expand normalized connectors into native MCP
+	// servers, safe outputs, and engine config before downstream consumers run.
 	connectorConfigs, err := c.resolveWorkflowConnectors(ctx.frontmatter.Frontmatter)
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
@@ -156,11 +158,11 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err := c.validateResolvedEngineEnvSecrets(ctx); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
-	if err := validateResolvedConnectorInference(ctx.workflowData, connectorConfigs, collectImportedEnvSources(engineSetup.importsResult.Frontmatters)); err != nil {
+	ctx.workflowData.Connectors.Resolved = connectorConfigs
+	if err := validateResolvedConnectorInference(ctx.workflowData, collectImportedEnvSources(engineSetup.importsResult.Frontmatters)); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
 	ctx.workflowData.WorkflowID = GetWorkflowIDFromPath(ctx.cleanPath)
-	ctx.workflowData.Connectors = connectorConfigs
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
 	ctx.workflowData.SourceDocument = ctx.document
 	return nil

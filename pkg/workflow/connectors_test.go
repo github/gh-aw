@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -66,12 +67,12 @@ func TestConnectorIndependentFrontmatter(t *testing.T) {
 			data, err := c.ParseWorkflowString(connectorWorkflow(test.selection), filepath.Join(root, "proof.md"))
 			require.NoError(t, err)
 			if test.name == "registration" {
-				assert.Empty(t, data.Connectors)
+				assert.Empty(t, data.Connectors.Resolved)
 				assert.NotContains(t, data.Tools, "tracker")
 				return
 			}
-			require.Contains(t, data.Connectors, "tracker")
-			config := data.Connectors["tracker"]
+			require.Contains(t, data.Connectors.Resolved, "tracker")
+			config := data.Connectors.Resolved["tracker"]
 			assert.Equal(t, test.agent, config.Agent != nil)
 			assert.Equal(t, test.context, config.Context != nil)
 			assert.Equal(t, test.write, config.SafeOutputs != nil)
@@ -311,7 +312,7 @@ func TestConnectorAgentJobDoesNotFetchContext(t *testing.T) {
 			path := filepath.Join(root, "proof.md")
 			data, err := c.ParseWorkflowString(connectorWorkflow(selection.fields+"    context:\n      issue-details: {issue: ISSUE-1}\n"), path)
 			require.NoError(t, err)
-			require.NotNil(t, data.Connectors["tracker"].Context)
+			require.NotNil(t, data.Connectors.Resolved["tracker"].Context)
 			output, err := c.CompileToYAML(data, path)
 			require.NoError(t, err)
 
@@ -353,7 +354,7 @@ func TestConnectorLegacyContextInputValidation(t *testing.T) {
 			path := filepath.Join(root, "proof.md")
 			data, err := c.ParseWorkflowString(connectorWorkflow("    context:\n      issue-details: {issue: ISSUE-1}\n"), path)
 			require.NoError(t, err)
-			data.Connectors["tracker"].ContextArgs["issue-details"]["issue"] = test.value
+			data.Connectors.Resolved["tracker"].ContextArgs["issue-details"]["issue"] = test.value
 			_, err = c.CompileToYAML(data, path)
 			require.Error(t, err)
 			if test.name == "expression" {
@@ -374,8 +375,41 @@ func TestConnectorFileAndStringCompilationAgree(t *testing.T) {
 	require.NoError(t, err)
 	fromString, err := c.ParseWorkflowString(content, path)
 	require.NoError(t, err)
-	assert.Equal(t, fromFile.Connectors["tracker"].Plan.Digest, fromString.Connectors["tracker"].Plan.Digest)
+	assert.Equal(t, fromFile.Connectors.Resolved["tracker"].Plan.Digest, fromString.Connectors.Resolved["tracker"].Plan.Digest)
 	require.NotNil(t, fromFile.SourceDocument)
+}
+
+func TestConnectorPreSchemaBoundaryPreservesSourceDocumentAndConsumesRawFrontmatter(t *testing.T) {
+	c, root := awConnectorCompiler(t)
+	c.repoConfig = &RepoConfig{GatewayDispatch: true}
+	c.repoConfigLoaded = true
+	path := filepath.Join(root, ".github", "workflows", "connector-boundary.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0750))
+	content := connectorGatewayWorkflow(t, "on:\n  tracker-issue-created:\ntools:\n  tracker: [get-issue]\n")
+	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+
+	authored, err := aw.Parse(content)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name  string
+		parse func() (*WorkflowData, error)
+	}{
+		{name: "file", parse: func() (*WorkflowData, error) { return c.ParseWorkflowFile(path) }},
+		{name: "string", parse: func() (*WorkflowData, error) { return c.ParseWorkflowString(content, path) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := tc.parse()
+			require.NoError(t, err)
+
+			require.Contains(t, data.Connectors.Resolved, "tracker")
+			require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
+			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+			assert.NotContains(t, data.RawFrontmatter, "connectors", "connectors must be consumed during pre-build expansion")
+			require.NotNil(t, data.SourceDocument)
+			assert.Equal(t, authored.Frontmatter, data.SourceDocument.Frontmatter, "SourceDocument must remain immutable across pre-schema connector preprocessing")
+		})
+	}
 }
 
 func TestConnectorImportAuthorityIsExplicit(t *testing.T) {

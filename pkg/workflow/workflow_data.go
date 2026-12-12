@@ -50,10 +50,8 @@ type WorkflowData struct {
 	IncludedFiles                  []string       // list of files included via @include directives (rendered as comment in lock file)
 	ImportInputs                   map[string]any // input values from imports with inputs (for github.aw.inputs.* substitution)
 	On                             string
-	pullRequestTargetWarned        bool // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
-	WebhookSubscriptions           []WebhookSubscription
-	Connectors                     map[string]*WorkflowConnector
-	connectorInferenceAuth         *connectorInferenceAuthProvenance
+	pullRequestTargetWarned        bool           // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
+	Connectors                     ConnectorState // Compiler-resolved connector plans, webhook subscriptions, and inference-auth provenance
 	Permissions                    string
 	Network                        string // top-level network permissions configuration
 	Concurrency                    string // workflow-level concurrency configuration

@@ -141,7 +141,7 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 	contentsRead := c.cachedPermissions(data).HasContentsReadAccess()
 	features := map[string]any{
 		"xpia":                 !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data),
-		"webhook":              len(data.WebhookSubscriptions) > 0,
+		"webhook":              len(data.Connectors.WebhookSubscriptions) > 0,
 		"playwright":           hasPlaywrightTool(data.ParsedTools),
 		"playwright-cli":       isPlaywrightCLIMode(data.Tools),
 		"firewall":             isFirewallEnabled(data),
@@ -149,7 +149,7 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 		"github-proxy":         isGitHubCLIModeEnabled(data),
 		"github-cli":           slices.Contains(cliOnly, constants.GitHubMCPServerID.String()),
 		"safe-outputs-cli":     !engineSupportsMCPToolCalls(c.engineCatalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
-		"connectors":           len(data.Connectors) > 0,
+		"connectors":           len(data.Connectors.Resolved) > 0,
 		"comment-memory":       data.CommentMemoryConfig != nil,
 		"pr-checkout":          c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && contentsRead,
 		"dispatch-item-number": data.HasDispatchItemNumber,
@@ -357,7 +357,7 @@ func (c *Compiler) emitSystemPromptFeatures(yaml *strings.Builder, data *Workflo
 	if lazySystemPromptSupported(data) {
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_ISOLATION", systemPromptIsolation(data))
 	}
-	if len(data.WebhookSubscriptions) > 0 {
+	if len(data.Connectors.WebhookSubscriptions) > 0 {
 		writeYAMLEnv(yaml, "          ", "GH_AW_WEBHOOK_TRIGGER", webhookTriggerExpression(data))
 	}
 	if isSteeringIssueEnabled(data) {

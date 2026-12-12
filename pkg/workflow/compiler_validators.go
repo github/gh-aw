@@ -651,7 +651,7 @@ var experimentalFeatureChecks = []struct {
 		return isDatabricksOIDC(&WorkflowData{EngineConfig: w.SafeOutputs.ThreatDetection.EngineConfig})
 	}},
 	{"engine-durable", func(w *WorkflowData) bool { return w.EngineConfig != nil && w.EngineConfig.Durable != nil }},
-	{"gateway-dispatch", func(w *WorkflowData) bool { return len(w.WebhookSubscriptions) > 0 }},
+	{"gateway-dispatch", func(w *WorkflowData) bool { return len(w.Connectors.WebhookSubscriptions) > 0 }},
 	{"gateway-dispatch-projects-items", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "projects_v2_item") }},
 	{"gateway-dispatch-code-scanning-alert", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "code_scanning_alert") }},
 	{"gateway-dispatch-dependabot-alerts", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "dependabot_alert") }},
@@ -702,7 +702,7 @@ func hasIssueIntentEnabled(w *WorkflowData) bool {
 }
 
 func hasWebhookSubscriptionEvent(workflowData *WorkflowData, event string) bool {
-	return slices.ContainsFunc(workflowData.WebhookSubscriptions, func(subscription WebhookSubscription) bool { return subscription.Event == event })
+	return slices.ContainsFunc(workflowData.Connectors.WebhookSubscriptions, func(subscription WebhookSubscription) bool { return subscription.Event == event })
 }
 
 func (c *Compiler) emitExperimentalFeatureWarningsTo(workflowData *WorkflowData, writer io.Writer) {
@@ -714,9 +714,9 @@ func (c *Compiler) emitExperimentalFeatureWarningsTo(workflowData *WorkflowData,
 	for _, check := range experimentalFeatureChecks {
 		warnings = append(warnings, experimentalWarning{enabled: check.enabled(workflowData), message: experimentalFeatureWarning(check.id)})
 	}
-	for _, alias := range sliceutil.SortedKeys(workflowData.Connectors) {
+	for _, alias := range sliceutil.SortedKeys(workflowData.Connectors.Resolved) {
 		warnings = append(warnings, experimentalWarning{
-			enabled: workflowData.Connectors[alias].Experimental,
+			enabled: workflowData.Connectors.Resolved[alias].Experimental,
 			message: experimentalFeatureWarning("connectors") + "." + alias,
 		})
 	}

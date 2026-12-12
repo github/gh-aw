@@ -20,7 +20,7 @@ func azureWorkItemReceiptPlan(t *testing.T, creator string) *connectors.Plan {
 		"  azure-devops-link-created-work-item:\n"
 	_, data, _, err := parseAzureWorkItemParity(t, grants, selection)
 	require.NoError(t, err)
-	return data.Connectors["azure-devops"].SafeOutputs
+	return data.Connectors.Resolved["azure-devops"].SafeOutputs
 }
 
 func azureWorkItemReceiptCreateArgs(creator string) map[string]any {
