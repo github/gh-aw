@@ -1729,7 +1729,7 @@ With model: router, each run gets the cheapest model and reasoning effort that i
 
 #### Keywords
 
-router, cheapest model, reasoning effort, model selection, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out, show evidence
+router, cheapest model, reasoning effort, model selection, router/economy, router/balanced, router/robust, inline sub-agents, default routing, model-routing: false, opt out, show evidence
 
 #### Captions
 
