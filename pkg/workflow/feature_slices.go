@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 )
 
@@ -21,6 +22,8 @@ type FeatureSlices struct {
 	ExcludedEnv excludedenv.Config
 
 	AmbientFolders ambientfolders.Config
+
+	Reactions reactions.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
@@ -36,6 +39,15 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	return c.resolveAmbientFolders(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
+}
+
+// resolveTriggerFeatures resolves trigger-dependent feature slices after
+// command trigger parsing establishes cross-feature facts.
+func (c *Compiler) resolveTriggerFeatures(
+	workflowData *WorkflowData,
+	hasCommandTrigger bool,
+) error {
+	return c.resolveReactions(workflowData, hasCommandTrigger)
 }
 
 // decodeImportedSections decodes sectionKey from each ordered imported

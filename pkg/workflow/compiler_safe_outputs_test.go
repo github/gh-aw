@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,7 +19,7 @@ func TestParseOnSection(t *testing.T) {
 		markdownPath                string
 		expectedError               bool
 		expectedCommand             []string
-		expectedReaction            ReactionType
+		expectedReaction            reactions.Type
 		expectedLockAgent           bool
 		expectedOn                  string
 		expectedCentralized         bool
@@ -320,7 +321,7 @@ func TestParseOnSection(t *testing.T) {
 					assert.Equal(t, tt.expectedCommand, tt.workflowData.Command, "Command mismatch")
 				}
 				if tt.expectedReaction != "" {
-					assert.Equal(t, tt.expectedReaction, tt.workflowData.AIReaction, "Reaction mismatch")
+					assert.Equal(t, tt.expectedReaction, tt.workflowData.Slices.Reactions.Type, "Reaction mismatch")
 				}
 				assert.Equal(t, tt.expectedCentralized, tt.workflowData.CommandCentralized, "CommandCentralized mismatch")
 				assert.Equal(t, tt.expectedLabelDecentralized, tt.workflowData.LabelCommandDecentralized, "LabelCommandDecentralized mismatch")
@@ -873,7 +874,7 @@ func TestParseOnSectionWithParsedFrontmatter(t *testing.T) {
 	tests := []struct {
 		name              string
 		parsedFrontmatter *FrontmatterConfig
-		expectedReaction  ReactionType
+		expectedReaction  reactions.Type
 		expectedError     bool
 	}{
 		{
@@ -912,7 +913,7 @@ func TestParseOnSectionWithParsedFrontmatter(t *testing.T) {
 			} else {
 				require.NoError(t, err, "Expected no error but got one")
 				if tt.expectedReaction != "" {
-					assert.Equal(t, tt.expectedReaction, workflowData.AIReaction, "Reaction mismatch")
+					assert.Equal(t, tt.expectedReaction, workflowData.Slices.Reactions.Type, "Reaction mismatch")
 				}
 			}
 		})
@@ -1167,13 +1168,10 @@ func TestParseOnSectionReactionMapFormat(t *testing.T) {
 
 	err := c.parseOnSection(frontmatter, workflowData, "/path/to/test.md")
 	require.NoError(t, err, "reaction map format should be accepted")
-	assert.Equal(t, ReactionTypeHeart, workflowData.AIReaction, "reaction type should be parsed from reaction.type")
-	require.NotNil(t, workflowData.ReactionIssues, "reaction issue target flag should be set")
-	assert.True(t, *workflowData.ReactionIssues, "reaction issues target should default to true")
-	require.NotNil(t, workflowData.ReactionPullRequests, "reaction pull request target flag should be set")
-	assert.False(t, *workflowData.ReactionPullRequests, "reaction pull request target should match parsed value")
-	require.NotNil(t, workflowData.ReactionDiscussions, "reaction discussion target flag should be set")
-	assert.True(t, *workflowData.ReactionDiscussions, "reaction discussions target should default to true")
+	assert.Equal(t, reactions.TypeHeart, workflowData.Slices.Reactions.Type, "reaction type should be parsed from reaction.type")
+	assert.True(t, workflowData.Slices.Reactions.IncludesIssues(), "reaction issues target should default to true")
+	assert.False(t, workflowData.Slices.Reactions.IncludesPullRequests(), "reaction pull request target should match parsed value")
+	assert.True(t, workflowData.Slices.Reactions.IncludesDiscussions(), "reaction discussions target should default to true")
 }
 
 // TestCompilerNeedsGitCommandsAllOutputTypes tests all safe output types for git command requirements

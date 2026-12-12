@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -238,8 +239,8 @@ Deploy the application because label "deploy" was added.
 	workflowData, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err, "ParseWorkflowFile() should not error")
 
-	// Verify AIReaction defaults to "eyes" for label_command workflows
-	assert.Equal(t, ReactionTypeEyes, workflowData.AIReaction, "AIReaction should default to 'eyes' for label_command workflows")
+	// Verify reaction defaults to "eyes" for label_command workflows
+	assert.Equal(t, reactions.TypeEyes, workflowData.Slices.Reactions.Type, "reaction should default to 'eyes' for label_command workflows")
 
 	// Verify StatusComment defaults to true for label_command workflows
 	require.NotNil(t, workflowData.StatusComment, "StatusComment should not be nil for label_command workflows")
