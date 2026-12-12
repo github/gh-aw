@@ -104,8 +104,8 @@ The workflow achieved a **100% response rate**, meaning every tool request recei
 This indicates:
 ✅ All tools are functioning correctly  
 ✅ No timeout or error conditions  
-✅ All 44 requests received responses through the MCP gateway  
-✅ No Serena server connection errors recorded in this run  
+✅ All 44 requests received responses through the MCP gateway<br>
+✅ No Serena server connection errors recorded in this run
 
 ## Request/Response Size Analysis
 
