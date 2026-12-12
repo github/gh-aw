@@ -275,7 +275,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	// This is used by the conclusion job to skip failure handling when checkout fails
 	// (e.g., when PR is merged and branch is deleted)
 	// The checkout-pr step is only generated when the workflow has contents read permission
-	if ShouldGeneratePRCheckoutStep(data) {
+	if c.shouldGeneratePRCheckoutStep(data) {
 		outputs["checkout_pr_success"] = "${{ steps.checkout-pr.outputs.checkout_pr_success || 'true' }}"
 		outputs["checkout_pr_invalidated"] = "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}"
 		compilerMainJobLog.Print("Added checkout_pr_success output (workflow has contents read access)")
@@ -408,7 +408,7 @@ func (c *Compiler) buildMainJobEnv(data *WorkflowData) map[string]string { //nol
 // It optionally adds contents: read for dev/script mode, then infers additional read
 // permissions from gh CLI commands found in all agent job step sections.
 func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (string, error) {
-	permissions := augmentPermissionsForDevMode(c, data, filterJobLevelPermissions(data.Permissions, data.CachedPermissions))
+	permissions := augmentPermissionsForDevMode(c, data, filterJobLevelPermissions(data.Permissions, c.cachedPermissions(data)))
 	permissions = augmentPermissionsForLedger(data, permissions)
 	permissions = augmentPermissionsForAdaptiveRouting(data, permissions)
 	if isWorkQueueParticipant(data) {

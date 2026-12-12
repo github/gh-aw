@@ -1031,3 +1031,66 @@ Do a basic task.
 
 	assert.Equal(t, freshOutput, reusedOutput, "reused compiler must match fresh compiler output without scratch leaks")
 }
+
+func TestPermissionsCache_PerCompileStateAndErrorPreservation(t *testing.T) {
+	compiler := NewCompiler(WithSkipValidation(true))
+	compiler.SetQuiet(true)
+
+	validWorkflow := `---
+name: permissions-cache-parity
+on: pull_request
+strict: false
+engine: copilot
+sandbox:
+  mcp:
+    version: "v0.5.19"
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+---
+
+# Permissions Cache Parity
+
+Review the pull request.
+`
+	data, err := compiler.ParseWorkflowString(validWorkflow, "permissions-cache-parity.md")
+	require.NoError(t, err)
+	assert.Equal(t, compileState{}, compiler.compileState, "parsing must not leave per-compile permissions cache populated")
+
+	firstOutput, err := compiler.CompileToYAML(data, "permissions-cache-parity.md")
+	require.NoError(t, err)
+	assert.Equal(t, compileState{}, compiler.compileState, "permissions cache must be cleared once compilation finishes")
+
+	secondOutput, err := compiler.CompileToYAML(data, "permissions-cache-parity.md")
+	require.NoError(t, err)
+	assert.Equal(t, firstOutput, secondOutput, "compiling the same parsed workflow twice must produce identical output")
+	assert.Equal(t, compileState{}, compiler.compileState)
+
+	// Invalid permission scope name errors must be preserved across repeated compiles
+	// of the same parsed WorkflowData and must not leak cached state after failure.
+	invalidScopeData := *data
+	invalidScopeData.Permissions = "permissions:\n  contnts: read\n"
+
+	_, err = compiler.CompileToYAML(&invalidScopeData, "permissions-cache-parity.md")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "contnts")
+	assert.Equal(t, compileState{}, compiler.compileState, "permissions cache must be cleared when compilation fails")
+
+	_, err = compiler.CompileToYAML(&invalidScopeData, "permissions-cache-parity.md")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "contnts")
+	assert.Equal(t, compileState{}, compiler.compileState)
+
+	// Within a compile, cachedPermissions reuses the same parsed *Permissions for identical raw
+	// permissions and invalidates cleanly if called directly with different permissions.
+	firstPerms := compiler.cachedPermissions(data)
+	secondPerms := compiler.cachedPermissions(data)
+	assert.Same(t, firstPerms, secondPerms, "repeated lookups for identical permissions should hit the per-compile cache")
+	assert.True(t, firstPerms.HasContentsReadAccess())
+
+	otherData := &WorkflowData{Permissions: "permissions: {}"}
+	otherPerms := compiler.cachedPermissions(otherData)
+	assert.NotSame(t, firstPerms, otherPerms, "different raw permissions must not return a stale cached value")
+	assert.False(t, otherPerms.HasContentsReadAccess())
+}

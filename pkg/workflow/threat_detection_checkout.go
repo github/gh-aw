@@ -69,7 +69,7 @@ func (c *Compiler) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData) []
 			if entry.key.multi {
 				repository = ""
 			}
-			mint := collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob("detection", entry.githubApp, resolveCheckoutAppTokenPermissions(data), "", repository,
+			mint := collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob("detection", entry.githubApp, c.resolveCheckoutAppTokenPermissions(data), "", repository,
 				fmt.Sprintf("Generate GitHub App token for checkout (%d)", checkout.index), fmt.Sprintf("checkout-app-token-%d", checkout.index)))
 			steps = append(steps, injectStepCondition(mint, present)...)
 		}

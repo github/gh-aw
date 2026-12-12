@@ -112,11 +112,13 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
 
-	// Reset job manager and per-compile scratch state for this compilation
+	// Reset job manager and emit scratch for this compilation while keeping
+	// per-compile caches populated during validation available to job builders.
 	c.jobManager = NewJobManager()
 	c.prCheckoutLintBlock = ""
 	c.agentCheckoutLintBlocks = nil
-	c.compileState = compileState{}
+	c.compileState.generatedActionRefs = nil
+	c.compileState.clearEmitScratch()
 
 	// Build all jobs
 	if err := c.validateDryRunEffects(data); err != nil {
@@ -233,13 +235,11 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 }
 
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
-	// Clear emit-time scratch on return so direct generateYAML callers cannot leak
+	// Clear emit-time scratch and caches on return so direct generateYAML callers cannot leak
 	// state into later helper calls; generatedActionRefs stays until linting finishes.
 	defer func() {
-		c.compileState.compiledMarkdownMetadata = nil
-		c.compileState.durableExecutionPlan = nil
-		c.compileState.deferredPromptExpressions = nil
-		c.compileState.mainWorkflowPromptPath = ""
+		c.compileState.clearEmitScratch()
+		c.compileState.clearPermissionsCache()
 	}()
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
 	frontmatterYAML := data.FrontmatterYAML

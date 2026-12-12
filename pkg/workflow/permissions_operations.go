@@ -27,7 +27,7 @@ func SortPermissionScopes(s []PermissionScope) {
 
 // HasContentsReadAccess returns true if the permissions allow reading the repository contents.
 // This is equivalent to PermissionsParser.HasContentsReadAccess but operates directly on the
-// parsed Permissions struct to avoid redundant YAML parsing when CachedPermissions is available.
+// parsed Permissions struct to avoid redundant YAML parsing when cached permissions are available.
 func (p *Permissions) HasContentsReadAccess() bool {
 	if p == nil {
 		return false
@@ -91,6 +91,38 @@ func (p *Permissions) HasAnyWriteScope() bool {
 	return false
 }
 
+// cachedPermissions returns the parsed *Permissions for data.Permissions,
+// memoized on per-compile state for the duration of a compile.
+// Callers that mutate the returned *Permissions must call Clone() first.
+func (c *Compiler) cachedPermissions(data *WorkflowData) *Permissions {
+	if data == nil {
+		return NewPermissions()
+	}
+	if c.compileState.parsedPermissions != nil && c.compileState.parsedPermissionsRaw == data.Permissions {
+		return c.compileState.parsedPermissions
+	}
+	parsed := NewPermissionsParser(data.Permissions).ToPermissions()
+	c.compileState.parsedPermissionsRaw = data.Permissions
+	c.compileState.parsedPermissions = parsed
+	return parsed
+}
+
+// cachedPermissionScopeNamesErr returns the result of ValidatePermissionScopeNames(data.Permissions),
+// memoized on per-compile state for the duration of a compile.
+func (c *Compiler) cachedPermissionScopeNamesErr(data *WorkflowData) error {
+	if data == nil {
+		return nil
+	}
+	if c.compileState.permissionScopeNamesSet && c.compileState.permissionScopeNamesRaw == data.Permissions {
+		return c.compileState.permissionScopeNamesErr
+	}
+	err := ValidatePermissionScopeNames(data.Permissions)
+	c.compileState.permissionScopeNamesRaw = data.Permissions
+	c.compileState.permissionScopeNamesErr = err
+	c.compileState.permissionScopeNamesSet = true
+	return err
+}
+
 // hasCopilotRequestsWritePermission returns true when workflow permissions include
 // copilot-requests: write. This controls whether engines should use ${{ github.token }}
 // for Copilot authentication instead of requiring COPILOT_GITHUB_TOKEN.
@@ -98,10 +130,7 @@ func hasCopilotRequestsWritePermission(workflowData *WorkflowData) bool {
 	if workflowData == nil {
 		return false
 	}
-	perms := workflowData.CachedPermissions
-	if perms == nil {
-		perms = NewPermissionsParser(workflowData.Permissions).ToPermissions()
-	}
+	perms := NewPermissionsParser(workflowData.Permissions).ToPermissions()
 	if perms == nil {
 		return false
 	}

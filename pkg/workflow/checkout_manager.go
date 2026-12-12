@@ -518,8 +518,8 @@ func (cm *CheckoutManager) ResolveSafeOutputCheckoutTokenExpression(targetRepo s
 // checkout GitHub App tokens. Explicit target checkouts still need repository contents
 // access, even when permissions.contents is set to none to suppress the default
 // workflow-repository checkout, so contents is raised to read for token minting only.
-func resolveCheckoutAppTokenPermissions(data *WorkflowData) *Permissions {
-	perms := resolveCheckoutPermissions(data)
+func (c *Compiler) resolveCheckoutAppTokenPermissions(data *WorkflowData) *Permissions {
+	perms := c.cachedPermissions(data)
 	if level, exists := perms.Get(PermissionContents); exists && level != PermissionNone {
 		return perms
 	}
@@ -528,21 +528,6 @@ func resolveCheckoutAppTokenPermissions(data *WorkflowData) *Permissions {
 	adjusted.Merge(perms)
 	adjusted.Set(PermissionContents, PermissionRead)
 	return adjusted
-}
-
-// resolveCheckoutPermissions determines the permissions used when minting checkout
-// GitHub App tokens. Both the agent job and the safe_outputs job resolve them the same
-// way: explicit cached permissions take precedence, then parsed frontmatter permissions,
-// then the default permission set.
-func resolveCheckoutPermissions(data *WorkflowData) *Permissions {
-	switch {
-	case data.CachedPermissions != nil:
-		return data.CachedPermissions
-	case data.Permissions != "":
-		return NewPermissionsParser(data.Permissions).ToPermissions()
-	default:
-		return NewPermissions()
-	}
 }
 
 // GetCurrentRepository returns the repository slug for the checkout marked

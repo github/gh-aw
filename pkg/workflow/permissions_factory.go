@@ -162,7 +162,7 @@ func NewPermissionsContentsReadCodeQualityWritePRRead() *Permissions {
 
 // Clone returns a deep copy of the Permissions object. The clone shares no underlying
 // state with the original, so callers can safely call Set() on the clone without
-// affecting the original (e.g. when reusing CachedPermissions).
+// affecting the original (e.g. when reusing cached permissions).
 func (p *Permissions) Clone() *Permissions {
 	if p == nil {
 		return NewPermissions()
