@@ -111,7 +111,6 @@ type WorkflowData struct {
 	StopTime                       string
 	Cooldown                       time.Duration            // minimum time between completed runs that executed the agent job
 	Slices                         FeatureSlices            // resolved per-feature slice configurations
-	AllowBotAuthoredTriggerComment bool                     // allow bot-posted-menu / user-checks-box pattern (on.allow-bot-authored-trigger-comment)
 	ManualApproval                 string                   // environment name for manual approval from on: section
 	Command                        []string                 // for /command trigger support - multiple command names
 	CommandEvents                  []string                 // events where command should be active (nil = all events)
@@ -137,9 +136,6 @@ type WorkflowData struct {
 	Enclaves                       EnclavesConfig           // AWF-owned private repository enclave executors
 	LabelNames                     []string                 // label names that must match for pull_request_target labeled events (on.labels)
 	IssueStatusFilter              *IssueStatusFilterConfig // captured issues.status_changed transition filters
-	Roles                          []string                 // permission levels required to trigger workflow
-	Bots                           []string                 // allow list of bot identifiers that can trigger workflow
-	RateLimit                      *RateLimitConfig         // rate limiting configuration for workflow triggers
 	CacheMemoryConfig              *CacheMemoryConfig       // parsed cache-memory configuration
 	DriveMemoryConfig              *DriveMemoryConfig       // parsed drive-memory configuration
 	CommentMemoryConfig            *CommentMemoryConfig     // parsed tools.comment-memory configuration

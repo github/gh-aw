@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/require"
 )
@@ -210,7 +211,7 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 			}
 			document, err := aw.Parse("---\n" + tt.policy + authored + "checkout: false\n---\nReview.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.Frontmatter, ParsedFrontmatter: &FrontmatterConfig{}, Tools: tt.resolved, Roles: tt.roles}
+			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.Frontmatter, ParsedFrontmatter: &FrontmatterConfig{}, Tools: tt.resolved, Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
 			if tt.name == "comment disabled GitHub" {
 				data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 			}
@@ -377,7 +378,7 @@ Review.
 				require.NoError(t, err)
 				require.NoError(t, compiler.CompileWorkflowData(data, source))
 				counts[threshold] = compiler.GetWarningCount()
-				require.Equal(t, []string{"all"}, data.Roles, "dry-run must preserve the authored policy")
+				require.Equal(t, []string{"all"}, data.Slices.TriggerAccess.Roles, "dry-run must preserve the authored policy")
 				if dryRun {
 					content, err := os.ReadFile(filepath.Join(dir, "review.lock.yml"))
 					require.NoError(t, err)

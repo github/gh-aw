@@ -95,7 +95,7 @@ func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupAction
 		perms = NewPermissionsContentsRead()
 	}
 	// Add actions: read permission if run history checks are configured.
-	if data.RateLimit != nil || data.Cooldown > 0 {
+	if data.Slices.TriggerAccess.RateLimit != nil || data.Cooldown > 0 {
 		if perms == nil {
 			perms = NewPermissions()
 		}
@@ -140,7 +140,7 @@ func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []stri
 	if needsPermissionCheck && len(data.WebhookSubscriptions) == 0 {
 		steps = c.generateMembershipCheck(data, steps)
 	}
-	if data.RateLimit != nil {
+	if data.Slices.TriggerAccess.RateLimit != nil {
 		steps = c.generateRateLimitCheck(data, steps)
 	}
 	if data.Cooldown > 0 {
@@ -207,7 +207,7 @@ func buildPreActivationMembershipAndTimeConditions(data *WorkflowData, needsPerm
 		))
 	}
 	conditions = appendPreActivationCondition(conditions, data.StopTime != "", constants.CheckStopTimeStepID, constants.StopTimeOkOutput)
-	conditions = appendPreActivationCondition(conditions, data.RateLimit != nil, constants.CheckRateLimitStepID, constants.RateLimitOkOutput)
+	conditions = appendPreActivationCondition(conditions, data.Slices.TriggerAccess.RateLimit != nil, constants.CheckRateLimitStepID, constants.RateLimitOkOutput)
 	conditions = appendPreActivationCondition(conditions, data.Cooldown > 0, constants.CheckCooldownStepID, constants.CooldownOkOutput)
 	return appendPreActivationCondition(conditions, usesPreActivationWorkQueueBackoff(data), constants.CheckWorkQueueBackoffStepID, constants.WorkQueueBackoffOkOutput)
 }
@@ -331,13 +331,13 @@ func (c *Compiler) applyPreActivationIfConditionGuards(data *WorkflowData, needs
 	// Workflows with roles:all opt out of needsPermissionCheck and are intentionally unrestricted.
 	//
 	// Exceptions — the static guard is skipped and runtime check_membership always runs:
-	//   1. Any bot name in data.Bots is a GitHub Actions expression (contains ${{): we cannot
+	//   1. Any bot name in data.Slices.TriggerAccess.Bots is a GitHub Actions expression (contains ${{): we cannot
 	//      embed the bot identity into a static if: expression. This also applies to bots that
 	//      originate from imported shared agentic workflows.
 	//   2. The compiled on: section itself contains a GitHub Actions expression (contains ${{):
 	//      event detection cannot be performed reliably at compile time.
-	if needsPermissionCheck && hasCommentEventInOn(data.On) && !botsContainExpression(data.Bots) && !strings.Contains(data.On, "${{") {
-		jobIfCondition = combinePreActivationIfCondition(RenderCondition(buildCommentAuthorAssociationCondition(data.Bots, activeCommentEventsInOn(data.On))), jobIfCondition)
+	if needsPermissionCheck && hasCommentEventInOn(data.On) && !botsContainExpression(data.Slices.TriggerAccess.Bots) && !strings.Contains(data.On, "${{") {
+		jobIfCondition = combinePreActivationIfCondition(RenderCondition(buildCommentAuthorAssociationCondition(data.Slices.TriggerAccess.Bots, activeCommentEventsInOn(data.On))), jobIfCondition)
 	}
 	// Add optional skip-author-associations event guards as a job-level if condition.
 	// This compiles to a static expression so skipped runs exit early without pre-activation
