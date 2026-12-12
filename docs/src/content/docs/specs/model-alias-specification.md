@@ -8,9 +8,9 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.18.0\
+**Version**: 1.19.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-11\
+**Publication Date**: 2026-12-12\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [model-alias-specification](/gh-aw/specs/model-alias-specification/)\
 **Latest Published Version**: This document
@@ -1071,6 +1071,10 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.19.0 (Draft)
+
+- **Added**: §8.8 defines `/responses` compatibility for non-routed Codex main and threat-detection aliases, preserving live exact-ID precedence, incomplete-metadata behavior, and the catalogue opt-out.
 
 ### Version 1.18.0 (Draft)
 

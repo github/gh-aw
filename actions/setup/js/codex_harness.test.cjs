@@ -454,6 +454,13 @@ process.exit(1);`);
       await expect(resolve("copilot/gpt-5.6", reflectFixtures.incompleteDiscovery(), { refetchReflectData })).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
       expect(refetches).toBe(1);
     });
+
+    it("preserves catalogue error context when refetch returns no data", async () => {
+      const reflectData = reflectFixtures.incompleteDiscovery();
+      const refetchReflectData = vi.fn(async () => null);
+      await expect(resolve("copilot/gpt-5.6", reflectData, { refetchReflectData })).rejects.toMatchObject({ reason: "catalog_unavailable", reflectData });
+      expect(refetchReflectData).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("AWF model routing", () => {
@@ -3773,5 +3780,19 @@ describe("Codex /responses endpoint compatibility for main and threat detection"
         logger: () => {},
       })
     ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "unsupported_endpoint" });
+  });
+
+  it("rejects a TOML-only model pin qualified for a different provider", async () => {
+    const tomlRun = envFor({ GH_AW_LLM_PROVIDER: "openai" });
+    fs.writeFileSync(path.join(tomlRun.dir, "config.toml"), 'model = "copilot/gpt-5"\n', "utf8");
+    await expect(
+      resolveCodexNonRoutedModelSelection({
+        args: ["exec"],
+        env: tomlRun.env,
+        reflectData: subagentRuns.specEnforcerReflect(),
+        codexHome: tomlRun.dir,
+        logger: () => {},
+      })
+    ).rejects.toThrow("model prefix 'copilot' does not match configured provider 'openai'");
   });
 });

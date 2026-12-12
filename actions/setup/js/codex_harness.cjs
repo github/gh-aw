@@ -902,6 +902,7 @@ async function resolveCodexConfiguredModel(options) {
     const initialReflect = reflectData;
     logger(`model alias resolution: retrying awf-reflect model-catalog fetch once before failing for '${configuredModel}'`);
     const refreshed = await refreshOnce();
+    if (!refreshed) throw recordFailure(err);
     try {
       outcome = resolveSnapshot(refreshed);
     } catch (retryErr) {
