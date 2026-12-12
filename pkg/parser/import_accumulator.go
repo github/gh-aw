@@ -42,8 +42,6 @@ type importAccumulator struct {
 	botsSet                  map[string]bool
 	labels                   []string
 	labelsSet                map[string]bool
-	ambientFolders           []string
-	ambientFoldersSet        map[string]bool
 	sandboxAgentMounts       []string
 	sandboxAgentMountsSet    map[string]bool
 	caches                   []string
@@ -104,7 +102,6 @@ func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
 		botsSet:                 make(map[string]bool),
 		labelsSet:               make(map[string]bool),
-		ambientFoldersSet:       make(map[string]bool),
 		importInputs:            make(map[string]any),
 		envSources:              make(map[string]string),
 		sandboxAgentMountsSet:   make(map[string]bool),
@@ -154,7 +151,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedSandboxAgentMounts:      acc.sandboxAgentMounts,
 		MergedPermissions:             acc.permissionsBuilder.String(),
 		MergedBots:                    acc.bots,
-		MergedAmbientFolders:          acc.ambientFolders,
 		MergedPostSteps:               acc.postStepsBuilder.String(),
 		MergedLabels:                  acc.labels,
 		MergedCaches:                  acc.caches,

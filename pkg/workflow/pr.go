@@ -77,9 +77,7 @@ func canRestoreAgentConfigFolders(data *WorkflowData) bool {
 
 func resolveAgentManifestPaths(registry *EngineRegistry, data *WorkflowData) (folders, files []string) {
 	folders = []string{".agents", ".github"}
-	if data != nil {
-		folders = append(folders, data.AmbientFolders...)
-	}
+	folders = append(folders, ambientFolders(data)...)
 	files = []string{"AGENTS.md"}
 
 	if registry != nil {

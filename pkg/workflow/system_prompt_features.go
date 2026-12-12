@@ -94,7 +94,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 		return "requires the default managed Pi CLI without engine overrides"
 	case data.PreSteps != "" || data.CustomSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "":
 		return "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"
-	case len(data.Plugins)+len(data.AmbientFolders)+len(data.Skills)+len(data.SkillReferences) != 0:
+	case len(data.Plugins)+len(ambientFolders(data))+len(data.Skills)+len(data.SkillReferences) != 0:
 		return "plugins, ambient folders, and external skills are unsupported"
 	case data.UseSamples || data.IsDetectionRun:
 		return "sample and detection jobs are unsupported"

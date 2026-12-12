@@ -71,7 +71,6 @@ type ImportsResult struct {
 	MergedSandboxAgentMounts      []string              // Merged sandbox.agent.mounts from all imports (union, deduplicated)
 	MergedPermissions             string                // Merged permissions configuration from all imports
 	MergedBots                    []string              // Merged bots list from all imports (union of bot names)
-	MergedAmbientFolders          []string              // Merged top-level ambient-folders list from all imports (union, deduplicated)
 	MergedActivationGitHubToken   string                // GitHub token from on.github-token in first imported workflow that defines it
 	MergedActivationGitHubApp     string                // JSON-encoded on.github-app from first imported workflow that defines it
 	MergedTopLevelGitHubApp       string                // JSON-encoded top-level github-app from first imported workflow that defines it
