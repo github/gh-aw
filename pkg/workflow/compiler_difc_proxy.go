@@ -208,11 +208,19 @@ func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatew
 // resolveProxyContainerImage returns the pinned container image reference for the
 // DIFC/CLI proxy, using the same version fallback and pins as the MCP gateway.
 func resolveProxyContainerImage(gatewayConfig *MCPGatewayRuntimeConfig, data *WorkflowData) string {
+	return resolveProxyContainerImageWithPins(gatewayConfig, data, actionPinServices{})
+}
+
+func resolveProxyContainerImageWithPins(gatewayConfig *MCPGatewayRuntimeConfig, data *WorkflowData, pins actionPinServices) string {
 	version := gatewayConfig.Version
 	if version == "" {
 		version = effectiveMCPGatewayVersion(data)
 	}
-	return resolveContainerImage(gatewayConfig.Container+":"+version, data)
+	return resolveContainerImageWithPins(gatewayConfig.Container+":"+version, data, pins)
+}
+
+func (c *Compiler) resolveProxyContainerImage(gatewayConfig *MCPGatewayRuntimeConfig, data *WorkflowData) string {
+	return resolveProxyContainerImageWithPins(gatewayConfig, data, c.pinServices())
 }
 
 // writeProxyUpstreamEnv writes the curated upstream GitHub env passed to DIFC/CLI
@@ -252,7 +260,7 @@ func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 
 	// Resolve the container image from the MCP gateway configuration
 	// (proxy uses the same image as the gateway, just in "proxy" mode)
-	containerImage := resolveProxyContainerImage(data.SandboxConfig.MCP, data)
+	containerImage := c.resolveProxyContainerImage(data.SandboxConfig.MCP, data)
 
 	var sb strings.Builder
 	sb.WriteString("      - name: Start DIFC Proxy\n")
@@ -573,7 +581,7 @@ func (c *Compiler) buildStartCliProxyStepYAML(data *WorkflowData) string {
 	policyJSON := buildCLIProxyPolicyJSON(githubToolConfig, data)
 
 	// Resolve the container image from the MCP gateway configuration
-	containerImage := resolveProxyContainerImage(data.SandboxConfig.MCP, data)
+	containerImage := c.resolveProxyContainerImage(data.SandboxConfig.MCP, data)
 
 	var sb strings.Builder
 	sb.WriteString("      - name: Start CLI Proxy\n")

@@ -324,6 +324,8 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 		ActionTag:        compiler.GetActionTag(),
 		RepoConfig:       repoConfig,
 		RepoSlug:         compiler.GetRepositorySlug(),
+		Resolver:         compiler.GetSharedActionResolver(),
+		PinWarnings:      compiler.GetSharedActionPinWarnings(),
 	}); err != nil {
 		return fmt.Errorf("failed to generate maintenance workflow: %w", err)
 	}
@@ -337,6 +339,8 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 			ActionTag:        compiler.GetActionTag(),
 			RepoConfig:       repoConfig,
 			RepoSlug:         compiler.GetRepositorySlug(),
+			Resolver:         compiler.GetSharedActionResolver(),
+			PinWarnings:      compiler.GetSharedActionPinWarnings(),
 		}); err != nil {
 			return fmt.Errorf("failed to generate work queue dispatcher workflows: %w", err)
 		}

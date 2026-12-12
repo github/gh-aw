@@ -175,8 +175,6 @@ type WorkflowData struct {
 	ToolsTimeout                   string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ToolsStartupTimeout            string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	Features                       map[string]any                  // feature flags and configuration options from frontmatter (supports bool and string values)
-	ActionCache                    *ActionCache                    // cache for action pin resolutions
-	ActionResolver                 *ActionResolver                 // resolver for action pins
 	DockerImages                   []string                        // container images collected at compile time (pinned refs when pins are cached)
 	DockerImagePins                []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
 	ActionResolutionFailures       []GHAWManifestResolutionFailure // unresolved action-ref pinning failures for lock manifest auditing
@@ -187,7 +185,6 @@ type WorkflowData struct {
 	ParsedFrontmatter              *FrontmatterConfig              // parsed typed frontmatter configuration (always populated after parsing)
 	RawFrontmatter                 map[string]any                  // raw parsed frontmatter map (for passing to hash functions without re-parsing)
 	ResolvedMCPServers             map[string]any                  // fully merged mcp-servers from main workflow and all imports (for mcp inspect)
-	ActionPinWarnings              map[string]bool                 // cache of already-warned action pin failures (key: "repo@version")
 	ActionMode                     ActionMode                      // action mode for workflow compilation (dev, release, script)
 	HasExplicitGitHubTool          bool                            // true if tools.github was explicitly configured in frontmatter
 	InlinedImports                 bool                            // if true, inline all imports at compile time (from inlined-imports frontmatter field)
@@ -245,28 +242,27 @@ type WorkflowData struct {
 	Graders                        *GradersConfig                  // Deterministic graders configuration parsed from frontmatter graders field
 }
 
-// PinContext returns an actionpins.PinContext backed by this WorkflowData.
-// It is used to pass the resolver and warnings state to pkg/actionpins functions
-// without introducing an import cycle.
-//
-// A new PinContext struct is allocated on each call, but the Warnings field always
-// points to the same underlying map (data.ActionPinWarnings). This shared map is
-// what makes deduplication of console messages work correctly across multiple calls
-// on the same WorkflowData. Callers must not replace ctx.Warnings with a different
-// map after construction — doing so would break deduplication.
+// PinContext returns an actionpins.PinContext backed by this WorkflowData's
+// per-workflow settings. Shared runtime services (resolver and warning
+// deduplication map) are owned by Compiler and attached via pinContext.
 func (d *WorkflowData) PinContext() *actionpins.PinContext {
+	return d.pinContext(actionPinServices{})
+}
+
+func (d *WorkflowData) pinContext(pins actionPinServices) *actionpins.PinContext {
 	if d == nil {
 		return nil
 	}
-	if d.ActionPinWarnings == nil {
-		d.ActionPinWarnings = make(map[string]bool)
+	warnings := pins.warnings
+	if warnings == nil {
+		warnings = make(map[string]bool)
 	}
 	pinCtx := &actionpins.PinContext{
 		StrictMode:        d.StrictMode,
 		EnforcePinned:     true,
 		AllowActionRefs:   d.AllowActionRefs,
 		GHES:              d.GHES,
-		Warnings:          d.ActionPinWarnings,
+		Warnings:          warnings,
 		Mappings:          d.ActionPinMappings,
 		SourceVersions:    d.ActionPinSourceVersions,
 		ContainerMappings: d.ContainerPinMappings,
@@ -281,8 +277,8 @@ func (d *WorkflowData) PinContext() *actionpins.PinContext {
 	pinCtx.PrefixMappings = d.ActionPinPrefixes
 	// Only set Resolver if non-nil to avoid passing a typed nil interface value
 	// (which would be non-nil in actionpins but crash on method call).
-	if d.ActionResolver != nil {
-		pinCtx.Resolver = d.ActionResolver
+	if pins.resolver != nil {
+		pinCtx.Resolver = pins.resolver
 	}
 	// When GH_HOST is set to a non-github.com host (GHES/GHEC), the action
 	// resolver targets that host and fails to resolve actions/* repos which live

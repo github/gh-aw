@@ -94,7 +94,7 @@ func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
 	if err != nil {
 		return err
 	}
-	plan, err := c.engineDurableExecutionPlan(engine, data, constants.AgentStdioLogPath)
+	plan, err := getEngineDurableExecutionPlanWithPins(engine, data, constants.AgentStdioLogPath, c.pinServices())
 	if err != nil {
 		return err
 	}

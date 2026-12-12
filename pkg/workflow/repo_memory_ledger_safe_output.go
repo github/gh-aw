@@ -52,7 +52,7 @@ func (c *Compiler) generateLedgerAuditMergeStep(yaml *strings.Builder, data *Wor
 	}
 	yaml.WriteString("      - name: Merge ledger audit entries\n")
 	yaml.WriteString("        if: always()\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}\n")
 	yaml.WriteString("        with:\n")

@@ -56,7 +56,7 @@ func (c *Compiler) addActivationReactionStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps, fmt.Sprintf("      - name: Add %s reaction for immediate feedback\n", reactionType))
 	ctx.steps = append(ctx.steps, "        id: react\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        if: %s\n", RenderCondition(dailyAICQuotaStepCondition(ctx.data, reactionCondition))))
-	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", ctx.data)))
+	ctx.steps = append(ctx.steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", ctx.data)))
 	ctx.steps = append(ctx.steps, "        env:\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("          GH_AW_REACTION: %q\n", reactionType))
 	ctx.steps = append(ctx.steps, "        with:\n")
@@ -111,7 +111,7 @@ func (c *Compiler) buildReactionCleanupSteps(data *WorkflowData) []string {
 		"      - name: Remove trigger reaction on completion\n",
 		"        id: remove-trigger-reaction\n",
 		"        if: always() && needs.activation.outputs.reaction_id != ''\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_REACTION: %q\n", data.Slices.Reactions.Type),
 		"          GH_AW_REMOVE_REACTION_ID: ${{ needs.activation.outputs.reaction_id }}\n",

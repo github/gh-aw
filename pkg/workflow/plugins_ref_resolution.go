@@ -22,11 +22,11 @@ func (c *Compiler) resolveFrontmatterPluginRefs(workflowData *WorkflowData) erro
 		if parsed.isFullSHA {
 			continue
 		}
-		if workflowData.ActionResolver == nil {
+		if c.actionResolver == nil {
 			return fmt.Errorf("plugins[%d]: %q cannot be resolved to a commit SHA because no GitHub reference resolver is available; expected an ActionResolver to be configured", i, plugin)
 		}
 
-		sha, err := workflowData.ActionResolver.ResolveSHA(
+		sha, err := c.actionResolver.ResolveSHA(
 			c.requestContext(),
 			parsed.repoPath,
 			parsed.ref,

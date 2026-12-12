@@ -75,7 +75,11 @@ func validateMountsSyntax(mounts []string) error {
 
 // validateSandboxConfig validates the sandbox configuration
 // Returns an error if the configuration is invalid
-func validateSandboxConfig(workflowData *WorkflowData) error { //nolint:largefunc // Existing sandbox validation remains centralized.
+func validateSandboxConfig(workflowData *WorkflowData) error {
+	return validateSandboxConfigWithCache(workflowData, nil)
+}
+
+func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCache) error { //nolint:largefunc // Existing sandbox validation remains centralized.
 	if workflowData == nil {
 		return nil
 	}
@@ -88,10 +92,10 @@ func validateSandboxConfig(workflowData *WorkflowData) error { //nolint:largefun
 	if err := validateHostGitHubTokenConfig(workflowData); err != nil {
 		return err
 	}
-	if err := validateEnclaveDiagnostics(workflowData); err != nil {
+	if err := validateEnclaveDiagnosticsWithCache(workflowData, cache); err != nil {
 		return err
 	}
-	if err := validateDefaultDockerEnclaveImagePins(workflowData); err != nil {
+	if err := validateDefaultDockerEnclaveImagePinsWithCache(workflowData, cache); err != nil {
 		return err
 	}
 
@@ -153,7 +157,7 @@ func validateSandboxConfig(workflowData *WorkflowData) error { //nolint:largefun
 	}
 
 	// Validate the digest-pinned AWF infrastructure image manifest if configured.
-	if err := validateSandboxAgentImages(workflowData); err != nil {
+	if err := validateSandboxAgentImagesWithCache(workflowData, cache); err != nil {
 		return err
 	}
 

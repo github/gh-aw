@@ -297,10 +297,12 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 		cache.Set("octo-org/agent-plugins/plugins/example", "main", testPluginSHA)
 
 		data := &WorkflowData{
-			Plugins:        []string{"octo-org/agent-plugins/plugins/example@main"},
-			ActionResolver: NewActionResolver(cache),
+			Plugins: []string{"octo-org/agent-plugins/plugins/example@main"},
 		}
-		err := NewCompiler(WithVersion("dev")).resolveFrontmatterPluginRefs(data)
+		compiler := NewCompiler(WithVersion("dev"))
+		compiler.actionCache = cache
+		compiler.actionResolver = NewActionResolver(cache)
+		err := compiler.resolveFrontmatterPluginRefs(data)
 
 		require.NoError(t, err)
 		assert.Equal(t, []string{"octo-org/agent-plugins/plugins/example@" + testPluginSHA}, data.Plugins)
@@ -327,11 +329,13 @@ func TestResolveFrontmatterPluginRefs(t *testing.T) {
 		resolver := NewActionResolver(cache)
 		resolver.failedResolutions[formatActionCacheKey("octo-org/agent-plugin", "missing")] = struct{}{}
 		data := &WorkflowData{
-			Plugins:        []string{"octo-org/agent-plugin@missing"},
-			ActionResolver: resolver,
+			Plugins: []string{"octo-org/agent-plugin@missing"},
 		}
+		compiler := NewCompiler(WithVersion("dev"))
+		compiler.actionCache = cache
+		compiler.actionResolver = resolver
 
-		err := NewCompiler(WithVersion("dev")).resolveFrontmatterPluginRefs(data)
+		err := compiler.resolveFrontmatterPluginRefs(data)
 		require.ErrorContains(t, err, "failed to resolve")
 	})
 }

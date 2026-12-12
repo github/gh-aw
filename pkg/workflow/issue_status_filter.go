@@ -70,7 +70,7 @@ func (c *Compiler) appendIssueStatusFilterStep(data *WorkflowData, steps []strin
 	steps = append(steps,
 		"      - name: Check issue status filters\n",
 		"        id: check_issue_status\n",
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
 		fmt.Sprintf("          GH_AW_ISSUE_STATUS_FILTER: %q\n", string(configJSON)),
 		"        with:\n",

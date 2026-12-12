@@ -83,7 +83,7 @@ func (c *Compiler) configureCustomJobSteps(job *Job, jobName string, configMap m
 	_, hasPreStepsField := configMap["pre-steps"]
 	_, hasStepsField := configMap["steps"]
 
-	configMap, hasSandboxedRunSteps, err := expandCustomJobSandboxedRunSteps(jobName, configMap, data)
+	configMap, hasSandboxedRunSteps, err := expandCustomJobSandboxedRunSteps(jobName, configMap, data, c.actionCache)
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func (c *Compiler) configureCustomJobSteps(job *Job, jobName string, configMap m
 // expandCustomJobSandboxedRunSteps rewrites sandboxed run steps in a custom
 // job's pre-steps and steps. It returns a shallow copy of configMap so the
 // frontmatter job definition is left untouched.
-func expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, data *WorkflowData) (map[string]any, bool, error) {
+func expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, data *WorkflowData, cache *ActionCache) (map[string]any, bool, error) {
 	if setupSteps, ok := configMap["setup-steps"].([]any); ok {
 		for i, raw := range setupSteps {
 			step, isMap := raw.(map[string]any)
@@ -196,7 +196,7 @@ func expandCustomJobSandboxedRunSteps(jobName string, configMap map[string]any, 
 		}) {
 			continue
 		}
-		expanded, err := expandSandboxedRunSteps(steps, fmt.Sprintf("jobs.%s.%s", jobName, field), data)
+		expanded, err := expandSandboxedRunSteps(steps, fmt.Sprintf("jobs.%s.%s", jobName, field), data, cache)
 		if err != nil {
 			return nil, false, err
 		}

@@ -233,7 +233,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
 
 		c.SetContext(t.Context())
-		data.ActionResolver = NewActionResolver(data.ActionCache)
+		c.actionResolver = NewActionResolver(c.GetSharedActionCache())
 		require.NoError(t, c.validateEngineDurable(&data))
 		calls, err := os.ReadFile(logFile)
 		require.NoError(t, err)

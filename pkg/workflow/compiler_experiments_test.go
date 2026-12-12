@@ -254,7 +254,7 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 				SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: test.model}},
 			}
 			var generated strings.Builder
-			writeSubagentModelDeclarations(&generated, data, "copilot", true)
+			writeSubagentModelDeclarations(&generated, data, "copilot", true, nil)
 			var env map[string]string
 			require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &env))
 			var declarations []struct {
@@ -268,7 +268,7 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 			assert.Equal(t, test.wantModel, declarations[0].Model)
 			assert.Equal(t, test.wantPatterns, declarations[0].Patterns)
 			generated.Reset()
-			writeSubagentModelDeclarations(&generated, data, "copilot", false)
+			writeSubagentModelDeclarations(&generated, data, "copilot", false, nil)
 			require.NoError(t, yaml.Unmarshal([]byte(generated.String()), &env))
 			require.NoError(t, json.Unmarshal([]byte(env["GH_AW_INFO_SUB_AGENT_MODELS"]), &declarations))
 			assert.Equal(t, strings.ReplaceAll(test.wantModel, "steps.pick-experiment.outputs.", "needs.activation.outputs."), declarations[0].Model)

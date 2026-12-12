@@ -35,6 +35,10 @@ func rewriteArcDindEngineCommand(command string) string {
 //
 // This keeps AWF sidecar configuration aligned with digest-pinned pre-download images.
 func buildAWFImageTagWithDigests(imageTag string, workflowData *WorkflowData) string {
+	return buildAWFImageTagWithDigestsWithCache(imageTag, workflowData, nil)
+}
+
+func buildAWFImageTagWithDigestsWithCache(imageTag string, workflowData *WorkflowData, cache *ActionCache) string {
 	if imageTag == "" {
 		return imageTag
 	}
@@ -53,14 +57,14 @@ func buildAWFImageTagWithDigests(imageTag string, workflowData *WorkflowData) st
 	if isArcDindTopology(workflowData) {
 		specs = append(specs, digestSpec{name: "build-tools", image: constants.DefaultFirewallRegistry + "/build-tools:" + imageTag})
 	}
-	for _, role := range defaultDockerEnclaveImageRoles(workflowData) {
+	for _, role := range defaultDockerEnclaveImageRolesWithCache(workflowData, cache) {
 		specs = append(specs, digestSpec{name: role, image: path.Join(constants.DefaultFirewallRegistry, role) + ":" + imageTag})
 	}
 
 	parts := []string{imageTag}
 	var missing []string
 	for _, spec := range specs {
-		digest := lookupContainerDigest(spec.image, workflowData)
+		digest := lookupContainerDigestWithCache(spec.image, cache)
 		if digest == "" {
 			missing = append(missing, spec.name)
 			continue
@@ -81,7 +85,11 @@ func buildAWFImageTagWithDigests(imageTag string, workflowData *WorkflowData) st
 // AWF v0.29.5 public-debug accepts compiler-resolved enclave pins through the
 // legacy imageTag metadata, not through container.images enclave overrides.
 func defaultDockerEnclaveImageRoles(data *WorkflowData) []string {
-	if !enclavesEnabled(data) || len(getSandboxAgentImages(data)) > 0 {
+	return defaultDockerEnclaveImageRolesWithCache(data, nil)
+}
+
+func defaultDockerEnclaveImageRolesWithCache(data *WorkflowData, cache *ActionCache) []string {
+	if !enclavesEnabled(data) || len(getSandboxAgentImagesWithCache(data, cache)) > 0 {
 		return nil
 	}
 	var roles []string
@@ -103,10 +111,14 @@ func defaultDockerEnclaveImageRoles(data *WorkflowData) []string {
 }
 
 func validateDefaultDockerEnclaveImagePins(data *WorkflowData) error {
+	return validateDefaultDockerEnclaveImagePinsWithCache(data, nil)
+}
+
+func validateDefaultDockerEnclaveImagePinsWithCache(data *WorkflowData, cache *ActionCache) error {
 	if !awfVersionAtLeast(getFirewallConfig(data), constants.AWFDockerEnclaveSetupMinVersion) {
 		return nil
 	}
-	roles := defaultDockerEnclaveImageRoles(data)
+	roles := defaultDockerEnclaveImageRolesWithCache(data, cache)
 	if len(roles) == 0 {
 		return nil
 	}
@@ -118,7 +130,7 @@ func validateDefaultDockerEnclaveImagePins(data *WorkflowData) error {
 	roles = append([]string{"squid", "agent", "api-proxy", "cli-proxy"}, roles...)
 	for _, role := range roles {
 		image := path.Join(constants.DefaultFirewallRegistry, role) + ":" + tag
-		digest := lookupContainerDigest(image, data)
+		digest := lookupContainerDigestWithCache(image, cache)
 		if !awfPinnedImagePattern.MatchString(image + "@" + digest) {
 			return fmt.Errorf("enclaves requires an immutable same-release pin for %s; update the container pin catalog or configure sandbox.agent.images explicitly", image)
 		}
@@ -126,13 +138,14 @@ func validateDefaultDockerEnclaveImagePins(data *WorkflowData) error {
 	return nil
 }
 
-// lookupContainerDigest resolves a container image digest from cache first, then
-// falls back to embedded container pins.
-func lookupContainerDigest(image string, workflowData *WorkflowData) string {
-	var cache *ActionCache
-	if workflowData != nil {
-		cache = workflowData.ActionCache
-	}
+// lookupContainerDigest resolves a container image digest from embedded container pins.
+func lookupContainerDigest(image string, _ *WorkflowData) string {
+	return lookupContainerDigestWithCache(image, nil)
+}
+
+// lookupContainerDigestWithCache resolves a container image digest from cache first,
+// then falls back to embedded container pins.
+func lookupContainerDigestWithCache(image string, cache *ActionCache) string {
 	if pin, ok := lookupContainerPin(image, cache); ok && pin.Digest != "" {
 		return pin.Digest
 	}

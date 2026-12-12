@@ -187,8 +187,8 @@ func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
 
 func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, frontmatterActionTag string) string {
 	var resolver SHAResolver
-	if data != nil && data.ActionResolver != nil {
-		resolver = data.ActionResolver
+	if c.actionResolver != nil {
+		resolver = c.actionResolver
 	}
 	if c.actionTag != "" {
 		return resolveSetupActionRef(c.ctx, c.actionMode, c.version, c.actionTag, resolver, c.effectiveActionsRepo())
@@ -211,7 +211,7 @@ func (c *Compiler) resolveReleaseActionReference(localActionPath string, data *W
 		actionRefLog.Printf("Release mode: using tag-based remote action reference: %s", remoteRef)
 		return remoteRef
 	}
-	pinnedRef, err := getGeneratedActionPinWithData(c.requestContext(), actionRepo, version, data)
+	pinnedRef, err := c.getGeneratedActionPinWithData(actionRepo, version, data)
 	if err != nil {
 		actionRefLog.Printf("Failed to pin action %s@%s: %v", actionRepo, version, err)
 		return ""
@@ -310,7 +310,7 @@ func (c *Compiler) convertToExternalActionsRef(localPath string, data *WorkflowD
 
 	// Try to resolve the SHA using action pins
 	if data != nil {
-		pinnedRef, err := getGeneratedActionPinWithData(c.requestContext(), actionRepo, tag, data)
+		pinnedRef, err := c.getGeneratedActionPinWithData(actionRepo, tag, data)
 		if err != nil {
 			if hasExactActionPinMapping(actionRepo, tag, data) {
 				actionRefLog.Printf("Failed to resolve exact action pin mapping for %s@%s: %v", actionRepo, tag, err)

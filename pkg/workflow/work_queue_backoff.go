@@ -122,7 +122,7 @@ func (c *Compiler) generateWorkQueueBackoffCheck(data *WorkflowData, steps []str
 	workQueueBackoffLog.Print("Adding work queue backoff check step")
 	steps = append(steps, "      - name: Check work queue backoff\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckWorkQueueBackoffStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.workQueueBackoff.env))
 	steps = append(steps, "        with:\n")

@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"unicode"
@@ -31,9 +30,13 @@ func GenerateNodeJsSetupStep() GitHubActionStep {
 }
 
 func generateNodeJsSetupStep(data *WorkflowData) GitHubActionStep {
+	return generateNodeJsSetupStepWithPins(data, actionPinServices{})
+}
+
+func generateNodeJsSetupStepWithPins(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 	step := GitHubActionStep{
 		"      - name: Setup Node.js",
-		"        uses: " + getActionPinForData("actions/setup-node", data),
+		"        uses: " + getActionPinForDataWithPins("actions/setup-node", data, pins),
 		"        with:",
 		fmt.Sprintf("          node-version: '%s'", constants.DefaultNodeVersion),
 		"          package-manager-cache: false",
@@ -87,16 +90,16 @@ func resolveNodeSetupVersion(data *WorkflowData) string {
 // resolveNodeSetupActionRef returns the `uses:` reference for the Setup Node.js
 // step when a runtimes.node.action-repo / action-version override is configured,
 // mirroring generateSetupStep, including workflow-aware default action pins.
-func resolveNodeSetupActionRef(ctx context.Context, data *WorkflowData) string {
+func resolveNodeSetupActionRefWithPins(data *WorkflowData, pins actionPinServices) string {
 	actionRepo, actionVersion := resolveNodeSetupActionOverride(data)
 	if actionRepo == "" && actionVersion == "" {
-		return getActionPinForDataWithContext(ctx, "actions/setup-node", data)
+		return getActionPinForDataWithPins("actions/setup-node", data, pins)
 	}
 	runtime := cloneRuntimeWithActionOverrides(findRuntimeByID("node"), actionRepo, actionVersion)
 	if runtime == nil {
 		return ""
 	}
-	return resolveRuntimeSetupActionRef(ctx, runtime, data)
+	return resolveRuntimeSetupActionRefWithPins(runtime, data, pins)
 }
 
 // generateNodeJsSetupStepForWorkflow creates the Setup Node.js step for jobs that
@@ -104,11 +107,11 @@ func resolveNodeSetupActionRef(ctx context.Context, data *WorkflowData) string {
 // the runtimes.node version and action overrides the same way
 // the main agent job does (see applyRuntimeOverrides and generateSetupStep).
 func generateNodeJsSetupStepForWorkflow(data *WorkflowData) GitHubActionStep {
-	return generateNodeJsSetupStepForWorkflowWithContext(context.Background(), data)
+	return generateNodeJsSetupStepForWorkflowWithPins(data, actionPinServices{})
 }
 
-func generateNodeJsSetupStepForWorkflowWithContext(ctx context.Context, data *WorkflowData) GitHubActionStep {
-	return rewriteNodeSetupStep(generateNodeJsSetupStep(data), resolveNodeSetupActionRef(ctx, data), resolveNodeSetupVersion(data))
+func generateNodeJsSetupStepForWorkflowWithPins(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+	return rewriteNodeSetupStep(generateNodeJsSetupStepWithPins(data, pins), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
 }
 
 // rewriteNodeSetupStep returns a copy of step with its action and version overrides.
@@ -145,10 +148,10 @@ func quoteYAMLSingleQuotedString(value string) (string, bool) {
 	return "'" + strings.ReplaceAll(value, "'", "''") + "'", true
 }
 
-// applyNodeSetupOverrides rewrites the action and version of any "Setup Node.js"
+// applyNodeSetupOverridesWithPins rewrites the action and version of any "Setup Node.js"
 // step to honor runtimes.node overrides.
-func applyNodeSetupOverrides(ctx context.Context, steps []GitHubActionStep, data *WorkflowData) []GitHubActionStep {
-	actionRef := resolveNodeSetupActionRef(ctx, data)
+func applyNodeSetupOverridesWithPins(steps []GitHubActionStep, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	actionRef := resolveNodeSetupActionRefWithPins(data, pins)
 	version := resolveNodeSetupVersion(data)
 	if actionRef == "" && version == "" {
 		return steps
@@ -199,18 +202,22 @@ func GenerateNpmInstallSteps(packageName, version, stepName, cacheKeyPrefix stri
 
 // BuildStandardNpmEngineInstallSteps honors engine.cooldown, defaulting to three days.
 func BuildStandardNpmEngineInstallSteps(packageName, defaultVersion, stepName, cacheKeyPrefix string, workflowData *WorkflowData) []GitHubActionStep {
-	return buildStandardNpmEngineInstallSteps(context.Background(), packageName, defaultVersion, stepName, cacheKeyPrefix, workflowData, true)
+	return buildStandardNpmEngineInstallSteps(packageName, defaultVersion, stepName, cacheKeyPrefix, workflowData, true)
 }
 
 func buildStandardNpmEngineInstallSteps(
-	ctx context.Context,
 	packageName string,
 	defaultVersion string,
 	stepName string,
 	cacheKeyPrefix string,
 	workflowData *WorkflowData,
 	cooldownEnabled bool,
+	pins ...actionPinServices,
 ) []GitHubActionStep {
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
 	nodejsLog.Printf("Building npm engine install steps: package=%s, version=%s", packageName, defaultVersion)
 	days := 0
 	var configuredDays *int
@@ -242,7 +249,7 @@ func buildStandardNpmEngineInstallSteps(
 			CooldownDays:      configuredDays,
 		},
 	)
-	steps = append([]GitHubActionStep{generateNodeJsSetupStepForWorkflowWithContext(ctx, workflowData)}, steps...)
+	steps = append([]GitHubActionStep{generateNodeJsSetupStepForWorkflowWithPins(workflowData, activePins)}, steps...)
 	if isNVXRuntime(workflowData) {
 		steps = append(steps, GenerateMicroVMNpmCLIInstallStep(
 			packageName, version, stepName+" in microVM path", cacheKeyPrefix, false, cooldownEnabled, days,
@@ -266,16 +273,20 @@ func buildStandardNpmEngineInstallSteps(
 // Returns:
 //   - []GitHubActionStep: First npm step, AWF (if enabled), remaining npm steps
 func BuildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData *WorkflowData) []GitHubActionStep {
-	return buildNpmEngineInstallStepsWithAWF(context.Background(), npmSteps, workflowData, false)
+	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false)
 }
 
-func buildNpmEngineInstallStepsWithAWF(ctx context.Context, npmSteps []GitHubActionStep, workflowData *WorkflowData, stageCopilotCLI bool) []GitHubActionStep {
+func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData *WorkflowData, stageCopilotCLI bool, pins ...actionPinServices) []GitHubActionStep {
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
 	var steps []GitHubActionStep
 
 	if len(npmSteps) > 0 {
 		firstStep := npmSteps[0]
 		if extractStepName(strings.Join(firstStep, "\n")) == "Setup Node.js" {
-			firstStep = rewriteNodeSetupStep(firstStep, resolveNodeSetupActionRef(ctx, workflowData), resolveNodeSetupVersion(workflowData))
+			firstStep = rewriteNodeSetupStep(firstStep, resolveNodeSetupActionRefWithPins(workflowData, activePins), resolveNodeSetupVersion(workflowData))
 		}
 		steps = append(steps, firstStep)
 	}

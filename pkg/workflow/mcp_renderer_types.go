@@ -26,6 +26,8 @@ type MCPRendererOptions struct {
 	// references are redirected to the mapped private registry mirror, preserving the digest.
 	// Nil when no container_pins are configured.
 	ContainerPinMappings map[string]string
+	// actionPins carries the compiler's shared action/container pin services.
+	actionPins actionPinServices
 }
 
 // MCPConfigRendererUnified provides unified rendering methods for MCP configurations

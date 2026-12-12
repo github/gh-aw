@@ -91,6 +91,8 @@ type GenerateWorkQueueDispatcherWorkflowsOptions struct {
 	ActionTag        string
 	RepoConfig       *RepoConfig
 	RepoSlug         string
+	Resolver         SHAResolver
+	PinWarnings      map[string]bool
 	NoLogo           bool
 	// RequireSelfHostedRunners requires the dispatch job to select a self-hosted runner, in
 	// addition to GH_AW_REQUIRE_SELF_HOSTED_RUNNERS and aw.json require_self_hosted_runners.
@@ -120,13 +122,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 			return fmt.Errorf("%w: %s %w", ErrWorkQueueDispatcherWorkflow, RepoConfigFileName, err)
 		}
 		requireSelfHosted = requireSelfHosted || opts.RequireSelfHostedRunners || (opts.RepoConfig != nil && opts.RepoConfig.RequireSelfHostedRunners)
-		var resolver SHAResolver
-		for _, data := range opts.WorkflowDataList {
-			if data != nil && data.ActionResolver != nil {
-				resolver = data.ActionResolver
-				break
-			}
-		}
+		resolver := opts.Resolver
 		build := workQueueDispatcherWorkflowBuild{
 			actionMode:     opts.ActionMode,
 			setupActionRef: ResolveSetupActionReference(ctx, opts.ActionMode, opts.Version, opts.ActionTag, resolver),
@@ -136,7 +132,10 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 			policy:         policy,
 			issues:         WorkQueueIssueMirroringEnabled(opts.WorkflowDataList),
 		}
-		pinWarnings := actionPinWarningsForWorkflows(opts.WorkflowDataList)
+		pinWarnings := opts.PinWarnings
+		if pinWarnings == nil {
+			pinWarnings = make(map[string]bool) //nolint:seenmapbool // PinContext.Warnings requires map[string]bool for shared deduplication.
+		}
 		for _, dispatcher := range dispatchers {
 			id := workQueueDispatcherWorkflowID(dispatcher.pool)
 			file := id + ".yml"

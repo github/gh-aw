@@ -85,12 +85,16 @@ func adaptiveRoutingActive(data *WorkflowData) bool {
 // unified session, and it must not be a work-queue worker, a reusable workflow, or
 // run experiments.
 func adaptiveRoutingIneligibility(data *WorkflowData) string {
+	return adaptiveRoutingIneligibilityWithCache(data, nil)
+}
+
+func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *ActionCache) string {
 	routed := isModelRoutingEnabled(data)
 	imageCheck := apiProxyCheckOptionalImage
 	if routed {
 		imageCheck = apiProxyCheckRoutedImage
 	}
-	if !apiProxySupportsVersion(data, constants.AWFAdaptiveRoutingMinVersion, imageCheck) {
+	if !apiProxySupportsVersionWithCache(data, constants.AWFAdaptiveRoutingMinVersion, imageCheck, cache) {
 		return fmt.Sprintf("adaptive routing requires AWF %s or newer and a compatible apiProxy image", constants.AWFAdaptiveRoutingMinVersion)
 	}
 	if !routed {
@@ -173,7 +177,7 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 		return nil
 	}
 	data := ctx.workflowData
-	if reason := adaptiveRoutingIneligibility(data); reason != "" {
+	if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
 		if !setting.explicit {
 			adaptiveRoutingLog.Printf("Repository default model-routing.adaptive skipped for %s: %s", data.WorkflowID, reason)
 			return nil
@@ -397,7 +401,7 @@ func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engi
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal)
 }
 
-func generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
 	if !adaptiveRoutingActive(data) {
 		return
 	}
@@ -406,7 +410,7 @@ func generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowDat
 	if prCond := adaptiveRoutingPullRequestPrepareCondition(data); prCond != nil {
 		yaml.WriteString("        if: " + RenderCondition(prCond) + "\n")
 	}
-	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
 	writeAdaptiveRoutingCoreEnv(yaml, data, strings.ToLower(data.EngineConfig.ID))
 	if isModelRoutingDynamic(data) {
@@ -525,7 +529,7 @@ func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) st
 	step.WriteString("      - name: Verify pull request routing lockfile\n")
 	step.WriteString("        id: " + verifyRoutingTrustStepID + "\n")
 	step.WriteString("        if: github.event_name == 'pull_request'\n")
-	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	if isModelRoutingRuntimeGuarded(data) {
@@ -590,7 +594,7 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCon
 	if stepCondition != "" {
 		step.WriteString("        if: " + stepCondition + "\n")
 	}
-	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_TOKEN: ${{ github.token }}\n")
 	writeAdaptiveRoutingCoreEnv(&step, data, engineID)
@@ -607,7 +611,7 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCon
 		step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	}
 	step.WriteString("          GH_AW_ROUTING_SESSION_FILE: " + path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl") + "\n")
-	writeSubagentModelDeclarations(&step, data, engineID, false)
+	writeSubagentModelDeclarations(&step, data, engineID, false, c.actionCache)
 	step.WriteString("        with:\n")
 	step.WriteString("          script: |\n")
 	step.WriteString(generateGitHubScriptSetup(false))

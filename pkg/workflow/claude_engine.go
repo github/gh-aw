@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"strconv"
@@ -132,16 +131,16 @@ func isAnthropicWIF(workflowData *WorkflowData) bool {
 }
 
 func (e *ClaudeEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return e.getInstallationSteps(context.Background(), workflowData)
+	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *ClaudeEngine) getInstallationSteps(ctx context.Context, workflowData *WorkflowData) []GitHubActionStep {
+func (e *ClaudeEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	claudeLog.Printf("Generating installation steps for Claude engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		claudeLog.Printf("Skipping Claude CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		return buildNpmEngineInstallStepsWithAWF(ctx, nil, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 	}
 
 	// Use version from engine config if provided, otherwise default to pinned version
@@ -175,14 +174,18 @@ func (e *ClaudeEngine) getInstallationSteps(ctx context.Context, workflowData *W
 			cooldownDays,
 		))
 	}
-	return buildNpmEngineInstallStepsWithAWF(ctx, npmSteps, workflowData, false)
+	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false, pins)
 }
 
 // GetPluginInstallationSteps checks out pinned Agent Plugins for the Claude engine.
 // Claude Code loads plugin directories through the --plugin-dir flag added by
 // appendClaudePluginArgs, so no CLI installation command is required.
 func (e *ClaudeEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{})
+	return e.getPluginInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *ClaudeEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{}, pins)
 }
 
 // GetDeclaredOutputFiles returns the diagnostic files that Claude may produce.
@@ -208,6 +211,10 @@ func (e *ClaudeEngine) GetAgentManifestPathPrefixes() []string {
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Claude
 func (e *ClaudeEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+}
+
+func (e *ClaudeEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
 	claudeLog.Printf("Generating execution steps for Claude engine: workflow=%s, firewall=%v", workflowData.Name, isFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
@@ -224,7 +231,7 @@ func (e *ClaudeEngine) GetExecutionSteps(workflowData *WorkflowData, logFile str
 	claudeCommand := e.buildClaudeCommandString(workflowData, claudeArgs, mcpConfigArg, modelConfigured)
 
 	// Build the full command based on whether firewall is enabled
-	command := e.buildClaudeFullCommand(workflowData, claudeCommand, logFile)
+	command := e.buildClaudeFullCommand(workflowData, claudeCommand, logFile, pins)
 
 	// Build environment variables map
 	env := e.buildClaudeCommandEnv(workflowData)
@@ -435,7 +442,7 @@ func (e *ClaudeEngine) buildClaudeCommandString(workflowData *WorkflowData, clau
 
 // buildClaudeFullCommand wraps the claude command with the AWF firewall wrapper (when enabled)
 // or formats it as a plain bash command (when the firewall is disabled).
-func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claudeCommand string, logFile string) string {
+func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claudeCommand string, logFile string, pins actionPinServices) string {
 	if isFirewallEnabled(workflowData) {
 		// Build AWF command with all configuration.
 		// AWF v0.15.0+ uses chroot mode by default, providing transparent access to host binaries.
@@ -468,6 +475,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claude
 			// cannot read raw token values via bash tools (env / printenv).
 			ExcludeEnvVarNames:   ComputeAWFExcludeEnvVarNames(workflowData, claudeSecretEnvVarNames(workflowData)),
 			RetryStartupFailures: true,
+			actionPins:           pins,
 		})
 	}
 

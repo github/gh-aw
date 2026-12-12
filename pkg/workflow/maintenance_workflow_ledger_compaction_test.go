@@ -190,7 +190,6 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 	data := &WorkflowData{
 		Name: "test", WorkflowID: "test",
 		Command: []string{"test"}, CommandEvents: []string{"issue_comment"}, CommandCentralized: true,
-		ActionPinWarnings: warnings,
 		CheckoutConfigs: []*CheckoutConfig{
 			{Repository: "org/side-a", Current: true},
 			{Repository: "org/side-b", Current: true},
@@ -210,9 +209,11 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 		_, err := mapPinnedUsesInYAML("        uses: "+script+"\n", config.ActionPins, config.ActionPinPrefixes, warnings, nil)
 		require.NoError(t, err)
 		require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-			WorkflowDataList: workflows, WorkflowDir: dir, Version: "v1.0.0", ActionMode: ActionModeDev, RepoConfig: config,
+			WorkflowDataList: workflows, WorkflowDir: dir, Version: "v1.0.0", ActionMode: ActionModeDev, RepoConfig: config, PinWarnings: warnings,
 		}))
-		require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), workflows, dir, config))
+		require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+			WorkflowDataList: workflows, WorkflowDir: dir, RepoConfig: config, PinWarnings: warnings,
+		}))
 	})
 	require.Equal(t, 1, strings.Count(output, "Action pin mapping applied: "+exactKey+" →"))
 	require.Equal(t, 1, strings.Count(output, "Action pin mapping applied: actions/checkout →"))

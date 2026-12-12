@@ -457,14 +457,14 @@ func modelPatternsMayOverlap(a, b string) bool {
 // candidates keep their github-copilot/ prefix; native routing.candidateModels are bare
 // model ids or patterns of the routing provider named by apiProxy.routing.provider, while
 // native candidates on the legacy allowlist keep their provider prefix.
-func modelRoutingAWFCandidates(data *WorkflowData, engineName string, allowed, blocked []string) ([]string, error) {
+func modelRoutingAWFCandidatesWithCache(data *WorkflowData, engineName string, allowed, blocked []string, cache *ActionCache) ([]string, error) {
 	modelRoutingCandidatesLog.Printf("Resolving model-routing AWF candidates for engine=%s", engineName)
 	groups, err := resolveModelRoutingCandidateGroups(data, engineName)
 	if err != nil {
 		return nil, NewValidationError("engine.model-routing.allowed-models", "", "invalid model-routing candidates", err.Error())
 	}
 	namespace := modelRoutingNamespace(data, engineName)
-	supportsCandidates := apiProxySupportsRoutingCandidateModels(data)
+	supportsCandidates := apiProxySupportsRoutingCandidateModelsWithCache(data, cache)
 	var candidates []string
 	if len(groups) > 0 {
 		candidates, _, err = intersectModelRoutingPolicy(groups, allowed, blocked, !supportsCandidates)

@@ -102,10 +102,12 @@ func TestArtifactRetentionMatchesOnlyMappedMirrorRef(t *testing.T) {
 	cache.Set("internal/actions", "upload", sha)
 	data := &WorkflowData{
 		ActionPinMappings: config.ActionPins,
-		ActionCache:       cache,
-		ActionResolver:    NewActionResolver(cache),
 	}
-	resolved, err := resolvedArtifactRetentionConfig(t.Context(), config, data)
+	pins := actionPinServices{
+		cache:    cache,
+		resolver: NewActionResolver(cache),
+	}
+	resolved, err := resolvedArtifactRetentionConfigWithPins(config, data, pins)
 	require.NoError(t, err)
 	assert.Equal(t, "internal/actions@upload", config.ActionPins["actions/upload-artifact@v4"], "do not mutate repository config")
 	assert.Equal(t, "internal/actions@"+sha, resolved.ActionPins["actions/upload-artifact@v4"])

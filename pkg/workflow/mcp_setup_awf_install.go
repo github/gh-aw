@@ -10,7 +10,7 @@ func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, has
 	cliVersion := resolveAgenticWorkflowsCLIVersion(c, workflowData)
 	resolvedToken := resolveGitHubToken("")
 	actionRepo := GitHubActionsOrgRepo + "/setup-cli"
-	installStep, err := generateGhAwSetupStep(c.requestContext(), ghAwSetupStepConfig{
+	installStep, err := generateGhAwSetupStep(ghAwSetupStepConfig{
 		actionMode:           c.actionMode,
 		cliVersion:           cliVersion,
 		actionRepo:           actionRepo,
@@ -19,6 +19,7 @@ func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, has
 		withFields: map[string]string{
 			"github-token": resolvedToken,
 		},
+		actionPins: c.pinServices(),
 	})
 	if err != nil {
 		mcpSetupGeneratorLog.Printf("Failed to resolve pinned setup-cli action reference for %s@%s: %v", actionRepo, cliVersion, err)

@@ -114,9 +114,20 @@ type AWFCommandConfig struct {
 	// StreamOutput pauses Actions workflow commands while tee streams AWF stdio.
 	StreamOutput bool
 
+	// actionPins carries the compiler's shared action/container pin services.
+	actionPins actionPinServices
+
 	// ProtectLogCapture uses AWF's native host-only command output capture.
 	// Raw streams are never copied into LogFile.
 	ProtectLogCapture bool
+}
+
+// WithCompilerActionPins returns a config that shares the compiler's cache and
+// warning deduplication when used with BuildAWFCommand or BuildAWFConfigJSON.
+func (config AWFCommandConfig) WithCompilerActionPins(compiler *Compiler) AWFCommandConfig {
+	compiler.ensureSharedActionCacheAndResolver()
+	config.actionPins = compiler.pinServices()
+	return config
 }
 
 func shouldUseWorkflowCallNetworkAllowedInput(data *WorkflowData) bool {
