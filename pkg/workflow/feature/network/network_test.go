@@ -108,7 +108,7 @@ func TestDecode(t *testing.T) {
 			{name: "bad max-uses", value: map[string]any{"max-uses": "bad"}, wantErr: "network.hosted-web.max-uses: expected integer, got string"},
 			{name: "fractional max-uses", value: map[string]any{"max-uses": 1.5}, wantErr: "network.hosted-web.max-uses: expected integer, got number"},
 			{name: "inexact float max-uses", value: map[string]any{"max-uses": float64(1 << 54)}, wantErr: "network.hosted-web.max-uses: expected integer, got number"},
-			{name: "uint64 overflow max-uses", value: map[string]any{"max-uses": ^uint64(0)}, wantErr: "network.hosted-web.max-uses: expected integer, got number"},
+			{name: "uint64 overflow max-uses", value: map[string]any{"max-uses": ^uint64(0)}, wantErr: "network.hosted-web.max-uses integer value 18446744073709551615 is out of range"},
 			{name: "bad allowed item", value: map[string]any{"allowed": []any{123}}, wantErr: "network.hosted-web.allowed[0]: expected string, got number"},
 		}
 		for _, tc := range cases {

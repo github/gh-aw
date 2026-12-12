@@ -377,6 +377,10 @@ func decodeHostedWeb(raw any) (*HostedWebPolicy, error) {
 		if maxUsesVal, exists := value["max-uses"]; exists && maxUsesVal != nil {
 			maxUses, err := slicedecode.Int(maxUsesVal, "network.hosted-web.max-uses")
 			if err != nil {
+				switch maxUsesVal.(type) {
+				case int64, uint64:
+					return nil, err
+				}
 				return nil, fmt.Errorf("network.hosted-web.max-uses: expected integer, got %s", describeValueType(maxUsesVal))
 			}
 			policy.MaxUses = maxUses
