@@ -116,8 +116,11 @@ func (c *Compiler) buildInitialWorkflowData(
 		ActionMode:                c.actionMode,
 		InlinedImports:            policy.InlinedImports,
 		TopLevelGitHubApp:         policy.GitHubApp,
-		Slices:                    FeatureSlices{WorkflowPolicy: policy},
-		EngineConfigSteps:         engineSetup.configSteps,
+		Slices: FeatureSlices{
+			WorkflowPolicy: policy,
+			Network:        networkSliceValue(engineSetup.networkPermissions),
+		},
+		EngineConfigSteps: engineSetup.configSteps,
 	}
 	if importsResult.MergedConcurrency != "" && !hasExplicitConcurrencyGroup(result.Frontmatter) {
 		var importedConcurrency any

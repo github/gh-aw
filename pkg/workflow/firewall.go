@@ -6,20 +6,13 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
 var firewallLog = logger.New("workflow:firewall")
 
-// FirewallConfig represents AWF (gh-aw-firewall) configuration for network egress control.
-// These settings are specific to the AWF sandbox and do not apply to Sandbox Runtime (SRT).
-type FirewallConfig struct {
-	Enabled   bool     `yaml:"enabled,omitempty"`    // Enable/disable AWF (default: true for copilot when network restrictions present)
-	Version   string   `yaml:"version,omitempty"`    // AWF version (empty = latest)
-	Args      []string `yaml:"args,omitempty"`       // Additional arguments to pass to AWF
-	LogLevel  string   `yaml:"log_level,omitempty"`  // AWF log level (default: "info")
-	SSLBump   bool     `yaml:"ssl_bump,omitempty"`   // AWF-only: Enable SSL Bump for HTTPS content inspection (allows URL path filtering)
-	AllowURLs []string `yaml:"allow_urls,omitempty"` // AWF-only: URL patterns to allow for HTTPS (requires SSLBump), e.g., "https://github.com/githubnext/*"
-}
+// FirewallConfig is an alias for network.FirewallConfig.
+type FirewallConfig = network.FirewallConfig
 
 // isFirewallDisabledBySandboxAgent checks if the firewall is disabled via sandbox.agent: false
 func isFirewallDisabledBySandboxAgent(workflowData *WorkflowData) bool {

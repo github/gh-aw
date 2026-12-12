@@ -407,35 +407,7 @@ func TestValidateDomainPatternCoverage(t *testing.T) {
 	}
 }
 
-// TestDomainPatternRegex tests the domain pattern regex directly
-func TestDomainPatternRegex(t *testing.T) {
-	tests := []struct {
-		domain  string
-		matches bool
-	}{
-		// Should match
-		{"example.com", true},
-		{"*.example.com", true},
-		{"api.example.com", true},
-		{"test-123.example.com", true},
-
-		// Should not match
-		{"", false},
-		{"example.com.", false},
-		{".example.com", false},
-		{"example..com", false},
-		{"*.*.example.com", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.domain, func(t *testing.T) {
-			matches := domainPattern.MatchString(tt.domain)
-			assert.Equal(t, tt.matches, matches, "Domain pattern regex match for '%s'", tt.domain)
-		})
-	}
-}
-
-// TestDomainPatternRegexComprehensive provides comprehensive regex validation tests
+// TestDomainPatternRegexComprehensive provides comprehensive domain pattern validation tests
 func TestDomainPatternRegexComprehensive(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -449,6 +421,12 @@ func TestDomainPatternRegexComprehensive(t *testing.T) {
 			domain:  "example.com",
 			matches: true,
 			reason:  "basic domain structure",
+		},
+		{
+			name:    "domain with hyphen and digits",
+			domain:  "test-123.example.com",
+			matches: true,
+			reason:  "hyphen and digits in label",
 		},
 		{
 			name:    "three-part domain",
@@ -796,9 +774,9 @@ func TestDomainPatternRegexComprehensive(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			matches := domainPattern.MatchString(tt.domain)
+			matches := validateDomainPattern(tt.domain) == nil
 			assert.Equal(t, tt.matches, matches,
-				"Domain '%s' regex match - %s (expected %v, got %v)",
+				"Domain '%s' validation match - %s (expected %v, got %v)",
 				tt.domain, tt.reason, tt.matches, matches)
 		})
 	}

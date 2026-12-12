@@ -347,10 +347,7 @@ func appendObservabilityAllowedDomains(workflowData *WorkflowData, resolved obse
 	if len(domains) == 0 {
 		return
 	}
-	if workflowData.NetworkPermissions == nil {
-		workflowData.NetworkPermissions = &NetworkPermissions{}
-	}
-	workflowData.NetworkPermissions.Allowed = append(workflowData.NetworkPermissions.Allowed, domains...)
+	appendNetworkAllowedDomains(workflowData, domains...)
 	for _, domain := range domains {
 		otlpLog.Printf("Added OTLP domain to network allowlist: %s", domain)
 	}

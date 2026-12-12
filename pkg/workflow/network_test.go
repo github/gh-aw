@@ -138,9 +138,35 @@ strict: false
 			t.Fatalf("Failed to parse frontmatter config: %v", err)
 		}
 
-		network := config.ToMap()["network"].(map[string]any)
-		if hostedWeb, ok := network["hosted-web"].(bool); !ok || hostedWeb {
+		networkMap := config.ToMap()["network"].(map[string]any)
+		if hostedWeb, ok := networkMap["hosted-web"].(bool); !ok || hostedWeb {
 			t.Fatalf("Expected disabled hosted web policy to serialize as false, got %#v", hostedWeb)
+		}
+	})
+
+	t.Run("Round trip enabled hosted web policy through ToMap", func(t *testing.T) {
+		config, err := ParseFrontmatterConfig(map[string]any{
+			"network": map[string]any{
+				"allowed": []any{"defaults"},
+				"hosted-web": map[string]any{
+					"allowed":  []any{"docs.github.com"},
+					"max-uses": 4,
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("Failed to parse frontmatter config: %v", err)
+		}
+
+		reparsed, err := ParseFrontmatterConfig(config.ToMap())
+		if err != nil {
+			t.Fatalf("Failed to re-parse ToMap output: %v", err)
+		}
+		if reparsed.Network == nil || reparsed.Network.HostedWeb == nil || !reparsed.Network.HostedWeb.Enabled {
+			t.Fatalf("Expected enabled hosted web policy after ToMap round-trip, got %#v", reparsed.Network)
+		}
+		if len(reparsed.Network.HostedWeb.Allowed) != 1 || reparsed.Network.HostedWeb.Allowed[0] != "docs.github.com" || reparsed.Network.HostedWeb.MaxUses != 4 {
+			t.Fatalf("Unexpected round-tripped hosted web policy: %#v", reparsed.Network.HostedWeb)
 		}
 	})
 
@@ -187,21 +213,14 @@ strict: false
 		}
 	})
 
-	t.Run("Raw extraction marks malformed hosted web values invalid", func(t *testing.T) {
-		networkPermissions := compiler.extractNetworkPermissions(map[string]any{
+	t.Run("Network slice rejects malformed hosted web array", func(t *testing.T) {
+		_, err := decodeMainNetwork(map[string]any{
 			"network": map[string]any{
 				"hosted-web": []any{"docs.github.com"},
 			},
 		})
-		if networkPermissions == nil || !networkPermissions.InvalidHostedWeb {
-			t.Fatalf("Expected malformed hosted web policy to be marked invalid, got %#v", networkPermissions)
-		}
-		err := compiler.validateHostedWebPolicy(&WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "claude"},
-			NetworkPermissions: networkPermissions,
-		})
 		if err == nil || !strings.Contains(err.Error(), "false or an object policy; got array") {
-			t.Fatalf("Expected invalid hosted web policy validation error, got %v", err)
+			t.Fatalf("Expected invalid hosted web policy decode error, got %v", err)
 		}
 	})
 
