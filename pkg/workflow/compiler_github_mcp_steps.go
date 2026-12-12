@@ -197,18 +197,9 @@ func (c *Compiler) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []s
 	}
 	githubConfigLog.Printf("Generating GitHub App token minting step for GitHub MCP server: client-id=%s", app.AppID)
 
-	// Get permissions from the agent job - use cached permissions when available to avoid YAML re-parsing.
-	// We must clone CachedPermissions before applying app-specific overrides via permissions.Set() below,
-	// because Set() mutates the object in place and we must not corrupt the shared cached value.
-	var permissions *Permissions
-	if data.CachedPermissions != nil {
-		permissions = data.CachedPermissions.Clone()
-	} else if data.Permissions != "" {
-		permissions = NewPermissionsParser(data.Permissions).ToPermissions()
-	} else {
-		githubConfigLog.Print("No permissions specified, using empty permissions")
-		permissions = NewPermissions()
-	}
+	// Clone cached permissions before applying app-specific overrides via permissions.Set()
+	// below so in-place mutation cannot corrupt per-compile cached state.
+	permissions := c.cachedPermissions(data).Clone()
 
 	// Apply extra permissions from github-app.permissions (nested wins over job-level)
 	if len(app.Permissions) > 0 {

@@ -23,9 +23,8 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.Name, markdownPath)
 
 	// Populate cached values after all mutations have been applied.
-	// applyDefaults is the final stage that mutates data.Permissions, so the values
-	// computed here represent the stable final state. Using defer ensures the cache
-	// is always set on every return path, including early returns.
+	// Using defer ensures the cache is always set on every return path,
+	// including early returns.
 	defer populateWorkflowDataCache(data)
 
 	isCommandTrigger, isLabelCommandTrigger := detectTriggerType(data, markdownPath)
@@ -107,12 +106,9 @@ func collectExplicitlyDisabledTools(tools map[string]any) map[string]struct{} {
 	return disabled
 }
 
-// populateWorkflowDataCache pre-computes and stores cached values derived from data.Permissions,
-// data.Concurrency, and data.ParsedTools so hot validation paths can skip repeated parsing.
+// populateWorkflowDataCache pre-computes and stores cached values derived from data.Concurrency
+// and data.ParsedTools so hot validation paths can skip repeated parsing.
 func populateWorkflowDataCache(data *WorkflowData) {
-	data.CachedPermissions = NewPermissionsParser(data.Permissions).ToPermissions()
-	data.CachedPermissionScopeNamesErr = ValidatePermissionScopeNames(data.Permissions)
-	data.CachedPermissionScopeNamesSet = true
 	data.ConcurrencyGroupExpr = extractConcurrencyGroupFromYAML(data.Concurrency)
 	// Pre-validate and cache the concurrency group expression so validateWorkflowData
 	// can short-circuit without re-running the expensive ExpressionParser on every call.

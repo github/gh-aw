@@ -676,15 +676,17 @@ func TestValidatePermissions_UsesCachedPermissionScopeValidation(t *testing.T) {
 
 	cachedErr := errors.New("cached permission scope validation failure")
 	workflowData := &WorkflowData{
-		Name:                          "Test",
-		MarkdownContent:               "# Test",
-		AI:                            "copilot",
-		Permissions:                   "permissions:\n  contents: read\n",
-		CachedPermissionScopeNamesSet: true,
-		CachedPermissionScopeNamesErr: cachedErr,
+		Name:            "Test",
+		MarkdownContent: "# Test",
+		AI:              "copilot",
+		Permissions:     "permissions:\n  contents: read\n",
 	}
 
 	compiler := NewCompiler()
+	compiler.compileState.permissionScopeNamesRaw = workflowData.Permissions
+	compiler.compileState.permissionScopeNamesSet = true
+	compiler.compileState.permissionScopeNamesErr = cachedErr
+
 	_, err := compiler.validatePermissions(workflowData, markdownPath)
 	require.Error(t, err)
 	require.ErrorContains(t, err, cachedErr.Error())
