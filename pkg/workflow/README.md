@@ -56,6 +56,7 @@ compiler notices and the feature lookup API.
 |--------|-----------|-------------|
 | `CompileWorkflow` | `func(*Compiler) CompileWorkflow(markdownPath string) error` | Compiles a markdown file and writes the `.lock.yml` |
 | `CompileWorkflowData` | `func(*Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath string) error` | Compiles pre-parsed `WorkflowData` |
+| `CompileWorkflowDataWithResult` | `func(*Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error)` | Compiles pre-parsed `WorkflowData` and returns explicit post-compile results |
 | `ParseWorkflowDocument` | `func(*Compiler) ParseWorkflowDocument(document *aw.Document, virtualPath string) (*WorkflowData, error)` | Parses an authored AW document into workflow data for compilation |
 | `SetActionAdvisoryChecker` | `func(*Compiler) SetActionAdvisoryChecker(checker *ActionAdvisoryChecker)` | Enables known-vulnerable-actions checks during compilation; a nil checker leaves the check disabled. |
 | `ResolveEffectiveEngineID` | `func(*Compiler) ResolveEffectiveEngineID(content, markdownPath string) (string, error)` | Resolves the effective engine ID, including imported settings, without validating its model-routing goal. |
@@ -710,7 +711,7 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 | `WebhookDispatchEventType` | `func(workflowID string) string` | Returns the repository-dispatch event type scoped to one workflow. |
 | `ExportSBOM` | `func(lock []byte, name string) ([]byte, error)` | Exports an SBOM from the supplied lock bytes without reading a checkout, resolving mutable references, or substituting current compiler versions. |
 | `SBOMWorkflowHash` | `func(lock []byte) string` | Returns the authored workflow body hash recorded in the lock, or an empty string when unavailable. The exact lock digest also binds generated instructions. |
-| `WithSBOMMetadata` | `func(lock []byte, data *WorkflowData) ([]byte, error)` | Adds allowlisted effective compiler dependency metadata to the lock for reproducible SBOM export; does not copy environment variables, headers, or arbitrary arguments. |
+| `WithSBOMMetadata` | `func(lock []byte, data *WorkflowData, result *CompileResult) ([]byte, error)` | Adds allowlisted effective compiler dependency metadata to the lock for reproducible SBOM export; does not copy environment variables, headers, or arbitrary arguments. |
 | `RoutingHistoryBranchName` | `func(workflowID string) (string, bool)` | Returns the routing history branch for a valid workflow ID; invalid IDs return false. |
 | `WithLint` | `func(enabled bool) CompilerOption` | Enables or disables built-in AST linting independently of compiler validation. |
 | `WorkQueueIssueMirroringEnabled` | `func(workflowDataList []*WorkflowData) bool` | Reports whether any compiled workflow enables work queue Issue mirroring. |
