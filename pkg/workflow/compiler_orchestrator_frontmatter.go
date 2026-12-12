@@ -102,9 +102,8 @@ func (c *Compiler) parseFrontmatterSection(markdownPath string) (*frontmatterPar
 		orchestratorFrontmatterLog.Printf("Schedule preprocessing failed: %v", err)
 		return nil, err
 	}
-	// Pre-schema connector preprocessing: runs before JSON schema validation on the
-	// cloned FrontmatterResult (keeping document / SourceDocument immutable) because
-	// connectors synthesize custom triggers, tools, safe-outputs, and inference config.
+	// Normalize connector syntax on the cloned frontmatter before the native
+	// schema sees it, without modifying the authored source.
 	if err := c.normalizeWorkflowConnectors(result, cleanPath, contentString, isMainWorkflowFrontmatter(result.Frontmatter) && result.Markdown != ""); err != nil {
 		return nil, err
 	}

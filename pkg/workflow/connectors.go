@@ -33,15 +33,14 @@ type ConnectorRegistration struct {
 }
 
 // ConnectorState consolidates all compiler-resolved connector state on
-// WorkflowData: resolved per-connector plans (populated after pre-schema
-// normalization and expansion), compiled webhook subscriptions (from connector
+// WorkflowData: resolved per-connector plans, compiled webhook subscriptions (from connector
 // triggers and native gateway-dispatch), and connector inference-auth
 // provenance.
 //
-// Unlike post-schema feature slices in WorkflowData.Slices, connectors run in
-// an explicit pre-schema preprocessing phase because connector declarations
-// synthesize custom trigger events, MCP servers, safe outputs, and inference
-// settings before native JSON schema validation.
+// Unlike the post-schema feature slices, connectors normalize authored
+// declarations and selections before schema validation. The compiler resolves
+// plans and expands native settings after schema validation, before downstream
+// builders and feature slices run.
 type ConnectorState struct {
 	Resolved             map[string]*WorkflowConnector
 	WebhookSubscriptions []WebhookSubscription

@@ -12,13 +12,10 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-// normalizeWorkflowConnectors runs the explicit pre-schema connector
-// preprocessing phase before native JSON schema validation. Connectors cannot
-// be deferred to post-schema feature slices because connector declarations and
-// imports synthesize custom trigger events, tool/safe-output selections, and
-// inference config that must conform to the native schema. Callers pass the
-// cloned FrontmatterResult so WorkflowData.SourceDocument stays immutable for
-// lint and hashing.
+// normalizeWorkflowConnectors normalizes registrations, custom trigger syntax,
+// and connector selections before native JSON schema validation. Native
+// MCP server, safe-output, and engine expansion follows validation. Callers
+// pass a cloned FrontmatterResult to keep the authored source immutable.
 func (c *Compiler) normalizeWorkflowConnectors(result *parser.FrontmatterResult, path, content string, validateEngineOnError bool) error {
 	err := c.normalizeImportedConnectors(result.Frontmatter, path, content)
 	locateConnectorTriggerConfigError(err, path, result, content)

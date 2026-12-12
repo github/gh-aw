@@ -6,16 +6,16 @@
 
 ### Context
 
-Connector declarations and imports can add triggers, MCP servers, safe outputs, and inference settings. The native schema validates those expanded settings, so expansion must happen before schema validation. The authored source document must remain unchanged for hashing and linting. After expansion, compiler code previously tracked resolved connectors, webhook subscriptions, and inference authentication provenance in three separate workflow-data fields.
+Connector declarations and imports use custom trigger syntax and connector selections that must be normalized before native schema validation. The authored source document must remain unchanged for hashing and linting. Compiler code previously tracked resolved connectors, webhook subscriptions, and inference authentication provenance in three separate workflow-data fields.
 
 ### Decision
 
-Keep connector discovery and expansion in the pre-schema phase for file and string compilation. Consume the connector declarations in the working frontmatter without modifying the authored source. Keep structured connector imports for expansion and CLI setup. After expansion, store resolved connectors, webhook subscriptions, and inference authentication provenance together in a plain value struct on workflow data. Value storage preserves the existing dry-run shallow-copy and change-reporting behavior.
+Keep connector discovery and normalization in the pre-schema phase for file and string compilation. Keep structured connector imports for this phase and for CLI setup. After schema validation, consume the normalized declarations in the working frontmatter and expand the native MCP servers, safe outputs, and inference settings before downstream builders run. Store resolved connectors, webhook subscriptions, and inference authentication provenance together in a plain value struct on workflow data. Value storage preserves the existing dry-run shallow-copy and change-reporting behavior.
 
 ### Alternatives Considered
 
 - **Keep the three root fields.** This avoids migrating callers but keeps one subsystem's state scattered across the shared workflow data.
-- **Move connectors into a post-schema feature slice.** This would make their layout resemble optional features but would validate before their generated settings exist, or require splitting expansion from resolution solely to fit that layout.
+- **Move connectors into a post-schema feature slice.** This would make their layout resemble optional features but would leave registration and syntax normalization outside the slice, splitting ownership of one subsystem.
 
 ### Consequences
 

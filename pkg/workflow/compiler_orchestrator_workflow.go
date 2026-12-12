@@ -86,8 +86,8 @@ func newWorkflowBuildContext(parseResult *frontmatterParseResult) *workflowBuild
 
 // setupWorkflowBuildContext initializes engine/tools processing and builds base workflow data.
 func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { //nolint:largefunc // Existing orchestration phase remains centralized.
-	// Consume and expand pre-schema normalized connectors into native mcp-servers,
-	// safe-outputs, and engine config before downstream builders and feature slices run.
+	// After schema validation, expand normalized connectors into native MCP
+	// servers, safe outputs, and engine config before downstream consumers run.
 	connectorConfigs, err := c.resolveWorkflowConnectors(ctx.frontmatter.Frontmatter)
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)

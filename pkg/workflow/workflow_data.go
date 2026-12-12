@@ -51,7 +51,7 @@ type WorkflowData struct {
 	ImportInputs                   map[string]any // input values from imports with inputs (for github.aw.inputs.* substitution)
 	On                             string
 	pullRequestTargetWarned        bool           // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
-	Connectors                     ConnectorState // Pre-schema resolved connectors, webhook subscriptions, and inference-auth provenance
+	Connectors                     ConnectorState // Compiler-resolved connector plans, webhook subscriptions, and inference-auth provenance
 	Permissions                    string
 	Network                        string // top-level network permissions configuration
 	Concurrency                    string // workflow-level concurrency configuration
