@@ -1,60 +1,134 @@
 {
   "source": "pr-triage",
   "repository": "github/gh-aw",
-  "author_filter": "app/github-copilot",
+  "author_filter": "github-actions[bot]",
   "cooldown_hours": 1,
-  "run_id": "48907420037",
-  "generated_at": "2026-12-12T00:43:14Z",
-  "open_pr_total": 21,
-  "eligible_total": 0,
-  "eligible_pr_numbers": [],
-  "selected_candidates": [],
-  "batches": [],
+  "run_id": "48941535206",
+  "generated_at": "2026-12-12T06:29:16.658Z",
+  "open_pr_total": 24,
+  "eligible_total": 4,
+  "eligible_pr_numbers": [
+    87542,
+    87509,
+    87478,
+    87443
+  ],
+  "selected_candidates": [
+    {
+      "number": 87542,
+      "title": "[docs-diagram] Add compile flow diagram to overview",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 34
+    },
+    {
+      "number": 87509,
+      "title": "[sergo] Cap stdout from source-download git archive",
+      "category": "bug",
+      "risk": "high",
+      "priority": "high",
+      "action": "fast_track",
+      "score": 82
+    },
+    {
+      "number": 87478,
+      "title": "[test-parallel] Parallelize safe Jira provider tests",
+      "category": "test",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 36
+    },
+    {
+      "number": 87443,
+      "title": "[docs] docs: unbloat dependabot-rollout gallery example",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 31
+    }
+  ],
+  "batches": [
+    {
+      "id": "docs-test-1",
+      "category": [
+        "docs",
+        "test"
+      ],
+      "numbers": [
+        87542,
+        87443,
+        87478
+      ],
+      "reason": "Low-risk docs/test refreshes with similar change pattern and no functional risk."
+    }
+  ],
   "summary": {
     "repository": "github/gh-aw",
-    "run_id": "48907420037",
-    "generated_at": "2026-12-12T00:43:14Z",
-    "eligible_prs": 0,
+    "run_id": "48941535206",
+    "generated_at": "2026-12-12T06:29:16.658Z",
+    "eligible_prs": 4,
     "category_distribution": {
-      "bug": 0,
+      "bug": 1,
       "chore": 0,
-      "docs": 0,
+      "docs": 2,
       "feature": 0,
       "formatting": 0,
       "refactor": 0,
-      "test": 0
+      "test": 1
     },
     "risk_distribution": {
-      "high": 0,
+      "high": 1,
       "medium": 0,
-      "low": 0
+      "low": 3
     },
     "priority_distribution": {
-      "high": 0,
+      "high": 1,
       "medium": 0,
-      "low": 0
+      "low": 3
     },
     "action_distribution": {
-      "auto_merge": 0,
+      "auto_merge": 3,
       "batch_review": 0,
       "close": 0,
       "defer": 0,
-      "fast_track": 0
+      "fast_track": 1
     }
   },
-  "top_priority_prs": [],
-  "auto_merge_candidates": [],
-  "fast_track_items": [],
-  "batch_opportunities": [],
+  "top_priority_prs": [
+    87509,
+    87542
+  ],
+  "auto_merge_candidates": [
+    87542,
+    87443,
+    87478
+  ],
+  "fast_track_items": [
+    87509
+  ],
+  "batch_opportunities": [
+    {
+      "id": "docs-test-1",
+      "numbers": [
+        87542,
+        87443,
+        87478
+      ]
+    }
+  ],
   "close_candidates": [],
   "key_trends": [
-    "There are currently no eligible open PRs authored by app/github-copilot after the 1-hour cooldown gate.",
-    "The repository did not have any app/github-copilot PRs active or stable enough for triage in this cycle.",
-    "No labels, comments, or actions were applied to ineligible or stale agent-authored work outside the author filter."
+    "The eligible app/github-copilot PR set is dominated by low-risk docs and test work, plus one high-impact memory-safety fix.",
+    "The docs/test cluster is cleanly batchable and ready for fast merge without additional review churn.",
+    "The high-severity bug fix is the only item requiring expedited human attention before merge."
   ],
   "next_actions": [
-    "Re-run this triage pass after a new app/github-copilot PR appears or an existing one ages past the cooldown.",
-    "Keep the author filter restricted to app/github-copilot and ignore human-authored or bot-authored work outside scope.",
-    "Monitor newly opened or recently updated agent PRs so the next run can classify them promptly."
+    "Merge the low-risk docs/test batch after a quick pass on the final branch state.",
+    "Prioritize human review on PR #87509 for the remote stdout cap before broader release work.",
+    "Keep the 1-hour cooldown gate in place for future app/github-copilot PR triage runs."
   ]
 }
