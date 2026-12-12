@@ -132,11 +132,6 @@ type Tools = ToolsConfig
 // unknown tools in the Custom map.
 func ParseToolsConfig(toolsMap map[string]any) (*ToolsConfig, error) {
 	toolsTypesLog.Printf("Parsing tools configuration: tool_count=%d", len(toolsMap))
-	if raw, ok := toolsMap["ledger"]; ok {
-		if _, err := parseLedgerToolConfig(raw); err != nil {
-			return nil, err
-		}
-	}
 	config := NewTools(toolsMap)
 	if config.GitHub != nil && config.GitHub.reposParseErr != nil {
 		return nil, config.GitHub.reposParseErr

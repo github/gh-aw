@@ -95,7 +95,7 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 		Command:            []string{"test"},
 		CommandEvents:      []string{"issue_comment"},
 		CommandCentralized: true,
-		Tools:              map[string]any{"work-queue": map[string]any{"issues": true}},
+		Slices:             FeatureSlices{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"issues": true})},
 		CheckoutConfigs:    []*CheckoutConfig{{Repository: "my-org/target-repo", Current: true}},
 		SafeOutputs:        &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 	}}

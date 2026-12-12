@@ -215,7 +215,10 @@ func collectMCPTools(workflowData *WorkflowData) []string {
 			mcpSetupGeneratorLog.Print("Skipping GitHub MCP server registration: tools.github.mode is gh-proxy")
 			continue
 		}
-		if toolName == "github" || toolName == "cache-memory" || toolName == "agentic-workflows" || toolName == "work-queue" {
+		if toolName == "work-queue" {
+			continue
+		}
+		if toolName == "github" || toolName == "cache-memory" || toolName == "agentic-workflows" {
 			mcpTools = append(mcpTools, toolName)
 			continue
 		}
@@ -224,6 +227,9 @@ func collectMCPTools(workflowData *WorkflowData) []string {
 				mcpTools = append(mcpTools, toolName)
 			}
 		}
+	}
+	if isWorkQueueEnabled(workflowData) {
+		mcpTools = append(mcpTools, "work-queue")
 	}
 	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		mcpTools = append(mcpTools, "safe-outputs")

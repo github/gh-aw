@@ -131,7 +131,7 @@ func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath stri
 // frontmatter map and writes them into the appropriate accumulator builders and slices.
 //
 // Side effects: acc.runsOn, acc.mergedConcurrency, acc.mergedJobDiscriminator,
-// acc.mcpServersBuilder, acc.stepsBuilder, acc.runtimesBuilder,
+// acc.stepsBuilder, acc.runtimesBuilder,
 // acc.servicesBuilder, acc.permissionsBuilder.
 func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath string) {
 	if acc.runsOn == nil {
@@ -140,7 +140,6 @@ func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath st
 	acc.extractConcurrencyInImport(fm, fullPath)
 	acc.extractConcurrencyJobDiscriminator(fm, fullPath)
 
-	acc.appendJSONBuilderField(fm, "mcp-servers", "{}", &acc.mcpServersBuilder)
 	acc.extractPlugins(fm)
 	acc.appendJSONBuilderField(fm, "graders", "{}", &acc.gradersBuilder)
 	if experiments, ok := fm["experiments"].(map[string]any); ok {

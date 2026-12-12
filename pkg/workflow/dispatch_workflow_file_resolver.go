@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/parser"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/goccy/go-yaml"
 )
 
@@ -136,44 +137,36 @@ func mdHasWorkflowDispatch(mdPath string, caches ...*parser.ImportCache) (bool, 
 	return containsWorkflowDispatch(onSection), nil
 }
 
-// mdHasWorkQueueTools reports whether a workflow source enables the work-queue tool.
-func mdHasWorkQueueTools(mdPath string, caches ...*parser.ImportCache) (bool, error) {
+// mdWorkQueueDeclaration inspects a workflow source's raw tools.work-queue
+// declaration once, returning whether work-queue is enabled and whether it
+// declares worker: true.
+func mdWorkQueueDeclaration(mdPath string, caches ...*parser.ImportCache) (enabled, worker bool, err error) {
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- mdPath is validated via isPathWithinDir in findWorkflowFile
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), optionalImportCache(caches)))
 	if err != nil || result == nil {
-		return false, err
+		return false, false, err
 	}
 	tools, ok := result.Frontmatter["tools"].(map[string]any)
 	if !ok {
-		return false, nil
+		return false, false, nil
 	}
-	value, configured := tools["work-queue"]
-	return configured && value != false, nil
+	enabled, worker = workqueueslice.InspectToolsDeclaration(tools)
+	return enabled, worker, nil
+}
+
+// mdHasWorkQueueTools reports whether a workflow source enables the work-queue tool.
+func mdHasWorkQueueTools(mdPath string, caches ...*parser.ImportCache) (bool, error) {
+	enabled, _, err := mdWorkQueueDeclaration(mdPath, caches...)
+	return enabled, err
 }
 
 // mdHasWorkQueueWorker reports whether a workflow source declares itself as a queue worker.
 func mdHasWorkQueueWorker(mdPath string, caches ...*parser.ImportCache) (bool, error) {
-	content, err := os.ReadFile(mdPath) // #nosec G304 -- mdPath is validated via isPathWithinDir in findWorkflowFile
-	if err != nil {
-		return false, err
-	}
-	result, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(mdPath), optionalImportCache(caches)))
-	if err != nil || result == nil {
-		return false, err
-	}
-	tools, ok := result.Frontmatter["tools"].(map[string]any)
-	if !ok {
-		return false, nil
-	}
-	workQueue, ok := tools["work-queue"].(map[string]any)
-	if !ok {
-		return false, nil
-	}
-	worker, ok := workQueue["worker"].(bool)
-	return ok && worker, nil
+	_, worker, err := mdWorkQueueDeclaration(mdPath, caches...)
+	return worker, err
 }
 
 // lockHasWorkQueueProtocol reports whether a compiled workflow includes both the queue snapshot and the worker finish step.

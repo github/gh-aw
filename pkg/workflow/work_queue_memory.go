@@ -25,18 +25,13 @@ type WorkQueueMemoryConfig struct {
 }
 
 func configureWorkQueueMemory(data *WorkflowData) error {
-	tool, ok := data.Tools["work-queue"].(map[string]any)
-	if !ok {
-		return nil
-	}
-	raw, exists := tool["memory"]
-	if !exists {
+	if !data.Slices.WorkQueue.Enabled() || !data.Slices.WorkQueue.Config.HasMemory {
 		return nil
 	}
 	if !isWorkQueueWorker(data) {
 		return errors.New("tools.work-queue.memory requires a declared work-queue worker")
 	}
-	config, err := parseWorkQueueMemory(raw)
+	config, err := parseWorkQueueMemory(data.Slices.WorkQueue.Config.RawMemory)
 	if err != nil {
 		return err
 	}

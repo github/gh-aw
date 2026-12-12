@@ -426,7 +426,7 @@ func TestRepoMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	require.NoError(t, err)
 
 	compiler := NewCompiler()
-	config, err := compiler.extractRepoMemoryConfig(toolsConfig, "")
+	config, err := testDecodeRepoMemory(toolsConfig, "")
 	require.NoError(t, err)
 	require.NotNil(t, config)
 	require.Len(t, config.Memories, 2)

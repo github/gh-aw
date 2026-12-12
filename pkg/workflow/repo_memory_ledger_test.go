@@ -22,7 +22,7 @@ func TestRepoMemoryLedgerBareYAMLKey(t *testing.T) {
 	require.True(t, ok)
 	tools, err := ParseToolsConfig(toolsMap)
 	require.NoError(t, err)
-	config, err := NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err := testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	require.Len(t, config.Memories, 1)
 	assert.Equal(t, &RepoMemoryLedgerConfig{}, config.Memories[0].Ledger)
@@ -74,7 +74,7 @@ func TestRepoMemoryLedgerSchema(t *testing.T) {
 		map[string]any{"id": "../other", "ledger": map[string]any{}},
 	}})
 	require.NoError(t, err)
-	_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	_, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.ErrorContains(t, err, "memory id")
 
 	tools, err = ParseToolsConfig(map[string]any{"repo-memory": []any{
@@ -82,7 +82,7 @@ func TestRepoMemoryLedgerSchema(t *testing.T) {
 		map[string]any{"id": "second", "ledger": map[string]any{}},
 	}})
 	require.NoError(t, err)
-	_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	_, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.ErrorContains(t, err, "exactly one repo-memory entry")
 
 	tools, err = ParseToolsConfig(map[string]any{"repo-memory": []any{
@@ -90,7 +90,7 @@ func TestRepoMemoryLedgerSchema(t *testing.T) {
 		map[string]any{"id": "events", "ledger": map[string]any{}},
 	}})
 	require.NoError(t, err)
-	_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	_, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.ErrorContains(t, err, "exactly one repo-memory entry")
 }
 
@@ -170,7 +170,7 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tools, err := ParseToolsConfig(map[string]any{"repo-memory": map[string]any{"ledger": tc.ledger}})
 			require.NoError(t, err)
-			config, err := NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+			config, err := testDecodeRepoMemory(tools, "ledger-test")
 			require.NoError(t, err)
 			require.Len(t, config.Memories, 1)
 			require.NotNil(t, config.Memories[0].Ledger)
@@ -184,7 +184,7 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 	}
 	tools, err := ParseToolsConfig(map[string]any{"repo-memory": map[string]any{"ledger": map[string]any{"compaction": map[string]any{}}}})
 	require.NoError(t, err)
-	config, err := NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err := testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	assert.Equal(t, &RepoMemoryLedgerCompactionConfig{MinSegments: 32, MaxSegments: 32}, config.Memories[0].Ledger.Compaction)
 
@@ -192,7 +192,7 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 		"compaction": map[string]any{"min-segments": 8, "max-segments": 64},
 	}}})
 	require.NoError(t, err)
-	config, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	assert.Equal(t, &RepoMemoryLedgerCompactionConfig{MinSegments: 8, MaxSegments: 64}, config.Memories[0].Ledger.Compaction)
 
@@ -200,7 +200,7 @@ func TestRepoMemoryLedgerConfiguration(t *testing.T) {
 		map[string]any{"id": "events", "ledger": map[string]any{}},
 	}})
 	require.NoError(t, err)
-	config, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	assert.NotNil(t, config.Memories[0].Ledger)
 }
@@ -239,7 +239,7 @@ func TestRepoMemoryLedgerPersistsNestedShards(t *testing.T) {
 		"ledger":             map[string]any{},
 	}})
 	require.NoError(t, err)
-	config, err := NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	config, err := testDecodeRepoMemory(tools, "ledger-test")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"*.md", "ledger/shards/*.jsonl"}, config.Memories[0].FileGlob)
 	assert.Contains(t, config.Memories[0].AllowedExtensions, ".jsonl")
@@ -249,7 +249,7 @@ func TestRepoMemoryLedgerPersistsNestedShards(t *testing.T) {
 		"ledger":             map[string]any{},
 	}})
 	require.NoError(t, err)
-	_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+	_, err = testDecodeRepoMemory(tools, "ledger-test")
 	require.ErrorContains(t, err, "requires .jsonl in allowed-extensions")
 }
 
@@ -286,7 +286,7 @@ func TestRepoMemoryLedgerRejectsInvalidConfiguration(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tools, err := ParseToolsConfig(map[string]any{"repo-memory": map[string]any{"ledger": tc.value}})
 			require.NoError(t, err)
-			_, err = NewCompiler().extractRepoMemoryConfig(tools, "ledger-test")
+			_, err = testDecodeRepoMemory(tools, "ledger-test")
 			require.ErrorContains(t, err, "tools.repo-memory.ledger")
 		})
 	}

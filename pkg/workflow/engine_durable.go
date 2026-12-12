@@ -87,7 +87,7 @@ func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
 	if data.Concurrency != "" || data.EngineConfig.Concurrency != "" {
 		return errors.New("engine.durable manages workflow concurrency; remove explicit concurrency settings to serialize checkpoint publication")
 	}
-	if hasWorkflowCallTrigger(data.On) || data.WorkQueuePolicy != nil {
+	if hasWorkflowCallTrigger(data.On) || data.Slices.WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
 	engine, err := c.getAgenticEngine(data.AI)

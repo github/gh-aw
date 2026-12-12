@@ -58,6 +58,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 var toolsParserLog = logger.New("workflow:tools_parser")
@@ -166,11 +167,11 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 		tools.RepoMemory = parseRepoMemoryTool(val)
 	}
 	if val, exists := toolsMap["ledger"]; exists {
-		ledger, err := parseLedgerToolConfig(val)
+		ledger, err := memory.DecodeLedger(val)
 		if err != nil {
 			tools.ledgerParseErr = err
 		} else {
-			tools.Ledger = ledger
+			tools.Ledger = ledgerToolConfigFromSlice(ledger)
 		}
 	}
 	if val, exists := toolsMap["timeout"]; exists {
@@ -503,13 +504,18 @@ func parsePlaywrightTool(val any) *PlaywrightToolConfig {
 		config := &PlaywrightToolConfig{}
 
 		// Handle version field - can be string or number
-		if version, ok := configMap["version"].(string); ok {
-			config.Version = version
-		} else if versionNum, ok := configMap["version"].(int); ok {
+		switch versionNum := configMap["version"].(type) {
+		case string:
+			config.Version = versionNum
+		case int:
 			config.Version = strconv.Itoa(versionNum)
-		} else if versionNum, ok := configMap["version"].(int64); ok {
+		case int64:
 			config.Version = strconv.FormatInt(versionNum, 10)
-		} else if versionNum, ok := configMap["version"].(float64); ok {
+		case uint:
+			config.Version = strconv.FormatUint(uint64(versionNum), 10)
+		case uint64:
+			config.Version = strconv.FormatUint(versionNum, 10)
+		case float64:
 			config.Version = fmt.Sprintf("%g", versionNum)
 		}
 
@@ -682,10 +688,13 @@ func parseMCPServerConfig(val any) MCPServerConfig { //nolint:largefunc // Exist
 		config.Type = mcpType
 	}
 
-	if version, ok := configMap["version"].(string); ok {
+	switch version := configMap["version"].(type) {
+	case string:
 		config.Version = version
-	} else if versionNum, ok := configMap["version"].(float64); ok {
-		config.Version = fmt.Sprintf("%.0f", versionNum)
+	case int, int64, uint, uint64:
+		config.Version = fmt.Sprint(version)
+	case float64:
+		config.Version = fmt.Sprintf("%.0f", version)
 	}
 
 	if toolsets, ok := configMap["toolsets"].([]any); ok {

@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"strings"
 
@@ -136,16 +135,14 @@ func resolveEffectiveTools(content string, frontmatter map[string]any, filePath 
 		return nil, fmt.Errorf("expanding includes: %w", err)
 	}
 
-	// Combine all imported and included tools lines (same format as the compiler).
-	allExternalTools := strings.Join(nonEmptyStrs(importsResult.MergedTools, includedTools), "\n")
-	if allExternalTools == "" {
-		return topTools, nil
+	// Merge tools from ordered frontmatter imports (same BFS order and shadowing as the compiler).
+	effective, err := workflow.MergeImportedTools(topTools, importsResult.Frontmatters)
+	if err != nil {
+		return nil, fmt.Errorf("merging tools from import: %w", err)
 	}
 
-	// Merge external tools into the top-level tools map, line by line (each line is a JSON object).
-	effective := make(map[string]any)
-	maps.Copy(effective, topTools)
-	for line := range strings.SplitSeq(allExternalTools, "\n") {
+	// Merge tools from legacy markdown <!-- include: ... --> directives (JSON object per line).
+	for line := range strings.SplitSeq(includedTools, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || line == "{}" {
 			continue
@@ -162,17 +159,6 @@ func resolveEffectiveTools(content string, frontmatter map[string]any, filePath 
 	}
 
 	return effective, nil
-}
-
-// nonEmptyStrs returns a slice containing only the non-empty strings from the arguments.
-func nonEmptyStrs(strs ...string) []string {
-	out := make([]string, 0, len(strs))
-	for _, s := range strs {
-		if strings.TrimSpace(s) != "" {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // describeBashRestriction renders a short human-readable description of the offending

@@ -110,7 +110,7 @@ func TestReactionCleanupRunsAfterConclusionReporting(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{},
 			}
 			if tc.workQueue {
-				data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
+				data.Slices.WorkQueue = workQueueWorkerSlice()
 			}
 			steps, err := NewCompiler().buildConclusionJobSteps(data, "agent", nil)
 			require.NoError(t, err)

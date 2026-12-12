@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
@@ -53,6 +54,11 @@ func TestDryRunMutationLogging(t *testing.T) {
 						RemoveLabel: true,
 					},
 				},
+				WorkQueue: workQueueObserverSlice(),
+				Memory: memory.Config{
+					Cache: &memory.CacheConfig{Caches: []memory.CacheEntry{{ID: "test"}}},
+					Drive: &memory.DriveConfig{Drives: []memory.DriveEntry{{ID: "test"}}},
+				},
 				ModelPolicy: modelpolicy.Resolved{
 					AdaptiveRouting: true,
 				},
@@ -65,7 +71,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 				"max-daily-ai-credits": 25,
 			},
 			EngineConfig:      &EngineConfig{},
-			Tools:             map[string]any{"github": true, "work-queue": true},
+			Tools:             map[string]any{"github": true},
 			SafeOutputs:       &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 			CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "test"}}},
 			DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "test"}}},
@@ -92,8 +98,9 @@ func TestDryRunMutationLogging(t *testing.T) {
 		"DryRun", "Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
 		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "Slices.Commands.Label.RemoveLabel", "LabelCommandRemoveLabel",
 		"Slices.ModelPolicy.AdaptiveRouting", "AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
-		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Tools.work-queue",
+		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Slices.WorkQueue.DryRunSuppressed",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",
+		"Slices.Memory.Cache.Caches[0].RestoreOnly", "Slices.Memory.Drive.Drives[0].RestoreOnly",
 		"CacheMemoryConfig.Caches[0].RestoreOnly", "DriveMemoryConfig.Drives[0].RestoreOnly",
 		"OTEL_SERVICE_NAME", "RawFrontmatter.on", "push_custom",
 	} {
