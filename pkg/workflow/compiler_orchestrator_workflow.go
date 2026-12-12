@@ -134,6 +134,13 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
+	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, engineSetup.importsResult); err != nil {
+		var fcErr *frontmatterConfigError
+		if errors.As(err, &fcErr) {
+			return formatFrontmatterConfigError(ctx, fcErr)
+		}
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
 	if err := c.validateCopilotWebToolsSupport(engineSetup.agenticEngine, ctx.workflowData); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}

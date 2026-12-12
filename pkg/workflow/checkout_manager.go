@@ -6,138 +6,14 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 var checkoutManagerLog = logger.New("workflow:checkout_manager")
 
-// CheckoutConfig represents a single checkout configuration from workflow frontmatter.
-// It controls how actions/checkout is invoked in the agent job.
-//
-// Supports all relevant options from actions/checkout:
-//
-//	checkout:
-//	  fetch-depth: 0
-//	  github-token: ${{ secrets.MY_TOKEN }}
-//
-// Or multiple checkouts:
-//
-//	checkout:
-//	  - fetch-depth: 0
-//	  - repository: owner/other-repo
-//	    path: ./libs/other
-//	    ref: main
-//	    github-token: ${{ secrets.CROSS_REPO_PAT }}
-//
-// GitHub App authentication is also supported:
-//
-//	checkout:
-//	  - repository: owner/other-repo
-//	    path: ./libs/other
-//	    app:
-//	      app-id: ${{ vars.APP_ID }}
-//	      private-key: ${{ secrets.APP_PRIVATE_KEY }}
-type CheckoutConfig struct {
-	// PullRequest controls generation of the compiler-generated PR branch checkout
-	// and its paired agent-config snapshot/restore steps. False disables those steps.
-	PullRequest *bool `json:"-"`
-
-	// PullRequestFloatingHead selects the current API head instead of event/review revision evidence.
-	PullRequestFloatingHead bool `json:"-"`
-
-	// Repository to checkout in owner/repo format. Defaults to the current repository.
-	Repository string `json:"repository,omitempty"`
-
-	// Multi explicitly enables runtime repository-list expansion.
-	Multi bool `json:"multi,omitempty"`
-
-	// AllowedRepos constrains repository-list expansion when Multi is enabled.
-	AllowedRepos []string `json:"allowed-repos,omitempty"`
-
-	// MaxRepos limits the number of unique repositories in a runtime checkout list.
-	MaxRepos *int `json:"max-repos,omitempty"`
-
-	// AllowPrivateRepos opts runtime lists into non-public targets on non-public hosts.
-	AllowPrivateRepos *bool `json:"allow-private-repos,omitempty"`
-
-	// Ref (branch, tag, or SHA) to checkout. Defaults to the ref that triggered the workflow.
-	Ref string `json:"ref,omitempty"`
-
-	// DataOnly acknowledges that host steps consume this checkout only as data.
-	// It suppresses the checkout-ref warning without changing runtime behavior.
-	DataOnly bool `json:"-"`
-
-	// Path within GITHUB_WORKSPACE to place the checkout. Defaults to the workspace root.
-	Path string `json:"path,omitempty"`
-
-	// PathExplicit tracks whether the workflow frontmatter explicitly provided a
-	// path: field. This preserves the distinction between an omitted path and an
-	// explicit root checkout (path: .), which is normalized to Path == "".
-	PathExplicit bool `json:"-"`
-
-	// GitHubToken overrides the default GITHUB_TOKEN for authentication.
-	// Use ${{ secrets.MY_TOKEN }} to reference a repository secret.
-	// Maps to the "token" input of actions/checkout.
-	// Mutually exclusive with GitHubApp.
-	GitHubToken string `json:"github-token,omitempty"`
-
-	// GitHubApp configures GitHub App-based authentication for this checkout.
-	// When set, a token minting step is generated before checkout using
-	// actions/create-github-app-token, and the minted token is passed
-	// to actions/checkout as the "token" input.
-	// Mutually exclusive with GitHubToken.
-	GitHubApp *GitHubAppConfig `json:"github-app,omitempty"`
-
-	// SafeOutputGitHubApp configures GitHub App-based authentication used only by
-	// safe_outputs git checkout/fetch/push operations for this checkout target.
-	// This does not change activation/agent checkout authentication.
-	SafeOutputGitHubApp *GitHubAppConfig `json:"safe-outputs-github-app,omitempty"`
-
-	// FetchDepth controls the number of commits to fetch.
-	// 0 fetches all history (full clone). 1 is a shallow clone (default).
-	FetchDepth *int `json:"fetch-depth,omitempty"`
-
-	// SparseCheckout enables sparse-checkout mode. Provide newline-separated patterns
-	// (e.g., ".github/\nsrc/"). When multiple configs target the same path, patterns
-	// are merged into a single checkout.
-	SparseCheckout string `json:"sparse-checkout,omitempty"`
-
-	// Submodules controls submodule checkout behavior: "recursive", "true", or "false".
-	Submodules string `json:"submodules,omitempty"`
-
-	// LFS enables checkout of Git LFS objects.
-	LFS bool `json:"lfs,omitempty"`
-
-	// Current marks this checkout as the logical "current" repository for the workflow.
-	// When set, the AI agent will treat this repository as its primary working target.
-	// Only one checkout may have Current set to true.
-	// This is useful for workflows that run from a central repo targeting a different repo.
-	Current bool `json:"current,omitempty"`
-
-	// Fetch specifies additional Git refs to fetch after checkout.
-	// A git fetch step is emitted after the actions/checkout step.
-	//
-	// Supported values:
-	//   - "*"            – fetch all remote branches
-	//   - "refs/pulls/open/*" – GH-AW shorthand for all open pull-request refs
-	//   - branch name    – e.g. "main" or "feature/my-branch"
-	//   - glob pattern   – e.g. "feature/*"
-	//
-	// Example:
-	//   fetch: ["*"]
-	//   fetch: ["refs/pulls/open/*"]
-	//   fetch: ["main", "feature/my-branch"]
-	Fetch []string `json:"fetch,omitempty"`
-
-	// Wiki clones the repository's wiki git instead of the regular repository.
-	// When true, the effective repository becomes "{repository}.wiki" (e.g. "owner/repo.wiki").
-	// Defaults to false.
-	Wiki bool `json:"wiki,omitempty"`
-
-	// CleanGitCredentials keeps actions/checkout credential persistence enabled and
-	// injects a follow-up cleanup step that removes credentials from git config files
-	// (including submodule configs) without using git submodule foreach.
-	CleanGitCredentials bool `json:"force-clean-git-credentials,omitempty"`
-}
+// CheckoutConfig is an alias for checkout.Entry kept for compatibility across
+// downstream compiler builders until readers migrate to workflowData.Slices.Checkout.
+type CheckoutConfig = checkout.Entry
 
 // checkoutKey uniquely identifies a checkout target used for grouping/deduplication.
 // Repository, path, wiki, and multi are key fields — ref and token are settings

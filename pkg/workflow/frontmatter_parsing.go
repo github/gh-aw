@@ -61,10 +61,7 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	if err := validateParsedFrontmatterConfig(config, frontmatter); err != nil {
 		return nil, err
 	}
-	parseTypedFrontmatterSections(config, frontmatter)
-	if err := parseFrontmatterCheckout(config); err != nil {
-		return nil, &frontmatterConfigError{field: "checkout", cause: err}
-	}
+	parseTypedFrontmatterSections(config)
 	parseFrontmatterReferences(config, frontmatter)
 	config.GitHubApp = githubApp
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
@@ -315,7 +312,7 @@ func validateSafeOutputRunsOn(value any) error {
 	return nil
 }
 
-func parseTypedFrontmatterSections(config *FrontmatterConfig, frontmatter map[string]any) {
+func parseTypedFrontmatterSections(config *FrontmatterConfig) {
 	if len(config.Runtimes) > 0 {
 		if runtimes, err := parseRuntimesConfig(config.Runtimes); err == nil {
 			config.RuntimesTyped = runtimes
@@ -328,29 +325,6 @@ func parseTypedFrontmatterSections(config *FrontmatterConfig, frontmatter map[st
 			frontmatterTypesLog.Print("Parsed typed permissions config")
 		}
 	}
-	if checkoutSkipDefaultFromPermissions(frontmatter["permissions"]) {
-		config.CheckoutSkipDefault = true
-		frontmatterTypesLog.Print("Skipping default checkout: permissions.contents is none")
-	}
-}
-
-func parseFrontmatterCheckout(config *FrontmatterConfig) error {
-	if checkoutValue, ok := config.Checkout.(bool); ok && !checkoutValue {
-		config.CheckoutDisabled = true
-		config.CheckoutExplicitlyDisabled = true
-		frontmatterTypesLog.Print("Checkout disabled via checkout: false")
-		return nil
-	}
-	if config.Checkout == nil {
-		return nil
-	}
-	checkoutConfigs, err := ParseCheckoutConfigs(config.Checkout)
-	if err != nil {
-		return fmt.Errorf("invalid checkout configuration: %w", err)
-	}
-	config.CheckoutConfigs = checkoutConfigs
-	frontmatterTypesLog.Printf("Parsed checkout config: %d entries", len(checkoutConfigs))
-	return nil
 }
 
 func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) {

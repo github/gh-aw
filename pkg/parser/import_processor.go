@@ -69,7 +69,6 @@ type ImportsResult struct {
 	MergedNetwork                 string                // Merged network configuration from all imports
 	MergedSandboxAgentMounts      []string              // Merged sandbox.agent.mounts from all imports (union, deduplicated)
 	MergedPermissions             string                // Merged permissions configuration from all imports
-	MergedCheckout                string                // JSON-encoded checkout configurations from imported workflows (one JSON value per line)
 	MergedPostSteps               string                // Merged post-steps configuration from all imports (appended in order)
 	ActionPinSourceVersions       map[string]string     // Inline labels for imported SHA-pinned action references
 	MergedCaches                  []string              // Merged cache configurations from all imports (appended in order)
