@@ -18,6 +18,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 // FeatureSlices holds resolved per-feature slice state on WorkflowData.
@@ -51,6 +52,8 @@ type FeatureSlices struct {
 	TokenBroker tokenbroker.Resolved
 
 	TriggerAccess triggeraccess.Config
+
+	WorkflowPolicy workflowpolicy.Resolved
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
@@ -102,6 +105,10 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	ctx.workflowData.Slices.Evals = evalsCfg
+	// Populate the compatibility Features map during populateWorkflowBuildContext
+	// (matching the previous extractYAMLSections/mergeImportedWorkflowConfiguration
+	// lifecycle boundary, after validateWorkflowBuildContext).
+	ctx.workflowData.Features = ctx.workflowData.Slices.WorkflowPolicy.Features
 	return nil
 }
 
