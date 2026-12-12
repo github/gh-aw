@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +21,7 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			"hello": {Name: "hello", Script: "return 'ok';"},
 		},
 	}
-	enclaves := EnclavesConfig{{Script: &ScriptEnclaveConfig{}}}
+	enclaveSlices := FeatureSlices{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}}
 	customTools := map[string]any{
 		"custom": map[string]any{"type": "http", "url": "http://localhost:8080"},
 	}
@@ -76,21 +77,21 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			name: "agy preserves enclave and custom without infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: NewTools(customTools),
-				Tools: customTools, Enclaves: enclaves,
+				Tools: customTools, Slices: enclaveSlices,
 			},
 		},
 		{
 			name: "agy preserves enclave and custom with infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: NewTools(customTools),
-				Tools: customTools, Enclaves: enclaves, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
 			},
 		},
 		{
 			name: "agy explicit cli proxy excludes all mounted servers",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: &Tools{CLIProxy: true},
-				Tools: customTools, Enclaves: enclaves, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
 			},
 			expected: []string{enclaveMCPServerName, "custom", constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
 		},
@@ -109,14 +110,14 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			name: "other engine without cli proxy keeps infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)}, ParsedTools: &Tools{CLIProxy: false},
-				Tools: customTools, Enclaves: enclaves, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
 			},
 		},
 		{
 			name: "other engine explicit cli proxy excludes all mounted servers",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)}, ParsedTools: &Tools{CLIProxy: true},
-				Tools: customTools, Enclaves: enclaves, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
 			},
 			expected: []string{enclaveMCPServerName, "custom", constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
 		},
@@ -132,7 +133,7 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			name: "arbitrary engine keeps native infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "custom-capability-engine"}, ParsedTools: NewTools(customTools),
-				Tools: customTools, Enclaves: enclaves, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
 			},
 		},
 		{
@@ -405,7 +406,7 @@ func TestBuildMCPCLIPromptSection_StaticEnclaveBudgetGuidance(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	data.EngineConfig = &EngineConfig{ID: string(constants.CopilotEngine)}
 	data.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	data.Enclaves[0].Repos = []*EnclaveRepository{{Repo: "octo-org/private-service", Sensitivity: "confidential"}}
+	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "octo-org/private-service", Sensitivity: "confidential"}}
 
 	section := buildMCPCLIPromptSection(data)
 	require.NotNil(t, section)
@@ -422,7 +423,7 @@ func TestBuildMCPCLIPromptSection_SealedRepoGuidance(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	data.EngineConfig = &EngineConfig{ID: string(constants.CopilotEngine)}
 	data.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	data.Enclaves[0].Repos = []*EnclaveRepository{{Repo: "octo-org/sealed-service", Sensitivity: "sealed"}}
+	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "octo-org/sealed-service", Sensitivity: "sealed"}}
 
 	section := buildMCPCLIPromptSection(data)
 	require.NotNil(t, section)

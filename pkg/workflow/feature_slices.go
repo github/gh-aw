@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
@@ -75,6 +76,8 @@ type FeatureSlices struct {
 	LSP lsp.Resolved
 
 	Commands commands.Config
+
+	Enclaves enclaves.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
@@ -194,6 +197,32 @@ func decodeImportedSections[T any](
 			continue
 		}
 		cfg, err := decode(section)
+		if err != nil {
+			return nil, fmt.Errorf("import %q: %w", imp.Path, err)
+		}
+		decoded = append(decoded, cfg)
+	}
+	return decoded, nil
+}
+
+// decodeImportedOnMappings decodes each imported frontmatter's on: section
+// when its value is a non-nil mapping, wrapping decode errors with the
+// import's source path. Non-mapping on: values (such as scalar triggers,
+// lists, null, or non-workflow Markdown metadata like `on: true`) are skipped.
+func decodeImportedOnMappings[T any](
+	importsResult *parser.ImportsResult,
+	decode func(map[string]any) (T, error),
+) ([]T, error) {
+	if importsResult == nil || len(importsResult.Frontmatters) == 0 {
+		return nil, nil
+	}
+	var decoded []T
+	for _, imp := range importsResult.Frontmatters {
+		onMap, ok := imp.Frontmatter["on"].(map[string]any)
+		if !ok || onMap == nil {
+			continue
+		}
+		cfg, err := decode(onMap)
 		if err != nil {
 			return nil, fmt.Errorf("import %q: %w", imp.Path, err)
 		}

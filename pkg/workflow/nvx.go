@@ -163,7 +163,7 @@ func validateNVXCompatibility(workflowData *WorkflowData, agentConfig *AgentSand
 	if len(agentConfig.AllowHostPorts) > 0 || (workflowData != nil && workflowData.ServicePortExpressions != "") {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX does not support host or host-service access", "Remove allow-host-ports and service port mappings.")
 	}
-	if workflowData != nil && len(workflowData.Enclaves) > 0 {
+	if enclavesEnabled(workflowData) {
 		return nvxValidationError("sandbox.agent.runtime", string(AgentRuntimeNVX), "NVX primary-agent execution is incompatible with enclaves", "Remove the enclaves configuration or select another runtime.")
 	}
 	if isCliProxyNeeded(workflowData) {

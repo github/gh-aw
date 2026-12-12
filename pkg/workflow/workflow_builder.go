@@ -34,6 +34,10 @@ func (c *Compiler) buildInitialWorkflowData(
 	if err != nil {
 		return nil, err
 	}
+	enclavesCfg, err := resolveEnclaves(result.Frontmatter)
+	if err != nil {
+		return nil, err
+	}
 
 	// When inlined-imports is true, agent file content is already inlined via ImportPaths → step 1b.
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
@@ -108,7 +112,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		RepositoryImports:         importsResult.RepositoryImports,
 		NetworkPermissions:        engineSetup.networkPermissions,
 		SandboxConfig:             sandboxConfigFromSlice(resolvedSandbox),
-		Enclaves:                  extractEnclavesConfig(result.Frontmatter),
 		NeedsTextOutput:           toolsResult.needsTextOutput,
 		ToolsTimeout:              toolsResult.toolsTimeout,
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
@@ -130,6 +133,7 @@ func (c *Compiler) buildInitialWorkflowData(
 			Sandbox:        resolvedSandbox,
 			Runner:         runnerCfg,
 			LSP:            toolsResult.lsp,
+			Enclaves:       enclavesCfg,
 		},
 		EngineConfigSteps: engineSetup.configSteps,
 	}

@@ -1,27 +1,10 @@
 package workflow
 
 import (
-	"encoding/json"
 	"slices"
 )
 
 // Frontmatter extraction helpers for workflow builder.
-
-func extractEnclavesConfig(frontmatter map[string]any) EnclavesConfig {
-	raw, ok := frontmatter["enclaves"]
-	if !ok {
-		return nil
-	}
-	data, err := json.Marshal(raw)
-	if err != nil {
-		return EnclavesConfig{nil}
-	}
-	var enclaves EnclavesConfig
-	if err := json.Unmarshal(data, &enclaves); err != nil {
-		return EnclavesConfig{nil}
-	}
-	return enclaves
-}
 
 func skillRefsToStrings(refs []SkillReference) []string {
 	if len(refs) == 0 {

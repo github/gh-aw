@@ -145,7 +145,7 @@ func TestEnclaveHostCredentialConfigValidation(t *testing.T) {
 			data.NetworkPermissions.Firewall.Version = tc.version
 			data.SandboxConfig.Agent.HostGitHubToken = tc.value
 			if tc.noEnclaves {
-				data.Enclaves = nil
+				data.Slices.Enclaves.Entries = nil
 			}
 			err := validateHostGitHubTokenConfig(data)
 			if tc.want == "" {
@@ -293,7 +293,7 @@ func TestEnclaveHostCredentialRequiresRootlessRuntime(t *testing.T) {
 
 func TestEnclaveFiniteSchemaPromptWithoutGitHubTools(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 30)
-	data.Enclaves[0].Repos = []*EnclaveRepository{
+	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{
 		{Repo: "example-org/public-target", Sensitivity: "public"},
 		{Repo: "example-org/confidential-target", Sensitivity: "confidential"},
 		{Repo: "example-org/internal-target", Sensitivity: "internal"},
