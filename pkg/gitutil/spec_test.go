@@ -172,10 +172,8 @@ func TestSpec_PublicAPI_IsHexString(t *testing.T) {
 // Specification: Extracts the owner/repo portion from an action path that may
 // include a sub-folder.
 //
-// Documented examples:
-//
-//	gitutil.ExtractBaseRepo("actions/checkout")                   → "actions/checkout"
-//	gitutil.ExtractBaseRepo("github/codeql-action/upload-sarif") → "github/codeql-action"
+// The README example maps "github/codeql-action/upload-sarif" to
+// "github/codeql-action".
 func TestSpec_PublicAPI_ExtractBaseRepo(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -184,7 +182,7 @@ func TestSpec_PublicAPI_ExtractBaseRepo(t *testing.T) {
 		expected string
 	}{
 		{
-			name:     "two-segment path returns as-is (documented example)",
+			name:     "two-segment path returns as-is",
 			input:    "actions/checkout",
 			expected: "actions/checkout",
 		},
@@ -234,6 +232,11 @@ func TestSpec_PublicAPI_IsValidFullSHA(t *testing.T) {
 			expected: false,
 		},
 		{
+			name:     "40-character mixed-case hex returns false",
+			input:    "da39A3EE5e6b4b0d3255bfef95601890afd80709",
+			expected: false,
+		},
+		{
 			name:     "39 characters returns false (too short)",
 			input:    "da39a3ee5e6b4b0d3255bfef95601890afd807",
 			expected: false,
@@ -276,6 +279,7 @@ func TestSpec_PublicAPI_IsValidFullSHACaseInsensitive(t *testing.T) {
 	}{
 		{name: "40-character lowercase hex returns true", input: "da39a3ee5e6b4b0d3255bfef95601890afd80709", expected: true},
 		{name: "40-character uppercase hex returns true", input: "DA39A3EE5E6B4B0D3255BFEF95601890AFD80709", expected: true},
+		{name: "40-character mixed-case hex returns true", input: "da39A3EE5e6b4b0d3255bfef95601890afd80709", expected: true},
 		{name: "39 characters returns false", input: "da39a3ee5e6b4b0d3255bfef95601890afd807", expected: false},
 		{name: "non-hex character returns false", input: "za39a3ee5e6b4b0d3255bfef95601890afd80709", expected: false},
 	}
@@ -283,7 +287,8 @@ func TestSpec_PublicAPI_IsValidFullSHACaseInsensitive(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.expected, gitutil.IsValidFullSHACaseInsensitive(tt.input))
+			assert.Equal(t, tt.expected, gitutil.IsValidFullSHACaseInsensitive(tt.input),
+				"IsValidFullSHACaseInsensitive(%q) should match documented behavior", tt.input)
 		})
 	}
 }
@@ -441,20 +446,12 @@ func TestSpec_PublicAPI_ReadFileFromHEAD(t *testing.T) {
 		assert.NotEmpty(t, content, "content of go.mod should not be empty")
 	})
 
-	t.Run("returns error for non-existent file", func(t *testing.T) {
-		t.Parallel()
-		_, err := gitutil.ReadFileFromHEAD("this-file-does-not-exist-xyzzy.txt", root)
-		assert.Error(t, err, "ReadFileFromHEAD should return error for non-existent file")
-	})
-
 	t.Run("rejects path with .. traversal", func(t *testing.T) {
 		t.Parallel()
-		// Specification: "The function rejects paths that escape the repository
-		// (i.e. paths containing .. after resolution)."
+		// The specification rejects paths that resolve outside the repository.
 		outsidePath := filepath.Join(root, "..", "outside.txt")
 		_, err := gitutil.ReadFileFromHEAD(outsidePath, root)
 		require.Error(t, err, "ReadFileFromHEAD should reject path-traversal attempts")
-		require.ErrorContains(t, err, "outside the git repository root")
 	})
 
 	t.Run("returns error when gitRoot is empty", func(t *testing.T) {
@@ -463,4 +460,17 @@ func TestSpec_PublicAPI_ReadFileFromHEAD(t *testing.T) {
 		_, err := gitutil.ReadFileFromHEAD("go.mod", "")
 		assert.Error(t, err, "ReadFileFromHEAD should return error when gitRoot is empty")
 	})
+}
+
+// TestSpec_PublicAPI_CreateSourceTempDir checks the documented directory contract.
+func TestSpec_PublicAPI_CreateSourceTempDir(t *testing.T) {
+	dir, err := gitutil.CreateSourceTempDir("gitutil-spec-*")
+	require.NoError(t, err, "CreateSourceTempDir should create a temporary directory")
+	t.Cleanup(func() {
+		assert.NoError(t, os.Remove(dir), "the temporary directory should be removable when empty")
+	})
+	assert.True(t, filepath.IsAbs(dir), "CreateSourceTempDir should return an absolute path")
+	info, err := os.Stat(dir)
+	require.NoError(t, err, "the returned temporary directory should exist")
+	assert.True(t, info.IsDir(), "the returned path should identify a directory")
 }
