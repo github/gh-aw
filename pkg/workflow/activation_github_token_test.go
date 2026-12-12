@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +21,7 @@ func TestActivationGitHubToken(t *testing.T) {
 	t.Run("custom_token_used_in_reaction_step", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:                  "Test Workflow",
-			AIReaction:            "eyes",
+			Slices:                FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 			ActivationGitHubToken: "${{ secrets.MY_GITHUB_TOKEN }}",
 		}
 
@@ -35,8 +36,8 @@ func TestActivationGitHubToken(t *testing.T) {
 
 	t.Run("default_token_used_when_no_custom_token", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:       "Test Workflow",
-			AIReaction: "eyes",
+			Name:   "Test Workflow",
+			Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		}
 
 		job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -94,8 +95,8 @@ func TestActivationGitHubApp(t *testing.T) {
 
 	t.Run("app_token_minted_before_reaction", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:       "Test Workflow",
-			AIReaction: "eyes",
+			Name:   "Test Workflow",
+			Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 			ActivationGitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
 				PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
@@ -150,8 +151,8 @@ func TestActivationGitHubApp(t *testing.T) {
 
 	t.Run("repositories_wildcard_omits_repositories_input_in_activation_mint_step", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:       "Test Workflow",
-			AIReaction: "eyes",
+			Name:   "Test Workflow",
+			Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 			ActivationGitHubApp: &GitHubAppConfig{
 				AppID:        "${{ vars.APP_ID }}",
 				PrivateKey:   "${{ secrets.APP_PRIVATE_KEY }}",
@@ -180,7 +181,7 @@ func TestActivationGitHubApp(t *testing.T) {
 		statusComment := true
 		workflowData := &WorkflowData{
 			Name:          "Test Workflow",
-			AIReaction:    "eyes",
+			Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 			StatusComment: &statusComment,
 			ActivationGitHubApp: &GitHubAppConfig{
 				AppID:           "${{ secrets.GH_AW_APP_ID }}",
@@ -207,7 +208,7 @@ func TestActivationGitHubApp(t *testing.T) {
 		statusComment := true
 		workflowData := &WorkflowData{
 			Name:          "Test Workflow",
-			AIReaction:    "eyes",
+			Slices:        FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 			StatusComment: &statusComment,
 			ActivationGitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",

@@ -57,8 +57,8 @@ Test command workflow with reaction explicitly disabled.
 		t.Errorf("Expected Command to be ['test-bot'], got %v", workflowData.Command)
 	}
 
-	if workflowData.AIReaction != "none" {
-		t.Errorf("Expected AIReaction to be 'none', got '%s'", workflowData.AIReaction)
+	if workflowData.Slices.Reactions.Type != "none" {
+		t.Errorf("Expected reaction type to be 'none', got '%s'", workflowData.Slices.Reactions.Type)
 	}
 
 	// Compile the workflow
@@ -144,9 +144,9 @@ Test command workflow with default (eyes) reaction.
 		t.Errorf("Expected Command to be ['test-bot'], got %v", workflowData.Command)
 	}
 
-	// Verify AIReaction defaults to "eyes" for command workflows
-	if workflowData.AIReaction != "eyes" {
-		t.Errorf("Expected AIReaction to default to 'eyes' for command workflows, got '%s'", workflowData.AIReaction)
+	// Verify reaction defaults to "eyes" for command workflows
+	if workflowData.Slices.Reactions.Type != "eyes" {
+		t.Errorf("Expected reaction type to default to 'eyes' for command workflows, got '%s'", workflowData.Slices.Reactions.Type)
 	}
 
 	// Verify StatusComment defaults to true for command workflows
@@ -239,9 +239,9 @@ Test command workflow with explicit rocket reaction.
 		t.Fatalf("Failed to parse workflow: %v", err)
 	}
 
-	// Verify AIReaction is set to "rocket"
-	if workflowData.AIReaction != "rocket" {
-		t.Errorf("Expected AIReaction to be 'rocket', got '%s'", workflowData.AIReaction)
+	// Verify reaction is set to "rocket"
+	if workflowData.Slices.Reactions.Type != "rocket" {
+		t.Errorf("Expected reaction type to be 'rocket', got '%s'", workflowData.Slices.Reactions.Type)
 	}
 
 	// Compile the workflow
@@ -316,9 +316,9 @@ Test workflow triggered by issue template with "eyes" reaction.
 		t.Fatalf("Failed to parse workflow: %v", err)
 	}
 
-	// Verify AIReaction is set to "eyes"
-	if workflowData.AIReaction != "eyes" {
-		t.Errorf("Expected AIReaction to be 'eyes', got '%s'", workflowData.AIReaction)
+	// Verify reaction is set to "eyes"
+	if workflowData.Slices.Reactions.Type != "eyes" {
+		t.Errorf("Expected reaction type to be 'eyes', got '%s'", workflowData.Slices.Reactions.Type)
 	}
 
 	// Verify lock-for-agent is set

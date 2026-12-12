@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,7 +37,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 
 	t.Run("adds reaction step", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			AIReaction: "eyes",
+			Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		})
 		ctx.hasReaction = true
 		ctx.reactionIssues = true
@@ -53,7 +54,7 @@ func TestActivationStepsAddReactionStep(t *testing.T) {
 	})
 
 	t.Run("skips when reaction is disabled", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{AIReaction: "eyes"})
+		ctx := newActivationStepsTestContext(&WorkflowData{Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}}})
 
 		compiler.addActivationReactionStep(ctx)
 
@@ -634,7 +635,7 @@ func TestActivationStepsAddIssueLockStep(t *testing.T) {
 	t.Run("adds issue lock step", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			LockForAgent: true,
-			AIReaction:   "eyes",
+			Slices:       FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		})
 
 		compiler.addActivationIssueLockStep(ctx)

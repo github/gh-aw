@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -118,9 +119,9 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:       "Test Workflow",
-				Command:    []string{"test"},
-				AIReaction: ReactionType(tt.reaction),
+				Name:    "Test Workflow",
+				Command: []string{"test"},
+				Slices:  FeatureSlices{Reactions: reactions.Config{Type: reactions.Type(tt.reaction)}},
 			}
 
 			// Pre-activation job should NOT contain the reaction step any more
@@ -238,7 +239,7 @@ func TestBuildActivationJob_WithReaction(t *testing.T) {
 		Name:            "Test Workflow",
 		Command:         []string{"echo", "test"},
 		MarkdownContent: "# Test\n\nContent",
-		AIReaction:      "rocket",
+		Slices:          FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeRocket}},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -259,7 +260,7 @@ func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		AIReaction:      "heart",
+		Slices:          FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeHeart}},
 		MarkdownContent: "# Test\n\nContent",
 	}
 
@@ -640,10 +641,10 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:       "Integration Test Workflow",
-		Command:    []string{"test"},
-		StopTime:   "2024-12-31T23:59:59Z",
-		AIReaction: "eyes",
+		Name:     "Integration Test Workflow",
+		Command:  []string{"test"},
+		StopTime: "2024-12-31T23:59:59Z",
+		Slices:   FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
