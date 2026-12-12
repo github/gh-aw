@@ -96,6 +96,10 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	}
 	engineSetup, err := c.resolveWorkflowEngine(ctx.frontmatter, ctx.cleanPath, ctx.content, ctx.markdownDir)
 	if err != nil {
+		var fcErr *frontmatterConfigError
+		if errors.As(err, &fcErr) {
+			return formatFrontmatterConfigError(ctx, fcErr)
+		}
 		return c.formatEngineSetupError(ctx, err)
 	}
 	if routing := engineSetup.engineConfig.ModelRouting; routing == nil || routing.requested == "" {

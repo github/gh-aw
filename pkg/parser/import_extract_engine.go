@@ -149,7 +149,7 @@ func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath stri
 // Side effects: acc.mergedMaxTurns, acc.mergedMaxToolDenials, acc.mergedMaxToolCalls, acc.mergedMaxRuns, acc.mergedMaxAICredits,
 // acc.mcpServersBuilder,
 // acc.safeOutputs, acc.stepsBuilder, acc.runtimesBuilder,
-// acc.servicesBuilder, acc.networkBuilder, acc.permissionsBuilder.
+// acc.servicesBuilder, acc.permissionsBuilder.
 func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath string) {
 	if acc.runsOn == nil {
 		acc.runsOn = fm["runs-on"]
@@ -178,7 +178,6 @@ func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath st
 	}
 	acc.appendJSONBuilderField(fm, "runtimes", "{}", &acc.runtimesBuilder)
 	acc.appendYAMLBuilderField(fm, "services", &acc.servicesBuilder)
-	acc.appendJSONBuilderField(fm, "network", "{}", &acc.networkBuilder)
 	acc.mergeSandboxAgentMounts(fm)
 	acc.appendJSONBuilderField(fm, "permissions", "{}", &acc.permissionsBuilder)
 }
