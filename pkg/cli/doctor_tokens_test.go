@@ -76,6 +76,36 @@ func TestDoctorTokensDiscoverImportedConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"staging"}, environments)
 }
 
+func TestDoctorTokensDiscoverImportedEnvConflictsAndOverrides(t *testing.T) {
+	t.Parallel()
+
+	t.Run("scans imported env across multiple imports alongside main override", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - env-a.md\n  - env-b.md\nenv:\n  GH_TOKEN: ${{ secrets.MAIN_OVERRIDE_CRED }}\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-a.md"), []byte("---\nenv:\n  GH_TOKEN: ${{ secrets.IMPORT_A_CRED }}\n---\nA\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-b.md"), []byte("---\nenv:\n  DEPLOY_PAT: ${{ secrets.IMPORT_B_CRED }}\n---\nB\n"), 0600))
+
+		names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"IMPORT_A_CRED", "IMPORT_B_CRED", "MAIN_OVERRIDE_CRED"}, names)
+	})
+
+	t.Run("rejects duplicate env key across two imports", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		file := filepath.Join(root, "main.md")
+		require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - env-a.md\n  - env-b.md\n---\nPrompt\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-a.md"), []byte("---\nenv:\n  GH_TOKEN: ${{ secrets.IMPORT_A_CRED }}\n---\nA\n"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "env-b.md"), []byte("---\nenv:\n  GH_TOKEN: ${{ secrets.IMPORT_B_CRED }}\n---\nB\n"), 0600))
+
+		_, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `env variable "GH_TOKEN" is defined in multiple imports`)
+	})
+}
+
 func TestDoctorTokensDiscoverImportedSafeOutputsScopeAndIncludes(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

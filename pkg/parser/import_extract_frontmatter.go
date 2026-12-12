@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-func (acc *importAccumulator) extractImportFields(content []byte, item importQueueItem, includeOrderedSteps bool) error {
+func (state *importBFSState) extractImportFields(content []byte, item importQueueItem, includeOrderedSteps bool) error {
+	acc := state.acc
 	parserLog.Printf("Extracting all import fields: path=%s, section=%s, inputs=%d, content_size=%d bytes", item.fullPath, item.sectionName, len(item.inputs), len(content))
 
 	// Phase 1: Parse, apply defaults, substitute inputs, validate frontmatter, and extract markdown.
@@ -55,13 +56,14 @@ func (acc *importAccumulator) extractImportFields(content []byte, item importQue
 	// Phase 4: Extract scalar and builder-based configuration fields.
 	acc.extractConfigFields(fm, item.fullPath)
 
-	// Phase 5: Extract step, job, and environment fields.
-	if err := acc.extractStepAndJobFields(fm, item.importPath); err != nil {
+	// Phase 5: Extract step and job fields and validate imported env conflicts.
+	acc.extractStepAndJobFields(fm)
+	if err := validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath); err != nil {
 		return err
 	}
 
-	// Phase 6: Extract feature flags, model aliases, and run-install-scripts.
-	acc.extractFeatureFields(fm, item.fullPath)
+	// Phase 6: Extract run-install-scripts flag.
+	acc.extractRunInstallScripts(fm, item.fullPath)
 
 	if includeOrderedSteps {
 		acc.extractOrderedStepFields(fm)

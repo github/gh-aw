@@ -679,30 +679,42 @@ func mergeMessagesConfig(result, imported *SafeOutputMessagesConfig) *SafeOutput
 	return result
 }
 
-// mergeEnv merges env var configurations from imports with top-level env vars.
-// Top-level env vars take precedence over imported env vars.
+// collectImportedEnvSources derives env var provenance (key → source import path)
+// directly from ordered imported Markdown frontmatters.
+func collectImportedEnvSources(frontmatters []parser.ImportedFrontmatter) map[string]string {
+	var sources map[string]string
+	for _, imported := range frontmatters {
+		envMap, ok := imported.Frontmatter["env"].(map[string]any)
+		if !ok || len(envMap) == 0 {
+			continue
+		}
+		if sources == nil {
+			sources = make(map[string]string)
+		}
+		for key := range envMap {
+			if _, exists := sources[key]; !exists {
+				sources[key] = imported.Path
+			}
+		}
+	}
+	return sources
+}
+
+// mergeEnv merges env var configurations from ordered imported Markdown frontmatters
+// with top-level env vars. Top-level env vars take precedence over imported env vars.
 // Conflicts between imports (same key in two different imported files) are detected
-// earlier in the importAccumulator and fail compilation before mergeEnv is called.
-func mergeEnv(topEnv map[string]any, importedEnvJSON string) (map[string]any, error) {
-	importsLog.Printf("Merging env: topEnv=%d", len(topEnv))
+// earlier during import processing and fail before mergeEnv is called.
+func mergeEnv(topEnv map[string]any, frontmatters []parser.ImportedFrontmatter) (map[string]any, error) {
+	importsLog.Printf("Merging env: topEnv=%d, imports=%d", len(topEnv), len(frontmatters))
 	result := make(map[string]any)
 
-	// Merge imported env vars first (newline-separated JSON objects, each from a distinct import)
-	if importedEnvJSON != "" {
-		lines := strings.SplitSeq(strings.TrimSpace(importedEnvJSON), "\n")
-		for line := range lines {
-			line = strings.TrimSpace(line)
-			if line == "" || line == "{}" {
-				continue
-			}
-
-			var importedEnv map[string]any
-			if err := json.Unmarshal([]byte(line), &importedEnv); err != nil {
-				return nil, fmt.Errorf("failed to parse imported env JSON: %w", err)
-			}
-
-			maps.Copy(result, importedEnv)
+	// Merge imported env vars first in BFS extraction order
+	for _, imported := range frontmatters {
+		envMap, ok := imported.Frontmatter["env"].(map[string]any)
+		if !ok || len(envMap) == 0 {
+			continue
 		}
+		maps.Copy(result, envMap)
 	}
 
 	// Top-level env vars take precedence: copy last so they override any imported values

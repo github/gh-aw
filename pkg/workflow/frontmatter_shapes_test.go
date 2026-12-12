@@ -50,20 +50,24 @@ max-daily-ai-credits:
 
 func TestParseFrontmatterConfigSupportedShapes(t *testing.T) {
 	cache := map[string]any{"key": "analysis-cache", "path": []any{".cache", "dist"}}
-	for _, value := range []any{cache, []any{cache}, []any{}} {
+	typedCache := map[string]string{"key": "analysis-cache", "path": ".cache"}
+	for _, value := range []any{cache, typedCache, []any{cache}, []map[string]any{cache}, []any{}} {
 		t.Run(fmt.Sprintf("cache %T", value), func(t *testing.T) {
 			frontmatter := map[string]any{"on": "workflow_dispatch", "cache": value}
-			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
+			before, err := json.Marshal(frontmatter)
+			require.NoError(t, err)
+			if _, isTyped := value.(map[string]string); !isTyped {
+				if _, isTypedSlice := value.([]map[string]any); !isTypedSlice {
+					require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
+				}
+			}
 			config, err := ParseFrontmatterConfig(frontmatter)
 			require.NoError(t, err)
-			expected, err := json.Marshal(value)
+			require.NotNil(t, config)
+			assert.NotContains(t, config.ToMap(), "cache")
+			after, err := json.Marshal(frontmatter)
 			require.NoError(t, err)
-			actual, err := json.Marshal(config.Cache)
-			require.NoError(t, err)
-			assert.JSONEq(t, string(expected), string(actual))
-			roundTrip, err := ParseFrontmatterConfig(config.ToMap())
-			require.NoError(t, err)
-			assert.Equal(t, config.Cache, roundTrip.Cache)
+			assert.JSONEq(t, string(before), string(after))
 		})
 	}
 }

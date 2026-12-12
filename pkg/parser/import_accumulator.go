@@ -24,16 +24,13 @@ type importAccumulator struct {
 	servicesBuilder          strings.Builder
 	permissionsBuilder       strings.Builder
 	postStepsBuilder         strings.Builder
-	jobsBuilder              strings.Builder   // Jobs from imported YAML workflows
-	envBuilder               strings.Builder   // env vars from imported workflows (JSON, one object per line)
-	envSources               map[string]string // env var name → source import path (for conflict detection and header listing)
+	jobsBuilder              strings.Builder // Jobs from imported YAML workflows
 	engines                  []string
 	enginePrerequisites      map[string]EnginePrerequisites
 	plugins                  []string
 	pluginObjects            []map[string]any
 	gradersBuilder           strings.Builder
 	experimentsBuilder       strings.Builder
-	caches                   []string
 	runInstallScripts        bool // true if any imported workflow sets runtimes.node.run-install-scripts: true
 	agentFile                string
 	agentImportSpec          string
@@ -63,7 +60,6 @@ type importAccumulator struct {
 func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
 		importInputs:            make(map[string]any),
-		envSources:              make(map[string]string),
 		actionPinSourceVersions: make(map[string]string),
 	}
 }
@@ -104,10 +100,7 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedServices:          acc.servicesBuilder.String(),
 		MergedPermissions:       acc.permissionsBuilder.String(),
 		MergedPostSteps:         acc.postStepsBuilder.String(),
-		MergedCaches:            acc.caches,
 		MergedJobs:              acc.jobsBuilder.String(),
-		MergedEnv:               acc.envBuilder.String(),
-		MergedEnvSources:        acc.envSources,
 		AgentFile:               acc.agentFile,
 		SubAgentModels:          acc.subAgentModels,
 		SubAgents:               acc.subAgents,
