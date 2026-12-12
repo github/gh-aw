@@ -68,10 +68,6 @@ func extractFrontmatterSkillReferences(parsedFrontmatter *FrontmatterConfig) []S
 	return append([]SkillReference(nil), parsedFrontmatter.SkillReferences...)
 }
 
-func resolveInlinedImports(rawFrontmatter map[string]any) bool {
-	return ParseBoolFromConfig(rawFrontmatter, "inlined-imports", nil)
-}
-
 // extractYAMLSections extracts YAML configuration sections from frontmatter
 func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) error {
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
@@ -85,7 +81,6 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowData.Concurrency = c.extractConcurrencySection(frontmatter)
 	workflowData.RunName = c.extractTopLevelYAMLSection(frontmatter, "run-name")
 	workflowData.Env = c.extractTopLevelYAMLSection(frontmatter, "env")
-	workflowData.Features = c.extractFeatures(frontmatter)
 
 	ifCondition, err := c.extractIfCondition(frontmatter)
 	if err != nil {

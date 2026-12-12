@@ -162,13 +162,6 @@ func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath st
 	acc.extractFirstWinsJSONField(fm, fullPath, "max-ai-credits", &acc.mergedMaxAICredits)
 	acc.extractConcurrencyInImport(fm, fullPath)
 	acc.extractConcurrencyJobDiscriminator(fm, fullPath)
-	if acc.metadataDocs == "" {
-		if metadata, ok := fm["metadata"].(map[string]any); ok {
-			if docs, ok := metadata["docs"].(string); ok {
-				acc.metadataDocs = strings.TrimSpace(docs)
-			}
-		}
-	}
 
 	acc.appendJSONBuilderField(fm, "mcp-servers", "{}", &acc.mcpServersBuilder)
 	acc.extractPlugins(fm)
