@@ -80,7 +80,8 @@ func (c Config) Validate() error {
 
 // Decode decodes a workflow's runner section without running cross-field
 // compatibility validation (call Config.Validate during compile validation).
-// Absent or null values return the zero Config.
+// An absent or null section returns the zero Config. If present, topology and
+// installation must be strings.
 func Decode(section any) (Config, error) {
 	if section == nil {
 		return Config{}, nil
