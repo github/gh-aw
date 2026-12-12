@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -105,8 +104,8 @@ Check the triggering item.
 				workflow := &WorkflowData{
 					WorkflowID: "check",
 					Slices: FeatureSlices{
-						Reactions: reactions.Config{Type: reactions.TypeEyes},
 						ActivationFeedback: activationfeedback.Config{
+							Reaction:      activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes},
 							StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentFailureOnly},
 						},
 					},

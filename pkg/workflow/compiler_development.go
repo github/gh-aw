@@ -101,7 +101,6 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 		result.RunName = ""
 	}
 	result.Slices.Observability = result.Slices.Observability.DryRun()
-	result.Slices.Reactions = result.Slices.Reactions.DryRun()
 	result.Slices.ActivationFeedback = result.Slices.ActivationFeedback.DryRun()
 	result.RawFrontmatter = maps.Clone(data.RawFrontmatter)
 	frontmatter := *data.ParsedFrontmatter

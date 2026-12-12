@@ -7,7 +7,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/require"
 )
 
@@ -252,7 +251,7 @@ func TestConclusionIssueReportingCompatibility(t *testing.T) {
 		{"issue queue worker", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true, "issues": true}}}, "work queue"},
 		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}, ""},
 		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}}}}, "status comments"},
-		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{Reactions: reactions.Config{Type: reactions.TypeEyes, RemoveOnComplete: true}}}, "reaction cleanup"},
+		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}}}, "reaction cleanup"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

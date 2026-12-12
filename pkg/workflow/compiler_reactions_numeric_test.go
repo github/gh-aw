@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 )
 
 func TestInvalidReactionValue(t *testing.T) {
@@ -71,8 +71,8 @@ Test workflow with invalid reaction value.
 func TestNumericReactionParsing(t *testing.T) {
 	testCases := []struct {
 		name             string
-		reactionInYAML   string         // How it appears in YAML
-		expectedReaction reactions.Type // Expected resolved reaction type
+		reactionInYAML   string                          // How it appears in YAML
+		expectedReaction activationfeedback.ReactionType // Expected resolved reaction type
 	}{
 		{
 			name:             "plus one without quotes becomes +1",
@@ -131,8 +131,8 @@ Test workflow with numeric reaction value.
 				t.Fatalf("Failed to parse workflow with reaction %s: %v", tc.reactionInYAML, err)
 			}
 
-			if workflowData.Slices.Reactions.Type != tc.expectedReaction {
-				t.Errorf("Expected reaction type to be %q, got %q", tc.expectedReaction, workflowData.Slices.Reactions.Type)
+			if workflowData.Slices.ActivationFeedback.Reaction.Type != tc.expectedReaction {
+				t.Errorf("Expected reaction type to be %q, got %q", tc.expectedReaction, workflowData.Slices.ActivationFeedback.Reaction.Type)
 			}
 		})
 	}
