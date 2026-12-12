@@ -58,14 +58,25 @@ the sections below are detailed reference, not mandatory startup context.
     security scans, lint rules, or codemods. Never read or patch a raw map
     because a typed value might be missing, a field is not typed yet, a setting
     accepts string or object shorthand, or to pass data downstream.
-12. **Feature slices**: Place new compiler features under
-    `pkg/workflow/feature/<name>/` (never importing `pkg/workflow` or
-    `pkg/parser`), use one `Config` type by default (add `Resolved` only when
-    resolution changes shape), decode only the feature's section, add one field
-    to `FeatureSlices`, one resolve call in the matching phase, and one adapter
-    decoding `ImportsResult.Frontmatters`, and never add flattened workflow-data
-    fields, import merge results, or raw map reads (example:
-    `pkg/workflow/feature/skipconditions`; details in `developer-internals`).
+12. **Feature slices**: Keep one uniform standalone-package rule under
+    `pkg/workflow/feature/<name>/` (no plain-file exceptions; never import
+    `pkg/workflow` or `pkg/parser`), use one `Config` type by default (add
+    `Resolved` only when resolution changes shape), decode only the feature's
+    section, and add one field to `FeatureSlices` plus one resolve call in the
+    matching phase. Group `on.*` options into named cohesive families
+    (`skipconditions`, `activationfeedback`, `activationchecks`,
+    `activationcredentials`, `activationhooks`, `triggeraccess`, `rungating`).
+    Use one slice per top-level feature key except `check-for-updates`
+    (`activationchecks`) and `user-rate-limit` (`triggeraccess`). Keep adapters lean: reuse
+    the generic section-resolve helpers in `pkg/workflow/feature_slices.go`,
+    put query and immutable-update methods on `Config` instead of thin
+    nil-check wrappers, skip creating an adapter file when there is no YAML
+    rendering or cross-feature logic (e.g. `excludedenv`), avoid deprecated
+    alias re-exports unless external packages import them, and share the
+    pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`)
+    instead of adding a new ADR per migration PR. Never add flattened
+    workflow-data fields, import merge results, or raw map reads (details in
+    `developer-internals`).
 
 <!-- instruction-prefix-end -->
 

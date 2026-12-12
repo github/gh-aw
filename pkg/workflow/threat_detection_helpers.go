@@ -168,7 +168,7 @@ func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID stri
 	d := buildThreatDetectionWorkflowDataWithPins(data, engineID, pins)
 	// Preserve explicit policy only for bundled detection, alongside the shared
 	// builder's OTLP exclusions, without aliasing the source workflow's slice.
-	inheritExcludedEnvNames(d, data)
+	d.Slices.ExcludedEnv = d.Slices.ExcludedEnv.Prepend(data.Slices.ExcludedEnv.Names...)
 	d.Tools = map[string]any{
 		"bash": []any{"*"},
 	}

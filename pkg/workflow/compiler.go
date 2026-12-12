@@ -99,6 +99,7 @@ func (c *Compiler) resetForParse(markdownPath string) {
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
+	c.compileState = compileState{}
 	c.stepOrderTracker = NewStepOrderTracker()
 	c.wildcardAppTokenSteps = nil
 	c.scheduleFriendlyFormats = nil
@@ -117,6 +118,10 @@ func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath stri
 	if workflowData != nil {
 		workflowData.GHES = c.ghesArtifactCompat
 	}
+}
+
+func (c *Compiler) clearCompileState() {
+	c.compileState = compileState{}
 }
 
 func (c *Compiler) configureGHESCompatibility() {
@@ -179,11 +184,6 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 		return err
 	}
 	c.validatePromptTools(workflowData, markdownPath)
-	if !workflowData.Slices.Observability.IsResolved() {
-		if _, err := resolveObservabilityFromData(workflowData); err != nil {
-			return formatCompilerError(markdownPath, "error", err.Error(), err)
-		}
-	}
 	if err := c.validateFeatureConfig(workflowData, markdownPath); err != nil {
 		return err
 	}
@@ -218,6 +218,7 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 // generateAndValidateYAML generates GitHub Actions YAML and validates
 // the output size and format.
 func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath string, lockFile string) (string, []string, []string, error) { //nolint:largefunc // Existing YAML generation and validation remains centralized.
+	defer c.clearCompileState()
 	requireSelfHostedRunners, err := compilerenv.ResolveRequireSelfHostedRunners()
 	if err != nil {
 		return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
@@ -570,6 +571,7 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 	}()
 
 	c.resetForCompile(workflowData, markdownPath)
+	defer c.clearCompileState()
 
 	// Generate lock file name
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)

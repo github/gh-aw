@@ -18,19 +18,17 @@ func (c *Compiler) resolveDailyAICredits(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	var mainSection any
-	if frontmatter != nil {
-		mainSection = frontmatter[dailyaicredits.FieldName]
-	}
-	mainCfg, err := dailyaicredits.Decode(mainSection)
+	resolved, err := resolveImportedSectionValue(
+		frontmatter,
+		importsResult,
+		dailyaicredits.FieldName,
+		dailyaicredits.Decode,
+		dailyaicredits.Resolve,
+	)
 	if err != nil {
 		return err
 	}
-	importedCfgs, err := decodeImportedSections(importsResult, dailyaicredits.FieldName, dailyaicredits.Decode)
-	if err != nil {
-		return err
-	}
-	workflowData.Slices.DailyAICredits = dailyaicredits.Resolve(mainCfg, importedCfgs)
+	workflowData.Slices.DailyAICredits = resolved
 	return nil
 }
 

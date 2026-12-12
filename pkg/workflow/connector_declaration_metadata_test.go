@@ -125,7 +125,7 @@ func TestAWConnectorWithSkipIfDecision(t *testing.T) {
 	path := filepath.Join(root, "connector-decision.md")
 	data, err := c.ParseWorkflowString(source, path)
 	require.NoError(t, err)
-	require.Equal(t, []string{"Is there no actionable work remaining?"}, data.SkipIfDecision)
+	require.Equal(t, []string{"Is there no actionable work remaining?"}, data.Slices.SkipIfDecision.Questions)
 	connector := data.Connectors["tracker"]
 	require.NotNil(t, connector)
 	require.NotNil(t, connector.Agent)

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -86,9 +87,9 @@ func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		for _, data := range []*WorkflowData{
 			{},
-			{SkipIfDecision: []string{}},
-			{SkipIfDecision: []string{"Done?"}, IsDetectionRun: true},
-			{SkipIfDecision: []string{"Done?"}, IsEvalsRun: true},
+			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{}}}},
+			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}}, IsDetectionRun: true},
+			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}}, IsEvalsRun: true},
 		} {
 			compiler := NewCompiler()
 			compiler.SetBatchMode(batch)
@@ -101,7 +102,9 @@ func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.SetBatchMode(batch)
 		var output bytes.Buffer
-		compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{SkipIfDecision: []string{"Done?"}}, &output)
+		compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
+			Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}},
+		}, &output)
 		assert.Equal(t, 1, compiler.GetWarningCount())
 		assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
 		const warning = "Using experimental feature: skip-if-decision"

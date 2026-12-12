@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 )
 
 // FeatureSlices holds resolved per-feature slice state on WorkflowData.
@@ -30,6 +31,8 @@ type FeatureSlices struct {
 	SecretMasking secretmasking.Config
 
 	DailyAICredits dailyaicredits.Resolved
+
+	SkipIfDecision skipifdecision.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
@@ -41,16 +44,27 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
-	if err := c.resolveExcludedEnv(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	excludedEnv, err := resolveImportedSectionValue(
+		ctx.frontmatter.Frontmatter,
+		ctx.engineSetup.importsResult,
+		"excluded-env",
+		excludedenv.Decode,
+		excludedenv.Resolve,
+	)
+	if err != nil {
 		return err
 	}
+	ctx.workflowData.Slices.ExcludedEnv = excludedEnv
 	if err := c.resolveAmbientFolders(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
 	if err := c.resolveSecretMasking(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
-	return c.resolveDailyAICredits(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
+	if err := c.resolveDailyAICredits(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	return c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine)
 }
 
 // resolveTriggerFeatures resolves trigger-dependent feature slices after
@@ -60,6 +74,20 @@ func (c *Compiler) resolveTriggerFeatures(
 	hasCommandTrigger bool,
 ) error {
 	return c.resolveReactions(workflowData, hasCommandTrigger)
+}
+
+// decodeSection looks up sectionKey in frontmatter (passing nil when
+// frontmatter is nil or the key is absent) and decodes it with decode.
+func decodeSection[T any](
+	frontmatter map[string]any,
+	sectionKey string,
+	decode func(any) (T, error),
+) (T, error) {
+	var section any
+	if frontmatter != nil {
+		section = frontmatter[sectionKey]
+	}
+	return decode(section)
 }
 
 // decodeImportedSections decodes sectionKey from each ordered imported
@@ -86,4 +114,45 @@ func decodeImportedSections[T any](
 		decoded = append(decoded, cfg)
 	}
 	return decoded, nil
+}
+
+// resolveImportedSection decodes sectionKey from the main frontmatter and
+// ordered imports, then combines them with resolve.
+func resolveImportedSection[T, R any](
+	frontmatter map[string]any,
+	importsResult *parser.ImportsResult,
+	sectionKey string,
+	decode func(any) (T, error),
+	resolve func(T, []T) (R, error),
+) (R, error) {
+	var zero R
+	mainCfg, err := decodeSection(frontmatter, sectionKey, decode)
+	if err != nil {
+		return zero, err
+	}
+	importedCfgs, err := decodeImportedSections(importsResult, sectionKey, decode)
+	if err != nil {
+		return zero, err
+	}
+	return resolve(mainCfg, importedCfgs)
+}
+
+// resolveImportedSectionValue decodes sectionKey from the main frontmatter and
+// ordered imports, then combines them with an infallible resolve function.
+func resolveImportedSectionValue[T, R any](
+	frontmatter map[string]any,
+	importsResult *parser.ImportsResult,
+	sectionKey string,
+	decode func(any) (T, error),
+	resolve func(T, []T) R,
+) (R, error) {
+	return resolveImportedSection(
+		frontmatter,
+		importsResult,
+		sectionKey,
+		decode,
+		func(main T, imports []T) (R, error) {
+			return resolve(main, imports), nil
+		},
+	)
 }

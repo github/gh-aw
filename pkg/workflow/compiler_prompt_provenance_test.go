@@ -34,12 +34,12 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 	}
 	data := &WorkflowData{
 		MarkdownContent: "Context: ${GH_AW_EXPR_CONTEXT}",
-		DeferredPromptExpressions: []*ExpressionMapping{
-			{EnvVar: "GH_AW_DEFERRED_RELEASE", Content: "needs.release.outputs.id"},
-		},
 	}
 	var generated strings.Builder
 	compiler := NewCompiler()
+	compiler.compileState.deferredPromptExpressions = []*ExpressionMapping{
+		{EnvVar: "GH_AW_DEFERRED_RELEASE", Content: "needs.release.outputs.id"},
+	}
 	compiler.generateInterpolationAndTemplateStep(&generated, mappings, data, false)
 	generatePlaceholderSubstitutionStep(&generated, mappings, "      ", data)
 	compiler.generateDeferredPromptSubstitutionStep(&generated, data)

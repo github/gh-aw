@@ -44,7 +44,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	if !data.activationJobOmitted {
 		needs = append(needs, string(constants.ActivationJobName))
 	}
-	needs = appendDeferredPromptProducers(needs, data.DeferredPromptExpressions)
+	needs = appendDeferredPromptProducers(needs, c.compileState.deferredPromptExpressions)
 	if !data.SafeOutputs.ThreatDetection.EngineDisabled && !isThreatDetectionCapableEngineID(detectionEngineID) {
 		engine, err := c.getAgenticEngine(detectionEngineID)
 		if err != nil {

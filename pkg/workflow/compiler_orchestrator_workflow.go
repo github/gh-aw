@@ -363,9 +363,6 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 		}
 		return err
 	}
-	if err := validateSkipIfDecisionEngine(ctx.engineSetup.agenticEngine, ctx.workflowData); err != nil {
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
 	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
 		return err
 	}
@@ -770,13 +767,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		return fmt.Errorf("invalid evals configuration: %w", err)
 	}
 	workflowData.Evals = evalsConfig
-	workflowData.SkipIfDecision, err = parseSkipIfDecision(frontmatter)
-	if err != nil {
-		return err
-	}
-	if len(workflowData.SkipIfDecision) > 0 && !isFirewallEnabled(workflowData) {
-		return errors.New("skip-if-decision requires the AWF agent sandbox: enable sandbox.agent or remove skip-if-decision")
-	}
 
 	// Extract deterministic graders configuration, including graders contributed by imports.
 	gradersFrontmatter, err := mergeImportedGradersFrontmatter(frontmatter, importsResult.MergedGraders)

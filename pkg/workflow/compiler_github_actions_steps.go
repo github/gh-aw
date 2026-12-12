@@ -119,7 +119,7 @@ func promptDeferredBindingsJSON(mappings []*ExpressionMapping) string {
 }
 
 func (c *Compiler) generateDeferredPromptSubstitutionStep(yaml *strings.Builder, data *WorkflowData) {
-	if len(data.DeferredPromptExpressions) == 0 {
+	if len(c.compileState.deferredPromptExpressions) == 0 {
 		return
 	}
 	yaml.WriteString("      - name: " + constants.DeferredPromptStepName + "\n")
@@ -127,13 +127,13 @@ func (c *Compiler) generateDeferredPromptSubstitutionStep(yaml *strings.Builder,
 	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        env:\n")
 	fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFile) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	generatePlaceholderEnvironment(yaml, data.DeferredPromptExpressions, "      ")
+	generatePlaceholderEnvironment(yaml, c.compileState.deferredPromptExpressions, "      ")
 	engineID := ""
 	if data.EngineConfig != nil {
 		engineID = data.EngineConfig.ID
 	}
 	baseDir := engineConfigBaseDirForRegistry(c.engineRegistry, engineID)
-	generatePlaceholderSubstitutionScript(yaml, data.DeferredPromptExpressions, "      ",
+	generatePlaceholderSubstitutionScript(yaml, c.compileState.deferredPromptExpressions, "      ",
 		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "agents"), Extension: parser.GetEngineSubAgentExt(engineID)},
 		inlineArtifactSubstitutionTarget{Directory: path.Join(baseDir, "skills"), Extension: engineInlineSkillExt(engineID)},
 	)

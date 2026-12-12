@@ -196,8 +196,8 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 	}
 
 	steps := getEngineExecutionStepsWithPins(engine, data, logFile, c.pinServices())
-	if data.durableExecutionPlan != nil {
-		steps = data.durableExecutionPlan.ExecutionSteps
+	if data.EngineConfig != nil && data.EngineConfig.Durable != nil && c.compileState.durableExecutionPlan != nil {
+		steps = c.compileState.durableExecutionPlan.ExecutionSteps
 	}
 	compilerYamlLog.Printf("Generating engine execution steps: engine=%s, steps=%d", engine.GetID(), len(steps))
 
@@ -600,6 +600,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	pins := c.pinServices()
 	installSteps := getEngineInstallationStepsWithPins(engine, data, pins)
+	c.compileState.durableExecutionPlan = nil
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)
 	}
@@ -614,7 +615,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		if err := validateDurableFiles(plan.Files); err != nil {
 			return nil, err
 		}
-		data.durableExecutionPlan = plan
+		c.compileState.durableExecutionPlan = plan
 		installSteps = append(installSteps, plan.InstallationSteps...)
 	}
 	compilerYamlLog.Printf("Adding %d engine installation steps for %s", len(installSteps), engine.GetID())

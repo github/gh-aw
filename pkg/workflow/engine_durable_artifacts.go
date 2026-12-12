@@ -10,8 +10,8 @@ import (
 // DurableRestoreStepName identifies durable configuration in compiled jobs and run evidence.
 const DurableRestoreStepName = "Restore durable workflow state"
 
-func generateCopilotCheckpointRedactionEnv(yaml *strings.Builder, data *WorkflowData) {
-	files, err := json.Marshal(data.durableExecutionPlan.Files)
+func generateCopilotCheckpointRedactionEnv(yaml *strings.Builder, plan *DurableExecutionPlan) {
+	files, err := json.Marshal(plan.Files)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode durable files: %v", err))
 	}
@@ -24,7 +24,7 @@ func (c *Compiler) generateDurableArtifactRestore(yaml *strings.Builder, data *W
 	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
 		return
 	}
-	files, err := json.Marshal(data.durableExecutionPlan.Files)
+	files, err := json.Marshal(c.compileState.durableExecutionPlan.Files)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode durable files: %v", err))
 	}
@@ -43,10 +43,10 @@ func (c *Compiler) generateDurableArtifactRestore(yaml *strings.Builder, data *W
 }
 
 func (c *Compiler) generateDurableFileStep(yaml *strings.Builder, data *WorkflowData, name, id, condition, operation string) {
-	if data.durableExecutionPlan == nil {
+	if c.compileState.durableExecutionPlan == nil {
 		return
 	}
-	files, err := json.Marshal(data.durableExecutionPlan.Files)
+	files, err := json.Marshal(c.compileState.durableExecutionPlan.Files)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode durable files: %v", err))
 	}
@@ -85,7 +85,7 @@ func (c *Compiler) generateDurableArtifactUpload(yaml *strings.Builder, data *Wo
 	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_AW_DURABLE_ENGINE: " + strconv.Quote(data.EngineConfig.ID) + "\n")
-	files, err := json.Marshal(data.durableExecutionPlan.Files)
+	files, err := json.Marshal(c.compileState.durableExecutionPlan.Files)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: cannot encode durable files: %v", err))
 	}
