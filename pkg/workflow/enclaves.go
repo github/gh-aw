@@ -218,6 +218,9 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 	if err := workflowData.Slices.Enclaves.Validate(); err != nil {
 		return err
 	}
+	if workflowData.Slices.Enclaves.HasServer() {
+		return validateServerEnclaveRuntime(workflowData)
+	}
 	if err := validateCloudHypervisorEnclaves(workflowData); err != nil {
 		return err
 	}
@@ -316,6 +319,12 @@ func buildAWFEnclavesConfig(config enclaves.Config) []map[string]any {
 			continue
 		}
 		values := make(map[string]any)
+		addEnclaveInt(values, "timeout", enclave.Timeout)
+		if enclave.Server != nil {
+			values["server"] = enclave.Server
+			result = append(result, values)
+			continue
+		}
 		if enclave.Dynamic != nil {
 			values["dynamic"] = buildAWFDynamicEnclavePolicy(enclave)
 		} else {
@@ -327,7 +336,6 @@ func buildAWFEnclavesConfig(config enclaves.Config) []map[string]any {
 		}
 		addEnclaveString(values, "runtime", enclave.Runtime)
 		addEnclaveString(values, "image", enclave.Image)
-		addEnclaveInt(values, "timeout", enclave.Timeout)
 		addEnclaveString(values, "memoryLimit", enclave.MemoryLimit)
 		addEnclaveString(values, "cpuLimit", enclave.CPULimit)
 		addEnclaveInt(values, "pidsLimit", enclave.PIDsLimit)

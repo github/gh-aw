@@ -12,6 +12,21 @@ func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
 	return workflowData != nil && workflowData.Slices.Enclaves.HasCloudHypervisor()
 }
 
+func validateServerEnclaveRuntime(data *WorkflowData) error {
+	if !awfVersionAtLeast(getFirewallConfig(data), constants.AWFServerEnclaveMinVersion) {
+		return fmt.Errorf("enclaves[].server requires AWF %s or newer; update sandbox.agent.version", constants.AWFServerEnclaveMinVersion)
+	}
+	// AWF checks backend equality only for repository executors. Server VMs
+	// use Docker's Kata shim, independently of the primary agent runtime.
+	if getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker {
+		return errors.New("enclaves[].server requires sandbox.agent.runtime: docker; select the server backend with server.runtime")
+	}
+	if hasEnabledAWFArg(customAWFArgs(data), "--container-runtime", "--enable-dind") {
+		return errors.New("enclaves[].server requires an isolated Docker primary; remove --container-runtime and --enable-dind")
+	}
+	return nil
+}
+
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
 	if !hasCloudHypervisorEnclaves(workflowData) {
 		return nil

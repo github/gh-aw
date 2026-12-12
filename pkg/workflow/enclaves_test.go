@@ -755,6 +755,81 @@ func TestGenerateEnclaveGatewayContract(t *testing.T) {
 	assert.Contains(t, excluded, enclaveMCPGatewayIdentityEnv)
 }
 
+func TestServerEnclaveRuntime(t *testing.T) {
+	data := enclaveWorkflowData(false, false, 0, 0)
+	server := &enclaves.Server{
+		Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64),
+		Port:  8080, Healthcheck: "/health",
+	}
+	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: server}}
+	for _, runtime := range []string{"", "docker", "cloud-hypervisor"} {
+		server.Runtime = runtime
+		require.NoError(t, validateEnclavesConfig(data))
+		assert.False(t, hasCloudHypervisorEnclaves(data))
+		assert.Equal(t, []string{"enclave-mcp-server"}, defaultDockerEnclaveImageRoles(data))
+	}
+	data.NetworkPermissions.Firewall.Version = "v0.29.26"
+	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.27")
+	data.NetworkPermissions.Firewall.Version = ""
+	data.SandboxConfig.Agent.HostGitHubToken = "${{ secrets.STAGING_TOKEN }}"
+	require.ErrorContains(t, validateHostGitHubTokenConfig(data), "does not stage repositories")
+	data.SandboxConfig.Agent.HostGitHubToken = ""
+	data.SandboxConfig.Agent.Args = []string{"--container-runtime=nvx"}
+	require.ErrorContains(t, validateEnclavesConfig(data), "--container-runtime")
+	data.SandboxConfig.Agent.Args = nil
+	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
+		data.SandboxConfig.Agent.Runtime = runtime
+		require.ErrorContains(t, validateEnclavesConfig(data), "sandbox.agent.runtime")
+	}
+}
+
+func TestCompileServerEnclave(t *testing.T) {
+	workflowPath := filepath.Join(t.TempDir(), "server.md")
+	const image = "ghcr.io/example/api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	content := `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+network:
+  allowed: [defaults]
+tools:
+  github: false
+enclaves:
+  - server:
+      image: ` + image + `
+      port: 8080
+      healthcheck: /health
+      readiness_timeout: 20
+      writable_paths: [/data]
+      receipts: true
+      limits:
+        max_requests: 12
+        cpu_limit: "0.5"
+    timeout: 60
+---
+Use the HTTP broker.
+`
+	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
+	require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+	lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
+	require.NoError(t, err)
+	lock := strings.ReplaceAll(string(lockBytes), `\"`, `"`)
+	assert.Contains(t, lock, `"tools": ["enclave_http_request"]`)
+	assert.Contains(t, lock, `export GH_AW_MCP_DEFERRED_SERVERS="awf-enclave"`)
+	for _, unwanted := range []string{"enclave_run_agent", "enclave_run_script", "MCP_GATEWAY_DELEGATION_CONTROL_KEY",
+		"Docker enclave storage helper", "cloud-hypervisor enclave artifacts", "localhost:8080"} {
+		assert.NotContains(t, lock, unwanted)
+	}
+	_, config, ok := strings.Cut(lock, `"enclaves":`)
+	require.True(t, ok)
+	var entries json.RawMessage
+	require.NoError(t, json.NewDecoder(strings.NewReader(config)).Decode(&entries))
+	assert.JSONEq(t, `[{"server":{"image":"`+image+`","port":8080,"healthcheck":"/health",
+		"readiness_timeout":20,"writable_paths":["/data"],"receipts":true,
+		"limits":{"max_requests":12,"cpu_limit":"0.5"}},"timeout":60}]`, string(entries))
+}
+
 func TestCompileEnclaveStartupOrdering(t *testing.T) {
 	tmp := t.TempDir()
 	workflowPath := filepath.Join(tmp, "enclave.md")

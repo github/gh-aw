@@ -24,7 +24,7 @@ const (
 	GitHubIssuesProfile = "issues-read-v1"
 	// DynamicGitHubPolicy is the supported policy version for dynamic repository enclaves.
 	DynamicGitHubPolicy = "github-repository-read-v1"
-	// MaxDynamicTimeoutSeconds bounds enclaves[].timeout for dynamic enclaves.
+	// MaxDynamicTimeoutSeconds bounds enclaves[].timeout for dynamic and server enclaves.
 	// It matches gh-aw-firewall's MAX_ENCLAVE_TIMEOUT_SECONDS preflight limit
 	// and the awf-config schema, so gh-aw and AWF cannot disagree about what compiles.
 	MaxDynamicTimeoutSeconds = 4740
@@ -72,12 +72,12 @@ type Repository struct {
 	Sensitivity string `json:"sensitivity"`
 }
 
-// Entry configures one AWF-owned, finite-disclosure private repository executor.
-// Each executor type (script or agent) may appear at most once.
+// Entry configures a repository executor or a standalone HTTP server.
 type Entry struct {
 	Script         *ScriptConfig  `json:"script,omitempty"`
 	Agent          *AgentConfig   `json:"agent,omitempty"`
-	Repos          []*Repository  `json:"repos"`
+	Server         *Server        `json:"server,omitempty"`
+	Repos          []*Repository  `json:"repos,omitempty"`
 	Dynamic        *DynamicPolicy `json:"dynamic,omitempty"`
 	Runtime        string         `json:"runtime,omitempty"`
 	Image          string         `json:"image,omitempty"`
@@ -88,6 +88,8 @@ type Entry struct {
 	TmpfsLimit     string         `json:"tmpfs-limit,omitempty"`
 	MaxOutputBytes int            `json:"max-output-bytes,omitempty"`
 	MaxInvocations int            `json:"max-invocations,omitempty"`
+
+	serverTimeoutSet bool
 }
 
 // ScriptConfig configures a script enclave executor.
@@ -143,7 +145,7 @@ type DynamicQuotas struct {
 	MaxExecutionSeconds int `json:"max-execution-seconds"`
 }
 
-// UnmarshalJSON preserves the explicit null marker produced by YAML `script:`.
+// UnmarshalJSON preserves YAML `script:` and distinguishes a zero server timeout from omission.
 func (e *Entry) UnmarshalJSON(data []byte) error {
 	type entryAlias Entry
 	var raw map[string]json.RawMessage
@@ -155,6 +157,9 @@ func (e *Entry) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*e = Entry(decoded)
+	if e.Server != nil {
+		_, e.serverTimeoutSet = raw["timeout"]
+	}
 	if script, ok := raw["script"]; ok && string(script) == "null" {
 		e.Script = &ScriptConfig{}
 	}
@@ -186,7 +191,8 @@ func (c Config) Enabled() bool {
 	return len(c.Entries) > 0
 }
 
-// HasCloudHypervisor reports whether any enclave entry selects the cloud-hypervisor runtime.
+// HasCloudHypervisor reports whether a repository executor needs Cloud Hypervisor.
+// A server uses an independent Kata shim, not the primary VM runtime.
 func (c Config) HasCloudHypervisor() bool {
 	for _, entry := range c.Entries {
 		if entry != nil && entry.Runtime == RuntimeCloudHypervisor {
@@ -242,6 +248,9 @@ func (c Config) GitHubDelegationEnabled() bool {
 
 // EnabledTools returns the enclave MCP tool names enabled by the configured entries.
 func (c Config) EnabledTools() []string {
+	if c.HasServer() {
+		return []string{"enclave_http_request"}
+	}
 	var tools []string
 	agentEnabled := false
 	for _, entry := range c.Entries {
@@ -285,10 +294,16 @@ func (c Config) AgentRepositories() []*Repository {
 	return repos
 }
 
-// Executor returns the entry's executor kind ("script" or "agent") if unambiguous.
+// Executor returns the entry's executor kind if unambiguous.
 func (e *Entry) Executor() (string, bool) {
 	if e == nil {
 		return "", false
+	}
+	if e.Server != nil {
+		if e.Script != nil || e.Agent != nil {
+			return "", false
+		}
+		return "server", true
 	}
 	if e.Script != nil && e.Agent == nil {
 		return "script", true
@@ -347,6 +362,9 @@ func (c Config) Validate() error {
 	if !c.Enabled() {
 		return nil
 	}
+	if len(c.Entries) > 1 && c.HasServer() {
+		return fmt.Errorf("enclaves must contain only one entry when using server; remove the other entries")
+	}
 	seenTypes := make(map[string]struct{}, len(c.Entries))
 	repositorySensitivities := make(map[string]string)
 	for i, entry := range c.Entries {
@@ -363,7 +381,10 @@ func validateEntry(index int, enclave *Entry, seenTypes map[string]struct{}, rep
 	}
 	enclaveType, ok := enclave.Executor()
 	if !ok {
-		return fmt.Errorf("enclaves[%d] must contain exactly one of script or agent. Example:\n\nenclaves:\n  - script:\n    repos:\n      - repo: org/my-repo\n        sensitivity: confidential", index)
+		return fmt.Errorf("enclaves[%d] must contain exactly one of script or agent for repository execution, or a standalone server. Example:\n\nenclaves:\n  - script:\n    repos:\n      - repo: org/my-repo\n        sensitivity: confidential", index)
+	}
+	if enclaveType == "server" {
+		return validateServer(index, enclave)
 	}
 	if _, ok := seenTypes[enclaveType]; ok {
 		return fmt.Errorf("enclaves contains duplicate executor type %q; each type may appear at most once. Example:\n\nenclaves:\n  - script:\n    repos:\n      - repo: org/my-repo\n        sensitivity: confidential\n  - agent:\n      model: gpt-5\n    repos:\n      - repo: org/my-repo\n        sensitivity: confidential", enclaveType)

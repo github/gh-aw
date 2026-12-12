@@ -1318,9 +1318,24 @@
     },
     "enclaves": {
       "type": "array",
-      "description": "Unified private-repository enclaves, expressed as the same keyed array the gh-aw compiler emits. Every entry declares exactly one \"script\" or \"agent\" executor, its shared \"repos\" list, and an optional entry-level \"timeout\". Repositories and sensitivities are shared by both executors, every invocation debits one live per-repository information budget regardless of executor kind, and AWF exposes configured executors only through an AWF-owned MCP server plus the compiler-launched trusted mcpg gateway.",
+      "description": "Script and agent repository executors sharing a disclosure budget, or one standalone job-scoped HTTP server. All executors are exposed only through the trusted mcpg gateway.",
       "minItems": 1,
       "maxItems": 2,
+      "if": {
+        "contains": {
+          "type": "object",
+          "required": ["server"]
+        }
+      },
+      "then": {
+        "maxItems": 1,
+        "items": {
+          "type": "object",
+          "propertyNames": {
+            "enum": ["server", "timeout"]
+          }
+        }
+      },
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -1331,9 +1346,15 @@
           },
           {
             "required": ["agent"]
+          },
+          {
+            "required": ["server"]
           }
         ],
         "anyOf": [
+          {
+            "required": ["server"]
+          },
           {
             "required": ["repos"]
           },
@@ -1351,6 +1372,121 @@
           "required": ["agent"]
         },
         "properties": {
+          "server": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["image", "port", "healthcheck"],
+            "properties": {
+              "image": {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+(?::[0-9]{1,5})?|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?:[0-9]{1,5}|localhost)/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$",
+                "description": "Registry-qualified OCI image pinned by SHA-256 digest. A tag is optional."
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "healthcheck": {
+                "type": "string",
+                "maxLength": 8192,
+                "pattern": "^/[!-~]*$",
+                "not": {
+                  "pattern": "^//|[#\\\\]"
+                }
+              },
+              "readiness_timeout": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 300,
+                "default": 30,
+                "description": "Maximum seconds to wait for the server healthcheck to return 2xx during startup (capped by enclave timeout)."
+              },
+              "writable_paths": {
+                "type": "array",
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^/(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+$",
+                  "not": {
+                    "pattern": "^/(?:proc|sys|dev|etc|usr|bin|sbin|lib|lib64|boot|root|tmp|busybox)(?:/|$)|/\\.\\.?(?:/|$)"
+                  }
+                },
+                "description": "Additional container paths mounted as private, ephemeral, noexec tmpfs volumes sized by limits.tmpfs_limit."
+              },
+              "runtime": {
+                "enum": ["cloud-hypervisor", "docker"],
+                "default": "cloud-hypervisor"
+              },
+              "receipts": {
+                "type": "boolean",
+                "default": false
+              },
+              "limits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "memory_limit": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$",
+                    "default": "512m"
+                  },
+                  "cpu_limit": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,2}(?:\\.[0-9]{1,3})?$",
+                    "not": {
+                      "pattern": "^0{1,2}(?:\\.0+)?$"
+                    },
+                    "default": "1"
+                  },
+                  "pids_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4096,
+                    "default": 128
+                  },
+                  "tmpfs_limit": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$",
+                    "default": "64m"
+                  },
+                  "max_requests": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "default": 500
+                  },
+                  "max_request_bytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 131072,
+                    "default": 65536
+                  },
+                  "max_response_bytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 262144,
+                    "default": 65536
+                  },
+                  "requests_per_second": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 10
+                  },
+                  "request_timeout_ms": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 60000,
+                    "default": 10000
+                  }
+                }
+              }
+            }
+          },
           "script": {
             "type": "object",
             "additionalProperties": false,
@@ -1682,7 +1818,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 4740,
-            "description": "Per-invocation wall-clock timeout in seconds. Defaults to 30 for \"script\" entries and 120 for \"agent\" entries."
+            "description": "Wall-clock timeout in seconds: per invocation for script (default 30) and agent (default 120), or the service lifetime for server (default 600)."
           },
           "runtime": {
             "type": "string",

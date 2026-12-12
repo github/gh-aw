@@ -104,7 +104,7 @@ func defaultDockerEnclaveImageRolesWithCache(data *WorkflowData, cache *ActionCa
 			roles = append(roles, "enclave-script")
 		}
 	}
-	if len(roles) > 0 {
+	if len(roles) > 0 || data.Slices.Enclaves.HasServer() {
 		roles = append(roles, "enclave-mcp-server")
 	}
 	return roles

@@ -1,11 +1,65 @@
 ---
-title: Private repository enclaves
-description: Configure unified AWF script and agent enclaves through the trusted MCP gateway.
+title: Repository and HTTP server enclaves
+description: Configure AWF script, agent, or job-scoped HTTP server enclaves through the trusted MCP gateway.
 ---
 
-The top-level `enclaves` array enables finite-disclosure access to approved private repositories. The compiler registers `enclave_run_script` or `enclave_run_agent` from the keyed entries present on the `awf-enclave` MCP route. Omit the array to disable enclaves.
+Use the top-level `enclaves` array for either a standalone HTTP server or approved repository executors. The primary agent accesses them only through the `awf-enclave` MCP route. Omit the array to disable enclaves.
 
 Enclaves require AWF network isolation, which every supported `sandbox.agent.runtime` profile provides, so the compiler launches mcpg in bridge mode and AWF can attach it to the isolated topology.
+
+## Job-scoped HTTP server
+
+Use one `server` entry to test a service through `enclave_http_request`, the only enclave tool exposed in this mode. AWF `v0.29.27` or newer is required. Replace the example digest with the SHA-256 digest of a registry-qualified OCI image whose default command starts the service.
+
+```aw wrap
+enclaves:
+  - server:
+      image: ghcr.io/example/content-api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      port: 3000
+      healthcheck: /healthz
+      runtime: docker
+      writable_paths: [/app/state]
+      receipts: true
+      limits:
+        max_requests: 100
+        requests_per_second: 5
+    timeout: 600
+```
+
+Only `timeout` can appear alongside `server`. Do not add `repos`, `dynamic`, `script`, `agent`, or another entry. Put `image`, `port`, `healthcheck` (all required), and any runtime or limit overrides **inside** `server`.
+
+Keep the primary agent on the default `sandbox.agent.runtime: docker`. You can use `network.allowed: [defaults]` without adding a host port, service URL, or GitHub staging token.
+
+The default `server.runtime` is `cloud-hypervisor`. It requires KVM and the Kata Cloud Hypervisor shim (`io.containerd.kata-clh.v2`). AWF never falls back automatically. The example explicitly selects `docker` for shared-kernel testing. Both modes require a local Linux Docker daemon and static BusyBox at `/usr/bin/busybox` on the daemon host.
+
+AWF starts a read-only container with no external network, published ports, workspace, repository, Docker socket, or runner credentials. Images declaring `VOLUME` are rejected. State persists across requests in memory, a private `/tmp`, or up to eight distinct absolute non-system `writable_paths`. Each additional path gets a private, ephemeral `noexec` tmpfs. AWF removes the instance at expiry or job cleanup.
+
+The service must return 2xx to a GET at `healthcheck` within `readiness_timeout` (default 30 seconds, maximum 300). The lifetime (`timeout`, default 600 seconds, maximum 4,740) includes startup and caps readiness. Probes do not count against quotas.
+
+| `server.limits` field | Default | Maximum |
+| --- | --- | --- |
+| `max_requests` | 500 | 10,000 |
+| `requests_per_second` | 10 | 100 |
+| `request_timeout_ms` | 10,000 | 60,000 |
+| `max_request_bytes` | 65,536 | 131,072 |
+| `max_response_bytes` | 65,536 | 262,144 |
+| `pids_limit` | 128 | 4,096 |
+
+The other resource limits are `memory_limit` (default `512m`), `cpu_limit` (default `"1"`), and `tmpfs_limit` (default `64m` per mount).
+
+For example, call `enclave_http_request` with:
+
+```json
+{"method":"POST","path":"/items","headers":{"Content-Type":"application/json"},"body":"{\"name\":\"sample\"}","timeoutMs":2000}
+```
+
+Only the origin-relative `path` is required. Requests default to GET and stay pinned to the configured guest loopback port. `timeoutMs` can shorten the deadline. Redirects default to `manual`; `follow` permits up to five same-origin redirects, each counting against quotas and sharing the deadline. Retry `rate_limited` calls later; `quota_exhausted` lasts for the run.
+
+Treat response `status`, `headers`, and `body` as untrusted test data. Non-UTF-8 bodies use `bodyEncoding: "base64"`; oversized responses fail rather than being truncated. With `receipts: true` (off by default), completed calls return a receipt with image, method, status, and SHA-256 hashes of the normalized request and final response. AWF logs receipts without headers or bodies.
+
+## Repository executors
+
+The compiler registers `enclave_run_script` or `enclave_run_agent` according to the entries present. These tools provide finite-disclosure access to approved repositories.
 
 ```yaml
 sandbox:
@@ -161,7 +215,7 @@ enclaves:
 ```
 
 - Dynamic mode is supported only for `agent` entries. `script` entries must use static `repos`.
-- An entry must declare either non-empty static `repos` or `dynamic`, never both.
+- A repository executor must declare either non-empty static `repos` or `dynamic`, never both.
 - `allowed-owners` and `allowed-repositories` use canonical lowercase ASCII selectors. Repository selectors must already match `owner/repo`; the compiler does not trim, case-fold, URL-decode, or normalize them.
 - `github-policy` must be `github-repository-read-v1`, which exposes only `list_issues` and `issue_read` through per-invocation delegated identities.
 - Dynamic entries require finite resource limits, total quotas, audit labels, an absolute `expires-at` timestamp, AWF `v0.28.14` or newer, and mcpg `v0.4.17` or newer (the first mcpg release that accepts the delegation controller's atomic bootstrap configuration; see `github/gh-aw-mcpg#12605`). `expires-at` is an upper bound checked into the workflow file; the compiler resolves the effective envelope expiry at workflow setup time as `min(expires-at, job-start + enclave timeout)`, so a fixed, checked-in timestamp never needs to be a short-lived compile-time value.

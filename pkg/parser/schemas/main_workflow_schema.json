@@ -4077,11 +4077,28 @@
     },
     "enclaves": {
       "type": "array",
-      "description": "AWF-owned private-repository executors exposed only through the compiler-launched MCP gateway. Omit this field to disable enclaves.",
+      "description": "AWF-owned repository executors or one standalone job-scoped HTTP server, exposed only through the compiler-launched MCP gateway. Omit this field to disable enclaves.",
       "minItems": 1,
       "maxItems": 2,
+      "if": { "contains": { "type": "object", "required": ["server"] } },
+      "then": { "maxItems": 1 },
       "items": {
         "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["server"],
+            "properties": {
+              "server": { "$ref": "#/$defs/enclave-server" },
+              "timeout": {
+                "type": "integer",
+                "description": "Service lifetime in seconds, including startup.",
+                "minimum": 1,
+                "maximum": 4740,
+                "default": 600
+              }
+            }
+          },
           {
             "type": "object",
             "additionalProperties": false,
@@ -15686,6 +15703,72 @@
         }
       },
       "additionalProperties": false
+    },
+    "enclave-server": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "port", "healthcheck"],
+      "properties": {
+        "image": {
+          "type": "string",
+          "description": "Registry-qualified OCI image pinned by SHA-256 digest. A tag is optional.",
+          "maxLength": 500,
+          "pattern": "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+(?::[0-9]{1,5})?|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?:[0-9]{1,5}|localhost)/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$"
+        },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "healthcheck": {
+          "type": "string",
+          "description": "Origin-relative path that must respond to GET with a 2xx status.",
+          "maxLength": 8192,
+          "pattern": "^/[!-~]*$",
+          "not": { "pattern": "^//|[#\\\\]" }
+        },
+        "readiness_timeout": {
+          "type": "integer",
+          "description": "Maximum seconds to wait for readiness, capped by the service lifetime.",
+          "minimum": 1,
+          "maximum": 300,
+          "default": 30
+        },
+        "writable_paths": {
+          "type": "array",
+          "description": "Additional private, ephemeral, noexec tmpfs mounts, each sized by limits.tmpfs_limit.",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^/(?:[A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+$",
+            "not": { "pattern": "^/(?:proc|sys|dev|etc|usr|bin|sbin|lib|lib64|boot|root|tmp|busybox)(?:/|$)|/\\.\\.?(?:/|$)" }
+          }
+        },
+        "runtime": {
+          "type": "string",
+          "enum": ["cloud-hypervisor", "docker"],
+          "default": "cloud-hypervisor"
+        },
+        "receipts": { "type": "boolean", "default": false },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "memory_limit": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$", "default": "512m" },
+            "cpu_limit": {
+              "type": "string",
+              "pattern": "^[0-9]{1,2}(?:\\.[0-9]{1,3})?$",
+              "not": { "pattern": "^0{1,2}(?:\\.0+)?$" },
+              "default": "1"
+            },
+            "pids_limit": { "type": "integer", "minimum": 1, "maximum": 4096, "default": 128 },
+            "tmpfs_limit": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$", "default": "64m" },
+            "max_requests": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 500 },
+            "max_request_bytes": { "type": "integer", "minimum": 1, "maximum": 131072, "default": 65536 },
+            "max_response_bytes": { "type": "integer", "minimum": 1, "maximum": 262144, "default": 65536 },
+            "requests_per_second": { "type": "integer", "minimum": 1, "maximum": 100, "default": 10 },
+            "request_timeout_ms": { "type": "integer", "minimum": 1, "maximum": 60000, "default": 10000 }
+          }
+        }
+      }
     },
     "enclave-repos": {
       "type": "array",
