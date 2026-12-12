@@ -51,6 +51,11 @@ func (c *Compiler) buildInitialWorkflowData(
 	parsedFrontmatter := toolsResult.parsedFrontmatter
 	skillRefs := extractFrontmatterSkillReferences(parsedFrontmatter)
 	pluginRefs := mergeFrontmatterPluginReferences(parsedFrontmatter, importsResult.MergedPlugins, importsResult.MergedPluginObjects)
+	var sandboxEngineID string
+	if engineSetup.engineConfig != nil {
+		sandboxEngineID = engineSetup.engineConfig.ID
+	}
+	resolvedSandbox := engineSetup.sandboxSlice.WithDefaults(sandboxEngineID)
 
 	workflowData := &WorkflowData{
 		Name:                      toolsResult.workflowName,
@@ -106,7 +111,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		AgentImportSpec:           agentImportSpec,
 		RepositoryImports:         importsResult.RepositoryImports,
 		NetworkPermissions:        engineSetup.networkPermissions,
-		SandboxConfig:             applySandboxDefaults(engineSetup.sandboxConfig, engineSetup.engineConfig),
+		SandboxConfig:             sandboxConfigFromSlice(resolvedSandbox),
 		NeedsTextOutput:           toolsResult.needsTextOutput,
 		ToolsTimeout:              toolsResult.toolsTimeout,
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
@@ -126,6 +131,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		Slices: FeatureSlices{
 			WorkflowPolicy: policy,
 			Network:        networkSliceValue(engineSetup.networkPermissions),
+			Sandbox:        resolvedSandbox,
 			Runner:         runnerCfg,
 			LSP:            toolsResult.lsp,
 			Enclaves:       enclavesCfg,

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -91,9 +92,13 @@ func TestReleaseChecksumPinExtraction(t *testing.T) {
 	}})
 	require.NotNil(t, engine)
 	assert.Equal(t, testEngineChecksumsPin, engine.ChecksumsSHA256)
-	agent := compiler.extractAgentSandboxConfig(map[string]any{
-		"version": "v0.28.63", "checksums-sha256": testAWFChecksumsPin,
+	cfg, err := sandbox.Decode(map[string]any{
+		"agent": map[string]any{
+			"version": "v0.28.63", "checksums-sha256": testAWFChecksumsPin,
+		},
 	})
+	require.NoError(t, err)
+	agent := sandboxConfigFromSlice(cfg).Agent
 	require.NotNil(t, agent)
 	assert.Equal(t, testAWFChecksumsPin, agent.ChecksumsSHA256)
 }

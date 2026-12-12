@@ -276,7 +276,11 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 		}
 		networkPerms := &decoded
 
-		sandboxConfig := c.extractSandboxConfig(frontmatter)
+		sandboxSlice, err := c.resolveSandbox(frontmatter, nil)
+		if err != nil {
+			t.Fatalf("Unexpected error resolving sandbox config: %v", err)
+		}
+		sandboxConfig := sandboxConfigFromSlice(sandboxSlice)
 		if sandboxConfig == nil || sandboxConfig.Agent == nil {
 			t.Fatal("Expected sandbox.agent configuration to be extracted")
 		}

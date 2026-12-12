@@ -284,7 +284,6 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 	engineSetup := &engineSetupResult{
 		engineSetting: "copilot",
 		engineConfig:  &EngineConfig{ID: "copilot"},
-		sandboxConfig: &SandboxConfig{},
 	}
 
 	importsResult := &parser.ImportsResult{

@@ -36,8 +36,6 @@ type importAccumulator struct {
 	safeOutputs              []string
 	gradersBuilder           strings.Builder
 	experimentsBuilder       strings.Builder
-	sandboxAgentMounts       []string
-	sandboxAgentMountsSet    map[string]bool
 	caches                   []string
 	models                   []map[string][]string // model alias maps from each imported file (appended in import order)
 	modelPolicies            []map[string][]string // model policy sets from each imported file (appended in import order)
@@ -85,7 +83,6 @@ func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
 		importInputs:            make(map[string]any),
 		envSources:              make(map[string]string),
-		sandboxAgentMountsSet:   make(map[string]bool),
 		actionPinSourceVersions: make(map[string]string),
 	}
 }
@@ -127,7 +124,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedRunsOn:                  acc.runsOn,
 		MergedRunInstallScripts:       acc.runInstallScripts,
 		MergedServices:                acc.servicesBuilder.String(),
-		MergedSandboxAgentMounts:      acc.sandboxAgentMounts,
 		MergedPermissions:             acc.permissionsBuilder.String(),
 		MergedPostSteps:               acc.postStepsBuilder.String(),
 		MergedCaches:                  acc.caches,

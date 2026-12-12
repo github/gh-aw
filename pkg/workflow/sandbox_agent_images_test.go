@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -46,15 +47,18 @@ func fullTestImageManifest() map[string]string {
 }
 
 func TestExtractSandboxAgentImages(t *testing.T) {
-	compiler := NewCompiler()
-	agentConfig := compiler.extractAgentSandboxConfig(map[string]any{
-		"id": "awf",
-		"images": map[string]any{
-			"squid":    testPinnedSquid,
-			"agent":    testPinnedAgent,
-			"apiProxy": testPinnedAPIProxy,
+	cfg, err := sandbox.Decode(map[string]any{
+		"agent": map[string]any{
+			"id": "awf",
+			"images": map[string]any{
+				"squid":    testPinnedSquid,
+				"agent":    testPinnedAgent,
+				"apiProxy": testPinnedAPIProxy,
+			},
 		},
 	})
+	require.NoError(t, err)
+	agentConfig := sandboxConfigFromSlice(cfg).Agent
 
 	require.NotNil(t, agentConfig)
 	assert.Equal(t, fullTestImageManifest(), agentConfig.Images)

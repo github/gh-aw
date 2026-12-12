@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -126,7 +127,9 @@ func TestEnclaveDiagnosticsConfig(t *testing.T) {
 
 func TestEnclaveDiagnosticsExtraction(t *testing.T) {
 	for _, value := range []any{true, false, "${{ inputs.debug }}", "true"} {
-		agent := NewCompiler().extractAgentSandboxConfig(map[string]any{"id": "awf", "enclave-debug-public": value})
+		cfg, err := sandbox.Decode(map[string]any{"agent": map[string]any{"id": "awf", "enclave-debug-public": value}})
+		require.NoError(t, err)
+		agent := sandboxConfigFromSlice(cfg).Agent
 		if literal, ok := value.(bool); ok {
 			require.NotNil(t, agent.EnclaveDebugPublic)
 			assert.Equal(t, literal, *agent.EnclaveDebugPublic)

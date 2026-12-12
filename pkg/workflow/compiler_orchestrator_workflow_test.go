@@ -89,7 +89,6 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 		engineSetting:      "copilot",
 		engineConfig:       &EngineConfig{ID: "copilot"},
 		networkPermissions: &NetworkPermissions{Allowed: []string{"defaults"}},
-		sandboxConfig:      &SandboxConfig{},
 		importsResult: &parser.ImportsResult{
 			ImportedFiles:   []string{"/imported/file"},
 			ImportInputs:    map[string]any{"test": map[string]any{"key": "value"}},
@@ -2105,7 +2104,6 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 		engineSetting:      "copilot",
 		engineConfig:       &EngineConfig{ID: "copilot"},
 		networkPermissions: &NetworkPermissions{Allowed: []string{"defaults"}},
-		sandboxConfig:      &SandboxConfig{},
 		importsResult: &parser.ImportsResult{
 			ImportedFiles: []string{"/imported1"},
 			ImportInputs:  map[string]any{"input1": "value1"},

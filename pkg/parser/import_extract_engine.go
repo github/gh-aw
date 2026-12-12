@@ -178,7 +178,6 @@ func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath st
 	}
 	acc.appendJSONBuilderField(fm, "runtimes", "{}", &acc.runtimesBuilder)
 	acc.appendYAMLBuilderField(fm, "services", &acc.servicesBuilder)
-	acc.mergeSandboxAgentMounts(fm)
 	acc.appendJSONBuilderField(fm, "permissions", "{}", &acc.permissionsBuilder)
 }
 func (acc *importAccumulator) extractConcurrencyInImport(fm map[string]any, fullPath string) {
@@ -236,48 +235,6 @@ func mustMarshalJSON(v any) []byte {
 		return nil
 	}
 	return data
-}
-func (acc *importAccumulator) mergeSandboxAgentMounts(fm map[string]any) {
-	sandboxVal, hasSandbox := fm["sandbox"]
-	if !hasSandbox {
-		return
-	}
-
-	sandboxMap, ok := sandboxVal.(map[string]any)
-	if !ok {
-		return
-	}
-
-	agentVal, hasAgent := sandboxMap["agent"]
-	if !hasAgent {
-		return
-	}
-
-	agentMap, ok := agentVal.(map[string]any)
-	if !ok {
-		return
-	}
-
-	mountsVal, hasMounts := agentMap["mounts"]
-	if !hasMounts {
-		return
-	}
-
-	mounts, ok := mountsVal.([]any)
-	if !ok {
-		return
-	}
-
-	for _, mountVal := range mounts {
-		mount, ok := mountVal.(string)
-		if !ok || mount == "" {
-			continue
-		}
-		if !acc.sandboxAgentMountsSet[mount] {
-			acc.sandboxAgentMountsSet[mount] = true
-			acc.sandboxAgentMounts = append(acc.sandboxAgentMounts, mount)
-		}
-	}
 }
 func (acc *importAccumulator) extractFirstWinsJSONField(fm map[string]any, fullPath, field string, target *string) {
 	if *target != "" {
