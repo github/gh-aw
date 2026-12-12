@@ -10,19 +10,16 @@ func (c *Compiler) resolveSecretMasking(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	var mainSection any
-	if frontmatter != nil {
-		mainSection = frontmatter["secret-masking"]
-	}
-	mainCfg, err := decodeSecretMaskingWithPlacement(mainSection)
+	resolved, err := resolveImportedSectionValue(
+		frontmatter,
+		importsResult,
+		"secret-masking",
+		decodeSecretMaskingWithPlacement,
+		secretmasking.Resolve,
+	)
 	if err != nil {
 		return err
 	}
-	importedCfgs, err := decodeImportedSections(importsResult, "secret-masking", decodeSecretMaskingWithPlacement)
-	if err != nil {
-		return err
-	}
-	resolved := secretmasking.Resolve(mainCfg, importedCfgs)
 	workflowData.Slices.SecretMasking = resolved
 	if len(resolved.Steps) > 0 {
 		secretMaskingLog.Printf("Resolved secret-masking with %d total steps", len(resolved.Steps))

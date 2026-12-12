@@ -236,14 +236,31 @@ shorthand form into one typed struct.
 ## Feature Slices
 
 Give each compiler feature one standalone owner package under
-`pkg/workflow/feature/<name>/` and wire it through a single adapter in
-`pkg/workflow`. Follow `pkg/workflow/feature/skipconditions` and
-`pkg/workflow/feature_skip_conditions.go` as the canonical example.
+`pkg/workflow/feature/<name>/`. Follow `pkg/workflow/feature/excludedenv` for
+a minimal slice with no adapter file, and `pkg/workflow/feature/skipconditions`
+plus `pkg/workflow/feature_skip_conditions.go` when YAML rendering or
+cross-feature checks need an adapter.
 
-- **Package boundary**: A feature slice never imports `pkg/workflow` or
-  `pkg/parser`, performs no file or network I/O, and never reads another
-  feature's settings. Its unit tests run directly without constructing a
-  `Compiler`.
+- **Uniform package boundary**: Keep one uniform standalone-package rule for
+  all features (no plain-file exceptions) so the Go compiler enforces isolation.
+  A feature slice never imports `pkg/workflow` or `pkg/parser`, performs no file
+  or network I/O, and never reads another feature's settings. Its unit tests
+  run directly without constructing a `Compiler`.
+- **Granularity (`on.*` families vs. top-level keys)**: Group `on.*` options
+  into cohesive named families instead of single-field packages. A top-level
+  key joins a family only when listed below; otherwise use one slice per
+  top-level feature key:
+
+| Family slice | Settings owned |
+|---|---|
+| `skipconditions` | `on.skip-if-match`, `on.skip-if-no-match`, `on.skip-if-check-failing`, `on.skip-roles`, `on.skip-bots`, `on.skip-author-associations` |
+| `activationfeedback` | `on.reaction`, `on.status-comment`, `on.issues.lock-for-agent`, `on.issue_comment.lock-for-agent` |
+| `activationchecks` | `check-for-updates` (top-level), `on.report-blocked-version`, `on.stale-check`, `on.activation-context` |
+| `activationcredentials` | `on.github-token`, `on.github-app` |
+| `activationhooks` | `on.steps`, `on.permissions`, `on.restore-memory`, `on.needs` |
+| `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
+| `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
+
 - **Types and functions**: Use one `Config` type by default (zero value means
   not configured), and add a separate `Resolved` type only when resolution
   genuinely changes the shape. Provide plain package functions: `Decode(section)`
@@ -251,6 +268,16 @@ Give each compiler feature one standalone owner package under
   feature merges imports, applies defaults, or validates, and an optional
   `DryRun()` method when it has dry-run rules. Do not introduce a shared plugin
   interface or registration table.
+- **Lean adapters & no per-migration ADRs**: Reuse the generic helpers in
+  `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`,
+  `resolveImportedSection`, `resolveImportedSectionValue`) instead of repeating
+  decode/import loops. Put query and immutable-update methods (such as
+  `Append`/`Prepend`) on `Config` instead of thin nil-check wrapper functions
+  or direct slice mutation in adapters. Skip creating a `feature_*.go` adapter
+  file when a slice has no YAML rendering or cross-feature logic. Avoid
+  deprecated alias re-exports unless external packages import them, and share
+  one pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`)
+  instead of adding a new ADR per migration PR.
 - **Storage and resolve phases**: Add one exported field to `FeatureSlices` in
   `pkg/workflow/feature_slices.go` (separated by blank lines to avoid `gofmt`
   rebase conflicts) and one plain sequential resolve call in the appropriate
@@ -259,9 +286,10 @@ Give each compiler feature one standalone owner package under
   cross-feature facts as plain parameters.
 - **Ordered imports**: The import resolver exposes ordered substituted
   frontmatters once via `ImportsResult.Frontmatters` (breadth-first extraction
-  order after `import-schema` defaults and `with:` substitution). Adapters decode
+  order after `import-schema` defaults and `with:` substitution). Callers decode
   each import's section through the slice's `Decode` via `decodeImportedSections`
-  (wrapping errors with the import path) and hand typed values to `Resolve`.
+  or `resolveImportedSection*` (wrapping errors with the import path) and hand
+  typed values to `Resolve`.
 - **Do not add**: Never add flattened feature fields to `WorkflowData`, new
   per-feature merge results to `parser.ImportsResult`, or raw frontmatter map
   reads or patches in compiler logic.

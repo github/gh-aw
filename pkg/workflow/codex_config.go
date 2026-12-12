@@ -344,7 +344,7 @@ func codexShellEnvironmentVars(workflowData *WorkflowData) []string {
 				delete(names, name)
 			}
 		}
-		for _, name := range excludedEnvNames(workflowData) {
+		for _, name := range workflowData.Slices.ExcludedEnv.Names {
 			delete(names, name)
 		}
 	}
