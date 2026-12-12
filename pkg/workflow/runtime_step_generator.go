@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"strings"
@@ -18,12 +19,16 @@ var runtimeStepGeneratorLog = logger.New("workflow:runtime_step_generator")
 // rather than the static embedded-pins fallback.
 // Pass nil only when WorkflowData is unavailable.
 func GenerateRuntimeSetupSteps(requirements []RuntimeRequirement, data *WorkflowData) []GitHubActionStep {
+	return generateRuntimeSetupSteps(context.Background(), requirements, data)
+}
+
+func generateRuntimeSetupSteps(ctx context.Context, requirements []RuntimeRequirement, data *WorkflowData) []GitHubActionStep {
 	runtimeStepGeneratorLog.Printf("Generating runtime setup steps: requirement_count=%d", len(requirements))
 	runtimeSetupLog.Printf("Generating runtime setup steps for %d requirements", len(requirements))
 	var steps []GitHubActionStep
 
 	for _, req := range requirements {
-		steps = append(steps, generateSetupStep(&req, data))
+		steps = append(steps, generateSetupStep(ctx, &req, data))
 
 		// Add environment variable capture steps after setup actions for AWF chroot mode.
 		// Most env vars are inherited via AWF_HOST_PATH, but some runtimes need explicit capture.
@@ -110,14 +115,14 @@ func appendSortedWithFieldEntries(step GitHubActionStep, withFields map[string]s
 }
 
 // generateSetupStep creates a setup step for a given runtime requirement
-func generateSetupStep(req *RuntimeRequirement, data *WorkflowData) GitHubActionStep {
+func generateSetupStep(ctx context.Context, req *RuntimeRequirement, data *WorkflowData) GitHubActionStep {
 	runtime := req.Runtime
 	version := req.Version
 	runtimeStepGeneratorLog.Printf("Generating setup step for runtime: %s, version=%s, if=%s", runtime.ID, version, req.IfCondition)
 	runtimeSetupLog.Printf("Generating setup step for runtime: %s, version=%s, if=%s", runtime.ID, version, req.IfCondition)
 
 	if runtime.ID == "gh-aw" {
-		return generateGhAWRuntimeSetupStep(req, data)
+		return generateGhAWRuntimeSetupStep(ctx, req, data)
 	}
 
 	// Use default version if none specified.
@@ -126,7 +131,7 @@ func generateSetupStep(req *RuntimeRequirement, data *WorkflowData) GitHubAction
 	}
 
 	// Use SHA-pinned action reference for security if available
-	actionRef := resolveRuntimeSetupActionRef(runtime, data)
+	actionRef := resolveRuntimeSetupActionRef(ctx, runtime, data)
 
 	step := GitHubActionStep{
 		"      - name: Setup " + runtime.Name,
@@ -172,14 +177,14 @@ func generateSetupStep(req *RuntimeRequirement, data *WorkflowData) GitHubAction
 	return appendSortedWithFieldEntries(step, withFields)
 }
 
-func resolveRuntimeSetupActionRef(runtime *Runtime, data *WorkflowData) string {
+func resolveRuntimeSetupActionRef(ctx context.Context, runtime *Runtime, data *WorkflowData) string {
 	if runtime.actionVersionExplicit {
-		if ref, err := getActionPinWithData(runtime.ActionRepo, runtime.ActionVersion, data); err == nil && ref != "" && actionRefMatchesVersion(ref, runtime.ActionVersion) {
+		if ref, err := getActionPinWithData(ctx, runtime.ActionRepo, runtime.ActionVersion, data); err == nil && ref != "" && actionRefMatchesVersion(ref, runtime.ActionVersion) {
 			return ref
 		}
 		return fmt.Sprintf("%s@%s", runtime.ActionRepo, runtime.ActionVersion)
 	}
-	if ref := getActionPinForData(runtime.ActionRepo, data); ref != "" {
+	if ref := getActionPinForDataWithContext(ctx, runtime.ActionRepo, data); ref != "" {
 		return ref
 	}
 	if runtime.ActionVersion != "" {
@@ -196,12 +201,12 @@ func actionRefMatchesVersion(ref, version string) bool {
 	return resolvedVersion == version || semverutil.IsActionVersionTag(version) && strings.HasPrefix(resolvedVersion, version+".")
 }
 
-func generateGhAWRuntimeSetupStep(req *RuntimeRequirement, data *WorkflowData) GitHubActionStep {
+func generateGhAWRuntimeSetupStep(ctx context.Context, req *RuntimeRequirement, data *WorkflowData) GitHubActionStep {
 	version := req.Version
 	if version == "" {
 		version = getDefaultGhAWRuntimeVersion()
 	}
-	step, err := generateGhAwSetupStep(ghAwSetupStepConfig{
+	step, err := generateGhAwSetupStep(ctx, ghAwSetupStepConfig{
 		actionMode:           actionModeForRuntimeSetup(IsRelease()),
 		ifCondition:          req.IfCondition,
 		cliVersion:           version,

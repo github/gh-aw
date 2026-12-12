@@ -174,6 +174,26 @@ describe("compiler-frozen connector snapshots", () => {
     expect(() => decodePlan(mutate(encode(document())))).toThrow(/connector|Connector|compiled|Compiled/);
   });
 
+  it("accepts trigger configSchema, remediation and compiler-owned config only together", () => {
+    const withTrigger = extra => {
+      const doc = document();
+      doc.spec.triggers = {
+        "issue-created": { verificationProfile: "example.com/issues", nativeEvents: ["issue.created"], match: { "/event": "created" }, normalize: { record: "/issue/id" }, ...extra },
+      };
+      return encode(doc);
+    };
+    const configSchema = { type: "object", properties: { project: { type: "string" } } };
+    expect(decodePlan(withTrigger({ configSchema, remediation: "Set project, then recompile.", config: { project: "ENG" } })).spec.triggers["issue-created"].config).toEqual({ project: "ENG" });
+    expect(() => decodePlan(withTrigger({ remediation: "orphan" }))).toThrow(/remediation/);
+    expect(() => decodePlan(withTrigger({ config: { project: "ENG" } }))).toThrow(/config/);
+    expect(() => decodePlan(withTrigger({ configSchema, remediation: "x".repeat(4097) }))).toThrow(/remediation/);
+    expect(() => decodePlan(withTrigger({ configSchema, config: { project: "${{ secrets.TOKEN }}" } }))).toThrow(/config/);
+    expect(() => decodePlan(withTrigger({ configSchema: { description: "x".repeat(17000) } }))).toThrow(/configSchema/);
+    const unicodeSchema = { description: "é".repeat(3000) };
+    expect(decodePlan(withTrigger({ configSchema: unicodeSchema })).spec.triggers["issue-created"].configSchema).toEqual(unicodeSchema);
+    expect(() => decodePlan(withTrigger({ configSchema: { description: "é".repeat(8192) } }))).toThrow(/configSchema/);
+  });
+
   it("rejects unknown nested fields even with a recomputed checksum", () => {
     const doc = document();
     doc.spec.safeOutputs.operation.request.redirect = "https://unapproved.example";

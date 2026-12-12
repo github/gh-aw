@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"maps"
 
@@ -119,12 +120,16 @@ func isGeminiVertexWIF(workflowData *WorkflowData) bool {
 }
 
 func (e *GeminiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(context.Background(), workflowData)
+}
+
+func (e *GeminiEngine) getInstallationSteps(ctx context.Context, workflowData *WorkflowData) []GitHubActionStep {
 	geminiLog.Printf("Generating installation steps for Gemini engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		geminiLog.Printf("Skipping Gemini CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(ctx, nil, workflowData, false)
 	}
 
 	// Normalize engine config version when not explicitly set, so downstream consumers
@@ -134,14 +139,16 @@ func (e *GeminiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHub
 		geminiLog.Printf("No engine.version specified, using default Gemini CLI version: %s", workflowData.EngineConfig.Version)
 	}
 
-	npmSteps := BuildStandardNpmEngineInstallSteps(
+	npmSteps := buildStandardNpmEngineInstallSteps(
+		ctx,
 		geminiNpmPackageName,
 		string(constants.DefaultGeminiVersion),
 		"Install Gemini CLI",
 		"gemini",
 		workflowData,
+		true,
 	)
-	return BuildNpmEngineInstallStepsWithAWF(npmSteps, workflowData)
+	return buildNpmEngineInstallStepsWithAWF(ctx, npmSteps, workflowData, false)
 }
 
 // GetDeclaredOutputFiles returns the output files that Gemini may produce.

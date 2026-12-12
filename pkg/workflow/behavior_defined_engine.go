@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -215,8 +216,12 @@ func (e *BehaviorDefinedEngine) GetSecretValidationStep(workflowData *WorkflowDa
 	})
 }
 
-//nolint:largefunc // Existing installation steps assembly is kept in generated order.
 func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(context.Background(), workflowData)
+}
+
+//nolint:largefunc // Existing installation steps assembly is kept in generated order.
+func (e *BehaviorDefinedEngine) getInstallationSteps(ctx context.Context, workflowData *WorkflowData) []GitHubActionStep {
 	behavior := e.behavior()
 	if behavior == nil {
 		return nil
@@ -227,7 +232,7 @@ func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData)
 		if requiresNode {
 			steps = append(steps, generateNodeJsSetupStep(workflowData))
 		}
-		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(ctx, steps, workflowData, false)
 	}
 
 	// Behavior-defined engines that execute via a harness script (e.g. Goose) run the
@@ -239,9 +244,9 @@ func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData)
 			// Engines that install their CLI through `pre-agent-steps`
 			// declare no installation block at all, but the agent still runs inside the
 			// firewall sandbox, so the AWF binary must be installed.
-			return BuildNpmEngineInstallStepsWithAWF(nil, workflowData)
+			return buildNpmEngineInstallStepsWithAWF(ctx, nil, workflowData, false)
 		}
-		return BuildNpmEngineInstallStepsWithAWF([]GitHubActionStep{generateNodeJsSetupStep(workflowData)}, workflowData)
+		return buildNpmEngineInstallStepsWithAWF(ctx, []GitHubActionStep{generateNodeJsSetupStep(workflowData)}, workflowData, false)
 	}
 
 	install := behavior.Installation
@@ -251,7 +256,7 @@ func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData)
 			steps = append(steps, generateNodeJsSetupStep(workflowData))
 		}
 		steps = append(steps, e.buildPipInstallationSteps(install, workflowData)...)
-		return BuildNpmEngineInstallStepsWithAWF(steps, workflowData)
+		return buildNpmEngineInstallStepsWithAWF(ctx, steps, workflowData, false)
 	}
 	if install.PackageManager != "npm" {
 		// Non-npm installations are performed by the engine's own steps, but the AWF
@@ -260,7 +265,7 @@ func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData)
 		if isSkipIfDecisionEnabled(workflowData) {
 			steps = append(steps, generateNodeJsSetupStep(workflowData))
 		}
-		return BuildNpmEngineInstallStepsWithAWF(steps, workflowData)
+		return buildNpmEngineInstallStepsWithAWF(ctx, steps, workflowData, false)
 	}
 	version := install.Version
 	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
@@ -302,7 +307,7 @@ func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData)
 			"        run: " + install.VerifyCommand,
 		})
 	}
-	return BuildNpmEngineInstallStepsWithAWF(npmSteps, workflowData)
+	return buildNpmEngineInstallStepsWithAWF(ctx, npmSteps, workflowData, false)
 }
 
 // GetPluginInstallationSteps checks out pinned Agent Plugins and makes them available to

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -289,6 +290,27 @@ func sanitizeValidationResults(results []ValidationResult) []ValidationResult {
 			Labels:               result.Labels,
 			DryRun:               result.DryRun,
 			WebhookSubscriptions: result.WebhookSubscriptions,
+			ConnectorRemediation: sanitizeConnectorRemediation(result.ConnectorRemediation),
 		}
+	})
+}
+
+func sanitizeConnectorRemediation(payloads []workflow.ConnectorRemediationMetadata) []workflow.ConnectorRemediationMetadata {
+	if len(payloads) == 0 {
+		return nil
+	}
+
+	return sliceutil.Map(payloads, func(payload workflow.ConnectorRemediationMetadata) workflow.ConnectorRemediationMetadata {
+		payload.Failures = slices.Clone(payload.Failures)
+		payload.Failures = sliceutil.Map(payload.Failures, func(failure workflow.ConnectorRemediationFailure) workflow.ConnectorRemediationFailure {
+			failure.Path = stringutil.SanitizeErrorMessage(failure.Path)
+			failure.SchemaPath = stringutil.SanitizeErrorMessage(failure.SchemaPath)
+			failure.Properties = slices.Clone(failure.Properties)
+			for index := range failure.Properties {
+				failure.Properties[index] = stringutil.SanitizeErrorMessage(failure.Properties[index])
+			}
+			return failure
+		})
+		return payload
 	})
 }

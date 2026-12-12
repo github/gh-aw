@@ -152,10 +152,14 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	return writeCredentialFreePromptSteps(output, yaml.String(), data, promptContent)
 }
 
+func (c *Compiler) usesInlinePrompt(data *WorkflowData) bool {
+	return c.inlinePrompt || (data != nil && data.stringSource)
+}
+
 // enrichExpressionMappings extracts expressions from the main workflow markdown
 // and appends experiment expression mappings.
 func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappings []*ExpressionMapping, beforeActivationJobs []string) ([]*ExpressionMapping, error) {
-	if !c.inlinePrompt && !data.InlinedImports && data.MainWorkflowMarkdown != "" {
+	if !c.usesInlinePrompt(data) && !data.InlinedImports && data.MainWorkflowMarkdown != "" {
 		compilerYamlPromptLog.Printf("Extracting expressions from main workflow markdown (%d bytes)", len(data.MainWorkflowMarkdown))
 		mainExtractor := NewExpressionExtractor()
 		mainExprMappings, err := mainExtractor.ExtractExpressions(wrapExpressionsInTemplateConditionals(removeXMLComments(data.MainWorkflowMarkdown)))
@@ -191,7 +195,7 @@ func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappin
 // Any expression mappings extracted from inline markdown are appended to expressionMappings.
 func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptChunks []string, expressionMappings []*ExpressionMapping) ([]string, []*ExpressionMapping, error) {
 	data.MainWorkflowPromptPath = ""
-	if c.inlinePrompt || data.InlinedImports {
+	if c.usesInlinePrompt(data) || data.InlinedImports {
 		promptMarkdown := data.PromptMarkdown
 		if promptMarkdown == "" {
 			promptMarkdown = data.MainWorkflowMarkdown

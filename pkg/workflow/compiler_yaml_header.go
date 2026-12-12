@@ -26,6 +26,31 @@ func collectDetectionPolicyForManifest(data *WorkflowData) *GHAWManifestDetectio
 	return policy
 }
 
+func collectConnectorConfigsForManifest(data *WorkflowData) []GHAWManifestConnectorConfig {
+	var configs []GHAWManifestConnectorConfig
+	for alias, connector := range data.Connectors {
+		if connector == nil || connector.Plan == nil {
+			continue
+		}
+		for _, trigger := range connector.Plan.TriggerNames() {
+			config, ok := connector.Plan.TriggerConfig(trigger)
+			if !ok {
+				continue
+			}
+			configs = append(configs, GHAWManifestConnectorConfig{
+				Alias: alias, Trigger: trigger, Config: config,
+			})
+		}
+	}
+	slices.SortFunc(configs, func(a, b GHAWManifestConnectorConfig) int {
+		if order := strings.Compare(a.Alias, b.Alias); order != 0 {
+			return order
+		}
+		return strings.Compare(a.Trigger, b.Trigger)
+	})
+	return configs
+}
+
 // generateWorkflowHeader generates the YAML header section including comments
 // for description, source, imports/includes, frontmatter-hash, stop-time, and manual-approval.
 // All ANSI escape codes are stripped from the output.
@@ -96,6 +121,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	// for CAO discovery without interpreting generated workflow steps.
 	manifest := NewGHAWManifest(secrets, actions, data.ActionResolutionFailures, data.DockerImagePins, data.Redirect, data.Skills, data.Plugins, data.RawFrontmatter["on"])
 	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(data.dynamicSecretReferences)
+	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
 	metadata := data.compiledMarkdownMetadata
 	if metadata == nil {
 		metadata = c.collectMarkdownMetadata(data)

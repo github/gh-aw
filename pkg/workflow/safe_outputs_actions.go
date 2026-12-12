@@ -201,7 +201,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 		resolvedRef = config.Uses // local paths stay as-is
 	} else {
 		// Pin the action ref for security.
-		pinned, pinErr := getActionPinWithData(ref.Repo, ref.Ref, data)
+		pinned, pinErr := getActionPinWithData(c.requestContext(), ref.Repo, ref.Ref, data)
 		var fetchRef string
 		if pinErr != nil {
 			if exactMapped {

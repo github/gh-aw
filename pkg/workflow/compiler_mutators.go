@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 
+	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/parser"
 )
 
@@ -16,6 +17,15 @@ func (c *Compiler) SetSkipValidation(skip bool) {
 // SetContext sets the context used for network operations such as SHA resolution.
 func (c *Compiler) SetContext(ctx context.Context) {
 	c.ctx = ctx
+}
+
+// requestContext returns the active request context for network operations,
+// defaulting to context.Background() when the compiler or its context is nil.
+func (c *Compiler) requestContext() context.Context {
+	if c == nil {
+		return context.Background()
+	}
+	return ctxutil.OrBackground(c.ctx)
 }
 
 // SetRequireDocker configures whether Docker must be available for container image validation.

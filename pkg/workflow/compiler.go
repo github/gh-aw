@@ -61,9 +61,6 @@ var githubWorkflowSchema string
 // This is the main entry point for compiling workflows from disk. For compiling
 // pre-parsed workflow data, use CompileWorkflowData instead.
 func (c *Compiler) CompileWorkflow(markdownPath string) error {
-	// Store markdownPath for use in dynamic tool generation
-	c.markdownPath = markdownPath
-
 	// Parse the markdown file
 	workflowLog.Printf("Parsing workflow file")
 	workflowData, err := c.ParseWorkflowFile(markdownPath)
@@ -78,6 +75,47 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 	}
 
 	return c.CompileWorkflowData(workflowData, markdownPath)
+}
+
+// resetForParse resets per-workflow parse state while preserving long-lived
+// compiler options, shared caches, batch warning lists, and workflowIdentifier.
+func (c *Compiler) resetForParse(markdownPath string) {
+	c.markdownPath = markdownPath
+	c.configureGHESCompatibility()
+
+	// Behavior-defined engines are contributed by a workflow's imports, so their
+	// registry and catalog must not affect subsequent compilations.
+	c.engineRegistry = NewEngineRegistry()
+	c.engineCatalog = NewEngineCatalog(c.engineRegistry)
+	c.engineCatalog.offline = c.verifyAuthorization
+
+	c.scheduleFriendlyFormats = nil
+	c.scheduleSources = nil
+}
+
+// resetForCompile resets per-workflow compile state while keeping parse results
+// needed by compilation (such as custom engine registrations) and long-lived
+// compiler options/caches intact.
+func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
+	c.markdownPath = markdownPath
+	c.stepOrderTracker = NewStepOrderTracker()
+	c.wildcardAppTokenSteps = nil
+	c.scheduleFriendlyFormats = nil
+	c.scheduleSources = nil
+
+	if c.artifactManager == nil {
+		c.artifactManager = NewArtifactManager()
+	} else {
+		c.artifactManager.Reset()
+	}
+
+	c.configureGHESCompatibility()
+	if c.ghesArtifactCompat {
+		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
+	}
+	if workflowData != nil {
+		workflowData.GHES = c.ghesArtifactCompat
+	}
 }
 
 func (c *Compiler) configureGHESCompatibility() {
@@ -524,35 +562,13 @@ func (c *Compiler) readLockFileFromHEAD(lockFile string) (string, error) {
 // making it efficient for scenarios where the same workflow is compiled multiple times
 // or when workflow data comes from a non-file source.
 func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath string) error { //nolint:largefunc // Existing compilation lifecycle remains centralized.
-	// Store markdownPath for use in dynamic tool generation and prompt generation
-	c.markdownPath = markdownPath
-
 	// Track compilation time for performance monitoring
 	startTime := time.Now()
 	defer func() {
 		workflowLog.Printf("Compilation completed in %v", time.Since(startTime))
 	}()
 
-	// Reset the step order tracker for this compilation
-	c.stepOrderTracker = NewStepOrderTracker()
-	c.wildcardAppTokenSteps = nil
-
-	// Reset schedule friendly formats for this compilation
-	c.scheduleFriendlyFormats = nil
-
-	// Reset the artifact manager for this compilation
-	if c.artifactManager == nil {
-		c.artifactManager = NewArtifactManager()
-	} else {
-		c.artifactManager.Reset()
-	}
-
-	// Enable GHES artifact compatibility from CLI flag or aw.json (CLI flag wins).
-	c.configureGHESCompatibility()
-	if c.ghesArtifactCompat {
-		actionPinsLog.Print("GHES compatibility mode enabled: artifact actions will use v3-compatible pins")
-	}
-	workflowData.GHES = c.ghesArtifactCompat
+	c.resetForCompile(workflowData, markdownPath)
 
 	// Generate lock file name
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
