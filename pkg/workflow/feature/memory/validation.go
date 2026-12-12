@@ -103,11 +103,6 @@ func validateIntRange(value, minVal, maxVal int, fieldName string) error {
 	return nil
 }
 
-func isExpression(source string) bool {
-	spans, err := actionslanguageservice.ExtractExpressions(source)
-	return err == nil && len(spans) == 1 && spans[0].Start == 0 && spans[0].End == len(source)
-}
-
 func interpolationReferences(source string) [][]string {
 	var paths [][]string
 	spans, _ := actionslanguageservice.ExtractExpressions(source)

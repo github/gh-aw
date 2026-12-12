@@ -19,35 +19,14 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 var modelRoutingAutoLog = logger.New("workflow:model_routing_auto")
 
 // AutoModelRoutingOutcome records how the compiler handled an authored
 // main-agent `model: auto` or `model: copilot/auto` value.
-type AutoModelRoutingOutcome struct {
-	// AuthoredModel is "auto" or "copilot/auto".
-	AuthoredModel string
-	// EngineID is the resolved engine ID (e.g. "copilot", "claude", "codex", "pi").
-	EngineID string
-	// FromImport is true when the effective `auto` / `copilot/auto` model came
-	// from an imported file rather than the main workflow's own frontmatter.
-	FromImport bool
-	// Routed is true when the workflow passed both eligibility stages and was
-	// normalized to model: router.
-	Routed bool
-	// AlreadyConfiguredRouting is true when an explicit model-routing block was
-	// already configured alongside `model: auto` and continues to take effect.
-	AlreadyConfiguredRouting bool
-	// AddedGitHubProvider is true when copilot/auto on claude or codex inferred
-	// engine.model-provider: github so routing stays on GitHub Copilot.
-	AddedGitHubProvider bool
-	// CanAutoFix is true when `gh aw fix` can safely rewrite the workflow in place.
-	CanAutoFix bool
-	// Reason explains why routing did not apply when Routed is false.
-	Reason string
-}
+type AutoModelRoutingOutcome = modelpolicy.AutoRoutingOutcome
 
 // CanPinEngineGitHubProviderLocally reports whether frontmatter declares an
 // explicit local engine ID (string form `engine: claude` or map form with
@@ -103,27 +82,7 @@ func AuthoredAutoModelPath(frontmatter map[string]any) ([]string, string, bool) 
 // `copilot/auto` value (no query parameters such as `?effort=high`, no
 // GitHub Actions expressions).
 func isAuthoredAutoModelValue(model string) (string, bool) {
-	trimmed := strings.TrimSpace(model)
-	if trimmed == "auto" || trimmed == "copilot/auto" {
-		return trimmed, true
-	}
-	return "", false
-}
-
-// workflowDefinesAutoAlias reports whether the main workflow or any of its
-// imports declares its own `auto` alias under `models:`.
-func workflowDefinesAutoAlias(frontmatter map[string]any, importsResult *parser.ImportsResult) bool {
-	if _, ok := extractMainModelAliases(frontmatter)["auto"]; ok {
-		return true
-	}
-	if importsResult != nil {
-		for _, imported := range importsResult.MergedModels {
-			if _, ok := imported["auto"]; ok {
-				return true
-			}
-		}
-	}
-	return false
+	return modelpolicy.IsAuthoredAutoModelValue(model)
 }
 
 // applyAutoModelRouting normalizes a statically authored main-agent `model: auto`
@@ -138,7 +97,7 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 	if !ok {
 		return
 	}
-	if workflowDefinesAutoAlias(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult) {
+	if data.Slices.ModelPolicy.HasCustomAutoAlias() {
 		modelRoutingAutoLog.Printf("Preserving custom models.auto alias in %s", filepath.Base(ctx.cleanPath))
 		return
 	}
@@ -153,20 +112,26 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 	fromImport := !authoredLocally
 	canPinLocalProvider := CanPinEngineGitHubProviderLocally(authoredFM)
 	if data.EngineConfig == nil {
-		data.AutoModelRouting = keepAutoModelOutcome(authored, "", fromImport, "no engine configuration")
+		outcome := modelpolicy.KeepAutoRoutingOutcome(authored, "", fromImport, "no engine configuration")
+		data.Slices.ModelPolicy.AutoRouting = outcome
+		data.AutoModelRouting = outcome
 		return
 	}
 	if data.EngineConfig.ModelRouting != nil {
-		data.AutoModelRouting = &AutoModelRoutingOutcome{
+		outcome := &AutoModelRoutingOutcome{
 			AuthoredModel:            authored,
 			EngineID:                 data.EngineConfig.ID,
 			FromImport:               fromImport,
 			AlreadyConfiguredRouting: true,
 		}
+		data.Slices.ModelPolicy.AutoRouting = outcome
+		data.AutoModelRouting = outcome
 		modelRoutingAutoLog.Printf("Model %q is overridden by existing model-routing config in %s", authored, filepath.Base(ctx.cleanPath))
 		return
 	}
-	data.AutoModelRouting = c.resolveAutoModelRouting(data, authored, fromImport, canPinLocalProvider, filepath.Base(ctx.cleanPath))
+	outcome := c.resolveAutoModelRouting(data, authored, fromImport, canPinLocalProvider, filepath.Base(ctx.cleanPath))
+	data.Slices.ModelPolicy.AutoRouting = outcome
+	data.AutoModelRouting = outcome
 }
 
 func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, fromImport, canPinLocalProvider bool, workflowFile string) *AutoModelRoutingOutcome {
@@ -208,24 +173,11 @@ func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, 
 
 	modelRoutingAutoLog.Printf("Normalized model %q to model: router in %s for engine %s (addedGitHubProvider=%v, fromImport=%v)",
 		authored, workflowFile, data.EngineConfig.ID, addedGitHubProvider, fromImport)
-	return &AutoModelRoutingOutcome{
-		AuthoredModel:       authored,
-		EngineID:            data.EngineConfig.ID,
-		FromImport:          fromImport,
-		Routed:              true,
-		AddedGitHubProvider: addedGitHubProvider,
-		CanAutoFix:          !fromImport && (!addedGitHubProvider || canPinLocalProvider),
-	}
+	return modelpolicy.RoutedAutoRoutingOutcome(authored, data.EngineConfig.ID, fromImport, addedGitHubProvider, canPinLocalProvider)
 }
 
 func keepAutoModelOutcome(authored, engineID string, fromImport bool, reason string) *AutoModelRoutingOutcome {
-	return &AutoModelRoutingOutcome{
-		AuthoredModel: authored,
-		EngineID:      engineID,
-		FromImport:    fromImport,
-		Routed:        false,
-		Reason:        reason,
-	}
+	return modelpolicy.KeepAutoRoutingOutcome(authored, engineID, fromImport, reason)
 }
 
 func autoModelRoutingStage1Ineligibility(data *WorkflowData, authored string) string {

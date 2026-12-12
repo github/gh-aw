@@ -112,7 +112,11 @@ func Decode(section Section) (Config, error) {
 		cfg.Drive = driveCfg
 	}
 	if section.HasCommentMemory {
-		cfg.Comment = decodeComment(section.CommentMemory)
+		commentCfg, err := decodeComment(section.CommentMemory)
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.Comment = commentCfg
 	}
 	if section.HasRepoMemory {
 		repoCfg, err := decodeRepo(section.RepoMemory)

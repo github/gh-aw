@@ -189,7 +189,7 @@ function routingModelsFor(reflectData, providers) {
  * @returns {"supported" | "unsupported" | "unknown"}
  */
 function endpointSupportIn(model, routingModels, wireApi) {
-  const id = String(model || "").toLowerCase();
+  const id = splitModelIdentifier(model).base.toLowerCase();
   const entries = routingModels.filter(candidate => typeof candidate?.model_id === "string" && candidate.model_id.toLowerCase() === id);
   if (entries.some(entry => Array.isArray(entry.supported_endpoints) && routingEndpointPaths(entry.supported_endpoints).includes(wireApi))) return "supported";
   const complete =
@@ -1138,6 +1138,8 @@ module.exports = {
   applyCodexSubagentModels,
   isDetectionPhase,
   listMarkdownAgentFiles,
+  modelEndpointSupport,
   replaceAgentModel,
   resolveEngineSubagentModels,
+  restrictReflectToEndpoint,
 };

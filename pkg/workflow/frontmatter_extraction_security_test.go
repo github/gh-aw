@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -371,6 +372,13 @@ sandbox:
 }
 
 func TestExtractDefaultAiCreditsPricingFromModels(t *testing.T) {
+	decodePricing := func(t *testing.T, frontmatter map[string]any) *AiCreditsPricingConfig {
+		t.Helper()
+		cfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, cfg.Validate())
+		return cfg.DefaultPricing
+	}
+
 	t.Run("extracts zero pricing for self-hosted BYOK model", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"models": map[string]any{
@@ -381,7 +389,7 @@ func TestExtractDefaultAiCreditsPricingFromModels(t *testing.T) {
 			},
 		}
 
-		pricing := extractDefaultAiCreditsPricingFromModels(frontmatter)
+		pricing := decodePricing(t, frontmatter)
 		require.NotNil(t, pricing, "Should extract default-ai-credits-pricing")
 		assert.InDelta(t, 0.0, pricing.Input, 1e-9, "Input should be 0")
 		assert.InDelta(t, 0.0, pricing.Output, 1e-9, "Output should be 0")
@@ -399,7 +407,7 @@ func TestExtractDefaultAiCreditsPricingFromModels(t *testing.T) {
 			},
 		}
 
-		pricing := extractDefaultAiCreditsPricingFromModels(frontmatter)
+		pricing := decodePricing(t, frontmatter)
 		require.NotNil(t, pricing, "Should extract default-ai-credits-pricing")
 		assert.InDelta(t, 3.0, pricing.Input, 1e-9, "Input should be 3.0")
 		assert.InDelta(t, 15.0, pricing.Output, 1e-9, "Output should be 15.0")
@@ -414,14 +422,14 @@ func TestExtractDefaultAiCreditsPricingFromModels(t *testing.T) {
 			"models": map[string]any{},
 		}
 
-		pricing := extractDefaultAiCreditsPricingFromModels(frontmatter)
+		pricing := decodePricing(t, frontmatter)
 		assert.Nil(t, pricing, "Should be nil when default-ai-credits-pricing is absent")
 	})
 
 	t.Run("default-ai-credits-pricing is nil when models is absent", func(t *testing.T) {
 		frontmatter := map[string]any{}
 
-		pricing := extractDefaultAiCreditsPricingFromModels(frontmatter)
+		pricing := decodePricing(t, frontmatter)
 		assert.Nil(t, pricing, "Should be nil when models is absent")
 	})
 
@@ -432,7 +440,7 @@ func TestExtractDefaultAiCreditsPricingFromModels(t *testing.T) {
 			},
 		}
 
-		pricing := extractDefaultAiCreditsPricingFromModels(frontmatter)
+		pricing := decodePricing(t, frontmatter)
 		assert.Nil(t, pricing, "Should be nil for non-object value")
 	})
 
@@ -446,7 +454,7 @@ func TestExtractDefaultAiCreditsPricingFromModels(t *testing.T) {
 			},
 		}
 
-		pricing := extractDefaultAiCreditsPricingFromModels(frontmatter)
+		pricing := decodePricing(t, frontmatter)
 		require.NotNil(t, pricing, "Should extract default-ai-credits-pricing")
 		assert.InDelta(t, 2.0, pricing.Input, 1e-9, "Input should be 2")
 		assert.InDelta(t, 10.0, pricing.Output, 1e-9, "Output should be 10")
@@ -454,6 +462,18 @@ func TestExtractDefaultAiCreditsPricingFromModels(t *testing.T) {
 }
 
 func TestResolveDefaultAiCreditsPricing(t *testing.T) {
+	resolvePricing := func(t *testing.T, frontmatter map[string]any, imported map[string]any) *AiCreditsPricingConfig {
+		t.Helper()
+		mainCfg := modelpolicy.Decode(modelPolicySection(frontmatter))
+		require.NoError(t, mainCfg.Validate())
+		impCfg := modelpolicy.DecodeImport(modelPolicySection(map[string]any{
+			"models": map[string]any{"default-ai-credits-pricing": imported},
+		}), "import.md")
+		resolved, err := modelpolicy.Resolve(mainCfg, []modelpolicy.ImportEntry{{Path: "import.md", Config: impCfg}}, modelpolicy.ResolveOptions{})
+		require.NoError(t, err)
+		return resolved.DefaultPricing
+	}
+
 	t.Run("falls back to imported default pricing when main is absent", func(t *testing.T) {
 		frontmatter := map[string]any{}
 		imported := map[string]any{
@@ -461,7 +481,7 @@ func TestResolveDefaultAiCreditsPricing(t *testing.T) {
 			"output": 25.0,
 		}
 
-		pricing := resolveDefaultAiCreditsPricing(frontmatter, imported)
+		pricing := resolvePricing(t, frontmatter, imported)
 		require.NotNil(t, pricing)
 		assert.InDelta(t, 5.0, pricing.Input, 1e-9)
 		assert.InDelta(t, 25.0, pricing.Output, 1e-9)
@@ -481,7 +501,7 @@ func TestResolveDefaultAiCreditsPricing(t *testing.T) {
 			"output": 25.0,
 		}
 
-		pricing := resolveDefaultAiCreditsPricing(frontmatter, imported)
+		pricing := resolvePricing(t, frontmatter, imported)
 		require.NotNil(t, pricing)
 		assert.InDelta(t, 1.0, pricing.Input, 1e-9)
 		assert.InDelta(t, 2.0, pricing.Output, 1e-9)

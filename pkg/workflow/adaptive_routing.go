@@ -49,25 +49,6 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 	return RoutingHistoryBranchPrefix + workflowID, true
 }
 
-type adaptiveRoutingSetting struct {
-	enabled  bool
-	explicit bool
-}
-
-func resolveAdaptiveRoutingSetting(frontmatter map[string]any, imported *bool, repoConfig *RepoConfig) (adaptiveRoutingSetting, error) {
-	if value, exists := ExtractMapField(frontmatter, "model-routing")["adaptive"]; exists {
-		enabled, ok := value.(bool)
-		if !ok {
-			return adaptiveRoutingSetting{}, NewValidationError("model-routing.adaptive", fmt.Sprint(value), "expected a boolean", "Set adaptive to true or false.")
-		}
-		return adaptiveRoutingSetting{enabled: enabled, explicit: true}, nil
-	}
-	if imported != nil {
-		return adaptiveRoutingSetting{enabled: *imported, explicit: true}, nil
-	}
-	return adaptiveRoutingSetting{enabled: repoConfig != nil && repoConfig.AdaptiveRouting}, nil
-}
-
 func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
 		data.AdaptiveRouting &&
@@ -163,20 +144,16 @@ func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
 }
 
 func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
-	repoConfig, err := c.loadRepoConfig()
-	if err != nil {
-		repoConfig = nil
-	}
-	setting, err := resolveAdaptiveRoutingSetting(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult.MergedAdaptiveRouting, repoConfig)
-	if err != nil {
+	data := ctx.workflowData
+	if err := wrapModelPolicyError(data.Slices.ModelPolicy.ValidateAdaptive()); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if !setting.enabled {
+	setting := data.Slices.ModelPolicy.AdaptiveSetting
+	if !setting.Enabled {
 		return nil
 	}
-	data := ctx.workflowData
 	if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
-		if !setting.explicit {
+		if !setting.Explicit {
 			adaptiveRoutingLog.Printf("Repository default model-routing.adaptive skipped for %s: %s", data.WorkflowID, reason)
 			return nil
 		}
@@ -184,7 +161,7 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 			"Update the workflow to meet the requirement, or set adaptive to false.")
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if setting.explicit {
+	if setting.Explicit {
 		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.On); len(excluded) > 0 && hasOther {
 			warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 				data.WorkflowID, strings.Join(excluded, ", "))
@@ -192,6 +169,7 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 			c.IncrementWarningCount()
 		}
 	}
+	data.Slices.ModelPolicy.AdaptiveRouting = true
 	data.AdaptiveRouting = true
 	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil

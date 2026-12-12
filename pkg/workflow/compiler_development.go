@@ -33,7 +33,7 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	result.Slices.TriggerAccess = result.Slices.TriggerAccess.DryRun()
 	applyDryRunCommands(&result)
 	result.Slices.ActivationChecks = result.Slices.ActivationChecks.DryRun()
-	result.AdaptiveRouting = false
+	applyDryRunModelPolicy(&result)
 	result.Tools = maps.Clone(data.Tools)
 	if _, exists := result.Tools["work-queue"]; exists {
 		result.Tools["work-queue"] = false

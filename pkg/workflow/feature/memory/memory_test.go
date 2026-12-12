@@ -160,6 +160,18 @@ func TestDriveMemoryDecodeAndValidation(t *testing.T) {
 	}
 }
 
+func TestCommentMemoryRejectsInvalidNestedSettings(t *testing.T) {
+	for _, field := range []string{"allowed-repos", "github-app"} {
+		t.Run(field, func(t *testing.T) {
+			_, err := memory.Decode(memory.Section{
+				HasCommentMemory: true,
+				CommentMemory:    map[string]any{field: "invalid"},
+			})
+			require.ErrorContains(t, err, "tools.comment-memory."+field)
+		})
+	}
+}
+
 func TestCommentMemoryDecode(t *testing.T) {
 	t.Run("nil and false disable comment-memory", func(t *testing.T) {
 		for _, raw := range []any{nil, false} {

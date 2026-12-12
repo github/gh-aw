@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/githubapp"
 	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
@@ -77,23 +78,23 @@ func defaultCommentConfig() *CommentConfig {
 	}
 }
 
-func decodeComment(raw any) *CommentConfig {
+func decodeComment(raw any) (*CommentConfig, error) {
 	switch v := raw.(type) {
 	case nil:
 		commentLog.Print("comment-memory explicitly disabled with null")
-		return nil
+		return nil, nil
 	case bool:
 		if !v {
 			commentLog.Print("comment-memory explicitly disabled with false")
-			return nil
+			return nil, nil
 		}
-		return defaultCommentConfig()
+		return defaultCommentConfig(), nil
 	}
 
 	commentLog.Print("Parsing comment-memory configuration")
 	configData, ok := raw.(map[string]any)
 	if !ok {
-		return defaultCommentConfig()
+		return defaultCommentConfig(), nil
 	}
 
 	cfg := &CommentConfig{}
@@ -102,7 +103,7 @@ func decodeComment(raw any) *CommentConfig {
 		maxStr, valid := decodeTemplatableIntString(maxVal)
 		if !valid {
 			commentLog.Printf("Invalid max value: %v", maxVal)
-			return nil
+			return nil, nil
 		}
 		cfg.Max = &maxStr
 	}
@@ -111,7 +112,7 @@ func decodeComment(raw any) *CommentConfig {
 		footerStr, valid := decodeTemplatableBoolString(footerVal)
 		if !valid {
 			commentLog.Printf("Invalid footer value: %v", footerVal)
-			return nil
+			return nil, nil
 		}
 		cfg.Footer = &footerStr
 	}
@@ -119,7 +120,7 @@ func decodeComment(raw any) *CommentConfig {
 	if stagedVal, exists := configData["staged"]; exists && stagedVal != nil {
 		stagedStr, valid := decodeTemplatableBoolString(stagedVal)
 		if !valid {
-			return defaultCommentConfig()
+			return defaultCommentConfig(), nil
 		}
 		cfg.Staged = &stagedStr
 	}
@@ -128,7 +129,11 @@ func decodeComment(raw any) *CommentConfig {
 	if slug, ok := configData["target-repo"].(string); ok {
 		cfg.TargetRepoSlug = slug
 	}
-	if repos, err := slicedecode.StringList(configData["allowed-repos"], "tools.comment-memory.allowed-repos"); err == nil && len(repos) > 0 {
+	repos, err := slicedecode.StringList(configData["allowed-repos"], "tools.comment-memory.allowed-repos")
+	if err != nil {
+		return nil, err
+	}
+	if len(repos) > 0 {
 		cfg.AllowedRepos = repos
 	}
 	if memoryID, ok := configData["memory-id"].(string); ok {
@@ -137,8 +142,9 @@ func decodeComment(raw any) *CommentConfig {
 	if token, ok := configData["github-token"].(string); ok {
 		cfg.GitHubToken = token
 	}
-	if app, err := githubapp.Decode(configData["github-app"], "tools.comment-memory.github-app"); err == nil && app != nil {
-		cfg.GitHubApp = app
+	cfg.GitHubApp, err = githubapp.Decode(configData["github-app"], "tools.comment-memory.github-app")
+	if err != nil {
+		return nil, err
 	}
 	if bodyFooter, ok := configData["body-footer"].(string); ok {
 		cfg.BodyFooter = bodyFooter
@@ -160,7 +166,7 @@ func decodeComment(raw any) *CommentConfig {
 	if cfg.MemoryID == "" {
 		cfg.MemoryID = "default"
 	}
-	return cfg
+	return cfg, nil
 }
 
 func decodeTemplatableIntString(val any) (string, bool) {
@@ -174,7 +180,7 @@ func decodeTemplatableIntString(val any) (string, bool) {
 	case uint64:
 		return strconv.FormatUint(v, 10), true
 	case string:
-		if !isExpression(v) {
+		if !actionslanguageservice.IsWholeExpression(v) {
 			return "", false
 		}
 		return v, true
@@ -191,7 +197,7 @@ func decodeTemplatableBoolString(val any) (string, bool) {
 		}
 		return "false", true
 	case string:
-		if !isExpression(v) {
+		if !actionslanguageservice.IsWholeExpression(v) {
 			return "", false
 		}
 		return v, true

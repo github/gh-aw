@@ -294,20 +294,6 @@ type FrontmatterConfig struct {
 	// Experiments during frontmatter parsing.  Keys match those of Experiments.
 	ExperimentConfigs map[string]*ExperimentConfig `json:"-"`
 
-	// ModelCosts holds explicit frontmatter `models.providers` overlays passed to AWF
-	// so custom or adjusted prices are reflected in AI Credits accounting.
-	// Structure: {"providers": {"<provider>": {"models": {"<model>": {"cost": {...}}}}}}
-	ModelCosts map[string]any `json:"models,omitempty"`
-	// ModelPolicyAllowed is the experimental frontmatter models.allowed (allowlist), merged as a union across imports.
-	ModelPolicyAllowed []string `json:"-"`
-	// ModelPolicyBlocked is the experimental frontmatter models.blocked (denylist), merged as a union across imports.
-	ModelPolicyBlocked []string `json:"-"`
-
-	// Model is the top-level LLM model default. An engine.model value overrides it
-	// for that engine instance.
-	// Example: model: gpt-5.4
-	Model string `json:"model,omitempty"`
-
 	// Graders configures deterministic graders that compute metrics from
 	// post-agent trace files. Can be {} for zero-config (all built-ins) or a map
 	// of grader IDs with optional enabled/script overrides.
