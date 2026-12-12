@@ -181,7 +181,6 @@ type WorkflowData struct {
 	ToolsTimeout                   string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ToolsStartupTimeout            string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	Features                       map[string]any                  // feature flags and configuration options from frontmatter (supports bool and string values)
-	Ctx                            context.Context                 // context propagated from the caller for network operations (e.g. SHA resolution)
 	DockerImages                   []string                        // container images collected at compile time (pinned refs when pins are cached)
 	DockerImagePins                []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
 	ActionResolutionFailures       []GHAWManifestResolutionFailure // unresolved action-ref pinning failures for lock manifest auditing
