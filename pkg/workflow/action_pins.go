@@ -80,8 +80,12 @@ func getActionPin(repo string) string {
 }
 
 func getActionPinForData(repo string, data *WorkflowData) string {
+	return getActionPinForDataWithContext(context.Background(), repo, data)
+}
+
+func getActionPinForDataWithContext(ctx context.Context, repo string, data *WorkflowData) string {
 	if data != nil {
-		return getCachedActionPin(repo, data)
+		return getCachedActionPinWithContext(ctx, repo, data)
 	}
 	return getActionPin(repo)
 }
@@ -411,7 +415,11 @@ func pinContextWithoutActionMappings(ctx context.Context, data *WorkflowData) *a
 // getCachedActionPin returns the pinned action reference for a given repository,
 // preferring the dynamic resolver from WorkflowData over the embedded pins.
 func getCachedActionPin(repo string, data *WorkflowData) string {
-	ctx := pinContextWithoutActionMappings(context.Background(), data)
+	return getCachedActionPinWithContext(context.Background(), repo, data)
+}
+
+func getCachedActionPinWithContext(ctx context.Context, repo string, data *WorkflowData) string {
+	pinCtx := pinContextWithoutActionMappings(ctx, data)
 	if data != nil && data.ActionResolver != nil && data.ActionResolver.cache != nil {
 		latestEmbedded, hasEmbedded := getLatestActionPinByRepo(repo)
 		newestVersion := semverutil.ParseVersion(latestEmbedded.Version)
@@ -435,7 +443,7 @@ func getCachedActionPin(repo string, data *WorkflowData) string {
 			}
 			if version != latestEmbedded.Version {
 				actionPinsLog.Printf("Resolving selected cached action version for %s: %s", repo, version)
-				if ref, err := actionpins.ResolveActionPin(repo, version, ctx); err == nil && ref != "" {
+				if ref, err := actionpins.ResolveActionPin(repo, version, pinCtx); err == nil && ref != "" {
 					actionPinsLog.Printf("Resolved cached action pin for %s@%s: %s", repo, version, ref)
 					return ref
 				} else if err != nil {
@@ -448,7 +456,7 @@ func getCachedActionPin(repo string, data *WorkflowData) string {
 	} else {
 		actionPinsLog.Printf("No workflow action cache available for %s; resolving the latest action pin", repo)
 	}
-	ref := actionpins.ResolveLatestActionPin(repo, ctx)
+	ref := actionpins.ResolveLatestActionPin(repo, pinCtx)
 	actionPinsLog.Printf("Using latest action pin for %s: %s", repo, ref)
 	return ref
 }
@@ -543,7 +551,7 @@ func applyActionPinToTypedStep(ctx context.Context, step *WorkflowStep, data *Wo
 
 	version := extractActionVersion(step.Uses)
 	if version == "" {
-		pin := getCachedActionPin(actionRepo, data)
+		pin := getCachedActionPinWithContext(ctx, actionRepo, data)
 		if pin == "" {
 			return nil, fmt.Errorf("unversioned action %q has no available pin; add a @ref (e.g. @v1) or include it in action-pins.json", actionRepo)
 		}

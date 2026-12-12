@@ -90,7 +90,7 @@ func resolveNodeSetupVersion(data *WorkflowData) string {
 func resolveNodeSetupActionRef(ctx context.Context, data *WorkflowData) string {
 	actionRepo, actionVersion := resolveNodeSetupActionOverride(data)
 	if actionRepo == "" && actionVersion == "" {
-		return getActionPinForData("actions/setup-node", data)
+		return getActionPinForDataWithContext(ctx, "actions/setup-node", data)
 	}
 	runtime := cloneRuntimeWithActionOverrides(findRuntimeByID("node"), actionRepo, actionVersion)
 	if runtime == nil {

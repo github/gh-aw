@@ -184,7 +184,7 @@ func resolveRuntimeSetupActionRef(ctx context.Context, runtime *Runtime, data *W
 		}
 		return fmt.Sprintf("%s@%s", runtime.ActionRepo, runtime.ActionVersion)
 	}
-	if ref := getActionPinForData(runtime.ActionRepo, data); ref != "" {
+	if ref := getActionPinForDataWithContext(ctx, runtime.ActionRepo, data); ref != "" {
 		return ref
 	}
 	if runtime.ActionVersion != "" {

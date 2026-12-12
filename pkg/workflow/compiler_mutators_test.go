@@ -278,3 +278,45 @@ Body
 	require.NoError(t, err)
 	assert.Contains(t, activeYAML, "uses: octo-org/custom-setup-node@"+resolvedSHA)
 }
+
+func TestCompilerSetContext_PropagatesCancellationToUnversionedBranchPin(t *testing.T) {
+	const resolvedSHA = "abcdef0123456789abcdef0123456789abcdef01"
+	logFile := filepath.Join(t.TempDir(), "gh-calls.log")
+	fakeGHBin(t, "echo \"$*\" >> '"+logFile+"'\nprintf '%s\\tcommit\\n' '"+resolvedSHA+"'\n")
+
+	workflow := `---
+on: workflow_dispatch
+engine: copilot
+steps:
+  - uses: actions/gh-drives-preview/checkout
+---
+Body
+`
+	canceledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	c := NewCompiler(WithVersion("dev"))
+	c.gitRoot = t.TempDir()
+	c.SetNoEmit(true)
+	c.SetSkipValidation(true)
+	c.SetContext(canceledCtx)
+
+	canceledData, err := c.ParseWorkflowString(workflow, "unversioned-branch-pin.md")
+	require.NoError(t, err)
+	assert.NotContains(t, canceledData.CustomSteps, "actions/gh-drives-preview/checkout@"+resolvedSHA, "canceled context must not resolve branch-based embedded pin via gh")
+	assert.Contains(t, canceledData.CustomSteps, getActionPin("actions/gh-drives-preview/checkout"))
+
+	_, statErr := os.Stat(logFile)
+	require.ErrorIs(t, statErr, os.ErrNotExist, "canceled context must prevent gh invocations for branch-based embedded pins")
+
+	// Control check: an active context resolves the branch-based embedded pin via fake gh.
+	activeCompiler := NewCompiler(WithVersion("dev"))
+	activeCompiler.gitRoot = t.TempDir()
+	activeCompiler.SetNoEmit(true)
+	activeCompiler.SetSkipValidation(true)
+	activeCompiler.SetContext(t.Context())
+
+	activeData, err := activeCompiler.ParseWorkflowString(workflow, "unversioned-branch-pin.md")
+	require.NoError(t, err)
+	assert.Contains(t, activeData.CustomSteps, "actions/gh-drives-preview/checkout@"+resolvedSHA)
+}
