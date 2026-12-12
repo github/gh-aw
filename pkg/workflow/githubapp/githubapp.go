@@ -2,7 +2,9 @@
 package githubapp
 
 import (
+	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -116,4 +118,44 @@ func (app *Config) HasRequiredCredentials() bool {
 		return false
 	}
 	return strings.TrimSpace(app.AppID) != "" && strings.TrimSpace(app.PrivateKey) != ""
+}
+
+// Decode decodes a GitHub App configuration object from raw frontmatter.
+// Nil and typed-nil maps return (nil, nil). Non-object values return an error
+// naming field. Callers enforce their own required-credential policy (for
+// example via Config.HasRequiredCredentials).
+func Decode(raw any, field string) (*Config, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	switch v := raw.(type) {
+	case map[string]any:
+		if v == nil {
+			return nil, nil
+		}
+		return Parse(v), nil
+	case map[string]string:
+		if v == nil {
+			return nil, nil
+		}
+		appMap := make(map[string]any, len(v))
+		for key, val := range v {
+			appMap[key] = val
+		}
+		return Parse(appMap), nil
+	default:
+		return nil, fmt.Errorf("%s must be an object, got %T", field, raw)
+	}
+}
+
+// Clone returns a deep copy of app so callers can mutate slices or maps
+// without aliasing the original Config. Returns nil when app is nil.
+func (app *Config) Clone() *Config {
+	if app == nil {
+		return nil
+	}
+	cp := *app
+	cp.Repositories = slices.Clone(app.Repositories)
+	cp.Permissions = maps.Clone(app.Permissions)
+	return &cp
 }

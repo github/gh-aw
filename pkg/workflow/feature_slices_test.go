@@ -95,3 +95,58 @@ func TestResolveImportedSectionHelpers(t *testing.T) {
 		require.ErrorIs(t, err, wantErr)
 	})
 }
+
+func TestDecodeImportedOnMappings(t *testing.T) {
+	t.Run("handles nil and empty imports", func(t *testing.T) {
+		for _, imports := range []*parser.ImportsResult{nil, {}} {
+			called := false
+			got, err := decodeImportedOnMappings(imports, func(map[string]any) (string, error) {
+				called = true
+				return "", nil
+			})
+			require.NoError(t, err)
+			assert.Nil(t, got)
+			assert.False(t, called)
+		}
+	})
+
+	t.Run("skips non-mapping on values and decodes mapping entries in order", func(t *testing.T) {
+		var nilOnMap map[string]any
+		imports := &parser.ImportsResult{
+			Frontmatters: []parser.ImportedFrontmatter{
+				{Path: "docs/guide.md", Frontmatter: map[string]any{"on": true}},
+				{Path: "shared/scalar.md", Frontmatter: map[string]any{"on": "push"}},
+				{Path: "shared/list.md", Frontmatter: map[string]any{"on": []any{"push", "issues"}}},
+				{Path: "shared/null.md", Frontmatter: map[string]any{"on": nil}},
+				{Path: "shared/typed-nil.md", Frontmatter: map[string]any{"on": nilOnMap}},
+				{Path: "shared/absent.md", Frontmatter: map[string]any{"engine": "copilot"}},
+				{Path: "shared/nil-fm.md", Frontmatter: nil},
+				{Path: "shared/first.md", Frontmatter: map[string]any{"on": map[string]any{"tag": "first"}}},
+				{Path: "shared/second.md", Frontmatter: map[string]any{"on": map[string]any{"tag": "second"}}},
+			},
+		}
+
+		got, err := decodeImportedOnMappings(imports, func(onMap map[string]any) (string, error) {
+			tag, _ := onMap["tag"].(string)
+			return tag, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"first", "second"}, got)
+	})
+
+	t.Run("wraps decode error with import path", func(t *testing.T) {
+		wantErr := errors.New("bad on field")
+		imports := &parser.ImportsResult{
+			Frontmatters: []parser.ImportedFrontmatter{
+				{Path: "docs/non-workflow.md", Frontmatter: map[string]any{"on": true}},
+				{Path: "shared/broken.md", Frontmatter: map[string]any{"on": map[string]any{"bots": 123}}},
+			},
+		}
+
+		_, err := decodeImportedOnMappings(imports, func(map[string]any) (string, error) {
+			return "", wantErr
+		})
+		require.ErrorIs(t, err, wantErr)
+		require.ErrorContains(t, err, `import "shared/broken.md"`)
+	})
+}

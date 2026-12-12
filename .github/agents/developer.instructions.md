@@ -67,8 +67,10 @@ the sections below are detailed reference, not mandatory startup context.
     (`skipconditions`, `activationfeedback`, `activationchecks`,
     `activationcredentials`, `activationhooks`, `triggeraccess`, `rungating`).
     Use one slice per top-level feature key except `check-for-updates`
-    (`activationchecks`) and `user-rate-limit` (`triggeraccess`). Keep adapters lean: reuse
-    the generic section-resolve helpers in `pkg/workflow/feature_slices.go`,
+    (`activationchecks`) and `user-rate-limit` (`triggeraccess`). Reuse shared
+    decode helpers (`pkg/workflow/slicedecode`, `actionslanguageservice.IsWholeExpression`,
+    `githubapp.Decode`/`Clone`). Keep adapters lean: reuse the generic helpers in
+    `pkg/workflow/feature_slices.go` (including `decodeImportedOnMappings`),
     put query and immutable-update methods on `Config` instead of thin
     nil-check wrappers, skip creating an adapter file when there is no YAML
     rendering or cross-feature logic (e.g. `excludedenv`), avoid deprecated
