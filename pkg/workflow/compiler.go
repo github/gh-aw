@@ -661,6 +661,13 @@ func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	c.resetForCompile(workflowData, markdownPath)
 	defer c.clearCompileState()
 
+	// Backfill AgentImageRunner for direct CompileWorkflowData callers that build
+	// WorkflowData without parsing (SourceDocument == nil) and set RunsOn directly,
+	// without attributing applyDefaults' implicit ubuntu-latest on parsed workflows.
+	if workflowData.AgentImageRunner == "" && workflowData.SourceDocument == nil && workflowData.RunsOn != "" {
+		workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(workflowData.RunsOn))
+	}
+
 	// Generate lock file name
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 

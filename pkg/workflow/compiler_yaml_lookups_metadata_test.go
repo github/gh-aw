@@ -3,10 +3,14 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestExternalDetectorSDKVersionMetadata(t *testing.T) {
@@ -174,16 +178,41 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		}
 	})
 
-	t.Run("lock metadata header falls back to RunsOn when AgentImageRunner unset", func(t *testing.T) {
-		compiler := NewCompiler()
-		var header strings.Builder
-		data := &WorkflowData{
-			AI:     "copilot",
-			RunsOn: "runs-on:\n  - self-hosted\n  - linux",
+	t.Run("CompileWorkflowData backfills AgentImageRunner from explicit RunsOn without emitting defaulted runner", func(t *testing.T) {
+		dir := t.TempDir()
+		explicitPath := filepath.Join(dir, "explicit.md")
+		require.NoError(t, os.WriteFile(explicitPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
+		explicitData := &WorkflowData{
+			Name:              "explicit",
+			On:                "on:\n  workflow_dispatch:",
+			AI:                "copilot",
+			EngineConfig:      &EngineConfig{ID: "copilot"},
+			RunsOn:            "runs-on:\n  - self-hosted\n  - linux",
+			ParsedFrontmatter: &FrontmatterConfig{},
+			RawMarkdown:       "Test.\n",
+			FrontmatterYAML:   "on: workflow_dispatch",
 		}
-		compiler.generateLockMetadataHeader(&header, data, "abc123", "def456")
-		if !strings.Contains(header.String(), `"agent_image_runner":"[\"self-hosted\",\"linux\"]"`) {
-			t.Fatalf("Expected fallback agent_image_runner in header, got:\n%s", header.String())
+		require.NoError(t, NewCompiler().CompileWorkflowData(explicitData, explicitPath))
+		assert.Equal(t, `["self-hosted","linux"]`, explicitData.AgentImageRunner)
+		explicitLock, err := os.ReadFile(filepath.Join(dir, "explicit.lock.yml"))
+		require.NoError(t, err)
+		assert.Contains(t, string(explicitLock), `"agent_image_runner":"[\"self-hosted\",\"linux\"]"`)
+
+		defaultPath := filepath.Join(dir, "default.md")
+		require.NoError(t, os.WriteFile(defaultPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
+		defaultData := &WorkflowData{
+			Name:              "default",
+			On:                "on:\n  workflow_dispatch:",
+			AI:                "copilot",
+			EngineConfig:      &EngineConfig{ID: "copilot"},
+			ParsedFrontmatter: &FrontmatterConfig{},
+			RawMarkdown:       "Test.\n",
+			FrontmatterYAML:   "on: workflow_dispatch",
 		}
+		require.NoError(t, NewCompiler().CompileWorkflowData(defaultData, defaultPath))
+		assert.Empty(t, defaultData.AgentImageRunner)
+		defaultLock, err := os.ReadFile(filepath.Join(dir, "default.lock.yml"))
+		require.NoError(t, err)
+		assert.NotContains(t, string(defaultLock), `"agent_image_runner"`)
 	})
 }
