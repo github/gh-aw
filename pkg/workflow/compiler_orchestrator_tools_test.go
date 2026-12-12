@@ -876,6 +876,21 @@ Prompt.
 		assert.Nil(t, resolvedDocs["allowed"], "ResolvedMCPServers should remain last-wins")
 	})
 
+	t.Run("duplicate HTTP MCP servers from relaxed imports stay last-wins", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "tools-relaxed-mcp")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "first.md"), []byte("---\ntitle: First\nmcp-servers:\n  docs:\n    url: https://docs.example.com/mcp\n    allowed: [search]\n    headers:\n      Authorization: Bearer old\n---\n"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "second.md"), []byte("---\ntitle: Second\nmcp-servers:\n  docs:\n    url: https://docs.example.com/mcp\n    allowed: [read]\n---\n"), 0o600))
+		mainPath := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainPath, []byte("---\non: workflow_dispatch\nengine: copilot\nimports: [first.md, second.md]\n---\nPrompt.\n"), 0o600))
+
+		data, err := NewCompiler().ParseWorkflowFile(mainPath)
+		require.NoError(t, err)
+		server, ok := data.Tools["docs"].(map[string]any)
+		require.True(t, ok)
+		assert.Equal(t, []any{"read"}, server["allowed"])
+		assert.NotContains(t, server, "headers")
+	})
+
 	t.Run("same-file mcp-servers shadows tools key within import", func(t *testing.T) {
 		tmpDir := testutil.TempDir(t, "tools-same-file-shadow")
 		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "shared.md"), []byte(`---

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/slicedecode"
 )
 
 type WorkQueueIssuesConfig struct {
@@ -82,18 +84,8 @@ func workQueueIssuesConfig(data *WorkflowData) *WorkQueueIssuesConfig {
 }
 
 func workQueueOrphanedAfterDays(value any) (int, bool) {
-	switch days := value.(type) {
-	case int:
-		return days, days >= 1 && days <= 3650
-	case float64:
-		if days != float64(int(days)) {
-			return 0, false
-		}
-		integer := int(days)
-		return integer, integer >= 1 && integer <= 3650
-	default:
-		return 0, false
-	}
+	days, err := slicedecode.Int(value, "orphaned_after_days")
+	return days, err == nil && days >= 1 && days <= 3650
 }
 
 // WorkQueueIssueMirroringEnabled reports whether any compiled workflow enables

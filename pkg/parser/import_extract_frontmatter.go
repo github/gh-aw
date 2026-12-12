@@ -12,10 +12,11 @@ func (acc *importAccumulator) extractImportFields(content []byte, item importQue
 	parserLog.Printf("Extracting all import fields: path=%s, section=%s, inputs=%d, content_size=%d bytes", item.fullPath, item.sectionName, len(item.inputs), len(content))
 
 	// Phase 1: Parse, apply defaults, substitute inputs, validate frontmatter, and extract markdown.
-	origFm, fm, err := acc.prepareFrontmatter(content, item)
+	origFm, imported, err := acc.prepareFrontmatter(content, item)
 	if err != nil {
 		return err
 	}
+	fm := imported.Frontmatter
 
 	if err := validateImportedRouting(fm, item.fullPath); err != nil {
 		return fmt.Errorf("import %q: %w", item.importPath, err)
@@ -37,10 +38,7 @@ func (acc *importAccumulator) extractImportFields(content []byte, item importQue
 	}
 
 	// Record each imported workflow's substituted frontmatter in BFS extraction order.
-	acc.frontmatters = append(acc.frontmatters, ImportedFrontmatter{
-		Path:        item.importPath,
-		Frontmatter: fm,
-	})
+	acc.frontmatters = append(acc.frontmatters, imported)
 
 	// Phase 3: Extract engine configuration (id, runtime, mcp timeouts, model preference).
 	if warning := LegacyModelRoutingWarning(fm); warning != "" {
@@ -98,16 +96,16 @@ func validateImportedRouting(fm map[string]any, fullPath string) error {
 // Side effects: acc.markdownBuilder, acc.importPaths, acc.warnings, acc.importInputs.
 //
 // Returns: origFm (parsed from unsubstituted content, used for schema validation),
-// fm (parsed from possibly-substituted content, used for all field extraction), and
+// the prepared import (parsed from possibly-substituted content), and
 // any error that should abort processing for this import.
-func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueueItem) (origFm, fm map[string]any, err error) {
+func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueueItem) (map[string]any, ImportedFrontmatter, error) {
 	origContent := RemoveConnectorDocumentation(string(content))
 	documentationRemoved := origContent != string(content)
 	origParsed, origParseErr := parseOriginalFrontmatter([]byte(origContent), item.fullPath, origContent)
 	if origParseErr == nil {
 		acc.collectActionPinSourceVersions([]byte(strings.Join(origParsed.FrontmatterLines, "\n")))
 	}
-	origFm = frontmatterMapOrEmpty(origParsed, origParseErr)
+	origFm := frontmatterMapOrEmpty(origParsed, origParseErr)
 	rawContent, wasSubstituted := acc.applyImportDefaultsToContent(origContent, origFm, item.inputs)
 	activeParsed, activeParseErr := origParsed, origParseErr
 	if wasSubstituted {
@@ -117,26 +115,29 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 		}
 	}
 	if err := acc.collectInlineSubAgentWarnings(item.importPath, item.sectionName, rawContent, activeParsed, activeParseErr); err != nil {
-		return nil, nil, err
+		return nil, ImportedFrontmatter{}, err
 	}
+	imported := ImportedFrontmatter{Path: item.importPath}
 	referencesResolved := len(item.content) > 0 && !bytes.Equal(content, item.content)
 	if !wasSubstituted && !documentationRemoved && !referencesResolved {
-		if err := validateImportedFrontmatter(item.fullPath, origFm, origParseErr); err != nil {
-			return nil, nil, err
+		relaxed, err := validateImportedFrontmatter(item.fullPath, origFm, origParseErr)
+		if err != nil {
+			return nil, ImportedFrontmatter{}, err
 		}
+		imported.RelaxedValidation = relaxed
 	}
 
 	importRelPath := computeImportRelPath(item.fullPath, item.importPath)
 	if err := acc.trackRuntimeOrInlineImport(item.fullPath, importRelPath, rawContent, wasSubstituted); err != nil {
-		return nil, nil, err
+		return nil, ImportedFrontmatter{}, err
 	}
 
 	if wasSubstituted {
-		fm = frontmatterMapOrEmpty(activeParsed, activeParseErr)
+		imported.Frontmatter = frontmatterMapOrEmpty(activeParsed, activeParseErr)
 	} else {
-		fm = origFm
+		imported.Frontmatter = origFm
 	}
-	return origFm, fm, nil
+	return origFm, imported, nil
 }
 func (acc *importAccumulator) collectActionPinSourceVersions(content []byte) {
 	acc.addActionPinSourceVersions(ActionPinSourceVersions(content))
@@ -200,22 +201,23 @@ func (acc *importAccumulator) collectInlineSubAgentWarnings(importPath, sectionN
 	}
 	return nil
 }
-func validateImportedFrontmatter(fullPath string, origFm map[string]any, origParseErr error) error {
+func validateImportedFrontmatter(fullPath string, origFm map[string]any, origParseErr error) (bool, error) {
 	if origParseErr != nil {
-		return fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
+		return false, fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
 			fullPath, fmt.Errorf("failed to extract frontmatter from included file %s: %w", fullPath, origParseErr))
 	}
 	if err := validateRemovedModelRoutingFields(origFm); err != nil {
-		return fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
+		return false, fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
 			fullPath, fmt.Errorf("invalid frontmatter in included file %s: %w", fullPath, err))
 	}
 	isWorkflowFile := isUnderWorkflowsDirectory(fullPath)
 	isAgentFile := isCustomAgentFile(fullPath)
-	if validationErr := validateIncludedFrontmatterWithFallback(fullPath, origFm, isWorkflowFile, isAgentFile); validationErr != nil && isWorkflowFile {
-		return fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
+	validationErr := validateIncludedFrontmatterWithFallback(fullPath, origFm, isWorkflowFile, isAgentFile)
+	if validationErr != nil && isWorkflowFile {
+		return false, fmt.Errorf("imported file '%s' could not be processed, expected a readable markdown file with valid frontmatter: %w",
 			fullPath, fmt.Errorf("invalid frontmatter in included file %s: %w", fullPath, validationErr))
 	}
-	return nil
+	return validationErr != nil, nil
 }
 func (acc *importAccumulator) trackRuntimeOrInlineImport(fullPath, importRelPath, rawContent string, wasSubstituted bool) error {
 	if !wasSubstituted && !strings.HasPrefix(importRelPath, BuiltinPathPrefix) {

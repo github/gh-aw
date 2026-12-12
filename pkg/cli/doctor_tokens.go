@@ -21,6 +21,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/goccy/go-yaml"
 )
 
@@ -301,7 +302,7 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		tools, _ := imported.Frontmatter["tools"].(map[string]any)
 		servers, _ := imported.Frontmatter["mcp-servers"].(map[string]any)
 		for name, tool := range tools {
-			if _, shadowed := servers[name]; shadowed {
+			if _, shadowed := servers[name]; shadowed && name != lsp.FieldName {
 				continue
 			}
 			if err := scanDoctorTokenValues(tool, name, names, environments); err != nil {

@@ -366,7 +366,7 @@ func MergeImportedTools(base map[string]any, importedFrontmatters []parser.Impor
 	merged := make(map[string]any, len(base))
 	maps.Copy(merged, base)
 	for _, imported := range importedFrontmatters {
-		perImport := projectImportedToolsAndMCPServers(imported.Frontmatter)
+		perImport := projectImportedToolsAndMCPServers(imported)
 		if len(perImport) == 0 {
 			continue
 		}
@@ -379,15 +379,20 @@ func MergeImportedTools(base map[string]any, importedFrontmatters []parser.Impor
 	return merged, nil
 }
 
-func projectImportedToolsAndMCPServers(frontmatter map[string]any) map[string]any {
-	toolsMap, _ := frontmatter["tools"].(map[string]any)
-	mcpMap, _ := frontmatter["mcp-servers"].(map[string]any)
+func projectImportedToolsAndMCPServers(imported parser.ImportedFrontmatter) map[string]any {
+	toolsMap, _ := imported.Frontmatter["tools"].(map[string]any)
+	mcpMap, _ := imported.Frontmatter["mcp-servers"].(map[string]any)
 	if len(toolsMap) == 0 && len(mcpMap) == 0 {
 		return nil
 	}
 	projected := make(map[string]any, len(toolsMap)+len(mcpMap))
 	for k, v := range toolsMap {
-		projected[k] = deepCopyAny(v)
+		if _, shadowed := mcpMap[k]; !shadowed || k == lsp.FieldName {
+			projected[k] = deepCopyAny(v)
+		}
+	}
+	if imported.RelaxedValidation {
+		return projected
 	}
 	for k, v := range mcpMap {
 		if k == lsp.FieldName {

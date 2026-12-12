@@ -34,6 +34,8 @@ type ConnectorImport struct {
 type ImportedFrontmatter struct {
 	Path        string
 	Frontmatter map[string]any
+	// RelaxedValidation keeps MCP servers on the separate last-wins path.
+	RelaxedValidation bool
 }
 
 // EnginePrerequisites are the job prerequisites declared alongside an imported
