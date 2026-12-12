@@ -1224,8 +1224,10 @@ network:
 	require.NoError(t, err)
 	piOutput, err := compiler.CompileToYAML(piData, "pi-custom-target.md")
 	require.NoError(t, err)
-	assert.Contains(t, piOutput, `\"allowDomains\":[`)
-	assert.Contains(t, piOutput, `\"copilot-proxy.example.internal\"`)
+	agentConfig := agentAWFConfigFromLock(t, []byte(piOutput))
+	network, ok := agentConfig["network"].(map[string]any)
+	require.True(t, ok, "agent AWF config must include network policy")
+	assert.Contains(t, network["allowDomains"], "copilot-proxy.example.internal")
 	assert.Equal(t, compileState{}, compiler.compileState)
 }
 
