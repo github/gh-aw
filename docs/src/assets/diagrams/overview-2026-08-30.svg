@@ -1,0 +1,34 @@
+<svg width="720" height="200" viewBox="0 0 720 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="aw-overview-title aw-overview-desc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif">
+  <title id="aw-overview-title">From Markdown workflow to GitHub Actions run</title>
+  <desc id="aw-overview-desc">An author writes a Markdown workflow with YAML frontmatter. The gh aw compile command produces a .lock.yml GitHub Actions workflow. GitHub Actions runs the AI engine, which requests writes through safe-outputs.</desc>
+
+  <rect x="0" y="0" width="720" height="200" fill="#ffffff"/>
+
+  <rect x="20" y="70" width="150" height="60" fill="#ffffff" stroke="#1f2328" stroke-width="1"/>
+  <text x="95" y="96" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">Markdown source</text>
+  <text x="95" y="114" text-anchor="middle" font-size="11" fill="#59636e">frontmatter + prompt</text>
+
+  <line x1="170" y1="100" x2="212" y2="100" stroke="#0969da" stroke-width="2"/>
+  <polygon points="212,95 220,100 212,105" fill="#0969da"/>
+  <text x="195" y="90" text-anchor="middle" font-size="11" fill="#59636e">gh aw compile</text>
+
+  <rect x="220" y="70" width="150" height="60" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="295" y="96" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">.lock.yml</text>
+  <text x="295" y="114" text-anchor="middle" font-size="11" fill="#59636e">validated Actions workflow</text>
+
+  <line x1="370" y1="100" x2="412" y2="100" stroke="#d0d7de" stroke-width="1"/>
+  <polygon points="412,95 420,100 412,105" fill="#59636e"/>
+
+  <rect x="420" y="70" width="130" height="60" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="485" y="96" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">AI agent run</text>
+  <text x="485" y="114" text-anchor="middle" font-size="11" fill="#59636e">read-only job</text>
+
+  <line x1="550" y1="100" x2="582" y2="100" stroke="#d0d7de" stroke-width="1"/>
+  <polygon points="582,95 590,100 582,105" fill="#59636e"/>
+
+  <rect x="590" y="70" width="110" height="60" fill="#ffffff" stroke="#1f2328" stroke-width="1"/>
+  <text x="645" y="96" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2328">safe-outputs</text>
+  <text x="645" y="114" text-anchor="middle" font-size="11" fill="#59636e">scoped writes</text>
+
+  <text x="360" y="176" text-anchor="middle" font-size="11" fill="#59636e">Authors edit Markdown; the compiled workflow is what GitHub Actions executes.</text>
+</svg>
