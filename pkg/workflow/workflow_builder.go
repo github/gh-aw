@@ -13,33 +13,6 @@ import (
 
 var workflowBuilderLog = logger.New("workflow:workflow_builder")
 
-// ParseStaleCheckMode returns whether stale checks are disabled or use full body checking.
-func ParseStaleCheckMode(frontmatter map[string]any) (disabled, full bool) {
-	on, ok := frontmatter["on"].(map[string]any)
-	if !ok {
-		return false, false
-	}
-	switch staleCheck := on["stale-check"].(type) {
-	case bool:
-		return !staleCheck, false
-	case string:
-		return false, staleCheck == "full"
-	default:
-		return false, false
-	}
-}
-
-// ParseActivationContextCurrent reports whether on.activation-context is "current".
-// Any other value, including the default "base", keeps the pull request base SHA pin.
-func ParseActivationContextCurrent(frontmatter map[string]any) bool {
-	on, ok := frontmatter["on"].(map[string]any)
-	if !ok {
-		return false
-	}
-	activationContext, ok := on["activation-context"].(string)
-	return ok && activationContext == "current"
-}
-
 // buildInitialWorkflowData creates the initial WorkflowData struct with basic fields populated.
 //
 //nolint:largefunc // Keep the existing workflow-data assembly together when adding metadata inputs.
@@ -221,26 +194,6 @@ func (c *Compiler) buildInitialWorkflowData(
 			}
 		}
 	}
-
-	// Populate check-for-updates flag: disabled when check-for-updates: false is set in frontmatter.
-	if toolsResult.parsedFrontmatter.UpdateCheck != nil {
-		workflowData.UpdateCheckDisabled = !*toolsResult.parsedFrontmatter.UpdateCheck
-	}
-
-	workflowData.StaleCheckDisabled, workflowData.StaleCheckFull = ParseStaleCheckMode(result.Frontmatter)
-	// Populate report-blocked-version flag: disabled when on.report-blocked-version: false is
-	// set in frontmatter (suppresses only the activation-stage notification issue, independent
-	// of check-for-updates and safe-outputs.report-failure-as-issue).
-	if onVal, ok := result.Frontmatter["on"]; ok {
-		if onMap, ok := onVal.(map[string]any); ok {
-			if reportBlockedVersion, ok := onMap["report-blocked-version"]; ok {
-				if boolVal, ok := reportBlockedVersion.(bool); ok && !boolVal {
-					workflowData.ReportBlockedVersionDisabled = true
-				}
-			}
-		}
-	}
-	workflowData.ActivationContextCurrent = ParseActivationContextCurrent(result.Frontmatter)
 
 	// Populate model mappings: builtin, then imported, then main-workflow aliases (main wins).
 	workflowData.ModelMappings = MergeImportedModelAliases(importsResult.MergedModels, extractMainModelAliases(result.Frontmatter))
