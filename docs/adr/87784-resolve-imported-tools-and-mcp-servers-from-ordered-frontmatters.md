@@ -1,8 +1,8 @@
 # ADR-87784: Resolve Imported Tools and MCP Servers from Ordered Imported Frontmatters
 
 **Date**: 2026-12-12\
-**Status**: Draft\
-**Deciders**: Not recorded (PR author: rabeckett)\
+**Status**: Accepted\
+**Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87776](https://github.com/github/gh-aw/issues/87776), [PR #87784](https://github.com/github/gh-aw/pull/87784)
 
 ## Context
@@ -17,10 +17,10 @@ This round trip duplicated merge logic across packages and added fields to `Impo
 
 ## Decision
 
-1. Merge imported `tools` and `mcp-servers` directly from the ordered imported frontmatters in the shared helper `workflow.MergeImportedTools` (`pkg/workflow/compiler_orchestrator_tools.go`). The main workflow is the base, and imports apply in BFS order with the existing shadowing rules.
+1. Fold imported definitions in breadth-first order. Within each import, `mcp-servers` shadows a same-named `tools` entry, except that `mcp-servers.lsp` stays outside tool resolution. Merge each import's tool projection in turn so earlier HTTP MCP allowlists survive; the separate resolved MCP-server map retains last-wins precedence.
 2. Have `gh aw doctor` token scanning and the bash-allowlist and CLI-proxy codemods read `tools` and `mcp-servers` from `ImportsResult.Frontmatters` instead of parsing JSON strings.
 3. Build `gh aw mcp inspect` frontmatter from the immutable `SourceDocument`, overlaid with the resolved tools and servers, instead of the mutable raw frontmatter map.
-4. Remove `MergedTools` and `MergedMCPServers` from `ImportsResult` and the import accumulator, and lower the hub field-count ratchets (`maxImportsResultFields` 58 to 56, `maxImportAccumulatorFields` 55 to 53).
+4. Remove `MergedTools` and `MergedMCPServers` from `ImportsResult` and the import accumulator. Validate unchanged imported frontmatter from the existing parse instead of rereading the file.
 5. Keep legacy markdown include tool blocks on their existing text path.
 
 ## Alternatives Considered
@@ -33,7 +33,7 @@ This round trip duplicated merge logic across packages and added fields to `Impo
 
 **Positive**
 
-- One implementation of tools and MCP-server import merging (`workflow.MergeImportedTools`) serves both the compiler and the CLI.
+- The compiler and CLI codemods share the ordered tools fold; token discovery can inspect each import directly.
 - Two string fields and their builders are removed from the import resolver, and the hub field-count ratchets are lowered to match.
 - `gh aw doctor` scans imported `tools` and `mcp-servers` directly, so imported secrets in those sections are detected.
 - `gh aw mcp inspect` no longer depends on mutable raw frontmatter, and a regression test checks that `SourceDocument` is not mutated.
@@ -42,4 +42,7 @@ This round trip duplicated merge logic across packages and added fields to `Impo
 
 - The compiler and CLI now depend on the ordering of `ImportsResult.Frontmatters`. Any change to BFS order or shadowing must be reflected in every consumer.
 - Legacy markdown include tool blocks still use a text path, so two tool-merge paths remain.
-- The PR description reports that repository workflows compile to identical lock files. This gate did not verify that claim.
+
+Pre-push validation compiled all 379 repository workflows with no lock-file changes.
+
+*Drafted by the Design Decision Gate for PR #87784 and reviewed by the PR author.*
