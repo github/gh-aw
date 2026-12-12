@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/reactions"
 	"github.com/stretchr/testify/require"
 )
@@ -179,12 +180,9 @@ func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 		data.AdmissionEnabled = true
 		require.Equal(t, permissions.RenderToYAML(), computeConclusionJobPermissions(data).RenderToYAML())
 
-		data.RawFrontmatter = map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"github-app": map[string]any{"audience": "https://otel.example.com"},
-				},
-			},
+		data.Slices.Observability = observability.Resolved{
+			State:     observability.StateConfigured,
+			GitHubApp: &observability.GitHubAppAuth{Audience: "https://otel.example.com"},
 		}
 
 		level, ok = computeConclusionJobPermissions(data).Get(PermissionIdToken)

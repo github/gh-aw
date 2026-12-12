@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/require"
 )
 
@@ -50,7 +51,7 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 		data := &WorkflowData{AI: "gemini", EngineConfig: &EngineConfig{ID: "gemini", Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "gcp"}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}}}
 		if telemetry {
-			data.RawFrontmatter = map[string]any{"observability": map[string]any{"otlp": map[string]any{"github-app": map[string]any{}}}}
+			data.Slices.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{}}
 		}
 		job, err := NewCompiler().buildDetectionJob(data)
 		require.NoError(t, err)

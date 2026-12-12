@@ -73,33 +73,13 @@ func decodeImportedObservability(section any) (observability.Config, error) {
 	return observability.Decode(obs)
 }
 
-// resolvedObservability returns the slice, with a fallback for readers invoked
-// directly without first running the compiler's settings and validation phases.
+// resolvedObservability returns the resolved observability slice, or the zero
+// value when workflowData is nil or observability has not been resolved.
 func resolvedObservability(data *WorkflowData) observability.Resolved {
 	if data == nil {
 		return observability.Resolved{}
 	}
-	if data.Slices.Observability.IsResolved() {
-		return data.Slices.Observability
-	}
-	resolved, err := resolveObservabilityFromData(data)
-	if err != nil {
-		otlpLog.Printf("Cannot resolve observability from workflow data: %v", err)
-		return observability.Resolved{}
-	}
-	return resolved
-}
-
-func resolveObservabilityFromData(data *WorkflowData) (observability.Resolved, error) {
-	if data.DryRun {
-		return (observability.Resolved{}).DryRun(), nil
-	}
-	cfg, err := observability.Decode(data.RawFrontmatter["observability"])
-	if err != nil {
-		return observability.Resolved{}, err
-	}
-	metadata, _ := data.RawFrontmatter["metadata"].(map[string]any)
-	return observability.Resolve(cfg, nil, metadata)
+	return data.Slices.Observability
 }
 
 func hasOTLPGitHubOIDCAuth(data *WorkflowData) bool {
@@ -458,9 +438,6 @@ func buildOTLPPayloadEnvLines(resolved observability.Resolved, existingEnv strin
 
 func (c *Compiler) injectOTLPConfig(workflowData *WorkflowData) {
 	resolved := resolvedObservability(workflowData)
-	if workflowData != nil && !workflowData.Slices.Observability.IsResolved() && resolved.IsResolved() {
-		workflowData.Slices.Observability = resolved
-	}
 	if resolved.IsSuppressed() {
 		return
 	}
