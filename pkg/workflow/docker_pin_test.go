@@ -75,7 +75,7 @@ func TestApplyContainerPins(t *testing.T) {
 		},
 		{
 			name:   "only matching image is pinned",
-			images: []string{"node:lts-alpine", "busybox:latest"},
+			images: []string{"node:lts-alpine", "example.com/custom:1.0.0"},
 			pins: map[string]ContainerPin{
 				"node:lts-alpine": {
 					Image:       "node:lts-alpine",
@@ -83,7 +83,7 @@ func TestApplyContainerPins(t *testing.T) {
 					PinnedImage: "node:lts-alpine@sha256:abc123",
 				},
 			},
-			expectedRefs:    []string{"node:lts-alpine@sha256:abc123", "busybox:latest"},
+			expectedRefs:    []string{"node:lts-alpine@sha256:abc123", "example.com/custom:1.0.0"},
 			expectedDigests: []string{"sha256:abc123", ""},
 		},
 		{
