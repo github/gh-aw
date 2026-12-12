@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
+	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 )
 
 // FeatureSlices holds resolved per-feature slice state on WorkflowData.
@@ -45,6 +46,8 @@ type FeatureSlices struct {
 	ActivationCredentials activationcredentials.Config
 
 	ActivationHooks activationhooks.Config
+
+	TokenBroker tokenbroker.Resolved
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

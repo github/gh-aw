@@ -640,7 +640,7 @@ var experimentalFeatureChecks = []struct {
 	}},
 	{"rate-limit", func(w *WorkflowData) bool { return w.RateLimit != nil }},
 	{"skip-if-decision", isSkipIfDecisionEnabled},
-	{"token-broker", func(w *WorkflowData) bool { return w.TokenBrokerEnabled }},
+	{"token-broker", isTokenBrokerEnabled},
 	{"databricks-oidc", func(w *WorkflowData) bool {
 		if isDatabricksOIDC(w) {
 			return true
