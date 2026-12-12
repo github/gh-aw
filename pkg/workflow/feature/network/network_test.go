@@ -4,7 +4,6 @@ package network_test
 
 import (
 	"encoding/json"
-	"errors"
 	"slices"
 	"testing"
 
@@ -372,7 +371,8 @@ func TestHostedWebPolicyUnmarshal(t *testing.T) {
 
 	var yamlMalformed network.HostedWebPolicy
 	require.Error(t, yaml.Unmarshal([]byte(`true`), &yamlMalformed))
+}
 
-	// Sanity check nil ValidateStrict error.
-	assert.True(t, errors.Is(network.ValidateStrict(nil), network.ValidateStrict(nil)) || network.ValidateStrict(nil) != nil)
+func TestValidateStrictRejectsNilConfig(t *testing.T) {
+	require.ErrorContains(t, network.ValidateStrict(nil), "network permissions not initialized")
 }
