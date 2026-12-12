@@ -503,13 +503,18 @@ func parsePlaywrightTool(val any) *PlaywrightToolConfig {
 		config := &PlaywrightToolConfig{}
 
 		// Handle version field - can be string or number
-		if version, ok := configMap["version"].(string); ok {
-			config.Version = version
-		} else if versionNum, ok := configMap["version"].(int); ok {
+		switch versionNum := configMap["version"].(type) {
+		case string:
+			config.Version = versionNum
+		case int:
 			config.Version = strconv.Itoa(versionNum)
-		} else if versionNum, ok := configMap["version"].(int64); ok {
+		case int64:
 			config.Version = strconv.FormatInt(versionNum, 10)
-		} else if versionNum, ok := configMap["version"].(float64); ok {
+		case uint:
+			config.Version = strconv.FormatUint(uint64(versionNum), 10)
+		case uint64:
+			config.Version = strconv.FormatUint(versionNum, 10)
+		case float64:
 			config.Version = fmt.Sprintf("%g", versionNum)
 		}
 

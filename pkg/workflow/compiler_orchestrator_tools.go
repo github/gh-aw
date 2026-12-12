@@ -211,10 +211,8 @@ func (c *Compiler) resolveToolsConfiguration(
 		orchestratorToolsLog.Printf("Failed to expand includes for tools: %v", err)
 		return nil, fmt.Errorf("failed to expand includes for tools: %w", err)
 	}
-	allIncludedTools := strings.Join(nonEmptyStrings(importsResult.MergedTools, includedTools), "\n")
 	mcpServers := extractMCPServersMapFromFrontmatter(result.Frontmatter)
-	allIncludedMCPServers := strings.Join(nonEmptyStrings(importsResult.MergedMCPServers, includedMCPServers), "\n")
-	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, allIncludedMCPServers)
+	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, importsResult.Frontmatters, includedMCPServers)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +225,7 @@ func (c *Compiler) resolveToolsConfiguration(
 		mcpTools = maps.Clone(mcpTools)
 		delete(mcpTools, "lsp")
 	}
-	tools, err := c.mergeToolsAndMCPServers(maps.Clone(topTools), mcpTools, allIncludedTools)
+	tools, err := c.mergeImportedTools(topTools, mcpTools, importsResult.Frontmatters, includedTools)
 	if err != nil {
 		orchestratorToolsLog.Printf("Tools merge failed: %v", err)
 		return nil, fmt.Errorf("failed to merge tools: %w", err)
@@ -335,27 +333,83 @@ func enforceMCPProxyTools(engine MCPProxyEngine, tools map[string]any) (map[stri
 	return tools, nil
 }
 
-func nonEmptyStrings(values ...string) []string {
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		if value != "" {
-			out = append(out, value)
+func (c *Compiler) mergeImportedMCPServers(mcpServers map[string]any, importedFrontmatters []parser.ImportedFrontmatter, includedMCPServers string) (map[string]any, error) {
+	resolved := make(map[string]any, len(mcpServers))
+	maps.Copy(resolved, mcpServers)
+	for _, imported := range importedFrontmatters {
+		importedServers, ok := imported.Frontmatter["mcp-servers"].(map[string]any)
+		if !ok || len(importedServers) == 0 {
+			continue
+		}
+		for serverName, serverConfig := range importedServers {
+			resolved[serverName] = deepCopyAny(serverConfig)
 		}
 	}
-	return out
-}
-
-func (c *Compiler) mergeImportedMCPServers(mcpServers map[string]any, mergedImportMCPServers string) (map[string]any, error) {
-	if mergedImportMCPServers == "" {
-		return mcpServers, nil
+	if includedMCPServers == "" {
+		return resolved, nil
 	}
-	orchestratorToolsLog.Printf("Merging imported mcp-servers")
-	mergedMCPServers, err := c.MergeMCPServers(mcpServers, mergedImportMCPServers)
+	orchestratorToolsLog.Printf("Merging included mcp-servers")
+	mergedMCPServers, err := c.MergeMCPServers(resolved, includedMCPServers)
 	if err != nil {
 		orchestratorToolsLog.Printf("MCP servers merge failed: %v", err)
 		return nil, fmt.Errorf("failed to merge imported mcp-servers: %w", err)
 	}
 	return mergedMCPServers, nil
+}
+
+// MergeImportedTools merges tools and non-LSP mcp-servers from ordered imported
+// frontmatters into base without mutating base or any imported frontmatter.
+// Within each import, mcp-servers shadow tools on the same key (matching legacy
+// import extraction), while custom mcp-servers.lsp is excluded so tools.lsp
+// decoding stays isolated.
+func MergeImportedTools(base map[string]any, importedFrontmatters []parser.ImportedFrontmatter) (map[string]any, error) {
+	merged := make(map[string]any, len(base))
+	maps.Copy(merged, base)
+	for _, imported := range importedFrontmatters {
+		perImport := projectImportedToolsAndMCPServers(imported.Frontmatter)
+		if len(perImport) == 0 {
+			continue
+		}
+		var err error
+		merged, err = parser.MergeTools(merged, perImport)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return merged, nil
+}
+
+func projectImportedToolsAndMCPServers(frontmatter map[string]any) map[string]any {
+	toolsMap, _ := frontmatter["tools"].(map[string]any)
+	mcpMap, _ := frontmatter["mcp-servers"].(map[string]any)
+	if len(toolsMap) == 0 && len(mcpMap) == 0 {
+		return nil
+	}
+	projected := make(map[string]any, len(toolsMap)+len(mcpMap))
+	for k, v := range toolsMap {
+		projected[k] = deepCopyAny(v)
+	}
+	for k, v := range mcpMap {
+		if k == lsp.FieldName {
+			continue
+		}
+		projected[k] = deepCopyAny(v)
+	}
+	return projected
+}
+
+func (c *Compiler) mergeImportedTools(topTools, mcpTools map[string]any, importedFrontmatters []parser.ImportedFrontmatter, includedTools string) (map[string]any, error) {
+	base := make(map[string]any, len(topTools)+len(mcpTools))
+	maps.Copy(base, topTools)
+	maps.Copy(base, mcpTools)
+	merged, err := MergeImportedTools(base, importedFrontmatters)
+	if err != nil {
+		return nil, err
+	}
+	if includedTools == "" {
+		return merged, nil
+	}
+	return c.MergeTools(merged, includedTools)
 }
 
 func hasExplicitGitHubTool(tools map[string]any, topTools map[string]any) bool {

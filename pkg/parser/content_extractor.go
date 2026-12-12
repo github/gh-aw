@@ -11,49 +11,6 @@ import (
 
 var contentExtractorLog = logger.New("parser:content_extractor")
 
-// extractToolsFromContent extracts tools and mcp-servers sections from frontmatter as JSON string
-func extractToolsFromContent(content string) (string, error) {
-	parserLog.Printf("Extracting tools from content: size=%d bytes", len(content))
-	result, err := ExtractFrontmatterFromContent(content)
-	if err != nil {
-		parserLog.Printf("Failed to extract frontmatter: %v", err)
-		return "{}", nil // Return empty object on error to match bash behavior
-	}
-
-	// Create a map to hold the merged result
-	extracted := make(map[string]any)
-
-	// Helper function to merge a field into extracted map
-	mergeField := func(fieldName string) {
-		if fieldValue, exists := result.Frontmatter[fieldName]; exists {
-			if fieldMap, ok := fieldValue.(map[string]any); ok {
-				maps.Copy(extracted, fieldMap)
-			}
-		}
-	}
-
-	// Extract and merge tools section (tools are stored as tool_name: tool_config)
-	mergeField("tools")
-
-	// Extract and merge mcp-servers section (mcp-servers are stored as server_name: server_config)
-	mergeField("mcp-servers")
-
-	// If nothing was extracted, return empty object
-	if len(extracted) == 0 {
-		parserLog.Print("No tools or mcp-servers found in content")
-		return "{}", nil
-	}
-
-	parserLog.Printf("Extracted %d tool/server configurations", len(extracted))
-	// Convert to JSON string
-	extractedJSON, err := json.Marshal(extracted)
-	if err != nil {
-		return "{}", nil
-	}
-
-	return strings.TrimSpace(string(extractedJSON)), nil
-}
-
 // extractToolsFromFrontmatter extracts tools and mcp-servers sections from an already-parsed
 // frontmatter map as a JSON string. This avoids re-parsing YAML when the frontmatter has
 // already been parsed, which is the common case for imported files (both builtin and local).

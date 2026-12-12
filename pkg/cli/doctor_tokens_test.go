@@ -76,6 +76,19 @@ func TestDoctorTokensDiscoverImportedConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"staging"}, environments)
 }
 
+func TestDoctorTokensDiscoverImportedToolsAndMCPServers(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - tools-shared.md\n  - mcp-shared.md\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "tools-shared.md"), []byte("---\ntools:\n  github:\n    github-token: ${{ secrets.IMPORTED_GITHUB_TOKEN }}\n---\nTools\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "mcp-shared.md"), []byte("---\nmcp-servers:\n  custom:\n    url: https://mcp.example.com\n    headers:\n      Authorization: Bearer ${{ secrets.IMPORTED_MCP_TOKEN }}\n---\nMCP\n"), 0600))
+
+	names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"IMPORTED_GITHUB_TOKEN", "IMPORTED_MCP_TOKEN"}, names)
+}
+
 func TestDoctorTokensDiscoverImportedObservability(t *testing.T) {
 	t.Parallel()
 

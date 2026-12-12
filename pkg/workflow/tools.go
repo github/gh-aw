@@ -415,23 +415,6 @@ func ensureWorkflowDispatchItemNumberInput(eventsMap map[string]any) bool {
 	return true
 }
 
-// mergeToolsAndMCPServers merges tools, mcp-servers, and included tools
-func (c *Compiler) mergeToolsAndMCPServers(topTools, mcpServers map[string]any, includedTools string) (map[string]any, error) {
-	toolsLog.Printf("Merging tools and MCP servers: topTools=%d, mcpServers=%d", len(topTools), len(mcpServers))
-
-	// Start with top-level tools
-	result := topTools
-	if result == nil {
-		result = make(map[string]any)
-	}
-
-	// Add MCP servers to the tools collection
-	maps.Copy(result, mcpServers)
-
-	// Merge included tools
-	return c.MergeTools(result, includedTools)
-}
-
 // mergeRuntimes merges runtime configurations from frontmatter and imports
 func mergeRuntimes(topRuntimes map[string]any, importedRuntimesJSON string) (map[string]any, error) {
 	toolsLog.Printf("Merging runtimes: topRuntimes=%d", len(topRuntimes))

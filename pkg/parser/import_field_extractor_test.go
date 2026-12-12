@@ -360,9 +360,7 @@ engine: claude
 		sectionName: "",
 		inputs:      nil,
 	}
-	visited := map[string]struct{}{builtinPath: {}}
-
-	err = acc.extractImportFields(content, item, visited, true)
+	err = acc.extractImportFields(content, item, true)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file without inputs")
 
 	// Verify engine was extracted from the cached frontmatter
@@ -398,9 +396,7 @@ engine: copilot
 		sectionName: "",
 		inputs:      map[string]any{"key": "value"},
 	}
-	visited := map[string]struct{}{builtinPath: {}}
-
-	err = acc.extractImportFields(content, item, visited, true)
+	err = acc.extractImportFields(content, item, true)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file with inputs")
 
 	// Verify engine was still extracted (from direct parse, not cache)
@@ -478,8 +474,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 	assert.Equal(t, "1234", acc.mergedMaxAICredits, "max-ai-credits should be first-wins")
 
 	assert.Len(t, acc.safeOutputs, 2, "safe-outputs should accumulate across imports")
-	assert.Contains(t, acc.mcpServersBuilder.String(), "server-a")
-	assert.Contains(t, acc.mcpServersBuilder.String(), "server-b")
 	assert.Contains(t, acc.runtimesBuilder.String(), "node")
 	assert.Contains(t, acc.runtimesBuilder.String(), "python")
 	assert.Contains(t, acc.permissionsBuilder.String(), "contents")
