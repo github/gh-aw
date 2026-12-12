@@ -2,6 +2,9 @@ package workflow
 
 import (
 	"slices"
+	"strings"
+
+	"github.com/github/gh-aw/pkg/parser"
 )
 
 // Frontmatter extraction helpers for workflow builder.
@@ -61,7 +64,9 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowData.Permissions = c.extractPermissions(frontmatter)
 	workflowData.Network = c.extractTopLevelYAMLSection(frontmatter, "network")
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
-	workflowData.Concurrency = c.extractConcurrencySection(frontmatter)
+	if workflowData.Concurrency == "" {
+		workflowData.Concurrency = c.extractConcurrencySection(frontmatter)
+	}
 	workflowData.RunName = c.extractTopLevelYAMLSection(frontmatter, "run-name")
 	workflowData.Env = c.extractTopLevelYAMLSection(frontmatter, "env")
 
@@ -79,6 +84,9 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	}
 
 	workflowData.RunsOn = c.extractTopLevelYAMLSection(frontmatter, "runs-on")
+	if runsOn, ok := frontmatter["runs-on"]; ok {
+		workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(runsOn)
+	}
 	if v, ok := frontmatter["runs-on-slim"]; ok && !isEmptyRunsOnValue(v) {
 		workflowData.RunsOnSlim = c.extractTopLevelYAMLSection(map[string]any{"runs-on": v}, "runs-on")
 	}
@@ -86,6 +94,53 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowData.Container = c.extractTopLevelYAMLSection(frontmatter, "container")
 	workflowData.Cache = c.extractTopLevelYAMLSection(frontmatter, "cache")
 	return nil
+}
+
+// resolveEffectiveRunsOn returns the effective top-level runs-on value and whether it
+// came from an ordered import (first-wins when the main frontmatter omits runs-on).
+func resolveEffectiveRunsOn(frontmatter map[string]any, imports []parser.ImportedFrontmatter) (any, bool) {
+	if local, exists := frontmatter["runs-on"]; exists {
+		return local, false
+	}
+	for _, imp := range imports {
+		if runsOn := imp.Frontmatter["runs-on"]; runsOn != nil {
+			return runsOn, true
+		}
+	}
+	return nil, false
+}
+
+// resolveImportedConcurrencyGroup returns the first import-safe concurrency.group value
+// across ordered imported frontmatters (string shorthand or {"group": value}).
+func resolveImportedConcurrencyGroup(imports []parser.ImportedFrontmatter) any {
+	for _, imp := range imports {
+		concurrencyValue, ok := imp.Frontmatter["concurrency"]
+		if !ok {
+			continue
+		}
+		if group, ok := concurrencyValue.(string); ok && strings.TrimSpace(group) != "" {
+			return group
+		}
+		concurrencyMap, ok := concurrencyValue.(map[string]any)
+		if !ok {
+			continue
+		}
+		if groupValue, ok := concurrencyMap["group"].(string); ok && strings.TrimSpace(groupValue) != "" {
+			return map[string]any{"group": groupValue}
+		}
+	}
+	return nil
+}
+
+// resolveImportedConcurrencyJobDiscriminator returns the first non-empty
+// concurrency.job-discriminator across ordered imported frontmatters.
+func resolveImportedConcurrencyJobDiscriminator(imports []parser.ImportedFrontmatter) string {
+	for _, imp := range imports {
+		if discriminator := extractConcurrencyJobDiscriminator(imp.Frontmatter); discriminator != "" {
+			return discriminator
+		}
+	}
+	return ""
 }
 
 // extractConcurrencyJobDiscriminator reads the job-discriminator value from the

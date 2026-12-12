@@ -661,6 +661,12 @@ func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	c.resetForCompile(workflowData, markdownPath)
 	defer c.clearCompileState()
 
+	// Direct callers can reuse WorkflowData and change RunsOn between compiles.
+	// Parsed workflows already distinguish explicit runners from defaults.
+	if workflowData.SourceDocument == nil {
+		workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(parseRunsOnSnippetValue(workflowData.RunsOn))
+	}
+
 	// Generate lock file name
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 

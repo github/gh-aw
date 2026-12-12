@@ -228,10 +228,10 @@ func validateParsedFrontmatterConfig(config *FrontmatterConfig, frontmatter map[
 	if err := validateThreatDetectionSuppressions(config.ThreatDetectionSuppressions); err != nil {
 		return &frontmatterConfigError{field: "threat-detection-suppress", cause: err}
 	}
-	if err := validateRunsOnValue(config.RunsOn); err != nil {
+	if err := validateRunsOnValue(frontmatter["runs-on"]); err != nil {
 		return &frontmatterConfigError{field: "runs-on", cause: err}
 	}
-	if err := validateRunsOnValue(config.RunsOnSlim); err != nil {
+	if err := validateRunsOnValue(frontmatter["runs-on-slim"]); err != nil {
 		return wrapFrontmatterFieldError("runs-on-slim", err)
 	}
 	return validateSafeOutputRunsOn(frontmatter["safe-outputs"])
@@ -326,12 +326,6 @@ func parseTypedFrontmatterSections(config *FrontmatterConfig) {
 		if runtimes, err := parseRuntimesConfig(config.Runtimes); err == nil {
 			config.RuntimesTyped = runtimes
 			frontmatterTypesLog.Printf("Parsed typed runtimes config with %d runtimes", countRuntimes(runtimes))
-		}
-	}
-	if len(config.Permissions) > 0 {
-		if permissions, err := parsePermissionsConfig(config.Permissions); err == nil {
-			config.PermissionsTyped = permissions
-			frontmatterTypesLog.Print("Parsed typed permissions config")
 		}
 	}
 }
@@ -437,162 +431,4 @@ func setRuntimeConfig(config *RuntimesConfig, runtimeID string, runtime *Runtime
 	case "ruby":
 		config.Ruby = runtime
 	}
-}
-
-// parsePermissionsConfig converts a map[string]any to PermissionsConfig
-func parsePermissionsConfig(permissions map[string]any) (*PermissionsConfig, error) {
-	config := &PermissionsConfig{}
-	if shorthand := parsePermissionShorthand(permissions); shorthand != "" {
-		config.Shorthand = shorthand
-		return config, nil
-	}
-	for scope, level := range permissions {
-		levelValue, ok := level.(string)
-		if !ok {
-			continue
-		}
-		setActionsPermission(config, scope, levelValue)
-		setGitHubAppPermission(config, scope, levelValue)
-	}
-	return config, nil
-}
-
-func parsePermissionShorthand(permissions map[string]any) string {
-	if len(permissions) != 1 {
-		return ""
-	}
-	for key, value := range permissions {
-		level, ok := value.(string)
-		if !ok {
-			return ""
-		}
-		for _, shorthand := range []string{"read-all", "write-all", "read", "write", "none"} {
-			if key == shorthand || level == shorthand {
-				return shorthand
-			}
-		}
-	}
-	return ""
-}
-
-func setActionsPermission(config *PermissionsConfig, scope, level string) {
-	switch scope {
-	case "actions":
-		config.Actions = level
-	case "checks":
-		config.Checks = level
-	case "code-quality":
-		config.CodeQuality = level
-	case "contents":
-		config.Contents = level
-	case "deployments":
-		config.Deployments = level
-	case "id-token":
-		config.IDToken = level
-	case "issues":
-		config.Issues = level
-	case "discussions":
-		config.Discussions = level
-	case "drives":
-		config.Drives = level
-	case "packages":
-		config.Packages = level
-	case "pages":
-		config.Pages = level
-	case "pull-requests":
-		config.PullRequests = level
-	case "repository-projects":
-		config.RepositoryProjects = level
-	case "security-events":
-		config.SecurityEvents = level
-	case "statuses":
-		config.Statuses = level
-	case "vulnerability-alerts":
-		config.VulnerabilityAlerts = level
-	case "organization-projects":
-		config.OrganizationProjects = level
-	}
-}
-
-func setGitHubAppPermission(config *PermissionsConfig, scope, level string) {
-	if setRepositoryAppPermission(config, scope, level) ||
-		setOrganizationAppPermission(config, scope, level) {
-		return
-	}
-	switch scope {
-	case "email-addresses":
-		config.EmailAddresses = level
-	case "codespaces-lifecycle-admin":
-		config.CodespacesLifecycleAdmin = level
-	case "codespaces-metadata":
-		config.CodespacesMetadata = level
-	}
-}
-
-func setRepositoryAppPermission(config *PermissionsConfig, scope, level string) bool {
-	switch scope {
-	case "administration":
-		config.Administration = level
-	case "environments":
-		config.Environments = level
-	case "git-signing":
-		config.GitSigning = level
-	case "workflows":
-		config.Workflows = level
-	case "repository-hooks":
-		config.RepositoryHooks = level
-	case "single-file":
-		config.SingleFile = level
-	case "codespaces":
-		config.Codespaces = level
-	case "repository-custom-properties":
-		config.RepositoryCustomProperties = level
-	default:
-		return false
-	}
-	return true
-}
-
-func setOrganizationAppPermission(config *PermissionsConfig, scope, level string) bool {
-	switch scope {
-	case "members":
-		config.Members = level
-	case "organization-administration":
-		config.OrganizationAdministration = level
-	case "team-discussions":
-		config.TeamDiscussions = level
-	case "organization-hooks":
-		config.OrganizationHooks = level
-	case "organization-members":
-		config.OrganizationMembers = level
-	case "organization-packages":
-		config.OrganizationPackages = level
-	case "organization-self-hosted-runners":
-		config.OrganizationSelfHostedRunners = level
-	case "organization-custom-org-roles":
-		config.OrganizationCustomOrgRoles = level
-	case "organization-custom-properties":
-		config.OrganizationCustomProperties = level
-	case "organization-custom-repository-roles":
-		config.OrganizationCustomRepositoryRoles = level
-	case "organization-announcement-banners":
-		config.OrganizationAnnouncementBanners = level
-	case "organization-events":
-		config.OrganizationEvents = level
-	case "organization-plan":
-		config.OrganizationPlan = level
-	case "organization-user-blocking":
-		config.OrganizationUserBlocking = level
-	case "organization-personal-access-token-requests":
-		config.OrganizationPersonalAccessTokenReqs = level
-	case "organization-personal-access-tokens":
-		config.OrganizationPersonalAccessTokens = level
-	case "organization-copilot":
-		config.OrganizationCopilot = level
-	case "organization-codespaces":
-		config.OrganizationCodespaces = level
-	default:
-		return false
-	}
-	return true
 }

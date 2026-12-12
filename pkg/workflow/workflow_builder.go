@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -142,13 +141,9 @@ func (c *Compiler) buildInitialWorkflowData(
 		},
 		EngineConfigSteps: engineSetup.configSteps,
 	}
-	if importsResult.MergedConcurrency != "" && !hasExplicitConcurrencyGroup(result.Frontmatter) {
-		var importedConcurrency any
-		//nolint:jsonunmarshalbytesconversion // Reject trailing data instead of decoding only the first JSON value.
-		if err := json.Unmarshal([]byte(importsResult.MergedConcurrency), &importedConcurrency); err == nil {
+	if !hasExplicitConcurrencyGroup(result.Frontmatter) {
+		if importedConcurrency := resolveImportedConcurrencyGroup(importsResult.Frontmatters); importedConcurrency != nil {
 			workflowData.Concurrency = c.extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
-		} else {
-			workflowBuilderLog.Printf("Skipping imported concurrency merge: invalid JSON: %v", err)
 		}
 	}
 

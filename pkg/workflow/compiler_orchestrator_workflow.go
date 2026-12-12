@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
@@ -108,15 +107,13 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 			return c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
 	}
-	if _, local := ctx.frontmatter.Frontmatter["runs-on"]; !local && engineSetup.importsResult.MergedRunsOn != nil {
-		runsOn := engineSetup.importsResult.MergedRunsOn
+	if runsOn, fromImport := resolveEffectiveRunsOn(ctx.frontmatter.Frontmatter, engineSetup.importsResult.Frontmatters); fromImport {
 		if err := validateRunsOnValue(runsOn); err != nil {
 			return c.formatToolsProcessingError(ctx.cleanPath, fmt.Errorf("imported runner configuration: %w", err))
 		}
 		if err := validateRunsOn(map[string]any{"runs-on": runsOn}, ctx.cleanPath); err != nil {
 			return err
 		}
-		ctx.frontmatter.Frontmatter["runs-on"] = runsOn
 	}
 	toolsResult, err := c.processToolsAndMarkdown(
 		ctx.frontmatter,
@@ -426,16 +423,12 @@ func (c *Compiler) mergeImportedWorkflowConfiguration(ctx *workflowBuildContext)
 	if err := c.mergeImportedCaches(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult.Frontmatters); err != nil {
 		return fmt.Errorf("failed to merge cache from imports: %w", err)
 	}
-	if ctx.engineSetup.importsResult.MergedConcurrency != "" && !hasExplicitConcurrencyGroup(ctx.frontmatter.Frontmatter) {
-		var importedConcurrency any
-		if err := jsonutil.UnmarshalString(ctx.engineSetup.importsResult.MergedConcurrency, &importedConcurrency); err == nil {
-			ctx.workflowData.Concurrency = c.extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
-		} else {
-			orchestratorWorkflowLog.Printf("Skipping imported concurrency merge: invalid JSON: %v", err)
-		}
+	if runsOn, fromImport := resolveEffectiveRunsOn(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult.Frontmatters); fromImport {
+		ctx.workflowData.RunsOn = c.extractTopLevelYAMLSection(map[string]any{"runs-on": runsOn}, "runs-on")
+		ctx.workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(runsOn)
 	}
 	if ctx.workflowData.ConcurrencyJobDiscriminator == "" {
-		ctx.workflowData.ConcurrencyJobDiscriminator = ctx.engineSetup.importsResult.MergedJobDiscriminator
+		ctx.workflowData.ConcurrencyJobDiscriminator = resolveImportedConcurrencyJobDiscriminator(ctx.engineSetup.importsResult.Frontmatters)
 	}
 	if err := validateOTLPWorkloadIdentity(ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)

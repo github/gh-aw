@@ -130,16 +130,10 @@ func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath stri
 // extractConfigFields extracts scalar and builder-based configuration fields from the
 // frontmatter map and writes them into the appropriate accumulator builders and slices.
 //
-// Side effects: acc.runsOn, acc.mergedConcurrency, acc.mergedJobDiscriminator,
-// acc.stepsBuilder, acc.runtimesBuilder,
-// acc.servicesBuilder, acc.permissionsBuilder.
-func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath string) {
-	if acc.runsOn == nil {
-		acc.runsOn = fm["runs-on"]
-	}
-	acc.extractConcurrencyInImport(fm, fullPath)
-	acc.extractConcurrencyJobDiscriminator(fm, fullPath)
-
+// Side effects: acc.plugins, acc.pluginObjects,
+// acc.gradersBuilder, acc.experimentsBuilder, acc.runtimesBuilder,
+// acc.servicesBuilder.
+func (acc *importAccumulator) extractConfigFields(fm map[string]any, _ string) {
 	acc.extractPlugins(fm)
 	acc.appendJSONBuilderField(fm, "graders", "{}", &acc.gradersBuilder)
 	if experiments, ok := fm["experiments"].(map[string]any); ok {
@@ -153,63 +147,6 @@ func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath st
 	}
 	acc.appendJSONBuilderField(fm, "runtimes", "{}", &acc.runtimesBuilder)
 	acc.appendYAMLBuilderField(fm, "services", &acc.servicesBuilder)
-	acc.appendJSONBuilderField(fm, "permissions", "{}", &acc.permissionsBuilder)
-}
-func (acc *importAccumulator) extractConcurrencyInImport(fm map[string]any, fullPath string) {
-	if acc.mergedConcurrency != "" {
-		return
-	}
-	concurrencyValue, ok := fm["concurrency"]
-	if !ok {
-		return
-	}
-	if group, ok := concurrencyValue.(string); ok && strings.TrimSpace(group) != "" {
-		groupJSON := mustMarshalJSON(group)
-		if len(groupJSON) == 0 {
-			parserLog.Printf("Skipping invalid concurrency.group from import: %s", fullPath)
-			return
-		}
-		acc.mergedConcurrency = string(groupJSON)
-		parserLog.Printf("Extracted concurrency.group from import: %s", fullPath)
-		return
-	}
-	concurrencyMap, ok := concurrencyValue.(map[string]any)
-	if !ok {
-		return
-	}
-	groupValue, ok := concurrencyMap["group"].(string)
-	if !ok || strings.TrimSpace(groupValue) == "" {
-		return
-	}
-	groupJSON := mustMarshalJSON(map[string]any{"group": groupValue})
-	if len(groupJSON) == 0 {
-		parserLog.Printf("Skipping invalid concurrency.group from import: %s", fullPath)
-		return
-	}
-	acc.mergedConcurrency = string(groupJSON)
-	parserLog.Printf("Extracted concurrency.group from import: %s", fullPath)
-}
-func (acc *importAccumulator) extractConcurrencyJobDiscriminator(fm map[string]any, fullPath string) {
-	if acc.mergedJobDiscriminator != "" {
-		return
-	}
-	concurrency, ok := fm["concurrency"].(map[string]any)
-	if !ok {
-		return
-	}
-	discriminator, ok := concurrency["job-discriminator"].(string)
-	if !ok || discriminator == "" {
-		return
-	}
-	acc.mergedJobDiscriminator = discriminator
-	parserLog.Printf("Extracted concurrency.job-discriminator from import: %s", fullPath)
-}
-func mustMarshalJSON(v any) []byte {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return nil
-	}
-	return data
 }
 func (acc *importAccumulator) appendJSONBuilderField(fm map[string]any, field, emptyValue string, builder *strings.Builder) {
 	content, err := extractFieldJSONFromMap(fm, field, emptyValue)

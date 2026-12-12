@@ -120,3 +120,25 @@ func TestExtractExperimentVariantStubs_Pure(t *testing.T) {
 	assert.Equal(t, first, second)
 	assert.Equal(t, wantCfg, cfg)
 }
+
+func TestExtractConcurrencyLimit(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		raw  any
+		want int
+	}{
+		{name: "nil", raw: nil, want: 0},
+		{name: "string shorthand", raw: "one-at-a-time", want: 1},
+		{name: "blank string", raw: "   ", want: 0},
+		{name: "map cancel-in-progress true", raw: map[string]any{"cancel-in-progress": true}, want: 1},
+		{name: "map group", raw: map[string]any{"group": "ci"}, want: 1},
+		{name: "map cancel-in-progress false without group", raw: map[string]any{"cancel-in-progress": false}, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, extractConcurrencyLimit(tt.raw))
+		})
+	}
+}

@@ -308,13 +308,9 @@ func (c *Compiler) processEngineImportsAndMerge(
 		orchestratorEngineLog.Printf("Network permissions resolution failed: %v", err)
 		return nil, network.Config{}, err
 	}
-	if importsResult.MergedPermissions != "" {
-		orchestratorEngineLog.Printf("Validating included permissions")
-		topLevelPermissions := c.extractPermissions(result.Frontmatter)
-		if err := c.ValidateIncludedPermissions(topLevelPermissions, importsResult.MergedPermissions); err != nil {
-			orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
-			return nil, network.Config{}, fmt.Errorf("permission validation failed: %w", err)
-		}
+	if err := c.validateImportedPermissions(result.Frontmatter, importsResult.Frontmatters); err != nil {
+		orchestratorEngineLog.Printf("Included permissions validation failed: %v", err)
+		return nil, network.Config{}, fmt.Errorf("permission validation failed: %w", err)
 	}
 	return importsResult, resolvedNetwork, nil
 }

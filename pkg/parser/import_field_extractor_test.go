@@ -467,21 +467,6 @@ func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
 
 	assert.Contains(t, acc.runtimesBuilder.String(), "node")
 	assert.Contains(t, acc.runtimesBuilder.String(), "python")
-	assert.Contains(t, acc.permissionsBuilder.String(), "contents")
-	assert.Contains(t, acc.permissionsBuilder.String(), "issues")
-}
-
-func TestExtractConcurrencyJobDiscriminator_FirstImportWins(t *testing.T) {
-	acc := newImportAccumulator()
-	acc.extractConcurrencyJobDiscriminator(map[string]any{
-		"concurrency": map[string]any{"job-discriminator": "${{ inputs.first_id }}"},
-	}, "first.md")
-	acc.extractConcurrencyJobDiscriminator(map[string]any{
-		"concurrency": map[string]any{"job-discriminator": "${{ inputs.second_id }}"},
-	}, "second.md")
-
-	result := acc.toImportsResult(nil)
-	assert.Equal(t, "${{ inputs.first_id }}", result.MergedJobDiscriminator)
 }
 
 // TestHasNodeRuntimeRunInstallScripts verifies that hasNodeRuntimeRunInstallScripts

@@ -229,10 +229,6 @@ func TestParseFrontmatterConfigSchemaShorthands(t *testing.T) {
 			config, err := ParseFrontmatterConfig(tt.frontmatter)
 			require.NoError(t, err)
 			require.NotNil(t, config)
-			if _, ok := tt.frontmatter["permissions"]; ok {
-				require.NotNil(t, config.PermissionsTyped)
-				assert.Equal(t, "read-all", config.PermissionsTyped.Shorthand)
-			}
 			if _, ok := tt.frontmatter["network"]; ok {
 				require.NotNil(t, config.Network)
 				assert.Equal(t, []string{"defaults"}, config.Network.Allowed)
@@ -240,12 +236,12 @@ func TestParseFrontmatterConfigSchemaShorthands(t *testing.T) {
 			if _, ok := tt.frontmatter["environment"]; ok {
 				assert.Equal(t, "production", config.Environment["name"])
 			}
-			if _, ok := tt.frontmatter["concurrency"]; ok {
-				assert.Equal(t, "one-at-a-time", config.Concurrency["group"])
-			}
 			if _, ok := tt.frontmatter["container"]; ok {
 				assert.Equal(t, "ubuntu:latest", config.Container["image"])
 			}
+			reconstructed := config.ToMap()
+			assert.NotContains(t, reconstructed, "permissions")
+			assert.NotContains(t, reconstructed, "concurrency")
 			after, err := json.Marshal(tt.frontmatter)
 			require.NoError(t, err)
 			assert.JSONEq(t, string(original), string(after), "normalization must not mutate frontmatter")
@@ -624,79 +620,22 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("handles top-level runs-on forms", func(t *testing.T) {
-		tests := []struct {
-			name      string
-			runsOn    any
-			assertion func(t *testing.T, got any)
-		}{
-			{
-				name:   "string form",
-				runsOn: "ubuntu-latest",
-				assertion: func(t *testing.T, got any) {
-					parsed, ok := got.(string)
-					if !ok {
-						t.Fatalf("RunsOn should be preserved as a string, got %T", got)
-					}
-					if parsed != "ubuntu-latest" {
-						t.Errorf("RunsOn = %v, want ubuntu-latest", parsed)
-					}
-				},
-			},
-			{
-				name:   "array form",
-				runsOn: []any{"self-hosted", "linux"},
-				assertion: func(t *testing.T, got any) {
-					parsed, ok := got.([]any)
-					if !ok {
-						t.Fatalf("RunsOn should be preserved as a slice, got %T", got)
-					}
-					if len(parsed) != 2 || parsed[0] != "self-hosted" || parsed[1] != "linux" {
-						t.Errorf("RunsOn = %v, want [self-hosted linux]", parsed)
-					}
-				},
-			},
-			{
-				name: "object form",
-				runsOn: map[string]any{
-					"group":  "arc-custom",
-					"labels": []any{"self-hosted", "linux"},
-				},
-				assertion: func(t *testing.T, got any) {
-					parsed, ok := got.(map[string]any)
-					if !ok {
-						t.Fatalf("RunsOn should be preserved as a map, got %T", got)
-					}
-					if parsed["group"] != "arc-custom" {
-						t.Errorf("RunsOn group = %v, want arc-custom", parsed["group"])
-					}
-				},
-			},
-		}
-
-		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				frontmatter := map[string]any{
-					"runs-on": tt.runsOn,
-				}
-
-				config, err := ParseFrontmatterConfig(frontmatter)
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-
-				tt.assertion(t, config.RunsOn)
-
-				reconstructed := config.ToMap()
-				tt.assertion(t, reconstructed["runs-on"])
-
-				config2, err := ParseFrontmatterConfig(reconstructed)
-				require.NoError(t, err)
-				tt.assertion(t, config2.RunsOn)
-
-				reconstructed2 := config2.ToMap()
-				assert.Equal(t, reconstructed, reconstructed2)
+	t.Run("accepts valid top-level runs-on and runs-on-slim forms without duplicating in FrontmatterConfig", func(t *testing.T) {
+		for _, runsOn := range []any{
+			"ubuntu-latest",
+			[]any{"self-hosted", "linux"},
+			[]string{"self-hosted", "linux"},
+			map[string]any{"group": "arc-custom", "labels": []any{"self-hosted", "linux"}},
+			map[string]any{"group": "arc-custom", "labels": []string{"self-hosted", "linux"}},
+		} {
+			config, err := ParseFrontmatterConfig(map[string]any{
+				"runs-on":      runsOn,
+				"runs-on-slim": runsOn,
 			})
+			require.NoError(t, err)
+			reconstructed := config.ToMap()
+			assert.NotContains(t, reconstructed, "runs-on")
+			assert.NotContains(t, reconstructed, "runs-on-slim")
 		}
 	})
 
@@ -732,17 +671,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 				require.ErrorContains(t, err, tt.errContains)
 			})
 		}
-	})
-
-	t.Run("omits typed-nil top-level runs-on during serialization", func(t *testing.T) {
-		var runsOn *string
-		config := &FrontmatterConfig{
-			RunsOn: runsOn,
-		}
-
-		reconstructed := config.ToMap()
-		_, ok := reconstructed["runs-on"]
-		assert.False(t, ok)
 	})
 }
 
@@ -1094,16 +1022,6 @@ func TestFrontmatterConfigIntegration(t *testing.T) {
 		assert.Equal(t, true, networkMap["allowed-input"], "allowed-input should be preserved")
 		assert.Equal(t, []string{"defaults"}, networkMap["allowed"], "allowed list should be preserved")
 	})
-
-	t.Run("ToMap omits empty runs-on-slim", func(t *testing.T) {
-		config := &FrontmatterConfig{
-			RunsOnSlim: "",
-		}
-
-		reconstructed := config.ToMap()
-		_, ok := reconstructed["runs-on-slim"]
-		assert.False(t, ok, "empty runs-on-slim should be omitted")
-	})
 }
 
 // TestRuntimesConfigTyping tests the new typed RuntimesConfig field
@@ -1280,170 +1198,6 @@ func TestRuntimesConfigTyping(t *testing.T) {
 	})
 }
 
-// TestPermissionsConfigTyping tests the new typed PermissionsConfig field
-func TestPermissionsConfigTyping(t *testing.T) {
-	t.Run("parses shorthand read-all permission", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"permissions": map[string]any{
-				"read-all": "read-all",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Check that PermissionsTyped is populated
-		if config.PermissionsTyped == nil {
-			t.Fatal("PermissionsTyped should not be nil")
-		}
-
-		if config.PermissionsTyped.Shorthand != "read-all" {
-			t.Errorf("Shorthand = %s, want read-all", config.PermissionsTyped.Shorthand)
-		}
-
-		// Legacy field should still be populated
-		if config.Permissions == nil {
-			t.Error("Legacy Permissions field should still be populated")
-		}
-	})
-
-	t.Run("parses detailed permissions", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"permissions": map[string]any{
-				"contents":      "read",
-				"issues":        "write",
-				"pull-requests": "write",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		if config.PermissionsTyped == nil {
-			t.Fatal("PermissionsTyped should not be nil")
-		}
-
-		if config.PermissionsTyped.Contents != "read" {
-			t.Errorf("Contents = %s, want read", config.PermissionsTyped.Contents)
-		}
-		if config.PermissionsTyped.Issues != "write" {
-			t.Errorf("Issues = %s, want write", config.PermissionsTyped.Issues)
-		}
-		if config.PermissionsTyped.PullRequests != "write" {
-			t.Errorf("PullRequests = %s, want write", config.PermissionsTyped.PullRequests)
-		}
-	})
-
-	t.Run("parses all permission scopes", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"permissions": map[string]any{
-				"actions":               "read",
-				"checks":                "write",
-				"contents":              "write",
-				"deployments":           "read",
-				"id-token":              "write",
-				"issues":                "write",
-				"discussions":           "write",
-				"packages":              "read",
-				"pages":                 "write",
-				"pull-requests":         "write",
-				"repository-projects":   "write",
-				"security-events":       "read",
-				"statuses":              "write",
-				"organization-projects": "read",
-				"organization-packages": "read",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		if config.PermissionsTyped == nil {
-			t.Fatal("PermissionsTyped should not be nil")
-		}
-
-		// Check all scopes are parsed
-		if config.PermissionsTyped.Actions != "read" {
-			t.Error("Actions should be read")
-		}
-		if config.PermissionsTyped.Checks != "write" {
-			t.Error("Checks should be write")
-		}
-		if config.PermissionsTyped.Contents != "write" {
-			t.Error("Contents should be write")
-		}
-		if config.PermissionsTyped.Deployments != "read" {
-			t.Error("Deployments should be read")
-		}
-		if config.PermissionsTyped.IDToken != "write" {
-			t.Error("IDToken should be write")
-		}
-	})
-
-	t.Run("converts PermissionsTyped back to map", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"name": "test-workflow",
-			"permissions": map[string]any{
-				"contents": "read",
-				"issues":   "write",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Convert back to map
-		reconstructed := config.ToMap()
-
-		// Check that permissions is preserved
-		permissions, ok := reconstructed["permissions"].(map[string]any)
-		if !ok {
-			t.Fatal("permissions should be in reconstructed map")
-		}
-
-		if permissions["contents"] != "read" {
-			t.Errorf("contents = %v, want read", permissions["contents"])
-		}
-		if permissions["issues"] != "write" {
-			t.Errorf("issues = %v, want write", permissions["issues"])
-		}
-	})
-
-	t.Run("converts shorthand permissions back to map", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"permissions": map[string]any{
-				"write-all": "write-all",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Convert back to map
-		reconstructed := config.ToMap()
-
-		// Check that shorthand is preserved
-		permissions, ok := reconstructed["permissions"].(map[string]any)
-		if !ok {
-			t.Fatal("permissions should be in reconstructed map")
-		}
-
-		if permissions["write-all"] != "write-all" {
-			t.Errorf("shorthand permission not preserved correctly: %v", permissions)
-		}
-	})
-}
-
 // TestTypedConfigsBackwardCompatibility tests backward compatibility of typed configs
 func TestTypedConfigsBackwardCompatibility(t *testing.T) {
 	t.Run("legacy Runtimes field still accessible", func(t *testing.T) {
@@ -1478,46 +1232,12 @@ func TestTypedConfigsBackwardCompatibility(t *testing.T) {
 		}
 	})
 
-	t.Run("legacy Permissions field still accessible", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"permissions": map[string]any{
-				"contents": "read",
-				"issues":   "write",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Both typed and legacy fields should be accessible
-		if config.PermissionsTyped == nil {
-			t.Error("PermissionsTyped should be set")
-		}
-		if config.Permissions == nil {
-			t.Error("Legacy Permissions should still be set")
-		}
-
-		// Legacy field should have the same data
-		if contents, ok := config.Permissions["contents"].(string); ok {
-			if contents != "read" {
-				t.Error("Legacy Permissions should have contents: read")
-			}
-		} else {
-			t.Error("Legacy Permissions should have contents entry")
-		}
-	})
-
 	t.Run("ToMap prefers typed fields over legacy", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"runtimes": map[string]any{
 				"node": map[string]any{
 					"version": "24",
 				},
-			},
-			"permissions": map[string]any{
-				"contents": "read",
 			},
 		}
 
@@ -1529,12 +1249,9 @@ func TestTypedConfigsBackwardCompatibility(t *testing.T) {
 		// Convert to map
 		reconstructed := config.ToMap()
 
-		// Check that runtimes and permissions are present
+		// Check that runtimes is present
 		if reconstructed["runtimes"] == nil {
 			t.Error("runtimes should be in reconstructed map")
-		}
-		if reconstructed["permissions"] == nil {
-			t.Error("permissions should be in reconstructed map")
 		}
 	})
 }

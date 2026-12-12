@@ -22,7 +22,6 @@ type importAccumulator struct {
 	preAgentStepsBuilder     strings.Builder
 	runtimesBuilder          strings.Builder
 	servicesBuilder          strings.Builder
-	permissionsBuilder       strings.Builder
 	postStepsBuilder         strings.Builder
 	jobsBuilder              strings.Builder // Jobs from imported YAML workflows
 	engines                  []string
@@ -45,9 +44,6 @@ type importAccumulator struct {
 	// engineModelChoiceDeclared records that an import declares a top-level model
 	// or a preference-only engine model choice, including empty values.
 	engineModelChoiceDeclared bool
-	runsOn                    any
-	mergedConcurrency         string
-	mergedJobDiscriminator    string
 	// Best-effort sub-agent frontmatter warnings collected during BFS traversal.
 	warnings       []string
 	subAgentModels []SubAgentModel
@@ -95,10 +91,8 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedPreSteps:          acc.preStepsBuilder.String(),
 		MergedPreAgentSteps:     acc.preAgentStepsBuilder.String(),
 		MergedRuntimes:          acc.runtimesBuilder.String(),
-		MergedRunsOn:            acc.runsOn,
 		MergedRunInstallScripts: acc.runInstallScripts,
 		MergedServices:          acc.servicesBuilder.String(),
-		MergedPermissions:       acc.permissionsBuilder.String(),
 		MergedPostSteps:         acc.postStepsBuilder.String(),
 		MergedJobs:              acc.jobsBuilder.String(),
 		AgentFile:               acc.agentFile,
@@ -117,6 +111,4 @@ func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult
 	result.MergedEngineMCPSessionTimeout = acc.mergedEngineMCPSessionTimeout
 	result.MergedEngineModel = acc.mergedEngineModel
 	result.EngineModelChoiceDeclared = acc.engineModelChoiceDeclared
-	result.MergedConcurrency = acc.mergedConcurrency
-	result.MergedJobDiscriminator = acc.mergedJobDiscriminator
 }
