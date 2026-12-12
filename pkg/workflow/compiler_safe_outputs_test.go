@@ -46,12 +46,12 @@ func TestParseOnSection(t *testing.T) {
 			name: "slash_command with explicit command",
 			frontmatter: map[string]any{
 				"on": map[string]any{
-					"slash_command": map[string]any{},
+					"slash_command": map[string]any{
+						"name": "custom-cmd",
+					},
 				},
 			},
-			workflowData: &WorkflowData{
-				Command: []string{"custom-cmd"},
-			},
+			workflowData:     &WorkflowData{},
 			markdownPath:     "/path/to/test.md",
 			expectedError:    false,
 			expectedCommand:  []string{"custom-cmd"},
@@ -145,7 +145,7 @@ func TestParseOnSection(t *testing.T) {
 					},
 				},
 			},
-			workflowData:        &WorkflowData{CommandCentralized: true},
+			workflowData:        &WorkflowData{},
 			markdownPath:        "/path/to/test.md",
 			expectedError:       false,
 			expectedCommand:     []string{"test"},
@@ -166,7 +166,7 @@ func TestParseOnSection(t *testing.T) {
 					},
 				},
 			},
-			workflowData:               &WorkflowData{LabelCommandDecentralized: true},
+			workflowData:               &WorkflowData{},
 			markdownPath:               "/path/to/test.md",
 			expectedError:              false,
 			expectedReaction:           "eyes",
@@ -417,41 +417,6 @@ func TestCompilerMergeSafeJobsFromIncludedConfigs(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestExtractCommandConfig_CentralizedStrategy(t *testing.T) {
-	c := &Compiler{}
-	names, events, centralized, placeholder := c.extractCommandConfig(map[string]any{
-		"on": map[string]any{
-			"slash_command": map[string]any{
-				"name":     "deploy",
-				"events":   []any{"issue_comment"},
-				"strategy": "centralized",
-			},
-		},
-	})
-
-	assert.Equal(t, []string{"deploy"}, names)
-	assert.Equal(t, []string{"issue_comment"}, events)
-	assert.True(t, centralized)
-	assert.Empty(t, placeholder)
-}
-
-func TestExtractCommandConfig_Placeholder(t *testing.T) {
-	c := &Compiler{}
-	names, events, centralized, placeholder := c.extractCommandConfig(map[string]any{
-		"on": map[string]any{
-			"slash_command": map[string]any{
-				"name":        "review-bot",
-				"placeholder": "to review this PR",
-			},
-		},
-	})
-
-	assert.Equal(t, []string{"review-bot"}, names)
-	assert.Nil(t, events)
-	assert.False(t, centralized)
-	assert.Equal(t, "to review this PR", placeholder)
 }
 
 // TestApplyDefaultTools tests default tool application logic
