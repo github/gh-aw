@@ -260,62 +260,15 @@ func TestResolvedValidate(t *testing.T) {
 }
 
 func TestResolvedDryRun(t *testing.T) {
-	defaultExpr := compilerenv.BuildDefaultMaxDailyAICreditsExpression(constants.DefaultMaxDailyAICredits)
-
-	for _, tc := range []struct {
-		name           string
-		resolved       Resolved
-		hasPerRunLimit bool
-		perRunDisabled bool
-		wantOverride   DryRunOverride
-	}{
-		{
-			name:         "explicit daily converts to per-run",
-			resolved:     Resolved{Limit: "25", Explicit: true, Backend: BackendRepoMemory, ContinueOnError: true, GitHubApp: &githubapp.Config{AppID: "app"}},
-			wantOverride: DryRunOverride{Set: true, Numeric: 25, Raw: "25"},
-		},
-		{
-			name:           "existing positive per-run suppresses override",
-			resolved:       Resolved{Limit: "25", Explicit: true},
-			hasPerRunLimit: true,
-		},
-		{
-			name:           "disabled per-run replaced by explicit daily",
-			resolved:       Resolved{Limit: "25", Explicit: true},
-			perRunDisabled: true,
-			wantOverride:   DryRunOverride{Set: true, Numeric: 25, Raw: "25"},
-		},
-		{
-			name:         "explicit expression converts without numeric value",
-			resolved:     Resolved{Limit: "${{ vars.DAILY_BUDGET }}", Explicit: true},
-			wantOverride: DryRunOverride{Set: true, Numeric: 0, Raw: "${{ vars.DAILY_BUDGET }}"},
-		},
-		{
-			name:     "runtime default leaves unset per-run alone",
-			resolved: Resolved{Limit: defaultExpr},
-		},
-		{
-			name:           "runtime default bounds disabled per-run with default max",
-			resolved:       Resolved{Limit: defaultExpr},
-			perRunDisabled: true,
-			wantOverride:   DryRunOverride{Set: true, Numeric: constants.DefaultMaxAICredits, Raw: "1000"},
-		},
-		{
-			name:           "disabled daily produces no override",
-			resolved:       Resolved{Disabled: true, Explicit: true},
-			perRunDisabled: true,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			suppressed, override := tc.resolved.DryRun(tc.hasPerRunLimit, tc.perRunDisabled)
-			assert.Equal(t, Resolved{Disabled: true}, suppressed)
-			assert.False(t, suppressed.GuardrailEnabled())
-			assert.Equal(t, tc.wantOverride, override)
-
-			// Idempotency: re-applying DryRun on the suppressed result is a no-op.
-			again, secondOverride := suppressed.DryRun(tc.hasPerRunLimit, tc.perRunDisabled)
-			assert.Equal(t, suppressed, again)
-			assert.Equal(t, DryRunOverride{}, secondOverride)
-		})
+	resolved := Resolved{
+		Limit:           "25",
+		Explicit:        true,
+		Backend:         BackendRepoMemory,
+		ContinueOnError: true,
+		GitHubApp:       &githubapp.Config{AppID: "app"},
 	}
+	suppressed := resolved.DryRun()
+	assert.Equal(t, Resolved{Disabled: true}, suppressed)
+	assert.False(t, suppressed.GuardrailEnabled())
+	assert.Equal(t, suppressed, suppressed.DryRun())
 }

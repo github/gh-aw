@@ -130,20 +130,13 @@ func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath stri
 // extractConfigFields extracts scalar and builder-based configuration fields from the
 // frontmatter map and writes them into the appropriate accumulator builders and slices.
 //
-// Side effects: acc.mergedMaxTurns, acc.mergedMaxToolDenials, acc.mergedMaxToolCalls, acc.mergedMaxRuns, acc.mergedMaxAICredits,
-// acc.mcpServersBuilder,
-// acc.safeOutputs, acc.stepsBuilder, acc.runtimesBuilder,
+// Side effects: acc.runsOn, acc.mergedConcurrency, acc.mergedJobDiscriminator,
+// acc.mcpServersBuilder, acc.safeOutputs, acc.stepsBuilder, acc.runtimesBuilder,
 // acc.servicesBuilder, acc.permissionsBuilder.
 func (acc *importAccumulator) extractConfigFields(fm map[string]any, fullPath string) {
 	if acc.runsOn == nil {
 		acc.runsOn = fm["runs-on"]
 	}
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-turns", &acc.mergedMaxTurns)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-tool-denials", &acc.mergedMaxToolDenials)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-tool-calls", &acc.mergedMaxToolCalls)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-runs", &acc.mergedMaxRuns)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-turn-cache-misses", &acc.mergedMaxTurnCacheMisses)
-	acc.extractFirstWinsJSONField(fm, fullPath, "max-ai-credits", &acc.mergedMaxAICredits)
 	acc.extractConcurrencyInImport(fm, fullPath)
 	acc.extractConcurrencyJobDiscriminator(fm, fullPath)
 
@@ -219,17 +212,6 @@ func mustMarshalJSON(v any) []byte {
 		return nil
 	}
 	return data
-}
-func (acc *importAccumulator) extractFirstWinsJSONField(fm map[string]any, fullPath, field string, target *string) {
-	if *target != "" {
-		return
-	}
-	fieldJSON, err := extractFieldJSONFromMap(fm, field, "")
-	if err != nil || fieldJSON == "" || fieldJSON == "null" {
-		return
-	}
-	*target = fieldJSON
-	parserLog.Printf("Extracted %s from import: %s", field, fullPath)
 }
 func (acc *importAccumulator) appendJSONBuilderField(fm map[string]any, field, emptyValue string, builder *strings.Builder) {
 	content, err := extractFieldJSONFromMap(fm, field, emptyValue)

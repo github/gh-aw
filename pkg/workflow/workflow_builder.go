@@ -136,6 +136,7 @@ func (c *Compiler) buildInitialWorkflowData(
 			LSP:            toolsResult.lsp,
 			Enclaves:       enclavesCfg,
 			ModelPolicy:    engineSetup.modelPolicy,
+			Budgets:        engineSetup.budgetsSlice,
 		},
 		EngineConfigSteps: engineSetup.configSteps,
 	}

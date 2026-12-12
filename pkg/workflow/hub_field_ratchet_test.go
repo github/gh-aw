@@ -16,7 +16,7 @@ import (
 
 const maxWorkflowDataFields = 176
 
-const maxFrontmatterConfigFields = 51
+const maxFrontmatterConfigFields = 45
 
 func TestHubStructFieldCountRatchet(t *testing.T) {
 	tests := []struct {
