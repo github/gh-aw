@@ -30,7 +30,11 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 		yaml.WriteString("          container = \"" + image + "\"\n")
 		yaml.WriteString("          mounts = [\"" + strings.Join(mounts, "\", \"") + "\"]\n")
 		yaml.WriteString("          env_vars = [\"GITHUB_SERVER_URL\", \"RUNNER_TEMP\"]\n")
-		fmt.Fprintf(yaml, "          env = { GH_AW_WORK_QUEUE_ROLE = %q }\n", role) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		fmt.Fprintf(yaml, "          env = { GH_AW_WORK_QUEUE_ROLE = %q", role) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		if workQueueSubmitDisabled(workflowData) {
+			yaml.WriteString(", GH_AW_WORK_QUEUE_ALLOW_SUBMIT = \"false\"")
+		}
+		yaml.WriteString(" }\n")
 		yaml.WriteString("          entrypoint = \"node\"\n")
 		yaml.WriteString("          entrypointArgs = [\"" + workQueueMCPServerEntrypoint + "\"]\n")
 		return
@@ -46,6 +50,9 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 	yaml.WriteString("                \"env\": {\n")
 	yaml.WriteString("                  \"RUNNER_TEMP\": \"\\${RUNNER_TEMP}\",\n")
 	yaml.WriteString("                  \"GITHUB_SERVER_URL\": \"\\${GITHUB_SERVER_URL}\",\n")
+	if workQueueSubmitDisabled(workflowData) {
+		yaml.WriteString("                  \"GH_AW_WORK_QUEUE_ALLOW_SUBMIT\": \"false\",\n")
+	}
 	fmt.Fprintf(yaml, "                  \"GH_AW_WORK_QUEUE_ROLE\": %q\n", role) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("                },\n")
 	yaml.WriteString("                \"entrypoint\": \"node\",\n")

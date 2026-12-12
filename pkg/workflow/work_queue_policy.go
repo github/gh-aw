@@ -11,6 +11,10 @@ import (
 
 const workQueueWorkerRunName = workqueueslice.WorkerRunName
 
+func workQueueSubmitDisabled(data *WorkflowData) bool {
+	return data != nil && data.Slices.WorkQueue.Config.DisableSubmit
+}
+
 // captureWorkQueue decodes tools.work-queue from the merged tools map and
 // captures the narrow frontmatter facts needed for policy validation at the
 // parse boundary so validation never reads RawFrontmatter later.
@@ -123,7 +127,7 @@ func validateWorkQueueSafeOutputs(data *WorkflowData) error {
 			return errors.New("work-queue: delegated workflow/repository dispatch requires a trusted per-Claim delivery adapter; use work_queue_dispatch_next")
 		}
 	}
-	if data.LedgerConfig != nil || data.RepoMemoryConfig != nil || data.DriveMemoryConfig != nil {
+	if data.LedgerConfig != nil || data.DriveMemoryConfig != nil || (data.RepoMemoryConfig != nil && workQueueRuntimeRole(data) != "dispatcher") {
 		return errors.New("work-queue: standalone persistent ledger/repository/drive writes require a trusted per-Claim delivery adapter")
 	}
 	return nil
@@ -175,6 +179,9 @@ func workQueuePolicyEnvironment(data *WorkflowData) []string {
 		"        env:\n",
 		"          GH_AW_WORK_QUEUE_ENABLED: \"true\"\n",
 		"          GH_AW_WORK_QUEUE_ROLE: " + fmt.Sprintf("%q", workQueueRuntimeRole(data)) + "\n",
+	}
+	if workQueueSubmitDisabled(data) {
+		lines = append(lines, "          GH_AW_WORK_QUEUE_ALLOW_SUBMIT: \"false\"\n")
 	}
 	if data.Slices.WorkQueue.PolicyJSON != "" {
 		lines = append(lines, workQueuePolicyJSONEnvironment(data.Slices.WorkQueue.PolicyJSON)...)

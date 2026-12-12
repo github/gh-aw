@@ -71,6 +71,8 @@ type ParseFacts struct {
 type Config struct {
 	Enabled                        bool
 	Worker                         bool
+	AllowSubmitConfigured          bool
+	DisableSubmit                  bool
 	RequireAssignment              bool
 	RequireAssignmentExplicitFalse bool
 	SchedulePool                   string
@@ -336,6 +338,14 @@ func decodeMap(m map[string]any) (Config, error) {
 	if worker, ok := m["worker"].(bool); ok {
 		cfg.Worker = worker
 	}
+	if rawAllowSubmit, exists := m["allow-submit"]; exists {
+		allowSubmit, ok := rawAllowSubmit.(bool)
+		if !ok {
+			return Config{}, errors.New("tools.work-queue.allow-submit: requires a boolean and worker: true")
+		}
+		cfg.AllowSubmitConfigured = true
+		cfg.DisableSubmit = !allowSubmit
+	}
 	if required, exists := m["require-assignment"]; exists {
 		if b, ok := required.(bool); ok {
 			if b {
@@ -463,6 +473,9 @@ func Resolve(cfg Config, opts ResolveOptions) (Resolved, error) {
 	}
 	if cfg.Worker && cfg.RequireAssignmentExplicitFalse {
 		return Resolved{}, errors.New("tools.work-queue.require-assignment: queue workers cannot disable assignment validation")
+	}
+	if cfg.AllowSubmitConfigured && !cfg.Worker {
+		return Resolved{}, errors.New("tools.work-queue.allow-submit: requires a boolean and worker: true")
 	}
 
 	scheduledWorker := cfg.Worker && opts.HasScheduleTrigger

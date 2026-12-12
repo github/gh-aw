@@ -69,6 +69,11 @@ func TestDecodeFromTools(t *testing.T) {
 		assert.NotNil(t, cfg.RawMemory)
 	})
 
+	t.Run("allow-submit requires a boolean", func(t *testing.T) {
+		_, err := Decode(map[string]any{"allow-submit": "false"})
+		require.EqualError(t, err, "tools.work-queue.allow-submit: requires a boolean and worker: true")
+	})
+
 	t.Run("backoff decode errors", func(t *testing.T) {
 		tests := []struct {
 			name string

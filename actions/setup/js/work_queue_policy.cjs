@@ -14,7 +14,7 @@ const WORKER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 /** @typedef {{role: string, repository: string, workflow?: string, run_id?: string, run_attempt?: number}} QueueActor */
 /** @typedef {{concurrency: number, max_attempts: number, mode?: "project"}} PolicyPool */
 /** @typedef {{label: string, title_prefix: string, orphaned_after_days?: number}} PolicyIssues */
-/** @typedef {{version: 5, pending_limit: number, issues: PolicyIssues | false, effect_scope: string, workers: string[], pools: Record<string, PolicyPool>}} PolicyEnv */
+/** @typedef {{version: 5, pending_limit: number, prune_claim_branches?: boolean, issues: PolicyIssues | false, effect_scope: string, workers: string[], pools: Record<string, PolicyPool>}} PolicyEnv */
 
 /**
  * @param {unknown} value
@@ -92,10 +92,11 @@ function validatePolicyEnv(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw queueError("policy_invalid", "work queue policy must be an object");
   // prettier-ignore
   if (/** @type {{version?: unknown}} */ (value).version !== 5) throw queueError("unsupported_protocol", "work queue policy environment v5 required");
-  closed(value, ["version", "pending_limit", "issues", "effect_scope", "workers", "pools"], [], "work queue policy", "policy_invalid");
+  closed(value, ["version", "pending_limit", "issues", "effect_scope", "workers", "pools"], ["prune_claim_branches"], "work queue policy", "policy_invalid");
   // prettier-ignore
   const policy = /** @type {PolicyEnv} */ (value);
   policyInteger(policy.pending_limit, 1, MAX_PENDING_WORK, "pending_limit");
+  if (Object.hasOwn(policy, "prune_claim_branches") && typeof policy.prune_claim_branches !== "boolean") throw queueError("policy_invalid", "prune_claim_branches must be a boolean");
   if (policy.issues !== false) {
     closed(policy.issues, ["label", "title_prefix"], ["orphaned_after_days"], "work queue issues", "policy_invalid");
     identity(policy.issues.label, "Issue label", 64);

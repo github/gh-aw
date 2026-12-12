@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { withClaimExecution } = require("./work_queue_claim_scope.cjs");
+const { appendClaimEffects } = require("./work_queue_effect_client.cjs");
 const { createClaimAdapterHandler, preparedAdapterPath, validateAdapter } = require("./work_queue_claim_adapters.cjs");
 const { canonical } = require("./work_queue_codec.cjs");
 const { prepareAdapterContext } = require("./work_queue_prepare_claim_adapter.cjs");
@@ -38,7 +39,7 @@ function configured(pullRequest = true) {
   };
 }
 
-function native() {
+function native(orphan = false) {
   /** @type {Map<string, string | Buffer>} */
   const blobs = new Map([[blobHash("base"), "base"]]);
   /** @type {Map<string, Record<string, any>>} */
@@ -57,7 +58,10 @@ function native() {
       },
     },
     git: {
-      getCommit: async ({ commit_sha }) => ({ data: structuredClone(commits.get(commit_sha)) }),
+      getCommit: async ({ commit_sha }) => {
+        if (orphan) assert.notEqual(commit_sha, BASE);
+        return { data: structuredClone(commits.get(commit_sha)) };
+      },
       getTree: async ({ tree_sha }) => {
         const data = { sha: tree_sha, truncated: false, tree: structuredClone(trees.get(tree_sha)) };
         if (state.mutateReadback && tree_sha !== BASE_TREE) state.mutateReadback(data);
@@ -65,7 +69,7 @@ function native() {
       },
       getRef: async ({ ref }) => {
         if (!refs.has(ref)) throw Object.assign(new Error("missing"), { status: 404 });
-        return { data: { object: { sha: refs.get(ref) } } };
+        return { data: { ref: `refs/${ref}`, object: { type: "commit", sha: refs.get(ref) } } };
       },
       getBlob: async ({ file_sha }) => {
         const text = blobs.get(file_sha);
@@ -81,10 +85,12 @@ function native() {
         if (state.afterBlob) state.afterBlob();
         return { data: { sha } };
       },
-      createTree: async ({ base_tree, tree }) => {
+      createTree: async args => {
+        const { base_tree, tree } = args;
         writes.push("tree");
-        assert.equal(base_tree, BASE_TREE);
-        const base = trees.get(base_tree);
+        if (orphan) assert.ok(!Object.hasOwn(args, "base_tree"));
+        else assert.equal(base_tree, BASE_TREE);
+        const base = orphan ? [] : trees.get(base_tree);
         assert.ok(base);
         const leaves = new Map(base.filter(entry => entry.type !== "tree").map(entry => [entry.path, entry]));
         for (const entry of tree) entry.sha === null ? leaves.delete(entry.path) : leaves.set(entry.path, entry);
@@ -101,7 +107,7 @@ function native() {
       },
       createCommit: async ({ tree, parents, message }) => {
         writes.push("commit");
-        assert.deepEqual(parents, [BASE]);
+        assert.deepEqual(parents, orphan ? [] : [BASE]);
         const sha = hash(canonical({ tree, parents, message }));
         commits.set(sha, { sha, tree: { sha: tree }, parents: parents.map(parent => ({ sha: parent })), message });
         return { data: { sha } };
@@ -137,6 +143,60 @@ async function prepare(root, assignment, handle, adapter, message, github) {
 
 function registerTests({ describe, it }) {
   describe("immutable per-Claim prepared code delivery", () => {
+    it("publishes only the configured memory file as a verified parentless commit", async () => {
+      const root = require("./work_queue_effect_test_helpers.cjs").temporaryDirectory("claim-memory");
+      const assignment = assigned();
+      const adapter = { ...configured(false), mode: "script", "git-tree": { "branch-prefix": "automation/code", "orphan-memory-path": "state/data.json" } };
+      const authorize = async request => ({ claim_handle: request.claim_handle, authorized: true });
+      const message = { type: "code", claim_handle: "h1", files: [{ path: "state/data.json", content: '{"ok":true}\n' }] };
+      try {
+        for (const scenario of ["success", "foreign-file", "foreign-tree", "wrong-parent", "wrong-ref"]) {
+          const host = native(true);
+          const effects = [];
+          if (scenario === "foreign-tree") host.state.mutateReadback = tree => tree.tree.push({ path: "extra", type: "blob", mode: "100644", sha: BASE });
+          if (scenario === "wrong-parent") {
+            const getCommit = host.github.rest.git.getCommit;
+            host.github.rest.git.getCommit = async args => {
+              const { data } = await getCommit(args);
+              return { data: { ...data, parents: [{ sha: BASE }] } };
+            };
+          }
+          if (scenario === "wrong-ref") {
+            const createRef = host.github.rest.git.createRef;
+            host.github.rest.git.createRef = async args => {
+              const result = await createRef(args);
+              host.refs.set(args.ref.slice(5), BASE);
+              return result;
+            };
+          }
+          const input = scenario === "foreign-file" ? { ...message, files: [...message.files, { path: "other.json", content: "{}" }] } : message;
+          await withClaimExecution({ assignment, claim_handle: "h1", authorize, effects }, async () => {
+            const handler = await prepare(root, assignment, "h1", adapter, input, host.github);
+            if (scenario === "success") {
+              const result = await handler(input);
+              assert.equal(host.refs.get(`heads/${result.branch}`), result.commit);
+              assert.deepEqual(host.commits.get(result.commit)?.parents, []);
+              assert.deepEqual(host.writes, ["blob", "tree", "commit", "ref"]);
+              assert.ok(effects.some(effect => effect.kind === "git_ref" && effect.id === result.commit && effect.outcome === "succeeded"));
+              const filename = path.join(root, "verified.jsonl");
+              assert.equal(appendClaimEffects(effects, filename), 1);
+              assert.deepEqual(JSON.parse(fs.readFileSync(filename, "utf8")).resource, { repository: "owner/repo", id: result.commit, claim_ref: `refs/heads/${result.branch}`, claim_ref_prefix: "automation/code" });
+            } else {
+              await assert.rejects(handler(input), /Memory snapshot/);
+              assert.ok(!effects.some(effect => effect.kind === "git_ref" && effect.outcome === "succeeded"));
+              if (scenario === "foreign-file") assert.deepEqual(host.writes, []);
+              if (scenario !== "wrong-ref") assert.equal(host.refs.size, 0);
+            }
+          });
+        }
+        assert.throws(() => validateAdapter({ ...adapter, mode: "prepared" }), /memory script/);
+        assert.throws(() => validateAdapter({ ...adapter, "git-tree": { ...adapter["git-tree"], "base-revision": BASE } }));
+        assert.throws(() => validateAdapter({ ...adapter, "git-tree": { ...adapter["git-tree"], "pull-request": true } }));
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    });
+
     it("rejects an original 2-Claim assignment before authorization, preparation or native effects", async () => {
       const root = require("./work_queue_effect_test_helpers.cjs").temporaryDirectory("claim-code-two-member");
       const assignment = { dispatch_id: "dispatch", claims: [member("dispatch", "h1"), member("dispatch", "h2")] };
@@ -247,6 +307,7 @@ function registerTests({ describe, it }) {
           const pull = host.pulls.get(result.number);
           assert.equal(pull.title, message.title);
           assert.equal(pull.body, message.body);
+          assert.ok(!effects.some(effect => effect.claim_ref));
           assert.ok(effects.length > 0);
           await assert.rejects(handler(message), /only one immutable delivery/);
         });

@@ -54,6 +54,26 @@ func TestWorkQueueMemoryLowering(t *testing.T) {
 	require.Contains(t, generateSafeOutputScriptContent("persist_work_queue_memory", script), "prepareMemorySnapshot(item, JSON.parse(")
 }
 
+func TestWorkQueueMemoryWithoutBase(t *testing.T) {
+	raw := workQueueMemoryFixture()
+	delete(raw, "base-revision")
+	data := memoryWorker(raw)
+	require.NoError(t, validateWorkQueueConfiguration(data))
+	require.NoError(t, validateWorkQueueConfiguration(data))
+	adapter := data.SafeOutputs.ClaimAdapters["persist_work_queue_memory"]
+	encoded, err := json.Marshal(adapter)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), "base-revision")
+	require.Contains(t, string(encoded), `"orphan-memory-path":"memory/snapshot.json"`)
+
+	var authored map[string]any
+	require.NoError(t, json.Unmarshal(encoded, &authored))
+	_, err = parseWorkQueueClaimAdapters(map[string]any{"code": authored})
+	require.ErrorContains(t, err, "reserved")
+	adapter.GitTree.OrphanMemoryPath = ""
+	require.ErrorContains(t, validateWorkQueueGitTreeAdapter("code", adapter), "immutable base")
+}
+
 func TestWorkQueueMemoryValidation(t *testing.T) {
 	for _, test := range []struct {
 		name, field string
@@ -62,6 +82,7 @@ func TestWorkQueueMemoryValidation(t *testing.T) {
 		{"traversal", "path", "../memory.json"}, {"git-metadata", "path", ".GIT/memory.json"},
 		{"control", "path", "memory\t.json"}, {"absolute", "path", "/memory.json"},
 		{"mutable-base", "base-revision", "main"}, {"expression", "branch-prefix", "${{ inputs.prefix }}"},
+		{"null-base", "base-revision", nil}, {"empty-base", "base-revision", ""},
 		{"repository", "target-repo", "${{ github.repository }}"}, {"reserved", "name", "work_queue_read"},
 		{"builtin", "name", "create_issue"}, {"maximum", "max-bytes", 262145}, {"zero", "max-bytes", 0},
 		{"null-name", "name", nil}, {"null-limit", "max-bytes", nil},

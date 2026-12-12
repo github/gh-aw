@@ -22,6 +22,8 @@ type Settings struct {
 	Issues       *IssuesSettings         `json:"issues,omitempty"`
 	// Mode is the repository default tracker mode: ModeIssue or ModeProject.
 	Mode string `json:"mode,omitempty"`
+	// PruneClaimBranches opts in to maintenance cleanup after checkpoint publication.
+	PruneClaimBranches bool `json:"prune_claim_branches,omitempty"`
 }
 
 // Work queue tracker modes.
@@ -48,11 +50,11 @@ type PoolSettings struct {
 // DefaultFrequency schedules a pool's dispatcher when aw.json omits frequency.
 const DefaultFrequency = "every 1h"
 
-// defaultSettings runs one worker at a time and never retries: max_attempts counts the first try.
+// max_attempts includes the first try, so the default permits two retries.
 func defaultSettings() Settings {
 	return Settings{
-		Concurrency: 1, PendingLimit: 4096,
-		Retry: SettingsRetry{MaxAttempts: 1},
+		Concurrency: 16, PendingLimit: 4096,
+		Retry: SettingsRetry{MaxAttempts: 3},
 		Pools: map[string]PoolSettings{}, Mode: ModeIssue,
 	}
 }
@@ -79,12 +81,18 @@ func ParseSettings(data []byte) (Settings, error) {
 	if len(data) == 0 {
 		return settings, nil
 	}
-	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues", "mode", "runs_on"})
+	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues", "mode", "runs_on", "prune_claim_branches"})
 	if err != nil {
 		return Settings{}, err
 	}
 	if err := decodeSettingsScalars(object, &settings); err != nil {
 		return Settings{}, err
+	}
+	if value, ok := object["prune_claim_branches"]; ok {
+		if string(value) != "true" && string(value) != "false" {
+			return Settings{}, settingsError("work_queue.prune_claim_branches", "must be a boolean")
+		}
+		settings.PruneClaimBranches = string(value) == "true"
 	}
 	if value, ok := object["retry"]; ok {
 		settings.Retry, err = parseSettingsRetry(value, "work_queue.retry", settings.Retry)

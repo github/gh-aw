@@ -130,6 +130,7 @@ Compile each work-queue workflow phase.
 	lockContent, err := os.ReadFile(lockPath)
 	require.NoError(t, err)
 	compiled := string(lockContent)
+	require.Contains(t, compiled, "concurrency:\n  group: \"gh-aw-work-queue-worker-${{ github.run_id }}\"")
 	require.NotContains(t, compiled, "GH_AW_WORK_QUEUE_STORAGE")
 	require.NotContains(t, compiled, "WORK_QUEUE_HMAC_SECRET")
 	require.NotContains(t, compiled, "GH_AW_WORK_QUEUE_ISSUES:")
@@ -145,6 +146,7 @@ Compile each work-queue workflow phase.
 	require.Contains(t, activation, constants.WorkQueueSnapshotPath)
 
 	agent := extractJobSection(compiled, string(constants.AgentJobName))
+	require.NotContains(t, agent, "concurrency:")
 	require.Contains(t, agent, `"work-queue"`)
 	require.Contains(t, agent, constants.WorkQueueFinishIntentMount)
 	require.Contains(t, agent, constants.WorkQueueFinishIntentPath)
@@ -519,6 +521,7 @@ Process the assigned work.
 on: workflow_dispatch
 tools:
   work-queue: true
+  repo-memory: true
 safe-outputs:
   dispatch-workflow:
     workflows: [worker]
@@ -532,6 +535,7 @@ Read the queue and dispatch an available Work identity.
 	require.NoError(t, err)
 	require.Contains(t, string(compiled), `work_queue_enabled`)
 	require.Contains(t, string(compiled), `work_queue_workflows`)
+	require.Contains(t, string(compiled), "push_repo_memory.cjs")
 	require.NotContains(t, string(compiled), "WORK_QUEUE_HMAC_SECRET")
 	require.NotContains(t, string(compiled), "capture_work_queue_intent_origin.cjs")
 	require.NotContains(t, string(compiled), "GH_AW_WORK_QUEUE_INTENT_ORIGIN")
@@ -841,12 +845,14 @@ Run the scheduled mission.
 	}
 
 	compiled, parsed := compile(workflow)
+	require.Equal(t, "gh-aw-work-queue-scheduled-worker-${{ github.run_id }}", parsed["concurrency"].(map[string]any)["group"])
 
 	on := parsed["on"].(map[string]any)
 	require.Equal(t, "17 9 * * *", on["schedule"].([]any)[0].(map[string]any)["cron"])
 	require.Contains(t, on["workflow_dispatch"].(map[string]any)["inputs"].(map[string]any), "work_queue_assignment")
 
 	jobs := parsed["jobs"].(map[string]any)
+	require.NotContains(t, jobs[string(constants.AgentJobName)].(map[string]any), "concurrency")
 	scheduleJob := jobs[workQueueScheduleJobName].(map[string]any)
 	require.Equal(t, string(constants.PreActivationJobName), scheduleJob["needs"])
 	scheduleIf := scheduleJob["if"].(string)

@@ -98,6 +98,15 @@ describe("work queue MCP server", () => {
     expect(createWorkQueueTools(setup("worker").snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_submit", "work_queue_claim_finish"]);
   });
 
+  it("keeps read and finish but prevents a leaf worker from staging child Work", () => {
+    vi.stubEnv("GH_AW_WORK_QUEUE_ALLOW_SUBMIT", "false");
+    const { snapshot, intentPath } = setup("worker");
+    expect(createWorkQueueTools(snapshot).map(tool => tool.name)).toEqual(["work_queue_read", "work_queue_claim_finish"]);
+    expect(() => createWorkQueueSubmitTool(snapshot, { intentPath }).handler({ nodes: [{ payload: {} }] })).toThrow("work_queue_worker_submit_disabled");
+    expect(fs.existsSync(intentPath)).toBe(false);
+    expect(createWorkQueueTools(setup("dispatcher").snapshot).map(tool => tool.name)).toContain("work_queue_submit");
+  });
+
   it("reads one pool's states and predicts the next Work by priority then FIFO", () => {
     const test = setup();
     const view = readWorkQueueState(test.snapshot, {});
