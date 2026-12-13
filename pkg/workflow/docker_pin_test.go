@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -197,7 +198,7 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 }
 
 func TestCollectDockerImages_StructuralDiffAddsAnalysisImage(t *testing.T) {
-	workflowData := &WorkflowData{LSPStructuralDiffs: true}
+	workflowData := &WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{StructuralDiffs: true}}}
 
 	images := collectDockerImages(map[string]any{}, workflowData, ActionModeRelease)
 

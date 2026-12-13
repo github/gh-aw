@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/stretchr/testify/assert"
 )
@@ -17,7 +18,7 @@ func TestExperimentalFeatureNoticeClassification(t *testing.T) {
 		compiler.SetBatchMode(batch)
 		data := &WorkflowData{
 			Features: map[string]any{"gh-aw-detection": true},
-			LSP:      map[string]LSPServerConfig{"typescript": {}},
+			Slices:   FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}},
 		}
 		var output bytes.Buffer
 		compiler.emitExperimentalFeatureWarningsTo(data, &output)

@@ -61,7 +61,7 @@ func generateMarksmanInstallStep(name, binDir string, pin *lspMarksmanPin) GitHu
 }
 
 func prependMarkdownLSPPath(data *WorkflowData, command string) string {
-	if _, ok := NewLSPManager(data.LSP).servers["markdown"]; ok {
+	if _, ok := NewLSPManager(data.Slices.LSP.AgentServers).servers["markdown"]; ok {
 		return `export PATH="` + markdownLSPBinDir + `:$PATH" && ` + command
 	}
 	return command

@@ -661,7 +661,7 @@ var experimentalFeatureChecks = []struct {
 		return w.SafeOutputs != nil && (w.SafeOutputs.CreateSecurityAdvisory != nil || w.SafeOutputs.AddSecurityAdvisoryComment != nil)
 	}},
 	{"lsp", func(w *WorkflowData) bool {
-		return len(w.LSP) > 0 || w.LSPStructuralDiffs || len(w.lspMCPExtensions) > 0
+		return w.Slices.LSP.Enabled()
 	}},
 	{"enclaves", hasCloudHypervisorEnclaves},
 	{"plugins", isPluginsEnabled},
