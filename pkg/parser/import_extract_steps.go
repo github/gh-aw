@@ -34,22 +34,6 @@ func (acc *importAccumulator) extractOrderedStepFields(fm map[string]any) {
 		acc.postStepsBuilder.WriteString(postStepsContent + "\n")
 	}
 }
-func (acc *importAccumulator) extractPlugins(fm map[string]any) {
-	values, ok := fm["plugins"].([]any)
-	if !ok {
-		return
-	}
-	for _, value := range values {
-		switch typed := value.(type) {
-		case string:
-			if typed != "" {
-				acc.plugins = append(acc.plugins, typed)
-			}
-		case map[string]any:
-			acc.pluginObjects = append(acc.pluginObjects, typed)
-		}
-	}
-}
 func computeImportRelPath(fullPath, importPath string) string {
 	normalizedFullPath := filepath.ToSlash(fullPath)
 	if idx := strings.LastIndex(normalizedFullPath, "/.github/"); idx >= 0 {

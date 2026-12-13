@@ -27,26 +27,6 @@ func skillRefsToStrings(refs []SkillReference) []string {
 	return skills
 }
 
-func extractFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig) []PluginReference {
-	if len(parsedFrontmatter.PluginReferences) == 0 {
-		return nil
-	}
-	return append([]PluginReference(nil), parsedFrontmatter.PluginReferences...)
-}
-
-// mergeFrontmatterPluginReferences merges the main workflow's structured plugin references
-// with plugin specs imported from shared workflows.
-func mergeFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig, importedPlugins []string, importedPluginObjects []map[string]any) []PluginReference {
-	refs := extractFrontmatterPluginReferences(parsedFrontmatter)
-	for _, imported := range importedPlugins {
-		refs = append(refs, PluginReference{Plugin: imported})
-	}
-	for _, imported := range importedPluginObjects {
-		refs = append(refs, parseRawPluginReferences([]any{imported})...)
-	}
-	return refs
-}
-
 func extractFrontmatterSkillReferences(parsedFrontmatter *FrontmatterConfig) []SkillReference {
 	if len(parsedFrontmatter.SkillReferences) == 0 {
 		return nil

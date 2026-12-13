@@ -70,8 +70,6 @@ type FrontmatterConfig struct {
 	Labels                      []string                     `json:"labels,omitempty"`
 	Skills                      []any                        `json:"skills,omitempty"`
 	SkillReferences             []SkillReference             `json:"-"`
-	Plugins                     []any                        `json:"plugins,omitempty"`
-	PluginReferences            []PluginReference            `json:"-"`
 	GitHubApp                   *GitHubAppConfig             `json:"github-app,omitempty"`
 
 	// Configuration sections - using strongly-typed structs

@@ -135,3 +135,41 @@ func ReferencePattern(whole, unwrapped bool, filter func([]string) []string) Pat
 		return filter(path)
 	}}
 }
+
+func isSecretFallbackExpression(expression *Expression) bool {
+	if expression.Kind == "logical" && expression.Token.Text == "||" {
+		for _, child := range expression.Children {
+			if !isSecretFallbackExpression(child) {
+				return false
+			}
+		}
+		return true
+	}
+	path, ok := Reference(expression)
+	return ok && len(path) == 2 && path[0] == "secrets" && ActionsIdentifier(path[1], false)
+}
+
+// CredentialExpressionPattern permits only named secret references (including
+// || disjunctions) and optional named env, needs.*.outputs.*, or
+// steps.*.outputs.* references, not arbitrary Actions expressions.
+func CredentialExpressionPattern(allowNeeds, allowSteps, allowEnv bool) Pattern {
+	return Pattern{Whole: true, Filter: func(_ string, expression *Expression) []string {
+		if isSecretFallbackExpression(expression) {
+			return []string{}
+		}
+		path, ok := Reference(expression)
+		if !ok {
+			return nil
+		}
+		if allowEnv && len(path) == 2 && path[0] == "env" && ActionsIdentifier(path[1], false) {
+			return []string{}
+		}
+		if len(path) == 4 && path[2] == "outputs" &&
+			(allowNeeds && path[0] == "needs" || allowSteps && path[0] == "steps") &&
+			ActionsIdentifier(path[1], allowSteps && path[0] == "steps") &&
+			ActionsIdentifier(path[3], allowSteps && path[0] == "steps") {
+			return []string{}
+		}
+		return nil
+	}}
+}

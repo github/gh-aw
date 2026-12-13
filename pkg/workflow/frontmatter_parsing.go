@@ -344,9 +344,6 @@ func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[strin
 	if rawSkills, ok := frontmatter["skills"].([]any); ok {
 		config.SkillReferences = parseRawSkillReferences(rawSkills)
 	}
-	if rawPlugins, ok := frontmatter["plugins"].([]any); ok {
-		config.PluginReferences = parseRawPluginReferences(rawPlugins)
-	}
 }
 
 // parseRuntimesConfig redirects legacy typed runtimes parsing through the

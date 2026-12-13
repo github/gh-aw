@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,7 +33,7 @@ func TestNativePeripheralCredentialPolicies(t *testing.T) {
 		t.Run(test.value, func(t *testing.T) {
 			assert.Equal(t, test.secrets, secretsExpressionPattern.MatchString(test.value))
 			assert.Equal(t, test.skills, skillsGitHubTokenExpressionRegexp.MatchString(test.value))
-			assert.Equal(t, test.plugins, pluginGitHubTokenExpressionRegexp.MatchString(test.value))
+			assert.Equal(t, test.plugins, plugins.GitHubTokenExpressionPattern.MatchString(test.value))
 		})
 	}
 }
