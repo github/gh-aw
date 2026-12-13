@@ -3,18 +3,14 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"path"
-	"regexp"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
-	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
 var experimentsLog = logger.New("workflow:compiler_experiments")
@@ -26,104 +22,24 @@ const experimentsCacheDir = "/tmp/gh-aw/experiments"
 const experimentStateFile = experimentsCacheDir + "/state.jsonl"
 
 // ExperimentStorageMode controls how experiment state is persisted across runs.
-type ExperimentStorageMode string
+// Aliased to pkg/workflow/feature/experiments.StorageMode until 02n switches readers onto the slice.
+type ExperimentStorageMode = experiments.StorageMode
 
 const (
 	// ExperimentsStorageCache uses GitHub Actions cache to persist experiment state.
-	ExperimentsStorageCache ExperimentStorageMode = "cache"
+	ExperimentsStorageCache = experiments.StorageCache
 
 	// ExperimentsStorageRepo uses a git branch (repo-memory) to persist experiment state.
 	// This is the default because experiment data is valuable and repo storage is more durable.
-	ExperimentsStorageRepo ExperimentStorageMode = "repo"
+	ExperimentsStorageRepo = experiments.StorageRepo
 
 	// ExperimentsStorageBroker delegates assignment and reporting to an OIDC-authenticated broker.
-	ExperimentsStorageBroker ExperimentStorageMode = "broker"
+	ExperimentsStorageBroker = experiments.StorageBroker
 )
 
 // experimentsBranchPrefix is the git branch prefix used when storage: repo is selected.
 // Branches are named "experiments/{sanitizedWorkflowID}".
 const experimentsBranchPrefix = "experiments"
-
-// experimentsStorageReservedKey is the reserved key in the experiments map that controls storage mode.
-const experimentsStorageReservedKey = "storage"
-
-// experimentNamePattern validates experiment names as identifier-style keys.
-// Experiment names must match [a-zA-Z_][a-zA-Z0-9_]* so they can be used
-// as GitHub Actions step output names and in ${{ experiments.<name> }} expressions without
-// bracket notation.  Names that do not match are skipped with a warning.
-var experimentNamePattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
-
-// experimentVariantsFromConfigs derives the simple name→variants map from a configs map.
-// Returns nil when configs is empty so callers can use len-checks without special-casing.
-func experimentVariantsFromConfigs(configs map[string]*ExperimentConfig) map[string][]string {
-	if len(configs) == 0 {
-		return nil
-	}
-	result := make(map[string][]string, len(configs))
-	for name, cfg := range configs {
-		result[name] = cfg.Variants
-	}
-	return result
-}
-
-// extractExperimentConfigsFromFrontmatter reads the "experiments" map and returns
-// fully-typed ExperimentConfig objects.  Both the bare-array form and the new object
-// form are accepted.
-func extractExperimentConfigsFromFrontmatter(frontmatter map[string]any) map[string]*ExperimentConfig {
-	raw, ok := frontmatter["experiments"]
-	if !ok || raw == nil {
-		return nil
-	}
-	rawMap, ok := raw.(map[string]any)
-	if !ok {
-		return nil
-	}
-	result := make(map[string]*ExperimentConfig, len(rawMap))
-	for name, val := range rawMap {
-		// "storage" is a reserved key that controls persistence mode, not an experiment name.
-		if name == experimentsStorageReservedKey {
-			continue
-		}
-		if !experimentNamePattern.MatchString(name) {
-			experimentsLog.Printf("Skipping experiment %q: name must match [a-zA-Z_][a-zA-Z0-9_]*", name)
-			continue
-		}
-		cfg := extractOneExperimentConfig(name, val)
-		if cfg != nil {
-			result[name] = cfg
-		}
-	}
-	if len(result) == 0 {
-		return nil
-	}
-	return result
-}
-
-// extractExperimentsStorageFromFrontmatter reads the "storage" key from the experiments
-// map and returns the resolved storage mode.  Returns ExperimentsStorageRepo when the
-// key is absent or has an unrecognised value.
-func extractExperimentsStorageFromFrontmatter(frontmatter map[string]any) ExperimentStorageMode {
-	raw, ok := frontmatter["experiments"]
-	if !ok || raw == nil {
-		return ExperimentsStorageRepo
-	}
-	rawMap, ok := raw.(map[string]any)
-	if !ok {
-		return ExperimentsStorageRepo
-	}
-	if storageRaw, ok := rawMap[experimentsStorageReservedKey]; ok {
-		if s, ok := storageRaw.(string); ok {
-			storage := ExperimentStorageMode(s)
-			switch storage {
-			case ExperimentsStorageCache, ExperimentsStorageRepo, ExperimentsStorageBroker:
-				return storage
-			default:
-				experimentsLog.Printf("Unknown experiments storage %q; falling back to %q", s, ExperimentsStorageRepo)
-			}
-		}
-	}
-	return ExperimentsStorageRepo
-}
 
 // experimentsBranchName returns the git branch name used for repo-based experiment storage.
 // Format: "experiments/{sanitizedWorkflowID}"
@@ -141,466 +57,22 @@ func WorkflowStateBranchName(prefix, workflowID string) string {
 	return path.Join(prefix, sanitized)
 }
 
-// extractOneExperimentConfig converts a single raw experiment value into an ExperimentConfig.
-// Returns nil when the value is invalid (e.g. fewer than two variants).
-func extractOneExperimentConfig(name string, val any) *ExperimentConfig {
-	switch v := val.(type) {
-	case []string, []any:
-		variants := extractExperimentVariants(v)
-		if len(variants) >= 2 {
-			return &ExperimentConfig{Variants: variants}
-		}
-	case map[string]any:
-		return extractExperimentConfigObject(name, v)
-	}
-	return nil
-}
-
-func extractExperimentVariants(raw any) []string {
-	switch v := raw.(type) {
-	case []string:
-		return v
-	case []any:
-		var variants []string
-		for _, item := range v {
-			if s, ok := item.(string); ok {
-				variants = append(variants, s)
-			}
-		}
-		return variants
-	default:
-		return nil
-	}
-}
-
-func extractExperimentConfigObject(name string, raw map[string]any) *ExperimentConfig {
-	varRaw, ok := raw["variants"]
-	if !ok {
-		experimentsLog.Printf("Skipping experiment %q: object form requires 'variants' field", name)
-		return nil
-	}
-	cfg := &ExperimentConfig{Variants: extractExperimentVariants(varRaw)}
-	if len(cfg.Variants) < 2 {
-		experimentsLog.Printf("Skipping experiment %q: must have at least 2 variants", name)
-		return nil
-	}
-	applyExperimentConfigMetadata(cfg, raw)
-	return cfg
-}
-
-func applyExperimentConfigMetadata(cfg *ExperimentConfig, raw map[string]any) {
-	if d, ok := raw["description"].(string); ok {
-		cfg.Description = d
-	}
-	if m, ok := raw["metric"].(string); ok {
-		cfg.Metric = m
-	}
-	if window, ok := raw["adoption_window"].(string); ok {
-		cfg.OutcomeWindow = window
-	}
-	if sd, ok := raw["start_date"].(string); ok {
-		cfg.StartDate = sd
-	}
-	if ed, ok := raw["end_date"].(string); ok {
-		cfg.EndDate = ed
-	}
-	applyExperimentConfigAdvancedMetadata(cfg, raw)
-}
-
-func applyExperimentConfigAdvancedMetadata(cfg *ExperimentConfig, raw map[string]any) {
-	if n, ok := extractIntField(raw["issue"]); ok {
-		cfg.Issue = n
-	}
-	if weightRaw, ok := raw["weight"]; ok {
-		cfg.Weight = extractIntSlice(weightRaw)
-	}
-	if h, ok := raw["hypothesis"].(string); ok {
-		cfg.Hypothesis = h
-	}
-	if smRaw, ok := raw["secondary_metrics"]; ok {
-		cfg.SecondaryMetrics = parseStringSliceAny(smRaw, nil)
-	}
-	if gmRaw, ok := raw["guardrail_metrics"]; ok {
-		cfg.GuardrailMetrics = extractGuardrailMetrics(gmRaw)
-	}
-	applyExperimentConfigLifecycleMetadata(cfg, raw)
-}
-
-func applyExperimentConfigLifecycleMetadata(cfg *ExperimentConfig, raw map[string]any) {
-	if n, ok := extractIntField(raw["min_samples"]); ok {
-		cfg.MinSamples = n
-	}
-	if at, ok := raw["analysis_type"].(string); ok {
-		cfg.AnalysisType = at
-	}
-	if decisionRaw, ok := raw["decision"].(map[string]any); ok {
-		cfg.Decision = extractExperimentDecisionConfig(decisionRaw)
-	}
-	if tagsRaw, ok := raw["tags"]; ok {
-		cfg.Tags = parseStringSliceAny(tagsRaw, nil)
-	}
-	if notifyRaw, ok := raw["notify"].(map[string]any); ok {
-		cfg.Notify = extractExperimentNotify(notifyRaw)
-	}
-	if continualRaw, ok := raw["continual"].(map[string]any); ok {
-		cfg.Continual = extractContinualExperimentConfig(continualRaw)
-	}
-}
-
-func extractExperimentNotify(raw map[string]any) *ExperimentNotify {
-	notify := &ExperimentNotify{}
-	hasNotify := false
-	if n, ok := extractIntField(raw["discussion"]); ok {
-		notify.Discussion = n
-		hasNotify = true
-	}
-	if n, ok := extractIntField(raw["issue"]); ok {
-		notify.Issue = n
-		hasNotify = true
-	}
-	if hasNotify {
-		return notify
-	}
-	return nil
-}
-
-func extractExperimentDecisionConfig(raw map[string]any) *ExperimentDecisionConfig {
-	cfg := &ExperimentDecisionConfig{}
-	configured := false
-	if value, ok := extractNonNegativeFloat(raw["minimum_effect"]); ok {
-		cfg.MinimumEffect = value
-		configured = true
-	}
-	if value, ok := extractNonNegativeFloat(raw["regression_tolerance"]); ok {
-		cfg.RegressionTolerance = &value
-		configured = true
-	}
-	if value, ok := extractFloat(raw["confidence"]); ok && value > 0 && value < 1 {
-		cfg.Confidence = value
-		configured = true
-	}
-	if !configured {
-		return nil
-	}
-	return cfg
-}
-
-func extractNonNegativeFloat(raw any) (float64, bool) {
-	value, ok := extractFloat(raw)
-	return value, ok && value >= 0
-}
-
-func extractFloat(raw any) (float64, bool) {
-	var value float64
-	switch number := raw.(type) {
-	case float64:
-		value = number
-	case float32:
-		value = float64(number)
-	case int:
-		value = float64(number)
-	case int64:
-		value = float64(number)
-	case uint64:
-		value = float64(number)
-	default:
-		return 0, false
-	}
-	if math.IsNaN(value) || math.IsInf(value, 0) {
-		return 0, false
-	}
-	return value, true
-}
-
-func extractContinualExperimentConfig(raw map[string]any) *ContinualExperimentConfig {
-	seed, ok := raw["seed"].(string)
-	ramp := extractIntSlice(raw["ramp"])
-	if !ok || seed == "" || len(ramp) == 0 {
-		return nil
-	}
-	return &ContinualExperimentConfig{Seed: seed, Ramp: ramp}
-}
-
-// extractIntField converts a numeric any value to int.
-// Returns (int(value), true) on success; (0, false) when val is nil, not a supported
-// numeric type, negative, or out of int range.
-// float64 values that are not integral (e.g. 12.9) are rejected.
-func extractIntField(val any) (int, bool) {
-	switch n := val.(type) {
-	case int:
-		if n < 0 {
-			return 0, false
-		}
-		return n, true
-	case int64:
-		if n < 0 || n > math.MaxInt {
-			return 0, false
-		}
-		return int(n), true
-	case uint64:
-		if n > uint64(math.MaxInt) {
-			return 0, false
-		}
-		return int(n), true
-	case float64:
-		// Reject non-integral or out-of-range float64 values.
-		if n < 0 || n > float64(math.MaxInt) || n != math.Trunc(n) {
-			return 0, false
-		}
-		return int(n), true
-	}
-	return 0, false
-}
-
-// extractGuardrailMetrics converts a raw guardrail_metrics value into a []GuardrailMetric.
-// Each entry must be a map with "name" and "threshold" string fields.
-func extractGuardrailMetrics(raw any) []GuardrailMetric {
-	items, ok := raw.([]any)
-	if !ok {
-		return nil
-	}
-	var result []GuardrailMetric
-	for _, item := range items {
-		m, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		name, ok := m["name"].(string)
-		if !ok {
-			continue
-		}
-		direction, ok := m["direction"].(string)
-		if !ok {
-			direction = ""
-		}
-		threshold := extractGuardrailThreshold(m["threshold"])
-		if name == "" || threshold == "" {
-			continue
-		}
-		result = append(result, GuardrailMetric{
-			Name:      name,
-			Direction: direction,
-			Threshold: threshold,
-		})
-	}
-	return result
-}
-
-func extractGuardrailThreshold(raw any) string {
-	switch v := raw.(type) {
-	case string:
-		return v
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	case int:
-		return strconv.Itoa(v)
-	case int64:
-		return strconv.FormatInt(v, 10)
-	case uint64:
-		return strconv.FormatUint(v, 10)
-	default:
-		return ""
-	}
-}
-
-// extractIntSlice converts a raw value to a []int, accepting []any of numeric values.
-func extractIntSlice(raw any) []int {
-	switch v := raw.(type) {
-	case []int:
-		return v
-	case []any:
-		var result []int
-		for _, item := range v {
-			switch n := item.(type) {
-			case int:
-				result = append(result, n)
-			case int64:
-				result = append(result, int(n))
-			case uint64:
-				result = append(result, int(n))
-			case float64:
-				result = append(result, int(n))
-			}
-		}
-		return result
-	}
-	return nil
-}
-
 // ParseExperimentMetricEvalReference returns the referenced eval question ID when metric
 // declares an eval-backed success metric.
-// Supported forms:
-//   - eval:<id>
-//   - evals.<id>
-//   - evals.<id>.<suffix> (suffix reserved for future derived metrics)
 func ParseExperimentMetricEvalReference(metric string) (string, bool) {
-	trimmed := strings.TrimSpace(metric)
-	if trimmed == "" {
-		return "", false
-	}
-	if rest, ok := strings.CutPrefix(trimmed, "eval:"); ok {
-		return strings.TrimSpace(rest), true
-	}
-	if rest, ok := strings.CutPrefix(trimmed, "evals."); ok {
-		rest = strings.TrimSpace(rest)
-		if rest == "" {
-			return "", true
-		}
-		id, _, _ := strings.Cut(rest, ".")
-		return id, true
-	}
-	return "", false
+	return experiments.ParseMetricEvalReference(metric)
 }
 
 // ParseExperimentMetricGraderReference returns the referenced grader ID when metric
 // declares a grader-backed metric.
-// Supported forms:
-//   - grader:<id>
-//   - graders.<id>
-//   - graders.<id>.<suffix> (suffix reserved for future derived metrics)
 func ParseExperimentMetricGraderReference(metric string) (string, bool) {
-	trimmed := strings.TrimSpace(metric)
-	if trimmed == "" {
-		return "", false
-	}
-	if rest, ok := strings.CutPrefix(trimmed, "grader:"); ok {
-		return strings.TrimSpace(rest), true
-	}
-	if rest, ok := strings.CutPrefix(trimmed, "graders."); ok {
-		rest = strings.TrimSpace(rest)
-		if rest == "" {
-			return "", true
-		}
-		id, _, _ := strings.Cut(rest, ".")
-		return id, true
-	}
-	return "", false
+	return experiments.ParseMetricGraderReference(metric)
 }
 
 // ParseExperimentMetricOutcomeReference returns the adoption kind for a supported
 // adoption:<kind> metric. An unrecognized kind retains the prefix match with an empty kind.
 func ParseExperimentMetricOutcomeReference(metric string) (string, bool) {
-	kind, ok := strings.CutPrefix(strings.TrimSpace(metric), "adoption:")
-	if !ok {
-		return "", false
-	}
-	switch strings.TrimSpace(kind) {
-	case "accepted":
-		return "accepted", true
-	case "zero_touch":
-		return "zero_touch", true
-	default:
-		return "", true
-	}
-}
-
-// validateExperimentMetricReferences validates outcome kinds and maturity windows,
-// and ensures metrics that reference evals or graders point to declared IDs.
-func validateExperimentMetricReferences(configs map[string]*ExperimentConfig, evalsCfg evals.Config, graders *GradersConfig) error {
-	if len(configs) == 0 {
-		return nil
-	}
-
-	evalIDs := map[string]struct{}{}
-	for _, q := range evalsCfg.Questions {
-		if q.ID != "" {
-			evalIDs[q.ID] = struct{}{}
-		}
-	}
-	graderIDs := map[string]struct{}{}
-	if graders != nil {
-		for id, def := range graders.Graders {
-			if id == "" || def == nil || (def.Enabled != nil && !*def.Enabled) {
-				continue
-			}
-			graderIDs[id] = struct{}{}
-		}
-	}
-
-	for experimentName, cfg := range configs {
-		if cfg == nil {
-			continue
-		}
-		if cfg.OutcomeWindow != "" && cfg.OutcomeWindow != "auto" {
-			window, err := time.ParseDuration(cfg.OutcomeWindow)
-			if err != nil || window <= 0 {
-				return fmt.Errorf("experiments.%s.adoption_window: invalid value %q. Expected \"auto\" or a positive Go duration. Example: adoption_window: 72h", experimentName, cfg.OutcomeWindow)
-			}
-		}
-		if cfg.Continual != nil {
-			if len(cfg.Variants) != 2 {
-				return fmt.Errorf("experiments.%s.continual: exactly two variants are required (control, candidate)", experimentName)
-			}
-			if err := validateContinualRamp(experimentName, cfg.Continual); err != nil {
-				return err
-			}
-		}
-		if err := validateExperimentMetricReference(experimentName, "metric", cfg.Metric, evalIDs, graderIDs); err != nil {
-			return err
-		}
-		for _, metric := range cfg.SecondaryMetrics {
-			if err := validateExperimentMetricReference(experimentName, "secondary_metrics", metric, evalIDs, graderIDs); err != nil {
-				return err
-			}
-		}
-		for _, guardrail := range cfg.GuardrailMetrics {
-			if err := validateExperimentMetricReference(
-				experimentName, "guardrail_metrics", guardrail.Name, evalIDs, graderIDs,
-			); err != nil {
-				return err
-			}
-		}
-	}
-
-	return nil
-}
-
-func validateExperimentMetricReference(
-	experimentName, field, metric string,
-	evalIDs, graderIDs map[string]struct{},
-) error {
-	if strings.HasPrefix(strings.TrimSpace(metric), "outcome:") {
-		return fmt.Errorf("experiments.%s.%s: outcome: metrics have been removed; use adoption:accepted or adoption:zero_touch", experimentName, field)
-	}
-	if kind, referencesOutcome := ParseExperimentMetricOutcomeReference(metric); referencesOutcome && kind == "" {
-		return fmt.Errorf("experiments.%s.%s: unknown adoption metric %q. Expected adoption:accepted or adoption:zero_touch. Example: metric: adoption:accepted", experimentName, field, metric)
-	}
-	referencedEvalID, referencesEval := ParseExperimentMetricEvalReference(metric)
-	if referencesEval {
-		if referencedEvalID == "" {
-			return fmt.Errorf("experiments.%s.%s: expected eval reference format eval:<question_id>; provide a declared eval question id", experimentName, field)
-		}
-		if _, ok := evalIDs[referencedEvalID]; !ok {
-			if len(evalIDs) == 0 {
-				return fmt.Errorf("experiments.%s.%s: references eval %q but no evals are declared", experimentName, field, referencedEvalID)
-			}
-			return fmt.Errorf("experiments.%s.%s: references unknown eval %q", experimentName, field, referencedEvalID)
-		}
-	}
-	referencedGraderID, referencesGrader := ParseExperimentMetricGraderReference(metric)
-	if referencesGrader {
-		if referencedGraderID == "" {
-			return fmt.Errorf("experiments.%s.%s: expected grader reference format grader:<grader_id>; provide a declared grader id", experimentName, field)
-		}
-		if _, ok := graderIDs[referencedGraderID]; !ok {
-			if len(graderIDs) == 0 {
-				return fmt.Errorf("experiments.%s.%s: references grader %q but no graders are declared", experimentName, field, referencedGraderID)
-			}
-			return fmt.Errorf("experiments.%s.%s: references unknown grader %q", experimentName, field, referencedGraderID)
-		}
-	}
-	return nil
-}
-
-func validateContinualRamp(name string, cfg *ContinualExperimentConfig) error {
-	previous := 0
-	for _, percentage := range cfg.Ramp {
-		if percentage <= previous || percentage > 100 {
-			return fmt.Errorf("experiments.%s.continual.ramp: expected strictly increasing percentages in range 1..100, for example [10,25,50]", name)
-		}
-		previous = percentage
-	}
-	return nil
+	return experiments.ParseMetricOutcomeReference(metric)
 }
 
 // generateExperimentSteps creates the steps that pick and upload A/B experiment variants.

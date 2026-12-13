@@ -29,7 +29,6 @@ type importAccumulator struct {
 	plugins                  []string
 	pluginObjects            []map[string]any
 	gradersBuilder           strings.Builder
-	experimentsBuilder       strings.Builder
 	runInstallScripts        bool // true if any imported workflow sets runtimes.node.run-install-scripts: true
 	agentFile                string
 	agentImportSpec          string
@@ -81,7 +80,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedPlugins:           acc.plugins,
 		MergedPluginObjects:     acc.pluginObjects,
 		MergedGraders:           acc.gradersBuilder.String(),
-		MergedExperiments:       acc.experimentsBuilder.String(),
 		MergedMarkdown:          acc.markdownBuilder.String(),
 		ImportPaths:             acc.importPaths,
 		PromptImports:           acc.promptImports,
