@@ -112,9 +112,4 @@ type FrontmatterConfig struct {
 	// ExperimentConfigs holds the fully-typed experiment metadata, populated alongside
 	// Experiments during frontmatter parsing.  Keys match those of Experiments.
 	ExperimentConfigs map[string]*ExperimentConfig `json:"-"`
-
-	// Graders configures deterministic graders that compute metrics from
-	// post-agent trace files. Can be {} for zero-config (all built-ins) or a map
-	// of grader IDs with optional enabled/script overrides.
-	Graders any `json:"graders,omitempty"`
 }

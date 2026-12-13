@@ -622,16 +622,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// or workflowData.Model is empty, so no extra guard is needed here.
 	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Experiments)
 
-	// Extract deterministic graders configuration, including graders contributed by imports.
-	gradersFrontmatter, err := mergeImportedGradersFrontmatter(frontmatter, importsResult.MergedGraders)
-	if err != nil {
-		return fmt.Errorf("failed to merge graders from imports: %w", err)
-	}
-	gradersConfig, err := c.parseGradersFromFrontmatter(gradersFrontmatter)
-	if err != nil {
-		return fmt.Errorf("invalid graders configuration: %w", err)
-	}
-	workflowData.Graders = gradersConfig
 	if err := validateExperimentMetricReferences(workflowData.Slices.Experiments.Experiments, workflowData.Slices.Evals, workflowData.Graders); err != nil {
 		return fmt.Errorf("invalid experiments configuration: %w", err)
 	}

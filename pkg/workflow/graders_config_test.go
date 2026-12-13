@@ -198,30 +198,6 @@ func TestResearchEvidenceModeValidation(t *testing.T) {
 	}
 }
 
-func TestLoadBuiltinGraderRegistry(t *testing.T) {
-	registry, err := loadBuiltinGraderRegistry([]byte(`{
-		"zeta": {"name": "Zeta", "description": "listed first", "unit": "count", "min": 0, "research": {"source": "ignored"}},
-		"alpha": {"name": "Alpha", "unit": "ratio", "direction": "higher_is_better", "threshold": 0.8, "min": 0, "max": 1}
-	}`))
-	require.NoError(t, err)
-	assert.Equal(t, []BuiltinGraderMeta{
-		{ID: "zeta", Name: "Zeta", Description: "listed first", Unit: "count", Min: new(0.0)},
-		{ID: "alpha", Name: "Alpha", Unit: "ratio", Direction: "higher_is_better", Threshold: new(0.8), Min: new(0.0), Max: new(1.0)},
-	}, registry)
-
-	for name, catalog := range map[string]string{
-		"array":        `[]`,
-		"duplicate":    `{"a": {"name": "A"}, "a": {"name": "B"}}`,
-		"scalar entry": `{"a": 1}`,
-	} {
-		_, err := loadBuiltinGraderRegistry([]byte(catalog))
-		require.Error(t, err, name)
-	}
-
-	require.NoError(t, builtinGraderLoadErr)
-	require.NotEmpty(t, BuiltinGraderRegistry)
-}
-
 func TestGraderEnvironmentRoundTrip(t *testing.T) {
 	cfg, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{
 		"loops": map[string]any{"name": "'${{ secrets.DO_NOT_EVALUATE }}", "config": map[string]any{"data": strings.Repeat("x", 6000)}},
@@ -267,17 +243,6 @@ func TestGradersRunOnlyInConclusion(t *testing.T) {
 	}
 }
 
-func TestMergeImportedGradersFrontmatter(t *testing.T) {
-	merged, err := mergeImportedGradersFrontmatter(map[string]any{"graders": map[string]any{
-		"loops": map[string]any{"threshold": 8},
-	}}, `{"loops":{"threshold":2,"enabled":true},"trajectory-ndtw":{}}`)
-	require.NoError(t, err)
-	cfg, err := ParseGradersFromFrontmatter(merged)
-	require.NoError(t, err)
-	assert.InDelta(t, 8.0, *cfg.Graders["loops"].Threshold, 1e-9)
-	assert.Contains(t, cfg.EnabledGraderIDs(), "trajectory-ndtw")
-}
-
 func TestCustomGraderManifestPartition(t *testing.T) {
 	cfg, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{
 		"custom-z": map[string]any{"script": "return '${{ secrets.DO_NOT_EVALUATE }}'.length"},
@@ -296,26 +261,6 @@ func TestCustomGraderManifestPartition(t *testing.T) {
 	assert.NotContains(t, custom, "${{")
 	assert.Contains(t, custom, "GH_AW_CUSTOM_GRADER_MANIFEST")
 	assert.Len(t, buildGraderManifest(cfg, true).Graders, 2)
-}
-
-func TestAuthoredOperationalValueMergesImportedMetadata(t *testing.T) {
-	merged, err := mergeImportedGradersFrontmatter(map[string]any{
-		"graders": map[string]any{"operational-value": map[string]any{"threshold": 1}},
-	}, `{"operational-value":{"script":"return [{id: 'score', value: 1}]","direction":"higher_is_better"}}`)
-	require.NoError(t, err)
-	cfg, err := ParseGradersFromFrontmatter(merged)
-	require.NoError(t, err)
-	assert.Equal(t, "return [{id: 'score', value: 1}]", cfg.Graders["operational-value"].Script)
-	assert.NotNil(t, cfg.Graders["operational-value"].Threshold)
-}
-
-func TestAuthoredOperationalValueDoesNotSilentlyOverrideImportedRun(t *testing.T) {
-	merged, err := mergeImportedGradersFrontmatter(map[string]any{
-		"graders": map[string]any{"operational-value": map[string]any{"script": "return [{id: 'score', value: 1}]"}},
-	}, `{"operational-value":{"run":"./score.sh","threshold":1}}`)
-	require.NoError(t, err)
-	_, err = ParseGradersFromFrontmatter(merged)
-	require.ErrorContains(t, err, "graders.operational-value.run has been removed")
 }
 
 func TestCustomGradersRunAfterConclusionWithoutCredentials(t *testing.T) {

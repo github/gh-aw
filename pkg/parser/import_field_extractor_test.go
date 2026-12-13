@@ -279,9 +279,13 @@ imports:
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.NoError(t, err, "ProcessImportsFromFrontmatterWithSource should succeed")
 
-	assert.NotEmpty(t, importsResult.MergedGraders, "MergedGraders should be populated from shared .md import")
-	assert.Contains(t, importsResult.MergedGraders, "custom-score", "MergedGraders should contain the imported grader")
-	assert.Contains(t, importsResult.MergedGraders, "lower_is_better", "MergedGraders should contain grader metadata")
+	require.Len(t, importsResult.Frontmatters, 1, "Frontmatters should contain the shared .md import")
+	assert.Equal(t, "shared/grader.md", importsResult.Frontmatters[0].Path, "Frontmatter entry should track the import path")
+	gradersMap, ok := importsResult.Frontmatters[0].Frontmatter["graders"].(map[string]any)
+	require.True(t, ok, "Frontmatter graders should be a map")
+	customScore, ok := gradersMap["custom-score"].(map[string]any)
+	require.True(t, ok, "Imported graders should contain custom-score")
+	assert.Equal(t, "lower_is_better", customScore["direction"], "Imported grader should preserve metadata")
 }
 
 // TestEnvFieldConflictBetweenImports verifies that defining the same env var in two different
