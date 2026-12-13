@@ -129,7 +129,7 @@ func extractCustomJobTimeoutMinutes(job *Job, jobName string, configMap map[stri
 		job.TimeoutMinutes = int(v)
 		job.TimeoutMinutesExpression = ""
 	case uint64:
-		if v == 0 || uint64(int(v)) != v {
+		if v == 0 || v > uint64(math.MaxInt) {
 			return customJobTimeoutMinutesError(jobName, v)
 		}
 		job.TimeoutMinutes = int(v)

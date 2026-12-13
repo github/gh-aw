@@ -718,7 +718,9 @@ jobs:
   md_job:
     runs-on: ubuntu-latest
     steps:
-      - run: echo from-md
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
   activation:
     steps:
       - id: act_first
@@ -741,7 +743,9 @@ jobs:
         ports:
           - 5432:5432
     steps:
-      - run: echo from-yaml
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
   activation:
     steps:
       - id: act_second
@@ -795,6 +799,12 @@ Mixed Markdown and YAML jobs and services workflow.
 
 	require.Contains(t, compiled.Jobs, "md_job")
 	require.Contains(t, compiled.Jobs, "yaml_job")
+	for _, name := range []string{"md_job", "yaml_job"} {
+		require.Len(t, compiled.Jobs[name].Steps, 1, name)
+		inputs, ok := compiled.Jobs[name].Steps[0]["with"].(map[string]any)
+		require.True(t, ok, name)
+		require.Equal(t, 1, inputs["fetch-depth"], name)
+	}
 
 	// Agent job receives merged services from both Markdown and YAML imports.
 	agentServices := compiled.Jobs["agent"].Services
@@ -809,4 +819,31 @@ Mixed Markdown and YAML jobs and services workflow.
 		}
 	}
 	require.Equal(t, []string{"act_first", "act_second", "act_third", "act_main"}, stepIDs)
+}
+
+func TestImportedYAMLJobRejectsOverflowedTimeout(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "imported-yaml-job-timeout")
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "worker.yml"), []byte(`name: Imported worker
+on: workflow_dispatch
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9223372036854775808
+    steps:
+      - run: echo worker
+`), 0o644))
+
+	workflowPath := filepath.Join(tmpDir, "main.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+imports:
+  - ./worker.yml
+---
+Import a worker with an out-of-range timeout.
+`), 0o644))
+
+	require.ErrorContains(t, NewCompiler().CompileWorkflow(workflowPath), "job 'worker' timeout-minutes must be a positive integer, got 9223372036854775808")
 }
