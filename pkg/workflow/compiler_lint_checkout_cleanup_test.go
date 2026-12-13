@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/require"
 )
@@ -56,7 +57,7 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			compiler := NewCompiler(WithLint(true))
 			var generated strings.Builder
 			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{
-				CheckoutConfigs: []*CheckoutConfig{{Path: tc.path, CleanGitCredentials: true}},
+				Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Path: tc.path, CleanGitCredentials: true}}}},
 			})
 			require.NoError(t, err)
 			block := generated.String()
@@ -110,7 +111,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			}
 			compiler := NewCompiler()
 			var generated strings.Builder
-			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{CheckoutConfigs: configs})
+			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: configs}}})
 			require.NoError(t, err)
 			block := generated.String()
 			for _, token := range []string{"CONTROL_TOKEN", "ONE_TOKEN", "TWO_TOKEN"} {

@@ -334,11 +334,11 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		return err
 	}
 	workflowLog.Printf("Validating cross-repo checkout paths")
-	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.CheckoutConfigs, markdownPath)
+	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.Slices.Checkout.Entries, markdownPath)
 	c.warnCheckoutRefWithSteps(workflowData, markdownPath)
 	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
-	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.CheckoutConfigs)
+	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.Slices.Checkout.Entries)
 	c.warnNestedPublicationAlerts(workflowData.SafeOutputs, markdownPath)
 	for _, validation := range validations {
 		workflowLog.Printf("%s", validation.logMessage)

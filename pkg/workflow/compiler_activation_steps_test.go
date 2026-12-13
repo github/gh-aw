@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -236,10 +237,10 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 	t.Run("stages SDK agents even when the PR checkout is disabled", func(t *testing.T) {
 		prCheckout := false
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			On:              "on:\n  pull_request:\n  workflow_call:\n",
-			InlinedImports:  true,
-			EngineConfig:    &EngineConfig{ID: "copilot", CopilotSDK: true},
-			CheckoutConfigs: []*CheckoutConfig{{PullRequest: &prCheckout}},
+			On:             "on:\n  pull_request:\n  workflow_call:\n",
+			InlinedImports: true,
+			EngineConfig:   &EngineConfig{ID: "copilot", CopilotSDK: true},
+			Slices:         FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{PullRequest: &prCheckout}}}},
 		})
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)

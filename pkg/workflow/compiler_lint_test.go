@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/require"
@@ -243,7 +244,7 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 			data := &WorkflowData{
 				SourceDocument: document, RawFrontmatter: document.Frontmatter,
 				ParsedFrontmatter: &FrontmatterConfig{},
-				On:                tt.validatedOn, CheckoutExplicitlyDisabled: true,
+				On:                tt.validatedOn, Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
 			}
 			compiler := NewCompiler(WithLint(true))
 			compiler.SetSkipValidation(true)
@@ -264,7 +265,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	data := &WorkflowData{
 		SourceDocument: document, RawFrontmatter: document.Frontmatter,
 		ParsedFrontmatter: &FrontmatterConfig{},
-		On:                "on: pull_request_target", CheckoutExplicitlyDisabled: true,
+		On:                "on: pull_request_target", Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
 	}
 	compiler := NewCompiler(WithLint(true))
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))

@@ -321,7 +321,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 		data := &WorkflowData{AI: "copilot", Permissions: "permissions:\n  contents: read"}
 		outputs := NewCompiler().buildMainJobOutputs(data)
 		assert.Equal(t, "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}", outputs["checkout_pr_invalidated"])
-		data.CheckoutDisabled = true
+		data.Slices.Checkout.Disabled = true
 		assert.NotContains(t, NewCompiler().buildMainJobOutputs(data), "checkout_pr_invalidated")
 	})
 	t.Run("core outputs are always present", func(t *testing.T) {

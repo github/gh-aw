@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -384,10 +385,10 @@ Say hello.
 func TestSystemPromptCheckoutBindingAvailability(t *testing.T) {
 	data := &WorkflowData{
 		Env: "env:\n  CHECKOUT_PATH: ${{ secrets.PRIVATE_VALUE }}\n",
-		CheckoutConfigs: []*CheckoutConfig{
+		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{Repository: "${{ steps.agent-only.outputs.repo }}", Path: "${{ env.CHECKOUT_PATH }}", Fetch: []string{"${{ needs.ready.outputs.ref }}", "${{ needs.later.outputs.ref }}"}},
 			{Repository: "${{ inputs.repositories }}", Path: "related", Multi: true},
-		},
+		}}},
 	}
 	checkouts, bindings := systemPromptCheckouts(data, []string{"ready"})
 	require.Len(t, checkouts, 2)

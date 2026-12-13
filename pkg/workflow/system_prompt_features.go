@@ -172,7 +172,7 @@ func systemPromptCheckouts(data *WorkflowData, activationNeeds []string) ([]map[
 	var checkouts []map[string]any
 	bindings := make(map[string]string)
 	environment := parseEnvYAMLSection(data.Env)
-	for _, checkout := range data.CheckoutConfigs {
+	for _, checkout := range data.Slices.Checkout.Entries {
 		if checkout == nil {
 			continue
 		}

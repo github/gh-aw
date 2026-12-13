@@ -20,8 +20,8 @@ func (c *Compiler) warnCheckoutRefWithSteps(data *WorkflowData, markdownPath str
 		return
 	}
 
-	checkoutRefWarningLog.Printf("Checking %d checkout config(s) for untrusted refs before host steps", len(data.CheckoutConfigs))
-	checkoutMgr := NewCheckoutManager(data.CheckoutConfigs)
+	checkoutRefWarningLog.Printf("Checking %d checkout config(s) for untrusted refs before host steps", len(data.Slices.Checkout.Entries))
+	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
 	defaultCheckout := checkoutMgr.GetDefaultCheckoutOverride()
 	for _, entry := range checkoutMgr.ordered {
 		if entry.isDefault() && (entry != defaultCheckout || !c.shouldAddCheckoutStep(data)) {

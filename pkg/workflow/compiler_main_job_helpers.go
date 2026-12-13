@@ -238,7 +238,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if needsDetectionCheckoutState(data) {
 		outputs["checkout_state"] = "${{ steps.capture_checkout_state.outputs.state }}"
 	}
-	if checkoutError := dynamicCheckoutFailureOutput(data.CheckoutConfigs); checkoutError != "" {
+	if checkoutError := dynamicCheckoutFailureOutput(data.Slices.Checkout.Entries); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}
 	if data.LSPStructuralDiffs && !data.UseSamples {

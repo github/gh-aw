@@ -11,8 +11,7 @@ import (
 
 var checkoutManagerLog = logger.New("workflow:checkout_manager")
 
-// CheckoutConfig is an alias for checkout.Entry kept for compatibility across
-// downstream compiler builders until readers migrate to workflowData.Slices.Checkout.
+// CheckoutConfig is an alias for checkout.Entry used across checkout builders and helpers.
 type CheckoutConfig = checkout.Entry
 
 // checkoutKey uniquely identifies a checkout target used for grouping/deduplication.
