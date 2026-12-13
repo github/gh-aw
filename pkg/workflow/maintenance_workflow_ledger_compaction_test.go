@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -199,10 +200,10 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 					Centralized: true,
 				},
 			},
-		},
-		CheckoutConfigs: []*CheckoutConfig{
-			{Repository: "org/side-a", Current: true},
-			{Repository: "org/side-b", Current: true},
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+				{Repository: "org/side-a", Current: true},
+				{Repository: "org/side-b", Current: true},
+			}},
 		},
 		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 	}

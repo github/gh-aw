@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -1075,13 +1076,13 @@ func TestGenerateSafeOutputsConfigCreatePullRequestAutoMergeMethod(t *testing.T)
 
 func TestGenerateSafeOutputsConfigInjectsCurrentCheckoutPatchWorkspacePath(t *testing.T) {
 	data := &WorkflowData{
-		CheckoutConfigs: []*CheckoutConfig{
+		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Repository: "caido/proxy-frontend",
 				Path:       "./proxy-frontend",
 				Current:    true,
 			},
-		},
+		}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -1113,12 +1114,12 @@ func TestGenerateSafeOutputsConfigInjectsCurrentCheckoutPatchWorkspacePath(t *te
 
 func TestGenerateSafeOutputsConfigSkipsPatchWorkspacePathForExplicitTargetRepoWhenCurrentRepoIsWorkflowRepo(t *testing.T) {
 	data := &WorkflowData{
-		CheckoutConfigs: []*CheckoutConfig{
+		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Path:    "./proxy-frontend",
 				Current: true,
 			},
-		},
+		}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},

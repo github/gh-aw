@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/stretchr/testify/require"
 )
@@ -69,12 +70,12 @@ func TestCompilerLintRetainedMultiRepoCheckouts(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}},
-		CheckoutConfigs: []*CheckoutConfig{
+		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{Path: "./control"},
 			{Repository: "example/one", Path: "./one", GitHubToken: "${{ secrets.ONE_TOKEN }}"},
 			{Repository: "example/two", Path: "./two", GitHubToken: "${{ secrets.TWO_TOKEN }}", CleanGitCredentials: true},
 			{Repository: "example/docs", Path: "./wiki", Wiki: true},
-		},
+		}}},
 	}
 	block := strings.Join(compiler.buildSharedPRCheckoutSteps(data), "")
 	require.Contains(t, block, "token: ${{ secrets.ONE_TOKEN }}")

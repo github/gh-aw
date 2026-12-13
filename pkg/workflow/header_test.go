@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/require"
 )
@@ -102,9 +103,9 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 				},
 			},
 			WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"issues": true}),
+			Checkout:  checkout.Resolved{Entries: []*CheckoutConfig{{Repository: "my-org/target-repo", Current: true}}},
 		},
-		CheckoutConfigs: []*CheckoutConfig{{Repository: "my-org/target-repo", Current: true}},
-		SafeOutputs:     &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
+		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 	}}
 	paths := []string{
 		"agentics-maintenance.yml",

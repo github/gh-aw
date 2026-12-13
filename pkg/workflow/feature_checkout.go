@@ -44,11 +44,5 @@ func (c *Compiler) resolveCheckout(
 	}
 
 	workflowData.Slices.Checkout = resolved
-	// Keep WorkflowData checkout compatibility fields populated until 02b
-	// switches downstream readers onto workflowData.Slices.Checkout.
-	workflowData.CheckoutConfigs = resolved.Entries
-	workflowData.CheckoutDisabled = resolved.Disabled
-	workflowData.CheckoutExplicitlyDisabled = resolved.ExplicitlyDisabled
-	workflowData.CheckoutSkipDefault = resolved.SkipDefault
 	return nil
 }

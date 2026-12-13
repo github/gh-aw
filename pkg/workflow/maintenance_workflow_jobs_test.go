@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -20,10 +21,10 @@ func TestGenerateMaintenanceWorkflow_IssueLabel(t *testing.T) {
 			err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 				WorkflowDataList: []*WorkflowData{{
 					Name: "test",
-					CheckoutConfigs: []*CheckoutConfig{{
+					Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{
 						Repository: "org/target",
 						Current:    true,
-					}},
+					}}}},
 					SafeOutputs: &SafeOutputsConfig{
 						CreateIssues: &CreateIssuesConfig{Expires: 24},
 					},

@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/stretchr/testify/assert"
@@ -497,10 +498,10 @@ func TestDefaultCheckoutUsesTriggerRef(t *testing.T) {
 		expected bool
 	}{
 		{name: "default checkout", data: &WorkflowData{}, expected: true},
-		{name: "checkout ref override", data: &WorkflowData{CheckoutConfigs: []*CheckoutConfig{{Ref: "main"}}}},
-		{name: "additional repository checkout", data: &WorkflowData{CheckoutConfigs: []*CheckoutConfig{{Repository: "owner/other"}}}, expected: true},
-		{name: "wiki checkout", data: &WorkflowData{CheckoutConfigs: []*CheckoutConfig{{Wiki: true}}}},
-		{name: "disabled checkout", data: &WorkflowData{CheckoutDisabled: true}},
+		{name: "checkout ref override", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Ref: "main"}}}}}},
+		{name: "additional repository checkout", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Repository: "owner/other"}}}}}, expected: true},
+		{name: "wiki checkout", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Wiki: true}}}}}},
+		{name: "disabled checkout", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Disabled: true}}}},
 		{name: "custom checkout", data: &WorkflowData{CustomSteps: "      - uses: actions/checkout@v4\n"}},
 		{name: "trial checkout", data: &WorkflowData{}, trial: true},
 	}

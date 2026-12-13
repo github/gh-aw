@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1242,7 +1243,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 			MarkdownContent: "Test prompt",
 			EngineConfig:    &EngineConfig{ID: "copilot"},
 			ParsedTools:     &ToolsConfig{},
-			CheckoutConfigs: checkoutConfigs,
+			Slices:          FeatureSlices{Checkout: checkout.Resolved{Entries: checkoutConfigs}},
 		}
 	}
 

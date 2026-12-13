@@ -265,7 +265,7 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 	steps := opts.steps
 	outputs := opts.outputs
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
-		if checkoutError := dynamicCheckoutFailureOutput(data.CheckoutConfigs); checkoutError != "" {
+		if checkoutError := dynamicCheckoutFailureOutput(data.Slices.Checkout.Entries); checkoutError != "" {
 			outputs["checkout_error"] = checkoutError
 		}
 	}
