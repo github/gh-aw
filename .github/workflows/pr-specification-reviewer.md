@@ -35,6 +35,9 @@ permissions:
   pull-requests: read
   copilot-requests: write
 strict: true
+checkout:
+  # Materialize the base tree before the compiler checks out the PR head.
+  ref: ${{ github.event.pull_request.base.sha }}
 network:
   allowed: []
 imports:
@@ -166,6 +169,8 @@ using already available local objects; never fetch missing objects. If the captu
 head is unavailable locally, report incomplete review without editing or pushing.
 Use `git show <base-sha>:<path>` or read-only GitHub content reads at that SHA to
 recover the pre-change contract, and compare it with the PR-head document.
+For local diffs, compare the captured base and head SHAs directly. Do not use
+`HEAD^` as a substitute for the PR base.
 Never judge conformance only against a specification weakened by the same PR.
 Use local-only git operations; never fetch, pull, push, install packages,
 execute PR code, run tests, or invoke conformance scripts in this static review.
