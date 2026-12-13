@@ -14,6 +14,8 @@ import (
 // require() resolution that inline `node -e` scripts expect.
 const EvalCompat = "process.argv.splice(1, 1);\nrequire = require(\"node:module\").createRequire(require(\"node:path\").join(process.cwd(), \"inline.cjs\"));\n"
 
+const scriptFilePerm os.FileMode = 0o600
+
 // Command builds an *exec.Cmd for file with args using t.Context().
 func Command(t testing.TB, file string, args ...string) *exec.Cmd {
 	t.Helper()
@@ -53,7 +55,7 @@ func Script(t testing.TB, name, source string) string {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(source), scriptFilePerm); err != nil {
 		t.Fatalf("nodejstest.Script(%q): %v", name, err)
 	}
 	return path

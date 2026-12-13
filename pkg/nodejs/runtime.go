@@ -30,6 +30,8 @@ import (
 
 var log = logger.New("nodejs:runtime")
 
+const stagedFilePerm fs.FileMode = 0o600
+
 //go:embed host.cjs
 var hostScript []byte
 
@@ -491,11 +493,11 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 	}
 	hostPath := filepath.Join(staging, "host.cjs")
 	workerPath := filepath.Join(staging, "worker.cjs")
-	if err := os.WriteFile(hostPath, hostScript, 0o600); err != nil {
+	if err := os.WriteFile(hostPath, hostScript, stagedFilePerm); err != nil {
 		_ = os.RemoveAll(staging)
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
-	if err := os.WriteFile(workerPath, workerScript, 0o600); err != nil {
+	if err := os.WriteFile(workerPath, workerScript, stagedFilePerm); err != nil {
 		_ = os.RemoveAll(staging)
 		return nil, fmt.Errorf("nodejs: runtime failed to start: %w", err)
 	}
