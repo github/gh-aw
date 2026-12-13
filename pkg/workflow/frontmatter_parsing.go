@@ -341,9 +341,6 @@ func validateSafeOutputRunsOn(value any) error {
 }
 
 func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) {
-	if rawSkills, ok := frontmatter["skills"].([]any); ok {
-		config.SkillReferences = parseRawSkillReferences(rawSkills)
-	}
 	if rawPlugins, ok := frontmatter["plugins"].([]any); ok {
 		config.PluginReferences = parseRawPluginReferences(rawPlugins)
 	}

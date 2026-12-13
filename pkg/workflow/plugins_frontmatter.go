@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
 var pluginGitHubTokenExpressionRegexp = credentialExpressionPattern(true, true, true)
@@ -72,7 +73,7 @@ func (c *Compiler) validatePlugins(workflowData *WorkflowData) error {
 		if looksLikeAmbiguousSHA(parsed.ref) {
 			return fmt.Errorf("plugins[%d]: ref %q looks like a truncated or malformed commit SHA; use the full 40-character lowercase SHA or a branch/tag name", i, parsed.ref)
 		}
-		if !parsed.isFullSHA && (!skillRefCharsRegexp.MatchString(parsed.ref) || strings.Contains(parsed.ref, "..")) {
+		if !parsed.isFullSHA && !skills.IsValidNonSHARef(parsed.ref) {
 			return fmt.Errorf("plugins[%d]: ref %q contains unsupported characters; expected letters, digits, '.', '_', '-', and '/', starting with a letter or digit and not containing '..', for example v1.2.3", i, parsed.ref)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/goccy/go-yaml"
 )
 
@@ -26,6 +27,7 @@ type workflowBuildContext struct {
 	frontmatter *parser.FrontmatterResult
 	markdownDir string
 	document    *aw.Document
+	skills      skills.Config
 
 	engineSetup  *engineSetupResult
 	toolsResult  *toolsProcessingResult
@@ -80,6 +82,7 @@ func newWorkflowBuildContext(parseResult *frontmatterParseResult) *workflowBuild
 		frontmatter: parseResult.frontmatterResult,
 		markdownDir: parseResult.markdownDir,
 		document:    parseResult.document,
+		skills:      parseResult.skills,
 	}
 }
 
@@ -136,6 +139,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
+	applySkillsSlice(ctx.workflowData, ctx.skills)
 	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, engineSetup.importsResult); err != nil {
 		var fcErr *frontmatterConfigError
 		if errors.As(err, &fcErr) {

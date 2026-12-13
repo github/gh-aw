@@ -9,24 +9,6 @@ import (
 
 // Frontmatter extraction helpers for workflow builder.
 
-func skillRefsToStrings(refs []SkillReference) []string {
-	if len(refs) == 0 {
-		return nil
-	}
-
-	skills := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		if ref.Skill == "" {
-			continue
-		}
-		skills = append(skills, ref.Skill)
-	}
-	if len(skills) == 0 {
-		return nil
-	}
-	return skills
-}
-
 func extractFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig) []PluginReference {
 	if len(parsedFrontmatter.PluginReferences) == 0 {
 		return nil
@@ -45,13 +27,6 @@ func mergeFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig, impo
 		refs = append(refs, parseRawPluginReferences([]any{imported})...)
 	}
 	return refs
-}
-
-func extractFrontmatterSkillReferences(parsedFrontmatter *FrontmatterConfig) []SkillReference {
-	if len(parsedFrontmatter.SkillReferences) == 0 {
-		return nil
-	}
-	return append([]SkillReference(nil), parsedFrontmatter.SkillReferences...)
 }
 
 // extractYAMLSections extracts YAML configuration sections from frontmatter

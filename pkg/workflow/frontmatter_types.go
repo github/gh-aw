@@ -68,8 +68,6 @@ type FrontmatterConfig struct {
 	Strict                      *bool                        `json:"strict,omitempty"`  // Pointer to distinguish unset from false
 	Private                     *bool                        `json:"private,omitempty"` // If true, workflow cannot be added to other repositories
 	Labels                      []string                     `json:"labels,omitempty"`
-	Skills                      []any                        `json:"skills,omitempty"`
-	SkillReferences             []SkillReference             `json:"-"`
 	Plugins                     []any                        `json:"plugins,omitempty"`
 	PluginReferences            []PluginReference            `json:"-"`
 	GitHubApp                   *GitHubAppConfig             `json:"github-app,omitempty"`
