@@ -16,7 +16,7 @@ permissions:
 engine: pi
 model: copilot/claude-opus-5.5
 skills:
-  - githubnext/cracktro/skills/cracktro@5eb24da574e4c51dc243a370bbc216a4c7340dae
+  - githubnext/cracktro/skills/cracktro@a154bd0bcd56b4d8c6df70fd719814af41ebe2a2
 pre-agent-steps:
   - name: Prepare Cracktro preview runtime
     run: node .github/scripts/prepare_cracktro.mjs --workflow-runtime

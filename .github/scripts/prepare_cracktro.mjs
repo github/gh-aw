@@ -5,9 +5,9 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const RELEASE = "v0.2.4";
-const REVISION = "5eb24da574e4c51dc243a370bbc216a4c7340dae";
-const SHA256 = "2268a46ddf4b73071011b9249561eda275ebac8c3f871175cb31c855d729d1fb";
+const RELEASE = "v0.4.1";
+const REVISION = "a154bd0bcd56b4d8c6df70fd719814af41ebe2a2";
+const SHA256 = "db2210cf81bdc8ac537feef316aedb5f34abae2d6a59da12cc00ec35f1c78631";
 const ARCHIVE = `https://codeload.github.com/githubnext/cracktro/tar.gz/${REVISION}`;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
