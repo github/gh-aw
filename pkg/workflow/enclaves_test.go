@@ -784,6 +784,9 @@ Check the health endpoint.
 			if runtime != "" {
 				content = strings.Replace(content, "      port:", "      runtime: "+runtime+"\n      port:", 1)
 			}
+			if runtime != "docker" {
+				content = strings.Replace(content, "runtime: docker", "runtime: cloud-hypervisor", 1)
+			}
 			require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
 			require.NoError(t, NewCompiler(WithSkipValidation(false)).CompileWorkflow(workflowPath))
 			lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
@@ -822,26 +825,33 @@ func TestServerEnclavePolicy(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
 	server := &enclaves.ServerConfig{Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64), Port: 3000, Healthcheck: "/", Sensitivity: "trusted"}
 	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: server}}
+	data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
 	require.NoError(t, validateEnclavesConfig(data))
 	data.RunsOn = "runs-on: self-hosted"
 	require.ErrorContains(t, validateEnclavesConfig(data), "GitHub-hosted")
 	data.RunsOn = ""
 	data.SandboxConfig.Agent.Runtime = AgentRuntimeDockerSudoIptables
 	require.ErrorContains(t, validateEnclavesConfig(data), "docker-sudo-iptables")
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+	data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
 	for _, level := range []string{"", "internal", "confidential", "sealed"} {
 		server.Sensitivity = level
 		require.ErrorContains(t, validateEnclavesConfig(data), "sensitivity")
 	}
 	server.Sensitivity = "public"
-	require.NoError(t, validateEnclavesConfig(data))
-	for _, runtime := range []string{"", "cloud-hypervisor", "docker"} {
+	for _, runtime := range []string{"", "cloud-hypervisor"} {
 		server.Runtime = runtime
+		require.NoError(t, validateEnclavesConfig(data))
+		data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+		require.ErrorContains(t, validateEnclavesConfig(data), "require sandbox.agent.runtime: cloud-hypervisor")
 		data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
-		require.ErrorContains(t, validateEnclavesConfig(data), "use sandbox.agent.runtime: docker")
 	}
+	server.Runtime = "docker"
+	require.ErrorContains(t, validateEnclavesConfig(data), "cannot be mixed")
 	server.Runtime = ""
+	data.NetworkPermissions.Firewall.Version = "v0.29.28"
+	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.29")
 	data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+	require.NoError(t, validateEnclavesConfig(data))
 	data.NetworkPermissions.Firewall.Version = "v0.29.27"
 	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.28")
 }
