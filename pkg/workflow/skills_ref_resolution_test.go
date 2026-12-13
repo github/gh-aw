@@ -9,19 +9,19 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func newTestSkillWorkflowData(skills []string) *WorkflowData {
-	refs := make([]SkillReference, 0, len(skills))
-	for _, s := range skills {
+func newTestSkillWorkflowData(specs []string) *WorkflowData {
+	refs := make([]SkillReference, 0, len(specs))
+	for _, s := range specs {
 		refs = append(refs, SkillReference{Skill: s})
 	}
-	return &WorkflowData{
-		Skills:          append([]string(nil), skills...),
-		SkillReferences: refs,
-	}
+	data := &WorkflowData{}
+	applySkillsSlice(data, skills.Config{References: refs})
+	return data
 }
 
 func withCapturedStderr(t *testing.T, fn func()) string {

@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-
-	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
 // resolveFrontmatterSkillRefs pins non-SHA remote skill refs (owner/repo[/path]@ref) to
@@ -23,28 +21,12 @@ func (c *Compiler) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath 
 	if data == nil {
 		return
 	}
-	if data.Slices.Skills.Enabled() {
-		pinned := skills.Config{References: slices.Clone(data.Slices.Skills.References)}
-		for i := range pinned.References {
-			pinned.References[i].Skill = c.resolveSkillRefSpec(data, markdownPath, pinned.References[i].Skill, i)
-		}
-		applySkillsSlice(data, pinned)
-		return
+	pinned := data.Slices.Skills
+	pinned.References = slices.Clone(pinned.References)
+	for i := range pinned.References {
+		pinned.References[i].Skill = c.resolveSkillRefSpec(data, markdownPath, pinned.References[i].Skill, i)
 	}
-	if len(data.SkillReferences) > 0 {
-		for i := range data.SkillReferences {
-			data.SkillReferences[i].Skill = c.resolveSkillRefSpec(data, markdownPath, data.SkillReferences[i].Skill, i)
-		}
-		for i := range data.Skills {
-			if i < len(data.SkillReferences) {
-				data.Skills[i] = data.SkillReferences[i].Skill
-			}
-		}
-		return
-	}
-	for i := range data.Skills {
-		data.Skills[i] = c.resolveSkillRefSpec(data, markdownPath, data.Skills[i], i)
-	}
+	applySkillsSlice(data, pinned)
 }
 
 // resolveSkillRefSpec resolves a single skills[] entry, returning the (possibly

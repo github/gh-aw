@@ -3,7 +3,7 @@
 **Date**: 2026-12-13\
 **Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
-**Related**: [PR #88183](https://github.com/github/gh-aw/pull/88183), [Issue #88177](https://github.com/github/gh-aw/issues/88177)
+**Related**: [PR #88183](https://github.com/github/gh-aw/pull/88183), [Issue #88177](https://github.com/github/gh-aw/issues/88177), [shared feature-slice pattern](87097-introduce-feature-slices-with-pre-activation-skip-conditions.md)
 
 ## Context
 
@@ -30,6 +30,7 @@ Forces:
 2. **Decode in both compile paths.** `validateMainWorkflowSchemaAndEventFilters` (file) and `parseStringFrontmatter` (string) call `decodeSection(..., skills.Decode)`. The result is carried on `frontmatterParseResult.skills`.
 3. **Populate the slice and compatibility fields through one adapter.** `applySkillsSlice` (`pkg/workflow/feature_skills.go`) sets `WorkflowData.Slices.Skills` and fills `SkillReferences` and `Skills` from that output.
 4. **Pin through the slice.** `resolveFrontmatterSkillRefs` clones `Slices.Skills.References`, pins each non-SHA remote ref, and writes the result back with `applySkillsSlice`. The original decoded config is not modified.
+   Public APIs that compile pre-parsed data first carry caller edits from the compatibility fields into the slice.
 5. **Remove the duplicate decoding.** Remove the `skills` decoding from `parseFrontmatterReferences`, the matching typed fields, and the builder copy. Keep the legacy helpers in `skills_frontmatter.go` only as thin delegates (`SkillReference` alias, `looksLikeAmbiguousSHA`, `parsedSkillRefSpec`) for remaining readers.
 6. **Share the credential expression policy.** The `secrets`/`needs`/`steps`/`env` expression pattern moves into `actionslanguageservice.CredentialExpressionPattern`, which the skills slice and `expression_reference_policy.go` both use.
 
