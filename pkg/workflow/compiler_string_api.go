@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
 var compilerStringAPILog = logger.New("workflow:compiler_string_api")
@@ -32,6 +33,7 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
+	syncSkillsFromCompatibilityFields(workflowData)
 	if err := c.validateWorkflowData(workflowData, markdownPath); err != nil {
 		return "", err
 	}
@@ -128,12 +130,18 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 		compilerStringAPILog.Printf("ParseWorkflowString: schema validation failed for %s", cleanPath)
 		return nil, err
 	}
+	skillsCfg, err := decodeSection(frontmatterForValidation, skills.FieldName, skills.Decode)
+	if err != nil {
+		compilerStringAPILog.Printf("ParseWorkflowString: skills validation failed for %s: %v", cleanPath, err)
+		return nil, err
+	}
 
 	compilerStringAPILog.Printf("ParseWorkflowString: frontmatter validated, frontmatter_fields=%d", len(frontmatterForValidation))
 
 	// Build parse result to reuse the rest of the orchestrator pipeline
 	parsed := createFrontmatterParseResult(cleanPath, []byte(content), result, frontmatterForValidation)
 	parsed.document = document
+	parsed.skills = skillsCfg
 	return parsed, nil
 }
 

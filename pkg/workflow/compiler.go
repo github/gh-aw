@@ -75,7 +75,8 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
-	return c.CompileWorkflowData(workflowData, markdownPath)
+	_, err = c.compileWorkflowDataWithResult(workflowData, markdownPath)
+	return err
 }
 
 // resetForParse resets per-workflow parse state while preserving long-lived
@@ -651,7 +652,12 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 // CompileWorkflowDataWithResult compiles pre-parsed workflow content into GitHub Actions YAML
 // and returns the post-compile results needed by downstream callers (safe update,
 // authorization verification, and SBOM export) without writing them onto workflowData.
-func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
+func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) {
+	syncSkillsFromCompatibilityFields(workflowData)
+	return c.compileWorkflowDataWithResult(workflowData, markdownPath)
+}
+
+func (c *Compiler) compileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
 	// Track compilation time for performance monitoring
 	startTime := time.Now()
 	defer func() {
