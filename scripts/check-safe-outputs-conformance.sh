@@ -2740,7 +2740,7 @@ check_transport_integrity
 # allow-private-repos: true; runtime lists MUST NOT fetch LFS or submodules.
 echo "Running RCR-001: Runtime Repository-List Checkouts..."
 check_runtime_repository_checkouts() {
-    local parser="pkg/workflow/checkout_config_parser.go"
+    local parser="pkg/workflow/feature/checkout/checkout.go"
     local runtime="actions/setup/js/checkout_dynamic.cjs"
     local failed=0
 
@@ -3702,16 +3702,16 @@ check_imported_config_precedence() {
     fi
 
     # Explicit local steer (including false) removes the imported value before merging.
-    if ! grep -A2 -E 'topRawSafeOutputs\["steer"\]' "$imports" | grep -q 'delete(config, "steer")'; then
+    if ! grep -qE 'authored\.keys\["steer"\]' "$imports" || ! grep -q 'delete(config, "steer")' "$imports"; then
         log_high "CFG-001: Explicit local safe-outputs.steer does not take precedence over imported steer"
         failed=1
     fi
     # Imported create-pull-request fields apply only when the local field is omitted.
-    if ! grep -qE 'localConfig\["expires"\]; !defined' "$imports"; then
+    if ! grep -qE 'if !authored\.prExpires' "$imports"; then
         log_high "CFG-001: Imported create-pull-request.expires may override an explicit local value"
         failed=1
     fi
-    if ! grep -qE 'localConfig\["draft"\]; !defined' "$imports"; then
+    if ! grep -qE 'if !authored\.prDraft' "$imports"; then
         log_high "CFG-001: Imported create-pull-request.draft may override an explicit local value"
         failed=1
     fi
