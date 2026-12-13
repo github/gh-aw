@@ -93,11 +93,13 @@ func TestHasMCPServers(t *testing.T) {
 			name: "workflow with mcp-scripts enabled",
 			workflowData: &WorkflowData{
 				Tools: map[string]any{},
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"test-tool": {
-							Name: "test-tool",
-							Run:  "echo test",
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"test-tool": {
+								Name: "test-tool",
+								Run:  "echo test",
+							},
 						},
 					},
 				},
@@ -210,11 +212,13 @@ func TestHasMCPServers_EdgeCases(t *testing.T) {
 	t.Run("mcp-scripts without feature flag", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Tools: map[string]any{},
-			MCPScripts: &MCPScriptsConfig{
-				Tools: map[string]*MCPScriptToolConfig{
-					"test-tool": {
-						Name: "test-tool",
-						Run:  "echo test",
+			Slices: FeatureSlices{
+				MCPScripts: MCPScriptsConfig{
+					Tools: map[string]*MCPScriptToolConfig{
+						"test-tool": {
+							Name: "test-tool",
+							Run:  "echo test",
+						},
 					},
 				},
 			},

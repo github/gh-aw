@@ -42,13 +42,13 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 			case "claude":
 				assert.False(t, data.BashDisabled)
 				allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(
-					data.Tools, data.SafeOutputs, data.CacheMemoryConfig, data.DriveMemoryConfig, data.MCPScripts, data.SandboxConfig, false)
+					data.Tools, data.SafeOutputs, data.CacheMemoryConfig, data.DriveMemoryConfig, &data.Slices.MCPScripts, data.SandboxConfig, false)
 				for _, grant := range tt.grants {
 					assert.Contains(t, strings.Split(allowed, ","), grant)
 				}
 			case "copilot":
 				assert.False(t, data.BashDisabled)
-				args := NewCopilotEngine().computeCopilotToolArguments(data.Tools, data.SafeOutputs, data.MCPScripts, data)
+				args := NewCopilotEngine().computeCopilotToolArguments(data.Tools, data.SafeOutputs, &data.Slices.MCPScripts, data)
 				for _, grant := range tt.grants {
 					assert.Contains(t, args, grant)
 				}
@@ -91,11 +91,11 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 				}
 			case "codex":
 				assert.True(t, data.BashDisabled)
-				require.True(t, IsMCPScriptsEnabled(data.MCPScripts))
+				require.True(t, data.Slices.MCPScripts.Enabled())
 				assert.NotContains(t, getMCPCLIExcludeFromAgentConfig(data), "mcpscripts")
-				require.Contains(t, data.MCPScripts.Tools, "read-sighthound-findings")
-				require.Contains(t, data.MCPScripts.Tools, "read-sighthound-summary")
-				assert.Equal(t, "cat /tmp/gh-aw/agent/sighthound/summary.md", data.MCPScripts.Tools["read-sighthound-summary"].Run)
+				require.Contains(t, data.Slices.MCPScripts.Tools, "read-sighthound-findings")
+				require.Contains(t, data.Slices.MCPScripts.Tools, "read-sighthound-summary")
+				assert.Equal(t, "cat /tmp/gh-aw/agent/sighthound/summary.md", data.Slices.MCPScripts.Tools["read-sighthound-summary"].Run)
 			default:
 				t.Fatalf("unexpected engine: %s", ResolveEngineID(data))
 			}
@@ -111,7 +111,7 @@ func TestSighthoundFindingsReader(t *testing.T) {
 	compiler.SetWorkflowIdentifier("sighthound-security-scan")
 	data, err := compiler.ParseWorkflowFile(filepath.Join("..", "..", ".github", "workflows", "sighthound-security-scan.md"))
 	require.NoError(t, err)
-	command := data.MCPScripts.Tools["read-sighthound-findings"].Run
+	command := data.Slices.MCPScripts.Tools["read-sighthound-findings"].Run
 	const inputPath = "/tmp/gh-aw/agent/sighthound/actionable.json"
 	require.Contains(t, command, inputPath)
 	command = strings.ReplaceAll(command, inputPath, `"$1"`)

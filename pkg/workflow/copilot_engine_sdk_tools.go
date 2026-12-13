@@ -116,7 +116,7 @@ func hasCopilotSDKMCPTools(workflowData *WorkflowData) bool {
 	if workflowData == nil {
 		return false
 	}
-	if HasSafeOutputsEnabled(workflowData.SafeOutputs) || IsMCPScriptsEnabled(workflowData.MCPScripts) || usesWebFetchMCPForEngine(NewCopilotEngine(), workflowData) {
+	if HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.Slices.MCPScripts.Enabled() || usesWebFetchMCPForEngine(NewCopilotEngine(), workflowData) {
 		return true
 	}
 	if len(workflowData.lspMCPExtensions) > 0 {

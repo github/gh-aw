@@ -48,7 +48,9 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		MCPScripts:      mcpScriptsConfig,
+		Slices: FeatureSlices{
+			MCPScripts: *mcpScriptsConfig,
+		},
 		Tools:           make(map[string]any),
 		FrontmatterHash: "stabletesthash1234567890abcdef",
 		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{

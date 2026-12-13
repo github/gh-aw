@@ -43,12 +43,14 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 // is masked immediately after generation, before any other operations.
 func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 	workflowData := &WorkflowData{
-		MCPScripts: &MCPScriptsConfig{
-			Tools: map[string]*MCPScriptToolConfig{
-				"test-tool": {
-					Name:        "test-tool",
-					Description: "Test tool",
-					Run:         "echo test",
+		Slices: FeatureSlices{
+			MCPScripts: MCPScriptsConfig{
+				Tools: map[string]*MCPScriptToolConfig{
+					"test-tool": {
+						Name:        "test-tool",
+						Description: "Test tool",
+						Run:         "echo test",
+					},
 				},
 			},
 		},
@@ -155,9 +157,11 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
-		MCPScripts: &MCPScriptsConfig{
-			Tools: map[string]*MCPScriptToolConfig{
-				"test": {Name: "test", Run: "echo test"},
+		Slices: FeatureSlices{
+			MCPScripts: MCPScriptsConfig{
+				Tools: map[string]*MCPScriptToolConfig{
+					"test": {Name: "test", Run: "echo test"},
+				},
 			},
 		},
 		Tools: map[string]any{
