@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/auth"
@@ -515,30 +516,44 @@ func runtimeEnv(tempDir, host string) []string {
 	return env
 }
 
+var stageRuntimeSources = sync.OnceValues(func() (string, error) {
+	dir, err := os.MkdirTemp("", "gh-aw-workqueue-runtime-")
+	if err != nil {
+		return "", fmt.Errorf("failed to create work queue runtime directory: %w", err)
+	}
+	if err := os.CopyFS(dir, setup.SessionParserSources); err != nil {
+		if rmErr := os.RemoveAll(dir); rmErr != nil {
+			runtimeLog.Printf("failed to clean up staged work queue runtime directory: %v", rmErr)
+		}
+		return "", fmt.Errorf("failed to stage work queue runtime sources: %w", err)
+	}
+	return dir, nil
+})
+
 func runRuntime(ctx context.Context, host string, request, result any) error {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		return ErrRuntimeUnavailable
 	}
-	dir, err := os.MkdirTemp("", "gh-aw-workqueue-")
+	runtimeDir, err := stageRuntimeSources()
 	if err != nil {
-		return fmt.Errorf("failed to create work queue runtime directory: %w", err)
+		return err
 	}
-	defer os.RemoveAll(dir)
-
-	if err := os.CopyFS(dir, setup.SessionParserSources); err != nil {
-		return fmt.Errorf("failed to stage work queue runtime sources: %w", err)
+	workDir, err := os.MkdirTemp("", "gh-aw-workqueue-work-")
+	if err != nil {
+		return fmt.Errorf("failed to create work queue scratch directory: %w", err)
 	}
+	defer os.RemoveAll(workDir)
 
 	payload, err := json.Marshal(request)
 	if err != nil {
 		return fmt.Errorf("failed to encode work queue runtime request: %w", err)
 	}
 
-	cmd := exec.CommandContext(ctx, node, filepath.Join(dir, "js", "work_queue_cli.cjs"))
-	cmd.Dir = dir
+	cmd := exec.CommandContext(ctx, node, filepath.Join(runtimeDir, "js", "work_queue_cli.cjs"))
+	cmd.Dir = workDir
 	cmd.WaitDelay = time.Second
-	cmd.Env = runtimeEnv(dir, host)
+	cmd.Env = runtimeEnv(workDir, host)
 	cmd.Stdin = bytes.NewReader(payload)
 
 	var stdout, stderr bytes.Buffer
