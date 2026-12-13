@@ -151,12 +151,10 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 	// mcp-scripts env vars: only add those whose configured values contain a secret reference
 	// or a job-output expression (e.g. ${{ needs.fetch_token.outputs.token }}).
 	// (Non-secret vars like GH_DEBUG: "1" must NOT be excluded.)
-	if workflowData.MCPScripts != nil {
-		for _, toolConfig := range workflowData.MCPScripts.Tools {
-			for envName, envValue := range toolConfig.Env {
-				if valueUsesCredentialReference(envValue) || ContainsJobOutputExpr(envValue) {
-					addUnique(envName)
-				}
+	for _, toolConfig := range workflowData.Slices.MCPScripts.Tools {
+		for envName, envValue := range toolConfig.Env {
+			if valueUsesCredentialReference(envValue) || ContainsJobOutputExpr(envValue) {
+				addUnique(envName)
 			}
 		}
 	}

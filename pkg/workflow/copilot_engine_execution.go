@@ -267,7 +267,7 @@ func (e *CopilotEngine) buildCopilotArgs(workflowData *WorkflowData) ([]string, 
 		copilotExecLog.Printf("Enabling autopilot mode with max-autopilot-continues=%d", maxCont)
 		copilotArgs = append(copilotArgs, "--autopilot", "--max-autopilot-continues", strconv.Itoa(maxCont))
 	}
-	toolArgs := e.computeCopilotToolArguments(workflowData.Tools, workflowData.SafeOutputs, workflowData.MCPScripts, workflowData)
+	toolArgs := e.computeCopilotToolArguments(workflowData.Tools, workflowData.SafeOutputs, &workflowData.Slices.MCPScripts, workflowData)
 	return e.buildCopilotFeatureArgs(workflowData, copilotArgs, toolArgs), toolArgs
 }
 
@@ -753,7 +753,7 @@ func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *WorkflowData, co
 	// Generate the step for Copilot CLI execution
 	stepLines := []string{"      - name: " + copilotExecutionStepName, "        id: agentic_execution"}
 	// Add tool arguments comment before the run section
-	toolArgsComment := e.generateCopilotToolArgumentsComment(workflowData.Tools, workflowData.SafeOutputs, workflowData.MCPScripts, workflowData, "        ")
+	toolArgsComment := e.generateCopilotToolArgumentsComment(workflowData.Tools, workflowData.SafeOutputs, &workflowData.Slices.MCPScripts, workflowData, "        ")
 	if toolArgsComment != "" {
 		for line := range strings.SplitSeq(strings.TrimSuffix(toolArgsComment, "\n"), "\n") {
 			stepLines = append(stepLines, strings.TrimSuffix(line, "\r"))

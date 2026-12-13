@@ -174,12 +174,6 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	ctx.workflowData.Slices.MCPScripts = mcpScriptsCfg
-	if mcpScriptsCfg.Enabled() {
-		cfg := mcpScriptsCfg
-		ctx.workflowData.MCPScripts = &cfg
-	} else {
-		ctx.workflowData.MCPScripts = nil
-	}
 	if err := c.resolveExperiments(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}

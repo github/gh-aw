@@ -157,11 +157,13 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "mcp-scripts env var with job-output value is excluded",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"example": {
-							Env: map[string]string{
-								"GH_TOKEN": "${{ needs.fetch_token.outputs.token }}",
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"example": {
+								Env: map[string]string{
+									"GH_TOKEN": "${{ needs.fetch_token.outputs.token }}",
+								},
 							},
 						},
 					},
@@ -173,11 +175,13 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "mcp-scripts env var with static value is not excluded",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"example": {
-							Env: map[string]string{
-								"GH_DEBUG": "1",
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"example": {
+								Env: map[string]string{
+									"GH_DEBUG": "1",
+								},
 							},
 						},
 					},
@@ -214,13 +218,15 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "mcp-scripts env var with job-output value mixed with secret: both excluded",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"tool1": {
-							Env: map[string]string{
-								"GH_TOKEN":    "${{ needs.fetch_token.outputs.token }}",
-								"API_KEY":     "${{ secrets.API_KEY }}",
-								"STATIC_HOST": "https://api.example.com",
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"tool1": {
+								Env: map[string]string{
+									"GH_TOKEN":    "${{ needs.fetch_token.outputs.token }}",
+									"API_KEY":     "${{ secrets.API_KEY }}",
+									"STATIC_HOST": "https://api.example.com",
+								},
 							},
 						},
 					},
@@ -355,7 +361,7 @@ func TestComputeAWFExcludeEnvVarNamesDetectsSecretExpressionsAcrossSources(t *te
 						Agent: &AgentSandboxConfig{Env: map[string]string{envName: expression.value}},
 					}
 				case "mcp-scripts":
-					workflowData.MCPScripts = &MCPScriptsConfig{
+					workflowData.Slices.MCPScripts = MCPScriptsConfig{
 						Tools: map[string]*MCPScriptToolConfig{
 							"example": {Env: map[string]string{envName: expression.value}},
 						},

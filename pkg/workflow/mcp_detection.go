@@ -48,7 +48,7 @@ func HasMCPServers(workflowData *WorkflowData) bool {
 	}
 
 	// Check if mcp-scripts is configured and feature flag is enabled (adds mcp-scripts MCP server)
-	if IsMCPScriptsEnabled(workflowData.MCPScripts) {
+	if workflowData.Slices.MCPScripts.Enabled() {
 		mcpDetectionLog.Print("MCP server detected via mcp-scripts configuration")
 		return true
 	}

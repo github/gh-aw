@@ -67,7 +67,7 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 		case "work-queue":
 			add(toolName, workQueueMCPToolNames(data))
 		case "mcp-scripts":
-			add(constants.MCPScriptsMCPServerID.String(), sliceutil.SortedKeys(data.MCPScripts.Tools))
+			add(constants.MCPScriptsMCPServerID.String(), sliceutil.SortedKeys(data.Slices.MCPScripts.Tools))
 		case enclaveMCPServerName:
 			add(enclaveMCPServerName, []string{"*"})
 		case "dispatch_workflow", "dispatch_repository", "call_workflow":

@@ -28,17 +28,15 @@ func (data *WorkflowData) ShellScriptResources() []ShellScriptResource {
 	}
 
 	var resources []ShellScriptResource
-	if data.MCPScripts != nil {
-		for _, name := range sliceutil.SortedKeys(data.MCPScripts.Tools) {
-			tool := data.MCPScripts.Tools[name]
-			if tool != nil && tool.Run != "" {
-				resources = append(resources, ShellScriptResource{
-					Name:   "mcp-scripts." + name,
-					Script: tool.Run,
-					Shell:  "bash",
-					Source: workflowID,
-				})
-			}
+	for _, name := range sliceutil.SortedKeys(data.Slices.MCPScripts.Tools) {
+		tool := data.Slices.MCPScripts.Tools[name]
+		if tool != nil && tool.Run != "" {
+			resources = append(resources, ShellScriptResource{
+				Name:   "mcp-scripts." + name,
+				Script: tool.Run,
+				Shell:  "bash",
+				Source: workflowID,
+			})
 		}
 	}
 
