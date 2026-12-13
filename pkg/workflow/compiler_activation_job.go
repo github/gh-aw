@@ -45,7 +45,7 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 	if err != nil {
 		return nil, fmt.Errorf("failed to create activation job build context: %w", err)
 	}
-	if !data.Slices.WorkflowPolicy.Strict() {
+	if !c.workflowStrict(data) {
 		ctx.steps = append(ctx.steps, buildPolicyStrictEnforcementStep()...)
 	}
 

@@ -98,7 +98,7 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		}
 		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
 		agentInfo.AgentImageRunner = data.AgentImageRunner
-		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, data.Slices.WorkflowPolicy.Strict(), agentInfo)
+		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.workflowStrict(data), agentInfo)
 		metadata.Docs = data.Slices.WorkflowPolicy.Docs
 		metadata.DryRun = data.DryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {

@@ -17,5 +17,5 @@ func (c *Compiler) effectiveSafeUpdate(data *WorkflowData) bool {
 	if data == nil {
 		return true
 	}
-	return data.Slices.WorkflowPolicy.Strict()
+	return c.workflowStrict(data)
 }

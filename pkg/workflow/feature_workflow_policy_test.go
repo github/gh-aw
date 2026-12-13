@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -209,6 +210,46 @@ Run task.
 	err = repoStrictCompiler.CompileWorkflowData(data, workflowPath)
 	require.ErrorContains(t, err, "sandbox.agent: false")
 	assert.False(t, data.Slices.WorkflowPolicy.Strict())
+}
+
+func TestCompileStrictOverridesPreserveParsedPolicyAndCompileOutputs(t *testing.T) {
+	const content = `---
+strict: false
+on: workflow_dispatch
+engine: copilot
+tools:
+  github: false
+---
+Run task.
+`
+	root := t.TempDir()
+	writeAWJSON(t, root, `{"protected_files":{"exclude":["README.md"]}}`)
+	path := filepath.Join(root, "workflow.md")
+
+	for _, compileStrict := range []bool{false, true} {
+		for _, stringAPI := range []bool{false, true} {
+			t.Run(fmt.Sprintf("strict=%t/string=%t", compileStrict, stringAPI), func(t *testing.T) {
+				parser := NewCompiler(WithNoEmit(true))
+				parser.SetStrictMode(!compileStrict)
+				data, err := parser.ParseWorkflowString(content, path)
+				require.NoError(t, err)
+				require.Equal(t, !compileStrict, data.Slices.WorkflowPolicy.Strict())
+
+				compiler := NewCompiler(WithNoEmit(true))
+				compiler.gitRoot = root
+				compiler.SetStrictMode(compileStrict)
+				if stringAPI {
+					yaml, err := compiler.CompileToYAML(data, path)
+					require.NoError(t, err)
+					assert.Contains(t, yaml, fmt.Sprintf(`GH_AW_COMPILED_STRICT: "%t"`, compileStrict))
+				} else {
+					require.NoError(t, compiler.CompileWorkflowData(data, path))
+				}
+				assert.Equal(t, !compileStrict, data.Slices.WorkflowPolicy.Strict())
+				assert.Equal(t, []string{"README.md"}, data.RepoProtectedFilesExclude)
+			})
+		}
+	}
 }
 
 func TestResolveEffectiveEngineIDIgnoresUnrelatedInvalidPolicyFields(t *testing.T) {

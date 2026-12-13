@@ -102,9 +102,12 @@ func (c *Compiler) resetForParse(markdownPath string) {
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
+	policyOptions := c.workflowPolicyOptions()
+	forceStrict := policyOptions.CLIStrict || policyOptions.RepoStrict
 	c.compileState = compileState{
 		active:          true,
 		compiledVersion: GetCompiledVersionForEmission(c.version),
+		forceStrict:     &forceStrict,
 	}
 	c.stepOrderTracker = NewStepOrderTracker()
 	c.wildcardAppTokenSteps = nil
@@ -666,7 +669,6 @@ func (c *Compiler) compileWorkflowDataWithResult(workflowData *WorkflowData, mar
 
 	c.resetForCompile(workflowData, markdownPath)
 	defer c.clearCompileState()
-	workflowData = c.withCompileStrictOverrides(workflowData)
 
 	// Direct callers can reuse WorkflowData and change RunsOn between compiles.
 	// Parsed workflows already distinguish explicit runners from defaults.
@@ -685,7 +687,7 @@ func (c *Compiler) compileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	if err := c.withStrictMode(workflowData.Slices.WorkflowPolicy.Strict(), func() error {
+	if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
 		return c.validateStrictFirewall("", nil, workflowData.SandboxConfig)
 	}); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)

@@ -99,7 +99,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		return nil
 	}
 
-	effectiveStrictMode := workflowData.Slices.WorkflowPolicy.Strict()
+	effectiveStrictMode := c.workflowStrict(workflowData)
 	for _, role := range workflowData.Slices.TriggerAccess.Roles {
 		if role != "all" && role != "read" {
 			continue

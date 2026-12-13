@@ -65,19 +65,25 @@ type Options struct {
 // features, imports not inlined, no docs URL, default image pull policy, no
 // top-level GitHub App fallback, and samples replay disabled.
 type Resolved struct {
-	StrictDisabled        bool
-	MainFeatures          map[string]any
-	Features              map[string]any
-	UseSamples            bool
-	InlinedImports        bool
-	Docs                  string
-	DockerImagePullPolicy DockerImagePullPolicy
-	GitHubApp             *githubapp.Config
+	StrictDisabled         bool
+	authoredStrictDisabled bool
+	MainFeatures           map[string]any
+	Features               map[string]any
+	UseSamples             bool
+	InlinedImports         bool
+	Docs                   string
+	DockerImagePullPolicy  DockerImagePullPolicy
+	GitHubApp              *githubapp.Config
 }
 
 // Strict reports whether strict mode is active for the workflow.
 func (r Resolved) Strict() bool {
 	return !r.StrictDisabled
+}
+
+// StrictForCompile applies the compiling compiler's overrides to the authored setting.
+func (r Resolved) StrictForCompile(forceStrict bool) bool {
+	return forceStrict || !(r.authoredStrictDisabled || r.StrictDisabled)
 }
 
 // Decode decodes the workflow policy and top-level metadata keys from section.
@@ -167,14 +173,15 @@ func Resolve(main Config, imports []Config, opts Options) Resolved {
 	}
 
 	return Resolved{
-		StrictDisabled:        !strict,
-		MainFeatures:          mainFeatures,
-		Features:              mergedFeatures,
-		UseSamples:            opts.CLIUseSamples || main.SamplesEnabled() || slices.ContainsFunc(imports, Config.SamplesEnabled),
-		InlinedImports:        main.InlinedImports,
-		Docs:                  docs,
-		DockerImagePullPolicy: main.DockerImagePullPolicy,
-		GitHubApp:             app,
+		StrictDisabled:         !strict,
+		authoredStrictDisabled: main.Strict != nil && !*main.Strict,
+		MainFeatures:           mainFeatures,
+		Features:               mergedFeatures,
+		UseSamples:             opts.CLIUseSamples || main.SamplesEnabled() || slices.ContainsFunc(imports, Config.SamplesEnabled),
+		InlinedImports:         main.InlinedImports,
+		Docs:                   docs,
+		DockerImagePullPolicy:  main.DockerImagePullPolicy,
+		GitHubApp:              app,
 	}
 }
 

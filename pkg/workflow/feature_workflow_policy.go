@@ -126,22 +126,12 @@ func (c *Compiler) resolveMainStrictMode(frontmatter map[string]any) bool {
 	return c.resolveMainWorkflowPolicy(cfg).Strict()
 }
 
-// withCompileStrictOverrides returns a shallow copy of data with the compiling
-// compiler's CLI and repository strict overrides applied to WorkflowPolicy when
-// needed, without mutating the caller's WorkflowData.
-func (c *Compiler) withCompileStrictOverrides(data *WorkflowData) *WorkflowData {
-	if data == nil || !data.Slices.WorkflowPolicy.StrictDisabled {
-		return data
+func (c *Compiler) workflowStrict(data *WorkflowData) bool {
+	policy := data.Slices.WorkflowPolicy
+	if forceStrict := c.compileState.forceStrict; forceStrict != nil {
+		return policy.StrictForCompile(*forceStrict)
 	}
-	if !c.strictMode {
-		repoConfig, err := c.loadRepoConfig()
-		if err != nil || repoConfig == nil || !repoConfig.Strict {
-			return data
-		}
-	}
-	copyData := *data
-	copyData.Slices.WorkflowPolicy.StrictDisabled = false
-	return &copyData
+	return policy.Strict()
 }
 
 func (c *Compiler) resolveWorkflowPolicy(
