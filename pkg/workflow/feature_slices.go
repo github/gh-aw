@@ -17,6 +17,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/feature/graders"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
@@ -102,6 +103,8 @@ type FeatureSlices struct {
 
 	Runtimes runtimes.Resolved
 
+	Graders graders.Resolved
+
 	Skills skills.Config
 
 	Plugins plugins.Config
@@ -174,15 +177,24 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	ctx.workflowData.Slices.MCPScripts = mcpScriptsCfg
-	if mcpScriptsCfg.Enabled() {
-		cfg := mcpScriptsCfg
-		ctx.workflowData.MCPScripts = &cfg
-	} else {
-		ctx.workflowData.MCPScripts = nil
-	}
 	if err := c.resolveExperiments(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
+	gradersCfg, err := resolveImportedSection(
+		ctx.frontmatter.Frontmatter,
+		ctx.engineSetup.importsResult,
+		graders.FieldName,
+		graders.Decode,
+		graders.Resolve,
+	)
+	if err != nil {
+		return fmt.Errorf("invalid graders configuration: %w", err)
+	}
+	ctx.workflowData.Slices.Graders = gradersCfg
+	// Compatibility copy populated for downstream compiler builders until 02o
+	// switches readers directly onto workflowData.Slices.Graders.
+	cfg := gradersCfg
+	ctx.workflowData.Graders = &cfg
 	if err := c.resolvePlugins(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult, ctx.engineSetup.agenticEngine); err != nil {
 		return err
 	}

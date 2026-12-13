@@ -21,10 +21,12 @@ func TestCompilerLintResolvedMCPShellScripts(t *testing.T) {
 	require.NoError(t, err)
 	data := &WorkflowData{
 		SourceDocument: document,
-		MCPScripts: &MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-			"imported": {Run: "QUERY_COMMAND=pr"},
-			"local":    {Run: `QUERY_COMMAND="pr"`},
-		}},
+		Slices: FeatureSlices{
+			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+				"imported": {Run: "QUERY_COMMAND=pr"},
+				"local":    {Run: `QUERY_COMMAND="pr"`},
+			}},
+		},
 	}
 	input := NewCompiler().compilerLintInput(data, nil, "test.md")
 	runner, err := workflowlint.Default().Select("unquoted-command-assignment")

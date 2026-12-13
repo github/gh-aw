@@ -61,7 +61,7 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 	paths = append(paths, difcProxyLogPaths(data)...)
 
 	// Collect MCPScripts logs path if mcp-scripts is enabled
-	if IsMCPScriptsEnabled(data.MCPScripts) {
+	if data.Slices.MCPScripts.Enabled() {
 		paths = append(paths, constants.TmpMcpScriptsLogsDir)
 	}
 
@@ -203,7 +203,7 @@ func (c *Compiler) generateSummarySteps(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Parse mcp-scripts logs for GITHUB_STEP_SUMMARY (if mcp-scripts is enabled)
-	if IsMCPScriptsEnabled(data.MCPScripts) {
+	if data.Slices.MCPScripts.Enabled() {
 		c.generateMCPScriptsLogParsing(yaml, data)
 	}
 

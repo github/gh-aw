@@ -30,13 +30,15 @@ func TestHasCloudHypervisorEnclaves(t *testing.T) {
 }
 
 func TestValidateCloudHypervisorEnclaveVersion(t *testing.T) {
-	for _, version := range []string{"", "v0.28.11", "v0.28.37", "v0.28.46", "v0.28.47", "v0.28.48", "latest"} {
+	for _, version := range []string{"", "v0.28.11", "v0.28.37", "v0.28.46", "v0.28.47", "v0.28.48", "v0.29.28", "v0.29.29", "latest"} {
 		t.Run(version, func(t *testing.T) {
 			data := cloudHypervisorEnclaveWorkflowData(true, false)
 			data.NetworkPermissions.Firewall.Version = version
 			err := validateEnclavesConfig(data)
 			switch version {
-			case "", "v0.28.47", "v0.28.48", "latest":
+			case "", "v0.29.29", "latest":
+				require.ErrorContains(t, err, "require sandbox.agent.runtime: cloud-hypervisor")
+			case "v0.28.47", "v0.28.48", "v0.29.28":
 				require.NoError(t, err)
 			default:
 				require.ErrorContains(t, err, "requires AWF v0.28.47 or newer")
@@ -131,7 +133,7 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 		{"primary NVX", func(data *WorkflowData) { data.SandboxConfig.Agent.Runtime = "nvx" }, "sandbox.agent.runtime: nvx"},
 		{"primary docker-sudo-iptables", func(data *WorkflowData) {
 			data.SandboxConfig.Agent.Runtime = AgentRuntimeDockerSudoIptables
-		}, "use sandbox.agent.runtime: docker"},
+		}, "sandbox.agent.runtime: docker-sudo-iptables"},
 		{"gh-proxy", func(data *WorkflowData) {
 			data.Tools["github"] = map[string]any{"mode": "gh-proxy"}
 		}, "tools.github.mode: gh-proxy"},

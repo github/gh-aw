@@ -406,10 +406,10 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	case "safeoutputs":
 		return slices.Contains(collectSafeOutputsManifestTools(data), requirement.tool)
 	case "mcpscripts":
-		if !IsMCPScriptsEnabled(data.MCPScripts) {
+		if !data.Slices.MCPScripts.Enabled() {
 			return false
 		}
-		tool, present := data.MCPScripts.Tools[requirement.tool]
+		tool, present := data.Slices.MCPScripts.Tools[requirement.tool]
 		return present && tool != nil
 	case "agenticworkflows":
 		return true // Availability depends on engine runtime features, not tools.allowed.

@@ -121,11 +121,9 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		generatedActionRefs = nil
 	}
 	resolvedScripts := make(map[string]string)
-	if data.MCPScripts != nil {
-		for name, tool := range data.MCPScripts.Tools {
-			if tool != nil && tool.Run != "" {
-				resolvedScripts[name] = tool.Run
-			}
+	for name, tool := range data.Slices.MCPScripts.Tools {
+		if tool != nil && tool.Run != "" {
+			resolvedScripts[name] = tool.Run
 		}
 	}
 	var resolvedAgentSandbox *bool
