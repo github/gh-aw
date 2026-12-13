@@ -51,8 +51,7 @@ func logsWQWorkerFixture(t *testing.T) (map[string]any, logsWQFixture) {
 	log.launch(dispatchID, "201")
 	worker := workQueueTestWorker("201")
 	log.bind(dispatchID, worker)
-	assignment, err := workqueue.AssignmentForDispatch(log.state(), dispatchID)
-	require.NoError(t, err)
+	assignment := log.assignment(dispatchID)
 	require.Len(t, assignment.Claims, 1)
 	fixture := logsWQFixture{log: log, dispatchID: dispatchID, worker: worker, assignment: assignment}
 	return logsWQEnvelope("worker", worker, &assignment, log.jsonl()), fixture
@@ -124,7 +123,7 @@ func TestWorkQueueCurrentReport(t *testing.T) {
 	current := report.Snapshot.Current
 	assert.Equal(t, "worker", current.Role)
 	assert.Equal(t, 4, current.CommitCount)
-	assert.Equal(t, fixture.log.commits[3].ID, current.Tip)
+	assert.Equal(t, workQueueParseCommits(t, fixture.log.jsonl())[3].ID, current.Tip)
 	member := fixture.assignment.Claims[0]
 	assert.Equal(t, &WorkQueueAssignmentReceipt{
 		DispatchID: fixture.dispatchID, State: "bound", Run: &workqueue.RunBinding{RunID: "201", RunAttempt: 1},
@@ -202,7 +201,7 @@ func TestWorkQueueCurrentSnapshotRejectsMalformed(t *testing.T) {
 			case "fork":
 				var commit map[string]any
 				require.NoError(t, json.Unmarshal([]byte(lines[3]), &commit))
-				commit["previous"] = fixture.log.commits[1].ID
+				commit["previous"] = workQueueParseCommits(t, fixture.log.jsonl())[1].ID
 				data, err := json.Marshal(commit)
 				require.NoError(t, err)
 				lines[3] = string(data) + "\n"
@@ -424,6 +423,20 @@ func TestWorkQueueCurrentOriginExcludesRuntimeContext(t *testing.T) {
 	}
 }
 
+func readTestWorkQueueFinishIntents(t *testing.T, path string, snapshot *WorkQueueCurrentSnapshot) ([]WorkQueueFinishReceipt, error) {
+	t.Helper()
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	emptySnap, err := json.Marshal(logsWQEnvelope("observer", logsWQObserver(), nil, ""))
+	require.NoError(t, err)
+	replay, err := replayCurrentWorkQueueSnapshot(t.Context(), emptySnap, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	return currentWorkQueueFinishReceipts(replay.FinishIntents, snapshot)
+}
+
 func TestWorkQueueCurrentFinishIntents(t *testing.T) {
 	t.Parallel()
 	snapshot := &WorkQueueCurrentSnapshot{Assignment: &WorkQueueAssignmentReceipt{Claims: []WorkQueueClaimReceipt{{Handle: "h1"}, {Handle: "h2"}}}}
@@ -445,24 +458,24 @@ func TestWorkQueueCurrentFinishIntents(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := logsWQWriteFinish(t, t.TempDir(), lines...)
-			_, err := readCurrentWorkQueueFinishIntents(path, snapshot)
+			_, err := readTestWorkQueueFinishIntents(t, path, snapshot)
 			require.Error(t, err)
 			assert.NotContains(t, err.Error(), "secret")
 		})
 	}
 	dir := t.TempDir()
 	path := logsWQWriteFinish(t, dir, "", valid, valid, strings.Replace(valid, `"h1","outcome":"completed"`, `"h2","outcome":"failed"`, 1))
-	receipts, err := readCurrentWorkQueueFinishIntents(path, snapshot)
+	receipts, err := readTestWorkQueueFinishIntents(t, path, snapshot)
 	require.NoError(t, err)
 	assert.Equal(t, []WorkQueueFinishReceipt{{Handle: "h1", Outcome: "completed"}, {Handle: "h2", Outcome: "failed"}}, receipts, "repeated identical intents collapse")
 	serialized, err := json.Marshal(receipts[0])
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"claim_handle":"h1","outcome":"completed"}`, string(serialized))
 	for _, unassigned := range []*WorkQueueCurrentSnapshot{nil, {}} {
-		_, err = readCurrentWorkQueueFinishIntents(path, unassigned)
+		_, err = readTestWorkQueueFinishIntents(t, path, unassigned)
 		require.ErrorContains(t, err, "foreign to the captured assignment")
 	}
-	receipts, err = readCurrentWorkQueueFinishIntents(filepath.Join(dir, "missing.jsonl"), snapshot)
+	receipts, err = readTestWorkQueueFinishIntents(t, filepath.Join(dir, "missing.jsonl"), snapshot)
 	require.NoError(t, err)
 	assert.Nil(t, receipts)
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -211,10 +212,10 @@ func TestExperimentsBrokerURLAndImports(t *testing.T) {
 func TestExperimentsBrokerURLValidation(t *testing.T) {
 	for _, value := range []string{"http://broker.example", "https://user@broker.example", "https://broker.example/#fragment", "https://broker.example/${{ github.event.issue.title }}", "https://broker.example/${{ secrets.BROKER_URL }}", "${{ secrets.BROKER_URL }}", "${{ inputs.url }}", "${{\n secrets.BROKER_URL }}", "https://broker.example/\nmalicious: value"} {
 		t.Run(value, func(t *testing.T) {
-			require.Error(t, validateExperimentBrokerURL(value))
+			require.Error(t, experiments.ValidateBrokerURL(value))
 		})
 	}
-	require.NoError(t, validateExperimentBrokerURL("https://broker.example/assign?x=1"))
+	require.NoError(t, experiments.ValidateBrokerURL("https://broker.example/assign?x=1"))
 }
 
 func TestExperimentsBrokerURLRejectsSecretExpressions(t *testing.T) {

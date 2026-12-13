@@ -45,6 +45,10 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	if err != nil {
 		return nil, err
 	}
+	experimentsCfg, err := decodeMainExperiments(frontmatter)
+	if err != nil {
+		return nil, err
+	}
 	if value, exists := frontmatter["tracker-id"]; exists {
 		if _, ok := value.(string); !ok {
 			frontmatterTypesLog.Printf("Invalid tracker-id type: %T", value)
@@ -73,6 +77,7 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	}
 	parseTypedFrontmatterSections(config)
 	parseFrontmatterReferences(config, frontmatter)
+	config.ExperimentConfigs = experimentsCfg.Experiments
 	config.GitHubApp = githubApp
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
 	return config, nil
@@ -331,7 +336,6 @@ func parseTypedFrontmatterSections(config *FrontmatterConfig) {
 }
 
 func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) {
-	config.ExperimentConfigs = extractExperimentConfigsFromFrontmatter(frontmatter)
 	if rawSkills, ok := frontmatter["skills"].([]any); ok {
 		config.SkillReferences = parseRawSkillReferences(rawSkills)
 	}

@@ -122,7 +122,7 @@ func TestZendeskConnectorStagedHostDoesNotReadSecrets(t *testing.T) {
 	runnerTemp := t.TempDir()
 	actions := filepath.Join(runnerTemp, "gh-aw", "actions")
 	require.NoError(t, os.MkdirAll(actions, 0700))
-	for _, name := range []string{"connector_runtime.cjs", "connector_regex.cjs", "error_codes.cjs"} {
+	for _, name := range []string{"connector_runtime.cjs", "connector_regex.cjs", "error_codes.cjs", "wire_shapes.cjs", "wire_shapes.schema.json"} {
 		asset, err := os.ReadFile(filepath.Join("../../actions/setup/js", name))
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(actions, name), asset, 0600))

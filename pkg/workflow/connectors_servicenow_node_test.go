@@ -32,7 +32,7 @@ func TestServiceNowBundledNodeRuntime(t *testing.T) {
 	runner := t.TempDir()
 	assets := filepath.Join(runner, "gh-aw", "actions")
 	require.NoError(t, os.MkdirAll(assets, 0700))
-	for _, name := range []string{"connector_runtime.cjs", "connector_regex.cjs", "error_codes.cjs"} {
+	for _, name := range []string{"connector_runtime.cjs", "connector_regex.cjs", "error_codes.cjs", "wire_shapes.cjs", "wire_shapes.schema.json"} {
 		content, err := os.ReadFile(filepath.Join(setup, name))
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(assets, name), content, 0600))

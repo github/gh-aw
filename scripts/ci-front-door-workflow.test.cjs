@@ -307,7 +307,7 @@ test("benchmarks are isolated from PR checks, including selector fallback", () =
   }
 });
 
-test("benchmark shards cover every benchmark package once and bound expensive replay iterations", t => {
+test("benchmark shards cover every benchmark package once", t => {
   const benchmarks = fs.readFileSync(path.join(__dirname, "../.github/workflows/benchmarks.yml"), "utf8");
   const script = benchmarks
     .split("    - name: Run benchmarks\n")[1]
@@ -323,7 +323,7 @@ test("benchmark shards cover every benchmark package once and bound expensive re
   const files = execFileSync(realGit, ["grep", "-l", "^func Benchmark", "--", "pkg/*_test.go"], { cwd: root, encoding: "utf8" }).trim().split("\n");
   const expected = [...new Set(files.map(file => `./${path.dirname(file)}`))].sort();
   const selected = [];
-  for (const shard of ["cli", "workflow", "workqueue", "other"]) {
+  for (const shard of ["cli", "workflow", "other"]) {
     const capture = path.join(directory, `${shard}.args`);
     execFileSync("bash", ["-c", script], {
       cwd: directory,
@@ -336,7 +336,7 @@ test("benchmark shards cover every benchmark package once and bound expensive re
         .slice("BENCH_PACKAGES=".length)
         .split(" ")
     );
-    assert.ok(args.includes(`BENCH_TIME=${shard === "workqueue" ? "1x" : "100ms"}`));
+    assert.ok(args.includes("BENCH_TIME=100ms"));
     assert.ok(args.includes("BENCH_COUNT=6"));
   }
   assert.deepEqual(selected.sort(), expected);
