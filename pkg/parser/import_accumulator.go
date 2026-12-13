@@ -24,8 +24,6 @@ type importAccumulator struct {
 	postStepsBuilder         strings.Builder
 	engines                  []string
 	enginePrerequisites      map[string]EnginePrerequisites
-	plugins                  []string
-	pluginObjects            []map[string]any
 	gradersBuilder           strings.Builder
 	agentFile                string
 	agentImportSpec          string
@@ -81,8 +79,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		Connectors:              acc.connectors,
 		MergedEngines:           acc.engines,
 		EnginePrerequisites:     acc.enginePrerequisites,
-		MergedPlugins:           acc.plugins,
-		MergedPluginObjects:     acc.pluginObjects,
 		MergedGraders:           acc.gradersBuilder.String(),
 		MergedMarkdown:          acc.markdownBuilder.String(),
 		ImportPaths:             acc.importPaths,

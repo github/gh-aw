@@ -9,26 +9,6 @@ import (
 
 // Frontmatter extraction helpers for workflow builder.
 
-func extractFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig) []PluginReference {
-	if len(parsedFrontmatter.PluginReferences) == 0 {
-		return nil
-	}
-	return append([]PluginReference(nil), parsedFrontmatter.PluginReferences...)
-}
-
-// mergeFrontmatterPluginReferences merges the main workflow's structured plugin references
-// with plugin specs imported from shared workflows.
-func mergeFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig, importedPlugins []string, importedPluginObjects []map[string]any) []PluginReference {
-	refs := extractFrontmatterPluginReferences(parsedFrontmatter)
-	for _, imported := range importedPlugins {
-		refs = append(refs, PluginReference{Plugin: imported})
-	}
-	for _, imported := range importedPluginObjects {
-		refs = append(refs, parseRawPluginReferences([]any{imported})...)
-	}
-	return refs
-}
-
 // extractYAMLSections extracts YAML configuration sections from frontmatter
 func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) error {
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")

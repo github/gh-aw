@@ -66,8 +66,6 @@ type ImportsResult struct {
 	EnginePrerequisites           map[string]EnginePrerequisites
 	Connectors                    []ConnectorImport
 	MergedEngines                 []string               // Merged engine configurations from all imports
-	MergedPlugins                 []string               // Agent Plugin references from all imports (merged after main-workflow plugins)
-	MergedPluginObjects           []map[string]any       // Object-form Agent Plugin references from all imports
 	MergedGraders                 string                 // Merged graders configuration from all imports (JSON objects, one per line)
 	MergedMarkdown                string                 // Only contains imports WITH inputs (for compile-time substitution)
 	ImportPaths                   []string               // List of import file paths for runtime-import macro generation (replaces MergedMarkdown)

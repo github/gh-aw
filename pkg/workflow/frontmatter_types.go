@@ -68,8 +68,6 @@ type FrontmatterConfig struct {
 	Strict                      *bool                        `json:"strict,omitempty"`  // Pointer to distinguish unset from false
 	Private                     *bool                        `json:"private,omitempty"` // If true, workflow cannot be added to other repositories
 	Labels                      []string                     `json:"labels,omitempty"`
-	Plugins                     []any                        `json:"plugins,omitempty"`
-	PluginReferences            []PluginReference            `json:"-"`
 	GitHubApp                   *GitHubAppConfig             `json:"github-app,omitempty"`
 
 	// Configuration sections - using strongly-typed structs

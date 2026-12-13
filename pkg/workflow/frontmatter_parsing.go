@@ -90,7 +90,6 @@ func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, run
 	if err := validateParsedFrontmatterConfig(config, frontmatter); err != nil {
 		return nil, runtimes.Config{}, err
 	}
-	parseFrontmatterReferences(config, frontmatter)
 	config.ExperimentConfigs = experimentsCfg.Experiments
 	config.GitHubApp = githubApp
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
@@ -338,12 +337,6 @@ func validateSafeOutputRunsOn(value any) error {
 		}
 	}
 	return nil
-}
-
-func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) {
-	if rawPlugins, ok := frontmatter["plugins"].([]any); ok {
-		config.PluginReferences = parseRawPluginReferences(rawPlugins)
-	}
 }
 
 // parseRuntimesConfig redirects legacy typed runtimes parsing through the

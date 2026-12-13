@@ -19,123 +19,18 @@ import (
 
 const testPluginSHA = "1f181b37d3fe5862ab590648f25a292e345b5de6"
 
-func TestValidatePlugins(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
-
-	for _, plugin := range []string{
-		"octo-org/agent-plugin@main",
-		"octo-org/agent-plugins/plugins/example@v1.2.3",
-		"octo-org/agent-plugin@" + testPluginSHA,
+func TestPluginEngineCapabilities(t *testing.T) {
+	for _, engine := range []CodingAgentEngine{
+		NewCopilotEngine(),
+		NewClaudeEngine(),
+		NewCodexEngine(),
 	} {
-		t.Run(plugin, func(t *testing.T) {
-			require.NoError(t, compiler.validatePlugins(&WorkflowData{Plugins: []string{plugin}}))
-		})
+		assert.True(t, engine.GetCapabilities().Plugins, "engine %s should support plugins", engine.GetID())
+		_, implementsInstaller := any(engine).(PluginInstallationProvider)
+		assert.True(t, implementsInstaller, "engine %s should implement PluginInstallationProvider", engine.GetID())
 	}
 
-	for _, test := range []struct {
-		name   string
-		plugin string
-		error  string
-	}{
-		{name: "missing ref", plugin: "octo-org/agent-plugin", error: "expected owner/repository[/path]@ref"},
-		{name: "empty ref", plugin: "octo-org/agent-plugin@", error: "expected owner/repository[/path]@ref"},
-		{name: "local path", plugin: "./plugins/example", error: "expected owner/repository[/path]@ref"},
-		{name: "expression", plugin: "${{ inputs.plugin }}", error: "expected owner/repository[/path]@ref"},
-		{name: "truncated SHA", plugin: "octo-org/agent-plugin@1f181b3", error: "truncated or malformed commit SHA"},
-		{name: "unsafe ref", plugin: "octo-org/agent-plugin@main..next", error: "unsupported characters"},
-		{name: "path traversal segment", plugin: "octo-org/agent-plugin/../evil@main", error: "must not contain '.' or '..' segments"},
-		{name: "current-dir traversal segment", plugin: "octo-org/agent-plugin/./evil@main", error: "must not contain '.' or '..' segments"},
-		{name: "uppercase SHA", plugin: "octo-org/agent-plugin@" + strings.ToUpper(testPluginSHA), error: "must be lowercase hexadecimal"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			err := compiler.validatePlugins(&WorkflowData{Plugins: []string{test.plugin}})
-			require.ErrorContains(t, err, test.error)
-		})
-	}
-}
-
-func TestValidatePluginsMergesOverlappingVersions(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
-	data := &WorkflowData{Plugins: []string{
-		"octo-org/agent-plugin@v1.2.0",
-		"octo-org/another-plugin@main",
-		"octo-org/agent-plugin@v1.3.0",
-		"octo-org/agent-plugin@v1",
-	}}
-
-	require.NoError(t, compiler.validatePlugins(data))
-	assert.Equal(t, []string{
-		"octo-org/agent-plugin@v1.3.0",
-		"octo-org/another-plugin@main",
-	}, data.Plugins)
-}
-
-func TestValidatePluginsMergesThreeOverlappingVersionsToHighest(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
-	data := &WorkflowData{Plugins: []string{
-		"org/plugin@v1.0.0",
-		"org/plugin@v1.3.0",
-		"org/plugin@v1.2.0",
-	}}
-
-	require.NoError(t, compiler.validatePlugins(data))
-	assert.Equal(t, []string{"org/plugin@v1.3.0"}, data.Plugins)
-}
-
-func TestValidatePluginsRejectsOverlappingVersionConflicts(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
-
-	err := compiler.validatePlugins(&WorkflowData{Plugins: []string{
-		"octo-org/agent-plugin@v1",
-		"octo-org/agent-plugin@v2",
-	}})
-	require.ErrorContains(t, err, `plugin "octo-org/agent-plugin" is declared with incompatible semantic versions "v1" and "v2"`)
-
-	err = compiler.validatePlugins(&WorkflowData{Plugins: []string{
-		"octo-org/agent-plugin@main",
-		"octo-org/agent-plugin@stable",
-	}})
-	require.ErrorContains(t, err, `plugin "octo-org/agent-plugin" is declared with conflicting refs "main" and "stable"`)
-}
-
-func TestValidatePluginSupport(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
-
-	copilot := NewCopilotEngine()
-	assert.True(t, copilot.GetCapabilities().Plugins)
-	_, implementsInstaller := any(copilot).(PluginInstallationProvider)
-	assert.True(t, implementsInstaller)
-
-	require.NoError(t, compiler.validatePluginSupport(&WorkflowData{
-		AI:      "copilot",
-		Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
-	}))
-
-	claude := NewClaudeEngine()
-	assert.True(t, claude.GetCapabilities().Plugins)
-	_, implementsInstaller = any(claude).(PluginInstallationProvider)
-	assert.True(t, implementsInstaller)
-
-	require.NoError(t, compiler.validatePluginSupport(&WorkflowData{
-		AI:      "claude",
-		Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
-	}))
-
-	codex := NewCodexEngine()
-	assert.True(t, codex.GetCapabilities().Plugins)
-	_, implementsInstaller = any(codex).(PluginInstallationProvider)
-	assert.True(t, implementsInstaller)
-
-	require.NoError(t, compiler.validatePluginSupport(&WorkflowData{
-		AI:      "codex",
-		Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
-	}))
-
-	err := compiler.validatePluginSupport(&WorkflowData{
-		AI:      "gemini",
-		Plugins: []string{"octo-org/agent-plugin@" + testPluginSHA},
-	})
-	require.ErrorContains(t, err, `plugins are not supported by engine "gemini"`)
+	assert.False(t, NewGeminiEngine().GetCapabilities().Plugins)
 }
 
 func TestPluginsEmitExperimentalWarning(t *testing.T) {
@@ -680,21 +575,6 @@ func TestPluginInstallationRecordsOnlySuccessfulInstalls(t *testing.T) {
 	}
 }
 
-func TestValidatePluginsAcceptsObjectFormWithGitHubToken(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
-	data := &WorkflowData{
-		Plugins: []string{"octo-org/private-plugin@main"},
-		PluginReferences: []PluginReference{
-			{Plugin: "octo-org/private-plugin@main", GitHubToken: "${{ secrets.PRIVATE_PLUGIN_TOKEN }}"},
-		},
-	}
-
-	require.NoError(t, compiler.validatePlugins(data))
-	require.Len(t, data.PluginReferences, 1)
-	assert.Equal(t, "${{ secrets.PRIVATE_PLUGIN_TOKEN }}", data.PluginReferences[0].GitHubToken)
-	assert.Equal(t, []string{"octo-org/private-plugin@main"}, data.Plugins)
-}
-
 func TestPluginTokenExpression(t *testing.T) {
 	t.Run("returns empty string without a token or app", func(t *testing.T) {
 		data := &WorkflowData{
@@ -986,51 +866,4 @@ Run the workflow.
 	checkoutBBlock := lockText[checkoutBIdx:]
 	assert.Contains(t, checkoutBBlock, "token: ${{ steps.plugin-app-token-1.outputs.token }}")
 	assert.NotContains(t, checkoutBBlock, "name: Checkout agent plugin octo-org/private-plugin-app-a")
-}
-
-// TestValidatePluginsMergePreservesAuthWhenHigherVersionHasNone is a regression test for a
-// bug where merging the same plugin path declared twice (for example once in the main
-// workflow with a per-plugin credential, and once via an import at a higher compatible
-// version without one) silently dropped the credential once the higher version won,
-// causing the generated checkout step to fall back to the workflow's default token
-// instead of the explicitly configured one.
-func TestValidatePluginsMergePreservesAuthWhenHigherVersionHasNone(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
-	data := &WorkflowData{
-		Plugins: []string{
-			"org/plugin@v1.2.0",
-			"org/plugin@v1.3.0",
-		},
-		PluginReferences: []PluginReference{
-			{Plugin: "org/plugin@v1.2.0", GitHubToken: "${{ secrets.ORG_PLUGIN_TOKEN }}"},
-			{Plugin: "org/plugin@v1.3.0"},
-		},
-	}
-
-	require.NoError(t, compiler.validatePlugins(data))
-	require.Len(t, data.PluginReferences, 1)
-	assert.Equal(t, "org/plugin@v1.3.0", data.PluginReferences[0].Plugin)
-	assert.Equal(t, "${{ secrets.ORG_PLUGIN_TOKEN }}", data.PluginReferences[0].GitHubToken,
-		"the credential from the lower-version declaration must survive the version merge")
-}
-
-// TestValidatePluginsMergeRejectsConflictingAuth is a regression test ensuring that when
-// the same plugin path is declared twice with two different credentials, validation fails
-// loudly instead of silently picking one of them (which could install with the wrong
-// identity or leak the discarded credential's intended scope).
-func TestValidatePluginsMergeRejectsConflictingAuth(t *testing.T) {
-	compiler := NewCompiler(WithVersion("dev"))
-	data := &WorkflowData{
-		Plugins: []string{
-			"org/plugin@v1.2.0",
-			"org/plugin@v1.3.0",
-		},
-		PluginReferences: []PluginReference{
-			{Plugin: "org/plugin@v1.2.0", GitHubToken: "${{ secrets.TOKEN_A }}"},
-			{Plugin: "org/plugin@v1.3.0", GitHubToken: "${{ secrets.TOKEN_B }}"},
-		},
-	}
-
-	err := compiler.validatePlugins(data)
-	require.ErrorContains(t, err, `plugin "org/plugin" is declared with conflicting github-token/github-app credentials`)
 }

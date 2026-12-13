@@ -23,6 +23,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
@@ -102,6 +103,8 @@ type FeatureSlices struct {
 	Runtimes runtimes.Resolved
 
 	Skills skills.Config
+
+	Plugins plugins.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
@@ -178,6 +181,9 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		ctx.workflowData.MCPScripts = nil
 	}
 	if err := c.resolveExperiments(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	if err := c.resolvePlugins(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult, ctx.engineSetup.agenticEngine); err != nil {
 		return err
 	}
 	return nil
