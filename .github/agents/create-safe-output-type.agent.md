@@ -60,7 +60,8 @@ Add to `SafeOutputItem` union type and export list.
 
 **File**: `pkg/workflow/js/types/safe-outputs-config.d.ts` - Add config interface, add to `SpecificSafeOutputConfig` union, export.
 
-### 3. Update Safe Outputs Tools JSON (`pkg/workflow/js/safe_outputs_tools.json`)
+### 3. Update Safe Outputs Tools JSON (`actions/setup/js/safe_outputs_tools.json`)
+
 
 Add tool signature to expose to AI agents:
 

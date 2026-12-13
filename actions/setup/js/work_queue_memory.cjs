@@ -5,9 +5,11 @@ const log = require("./work_queue_logging.cjs").createWorkQueueLogger("memory");
 const fs = require("node:fs");
 const path = require("node:path");
 const { closed, integer, parseStrictJSON, validString } = require("./work_queue_codec.cjs");
+const { fields: wireFields } = require("./wire_shapes.cjs");
 const { normalizeAssignment, normalizeClaimScope } = require("./work_queue_claim_scope.cjs");
 const { ASSIGNMENT_BYTES } = require("./work_queue_limits.cjs");
 
+const PREPARATION_FIELDS = wireFields("workflow.WorkQueueMemoryPreparation");
 const TYPES = new Set(["object", "array", "string", "number", "integer", "boolean", "null"]);
 const KEYWORDS = ["type", "description", "properties", "required", "additionalProperties", "items", "enum", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"];
 
@@ -123,7 +125,7 @@ function validateMemoryValue(value, schema, location = "memory") {
  */
 function prepareMemorySnapshot(message, config, options = {}) {
   log.debug("memory.prepare.start");
-  closed(config, ["path", "schema", "max_bytes"], [], "declarative memory configuration");
+  closed(config, ...PREPARATION_FIELDS, "declarative memory configuration");
   integer(config.max_bytes, 1, 262144, "memory max_bytes");
   if (
     typeof config.path !== "string" ||

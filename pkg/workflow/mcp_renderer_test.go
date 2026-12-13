@@ -58,14 +58,7 @@ func TestRenderJSONMCPConfig_GatewayAgentIDValidatesAgainstSchema(t *testing.T) 
 		t.Fatalf("rendered gateway config should be valid JSON: %v\njson:\n%s", err, renderedJSON)
 	}
 
-	schemaJSON, err := os.ReadFile("schemas/mcp-gateway-config.schema.json")
-	if err != nil {
-		t.Fatalf("failed to read gateway schema: %v", err)
-	}
-	schema, err := compileSchema(string(schemaJSON), "https://docs.github.com/gh-aw/schemas/mcp-gateway-config.schema.json")
-	if err != nil {
-		t.Fatalf("failed to compile gateway schema: %v", err)
-	}
+	schema := compileMCPGatewayConfigSchema(t)
 	if err := schema.Validate(renderedConfig); err != nil {
 		t.Fatalf("rendered gateway config should validate against schema: %v\njson:\n%s", err, renderedJSON)
 	}
