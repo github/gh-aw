@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
 var frontmatterTypesLog = logger.New("workflow:frontmatter_types")
@@ -33,113 +34,15 @@ type RuntimesConfig struct {
 	Ruby    *RuntimeConfig `json:"ruby,omitempty"`    // Ruby runtime
 }
 
-// GuardrailMetric defines a metric threshold that must not degrade during an experiment.
-// If the threshold is violated the experiment should be aborted regardless of primary metric outcome.
-type GuardrailMetric struct {
-	// Name is the metric to guard (e.g. "success_rate", "empty_output_rate").
-	Name string `json:"name"`
-
-	// Direction declares whether lower or higher values are preferred ("min" or "max").
-	Direction string `json:"direction,omitempty"`
-
-	// Threshold is a comparison expression (e.g. ">=0.95", "==0").
-	Threshold string `json:"threshold"`
-}
-
-// ContinualExperimentConfig opts an existing A/B experiment into automatic traffic ramping.
-// The first declared variant remains control and the second is the candidate.
-type ContinualExperimentConfig struct {
-	Seed string `json:"seed"`
-	Ramp []int  `json:"ramp"`
-}
-
-// ExperimentNotify specifies where to post significance alerts when an experiment reaches
-// statistical significance.
-type ExperimentNotify struct {
-	// Discussion is a GitHub discussion number to post a significance comment to.
-	Discussion int `json:"discussion,omitempty"`
-
-	// Issue is a GitHub issue number to post a significance comment to.
-	Issue int `json:"issue,omitempty"`
-}
-
-// ExperimentDecisionConfig configures deterministic interpretation of an experiment analysis.
-type ExperimentDecisionConfig struct {
-	// MinimumEffect is the minimum absolute improvement required for promotion.
-	MinimumEffect float64 `json:"minimum_effect,omitempty"`
-
-	// RegressionTolerance is the maximum absolute regression tolerated before rejection.
-	// When omitted, MinimumEffect is used.
-	RegressionTolerance *float64 `json:"regression_tolerance,omitempty"`
-
-	// Confidence is the required evidence threshold in the open interval (0, 1).
-	// Frequentist analyses require p <= 1-confidence; Bayesian analyses use probability of superiority.
-	Confidence float64 `json:"confidence,omitempty"`
-}
-
-// ExperimentConfig represents the rich metadata for a single A/B experiment.
-// The bare-array form (e.g. prompt_style: [concise, verbose]) is normalized to this
-// struct with only the Variants field populated.
-type ExperimentConfig struct {
-	// Variants is the ordered list of variant strings for this experiment (required, ≥ 2).
-	Variants []string `json:"variants"`
-
-	// Description is a human-readable explanation of what the experiment tests.
-	Description string `json:"description,omitempty"`
-
-	// Hypothesis states the null and alternative hypotheses for the experiment.
-	// e.g. "H0: no change in aic. H1: concise reduces tokens by >=15%"
-	Hypothesis string `json:"hypothesis,omitempty"`
-
-	// Metric names the primary metric that should be observed (e.g. "aic").
-	Metric string `json:"metric,omitempty"`
-
-	// OutcomeWindow is the maturity duration for outcome-backed metrics; empty or "auto" learns it.
-	OutcomeWindow string `json:"adoption_window,omitempty"`
-
-	// SecondaryMetrics lists additional metrics to track alongside the primary metric.
-	SecondaryMetrics []string `json:"secondary_metrics,omitempty"`
-
-	// GuardrailMetrics defines thresholds that must not degrade during the experiment.
-	// If any guardrail is violated the experiment should be aborted.
-	GuardrailMetrics []GuardrailMetric `json:"guardrail_metrics,omitempty"`
-
-	// MinSamples is the minimum number of runs required per variant before
-	// statistical analysis is considered reliable.
-	MinSamples int `json:"min_samples,omitempty"`
-
-	// Weight holds an optional per-variant probability weight.  When provided its length
-	// must equal the length of Variants.  Values are relative (they need not sum to 100).
-	Weight []int `json:"weight,omitempty"`
-
-	// Issue is an optional GitHub issue number that tracks this experiment.
-	Issue int `json:"issue,omitempty"`
-
-	// StartDate is an optional ISO-8601 date (YYYY-MM-DD) before which the experiment
-	// is not active.  When today is before this date the control variant (first variant)
-	// is used.
-	StartDate string `json:"start_date,omitempty"`
-
-	// EndDate is an optional ISO-8601 date (YYYY-MM-DD) after which the experiment is
-	// no longer active.  When today is after this date the control variant is used.
-	EndDate string `json:"end_date,omitempty"`
-
-	// AnalysisType declares the statistical test used by automated reporting tooling.
-	// Valid values: t_test, mann_whitney, proportion_test, bayesian_ab.
-	AnalysisType string `json:"analysis_type,omitempty"`
-
-	// Decision configures deterministic interpretation of the statistical analysis.
-	Decision *ExperimentDecisionConfig `json:"decision,omitempty"`
-
-	// Tags are free-form labels for filtering experiments in dashboards.
-	Tags []string `json:"tags,omitempty"`
-
-	// Notify specifies where to post significance alerts when the experiment concludes.
-	Notify *ExperimentNotify `json:"notify,omitempty"`
-
-	// Continual enables deterministic control/candidate assignment and automatic traffic ramping.
-	Continual *ContinualExperimentConfig `json:"continual,omitempty"`
-}
+// Compatibility type aliases for experiment metadata owned by pkg/workflow/feature/experiments
+// until 02n switches downstream compiler and CLI readers directly onto the slice.
+type (
+	GuardrailMetric           = experiments.GuardrailMetric
+	ContinualExperimentConfig = experiments.ContinualConfig
+	ExperimentNotify          = experiments.Notify
+	ExperimentDecisionConfig  = experiments.DecisionConfig
+	ExperimentConfig          = experiments.Experiment
+)
 
 // FrontmatterConfig represents the structured configuration from workflow frontmatter
 // This provides compile-time type safety and clearer error messages compared to map[string]any
@@ -205,7 +108,7 @@ type FrontmatterConfig struct {
 	// A/B testing experiments: maps experiment name to either a bare variant array or an
 	// object-form ExperimentConfig.  Typed as map[string]any so JSON unmarshaling succeeds
 	// for both the legacy bare-array form and the new object form; use ExperimentConfigs for
-	// typed access.  See ExperimentConfig and extractExperimentConfigsFromFrontmatter.
+	// typed access (populated via pkg/workflow/feature/experiments.Decode).
 	Experiments map[string]any `json:"experiments,omitempty"`
 
 	// ExperimentConfigs holds the fully-typed experiment metadata, populated alongside

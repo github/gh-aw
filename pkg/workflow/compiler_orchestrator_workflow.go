@@ -614,27 +614,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// This runs last so that all section-specific configurations have been resolved first.
 	applyTopLevelGitHubAppFallbacks(workflowData)
 
-	frontmatter, err = mergeImportedExperimentBrokerSettings(frontmatter, importsResult.MergedExperiments)
-	if err != nil {
-		return err
-	}
-	// Extract experiments configuration once; derive the simple variants map from the configs.
-	workflowData.ExperimentConfigs = extractExperimentConfigsFromFrontmatter(frontmatter)
-	workflowData.Experiments = experimentVariantsFromConfigs(workflowData.ExperimentConfigs)
-	workflowData.ExperimentsStorage = extractExperimentsStorageFromFrontmatter(frontmatter)
-	if experiments, ok := frontmatter["experiments"].(map[string]any); ok {
-		if raw, exists := experiments["broker-url"]; exists {
-			var valid bool
-			workflowData.ExperimentsBrokerURL, valid = raw.(string)
-			if !valid || workflowData.ExperimentsBrokerURL == "" {
-				return errors.New("experiments.broker-url must be a non-empty string")
-			}
-		}
-	}
-	if err := validateExperimentBrokerURL(workflowData.ExperimentsBrokerURL); err != nil {
-		return err
-	}
-
 	// Rewrite ${{ experiments.<name> }} references that ended up in engine.model (e.g.
 	// `engine: { model: ${{ experiments.model }} }`) so the compiled workflow reads the
 	// variant from the activation job's output instead of the non-existent `experiments`
@@ -655,7 +634,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		return fmt.Errorf("invalid graders configuration: %w", err)
 	}
 	workflowData.Graders = gradersConfig
-	if err := validateExperimentMetricReferences(workflowData.ExperimentConfigs, workflowData.Slices.Evals, workflowData.Graders); err != nil {
+	if err := validateExperimentMetricReferences(workflowData.Slices.Experiments.Experiments, workflowData.Slices.Evals, workflowData.Graders); err != nil {
 		return fmt.Errorf("invalid experiments configuration: %w", err)
 	}
 
