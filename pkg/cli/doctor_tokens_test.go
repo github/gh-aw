@@ -76,6 +76,51 @@ func TestDoctorTokensDiscoverImportedConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"staging"}, environments)
 }
 
+func TestDoctorTokensDiscoverImportedMixedJobsAndServices(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-jobs.md\n  - helper.yml\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-jobs.md"), []byte(`---
+jobs:
+  md_job:
+    runs-on: ubuntu-latest
+    environment: md-env
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.MD_JOB_CRED }}
+        run: echo md
+services:
+  md_svc:
+    image: ghcr.io/example/svc:1
+    credentials:
+      password: ${{ secrets.MD_SVC_TOKEN }}
+---
+Shared
+`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "helper.yml"), []byte(`name: Helper Workflow
+on: workflow_dispatch
+jobs:
+  yaml_job:
+    runs-on: ubuntu-latest
+    environment: yaml-env
+    services:
+      db:
+        image: ghcr.io/example/db:1
+        env:
+          DB_TOKEN: ${{ secrets.YAML_SVC_CRED }}
+    steps:
+      - env:
+          DEPLOY_PAT: ${{ secrets.YAML_JOB_CRED }}
+        run: echo yaml
+`), 0600))
+
+	names, environments, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"MD_JOB_CRED", "MD_SVC_TOKEN", "YAML_JOB_CRED", "YAML_SVC_CRED"}, names)
+	assert.Equal(t, []string{"md-env", "yaml-env"}, environments)
+}
+
 func TestDoctorTokensDiscoverImportedEnvConflictsAndOverrides(t *testing.T) {
 	t.Parallel()
 

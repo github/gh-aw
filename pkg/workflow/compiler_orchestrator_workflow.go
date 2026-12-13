@@ -504,14 +504,12 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// Extract and process jobs and safe-outputs
 	workflowData.Jobs = c.extractJobsFromFrontmatter(frontmatter)
 
-	// Merge jobs from imported YAML workflows
-	if importsResult.MergedJobs != "" && importsResult.MergedJobs != "{}" {
-		mergedJobs, err := c.mergeJobsFromYAMLImports(workflowData.Jobs, importsResult.MergedJobs)
-		if err != nil {
-			return err
-		}
-		workflowData.Jobs = mergedJobs
+	// Merge jobs from imported Markdown and YAML workflows
+	mergedJobs, err := c.mergeJobsFromImports(workflowData.Jobs, importsResult)
+	if err != nil {
+		return err
 	}
+	workflowData.Jobs = mergedJobs
 
 	workflowData.LabelNames = c.extractLabelNames(frontmatter)
 

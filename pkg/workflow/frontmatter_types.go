@@ -174,7 +174,6 @@ type FrontmatterConfig struct {
 	// Configuration sections - using strongly-typed structs
 	RuntimesTyped *RuntimesConfig `json:"-"`                  // New typed field (not in JSON to avoid conflict)
 	Runtimes      map[string]any  `json:"runtimes,omitempty"` // Deprecated: use RuntimesTyped
-	Jobs          map[string]any  `json:"jobs,omitempty"`     // Custom workflow jobs (too dynamic to type)
 
 	// Event and trigger configuration
 	On map[string]any `json:"on,omitempty"` // Complex trigger config with many variants (too dynamic to type)
@@ -191,7 +190,6 @@ type FrontmatterConfig struct {
 	RunName     string         `json:"run-name,omitempty"`
 	Environment map[string]any `json:"environment,omitempty"` // GitHub environment
 	Container   map[string]any `json:"container,omitempty"`
-	Services    map[string]any `json:"services,omitempty"`
 
 	// Import and inclusion
 	Imports        any            `json:"imports,omitempty"`         // Can be string or array
