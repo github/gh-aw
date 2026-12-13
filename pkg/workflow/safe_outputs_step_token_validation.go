@@ -25,7 +25,7 @@ func collectSafeOutputStepTokenIDs(config *SafeOutputsConfig) map[string]struct{
 	}
 
 	collect := func(token string) {
-		for _, path := range interpolationReferences(token) {
+		for _, path := range actionslanguageservice.InterpolationReferences(token) {
 			if len(path) >= 4 && strings.EqualFold(path[0], "steps") && strings.EqualFold(path[2], "outputs") {
 				ids[path[1]] = struct{}{}
 			}

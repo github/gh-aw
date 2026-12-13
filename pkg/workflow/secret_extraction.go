@@ -95,7 +95,7 @@ func ContainsJobOutputExpr(value string) bool {
 	found := false
 	visitValueExpressions(value, func(_ string, expression *actionslanguageservice.Expression) {
 		for _, path := range actionslanguageservice.References(expression) {
-			if referenceHasPrefix(path, []string{"needs"}) &&
+			if actionslanguageservice.ReferenceHasPrefix(path, []string{"needs"}) &&
 				(len(path) < 3 || !strings.EqualFold(path[2], "result")) {
 				found = true
 				break

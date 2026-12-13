@@ -15,13 +15,13 @@ import (
 const promptGitHubScriptToken = "no-authentication"
 
 func promptValueUsesCredentials(value string) bool {
-	return slices.ContainsFunc(interpolationReferences(value), isCredentialReference)
+	return slices.ContainsFunc(actionslanguageservice.InterpolationReferences(value), isCredentialReference)
 }
 
 func isCredentialReference(path []string) bool {
-	return referenceHasPrefix(path, []string{"secrets"}) ||
-		referenceHasPrefix(path, []string{"github", "token"}) ||
-		referenceHasPrefix(path, []string{"github", "*"}) ||
+	return actionslanguageservice.ReferenceHasPrefix(path, []string{"secrets"}) ||
+		actionslanguageservice.ReferenceHasPrefix(path, []string{"github", "token"}) ||
+		actionslanguageservice.ReferenceHasPrefix(path, []string{"github", "*"}) ||
 		slices.EqualFunc(path, []string{"github"}, strings.EqualFold)
 }
 
@@ -73,7 +73,7 @@ func valueUsesCredentialReference(value string) bool {
 func validatePromptSecretBindings(data *WorkflowData, localImports string) error {
 	env := parseEnvYAMLSection(data.Env)
 	prompt := removeXMLComments(data.MarkdownContent + "\n" + data.MainWorkflowMarkdown + "\n" + data.PromptMarkdown + "\n" + data.ImportedMarkdown + "\n" + localImports)
-	for _, ref := range interpolationReferences(wrapExpressionsInTemplateConditionals(prompt)) {
+	for _, ref := range actionslanguageservice.InterpolationReferences(wrapExpressionsInTemplateConditionals(prompt)) {
 		if len(ref) < 2 || !strings.EqualFold(ref[0], "env") { //nolint:uncheckedsliceindex // Short-circuiting checks the context bounds.
 			continue
 		}

@@ -201,7 +201,7 @@ func sanitizeAgentSafeOutputsConfig(config map[string]any, unresolvableJobs []st
 		return
 	}
 	referencesUnresolvableJob := func(expr string) bool {
-		for _, path := range interpolationReferences(expr) {
+		for _, path := range actionslanguageservice.InterpolationReferences(expr) {
 			if len(path) < 3 {
 				continue
 			}

@@ -23,7 +23,7 @@ import (
 var log = logger.New("workflow:observability")
 
 var sentryEndpointExpressionPattern = actionslanguageservice.ReferencePattern(true, false, func(path []string) []string {
-	if len(path) != 2 || !referenceHasPrefix(path, []string{"secrets", constants.OTELSentryEndpointSecretName}) {
+	if len(path) != 2 || !actionslanguageservice.ReferenceHasPrefix(path, []string{"secrets", constants.OTELSentryEndpointSecretName}) {
 		return nil
 	}
 	return []string{}
