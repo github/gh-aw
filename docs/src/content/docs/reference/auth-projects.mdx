@@ -4,6 +4,8 @@ description: Reference for authenticating GitHub Projects read and write operati
 sidebar:
   order: 655
 ---
+import { Image } from 'astro:assets';
+import projectsTokenPaths from '../../../assets/diagrams/auth-projects-2026-12-05.svg';
 
 GitHub Projects operations require additional authentication because the default `GITHUB_TOKEN` is repository-scoped and cannot access the Projects GraphQL API for read or write operations.
 
@@ -17,6 +19,10 @@ This applies to:
 - [`update-project` safe output](/gh-aw/reference/safe-outputs/#project-board-updates-update-project) — adds items and updates fields
 - [`create-project` safe output](/gh-aw/reference/safe-outputs/#project-creation-create-project) — creates new project boards
 - [`create-project-status-update` safe output](/gh-aw/reference/safe-outputs/#project-status-updates-create-project-status-update) — posts status updates
+
+Use separate read and write tokens so that reads and writes stay on different credentials. The default `GITHUB_TOKEN` cannot reach either path.
+
+<Image src={projectsTokenPaths} alt="A workflow reads project state with a read token and applies project updates through safe outputs with a write token, while the default GITHUB_TOKEN has no Projects access." />
 
 ## Personal Access Tokens
 

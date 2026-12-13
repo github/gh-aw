@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 296" role="img" aria-labelledby="auth-projects-title auth-projects-desc">
+  <title id="auth-projects-title">Separate read and write tokens for Projects</title>
+  <desc id="auth-projects-desc">A workflow reads project state with a read token and applies project updates through safe outputs with a write token. The default GITHUB_TOKEN cannot access Projects.</desc>
+  <defs>
+    <marker id="auth-projects-arrow" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#59636e"/>
+    </marker>
+  </defs>
+  <rect width="640" height="296" fill="#ffffff"/>
+  <g font-family="Mona Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+    <rect x="24" y="112" width="160" height="72" rx="4" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+    <text x="104" y="144" fill="#1f2328" font-size="16" font-weight="600" text-anchor="middle">Workflow</text>
+    <text x="104" y="164" fill="#59636e" font-size="12" text-anchor="middle">Agent run</text>
+
+    <rect x="240" y="32" width="176" height="72" rx="4" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+    <text x="328" y="64" fill="#1f2328" font-size="14" font-weight="600" text-anchor="middle">GH_AW_READ_PROJECT_TOKEN</text>
+    <text x="328" y="84" fill="#59636e" font-size="12" text-anchor="middle">Projects toolset: read</text>
+
+    <rect x="240" y="192" width="176" height="72" rx="4" fill="#f6f8fa" stroke="#0969da" stroke-width="1"/>
+    <text x="328" y="224" fill="#1f2328" font-size="14" font-weight="600" text-anchor="middle">GH_AW_WRITE_PROJECT_TOKEN</text>
+    <text x="328" y="244" fill="#59636e" font-size="12" text-anchor="middle">Safe outputs: write</text>
+
+    <rect x="464" y="192" width="152" height="72" rx="4" fill="#ffffff" stroke="#d0d7de" stroke-width="1" stroke-dasharray="4 4"/>
+    <text x="540" y="224" fill="#59636e" font-size="14" font-weight="600" text-anchor="middle">GITHUB_TOKEN</text>
+    <text x="540" y="244" fill="#59636e" font-size="12" text-anchor="middle">No Projects access</text>
+
+    <rect x="464" y="32" width="152" height="72" rx="4" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+    <text x="540" y="64" fill="#1f2328" font-size="14" font-weight="600" text-anchor="middle">Project board</text>
+    <text x="540" y="84" fill="#59636e" font-size="12" text-anchor="middle">Fields and items</text>
+  </g>
+  <g fill="none" stroke="#59636e" stroke-width="1" marker-end="url(#auth-projects-arrow)">
+    <path d="M 184 136 H 212 Q 220 136 220 128 V 68 Q 220 68 228 68 H 240"/>
+    <path d="M 184 152 H 212 Q 220 152 220 160 V 228 Q 220 228 228 228 H 240" stroke="#0969da"/>
+    <path d="M 416 68 H 456"/>
+  </g>
+</svg>
