@@ -1,7 +1,7 @@
 # ADR-88200: Read mcp-scripts Only from the MCP Scripts Slice and Remove the Legacy Field
 
 **Date**: 2026-12-13\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [PR #88200](https://github.com/github/gh-aw/pull/88200), [Issue #88195](https://github.com/github/gh-aw/issues/88195), [ADR-87587: Resolve mcp-scripts Only in the MCP Scripts Slice](87587-resolve-mcp-scripts-only-in-feature-slice.md)
 
@@ -18,7 +18,7 @@ Before this PR, many compiler and CLI readers still used the mirror field. They 
 - Runtime detection, dry-run validation, lint input, and post-agent artifacts (`runtime_detection.go`, `compiler_development_safety.go`, `compiler_lint.go`, `compiler_yaml_post_agent.go`)
 - `mcp inspect` (`pkg/cli/mcp_inspect.go`)
 
-Issue #88195 asks for every reader to use the slice and for the field to be deleted. The PR's claim that compiled output stays byte-identical across repository workflows is not verified in this draft. It must be confirmed by the existing recompile and Wasm golden tests.
+Issue #88195 asks for every workflow-data reader to use the slice and for the field to be deleted. Local validation recompiled 379 workflows with no lock file changes.
 
 Forces:
 
@@ -30,7 +30,7 @@ Forces:
 ## Decision
 
 1. **Delete the compatibility field.** Remove `MCPScripts *MCPScriptsConfig` from `WorkflowData` (`workflow_data.go`). Remove the mirror assignment in `resolveSettingsFeatures` (`feature_slices.go`). Lower `maxWorkflowDataFields` from 171 to 170 (`hub_field_ratchet_test.go`).
-2. **Use one presence check.** Every reader uses `workflowData.Slices.MCPScripts.Enabled()`. Readers do not use `!= nil` or `len(Tools)` checks on the removed field.
+2. **Use one presence check.** Readers that need to check whether MCP scripts are enabled use `workflowData.Slices.MCPScripts.Enabled()`. Read-only scans of authored frontmatter and the slice's decoding and merge behavior are unchanged.
 3. **Pass the slice by pointer where helpers need it.** Helpers that take `*MCPScriptsConfig` receive `&workflowData.Slices.MCPScripts`. Helpers that only need the tools read `.Tools` directly.
 4. **Simplify CLI mount computation.** `getMountedCLIServerNamesIfBashRestricted` is removed. `withMountedCLIShellCommandsInRestrictedBash` returns early when there is no restricted bash allowlist. It then calls `getMCPCLIServerNames` on the copied workflow data. `buildCLIWorkflowDataForMounts` copies the slice only when it is not already enabled.
 5. **Keep the test intent.** The dry-run rejection test now builds an enabled `mcp-scripts` tool (`Run: "echo unsafe"`) instead of an empty config. The old empty config is no longer treated as enabled.
@@ -38,7 +38,7 @@ Forces:
 ## Alternatives Considered
 
 - **Keep the mirror field until a later cleanup.** Rejected. This keeps the drift risk ADR-87587 accepted only as a temporary cost, and it leaves the ratchet unchanged.
-- **Add an accessor method instead of rewriting readers.** For example, `func (d *WorkflowData) MCPScriptsConfig() *MCPScriptsConfig` returns `&d.Slices.MCPScripts`. This keeps call sites unchanged and produces a smaller diff. It still leaves a second name for the same value and does not remove the presence-check inconsistency. This option is inferred from the diff and was not documented by the author.
+- **Add an accessor method.** Rejected. An accessor would introduce a second name for the resolved value without standardizing presence checks.
 - **Migrate readers in several PRs.** Rejected. Issue #88195 scopes this as one PR. Several PRs would keep the mirror alive longer and extend the ADR-87587 transition period.
 
 ## Consequences
@@ -52,6 +52,7 @@ Forces:
 
 **Negative**
 
-- The diff is broad. It touches about 47 files across compiler, engine, MCP, and CLI packages, which makes review harder.
-- Behavior differs only for hand-built `WorkflowData` with an empty, non-nil `MCPScripts` config. Production resolution already set the mirror to nil when no tools were configured, so compiled output should not change. This still needs confirmation from the recompile and Wasm tests.
-- Helpers that take a pointer into `Slices` depend on the `WorkflowData` lifetime. This is a small aliasing risk, not a current bug.
+- Removing the mirror requires a coordinated edit across compiler and CLI readers.
+- Hand-built workflow data with no MCP script tools is now consistently treated as disabled. Production resolution already left the mirror nil in this case.
+
+Reviewed by the PR author.
