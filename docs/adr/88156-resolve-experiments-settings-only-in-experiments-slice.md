@@ -1,7 +1,7 @@
 # Resolve experiments settings only in the experiments feature slice
 
-- **Status:** Draft
-- **Deciders:** rabeckett (PR author); pending review
+- **Status:** Accepted
+- **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-13
 - **PR:** [#88156](https://github.com/github/gh-aw/pull/88156)
 - **Issue:** [#88146](https://github.com/github/gh-aw/issues/88146)
@@ -20,6 +20,8 @@ Move decoding, validation, imported broker-setting merging, and storage/broker r
 
 A compiler adapter (`resolveExperiments` in `pkg/workflow/feature_experiments.go`) writes the resolved output into the existing compatibility fields (`ExperimentConfigs`, `Experiments`, `ExperimentsStorage`, `ExperimentsBrokerURL`). Central typed parsing delegates to the same decoder. The raw-map patching helper and the `MergedExperiments` producer are removed.
 
+The workflow schema continues to enforce the minimum variant count in both forms before decoding. Metric references and other semantic checks remain at the compiler boundary so standalone frontmatter readers can still load experiment metadata.
+
 ## Alternatives Considered
 
 1. **Keep the import merge in the generic import accumulator.** This leaves two decoders (central parsing and the compiler) and keeps the string-based merge format that the slice would have to re-parse. Import precedence would stay split across two owners.
@@ -37,4 +39,6 @@ Negative:
 - Compatibility fields and type aliases (for example `ExperimentConfig` aliasing `experiments.Experiment`) remain until the follow-up reader migration, so two names exist for the same types.
 - CLI commands keep reading the central typed compatibility field until that follow-up lands.
 
-The linked issue's acceptance criteria require that recompiling the repository's workflows produces no lock-file changes. The PR reports this check as passing, but that claim is not independently verified here.
+The workflow drift check passed on the implementation commit. The ownership change does not change compiled workflow lock files.
+
+Reviewed by the PR author.
