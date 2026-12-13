@@ -1,10 +1,10 @@
 {
   "source": "pr-triage",
   "repository": "github/gh-aw",
-  "run_id": "49047268253",
-  "generated_at": "2026-12-13T01:02:46Z",
+  "run_id": "49076601123",
+  "generated_at": "2026-12-13T06:33:30Z",
   "cooldown_hours": 1,
-  "eligible_total": 7,
+  "eligible_total": 9,
   "selected_candidates": [
     {
       "number": 87833,
@@ -13,7 +13,7 @@
       "risk": "medium",
       "priority": "medium",
       "action": "batch_review",
-      "score": 44,
+      "score": 48,
       "batch": "agent-maintenance-1"
     },
     {
@@ -23,8 +23,28 @@
       "risk": "low",
       "priority": "medium",
       "action": "auto_merge",
-      "score": 41,
+      "score": 42,
       "batch": "agent-tests-1"
+    },
+    {
+      "number": 87862,
+      "title": "[docs] docs: unbloat experimental enclaves page",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 34,
+      "batch": "agent-docs-1"
+    },
+    {
+      "number": 87944,
+      "title": "[docs-diagram] Add Projects token paths diagram",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 35,
+      "batch": "agent-docs-1"
     },
     {
       "number": 87729,
@@ -33,7 +53,7 @@
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
-      "score": 36,
+      "score": 31,
       "batch": "agent-docs-1"
     },
     {
@@ -43,7 +63,7 @@
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
-      "score": 38,
+      "score": 33,
       "batch": "agent-docs-1"
     },
     {
@@ -53,7 +73,7 @@
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
-      "score": 34,
+      "score": 32,
       "batch": "agent-docs-1"
     },
     {
@@ -63,7 +83,7 @@
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
-      "score": 33,
+      "score": 30,
       "batch": "agent-docs-1"
     },
     {
@@ -73,7 +93,7 @@
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
-      "score": 32,
+      "score": 28,
       "batch": "agent-docs-1"
     }
   ],
@@ -81,13 +101,15 @@
     {
       "id": "agent-docs-1",
       "numbers": [
+        87862,
+        87944,
         87729,
         87716,
         87623,
         87558,
         87551
       ],
-      "reason": "Low-risk documentation and maintenance PRs with similar scope and no runtime changes."
+      "reason": "Low-risk documentation and maintenance PRs with similar scope, no runtime changes, and strong validation signals."
     },
     {
       "id": "agent-tests-1",
@@ -101,12 +123,12 @@
       "numbers": [
         87833
       ],
-      "reason": "Refactor-heavy cleanup with low code blast radius but code-path changes."
+      "reason": "Refactor-heavy cleanup with low blast radius but code-path changes."
     }
   ],
   "summary": {
     "category_distribution": {
-      "docs": 4,
+      "docs": 6,
       "test": 1,
       "refactor": 1,
       "chore": 1,
@@ -115,17 +137,17 @@
       "feature": 0
     },
     "risk_distribution": {
-      "low": 6,
+      "low": 8,
       "medium": 1,
       "high": 0
     },
     "priority_distribution": {
-      "low": 5,
+      "low": 7,
       "medium": 2,
       "high": 0
     },
     "action_distribution": {
-      "auto_merge": 5,
+      "auto_merge": 8,
       "batch_review": 1,
       "fast_track": 0,
       "defer": 0,
