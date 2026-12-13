@@ -4,12 +4,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { readGuardedFile, writeGuardedFile, normalizeGuardedPath } = require("./symlink_guard.cjs");
+const { keys: wireKeys } = require("./wire_shapes.cjs");
+
+const BINARY_REQUEST_KEYS = wireKeys("connectors.BinaryRequest");
 
 const stagedName = /^[0-9a-f]{64}(?:\.[A-Za-z0-9]{1,16})?$/;
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 
 function validBinaryPolicy(policy, inputs, request, phase) {
-  if (!policy || typeof policy !== "object" || Array.isArray(policy) || Object.keys(policy).some(key => !["input", "maxBytes", "extensions", "rejectContains"].includes(key))) return false;
+  if (!policy || typeof policy !== "object" || Array.isArray(policy) || Object.keys(policy).some(key => !BINARY_REQUEST_KEYS.includes(key))) return false;
   const field = inputs?.[policy.input];
   return (
     phase === "safe-output" &&

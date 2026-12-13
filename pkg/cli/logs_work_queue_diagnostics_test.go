@@ -20,10 +20,10 @@ func TestWorkQueueCapturedDiagnostics(t *testing.T) {
 	envelopeValue, fixture := logsWQWorkerFixture(t)
 	data, err := json.Marshal(envelopeValue)
 	require.NoError(t, err)
-	envelope, state, err := replayCurrentWorkQueueSnapshot(data)
+	replay, err := replayCurrentWorkQueueSnapshot(t.Context(), data, "", nil)
 	require.NoError(t, err)
-	before, err := workqueue.SerializeProjection(state)
-	require.NoError(t, err)
+	envelope, state := replay.Envelope, replay.State
+	before := string(state.Canonical)
 	snapshot, err := parseWorkQueueSnapshot(data)
 	require.NoError(t, err)
 	diagnostics := snapshot.Current.Diagnostics
@@ -57,9 +57,8 @@ func TestWorkQueueCapturedDiagnostics(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(serialized), "private-task-content")
 	capturedWorkQueueDiagnostics(state, envelope)
-	after, err := workqueue.SerializeProjection(state)
-	require.NoError(t, err)
-	assert.Equal(t, string(before), string(after), "diagnostics must not modify the captured projection")
+	after := string(state.Canonical)
+	assert.Equal(t, before, after, "diagnostics must not modify the captured projection")
 }
 
 func TestWorkQueueCapturedDiagnosticsReasonsAndAttempts(t *testing.T) {
@@ -70,8 +69,7 @@ func TestWorkQueueCapturedDiagnosticsReasonsAndAttempts(t *testing.T) {
 	log.launch(retried, "203")
 	worker := workQueueTestWorker("203")
 	log.bind(retried, worker)
-	assignment, err := workqueue.AssignmentForDispatch(log.state(), retried)
-	require.NoError(t, err)
+	assignment := log.assignment(retried)
 	snapshot, err := logsWQParse(t, logsWQEnvelope("worker", worker, &assignment, log.jsonl()))
 	require.NoError(t, err)
 	diagnostics := snapshot.Current.Diagnostics
@@ -96,11 +94,7 @@ func TestWorkQueueCapturedDiagnosticsReasonsAndAttempts(t *testing.T) {
 func TestWorkQueueCapturedDiagnosticsFromCheckpoint(t *testing.T) {
 	t.Parallel()
 	_, fixture := logsWQWorkerFixture(t)
-	state := fixture.log.state()
-	checkpoint, err := workqueue.CheckpointCommit(state, workQueueTestAdmin, 99000)
-	require.NoError(t, err)
-	compacted, err := workqueue.Serialize([]workqueue.QueueCommit{checkpoint})
-	require.NoError(t, err)
+	compacted, checkpoint := fixture.log.checkpoint(workQueueTestAdmin, 99000)
 	parse := func(log string) *WorkQueueCurrentSnapshot {
 		snapshot, err := logsWQParse(t, logsWQEnvelope("worker", fixture.worker, &fixture.assignment, log))
 		require.NoError(t, err)

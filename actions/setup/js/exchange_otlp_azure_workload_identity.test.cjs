@@ -1,7 +1,6 @@
 // @ts-check
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
 import childProcess from "node:child_process";
 import { once } from "node:events";
 
@@ -327,11 +326,5 @@ describe("Azure Monitor workload identity exchange", () => {
     vi.mocked(fetch).mockImplementation(response);
     await expect(main()).rejects.toThrow(/^Azure Monitor workload identity unavailable/);
     expect(coreMock.setOutput).not.toHaveBeenCalled();
-  });
-
-  it("keeps the embedded script byte-identical", () => {
-    const source = readFileSync(new URL("./exchange_otlp_azure_workload_identity.cjs", import.meta.url));
-    const embedded = readFileSync(new URL("../../../pkg/workflow/js/exchange_otlp_azure_workload_identity.cjs", import.meta.url));
-    expect(embedded.equals(source)).toBe(true);
   });
 });

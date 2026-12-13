@@ -297,16 +297,19 @@ func writeWorkQueueDispatcherSetupSteps(b *strings.Builder, setupActionRef, work
 	b.WriteString("\n" + generateOTLPHeadersMaskStep() + "\n" + generateOTLPDefaultCredentialsCheckStep() + "\n")
 }
 
+// workQueueDispatcherConfig is the GH_AW_WORK_QUEUE_DISPATCHER record read by workqueue.cjs.
+type workQueueDispatcherConfig struct {
+	Pool      string `json:"pool"`
+	Parallel  int    `json:"parallel"`
+	Retry     int    `json:"retry"`
+	Frequency string `json:"frequency"`
+}
+
 // buildWorkQueueDispatcherWorkflowYAML emits the wq-<pool>.yml workflow: one job that, on the
 // pool's cron or on demand, launches workers and, with Issue mirroring, refreshes the task
 // cards and boards.
 func buildWorkQueueDispatcherWorkflowYAML(build workQueueDispatcherWorkflowBuild, dispatcher workQueueDispatcher) (string, error) {
-	config, err := json.Marshal(struct {
-		Pool      string `json:"pool"`
-		Parallel  int    `json:"parallel"`
-		Retry     int    `json:"retry"`
-		Frequency string `json:"frequency"`
-	}{dispatcher.pool, dispatcher.parallel, dispatcher.retry, dispatcher.frequency})
+	config, err := json.Marshal(workQueueDispatcherConfig{dispatcher.pool, dispatcher.parallel, dispatcher.retry, dispatcher.frequency})
 	if err != nil {
 		return "", err
 	}

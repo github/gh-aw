@@ -198,31 +198,28 @@ func TestResearchEvidenceModeValidation(t *testing.T) {
 	}
 }
 
-func TestBuiltinGraderRegistryMatchesRuntime(t *testing.T) {
-	content, err := os.ReadFile("../../actions/setup/js/builtin_graders.json")
+func TestLoadBuiltinGraderRegistry(t *testing.T) {
+	registry, err := loadBuiltinGraderRegistry([]byte(`{
+		"zeta": {"name": "Zeta", "description": "listed first", "unit": "count", "min": 0, "research": {"source": "ignored"}},
+		"alpha": {"name": "Alpha", "unit": "ratio", "direction": "higher_is_better", "threshold": 0.8, "min": 0, "max": 1}
+	}`))
 	require.NoError(t, err)
-	var metadata map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal(content, &metadata))
-	require.Len(t, metadata, len(BuiltinGraderRegistry))
-	for _, meta := range BuiltinGraderRegistry {
-		var actual struct {
-			Name        string
-			Description string
-			Unit        string
-			Direction   string
-			Threshold   *float64
-			Min         *float64
-			Max         *float64
-		}
-		require.NoError(t, json.Unmarshal(metadata[meta.ID], &actual))
-		assert.Equal(t, meta.Name, actual.Name)
-		assert.Equal(t, meta.Description, actual.Description)
-		assert.Equal(t, meta.Unit, actual.Unit)
-		assert.Equal(t, meta.Direction, actual.Direction)
-		assert.Equal(t, meta.Threshold, actual.Threshold)
-		assert.Equal(t, meta.Min, actual.Min)
-		assert.Equal(t, meta.Max, actual.Max)
+	assert.Equal(t, []BuiltinGraderMeta{
+		{ID: "zeta", Name: "Zeta", Description: "listed first", Unit: "count", Min: new(0.0)},
+		{ID: "alpha", Name: "Alpha", Unit: "ratio", Direction: "higher_is_better", Threshold: new(0.8), Min: new(0.0), Max: new(1.0)},
+	}, registry)
+
+	for name, catalog := range map[string]string{
+		"array":        `[]`,
+		"duplicate":    `{"a": {"name": "A"}, "a": {"name": "B"}}`,
+		"scalar entry": `{"a": 1}`,
+	} {
+		_, err := loadBuiltinGraderRegistry([]byte(catalog))
+		require.Error(t, err, name)
 	}
+
+	require.NoError(t, builtinGraderLoadErr)
+	require.NotEmpty(t, BuiltinGraderRegistry)
 }
 
 func TestGraderEnvironmentRoundTrip(t *testing.T) {

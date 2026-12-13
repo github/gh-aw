@@ -5,6 +5,7 @@
 const { createWorkQueueLogger, queueControlErrorCode } = require("./work_queue_logging.cjs");
 const log = createWorkQueueLogger("dispatch");
 const { closed, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { fields: wireFields } = require("./wire_shapes.cjs");
 const { poolEnv, readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 const { loadQueue, publishRequest } = require("./work_queue_binding.cjs");
 const { normalizeSubmitParameters } = require("./work_queue_intents.cjs");
@@ -26,6 +27,7 @@ const { controlResult } = require("./work_queue_control_receipts.cjs");
 
 /** Claims per tick; leaves observationRefreshBudget its full 128 inside the 256-operation commit bound. */
 const MAX_TICK_CLAIMS = 128;
+const DISPATCHER_FIELDS = wireFields("workflow.WorkQueueDispatcher");
 
 /** @param {QueueTarget} target @returns {PolicyEnv} */
 function requirePolicy(target) {
@@ -60,7 +62,7 @@ function parseDispatcherConfig(raw) {
   } catch {
     throw invalid("GH_AW_WORK_QUEUE_DISPATCHER must be a JSON object");
   }
-  closed(value, ["pool", "parallel", "retry", "frequency"], [], "dispatcher config", "dispatcher_invalid");
+  closed(value, ...DISPATCHER_FIELDS, "dispatcher config", "dispatcher_invalid");
   /** @type {Record<string, unknown>} */
   const fields = Object(value);
   const { pool, parallel, retry, frequency } = fields;

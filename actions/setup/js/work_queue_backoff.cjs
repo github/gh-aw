@@ -3,6 +3,7 @@
 "use strict";
 
 const { closed, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { fields: wireFields } = require("./wire_shapes.cjs");
 const { actorFromContext } = require("./work_queue_policy.cjs");
 const { loadQueue } = require("./work_queue_binding.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -12,6 +13,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
  * @typedef {{produce: boolean, pending: number, level: number}} BackoffDecision
  */
 
+const BACKOFF_FIELDS = wireFields("workflow.WorkQueueBackoff");
 const MAX_BACKOFF = 4096;
 const MAX_SCHEDULES = 16;
 /** Doubled schedules scatter to `minute hour day month *`, each field a number, `*`, `*\/n` or `a/n`. */
@@ -44,7 +46,7 @@ function parseBackoffConfig(raw) {
   } catch {
     throw invalid("GH_AW_WORK_QUEUE_BACKOFF must be a JSON object; recompile the workflow");
   }
-  closed(value, ["size", "schedules"], ["step"], "backoff config", "backoff_invalid");
+  closed(value, ...BACKOFF_FIELDS, "backoff config", "backoff_invalid");
   /** @type {Record<string, unknown>} */
   const fields = Object(value);
   const { size, step, schedules } = fields;

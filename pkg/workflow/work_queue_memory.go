@@ -24,6 +24,15 @@ type WorkQueueMemoryConfig struct {
 	Schema       map[string]any `json:"schema"`
 }
 
+// workQueueMemoryPreparation is the configuration the generated script hands
+// to prepareMemorySnapshot. Fields stay in JSON key order, which compiled
+// lock files already use.
+type workQueueMemoryPreparation struct {
+	MaxBytes int            `json:"max_bytes"`
+	Path     string         `json:"path"`
+	Schema   map[string]any `json:"schema"`
+}
+
 func configureWorkQueueMemory(data *WorkflowData) error {
 	if !data.Slices.WorkQueue.Enabled() || !data.Slices.WorkQueue.Config.HasMemory {
 		return nil
@@ -70,7 +79,8 @@ func buildWorkQueueMemoryPreparation(config *WorkQueueMemoryConfig) (*SafeScript
 	if err != nil {
 		return nil, nil, fmt.Errorf("tools.work-queue.memory: %w", err)
 	}
-	preparation, err := json.Marshal(map[string]any{"path": config.Path, "max_bytes": config.MaxBytes, "schema": config.Schema})
+	preparation, err := json.Marshal(workQueueMemoryPreparation{MaxBytes: config.MaxBytes, Path: config.Path, Schema: config.Schema})
+
 	if err != nil {
 		return nil, nil, fmt.Errorf("tools.work-queue.memory: %w", err)
 	}
