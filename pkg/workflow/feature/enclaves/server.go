@@ -98,7 +98,7 @@ func validateServer(index int, entry *Entry) error {
 func normalizedServerPathStartsWithDoubleSlash(healthcheck string) bool {
 	path, _, _ := strings.Cut(healthcheck, "?")
 	var segments []string
-	for _, segment := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
+	for segment := range strings.SplitSeq(strings.TrimPrefix(path, "/"), "/") {
 		dot := strings.ReplaceAll(strings.ToLower(segment), "%2e", ".")
 		switch dot {
 		case ".":
