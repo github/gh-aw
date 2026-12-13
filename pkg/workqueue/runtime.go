@@ -429,6 +429,14 @@ func ReplaySnapshot(ctx context.Context, data []byte, finishIntentsPath string, 
 	}
 	defer cleanup()
 
+	if finishIntentsPath != "" {
+		absFinishPath, err := filepath.Abs(finishIntentsPath)
+		if err != nil {
+			return SnapshotReplay{}, fmt.Errorf("failed to resolve finish intents path: %w", err)
+		}
+		finishIntentsPath = absFinishPath
+	}
+
 	req := runtimeSnapshotRequest{
 		Op:                "snapshot",
 		Path:              snapPath,
@@ -555,6 +563,7 @@ func runRuntime(ctx context.Context, host string, request, result any) error {
 	cmd.WaitDelay = time.Second
 	cmd.Env = runtimeEnv(workDir, host)
 	cmd.Stdin = bytes.NewReader(payload)
+	configureRuntimeProcess(cmd)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -590,5 +599,5 @@ func runRuntime(ctx context.Context, host string, request, result any) error {
 	if runErr == nil {
 		return fmt.Errorf("failed to decode work queue runtime output: %w", decodeErr)
 	}
-	return fmt.Errorf("%w: %w", ErrRuntimeUnavailable, runErr)
+	return fmt.Errorf("work queue runtime failed (set DEBUG=workqueue:runtime for details): %w", runErr)
 }

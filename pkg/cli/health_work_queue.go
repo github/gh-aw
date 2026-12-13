@@ -148,6 +148,9 @@ func readHealthWorkQueueStats(repository string, collection *HealthCollection) (
 		return nil, budgetErr
 	}
 	if err != nil {
+		if errors.Is(err, workqueue.ErrRuntimeUnavailable) {
+			return nil, fmt.Errorf("cannot read work-queue ledger: %w", err)
+		}
 		var protocol *workqueue.ProtocolError
 		if errors.As(err, &protocol) {
 			switch protocol.Code {

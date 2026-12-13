@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -79,6 +80,22 @@ describe("workQueueCLI", () => {
     await expect(workQueueCLI({ op: "replay" })).rejects.toMatchObject({
       code: "request_invalid",
       message: "request_invalid: runtime request has missing or unknown fields",
+    });
+  });
+
+  it("serializes max-depth valid Work payloads over stdio without hitting ledger depth limits", async () => {
+    let nested = "leaf";
+    for (let i = 0; i < 27; i++) nested = { a: nested };
+    const w = work("deep", { payload: nested });
+    await withTempFile(ledgerText(submit([], [w])), async logPath => {
+      const stdout = execFileSync(process.execPath, [path.join(__dirname, "work_queue_cli.cjs")], {
+        input: JSON.stringify({ op: "replay", log_path: logPath }),
+        encoding: "utf8",
+      });
+      const reply = JSON.parse(stdout);
+      expect(reply.error).toBeUndefined();
+      expect(reply.result.stats.work).toBe(1);
+      expect(reply.result.projection.works[w.work_id].payload).toEqual(nested);
     });
   });
 });

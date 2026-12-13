@@ -630,20 +630,6 @@
       ],
       "additionalProperties": false
     },
-    "workflow.WorkQueueGitTree": {
-      "type": "object",
-      "properties": {
-        "branch-prefix": true,
-        "base-revision": true,
-        "orphan-memory-path": true,
-        "pull-request": true,
-        "base-branch": true
-      },
-      "required": [
-        "branch-prefix"
-      ],
-      "additionalProperties": false
-    },
     "workflow.WorkQueueMemoryPreparation": {
       "type": "object",
       "properties": {

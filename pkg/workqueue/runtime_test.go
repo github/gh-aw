@@ -126,3 +126,21 @@ func TestReplayLogAndRenderLog(t *testing.T) {
 		t.Fatalf("RenderLog:\ngot:\n%s\nwant:\n%s", markdown, want)
 	}
 }
+
+func TestReplaySnapshotResolvesRelativeFinishIntentsPath(t *testing.T) {
+	requireNode(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	finishFile := "finish.jsonl"
+	if err := os.WriteFile(finishFile, []byte(`{"version":5,"claim_handle":"h1","outcome":"completed"}`+"\n"), 0o600); err != nil {
+		t.Fatalf("write finish intents: %v", err)
+	}
+	snapshot := []byte(`{"version":5,"sha":null,"transactionLog":"","origin":{"role":"observer","repository":"owner/repo","workflow":".github/workflows/w.lock.yml","run_id":"1","run_attempt":1},"role":"observer","worker":null}`)
+	replayed, err := ReplaySnapshot(t.Context(), snapshot, finishFile, nil)
+	if err != nil {
+		t.Fatalf("ReplaySnapshot: %v", err)
+	}
+	if !strings.Contains(string(replayed.FinishIntents), `"h1"`) {
+		t.Fatalf("expected finish intent h1 from relative path, got %s", string(replayed.FinishIntents))
+	}
+}

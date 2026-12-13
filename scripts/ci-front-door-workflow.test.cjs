@@ -307,7 +307,7 @@ test("benchmarks are isolated from PR checks, including selector fallback", () =
   }
 });
 
-test("benchmark shards cover every benchmark package once and bound expensive replay iterations", t => {
+test("benchmark shards cover every benchmark package once", t => {
   const benchmarks = fs.readFileSync(path.join(__dirname, "../.github/workflows/benchmarks.yml"), "utf8");
   const script = benchmarks
     .split("    - name: Run benchmarks\n")[1]

@@ -14,7 +14,6 @@ func WireTypes() map[string]reflect.Type {
 		"WorkQueueBackoff":           reflect.TypeFor[workqueuefeature.Backoff](),
 		"WorkQueueDispatcher":        reflect.TypeFor[workQueueDispatcherConfig](),
 		"WorkQueueClaimAdapter":      reflect.TypeFor[WorkQueueClaimAdapter](),
-		"WorkQueueGitTree":           reflect.TypeFor[WorkQueueGitTree](),
 		"WorkQueueRestRequest":       reflect.TypeFor[WorkQueueRestRequest](),
 		"ConnectorWebhookSource":     reflect.TypeFor[ConnectorWebhookSource](),
 		"WebhookCommandFilter":       reflect.TypeFor[WebhookCommandFilter](),

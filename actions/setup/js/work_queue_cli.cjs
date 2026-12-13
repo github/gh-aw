@@ -7,7 +7,7 @@ require("./shim.cjs");
 const fs = require("node:fs");
 const { TextDecoder } = require("node:util");
 const { WorkQueue } = require("./work_queue.cjs");
-const { MAX_SNAPSHOT_PARSE_BYTES, canonical, closed, fields, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { MAX_SNAPSHOT_PARSE_BYTES, closed, fields, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
 const { LEDGER_BYTES } = require("./work_queue_limits.cjs");
 
 const CLI_IDENTITY = { name: "GitHub Work Queue", email: "work-queue@github.com" };
@@ -178,10 +178,10 @@ if (require.main === module) {
       const raw = fs.readFileSync(0, "utf8");
       const request = parseStrictJSON(raw);
       const result = await workQueueCLI(request);
-      process.stdout.write(canonical({ result }) + "\n");
+      process.stdout.write(JSON.stringify({ result }) + "\n");
     } catch (error) {
       const { code, message } = errorParts(error);
-      process.stdout.write(canonical({ error: { code, message } }) + "\n");
+      process.stdout.write(JSON.stringify({ error: { code, message } }) + "\n");
       process.exitCode = 1;
     }
   })();

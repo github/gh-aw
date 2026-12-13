@@ -10,7 +10,7 @@ const { LEDGER_BYTES, OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs
 const { validateActor, workerWorkflow } = require("./work_queue_policy.cjs");
 const { renderPool } = require("./work_queue_render.cjs");
 const { PROTOCOL_VERSION, RELEASE_REASONS, WORK_CANCELLATION_REASONS, newState, openClaim, projectStats, replayTransactionLog, serializeProjection } = require("./work_queue_replay.cjs");
-const { eligibleWork, planDispatch } = require("./work_queue_scheduler.cjs");
+const { fifoCompare, planDispatch } = require("./work_queue_scheduler.cjs");
 const { WORK_QUEUE_BRANCH, WORK_QUEUE_LOG_PATH, publishWorkQueueCheckpoint, publishWorkQueueRequest, readWorkQueueLog, validateBranch } = require("./work_queue_store.cjs");
 
 /**
@@ -101,6 +101,7 @@ class WorkQueue {
    */
   async read() {
     const log = await readWorkQueueLog(this.#target());
+    if (!log.state.repository) log.state.repository = `${this.owner}/${this.repo}`;
     return { head: log.sha, state: log.state };
   }
 
@@ -251,16 +252,17 @@ class WorkQueue {
     const dispatch_order = [...state.dispatches.keys()];
     /** @type {Map<string, {ready: boolean, reason: string}>} */
     const dependenciesMap = new Map();
-    /** @type {Set<string>} */
-    const pools = new Set();
+    /** @type {Map<string, Array<Record<string, any>>>} */
+    const eligibleWorksByPool = new Map();
     /** @type {Map<string, string[]>} */
     const gatesMap = new Map();
 
     for (const work of state.works.values()) {
-      pools.add(work.pool);
+      if (!eligibleWorksByPool.has(work.pool)) eligibleWorksByPool.set(work.pool, []);
       if (work.state === "available") {
         const status = dependencyStatus(state, work);
         dependenciesMap.set(work.work_id, { ready: status.ready, reason: status.reason });
+        if (status.ready) eligibleWorksByPool.get(work.pool)?.push(work);
       }
       if (work.depends_on.some(edge => edge.kind !== "work")) {
         gatesMap.set(
@@ -272,10 +274,11 @@ class WorkQueue {
 
     /** @type {Map<string, string[]>} */
     const eligibleMap = new Map();
-    for (const pool of pools) {
+    for (const [pool, works] of eligibleWorksByPool) {
+      works.sort((a, b) => a.priority - b.priority || fifoCompare(a, b));
       eligibleMap.set(
         pool,
-        eligibleWork(state, pool).map(work => work.work_id)
+        works.map(work => work.work_id)
       );
     }
 
