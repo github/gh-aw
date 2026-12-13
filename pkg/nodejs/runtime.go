@@ -440,6 +440,7 @@ type hostProcess struct {
 	owner      *Runtime
 	cmd        *exec.Cmd
 	stdin      io.WriteCloser
+	closeOnce  sync.Once
 	writeMu    sync.Mutex
 	staging    string
 	stderrTail *tailBuffer
@@ -586,8 +587,8 @@ func (r *Runtime) startProcess() (*hostProcess, error) {
 	failStart := func(cause error) (*hostProcess, error) {
 		_ = stdin.Close()
 		killHostProcess(cmd)
-		_ = cmd.Wait()
 		<-stderrDone
+		_ = cmd.Wait()
 		_ = os.RemoveAll(staging)
 		if tail := proc.stderrTail.String(); tail != "" {
 			return nil, fmt.Errorf("nodejs: runtime failed to start: %s", tail)
@@ -645,8 +646,8 @@ func (p *hostProcess) readLoop(stdoutReader *bufio.Reader, stderrDone <-chan str
 		}
 	}
 
-	waitErr := p.cmd.Wait()
 	<-stderrDone
+	waitErr := p.cmd.Wait()
 
 	var exitErr error
 	if p.closing.Load() {
@@ -839,9 +840,9 @@ func (p *hostProcess) resolveModule(mod Module) (string, error) {
 }
 
 func (p *hostProcess) closeStdin() {
-	p.writeMu.Lock()
-	defer p.writeMu.Unlock()
-	_ = p.stdin.Close()
+	p.closeOnce.Do(func() {
+		_ = p.stdin.Close()
+	})
 }
 
 func (p *hostProcess) close() error {

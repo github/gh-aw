@@ -421,21 +421,40 @@ func TestMissingAndMalformedExecutable(t *testing.T) {
 	}
 }
 
+func TestCloseUnblocksWhenHostStopsReadingStdin(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell stub test is Unix-specific")
+	}
+	stubDir := t.TempDir()
+	stubPath := filepath.Join(stubDir, "stalled-host")
+	stubScript := "#!/bin/sh\nprintf '{\"ready\":\"v24.0.0\"}\\n'\nexec sleep 60\n"
+	if err := os.WriteFile(stubPath, []byte(stubScript), 0o755); err != nil {
+		t.Fatalf("write stub: %v", err)
+	}
+
+	rt := newTestRuntime(t, nodejs.Options{Executable: stubPath})
+	// Fill the stdin pipe buffer so writeFrame blocks while holding writeMu.
+	bigPayload := strings.Repeat("x", 1024*1024)
+	task := nodejs.Dispatch(t.Context(), rt, echoFn, echoRequest{Payload: bigPayload})
+	time.Sleep(150 * time.Millisecond)
+
+	start := time.Now()
+	if err := rt.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("Close took %v on stalled host, expected <= 5s", elapsed)
+	}
+	if _, err := task.Wait(); err == nil {
+		t.Fatal("expected blocked task to fail after Close")
+	}
+}
+
 func TestShapesExportsAndErrors(t *testing.T) {
 	requireNode(t)
 	rt := newTestRuntime(t, nodejs.Options{})
 
-	// Unknown request field: bind with a raw-object request type that sends an unknown key
-	// against greetFn's shape by passing a struct with extra field? No, Bind derives shape from Req.
-	// To test request_invalid, bind a struct with required field and send JSON with unknown/missing key
-	// — wait: we can bind a custom Marshaler struct!
-	type badReq struct {
-		Name string `json:"name"`
-	}
-	badReqFn := nodejs.Bind[badReq, greetReply](testLib.Module("greet.cjs"), "greet")
-	// Use a wrapper type with custom MarshalJSON to emit an unknown field while having struct shape.
-	_ = badReqFn
-
+	// Emit an unknown JSON field while keeping a closed struct request shape.
 	unknownReqFn := nodejs.Bind[unknownFieldRequest, greetReply](testLib.Module("greet.cjs"), "greet")
 	_, err := nodejs.Call(t.Context(), rt, unknownReqFn, unknownFieldRequest{Name: "Ada"})
 	var jsErr *nodejs.Error
