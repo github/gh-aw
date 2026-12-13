@@ -36,6 +36,8 @@ type ImportedFrontmatter struct {
 	Frontmatter map[string]any
 	// RelaxedValidation keeps MCP servers on the separate last-wins path.
 	RelaxedValidation bool
+	// RelaxedRuntimeValidation applies to non-workflow Markdown even after import rewrites.
+	RelaxedRuntimeValidation bool
 	// Sequence records the shared breadth-first encounter order across Markdown
 	// and YAML workflow imports.
 	Sequence int
@@ -74,8 +76,6 @@ type ImportsResult struct {
 	CopilotSetupSteps             string                 // Steps from copilot-setup-steps.yml (inserted at start)
 	MergedPreSteps                string                 // Merged pre-steps configuration from all imports (prepended in order)
 	MergedPreAgentSteps           string                 // Merged pre-agent-steps configuration from all imports (prepended in order)
-	MergedRuntimes                string                 // Merged runtimes configuration from all imports
-	MergedRunInstallScripts       bool                   // true if any imported workflow sets runtimes.node.run-install-scripts: true
 	MergedPostSteps               string                 // Merged post-steps configuration from all imports (appended in order)
 	ActionPinSourceVersions       map[string]string      // Inline labels for imported SHA-pinned action references
 	MergedEngineMCPToolTimeout    string                 // First engine.mcp.tool-timeout found across all imports (Go duration string, e.g. "10m")

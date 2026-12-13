@@ -63,9 +63,6 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 		return err
 	}
 
-	// Phase 6: Extract run-install-scripts flag.
-	acc.extractRunInstallScripts(fm, item.fullPath)
-
 	if includeOrderedSteps {
 		acc.extractOrderedStepFields(fm)
 	}
@@ -128,6 +125,9 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 			return nil, ImportedFrontmatter{}, err
 		}
 		imported.RelaxedValidation = relaxed
+		imported.RelaxedRuntimeValidation = relaxed
+	} else {
+		imported.RelaxedRuntimeValidation = !isUnderWorkflowsDirectory(item.fullPath)
 	}
 
 	importRelPath := computeImportRelPath(item.fullPath, item.importPath)

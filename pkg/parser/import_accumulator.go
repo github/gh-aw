@@ -21,14 +21,12 @@ type importAccumulator struct {
 	actionPinSourceVersions  map[string]string
 	preStepsBuilder          strings.Builder
 	preAgentStepsBuilder     strings.Builder
-	runtimesBuilder          strings.Builder
 	postStepsBuilder         strings.Builder
 	engines                  []string
 	enginePrerequisites      map[string]EnginePrerequisites
 	plugins                  []string
 	pluginObjects            []map[string]any
 	gradersBuilder           strings.Builder
-	runInstallScripts        bool // true if any imported workflow sets runtimes.node.run-install-scripts: true
 	agentFile                string
 	agentImportSpec          string
 	repositoryImports        []string
@@ -94,8 +92,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		ActionPinSourceVersions: acc.actionPinSourceVersions,
 		MergedPreSteps:          acc.preStepsBuilder.String(),
 		MergedPreAgentSteps:     acc.preAgentStepsBuilder.String(),
-		MergedRuntimes:          acc.runtimesBuilder.String(),
-		MergedRunInstallScripts: acc.runInstallScripts,
 		MergedPostSteps:         acc.postStepsBuilder.String(),
 		AgentFile:               acc.agentFile,
 		SubAgentModels:          acc.subAgentModels,

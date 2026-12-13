@@ -130,11 +130,10 @@ func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath stri
 // extractConfigFields extracts scalar and builder-based configuration fields from the
 // frontmatter map and writes them into the appropriate accumulator builders and slices.
 //
-// Side effects: acc.plugins, acc.pluginObjects, acc.gradersBuilder, acc.runtimesBuilder.
+// Side effects: acc.plugins, acc.pluginObjects, acc.gradersBuilder.
 func (acc *importAccumulator) extractConfigFields(fm map[string]any, _ string) {
 	acc.extractPlugins(fm)
 	acc.appendJSONBuilderField(fm, "graders", "{}", &acc.gradersBuilder)
-	acc.appendJSONBuilderField(fm, "runtimes", "{}", &acc.runtimesBuilder)
 }
 func (acc *importAccumulator) appendJSONBuilderField(fm map[string]any, field, emptyValue string, builder *strings.Builder) {
 	content, err := extractFieldJSONFromMap(fm, field, emptyValue)

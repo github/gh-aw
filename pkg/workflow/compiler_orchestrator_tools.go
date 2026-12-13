@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
@@ -24,8 +25,7 @@ type toolsProcessingResult struct {
 	lsp                     lsp.Resolved
 	tools                   map[string]any
 	resolvedMCPServers      map[string]any // fully merged mcp-servers from main workflow and all imports
-	runtimes                map[string]any
-	runInstallScripts       bool // true when runtimes.node.run-install-scripts: true is set (from main + imports)
+	runtimes                runtimes.Resolved
 	toolsTimeout            string
 	toolsStartupTimeout     string
 	markdownContent         string
@@ -46,17 +46,15 @@ type toolsProcessingResult struct {
 }
 
 // toolsAndConfigData holds the pre-markdown-expansion configuration resolved
-// from frontmatter: safe outputs, tools/mcp-servers, and runtimes. It is an
-// intermediate result used by processToolsAndMarkdown.
+// from frontmatter: safe outputs and tools/mcp-servers. It is an intermediate
+// result used by processToolsAndMarkdown.
 type toolsAndConfigData struct {
 	effectiveMarkdown string
 	safeOutputs       *SafeOutputsConfig
 	toolsData         *mergedToolsData
-	runtimes          map[string]any
-	runInstallScripts bool
 }
 
-// resolveToolsAndConfig resolves safe outputs, tools/mcp-servers, and runtimes
+// resolveToolsAndConfig resolves safe outputs and tools/mcp-servers
 // configuration ahead of markdown include expansion.
 func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markdownDir string,
 	agenticEngine CodingAgentEngine, engineSetting string, importsResult *parser.ImportsResult) (*toolsAndConfigData, error) {
@@ -76,16 +74,10 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 	if err != nil {
 		return nil, err
 	}
-	runtimes, runInstallScripts, err := c.resolveRuntimes(result.Frontmatter, importsResult)
-	if err != nil {
-		return nil, err
-	}
 	return &toolsAndConfigData{
 		effectiveMarkdown: effectiveMarkdown,
 		safeOutputs:       safeOutputs,
 		toolsData:         toolsData,
-		runtimes:          runtimes,
-		runInstallScripts: runInstallScripts,
 	}, nil
 }
 
@@ -102,7 +94,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 	orchestratorToolsLog.Printf("Processing tools and markdown")
 	workflowLog.Print("Processing tools and includes...")
 
-	parsedFrontmatter, err := ParseFrontmatterConfig(result.Frontmatter)
+	parsedFrontmatter, mainRuntimes, err := parseFrontmatterConfig(result.Frontmatter)
 	if err != nil {
 		orchestratorToolsLog.Printf("Failed to parse frontmatter config: %v", err)
 		return nil, err
@@ -110,6 +102,10 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 
 	explicitlyDisabledTools := collectExplicitlyDisabledTools(extractToolsMapFromFrontmatter(result.Frontmatter))
 	config, err := c.resolveToolsAndConfig(result, markdownDir, agenticEngine, engineSetting, importsResult)
+	if err != nil {
+		return nil, err
+	}
+	resolvedRuntimes, err := c.resolveRuntimes(mainRuntimes, importsResult)
 	if err != nil {
 		return nil, err
 	}
@@ -125,8 +121,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 		lsp:                     config.toolsData.lsp,
 		tools:                   config.toolsData.tools,
 		resolvedMCPServers:      config.toolsData.resolvedMCPServers,
-		runtimes:                config.runtimes,
-		runInstallScripts:       config.runInstallScripts,
+		runtimes:                resolvedRuntimes,
 		toolsTimeout:            config.toolsData.toolsTimeout,
 		toolsStartupTimeout:     config.toolsData.toolsStartupTimeout,
 		markdownContent:         markdownData.markdownContent,
@@ -436,18 +431,6 @@ func (c *Compiler) extractToolTimeouts(tools map[string]any) (string, string, er
 	delete(tools, "timeout")
 	delete(tools, "startup-timeout")
 	return toolsTimeout, toolsStartupTimeout, nil
-}
-
-func (c *Compiler) resolveRuntimes(frontmatter map[string]any, importsResult *parser.ImportsResult) (map[string]any, bool, error) {
-	topRuntimes := extractRuntimesMapFromFrontmatter(frontmatter)
-	orchestratorToolsLog.Printf("Merging runtimes")
-	runtimes, err := mergeRuntimes(topRuntimes, importsResult.MergedRuntimes)
-	if err != nil {
-		orchestratorToolsLog.Printf("Runtimes merge failed: %v", err)
-		return nil, false, fmt.Errorf("failed to merge runtimes: %w", err)
-	}
-	runInstallScripts := resolveRunInstallScripts(runtimes, importsResult.MergedRunInstallScripts)
-	return runtimes, runInstallScripts, nil
 }
 
 func (c *Compiler) warnDeprecatedAPMImports(frontmatter map[string]any) {
