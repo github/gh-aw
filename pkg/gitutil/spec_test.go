@@ -4,6 +4,7 @@ package gitutil_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -473,4 +474,96 @@ func TestSpec_PublicAPI_CreateSourceTempDir(t *testing.T) {
 	info, err := os.Stat(dir)
 	require.NoError(t, err, "the returned temporary directory should exist")
 	assert.True(t, info.IsDir(), "the returned path should identify a directory")
+}
+
+// TestSpec_PublicAPI_ReadFileFromHEAD_CommittedContents enforces the README
+// contract that literal file contents come from HEAD rather than the worktree.
+func TestSpec_PublicAPI_ReadFileFromHEAD_CommittedContents(t *testing.T) {
+	t.Parallel()
+	gitPath, err := exec.LookPath("git")
+	require.NoError(t, err, "the documented HEAD reader requires git on PATH")
+	root := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command(gitPath, args...)
+		cmd.Dir = root
+		// These local fixture commands need no inherited configuration or auth.
+		cmd.Env = []string{
+			"GIT_CONFIG_NOSYSTEM=1",
+			"GIT_CONFIG_SYSTEM=" + os.DevNull,
+			"GIT_CONFIG_GLOBAL=" + os.DevNull,
+			"GIT_AUTHOR_NAME=Specification Test",
+			"GIT_AUTHOR_EMAIL=spec@example.invalid",
+			"GIT_COMMITTER_NAME=Specification Test",
+			"GIT_COMMITTER_EMAIL=spec@example.invalid",
+		}
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "local fixture git %v should succeed: %s", args, output)
+	}
+	runGit("-c", "init.templateDir=", "init", "--initial-branch=main")
+
+	tests := []struct {
+		name     string
+		file     string
+		contents string
+	}{
+		{name: "ordinary file", file: "readme.txt", contents: "committed specification\n"},
+		{name: "literal glob characters", file: "notes[1].txt", contents: "literal bracket name\n"},
+		{name: "file with spaces", file: "release notes.txt", contents: "first line\nsecond line\n"},
+	}
+	for _, tt := range tests {
+		require.NoError(t, os.WriteFile(filepath.Join(root, tt.file), []byte(tt.contents), 0o600),
+			"the committed fixture %q should be written", tt.file)
+	}
+	runGit("add", "--", ".")
+	runGit("-c", "core.hooksPath=", "commit", "-m", "Create README contract fixtures", "--no-gpg-sign")
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(root, tt.file)
+			require.NoError(t, os.WriteFile(path, []byte("uncommitted replacement\n"), 0o600),
+				"the working copy should differ from HEAD")
+			got, err := gitutil.ReadFileFromHEAD(path, root)
+			require.NoError(t, err, "ReadFileFromHEAD should resolve the literal tracked name %q", tt.file)
+			assert.Equal(t, tt.contents, got, "ReadFileFromHEAD should return the exact committed bytes for %q", tt.file)
+		})
+	}
+}
+
+// TestSpec_DesignDecision_FindGitRootWithoutGit enforces the README guarantee
+// of pure Go discovery and the unwrapped sentinel for a missing repository.
+func TestSpec_DesignDecision_FindGitRootWithoutGit(t *testing.T) {
+	for _, marker := range []bool{false, true} {
+		name := "no repository marker"
+		if marker {
+			name = "repository marker"
+		}
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			child := filepath.Join(root, "nested")
+			require.NoError(t, os.Mkdir(child, 0o755), "the nested starting directory should exist")
+			if marker {
+				require.NoError(t, os.Mkdir(filepath.Join(root, ".git"), 0o755),
+					"the documented repository marker should exist")
+			}
+			t.Chdir(child)
+			t.Setenv("PATH", "")
+			for _, discover := range []struct {
+				name string
+				call func() (string, error)
+			}{
+				{name: "FindGitRoot", call: gitutil.FindGitRoot},
+				{name: "FindGitRootFrom", call: func() (string, error) { return gitutil.FindGitRootFrom(child) }},
+			} {
+				got, err := discover.call()
+				if marker {
+					require.NoError(t, err, "%s should work without a git executable", discover.name)
+					assert.Equal(t, root, got, "%s should find the ancestor containing .git", discover.name)
+				} else {
+					assert.Same(t, gitutil.ErrNotGitRepository, err,
+						"%s should return the sentinel directly without a git executable", discover.name)
+				}
+			}
+		})
+	}
 }

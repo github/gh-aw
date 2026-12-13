@@ -3,6 +3,7 @@
 package intent_test
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -385,4 +386,122 @@ func TestSpec_PublicAPI_PolicyCompilerLabelConditions(t *testing.T) {
 			assert.NotContains(t, unmatched.RuleIDs, "match-label", "%s condition should not match only the dedicated field", tt.name)
 		})
 	}
+}
+
+// TestSpec_PublicAPI_Resolver_UnmappedLabels enforces the README status
+// contract for labels that do not match any known intent category.
+func TestSpec_PublicAPI_Resolver_UnmappedLabels(t *testing.T) {
+	t.Parallel()
+	resolver := intent.Resolver{
+		MatchLabels: func([]string) []string { return nil },
+	}
+	tests := []struct {
+		name   string
+		call   func() intent.IntentRecord
+		source intent.AttributionSource
+	}{
+		{
+			name: "issue labels",
+			call: func() intent.IntentRecord {
+				return resolver.ResolveIssue("issue", "https://example.com/issues/1", []string{"unknown"})
+			},
+			source: intent.SourceIssueLabels,
+		},
+		{
+			name: "pull request labels",
+			call: func() intent.IntentRecord {
+				return resolver.ResolvePullRequest(intent.PullRequestData{Labels: []string{"unknown"}})
+			},
+			source: intent.SourceArtifactLabels,
+		},
+		{
+			name: "closing issue labels",
+			call: func() intent.IntentRecord {
+				return resolver.ResolvePullRequest(intent.PullRequestData{
+					ClosingIssues: []intent.RootReference{{Labels: []string{"unknown"}}},
+				})
+			},
+			source: intent.SourceClosingIssue,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			record := tt.call()
+			assert.Equal(t, intent.AttributionUnmapped, record.Status,
+				"%s should be unmapped when labels match no category", tt.name)
+			assert.Equal(t, tt.source, record.Source, "%s should retain the documented attribution source", tt.name)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_ResolvePullRequest_ClosingIssueBlocksFallback enforces the
+// Overview rule that even an unmapped closing issue prevents PR-label fallback.
+func TestSpec_PublicAPI_ResolvePullRequest_ClosingIssueBlocksFallback(t *testing.T) {
+	t.Parallel()
+	resolver := intent.Resolver{
+		MatchLabels: func(labels []string) []string {
+			for _, label := range labels {
+				if label == "security" {
+					return []string{label}
+				}
+			}
+			return nil
+		},
+	}
+	record := resolver.ResolvePullRequest(intent.PullRequestData{
+		ClosingIssues: []intent.RootReference{{Labels: []string{"uncategorized"}}},
+		Labels:        []string{"security"},
+	})
+	assert.Equal(t, intent.AttributionUnmapped, record.Status,
+		"a single unmapped closing issue should prevent matching PR labels from supplying intent")
+	assert.Equal(t, intent.SourceClosingIssue, record.Source,
+		"the closing issue should remain the source when PR labels match a category")
+}
+
+// TestSpec_PublicAPI_PolicyCompiler_Wildcards enforces the Policy rule types
+// contract that empty conditions match and apply the documented policy fragment.
+func TestSpec_PublicAPI_PolicyCompiler_Wildcards(t *testing.T) {
+	t.Parallel()
+	for _, scope := range []string{"organization", "repository", "intent", "workflow"} {
+		t.Run(scope, func(t *testing.T) {
+			compiler := intent.PolicyCompiler{Rules: []intent.PolicyRule{{
+				ID: "wildcard-" + scope, Scope: scope,
+				When: intent.PolicyCondition{},
+				Set:  intent.ExecutionPolicy{Autonomy: "supervised", WriteScope: "feature_branch"},
+			}}}
+			policy := compiler.Compile(intent.IntentRecord{Status: intent.AttributionMapped}, intent.RepositoryContext{})
+			assert.Contains(t, policy.RuleIDs, "wildcard-"+scope, "an empty condition should match at %s scope", scope)
+			assert.Equal(t, "supervised", policy.Autonomy, "a matching wildcard should merge its autonomy field")
+			assert.Equal(t, "feature_branch", policy.WriteScope, "a matching wildcard should merge its write scope")
+		})
+	}
+}
+
+// TestSpec_ThreadSafety_Resolver enforces the README concurrent-use guarantee
+// using the stateless label matcher from the Usage Examples.
+func TestSpec_ThreadSafety_Resolver(t *testing.T) {
+	t.Parallel()
+	resolver := intent.Resolver{
+		ResolverVersion: "v1",
+		MatchLabels: func(labels []string) []string {
+			for _, label := range labels {
+				if label == "security" {
+					return []string{label}
+				}
+			}
+			return nil
+		},
+	}
+	var workers sync.WaitGroup
+	for range 16 {
+		workers.Go(func() {
+			issue := resolver.ResolveIssue("issue", "https://example.com/issues/1", []string{"security"})
+			assert.Equal(t, intent.AttributionMapped, issue.Status, "concurrent issue resolution should remain mapped")
+			assert.Equal(t, intent.SourceIssueLabels, issue.Source, "concurrent issue resolution should keep its source")
+			pr := resolver.ResolvePullRequest(intent.PullRequestData{Labels: []string{"security"}})
+			assert.Equal(t, intent.AttributionMapped, pr.Status, "concurrent PR resolution should remain mapped")
+			assert.Equal(t, intent.SourceArtifactLabels, pr.Source, "concurrent PR resolution should keep its source")
+		})
+	}
+	workers.Wait()
 }
