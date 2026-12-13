@@ -1,6 +1,10 @@
 package setup
 
-import "embed"
+import (
+	"embed"
+
+	"github.com/github/gh-aw/pkg/nodejs"
+)
 
 // SessionParserSources contains the runtime parsers and their transitive
 // dependencies, not test fixtures. The CLI uses the same sources as Actions.
@@ -92,7 +96,11 @@ import "embed"
 //go:embed js/parse_kiro_log.cjs
 //go:embed js/parse_deepseek_log.cjs
 //go:embed js/parse_pydantic_log.cjs
+//go:embed js/parse_firewall_logs.cjs js/sanitize_workflow_name.cjs
 var SessionParserSources embed.FS
+
+// JavaScript is the embedded actions/setup/js module library.
+var JavaScript = nodejs.Embedded(SessionParserSources, "js")
 
 // GitHubNotificationWebhooks is the source catalog shared by compiler and runtime.
 //

@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -295,8 +296,7 @@ func TestRenderWorkQueueObserverMCPIsReadOnly(t *testing.T) {
 }
 
 func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node required for work-queue MCP snapshot validation")
 	}
 	for _, format := range []string{"json", "toml"} {
@@ -343,26 +343,8 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer os.RemoveAll(directory)
-			script := `
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const helpers = require("../../actions/setup/js/work_queue_test_helpers.cjs");
-const { loadWorkQueueSnapshot, createWorkQueueTools } = require("../../actions/setup/js/work_queue_mcp_server.cjs");
-const resource = { kind: "issue", host: "contoso.example", repository: "owner/repo", repository_id: "1", resource_id: "2", number: "3" };
-const work = helpers.work("enterprise", { subject: resource, depends_on: [{ kind: "issue", resource, condition: "closed" }] });
-const link = [{ kind: "TrackerLink", work_id: work.work_id, tracker: resource }];
-const log = helpers.commit(helpers.submit([], [work]), helpers.projector, "tracker_link", { operations: link }, link);
-fs.writeFileSync(process.argv[1], JSON.stringify({ version: 5, sha: "activation-head", origin: helpers.dispatcher, role: "observer", worker: null, transactionLog: helpers.ledgerText(log) }));
-const snapshot = loadWorkQueueSnapshot(process.argv[1]);
-const actual = snapshot.projection.works.get(work.work_id);
-assert.deepEqual({ ...actual.subject }, resource);
-assert.deepEqual({ ...actual.depends_on[0].resource }, resource);
-assert.deepEqual({ ...actual.tracker }, resource);
-assert.deepEqual(createWorkQueueTools(snapshot).map(tool => tool.name), ["work_queue_read"]);
-process.env.GITHUB_SERVER_URL = "https://another.example";
-assert.throws(() => loadWorkQueueSnapshot(process.argv[1]), /resource_unauthorized/);
-`
-			command := exec.Command(node, "-e", script, filepath.Join(directory, "snapshot.json"))
+			command := nodejstest.Command(t, nodejstest.Fixture(t, "mcp_renderer_render_work_queue_mcp_environment_loads_enterprise_snapshot.cjs"), filepath.Join(directory, "snapshot.json"))
+
 			command.Env = []string{}
 			for name, value := range environment {
 				command.Env = append(command.Env, name+"="+value)

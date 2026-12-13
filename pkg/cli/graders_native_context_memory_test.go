@@ -2,13 +2,13 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -149,13 +149,8 @@ func nativeContextMemoryConfigCases() []nativeContextMemoryConfigCase {
 }
 
 func TestNativeContextMemoryGradersMatchJavaScript(t *testing.T) {
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
-	}
-	permissionFlag, err := graderNodePermissionFlag(context.Background(), nodePath)
-	if err != nil {
-		t.Skipf("Node.js permission support unavailable: %v", err)
 	}
 	runtimeDir, err := stageGraderRuntime(t.TempDir())
 	require.NoError(t, err)
@@ -179,14 +174,11 @@ func TestNativeContextMemoryGradersMatchJavaScript(t *testing.T) {
 	}
 	input, err := json.Marshal(cases)
 	require.NoError(t, err)
-	oracle := `
-const fs = require("node:fs");
-const path = require("node:path");
-const { runBuiltinGrader } = require(path.join(process.argv[1], "trace_graders.cjs"));
-const cases = JSON.parse(fs.readFileSync(0, "utf8"));
-process.stdout.write(JSON.stringify(cases.map(({ session, grader }) => runBuiltinGrader(grader.id, session, grader))));
-`
-	command := exec.Command(nodePath, permissionFlag, "--allow-fs-read="+runtimeDir, "--eval", oracle, runtimeDir)
+	command := nodejstest.Program(t, nodejs.Program{
+		File:        nodejstest.Fixture(t, "graders_native_context_memory_native_context_memory_graders_match_java_script.cjs"),
+		Args:        []string{runtimeDir},
+		Permissions: &nodejs.Permissions{FSRead: []string{runtimeDir}},
+	})
 	command.Env = []string{}
 	command.Stdin = bytes.NewReader(input)
 	output, err := command.CombinedOutput()

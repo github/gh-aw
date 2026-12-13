@@ -5,12 +5,13 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -66,17 +67,12 @@ func checkConnectorProviderAliasExpansion(t *testing.T, compiler *Compiler, data
 		decoded, err := connectors.DecodePlan(snapshot)
 		require.NoError(t, err)
 		require.Equal(t, plan.Digest, decoded.Digest)
-		node, err := exec.LookPath("node")
+		_, err = nodejs.Executable()
 		require.NoError(t, err)
 		runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 		require.NoError(t, err)
-		command := exec.CommandContext(t.Context(), node, "-e", `
-const assert = require("node:assert/strict");
-const encoded = require("node:fs").readFileSync(0, "utf8");
-const expected = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
-const actual = require(process.argv[1]).decodePlan(encoded);
-assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected);
-`, runtime)
+		command := nodejstest.Command(t, nodejstest.Fixture(t, "connector_provider_aliases_check_connector_provider_alias_expansion.cjs"), runtime)
+
 		command.Env = []string{}
 		command.Stdin = strings.NewReader(snapshot)
 		output, err := command.CombinedOutput()

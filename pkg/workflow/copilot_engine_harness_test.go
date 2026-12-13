@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -262,7 +263,7 @@ func TestCopilotGeneratedHarnessCommandSupportsSpacedRunnerPaths(t *testing.T) {
 }
 
 func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
-	node, err := exec.LookPath("node")
+	node, err := nodejs.Executable()
 	if err != nil {
 		t.Skip("node is required to execute the generated Copilot harness command")
 	}

@@ -7,24 +7,20 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/cli/go-gh/v2/pkg/auth"
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/nodejs"
 )
 
 var runtimeLog = logger.New("workqueue:runtime")
 
 var resourceHostPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$`)
-
-// ErrRuntimeUnavailable indicates that the Node.js work queue runtime could not be executed.
-var ErrRuntimeUnavailable = errors.New("work queue runtime unavailable: Node.js is required (install Node.js and ensure node is on PATH)")
 
 // Branch is the Git-backed queue ledger of one repository branch.
 type Branch struct {
@@ -104,34 +100,27 @@ type runtimeBranch struct {
 	Token      string `json:"token"`
 }
 
-type runtimeConstantsRequest struct {
-	Op string `json:"op"`
-}
+type runtimeConstantsRequest struct{}
 
 type runtimeReadRequest struct {
-	Op string `json:"op"`
 	runtimeBranch
 }
 
 type runtimeReplayRequest struct {
-	Op      string `json:"op"`
 	LogPath string `json:"log_path"`
 }
 
 type runtimeRenderRequest struct {
-	Op string `json:"op"`
 	runtimeBranch
 	Pool string `json:"pool"`
 }
 
 type runtimeRenderLogRequest struct {
-	Op      string `json:"op"`
 	LogPath string `json:"log_path"`
 	Pool    string `json:"pool"`
 }
 
 type runtimeSnapshotRequest struct {
-	Op                string `json:"op"`
 	Path              string `json:"path"`
 	FinishIntentsPath string `json:"finish_intents_path,omitempty"`
 	Pool              string `json:"pool,omitempty"`
@@ -141,7 +130,6 @@ type runtimeSnapshotRequest struct {
 }
 
 type runtimeSubmitWorkRequest struct {
-	Op string `json:"op"`
 	runtimeBranch
 	Actor         Actor   `json:"actor"`
 	PayloadPath   string  `json:"payload_path"`
@@ -153,14 +141,12 @@ type runtimeSubmitWorkRequest struct {
 }
 
 type runtimeSubmitGraphRequest struct {
-	Op string `json:"op"`
 	runtimeBranch
 	Actor     Actor  `json:"actor"`
 	WorksPath string `json:"works_path"`
 }
 
 type runtimeCancelWorkRequest struct {
-	Op string `json:"op"`
 	runtimeBranch
 	Actor         Actor    `json:"actor"`
 	WorkIDs       []string `json:"work_ids"`
@@ -169,7 +155,6 @@ type runtimeCancelWorkRequest struct {
 }
 
 type runtimeReleaseRequest struct {
-	Op string `json:"op"`
 	runtimeBranch
 	Actor           Actor          `json:"actor"`
 	DispatchID      string         `json:"dispatch_id"`
@@ -179,29 +164,32 @@ type runtimeReleaseRequest struct {
 }
 
 type runtimeCheckpointRequest struct {
-	Op string `json:"op"`
 	runtimeBranch
 	Actor        Actor `json:"actor"`
 	MinimumLines int   `json:"minimum_lines"`
 }
 
-type runtimeEnvelope struct {
-	Result json.RawMessage `json:"result"`
-	Error  *struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
-	} `json:"error"`
+type runtimeConstants struct {
+	Version                 int      `json:"version"`
+	DefaultBranch           string   `json:"default_branch"`
+	FileName                string   `json:"file_name"`
+	OperationsPerCommit     int      `json:"operations_per_commit"`
+	LedgerBytes             int      `json:"ledger_bytes"`
+	WorkCancellationReasons []string `json:"work_cancellation_reasons"`
+	ReleaseReasons          []string `json:"release_reasons"`
 }
 
-// runtimeState is the state-bearing part of a reply.
-type runtimeState struct {
-	Head       *string         `json:"head"`
+type runtimeMarkdown struct {
+	Markdown string `json:"markdown"`
+}
+
+type runtimeProjection struct {
 	Projection json.RawMessage `json:"projection"`
 	Stats      Stats           `json:"stats"`
 	View       ProjectionView  `json:"view"`
 }
 
-func (r runtimeState) state() (Projection, error) {
+func (r runtimeProjection) state() (Projection, error) {
 	var state Projection
 	if err := json.Unmarshal(r.Projection, &state); err != nil {
 		return Projection{}, fmt.Errorf("failed to decode work queue projection: %w", err)
@@ -211,6 +199,54 @@ func (r runtimeState) state() (Projection, error) {
 	state.Canonical = r.Projection
 	return state, nil
 }
+
+type runtimeState struct {
+	Head *string `json:"head"`
+	runtimeProjection
+}
+
+type runtimeSnapshotReply struct {
+	Envelope json.RawMessage `json:"envelope"`
+	runtimeProjection
+	FinishIntents json.RawMessage `json:"finish_intents"`
+	Prediction    *Prediction     `json:"prediction,omitempty"`
+}
+
+type publicationReply struct {
+	Committed  bool   `json:"committed"`
+	Recovered  bool   `json:"recovered"`
+	Head       string `json:"head"`
+	RequestID  string `json:"request_id"`
+	CommitID   string `json:"commit_id"`
+	Operations int    `json:"operations"`
+}
+
+func (r publicationReply) publication() Publication {
+	return Publication{
+		Committed:  r.Committed,
+		Recovered:  r.Recovered,
+		Head:       r.Head,
+		RequestID:  r.RequestID,
+		CommitID:   r.CommitID,
+		Operations: r.Operations,
+	}
+}
+
+var (
+	bridge = setup.JavaScript.Module("work_queue_cli.cjs")
+
+	callConstants   = nodejs.Bind[runtimeConstantsRequest, runtimeConstants](bridge, "constants")
+	callRead        = nodejs.Bind[runtimeReadRequest, runtimeState](bridge, "read")
+	callReplay      = nodejs.Bind[runtimeReplayRequest, runtimeState](bridge, "replay")
+	callRender      = nodejs.Bind[runtimeRenderRequest, runtimeMarkdown](bridge, "render")
+	callRenderLog   = nodejs.Bind[runtimeRenderLogRequest, runtimeMarkdown](bridge, "renderLog")
+	callSnapshot    = nodejs.Bind[runtimeSnapshotRequest, runtimeSnapshotReply](bridge, "snapshot")
+	callSubmitWork  = nodejs.Bind[runtimeSubmitWorkRequest, Publication](bridge, "submitWork")
+	callSubmitGraph = nodejs.Bind[runtimeSubmitGraphRequest, Publication](bridge, "submitGraph")
+	callCancelWork  = nodejs.Bind[runtimeCancelWorkRequest, publicationReply](bridge, "cancelWork")
+	callRelease     = nodejs.Bind[runtimeReleaseRequest, publicationReply](bridge, "release")
+	callCheckpoint  = nodejs.Bind[runtimeCheckpointRequest, CheckpointResult](bridge, "checkpoint")
+)
 
 func (b Branch) resolveCredentials() (string, runtimeBranch, error) {
 	host := b.Host
@@ -234,8 +270,8 @@ func (b Branch) Read(ctx context.Context) (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	var reply runtimeState
-	if err := runRuntime(ctx, host, runtimeReadRequest{Op: "read", runtimeBranch: branch}, &reply); err != nil {
+	reply, err := runRuntime(ctx, host, callRead, runtimeReadRequest{runtimeBranch: branch})
+	if err != nil {
 		return Snapshot{}, err
 	}
 	state, err := reply.state()
@@ -255,10 +291,8 @@ func (b Branch) Render(ctx context.Context, pool string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var reply struct {
-		Markdown string `json:"markdown"`
-	}
-	if err := runRuntime(ctx, host, runtimeRenderRequest{Op: "render", runtimeBranch: branch, Pool: pool}, &reply); err != nil {
+	reply, err := runRuntime(ctx, host, callRender, runtimeRenderRequest{runtimeBranch: branch, Pool: pool})
+	if err != nil {
 		return "", err
 	}
 	return reply.Markdown, nil
@@ -276,9 +310,7 @@ func (b Branch) SubmitWork(ctx context.Context, actor Actor, work NewWorkRequest
 	}
 	defer cleanup()
 
-	var pub Publication
 	req := runtimeSubmitWorkRequest{
-		Op:            "submit_work",
 		runtimeBranch: branch,
 		Actor:         actor,
 		PayloadPath:   payloadPath,
@@ -288,10 +320,7 @@ func (b Branch) SubmitWork(ctx context.Context, actor Actor, work NewWorkRequest
 		Priority:      work.Priority,
 		WorkerProfile: work.WorkerProfile,
 	}
-	if err := runRuntime(ctx, host, req, &pub); err != nil {
-		return Publication{}, err
-	}
-	return pub, nil
+	return runRuntime(ctx, host, callSubmitWork, req)
 }
 
 // SubmitGraph publishes a JSON array of complete Work operations.
@@ -306,17 +335,12 @@ func (b Branch) SubmitGraph(ctx context.Context, actor Actor, works []byte) (Pub
 	}
 	defer cleanup()
 
-	var pub Publication
 	req := runtimeSubmitGraphRequest{
-		Op:            "submit_graph",
 		runtimeBranch: branch,
 		Actor:         actor,
 		WorksPath:     worksPath,
 	}
-	if err := runRuntime(ctx, host, req, &pub); err != nil {
-		return Publication{}, err
-	}
-	return pub, nil
+	return runRuntime(ctx, host, callSubmitGraph, req)
 }
 
 // CancelWork cancels the named Work items.
@@ -328,19 +352,18 @@ func (b Branch) CancelWork(ctx context.Context, actor Actor, workIDs []string, r
 	if workIDs == nil {
 		workIDs = []string{}
 	}
-	var pub Publication
 	req := runtimeCancelWorkRequest{
-		Op:            "cancel_work",
 		runtimeBranch: branch,
 		Actor:         actor,
 		WorkIDs:       workIDs,
 		Reason:        reason,
 		AvailableOnly: availableOnly,
 	}
-	if err := runRuntime(ctx, host, req, &pub); err != nil {
+	reply, err := runRuntime(ctx, host, callCancelWork, req)
+	if err != nil {
 		return Publication{}, err
 	}
-	return pub, nil
+	return reply.publication(), nil
 }
 
 // Release releases a non-closed dispatch and applies pool attempt limits.
@@ -353,9 +376,7 @@ func (b Branch) Release(ctx context.Context, actor Actor, dispatchID, reason str
 	if pools == nil {
 		pools = map[string]int{}
 	}
-	var pub Publication
 	req := runtimeReleaseRequest{
-		Op:              "release",
 		runtimeBranch:   branch,
 		Actor:           actor,
 		DispatchID:      dispatchID,
@@ -363,10 +384,11 @@ func (b Branch) Release(ctx context.Context, actor Actor, dispatchID, reason str
 		MaxAttempts:     attempts.Default,
 		PoolMaxAttempts: pools,
 	}
-	if err := runRuntime(ctx, host, req, &pub); err != nil {
+	reply, err := runRuntime(ctx, host, callRelease, req)
+	if err != nil {
 		return Publication{}, err
 	}
-	return pub, nil
+	return reply.publication(), nil
 }
 
 // Checkpoint compacts the queue branch ledger into a single Checkpoint commit.
@@ -375,17 +397,12 @@ func (b Branch) Checkpoint(ctx context.Context, actor Actor, minimumLines int) (
 	if err != nil {
 		return CheckpointResult{}, err
 	}
-	var res CheckpointResult
 	req := runtimeCheckpointRequest{
-		Op:            "checkpoint",
 		runtimeBranch: branch,
 		Actor:         actor,
 		MinimumLines:  minimumLines,
 	}
-	if err := runRuntime(ctx, host, req, &res); err != nil {
-		return CheckpointResult{}, err
-	}
-	return res, nil
+	return runRuntime(ctx, host, callCheckpoint, req)
 }
 
 // ReplayLog replays a local work-queue.jsonl ledger.
@@ -396,8 +413,8 @@ func ReplayLog(ctx context.Context, data []byte) (Projection, error) {
 	}
 	defer cleanup()
 
-	var reply runtimeState
-	if err := runRuntime(ctx, "", runtimeReplayRequest{Op: "replay", LogPath: logPath}, &reply); err != nil {
+	reply, err := runRuntime(ctx, "", callReplay, runtimeReplayRequest{LogPath: logPath})
+	if err != nil {
 		return Projection{}, err
 	}
 	return reply.state()
@@ -411,10 +428,8 @@ func RenderLog(ctx context.Context, data []byte, pool string) (string, error) {
 	}
 	defer cleanup()
 
-	var reply struct {
-		Markdown string `json:"markdown"`
-	}
-	if err := runRuntime(ctx, "", runtimeRenderLogRequest{Op: "render_log", LogPath: logPath, Pool: pool}, &reply); err != nil {
+	reply, err := runRuntime(ctx, "", callRenderLog, runtimeRenderLogRequest{LogPath: logPath, Pool: pool})
+	if err != nil {
 		return "", err
 	}
 	return reply.Markdown, nil
@@ -437,7 +452,6 @@ func ReplaySnapshot(ctx context.Context, data []byte, finishIntentsPath string, 
 	}
 
 	req := runtimeSnapshotRequest{
-		Op:                "snapshot",
 		Path:              snapPath,
 		FinishIntentsPath: finishIntentsPath,
 	}
@@ -448,13 +462,8 @@ func ReplaySnapshot(ctx context.Context, data []byte, finishIntentsPath string, 
 		req.Concurrency = prediction.Concurrency
 	}
 
-	var reply struct {
-		Envelope json.RawMessage `json:"envelope"`
-		runtimeState
-		FinishIntents json.RawMessage `json:"finish_intents"`
-		Prediction    *Prediction     `json:"prediction"`
-	}
-	if err := runRuntime(ctx, "", req, &reply); err != nil {
+	reply, err := runRuntime(ctx, "", callSnapshot, req)
+	if err != nil {
 		return SnapshotReplay{}, err
 	}
 	state, err := reply.state()
@@ -523,69 +532,32 @@ func runtimeEnv(tempDir, host string) []string {
 	return env
 }
 
-func runRuntime(ctx context.Context, host string, request, result any) error {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		return ErrRuntimeUnavailable
-	}
+func runRuntime[Req, Res any](ctx context.Context, host string, fn nodejs.Func[Req, Res], request Req) (Res, error) {
+	var zero Res
 	workDir, err := os.MkdirTemp("", "gh-aw-workqueue-work-")
 	if err != nil {
-		return fmt.Errorf("failed to create work queue scratch directory: %w", err)
+		return zero, fmt.Errorf("failed to create work queue scratch directory: %w", err)
 	}
 	defer os.RemoveAll(workDir)
-	runtimeDir := filepath.Join(workDir, "runtime")
-	if err := os.Mkdir(runtimeDir, constants.DirPermOwnerOnly); err != nil {
-		return fmt.Errorf("failed to create work queue runtime directory: %w", err)
-	}
-	if err := os.CopyFS(runtimeDir, setup.SessionParserSources); err != nil {
-		return fmt.Errorf("failed to stage work queue runtime sources: %w", err)
-	}
 
-	payload, err := json.Marshal(request)
+	var buffer bytes.Buffer
+	res, err := nodejs.Call(ctx, nodejs.Default(), fn.Env(runtimeEnv(workDir, host)).Output(&buffer), request)
+	if text := strings.TrimSpace(buffer.String()); text != "" {
+		runtimeLog.Printf("work queue runtime output: %s", text)
+	}
 	if err != nil {
-		return fmt.Errorf("failed to encode work queue runtime request: %w", err)
-	}
-
-	cmd := exec.CommandContext(ctx, node, filepath.Join(runtimeDir, "js", "work_queue_cli.cjs"))
-	cmd.Dir = workDir
-	cmd.WaitDelay = time.Second
-	cmd.Env = runtimeEnv(workDir, host)
-	cmd.Stdin = bytes.NewReader(payload)
-	configureRuntimeProcess(cmd)
-
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	runErr := cmd.Run()
-	if stderr.Len() > 0 {
-		runtimeLog.Printf("work queue runtime stderr: %s", strings.TrimSpace(stderr.String()))
-	}
-
-	var envelope runtimeEnvelope
-	decodeErr := json.Unmarshal(stdout.Bytes(), &envelope)
-	if decodeErr == nil {
-		if envelope.Error != nil {
-			if envelope.Error.Code != "" {
-				return &ProtocolError{Code: envelope.Error.Code, Message: envelope.Error.Message}
-			}
-			return errors.New(envelope.Error.Message)
-		}
-		if runErr == nil {
-			if result != nil {
-				if err := json.Unmarshal(envelope.Result, result); err != nil {
-					return fmt.Errorf("failed to decode work queue runtime result: %w", err)
+		var jsErr *nodejs.Error
+		if errors.As(err, &jsErr) {
+			message := jsErr.Error()
+			if jsErr.Code != "" {
+				return zero, &ProtocolError{
+					Code:    jsErr.Code,
+					Message: strings.TrimPrefix(message, jsErr.Code+": "),
 				}
 			}
-			return nil
+			return zero, errors.New(message)
 		}
+		return zero, err
 	}
-
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if runErr == nil {
-		return fmt.Errorf("failed to decode work queue runtime output: %w", decodeErr)
-	}
-	return fmt.Errorf("work queue runtime failed (set DEBUG=workqueue:runtime for details): %w", runErr)
+	return res, nil
 }

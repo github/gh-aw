@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	experimentsslice "github.com/github/gh-aw/pkg/workflow/feature/experiments"
@@ -412,8 +413,7 @@ func TestSubagentMetadataMatchesSelectedExperimentVariant(t *testing.T) {
 }
 
 func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for compiler-to-runtime coverage")
 	}
 	runtime, err := filepath.Abs("../../actions/setup/js/interpolate_prompt.cjs")
@@ -455,20 +455,8 @@ func TestInlinedSubagentExperimentCompilerToRuntime(t *testing.T) {
 			t.Run(fmt.Sprintf("ordered=%t/%s", ordered, variant), func(t *testing.T) {
 				promptPath := filepath.Join(t.TempDir(), "prompt.txt")
 				require.NoError(t, os.WriteFile(promptPath, []byte(prompt), 0600))
-				cmd := exec.Command(node, "-e", `
-const fs = require("fs");
-global.core = { info() {}, warning() {}, debug() {}, setFailed(message) { throw new Error(message); } };
-const write = fs.writeFileSync;
-const agents = [];
-fs.writeFileSync = (file, content, ...args) => {
-  if (String(file).endsWith(".agent.md")) agents.push(String(content));
-  else write(file, content, ...args);
-};
-require(process.argv[1]).main().then(() => {
-  if (agents.length !== 1) throw new Error("Expected one agent file write");
-  process.stdout.write(agents[0]);
-}).catch(error => { console.error(error); process.exitCode = 1; });
-`, runtime)
+				cmd := nodejstest.Command(t, nodejstest.Fixture(t, "compiler_experiments_inlined_subagent_experiment_compiler_to_runtime.cjs"), runtime)
+
 				cmd.Dir = workspace
 				cmd.Env = append(os.Environ(), "GH_AW_PROMPT="+promptPath, "GITHUB_WORKSPACE="+workspace, "GH_AW_TMP_DIR="+metadataDir, "GH_AW_ENGINE_ID=copilot", "GH_AW_EXPERIMENTS_SUBAGENT_MODEL="+variant)
 				output, err := cmd.CombinedOutput()

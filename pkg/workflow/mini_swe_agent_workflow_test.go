@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -164,7 +165,7 @@ func miniSweAgentHarnessCommand(t *testing.T, dir string, args ...string) *exec.
 	source := "module.exports = { ...require(" + string(encodedPath) + `),
 fetchAWFReflect: async () => JSON.parse(process.env.MINI_TEST_REFLECT) };`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(source), 0o600))
-	cmd := exec.Command("node", append([]string{harness}, args...)...)
+	cmd := nodejstest.Command(t, harness, args...)
 	cmd.Env = append(os.Environ(),
 		"GH_AW_MINI_MODEL=copilot/test-model", "GH_AW_LLM_PROVIDER=github",
 		"GH_AW_MAX_TURNS=20", "AWF_REFLECT_ENABLED=1",

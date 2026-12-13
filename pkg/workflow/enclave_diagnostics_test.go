@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
@@ -287,7 +289,8 @@ func TestEnclaveDiagnosticsTrustedBootstrap(t *testing.T) {
 	script, err := os.ReadFile("../../actions/setup/js/install_enclave_diagnostics.cjs")
 	require.NoError(t, err)
 	source := string(script)
-	require.NoError(t, exec.Command("node", "--check", "../../actions/setup/js/install_enclave_diagnostics.cjs").Run())
+	require.NoError(t, nodejstest.Program(t, nodejs.Program{File: "../../actions/setup/js/install_enclave_diagnostics.cjs", CheckOnly: true}).Run())
+
 	assert.Contains(t, source, "v24.22.1")
 	assert.Contains(t, source, "3929c9a15c0f239b772affcaae6e55fec92f41c2")
 	assert.NotContains(t, source, "command -v node")

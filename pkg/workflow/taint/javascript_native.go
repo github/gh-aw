@@ -1,20 +1,38 @@
 package taint
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
-	_ "embed"
-	"encoding/json"
+	"embed"
 	"errors"
-	"os/exec"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/github/gh-aw/pkg/nodejs"
 )
 
 //go:embed javascript/native.cjs
-var nativeTypeScriptBridge string
+var nativeSources embed.FS
+
+type nativeParseRequest struct {
+	Directory string   `json:"directory"`
+	Sources   []string `json:"sources"`
+}
+
+type nativeParseResult struct {
+	Tree  *JavaScriptNode `json:"tree"`
+	Error string          `json:"error"`
+}
+
+type nativeParseReply struct {
+	Results []nativeParseResult `json:"results"`
+}
+
+var parseNative = nodejs.Bind[nativeParseRequest, nativeParseReply](
+	nodejs.Embedded(nativeSources, "javascript").Module("native.cjs"),
+	"parse",
+)
 
 // TypeScriptParser uses only the upstream-exported native-preview API.
 // ModuleDirectory must contain an explicitly installed, exactly pinned
@@ -152,39 +170,30 @@ func (p *TypeScriptParser) parseNativeBatch(ctx context.Context, sources []strin
 	if err != nil {
 		return nil, errors.New("could not resolve native compiler module directory")
 	}
-	node := p.NodeExecutable
-	if node == "" {
-		node = "node"
-	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, node, "-e", nativeTypeScriptBridge, directory)
 	// Do not pass credentials, NODE_OPTIONS, or inherited preload hooks into
 	// the parser process. Only platform executable lookup variables are needed.
-	cmd.Env = append([]string{}, p.Environment...)
-	request, err := json.Marshal(struct {
-		Sources []string `json:"sources"`
-	}{sources})
-	if err != nil {
-		return nil, errors.New("could not encode native compiler request")
-	}
-	cmd.Stdin = bytes.NewReader(request)
-	output, err := cmd.Output()
+	rt := nodejs.New(nodejs.Options{
+		Executable: p.NodeExecutable,
+		Env:        append([]string{}, p.Environment...),
+	})
+	defer rt.Close()
+	reply, err := nodejs.Call(ctx, rt, parseNative, nativeParseRequest{
+		Directory: directory,
+		Sources:   sources,
+	})
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, errors.New("native TypeScript AST unavailable or source could not be parsed; install the pinned native-preview module and Node.js")
 	}
-	var response []struct {
-		Tree  *JavaScriptNode `json:"tree"`
-		Error string          `json:"error"`
-	}
-	if err := json.Unmarshal(output, &response); err != nil || len(response) != len(sources) {
+	if len(reply.Results) != len(sources) {
 		return nil, errors.New("native TypeScript compiler returned an invalid AST")
 	}
 	results := make([]JavaScriptParseResult, 0, len(sources))
-	for _, item := range response {
+	for _, item := range reply.Results {
 		var result JavaScriptParseResult
 		if item.Error != "" {
 			result.Err = errors.New("native TypeScript AST unavailable or source could not be parsed")

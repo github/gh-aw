@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -272,7 +272,7 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 	if tc.rosterIncludesLead {
 		rosterModels += ", " + tc.wireModel
 	}
-	cmd := exec.Command("node", harnessPath, fakeCLI, "run", "--standalone")
+	cmd := nodejstest.Command(t, harnessPath, fakeCLI, "run", "--standalone")
 	cmd.Env = append(os.Environ(),
 		"AWF_REFLECT_ENABLED=1",
 		"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",

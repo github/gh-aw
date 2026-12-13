@@ -7,7 +7,7 @@ require("./shim.cjs");
 const fs = require("node:fs");
 const { TextDecoder } = require("node:util");
 const { WorkQueue } = require("./work_queue.cjs");
-const { MAX_SNAPSHOT_PARSE_BYTES, closed, fields, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { MAX_SNAPSHOT_PARSE_BYTES, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
 const { LEDGER_BYTES } = require("./work_queue_limits.cjs");
 
 const CLI_IDENTITY = { name: "GitHub Work Queue", email: "work-queue@github.com" };
@@ -64,127 +64,156 @@ function queueFromRequest(request) {
   });
 }
 
-/** @type {Record<string, (request: Record<string, any>) => Promise<Record<string, any>>>} */
-const HANDLERS = {
-  async constants() {
-    return WorkQueue.constants();
-  },
-  async read(request) {
-    const queue = queueFromRequest(request);
-    const { head, state } = await queue.read();
-    return { head, ...WorkQueue.describe(state) };
-  },
-  async replay(request) {
-    const text = readBoundedUTF8(request.log_path, LEDGER_BYTES, "resource_limit", "ledger_invalid");
-    const state = WorkQueue.replayLog(text);
-    return { head: null, ...WorkQueue.describe(state) };
-  },
-  async render(request) {
-    const queue = queueFromRequest(request);
-    const { state } = await queue.read();
-    return { markdown: WorkQueue.renderPool(state, request.pool) };
-  },
-  async render_log(request) {
-    const text = readBoundedUTF8(request.log_path, LEDGER_BYTES, "resource_limit", "ledger_invalid");
-    const state = WorkQueue.replayLog(text);
-    return { markdown: WorkQueue.renderPool(state, request.pool) };
-  },
-  async snapshot(request) {
-    const text = readBoundedUTF8(request.path, MAX_SNAPSHOT_PARSE_BYTES, "snapshot_invalid", "snapshot_invalid");
-    const { envelope, state } = WorkQueue.replaySnapshot(text);
-    /** @type {Array<{version: number, claim_handle: string, outcome: "completed" | "failed"}>} */
-    let finish_intents = [];
-    if (Object.hasOwn(request, "finish_intents_path") && request.finish_intents_path !== "") {
-      try {
-        finish_intents = WorkQueue.readFinishIntents(request.finish_intents_path);
-      } catch (error) {
-        throw queueError("finish_intents_invalid", errorParts(error).message);
-      }
-    }
-    const prediction =
-      Object.hasOwn(request, "pool") && request.pool !== ""
-        ? WorkQueue.predictDispatch(state, {
-            pool: request.pool,
-            max_claims: request.max_claims,
-            max_dispatches: request.max_dispatches,
-            concurrency: request.concurrency,
-          })
-        : undefined;
-    return {
-      envelope,
-      ...WorkQueue.describe(state),
-      finish_intents,
-      ...(prediction !== undefined ? { prediction } : {}),
-    };
-  },
-  async submit_work(request) {
-    const text = readBoundedUTF8(request.payload_path, MAX_INPUT_JSON_BYTES, "resource_limit", "request_invalid");
-    const payload = parseStrictJSON(text, { maxBytes: MAX_INPUT_JSON_BYTES });
-    const work = WorkQueue.newWork({
-      payload,
-      graph_id: Object.hasOwn(request, "graph_id") ? request.graph_id : undefined,
-      node_key: request.node_key,
-      pool: request.pool,
-      priority: request.priority,
-      worker_profile: request.worker_profile,
-    });
-    const queue = queueFromRequest(request);
-    return queue.submit(request.actor, [work]);
-  },
-  async submit_graph(request) {
-    const text = readBoundedUTF8(request.works_path, MAX_INPUT_JSON_BYTES, "resource_limit", "graph_invalid");
-    const works = parseStrictJSON(text, { maxBytes: MAX_INPUT_JSON_BYTES });
-    const queue = queueFromRequest(request);
-    return queue.submit(request.actor, /** @type {any} */ works);
-  },
-  async cancel_work(request) {
-    const queue = queueFromRequest(request);
-    return queue.cancelWork(request.actor, request.work_ids, request.reason, { availableOnly: request.available_only });
-  },
-  async release(request) {
-    const queue = queueFromRequest(request);
-    return queue.release(request.actor, request.dispatch_id, request.reason, {
-      default: request.max_attempts,
-      pools: request.pool_max_attempts,
-    });
-  },
-  async checkpoint(request) {
-    const queue = queueFromRequest(request);
-    return queue.checkpoint(request.actor, request.minimum_lines);
-  },
-};
-
 /**
- * Validate and dispatch one work queue CLI request.
- * @param {unknown} request
  * @returns {Promise<Record<string, any>>}
  */
-async function workQueueCLI(request) {
-  if (!request || typeof request !== "object" || Array.isArray(request)) {
-    throw queueError("request_invalid", "unsupported work queue operation");
-  }
-  /** @type {Record<string, any>} */
-  const req = request;
-  if (typeof req.op !== "string" || !Object.hasOwn(HANDLERS, req.op)) {
-    throw queueError("request_invalid", "unsupported work queue operation");
-  }
-  closed(req, ...fields(`runtime.${req.op}`), "runtime request", "request_invalid");
-  return HANDLERS[req.op](req);
+async function constants() {
+  return WorkQueue.constants();
 }
 
-if (require.main === module) {
-  (async () => {
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function read(request) {
+  const queue = queueFromRequest(request);
+  const { head, state } = await queue.read();
+  return { head, ...WorkQueue.describe(state) };
+}
+
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function replay(request) {
+  const text = readBoundedUTF8(request.log_path, LEDGER_BYTES, "resource_limit", "ledger_invalid");
+  const state = WorkQueue.replayLog(text);
+  return { head: null, ...WorkQueue.describe(state) };
+}
+
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function render(request) {
+  const queue = queueFromRequest(request);
+  const { state } = await queue.read();
+  return { markdown: WorkQueue.renderPool(state, request.pool) };
+}
+
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function renderLog(request) {
+  const text = readBoundedUTF8(request.log_path, LEDGER_BYTES, "resource_limit", "ledger_invalid");
+  const state = WorkQueue.replayLog(text);
+  return { markdown: WorkQueue.renderPool(state, request.pool) };
+}
+
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function snapshot(request) {
+  const text = readBoundedUTF8(request.path, MAX_SNAPSHOT_PARSE_BYTES, "snapshot_invalid", "snapshot_invalid");
+  const { envelope, state } = WorkQueue.replaySnapshot(text);
+  /** @type {Array<{version: number, claim_handle: string, outcome: "completed" | "failed"}>} */
+  let finish_intents = [];
+  if (Object.hasOwn(request, "finish_intents_path") && request.finish_intents_path !== "") {
     try {
-      const raw = fs.readFileSync(0, "utf8");
-      const request = parseStrictJSON(raw);
-      const result = await workQueueCLI(request);
-      process.stdout.write(JSON.stringify({ result }) + "\n");
+      finish_intents = WorkQueue.readFinishIntents(request.finish_intents_path);
     } catch (error) {
-      const { code, message } = errorParts(error);
-      process.stdout.write(JSON.stringify({ error: { code, message } }) + "\n");
-      process.exitCode = 1;
+      throw queueError("finish_intents_invalid", errorParts(error).message);
     }
-  })();
+  }
+  const prediction =
+    Object.hasOwn(request, "pool") && request.pool !== ""
+      ? WorkQueue.predictDispatch(state, {
+          pool: request.pool,
+          max_claims: request.max_claims,
+          max_dispatches: request.max_dispatches,
+          concurrency: request.concurrency,
+        })
+      : undefined;
+  return {
+    envelope,
+    ...WorkQueue.describe(state),
+    finish_intents,
+    ...(prediction !== undefined ? { prediction } : {}),
+  };
 }
 
-module.exports = { workQueueCLI };
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function submitWork(request) {
+  const text = readBoundedUTF8(request.payload_path, MAX_INPUT_JSON_BYTES, "resource_limit", "request_invalid");
+  const payload = parseStrictJSON(text, { maxBytes: MAX_INPUT_JSON_BYTES });
+  const work = WorkQueue.newWork({
+    payload,
+    graph_id: Object.hasOwn(request, "graph_id") ? request.graph_id : undefined,
+    node_key: request.node_key,
+    pool: request.pool,
+    priority: request.priority,
+    worker_profile: request.worker_profile,
+  });
+  const queue = queueFromRequest(request);
+  return queue.submit(request.actor, [work]);
+}
+
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function submitGraph(request) {
+  const text = readBoundedUTF8(request.works_path, MAX_INPUT_JSON_BYTES, "resource_limit", "graph_invalid");
+  const works = parseStrictJSON(text, { maxBytes: MAX_INPUT_JSON_BYTES });
+  const queue = queueFromRequest(request);
+  return queue.submit(request.actor, /** @type {any} */ works);
+}
+
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function cancelWork(request) {
+  const queue = queueFromRequest(request);
+  return queue.cancelWork(request.actor, request.work_ids, request.reason, { availableOnly: request.available_only });
+}
+
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function release(request) {
+  const queue = queueFromRequest(request);
+  return queue.release(request.actor, request.dispatch_id, request.reason, {
+    default: request.max_attempts,
+    pools: request.pool_max_attempts,
+  });
+}
+
+/**
+ * @param {Record<string, any>} request
+ * @returns {Promise<Record<string, any>>}
+ */
+async function checkpoint(request) {
+  const queue = queueFromRequest(request);
+  return queue.checkpoint(request.actor, request.minimum_lines);
+}
+
+module.exports = {
+  constants,
+  read,
+  replay,
+  render,
+  renderLog,
+  snapshot,
+  submitWork,
+  submitGraph,
+  cancelWork,
+  release,
+  checkpoint,
+};
