@@ -1,6 +1,7 @@
 {
-  "last_updated": "2026-12-12T00:00:00Z",
+  "last_updated": "2026-12-13T00:00:00Z",
   "tool_count": 24,
+  "tool_change_R155": "STABLE 24 tools (serena --help list of 24 command names, same as the active tool set in get_current_config), Language server status ready. Bash git and make denied this run.",
   "tool_change_R154": "STABLE 24 tools (serena --help list, count 24, names equal the tools array), activate_project OK (go/typescript/bash). make fmt PASS; make test-unit exit 0 (5 sampled gitutil tests, new tests compiled, not executed); direct go test DENIED. PR branch sergo/source-archive-output-cap-r154.",
   "tool_change_R153": "STABLE 24 tools (serena --help list, count 24, names unchanged), activate_project OK (go/typescript/bash), search_for_pattern JSON mode works. make fmt DENIED by Bash permission mode; make test-unit not run.",
   "tool_change_R152": "STABLE 24 tools (serena --help list, count 24, names unchanged), activate_project OK (go/typescript/bash). search_for_pattern JSON mode works. make fmt PASS; make test-unit exit 0 (sampled 5 unrelated); direct go test and make test-unit-all denied.",
