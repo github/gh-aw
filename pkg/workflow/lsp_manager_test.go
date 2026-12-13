@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -310,9 +311,9 @@ func TestLSPManagerRuntimeRequirements_MultipleRuntimes(t *testing.T) {
 func TestDetectRuntimeRequirements_LSPServers(t *testing.T) {
 	// DetectRuntimeRequirements should pick up runtime requirements from LSP config.
 	data := &WorkflowData{
-		LSP: map[string]LSPServerConfig{
+		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"go": {Command: "gopls", FileExtensions: map[string]string{".go": "go"}},
-		},
+		}}},
 	}
 	reqs := DetectRuntimeRequirements(data)
 	found := false

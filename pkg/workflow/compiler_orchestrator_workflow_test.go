@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
@@ -371,7 +372,7 @@ func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
 		AI: "codex",
-		LSP: map[string]LSPServerConfig{
+		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"go": {
 				Command: "gopls",
 				Args:    []string{"serve"},
@@ -379,7 +380,7 @@ func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
 					".go": "go",
 				},
 			},
-		},
+		}}},
 	}
 
 	err := compiler.validateWorkflowEngineSettings("workflow.md", workflowData)

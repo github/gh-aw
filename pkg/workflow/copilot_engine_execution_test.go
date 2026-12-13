@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -220,7 +221,7 @@ func TestCopilotEngineExecutionSteps_WithLSPConfig(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		LSP: map[string]LSPServerConfig{
+		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"typescript": {
 				Command: "typescript-language-server",
 				Args:    []string{"--stdio"},
@@ -228,7 +229,7 @@ func TestCopilotEngineExecutionSteps_WithLSPConfig(t *testing.T) {
 					".ts": "typescript",
 				},
 			},
-		},
+		}}},
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")

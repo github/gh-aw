@@ -203,13 +203,13 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 	// the workflow will not execute PR code — no further action needed.
 	// Auto-disabled checkout (when no checkout key is present) does not count as explicit
 	// acknowledgement of the security risk, so the warning/error is still emitted in that case.
-	if workflowData.CheckoutExplicitlyDisabled {
+	if workflowData.Slices.Checkout.ExplicitlyDisabled {
 		pullRequestTargetLog.Print("checkout: false is explicitly set by user, skipping insecure-checkout error")
 		return nil
 	}
 
 	// Every checkout must target a supported base ref or a declared literal repository/ref pair.
-	if hasOnlyTrustedPullRequestTargetCheckouts(workflowData.CheckoutConfigs, allowedCheckouts) {
+	if hasOnlyTrustedPullRequestTargetCheckouts(workflowData.Slices.Checkout.Entries, allowedCheckouts) {
 		pullRequestTargetLog.Print("checkout config is restricted to trusted repository/ref pairs, skipping insecure-checkout error")
 		return nil
 	}

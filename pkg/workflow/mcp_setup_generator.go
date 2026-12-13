@@ -204,7 +204,7 @@ func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowDa
 
 func collectMCPTools(workflowData *WorkflowData) []string {
 	var mcpTools []string
-	if len(workflowData.lspMCPExtensions) > 0 {
+	if workflowData.Slices.LSP.MCPEnabled() {
 		mcpTools = append(mcpTools, lspMCPServerName)
 	}
 	for toolName, toolValue := range workflowData.Tools {

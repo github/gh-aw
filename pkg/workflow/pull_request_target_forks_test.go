@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
@@ -155,11 +156,11 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				},
 			}
 			data := &WorkflowData{
-				On:                         "on:\n  pull_request_target:\n    types: [labeled]",
-				RawFrontmatter:             frontmatter,
-				CheckoutExplicitlyDisabled: true,
+				On:             "on:\n  pull_request_target:\n    types: [labeled]",
+				RawFrontmatter: frontmatter,
 				Slices: FeatureSlices{
 					TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}},
+					Checkout:      checkout.Resolved{ExplicitlyDisabled: true},
 					WorkflowPolicy: workflowpolicy.Resolved{
 						StrictDisabled: !strict,
 						MainFeatures:   features,
@@ -181,14 +182,14 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				assert.Contains(t, output, "acknowledge-risk does not suppress")
 			}
 			compiler.ResetWarningCount()
-			data.CheckoutExplicitlyDisabled = false
+			data.Slices.Checkout.ExplicitlyDisabled = false
 			err := compiler.validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {
 				require.ErrorContains(t, err, "checkout enabled is extremely insecure")
 			} else {
 				require.NoError(t, err)
 			}
-			data.CheckoutExplicitlyDisabled = true
+			data.Slices.Checkout.ExplicitlyDisabled = true
 			data.Slices.TriggerAccess.Roles = []string{"all"}
 			err = compiler.validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {

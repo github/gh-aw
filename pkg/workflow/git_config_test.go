@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 // TestGitConfigurationInMainJob verifies that git configuration step is included in the main agentic job
@@ -271,9 +272,9 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("current: true at workspace root retains repository identity", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "owner/target", Current: true},
-			},
+			}}},
 		}
 		steps := compiler.generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
@@ -289,9 +290,9 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("external workspace root without current retains repository identity", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "owner/target"},
-			},
+			}}},
 		}
 		fullContent := strings.Join(compiler.generateGitConfigurationStepsForData(data), "")
 		if !strings.Contains(fullContent, `GH_AW_GIT_REPOSITORY: "owner/target"`) {
@@ -301,9 +302,9 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("current: true in subdirectory emits working-directory with custom repo", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "owner/public-target", Path: "./target", Current: true},
-			},
+			}}},
 		}
 		steps := compiler.generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
@@ -331,10 +332,10 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("current: true in subdirectory without explicit repository uses default", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				// No Repository set — checkout the workflow repo into a subdirectory
 				{Path: "./subdir", Current: true},
-			},
+			}}},
 		}
 		steps := compiler.generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")
@@ -350,9 +351,9 @@ func TestGenerateGitConfigurationStepsForData(t *testing.T) {
 
 	t.Run("current: true in nested subdirectory strips leading ./ from path", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "owner/repo", Path: "./nested/target", Current: true},
-			},
+			}}},
 		}
 		steps := compiler.generateGitConfigurationStepsForData(data)
 		fullContent := strings.Join(steps, "")

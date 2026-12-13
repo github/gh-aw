@@ -554,10 +554,10 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.Len(t, data.CheckoutConfigs, 1, "Should have one checkout config")
-	require.NotNil(t, data.CheckoutConfigs[0].GitHubApp,
+	require.Len(t, data.Slices.Checkout.Entries, 1, "Should have one checkout config")
+	require.NotNil(t, data.Slices.Checkout.Entries[0].GitHubApp,
 		"CheckoutConfig.GitHubApp should be populated from top-level fallback")
-	assert.Equal(t, "${{ vars.APP_ID }}", data.CheckoutConfigs[0].GitHubApp.AppID,
+	assert.Equal(t, "${{ vars.APP_ID }}", data.Slices.Checkout.Entries[0].GitHubApp.AppID,
 		"Checkout should use the top-level github-app fallback")
 }
 
@@ -601,9 +601,9 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.Len(t, data.CheckoutConfigs, 1, "Should have one checkout config")
-	require.NotNil(t, data.CheckoutConfigs[0].GitHubApp, "CheckoutConfig.GitHubApp should be populated")
-	assert.Equal(t, "${{ vars.CHECKOUT_APP_ID }}", data.CheckoutConfigs[0].GitHubApp.AppID,
+	require.Len(t, data.Slices.Checkout.Entries, 1, "Should have one checkout config")
+	require.NotNil(t, data.Slices.Checkout.Entries[0].GitHubApp, "CheckoutConfig.GitHubApp should be populated")
+	assert.Equal(t, "${{ vars.CHECKOUT_APP_ID }}", data.Slices.Checkout.Entries[0].GitHubApp.AppID,
 		"Checkout should use its own section-specific github-app, not the top-level fallback")
 }
 
@@ -645,10 +645,10 @@ engine: copilot
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	require.Len(t, data.CheckoutConfigs, 1, "Should have one checkout config")
-	assert.Equal(t, "${{ secrets.CHECKOUT_PAT }}", data.CheckoutConfigs[0].GitHubToken,
+	require.Len(t, data.Slices.Checkout.Entries, 1, "Should have one checkout config")
+	assert.Equal(t, "${{ secrets.CHECKOUT_PAT }}", data.Slices.Checkout.Entries[0].GitHubToken,
 		"CheckoutConfig.GitHubToken should be preserved")
-	assert.Nil(t, data.CheckoutConfigs[0].GitHubApp,
+	assert.Nil(t, data.Slices.Checkout.Entries[0].GitHubApp,
 		"CheckoutConfig.GitHubApp must be nil when checkout.github-token is configured")
 }
 

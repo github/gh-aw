@@ -7,6 +7,8 @@ import (
 	"os"
 	"reflect"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 )
 
 func TestCollectExplicitlyDisabledTools(t *testing.T) {
@@ -104,10 +106,10 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 		{
 			name: "LSP MCP tools enable SDK MCP capability",
 			workflowData: &WorkflowData{
-				EngineConfig:     &EngineConfig{CopilotSDK: true},
-				Tools:            map[string]any{},
-				ParsedTools:      NewTools(map[string]any{}),
-				lspMCPExtensions: map[string]string{".ts": "typescript"},
+				EngineConfig: &EngineConfig{CopilotSDK: true},
+				Tools:        map[string]any{},
+				ParsedTools:  NewTools(map[string]any{}),
+				Slices:       FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 			},
 			args: []string{
 				"--allow-tool", "lsp(list_symbols)",

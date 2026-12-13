@@ -34,7 +34,7 @@ func javaLSPInstallStep(name string, pin *lspReleasePin, mcp bool) GitHubActionS
 }
 
 func prependJavaLSPPath(data *WorkflowData, command string) string {
-	if NewLSPManager(data.LSP).servers["java"].Command == javaLSPCommand {
+	if NewLSPManager(data.Slices.LSP.AgentServers).servers["java"].Command == javaLSPCommand {
 		return `export PATH="` + javaLSPBinDir + `:$PATH" && ` + command
 	}
 	return command

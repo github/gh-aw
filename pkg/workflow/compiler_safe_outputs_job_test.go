@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
@@ -2202,7 +2203,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 					GitHubToken:              tt.safeOutputsGitHubToken,
 					GitHubApp:                tt.safeOutputsGitHubApp,
 				},
-				CheckoutConfigs: tt.checkoutConfigs,
+				Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: tt.checkoutConfigs}},
 			}
 
 			// 1. Verify safe_outputs job exports sarif_file and uploads the artifact
@@ -2569,9 +2570,9 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 	t.Run("additional checkouts keep static credentials", func(t *testing.T) {
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{GitHubApp: app, CreatePullRequests: &CreatePullRequestsConfig{}},
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "org/static", Path: "./static"},
-			},
+			}}},
 		}
 		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.Equal(t, 1, strings.Count(steps, appToken), "only the default checkout persists the App token")

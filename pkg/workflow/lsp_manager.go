@@ -62,7 +62,7 @@ func (m *LSPManager) CopilotLSPServers() map[string]LSPServerConfig {
 func (m *LSPManager) GenerateInstallSteps(workflowData *WorkflowData) []GitHubActionStep {
 	var pins LSPInstallPins
 	if workflowData != nil {
-		pins = workflowData.lspPins
+		pins = workflowData.Slices.LSP.Pins
 	}
 	return m.generateInstallSteps(workflowData, false, pins)
 }

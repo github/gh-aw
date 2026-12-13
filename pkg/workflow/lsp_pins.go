@@ -10,7 +10,7 @@ type lspReleasePin = lsp.ReleasePin
 type lspMarksmanPin = lsp.MarksmanPin
 
 func (data *WorkflowData) isolatedLSPImage() string {
-	if pin := data.lspPins.Image; pin != nil {
+	if pin := data.Slices.LSP.Pins.Image; pin != nil {
 		return "node:" + pin.Version + "@sha256:" + pin.SHA256
 	}
 	return isolatedLSPImage

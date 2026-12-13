@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -367,10 +368,10 @@ func TestProtectTopLevelDotFolders(t *testing.T) {
 func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 	t.Run("injects mapping when target-repo is wildcard", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world"},
 				{Repository: "octocat/Spoon-Knife", Path: "./spoon-knife"},
-			},
+			}}},
 		}
 		handlerCfg := map[string]any{"target-repo": "*"}
 		injectCheckoutMapping("create_pull_request", handlerCfg, data)
@@ -382,9 +383,9 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 
 	t.Run("skips when target-repo is not wildcard", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world"},
-			},
+			}}},
 		}
 		handlerCfg := map[string]any{"target-repo": "octocat/Hello-World"}
 		injectCheckoutMapping("create_pull_request", handlerCfg, data)
@@ -394,9 +395,9 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 
 	t.Run("skips wiki checkouts", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world", Wiki: true},
-			},
+			}}},
 		}
 		handlerCfg := map[string]any{"target-repo": "*"}
 		injectCheckoutMapping("create_pull_request", handlerCfg, data)
@@ -406,9 +407,9 @@ func TestInjectCheckoutMappingForWildcardTargetRepo(t *testing.T) {
 
 	t.Run("skips unrelated handlers", func(t *testing.T) {
 		data := &WorkflowData{
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "octocat/Hello-World", Path: "./hello-world"},
-			},
+			}}},
 		}
 		handlerCfg := map[string]any{"target-repo": "*"}
 		injectCheckoutMapping("create_issue", handlerCfg, data)
@@ -421,13 +422,13 @@ func TestHandlerConfigInjectsCurrentCheckoutPatchWorkspacePath(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		CheckoutConfigs: []*CheckoutConfig{
+		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Repository: "caido/proxy-frontend",
 				Path:       "./proxy-frontend",
 				Current:    true,
 			},
-		},
+		}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreatePullRequests: &CreatePullRequestsConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
