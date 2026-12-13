@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -76,6 +77,45 @@ func TestRuntimeReportsMissingNode(t *testing.T) {
 	if !errors.Is(err, ErrRuntimeUnavailable) {
 		t.Fatalf("expected ErrRuntimeUnavailable, got %v", err)
 	}
+}
+
+func TestRuntimeCleansUpSources(t *testing.T) {
+	requireNode(t)
+	tempDir := t.TempDir()
+	t.Setenv("TMPDIR", tempDir)
+	t.Setenv("TMP", tempDir)
+	t.Setenv("TEMP", tempDir)
+
+	for _, tc := range []struct {
+		name    string
+		ctx     context.Context
+		op      string
+		wantErr bool
+	}{
+		{name: "success", ctx: t.Context(), op: "constants"},
+		{name: "failure", ctx: t.Context(), op: "invalid", wantErr: true},
+		{name: "cancelled", ctx: canceledContext(), op: "constants", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := runRuntime(tc.ctx, "", runtimeConstantsRequest{Op: tc.op}, nil)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("runRuntime error = %v, wantErr %v", err, tc.wantErr)
+			}
+			entries, err := os.ReadDir(tempDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 0 {
+				t.Fatalf("runtime left temporary files: %v", entries)
+			}
+		})
+	}
+}
+
+func canceledContext() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
 }
 
 func TestRuntimeReportsMalformedOutput(t *testing.T) {
