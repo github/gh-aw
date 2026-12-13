@@ -348,6 +348,20 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 		})
 	}
 
+	// AWF can leave root-only VM logs. Reclaim them after cleanup and post-steps
+	// before either the final scan or upload walks the artifact directories.
+	if isCloudHypervisorRuntime(data) || hasCloudHypervisorEnclaves(data) {
+		fmt.Fprintf(yaml, `      - name: Prepare firewall logs for artifact upload
+        if: always()
+        run: |
+          for dir in %s %s; do
+            if [[ -d "$dir" && ! -L "$dir" ]]; then
+              sudo chown -hR --from=root "$(id -u)" "$dir"
+            fi
+          done
+`, constants.AWFProxyLogsDir, constants.AWFAuditDir)
+	}
+
 	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
 
 	// Generate single unified artifact upload with all collected paths.

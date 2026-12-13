@@ -803,6 +803,24 @@ Check the health endpoint.
 				assert.Equal(t, runtime != "docker", strings.Contains(lock, marker), marker)
 			}
 			assert.Equal(t, runtime == "docker", strings.Contains(lock, "install busybox-static"))
+			_, downloads, found := strings.Cut(lock, "download_docker_images.sh")
+			require.True(t, found)
+			pulls, _, _ := strings.Cut(downloads, "\n")
+			assert.Contains(t, pulls, "gh-aw-firewall/api-proxy:")
+			assert.Equal(t, runtime == "docker", strings.Contains(pulls, "gh-aw-firewall/agent:"), pulls)
+
+			prepare := strings.Index(lock, "Prepare firewall logs for artifact upload")
+			if runtime == "docker" {
+				assert.Equal(t, -1, prepare)
+			} else {
+				assert.NotContains(t, lock, `print_firewall_logs.sh" --rootless`)
+				require.GreaterOrEqual(t, prepare, 0)
+				upload := strings.Index(lock, "Upload agent artifacts")
+				require.Greater(t, upload, prepare)
+				assert.Contains(t, lock[prepare:upload], `sudo chown -hR --from=root "$(id -u)" "$dir"`)
+				assert.Contains(t, lock[prepare:upload], constants.AWFProxyLogsDir.String())
+				assert.Contains(t, lock[prepare:upload], constants.AWFAuditDir.String())
+			}
 		})
 	}
 }
@@ -827,6 +845,10 @@ func TestServerEnclavePolicy(t *testing.T) {
 	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: server}}
 	data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
 	require.NoError(t, validateEnclavesConfig(data))
+	for _, label := range []string{"ubuntu-latest-8-cores", "githubnext-ace-ubuntu-24.04-xl"} {
+		data.RunsOn = "runs-on: " + label
+		require.NoError(t, validateCloudHypervisorEnclaves(data), label)
+	}
 	data.RunsOn = "runs-on: self-hosted"
 	require.ErrorContains(t, validateEnclavesConfig(data), "GitHub-hosted")
 	data.RunsOn = ""

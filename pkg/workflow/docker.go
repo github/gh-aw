@@ -97,6 +97,11 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 		// every AWF consumer is predownloaded under --skip-pull. A closed manifest
 		// is authoritative: its literal references bypass aw.json container_pins.
 		for _, role := range requiredAWFImageRolesWithCache(workflowData, pins.effectiveCache()) {
+			// Cloud Hypervisor boots the agent from the bundle. Validation
+			// rules out Docker enclaves alongside a Cloud Hypervisor primary.
+			if role == awfImageRoleAgent && isCloudHypervisorRuntime(workflowData) {
+				continue
+			}
 			image := defaultAWFImageForRole(role, awfImageTag)
 			if sandboxImages != nil {
 				image = sandboxImages[role]
