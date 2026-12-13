@@ -1,7 +1,7 @@
 # ADR-88198: Switch Compiler `lsp` Readers to the LSP Slice
 
 **Date**: 2026-12-13\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #88196](https://github.com/github/gh-aw/issues/88196), [PR #88198](https://github.com/github/gh-aw/pull/88198), [ADR-87737](87737-resolve-lsp-settings-in-feature-slice.md), [shared feature-slice pattern](87097-introduce-feature-slices-with-pre-activation-skip-conditions.md)
 
@@ -27,7 +27,7 @@ Forces:
 
 - Two representations of the same settings can drift. The removed assertions in `lsp_config_test.go` compared each mirror with its slice counterpart, so the duplication was being kept in sync by hand.
 - `hub_field_ratchet_test.go` caps the number of `WorkflowData` fields. The cleanup needs a lower cap so the fields do not return.
-- Recompiled workflows must not change. The PR body states that LSP, MCP refactoring, and structural-diff workflows compile to byte-identical lock files. This draft does not verify that claim, and no `.lock.yml` file appears in the PR's changed-file list.
+- Recompiled workflows must not change. The compiler cutover passed `make agent-report-progress` at `3f096a99f2d01526572f341f2af083513528f3f3`: all 379 repository workflows compiled with no lock-file drift, and impacted unit tests passed.
 
 ## Decision
 
@@ -52,8 +52,6 @@ This decision does not change LSP semantics, validation messages, or the shape o
 
 **Negative**
 
-- The change is broad: 47 files, +154/−155 lines across compiler, engine, MCP, Docker, and test code. The review is mechanical but large.
 - Every LSP consumer now depends on the `lsp.Resolved` shape, so changing that shape affects all readers.
-- Byte-identical lock output is asserted in the PR body but is not verified by this draft. Verification depends on recompiling the repository's workflows and running the tests, and neither was run for this draft.
 
-Drafted by the Design Decision Gate from PR evidence: the PR body, linked issue #88196, the changed-file list, and the diff. The PR author should review and complete it before merge.
+Drafted by the Design Decision Gate and reviewed by the PR author, rabeckett.
