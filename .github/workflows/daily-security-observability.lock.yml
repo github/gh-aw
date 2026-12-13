@@ -557,9 +557,6 @@ jobs:
       pull-requests: read # Read pull requests and review comments for workflow context.
       security-events: read # Read code scanning results for workflow context.
     cache-mode: read
-    concurrency:
-      group: "gh-aw-copilot-${{ github.workflow }}"
-      queue: max
     timeout-minutes: 72
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
