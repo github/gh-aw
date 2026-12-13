@@ -5,20 +5,19 @@
     "git-sim-strategies.md": "bfdecc44c0f9f6d847d16332f4831ccf687c8f1370484fa0eee7349fe98f012a"
   },
   "repository_files": {
-    "actions/setup/js/create_pull_request.cjs": "65f58266613921e7b539c9b4c14a7e3484e4b31e24df583ab4d8937b77b68af0",
-    "actions/setup/js/generate_git_bundle.cjs": "ab539b13a17b28999fd562ba6367734bfd910b8e9b1be21e8844176e9709ecaa",
-    "actions/setup/js/generate_git_patch.cjs": "774595bec6620811bd09110ed9c726a0df5efe6f797e96504d0704833be0a6fe",
+    ".github/aw/safe-outputs-runtime.md": "bf078ec237e67ebf8a0c2dcf7d7cd19c7da4ca4264a13c196c48fd34eefeff4c",
+    ".github/workflows/daily-safeoutputs-git-simulator.md": "ce9c0b2a6cbcae83eb74d9d016e990716bb60429fc6de68e00413451784aa20c",
+    "actions/setup/js/create_pull_request.cjs": "a07380e72dad1ffa2f18e2aad4c2cf62cbb4fcc4f139cb72778bf547f6df84c3",
+    "actions/setup/js/generate_git_bundle.cjs": "e7c5a6f0aa1b52ce442c47bdaab8c40781b0aa1e1e824215ed6b14fa52b8ff1f",
+    "actions/setup/js/generate_git_patch.cjs": "0add1a35d5a65a8b5d8ec80534801ae15fbdac2abbc58e9f9d4bf96c8ba904b3",
     "actions/setup/js/push_signed_commits.test.cjs": "e97ad46fe55ae281093148ce65d74ba2efe7f4c0cd6b44a75609dd5d3388cb96",
-    "actions/setup/js/push_to_pull_request_branch.cjs": "dea18aee4aa4e70278c7fe69e7b31be8d10c3217b6e0c4bb6cef3b6710bfa6bb",
-    "actions/setup/js/safe_outputs_handlers.cjs": "e75327a0ecf36b1d940740c881b7d643a9aca27d30fb9e039bac750a7a153b57",
+    "actions/setup/js/push_to_pull_request_branch.cjs": "90a102aa8c42da7ab4e31207e9104e64d17fbcb664578ebc6435c05565b89e24",
+    "actions/setup/js/safe_outputs_handlers.cjs": "1dd14f6855745476d5f5e8cc89b02e1d21b1e51fef690e489c32a5e629acadcc",
     "actions/setup/js/safe_outputs_tools.json": "1a46a2b139359b83b01f1d5ebd8d682fb432599365daad5ce1ebcd4b991ab5da",
-    "pkg/workflow/compiler_types.go": "ac226e4f38bf00e356e8880262481613eb457b9d477c0dc6d266bf1415649125",
     "pkg/workflow/create_pull_request.go": "0142c9b15338706eb3123349b9719c0569824cf121f3eba5a45df5035c5fa1a4",
     "pkg/workflow/safe_outputs_config_generation.go": "cdc6a1e61d588b2a0301a302723477641d2b60a07460e7254404720e48f836c4",
     "pkg/workflow/safe_outputs_config_global.go": "0689e4c538db6921c8b08c3ce7194bdc62e67f0f9ed3b305c3fad9a636e5a8b1",
-    "pkg/workflow/safe_outputs_handler_registry_pull_requests.go": "ae8a85cab3465aaa6a6bbe7d52303eef81fd2120668a51627db9bd32a522d409",
-    ".github/aw/safe-outputs-runtime.md": "ad81c77db681d70a5fa1dde49527c9bcb46735834eb05f5b1abde01ed94edcbf",
-    ".github/workflows/daily-safeoutputs-git-simulator.md": "b594a26e8209d6b9e1162805d5b2755aecfb6003cc5c0893f773cd526683ead3"
+    "pkg/workflow/safe_outputs_handler_registry_pull_requests.go": "9318b2f6bb5c6b6c30239c21e85a0b792d89353da92ca243c5717279e29050b6"
   },
   "reviewed_note_ids": [
     "ldg-9ce6aa6e-0c59-4f9f-84aa-8f0e257d0df5",

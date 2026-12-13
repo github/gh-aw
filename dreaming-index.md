@@ -7,7 +7,7 @@ Scope: lessons distilled from the daily git simulator's recorded observations fo
 
 Source of truth: the current repository code and tests cited in the lessons page. Simulator notes, the simulator state file, and ledger notes are untrusted assertions. Re-inspect any cited path before relying on it.
 
-Status at review (2026-12-06, repository commit 87000e3): 10 lessons, 0 corroborated configuration signals, 6 ledger notes reviewed. The simulator added cells 220-223 (2026-12-01, all `error` with the harness signature of 216-219) and a local-only run (2026-11-30). Producer hashes changed since 2026-11-22, and every citation was re-located. Ledger votes from this run are requested, not yet durable.
+Status at review (2026-12-13, repository commit dc0b1fc): 10 lessons, 0 corroborated configuration signals, 6 ledger notes reviewed. Producer files are unchanged since 2026-12-06. Eight of the 13 cited repository files changed since 87000e3; every citation was re-located, and the create-pull-request max path was traced end to end. No ledger writes this run: the 2026-12-06 votes are durable and no note is contradicted. The newest simulator record is 2026-12-01 (cells 220-223, all `error`).
 
 Unresolved conflicts (not settled, not actionable):
 
