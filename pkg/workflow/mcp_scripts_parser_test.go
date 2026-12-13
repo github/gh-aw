@@ -247,8 +247,16 @@ Run custom MCP tools.
 	assert.Equal(t, "Only in import B", data.Slices.MCPScripts.Tools["second-only"].Description)
 	assert.Equal(t, 60, data.Slices.MCPScripts.Tools["second-only"].Timeout)
 
-	// Verify downstream compiler readers (MCP setup, gateway config, runtime detection,
-	// shell script resources, and dry-run safety) read directly from Slices.MCPScripts.
+	// Only the imported tool uses Python.
+	assert.Condition(t, func() bool {
+		for _, requirement := range DetectRuntimeRequirements(data) {
+			if requirement.Runtime.ID == "python" {
+				return true
+			}
+		}
+		return false
+	}, "the imported Python tool should require the Python runtime")
+
 	require.NoError(t, compiler.CompileWorkflowData(data, workflowPath))
 	lockBytes, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
 	require.NoError(t, err)

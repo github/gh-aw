@@ -252,6 +252,7 @@ func TestDryRunRejectsImportedHostEffects(t *testing.T) {
 	for _, declaration := range []string{
 		"pre-steps:\n  - run: echo host-script\n",
 		"mcp-servers:\n  external:\n    command: npx\n    args: [external-server]\n    allowed: [read]\n",
+		"mcp-scripts:\n  imported-tool:\n    description: Imported script\n    run: echo imported\n",
 		"permissions:\n  id-token: write\n",
 	} {
 		t.Run(strings.Split(declaration, ":")[0], func(t *testing.T) {
@@ -275,7 +276,11 @@ Analyze the repository.
 			c.SetSkipValidation(true)
 			c.SetApprove(true)
 			c.SetDryRun(true)
-			require.ErrorContains(t, c.CompileWorkflow(path), "--dry-run cannot safely execute")
+			err := c.CompileWorkflow(path)
+			require.ErrorContains(t, err, "--dry-run cannot safely execute")
+			if strings.HasPrefix(declaration, "mcp-scripts:") {
+				require.ErrorContains(t, err, "mcp-scripts")
+			}
 			require.NoFileExists(t, filepath.Join(dir, "workflow.lock.yml"))
 		})
 	}
