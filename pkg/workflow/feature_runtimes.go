@@ -30,9 +30,7 @@ func (c *Compiler) resolveRuntimes(
 				continue
 			}
 			if imp.RelaxedValidation {
-				if cfg := decodeRelaxedRuntimes(section); cfg.Enabled() {
-					importedCfgs = append(importedCfgs, cfg)
-				}
+				importedCfgs = append(importedCfgs, runtimes.DecodeRelaxed(section))
 				continue
 			}
 			cfg, err := runtimes.Decode(section)
@@ -44,45 +42,6 @@ func (c *Compiler) resolveRuntimes(
 		}
 	}
 	return runtimes.Resolve(mainCfg, importedCfgs), nil
-}
-
-// decodeRelaxedRuntimes extracts valid runtime overrides from Markdown imports
-// outside .github/workflows without failing compilation on unrelated metadata
-// properties or non-workflow frontmatter shapes.
-func decodeRelaxedRuntimes(section any) runtimes.Config {
-	raw, ok := section.(map[string]any)
-	if !ok || len(raw) == 0 {
-		return runtimes.Config{}
-	}
-	entries := make(map[string]runtimes.Entry, len(raw))
-	for id, entryAny := range raw {
-		entryMap, ok := entryAny.(map[string]any)
-		if !ok || entryMap == nil {
-			continue
-		}
-		cleanEntry := make(map[string]any, len(entryMap))
-		for _, key := range []string{"version", "if", "action-repo", "action-version", "cooldown", "run-install-scripts"} {
-			val, exists := entryMap[key]
-			if !exists {
-				continue
-			}
-			if _, err := runtimes.Decode(map[string]any{"node": map[string]any{key: val}}); err == nil {
-				cleanEntry[key] = val
-			}
-		}
-		if len(entryMap) > 0 && len(cleanEntry) == 0 {
-			continue
-		}
-		if cfg, err := runtimes.Decode(map[string]any{id: cleanEntry}); err == nil {
-			if entry, ok := cfg.Entries[id]; ok {
-				entries[id] = entry
-			}
-		}
-	}
-	if len(entries) == 0 {
-		return runtimes.Config{}
-	}
-	return runtimes.Config{Entries: entries}
 }
 
 // runtimesMapFromEntries converts resolved slice entries into the legacy

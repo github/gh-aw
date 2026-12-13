@@ -175,7 +175,7 @@ func TestParseWorkflowFile_RuntimesRelaxedExternalMarkdownImport(t *testing.T) {
 title: CI Notes
 runtimes:
   node:
-    version: "22"
+    version: "${{ github.aw.import-inputs.node-version }}"
     notes: "CI only"
 ---
 
@@ -195,12 +195,27 @@ Metadata-only runtime entry after filtering.
 `
 	require.NoError(t, os.WriteFile(filepath.Join(docsDir, "runtime-notes.md"), []byte(metadataDoc), 0o644))
 
+	invalidOverride := `---
+runtimes:
+  node:
+    version: [18, 22]
+    action-repo: actions/setup-node
+    run-install-scripts: true
+---
+
+An invalid version must not become a default runtime override.
+`
+	require.NoError(t, os.WriteFile(filepath.Join(docsDir, "invalid-override.md"), []byte(invalidOverride), 0o644))
+
 	mainContent := `---
 on: workflow_dispatch
 engine: copilot
 imports:
-  - ../docs/ci-notes.md
+  - uses: ../docs/ci-notes.md
+    with:
+      node-version: "22"
   - ../docs/runtime-notes.md
+  - ../docs/invalid-override.md
 ---
 
 Test workflow body.
@@ -213,4 +228,5 @@ Test workflow body.
 	require.NoError(t, err)
 	assert.Equal(t, "22", data.Slices.Runtimes.Merged["node"].Version)
 	assert.Equal(t, map[string]any{"version": "22"}, data.Runtimes["node"])
+	assert.True(t, data.RunInstallScripts)
 }

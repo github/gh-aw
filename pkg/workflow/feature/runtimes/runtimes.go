@@ -39,6 +39,8 @@ type Entry struct {
 // imported). Its zero value means no runtimes were configured.
 type Config struct {
 	Entries map[string]Entry
+
+	skippedNodeInstallScripts bool
 }
 
 // Enabled reports whether at least one runtime entry is configured.
@@ -97,6 +99,47 @@ func Decode(section any) (Config, error) {
 	return Config{Entries: entries}, nil
 }
 
+// DecodeRelaxed decodes runtime overrides in non-workflow Markdown imports.
+// It ignores unrelated metadata without converting an invalid version into a
+// versionless runtime setup.
+func DecodeRelaxed(section any) Config {
+	raw, ok := section.(map[string]any)
+	if !ok || len(raw) == 0 {
+		return Config{}
+	}
+	cfg := Config{}
+	for id, value := range raw {
+		fields, ok := value.(map[string]any)
+		if !ok || fields == nil || !runtimeIDPattern.MatchString(id) {
+			continue
+		}
+		var entry Entry
+		var valid, invalidVersion bool
+		for key, field := range fields {
+			if err := decodeEntryProperty(&entry, id, key, field); err != nil {
+				log.Printf("Ignoring relaxed runtime property: %v", err)
+				invalidVersion = invalidVersion || key == "version"
+				continue
+			}
+			valid = true
+		}
+		if invalidVersion {
+			if id == "node" && entry.RunInstallScripts != nil && *entry.RunInstallScripts {
+				cfg.skippedNodeInstallScripts = true
+			}
+			continue
+		}
+		if !valid && len(fields) > 0 {
+			continue
+		}
+		if cfg.Entries == nil {
+			cfg.Entries = make(map[string]Entry)
+		}
+		cfg.Entries[id] = entry
+	}
+	return cfg
+}
+
 // DecodeVersion decodes a single runtime version value (string or finite
 // number) to its canonical string form. Nil decodes to "".
 func DecodeVersion(raw any) (string, error) {
@@ -132,7 +175,8 @@ func DecodeVersion(raw any) (string, error) {
 //     later imports replacing earlier or main entries wholesale per runtime ID.
 //   - Main retains only the main workflow's entries.
 //   - RunInstallScripts is enabled if main or any import sets
-//     runtimes.node.run-install-scripts: true.
+//     runtimes.node.run-install-scripts: true. Unlike the old merged-entry
+//     check, an import replacing Node settings does not cancel the main opt-in.
 func Resolve(main Config, imports []Config) Resolved {
 	mainEntries := cloneEntries(main.Entries)
 	merged := cloneEntries(main.Entries)
@@ -168,49 +212,35 @@ func Resolve(main Config, imports []Config) Resolved {
 func decodeEntry(runtimeID string, raw map[string]any) (Entry, error) {
 	var entry Entry
 	for _, key := range slices.Sorted(maps.Keys(raw)) {
-		val := raw[key]
-		switch key {
-		case "version":
-			version, err := DecodeVersion(val)
-			if err != nil {
-				return Entry{}, fmt.Errorf("runtimes.%s.version %w", runtimeID, err)
-			}
-			entry.Version = version
-		case "if":
-			s, err := decodeOptionalString(runtimeID, key, val)
-			if err != nil {
-				return Entry{}, err
-			}
-			entry.If = s
-		case "action-repo":
-			s, err := decodeOptionalString(runtimeID, key, val)
-			if err != nil {
-				return Entry{}, err
-			}
-			entry.ActionRepo = s
-		case "action-version":
-			s, err := decodeOptionalString(runtimeID, key, val)
-			if err != nil {
-				return Entry{}, err
-			}
-			entry.ActionVersion = s
-		case "cooldown":
-			b, err := decodeOptionalBool(runtimeID, key, val)
-			if err != nil {
-				return Entry{}, err
-			}
-			entry.Cooldown = b
-		case "run-install-scripts":
-			b, err := decodeOptionalBool(runtimeID, key, val)
-			if err != nil {
-				return Entry{}, err
-			}
-			entry.RunInstallScripts = b
-		default:
-			return Entry{}, fmt.Errorf("runtimes.%s has unknown property %q", runtimeID, key)
+		if err := decodeEntryProperty(&entry, runtimeID, key, raw[key]); err != nil {
+			return Entry{}, err
 		}
 	}
 	return entry, nil
+}
+
+func decodeEntryProperty(entry *Entry, runtimeID, key string, val any) error {
+	var err error
+	switch key {
+	case "version":
+		entry.Version, err = DecodeVersion(val)
+		if err != nil {
+			return fmt.Errorf("runtimes.%s.version %w", runtimeID, err)
+		}
+	case "if":
+		entry.If, err = decodeOptionalString(runtimeID, key, val)
+	case "action-repo":
+		entry.ActionRepo, err = decodeOptionalString(runtimeID, key, val)
+	case "action-version":
+		entry.ActionVersion, err = decodeOptionalString(runtimeID, key, val)
+	case "cooldown":
+		entry.Cooldown, err = decodeOptionalBool(runtimeID, key, val)
+	case "run-install-scripts":
+		entry.RunInstallScripts, err = decodeOptionalBool(runtimeID, key, val)
+	default:
+		return fmt.Errorf("runtimes.%s has unknown property %q", runtimeID, key)
+	}
+	return err
 }
 
 func decodeOptionalString(runtimeID, key string, val any) (string, error) {
@@ -236,6 +266,9 @@ func decodeOptionalBool(runtimeID, key string, val any) (*bool, error) {
 }
 
 func hasNodeRunInstallScripts(cfg Config) bool {
+	if cfg.skippedNodeInstallScripts {
+		return true
+	}
 	node, ok := cfg.Entries["node"]
 	return ok && node.RunInstallScripts != nil && *node.RunInstallScripts
 }

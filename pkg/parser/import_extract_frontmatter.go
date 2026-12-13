@@ -124,6 +124,8 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 			return nil, ImportedFrontmatter{}, err
 		}
 		imported.RelaxedValidation = relaxed
+	} else {
+		imported.RelaxedValidation = !isUnderWorkflowsDirectory(item.fullPath)
 	}
 
 	importRelPath := computeImportRelPath(item.fullPath, item.importPath)

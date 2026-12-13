@@ -27,7 +27,7 @@ Evidence: a search of non-test Go under `pkg/` and `cmd/` finds no remaining ref
 
 1. **Add `pkg/workflow/feature/runtimes` as the only decoder, validator, and resolver for `runtimes`.** `Decode` validates one section. `Resolve(main, imports)` returns `Resolved{Merged, Main, RunInstallScripts}`.
 2. **Keep the current precedence.** For each runtime ID, a later import replaces earlier imports and main entries wholesale. `RunInstallScripts` is true when main or any import sets `runtimes.node.run-install-scripts: true`. Only `node` counts.
-3. **Resolve main and each ordered import in the compiler adapter** (`pkg/workflow/feature_runtimes.go`). Imports using relaxed validation (Markdown outside `.github/workflows`) drop invalid properties instead of failing. An entry with only invalid properties does not replace a valid earlier entry.
+3. **Pass main and each ordered import through the slice** from the compiler adapter (`pkg/workflow/feature_runtimes.go`). Relaxed Markdown imports ignore invalid properties. An entry with only invalid properties does not replace a valid earlier entry, and an invalid version does not turn into a default setup. An explicit Node install-script opt-in is still honored independently.
 4. **Populate the existing compatibility views from slice output.** `WorkflowData.Runtimes` gets the merged view. `FrontmatterConfig.Runtimes` and `RuntimesTyped` get the main-only view.
 5. **Delete the import resolver's producers** (`MergedRuntimes`, `MergedRunInstallScripts`) and the `mergeRuntimes` and `resolveRunInstallScripts` helpers. The follow-up PR moves readers to the slice and removes the compatibility fields.
 
