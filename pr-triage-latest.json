@@ -1,79 +1,19 @@
 {
   "source": "pr-triage",
   "repository": "github/gh-aw",
-  "run_id": "49076601123",
-  "generated_at": "2026-12-13T06:33:30Z",
+  "run_id": "49109007473",
+  "generated_at": "2026-12-13T12:30:13Z",
   "cooldown_hours": 1,
-  "eligible_total": 9,
+  "eligible_total": 12,
   "selected_candidates": [
     {
-      "number": 87833,
-      "title": "[duplicate-code] Duplicate Code: Extract shared LibraryCalls helper for os-call library linters",
-      "category": "refactor",
-      "risk": "medium",
-      "priority": "medium",
-      "action": "batch_review",
-      "score": 48,
-      "batch": "agent-maintenance-1"
-    },
-    {
-      "number": 87739,
-      "title": "[test-parallel] Parallelize independent connector tests",
-      "category": "test",
-      "risk": "low",
-      "priority": "medium",
-      "action": "auto_merge",
-      "score": 42,
-      "batch": "agent-tests-1"
-    },
-    {
-      "number": 87862,
-      "title": "[docs] docs: unbloat experimental enclaves page",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 34,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87944,
-      "title": "[docs-diagram] Add Projects token paths diagram",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 35,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87729,
-      "title": "Correct specification references and validation history",
+      "number": 87551,
+      "title": "[cracktro] Model routing: note that inline sub-agents accept router values",
       "category": "docs",
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
       "score": 31,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87716,
-      "title": "Clarify run help and DeepSeek smoke-test messages",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 33,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87623,
-      "title": "Correct Copilot model-list artifact guidance",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 32,
       "batch": "agent-docs-1"
     },
     {
@@ -87,67 +27,166 @@
       "batch": "agent-docs-1"
     },
     {
-      "number": 87551,
-      "title": "[cracktro] Model routing: note that inline sub-agents accept router values",
+      "number": 87623,
+      "title": "Correct Copilot model-list artifact guidance",
       "category": "docs",
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
-      "score": 28,
+      "score": 32,
       "batch": "agent-docs-1"
+    },
+    {
+      "number": 87716,
+      "title": "Clarify run help and DeepSeek smoke-test messages",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 33,
+      "batch": "agent-docs-1"
+    },
+    {
+      "number": 87729,
+      "title": "Correct specification references and validation history",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 31,
+      "batch": "agent-docs-1"
+    },
+    {
+      "number": 87944,
+      "title": "[docs-diagram] Add Projects token paths diagram",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 35,
+      "batch": "agent-docs-1"
+    },
+    {
+      "number": 87862,
+      "title": "[docs] docs: unbloat experimental enclaves page",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 34,
+      "batch": "agent-docs-1"
+    },
+    {
+      "number": 87739,
+      "title": "[test-parallel] Parallelize independent connector tests",
+      "category": "test",
+      "risk": "low",
+      "priority": "medium",
+      "action": "auto_merge",
+      "score": 42,
+      "batch": "agent-tests-1"
+    },
+    {
+      "number": 87833,
+      "title": "[duplicate-code] Duplicate Code: Extract shared LibraryCalls helper for os-call library linters",
+      "category": "refactor",
+      "risk": "medium",
+      "priority": "medium",
+      "action": "batch_review",
+      "score": 48,
+      "batch": "agent-maintenance-1"
+    },
+    {
+      "number": 80701,
+      "title": "Bump actions/setup-java from 6.2.0 to 6.3.0",
+      "category": "chore",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 30,
+      "batch": "deps-2026-12-01"
+    },
+    {
+      "number": 82872,
+      "title": "Bump charm.land/bubbletea/v2 from 2.1.1 to 2.2.0",
+      "category": "chore",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 28,
+      "batch": "deps-2026-12-01"
+    },
+    {
+      "number": 82873,
+      "title": "Bump github.com/charmbracelet/x/ansi from 0.11.10 to 0.12.0",
+      "category": "chore",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 28,
+      "batch": "deps-2026-12-01"
     }
   ],
   "batches": [
     {
       "id": "agent-docs-1",
       "numbers": [
-        87862,
-        87944,
-        87729,
-        87716,
-        87623,
+        87551,
         87558,
-        87551
+        87623,
+        87716,
+        87729,
+        87944,
+        87862
       ],
-      "reason": "Low-risk documentation and maintenance PRs with similar scope, no runtime changes, and strong validation signals."
+      "reason": "Low-risk documentation and maintenance PRs with strong validation signals and no production/runtime change."
     },
     {
       "id": "agent-tests-1",
       "numbers": [
         87739
       ],
-      "reason": "Low-risk test-only change with moderate validation value."
+      "reason": "Low-risk test-only update with validation value."
     },
     {
       "id": "agent-maintenance-1",
       "numbers": [
         87833
       ],
-      "reason": "Refactor-heavy cleanup with low blast radius but code-path changes."
+      "reason": "Refactor-heavy cleanup with moderate code-path change and low blast radius."
+    },
+    {
+      "id": "deps-2026-12-01",
+      "numbers": [
+        80701,
+        82872,
+        82873
+      ],
+      "reason": "Dependency bump batch with a shared maintenance pattern and minimal risk."
     }
   ],
   "summary": {
     "category_distribution": {
-      "docs": 6,
+      "docs": 7,
       "test": 1,
       "refactor": 1,
-      "chore": 1,
+      "chore": 3,
       "formatting": 0,
       "bug": 0,
       "feature": 0
     },
     "risk_distribution": {
-      "low": 8,
+      "low": 11,
       "medium": 1,
       "high": 0
     },
     "priority_distribution": {
-      "low": 7,
+      "low": 10,
       "medium": 2,
       "high": 0
     },
     "action_distribution": {
-      "auto_merge": 8,
+      "auto_merge": 11,
       "batch_review": 1,
       "fast_track": 0,
       "defer": 0,
