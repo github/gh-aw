@@ -772,7 +772,13 @@ func (p *hostProcess) invokeHandler(task *activeTask, invokeID int64, name strin
 		msg := err.Error()
 		reply.Error = &msg
 	} else {
-		reply.Result = res
+		encoded, marshalErr := json.Marshal(res)
+		if marshalErr != nil {
+			msg := fmt.Sprintf("encode handler %s result: %v", name, marshalErr)
+			reply.Error = &msg
+		} else {
+			reply.Result = json.RawMessage(encoded)
+		}
 	}
 	_ = p.writeFrame(reply)
 }

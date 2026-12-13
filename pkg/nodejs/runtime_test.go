@@ -506,6 +506,25 @@ func TestHandlersOutputExitAndEmbeddedLibrary(t *testing.T) {
 		t.Fatalf("unregistered handler got %v", err)
 	}
 
+	// Handler returning (nil, nil) resolves cleanly to null
+	nilFn := callHandlerFn.Handle("nilres", func(_ context.Context, _ json.RawMessage) (any, error) {
+		return nil, nil
+	})
+	nilReply, err := nodejs.Call(t.Context(), rt, nilFn, handlerCallRequest{Name: "nilres"})
+	if err != nil || nilReply.Value != nil {
+		t.Fatalf("nil handler result got (%+v, %v), want (<nil>, nil)", nilReply, err)
+	}
+
+	// Handler returning an unmarshalable value rejects instead of hanging
+	badMarshalFn := callHandlerFn.Handle("badmarshal", func(_ context.Context, _ json.RawMessage) (any, error) {
+		return func() {}, nil
+	})
+	_, err = nodejs.Call(t.Context(), rt, badMarshalFn, handlerCallRequest{Name: "badmarshal"})
+	jsErr = nil
+	if !errors.As(err, &jsErr) || !strings.Contains(jsErr.Message, "encode handler badmarshal result") {
+		t.Fatalf("unmarshalable handler result got %v, want *nodejs.Error containing 'encode handler badmarshal result'", err)
+	}
+
 	// Parallel Promise.all handlers
 	parFn := parallelHndFn.
 		Handle("first", func(_ context.Context, _ json.RawMessage) (any, error) {
