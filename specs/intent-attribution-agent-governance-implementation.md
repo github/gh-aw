@@ -69,6 +69,9 @@ tracks consecutive warnings by affected key, fails on the third consecutive run,
 updates the tracking issue with affected keys, first-detected date, and the on-call maintainer
 as assignee is deferred. **Owner:** Intent Attribution maintainers. Until that check exists and
 is verified, the escalation norm is not enforced. The workflow file does not currently exist.
+The planned trigger is a scheduled CI run on the default branch, so persistent drift can be
+detected without a policy change. The check is expected to emit sync warnings and, upon
+escalation, a failing check and the tracking issue described above.
 
 ## Runtime enforcement map
 

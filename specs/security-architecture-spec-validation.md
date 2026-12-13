@@ -42,6 +42,7 @@ The statuses below distinguish implementation/runtime evidence from a targeted f
 
 | Version | Change | Revalidation status | Evidence |
 |---|---|---|---|
+| RS-05a | Bounded authorization model and broader §9/§11 revalidation | Bounded authorization-model revalidation **passed 2026-11-09**; the broader §9/§11 revalidation missed its **2026-11-30** deadline and remains outstanding. | [§7b](#7b-pr-checkout-authorization-and-revision-isolation-section-113---rs-05a); [Targeted §9/§11 Revalidation](#targeted-911-revalidation). |
 | v1.1.2 | Allow-listed App review checkout | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs), review-author and repository-identity cases; formal model status in §7b. |
 | v1.1.3 | Same-repository bot `ready_for_review` and `reopened` events | Runtime verified; targeted formal proof unverified. | [`checkout_pr_branch.test.cjs`](../actions/setup/js/checkout_pr_branch.test.cjs), lifecycle action and repository-ID cases; formal model status in §7b. |
 | v1.1.4 | Transport trust and bootstrap integrity (TT-01–04) | **UNVERIFIED** at requirement level; requirement-specific evidence mapping is assigned to Security Architecture maintainers by **2026-12-17**. | The TT-01–04 rows below identify the evidence gaps; [`release_integrity_test.sh`](../actions/setup/sh/release_integrity_test.sh) and [`release_integrity_validation.go`](../pkg/workflow/release_integrity_validation.go) cover only parts of TT-02. |
