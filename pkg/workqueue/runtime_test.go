@@ -3,8 +3,12 @@ package workqueue
 import (
 	"bytes"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -71,6 +75,28 @@ func TestRuntimeReportsMissingNode(t *testing.T) {
 	err := runRuntime(t.Context(), "", runtimeConstantsRequest{Op: "constants"}, nil)
 	if !errors.Is(err, ErrRuntimeUnavailable) {
 		t.Fatalf("expected ErrRuntimeUnavailable, got %v", err)
+	}
+}
+
+func TestRuntimeReportsMalformedOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell stub requires POSIX sh")
+	}
+	binDir := t.TempDir()
+	stub := filepath.Join(binDir, "node")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf 'not-json\\n'\n"), 0o700); err != nil {
+		t.Fatalf("write stub node: %v", err)
+	}
+	t.Setenv("PATH", binDir)
+	err := runRuntime(t.Context(), "", runtimeConstantsRequest{Op: "constants"}, nil)
+	if err == nil {
+		t.Fatal("expected error for malformed Node output, got nil")
+	}
+	if errors.Is(err, ErrRuntimeUnavailable) {
+		t.Fatalf("expected decode error rather than ErrRuntimeUnavailable, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "failed to decode work queue runtime output") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 

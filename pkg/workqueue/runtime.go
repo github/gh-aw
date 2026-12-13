@@ -551,7 +551,8 @@ func runRuntime(ctx context.Context, host string, request, result any) error {
 	}
 
 	var envelope runtimeEnvelope
-	if err := json.Unmarshal(stdout.Bytes(), &envelope); err == nil {
+	decodeErr := json.Unmarshal(stdout.Bytes(), &envelope)
+	if decodeErr == nil {
 		if envelope.Error != nil {
 			if envelope.Error.Code != "" {
 				return &ProtocolError{Code: envelope.Error.Code, Message: envelope.Error.Message}
@@ -570,6 +571,9 @@ func runRuntime(ctx context.Context, host string, request, result any) error {
 
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if runErr == nil {
+		return fmt.Errorf("failed to decode work queue runtime output: %w", decodeErr)
 	}
 	return fmt.Errorf("%w: %w", ErrRuntimeUnavailable, runErr)
 }
