@@ -534,7 +534,7 @@ func runRuntime(ctx context.Context, host string, request, result any) error {
 	}
 	defer os.RemoveAll(workDir)
 	runtimeDir := filepath.Join(workDir, "runtime")
-	if err := os.Mkdir(runtimeDir, 0o700); err != nil {
+	if err := os.Mkdir(runtimeDir, constants.DirPermOwnerOnly); err != nil {
 		return fmt.Errorf("failed to create work queue runtime directory: %w", err)
 	}
 	if err := os.CopyFS(runtimeDir, setup.SessionParserSources); err != nil {
