@@ -145,7 +145,7 @@ func TestComputeImportRelPath(t *testing.T) {
 }
 
 // TestJobsFieldExtractedFromMdImport verifies that jobs: in a shared .md workflow's
-// frontmatter is captured into ImportsResult.MergedJobs and merged correctly.
+// frontmatter is preserved in ImportsResult.Frontmatters.
 func TestJobsFieldExtractedFromMdImport(t *testing.T) {
 	tmpDir := t.TempDir()
 
@@ -197,9 +197,12 @@ imports:
 		t.Fatalf("ProcessImportsFromFrontmatterWithSource() error = %v", err)
 	}
 
-	assert.NotEmpty(t, importsResult.MergedJobs, "MergedJobs should be populated from shared .md import")
-	assert.Contains(t, importsResult.MergedJobs, "apm", "MergedJobs should contain the 'apm' job")
-	assert.Contains(t, importsResult.MergedJobs, "ubuntu-slim", "MergedJobs should contain the job runner")
+	require.Len(t, importsResult.Frontmatters, 1, "Frontmatters should contain the shared .md import")
+	jobsMap, ok := importsResult.Frontmatters[0].Frontmatter["jobs"].(map[string]any)
+	require.True(t, ok, "Imported frontmatter should preserve jobs map")
+	apmJob, ok := jobsMap["apm"].(map[string]any)
+	require.True(t, ok, "Imported jobs should contain the 'apm' job")
+	assert.Equal(t, "ubuntu-slim", apmJob["runs-on"], "Imported job should preserve runner")
 }
 
 // TestEnvFieldExtractedFromMdImport verifies that env: in a shared .md workflow's

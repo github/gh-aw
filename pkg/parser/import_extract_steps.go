@@ -9,21 +9,6 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-// extractStepAndJobFields extracts step and job configuration fields from the frontmatter map.
-//
-// Side effects: acc.preStepsBuilder, acc.jobsBuilder.
-func (acc *importAccumulator) extractStepAndJobFields(fm map[string]any) {
-	// Extract pre-steps (prepend in order).
-	if preStepsContent, err := extractYAMLFieldFromMap(fm, "pre-steps"); err == nil && preStepsContent != "" {
-		acc.preStepsBuilder.WriteString(preStepsContent + "\n")
-	}
-
-	// Extract jobs (append in order; merged into custom jobs map).
-	if jobsContent, err := extractFieldJSONFromMap(fm, "jobs", "{}"); err == nil && jobsContent != "" && jobsContent != "{}" {
-		acc.jobsBuilder.WriteString(jobsContent + "\n")
-	}
-}
-
 // validateImportedEnvConflicts rejects duplicate top-level env keys across two
 // imported Markdown workflows; only the main workflow may override imported values.
 func validateImportedEnvConflicts(seen map[string]string, fm map[string]any, importPath string) error {

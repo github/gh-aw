@@ -962,18 +962,23 @@ func TestProcessAndMergeServices_WithImportedServices(t *testing.T) {
 		},
 	}
 
-	importedServices := map[string]any{
-		"redis": map[string]any{
-			"image": "redis:7",
-		},
-		"postgres": map[string]any{
-			"image": "postgres:13", // Should be overridden by main
-		},
-	}
-	importedServicesYAML, _ := yaml.Marshal(importedServices)
-
 	importsResult := &parser.ImportsResult{
-		MergedServices: string(importedServicesYAML),
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path:     "shared/services.md",
+				Sequence: 1,
+				Frontmatter: map[string]any{
+					"services": map[string]any{
+						"redis": map[string]any{
+							"image": "redis:7",
+						},
+						"postgres": map[string]any{
+							"image": "postgres:13", // Should be overridden by main
+						},
+					},
+				},
+			},
+		},
 	}
 
 	compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
@@ -992,15 +997,18 @@ func TestProcessAndMergeServices_ImportedServicesOnly(t *testing.T) {
 	workflowData := &WorkflowData{}
 	frontmatter := map[string]any{} // No main services
 
-	importedServices := map[string]any{
-		"redis": map[string]any{
-			"image": "redis:7",
-		},
-	}
-	importedServicesYAML, _ := yaml.Marshal(importedServices)
-
 	importsResult := &parser.ImportsResult{
-		MergedServices: string(importedServicesYAML),
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{
+				Path:     "db.yml",
+				Sequence: 1,
+				Services: map[string]any{
+					"redis": map[string]any{
+						"image": "redis:7",
+					},
+				},
+			},
+		},
 	}
 
 	compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
@@ -1010,8 +1018,8 @@ func TestProcessAndMergeServices_ImportedServicesOnly(t *testing.T) {
 	assert.Contains(t, workflowData.Services, "redis:7")
 }
 
-// TestMergeJobsFromYAMLImports_NoImportedJobs tests mergeJobsFromYAMLImports with no imported jobs
-func TestMergeJobsFromYAMLImports_NoImportedJobs(t *testing.T) {
+// TestMergeJobsFromImports_NoImportedJobs tests mergeJobsFromImports with no imported jobs
+func TestMergeJobsFromImports_NoImportedJobs(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
@@ -1023,44 +1031,56 @@ func TestMergeJobsFromYAMLImports_NoImportedJobs(t *testing.T) {
 		},
 	}
 
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, "")
+	result, err := compiler.mergeJobsFromImports(mainJobs, nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, mainJobs, result)
 	assert.Len(t, result, 1)
 }
 
-// TestMergeJobsFromYAMLImports_EmptyJSON tests mergeJobsFromYAMLImports with empty JSON
-func TestMergeJobsFromYAMLImports_EmptyJSON(t *testing.T) {
+// TestMergeJobsFromImports_EmptyImports tests mergeJobsFromImports with empty imports
+func TestMergeJobsFromImports_EmptyImports(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
 		"test": map[string]any{"runs-on": "ubuntu-latest"},
 	}
 
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, "{}")
+	result, err := compiler.mergeJobsFromImports(mainJobs, &parser.ImportsResult{})
 	require.NoError(t, err)
 
 	assert.Equal(t, mainJobs, result)
 	assert.Len(t, result, 1)
 }
 
-// TestMergeJobsFromYAMLImports_ImportedJobsOnly tests merging with only imported jobs
-func TestMergeJobsFromYAMLImports_ImportedJobsOnly(t *testing.T) {
+// TestMergeJobsFromImports_ImportedJobsOnly tests merging with only imported jobs
+func TestMergeJobsFromImports_ImportedJobsOnly(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{}
-	importedJobsJSON := `{"imported-job": {"runs-on": "ubuntu-latest", "steps": [{"run": "echo imported"}]}}`
+	importsResult := &parser.ImportsResult{
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{
+				Path: "ci.yml",
+				Jobs: map[string]any{
+					"imported-job": map[string]any{
+						"runs-on": "ubuntu-latest",
+						"steps":   []any{map[string]any{"run": "echo imported"}},
+					},
+				},
+			},
+		},
+	}
 
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	assert.Len(t, result, 1)
 	assert.Contains(t, result, "imported-job")
 }
 
-// TestMergeJobsFromYAMLImports_MainJobTakesPrecedence tests that main jobs override imported jobs
-func TestMergeJobsFromYAMLImports_MainJobTakesPrecedence(t *testing.T) {
+// TestMergeJobsFromImports_MainJobTakesPrecedence tests that main jobs override imported jobs
+func TestMergeJobsFromImports_MainJobTakesPrecedence(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
@@ -1073,9 +1093,21 @@ func TestMergeJobsFromYAMLImports_MainJobTakesPrecedence(t *testing.T) {
 	}
 
 	// Imported job with same name "test"
-	importedJobsJSON := `{"test": {"runs-on": "macos-latest", "steps": [{"run": "echo imported"}]}}`
+	importsResult := &parser.ImportsResult{
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{
+				Path: "ci.yml",
+				Jobs: map[string]any{
+					"test": map[string]any{
+						"runs-on": "macos-latest",
+						"steps":   []any{map[string]any{"run": "echo imported"}},
+					},
+				},
+			},
+		},
+	}
 
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	assert.Len(t, result, 1)
@@ -1086,9 +1118,9 @@ func TestMergeJobsFromYAMLImports_MainJobTakesPrecedence(t *testing.T) {
 	assert.Equal(t, "ubuntu-latest", testJob["runs-on"])
 }
 
-// TestMergeJobsFromYAMLImports_MergesPreStepsOnConflict tests deterministic merging of
+// TestMergeJobsFromImports_MergesPreStepsOnConflict tests deterministic merging of
 // jobs.<job-id>.pre-steps when main and imported workflows define the same job.
-func TestMergeJobsFromYAMLImports_MergesPreStepsOnConflict(t *testing.T) {
+func TestMergeJobsFromImports_MergesPreStepsOnConflict(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
@@ -1103,8 +1135,23 @@ func TestMergeJobsFromYAMLImports_MergesPreStepsOnConflict(t *testing.T) {
 		},
 	}
 
-	importedJobsJSON := `{"test": {"runs-on": "macos-latest", "pre-steps": [{"name": "import pre", "run": "echo import"}], "steps": [{"run": "echo imported job"}]}}`
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"jobs": map[string]any{
+						"test": map[string]any{
+							"runs-on":   "macos-latest",
+							"pre-steps": []any{map[string]any{"name": "import pre", "run": "echo import"}},
+							"steps":     []any{map[string]any{"run": "echo imported job"}},
+						},
+					},
+				},
+			},
+		},
+	}
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	assert.Len(t, result, 1)
@@ -1123,9 +1170,9 @@ func TestMergeJobsFromYAMLImports_MergesPreStepsOnConflict(t *testing.T) {
 	assert.Equal(t, "main pre", second["name"], "Main workflow pre-steps should run after imported pre-steps")
 }
 
-// TestMergeJobsFromYAMLImports_MergesSetupStepsOnConflict tests deterministic merging of
+// TestMergeJobsFromImports_MergesSetupStepsOnConflict tests deterministic merging of
 // jobs.<job-id>.setup-steps when main and imported workflows define the same job.
-func TestMergeJobsFromYAMLImports_MergesSetupStepsOnConflict(t *testing.T) {
+func TestMergeJobsFromImports_MergesSetupStepsOnConflict(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
@@ -1140,8 +1187,23 @@ func TestMergeJobsFromYAMLImports_MergesSetupStepsOnConflict(t *testing.T) {
 		},
 	}
 
-	importedJobsJSON := `{"test": {"runs-on": "macos-latest", "setup-steps": [{"name": "import setup", "run": "echo import"}], "steps": [{"run": "echo imported job"}]}}`
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"jobs": map[string]any{
+						"test": map[string]any{
+							"runs-on":     "macos-latest",
+							"setup-steps": []any{map[string]any{"name": "import setup", "run": "echo import"}},
+							"steps":       []any{map[string]any{"run": "echo imported job"}},
+						},
+					},
+				},
+			},
+		},
+	}
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	assert.Len(t, result, 1)
@@ -1160,7 +1222,7 @@ func TestMergeJobsFromYAMLImports_MergesSetupStepsOnConflict(t *testing.T) {
 	assert.Equal(t, "main setup", second["name"], "Main workflow setup-steps should run after imported setup-steps")
 }
 
-func TestMergeJobsFromYAMLImports_MergesSetupAndPreStepsIndependentlyOnConflict(t *testing.T) {
+func TestMergeJobsFromImports_MergesSetupAndPreStepsIndependentlyOnConflict(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
@@ -1178,8 +1240,24 @@ func TestMergeJobsFromYAMLImports_MergesSetupAndPreStepsIndependentlyOnConflict(
 		},
 	}
 
-	importedJobsJSON := `{"test": {"runs-on": "macos-latest", "setup-steps": [{"name": "import setup", "run": "echo import setup"}], "pre-steps": [{"name": "import pre", "run": "echo import pre"}], "steps": [{"run": "echo imported job"}]}}`
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"jobs": map[string]any{
+						"test": map[string]any{
+							"runs-on":     "macos-latest",
+							"setup-steps": []any{map[string]any{"name": "import setup", "run": "echo import setup"}},
+							"pre-steps":   []any{map[string]any{"name": "import pre", "run": "echo import pre"}},
+							"steps":       []any{map[string]any{"run": "echo imported job"}},
+						},
+					},
+				},
+			},
+		},
+	}
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	assert.Len(t, result, 1)
@@ -1204,7 +1282,7 @@ func TestMergeJobsFromYAMLImports_MergesSetupAndPreStepsIndependentlyOnConflict(
 	assert.Equal(t, "main pre", secondPre["name"], "Main workflow pre-steps should run after imported pre-steps")
 }
 
-func TestMergeJobsFromYAMLImports_MergesActivationStepsOnConflict(t *testing.T) {
+func TestMergeJobsFromImports_MergesActivationStepsOnConflict(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
@@ -1215,8 +1293,21 @@ func TestMergeJobsFromYAMLImports_MergesActivationStepsOnConflict(t *testing.T) 
 		},
 	}
 
-	importedJobsJSON := `{"activation": {"steps": [{"name": "import activation", "run": "echo import"}]}}`
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"jobs": map[string]any{
+						"activation": map[string]any{
+							"steps": []any{map[string]any{"name": "import activation", "run": "echo import"}},
+						},
+					},
+				},
+			},
+		},
+	}
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	assert.Len(t, result, 1)
@@ -1232,7 +1323,7 @@ func TestMergeJobsFromYAMLImports_MergesActivationStepsOnConflict(t *testing.T) 
 	assert.Equal(t, "main activation", second["name"], "Main workflow activation steps should run after imported activation steps")
 }
 
-func TestMergeJobsFromYAMLImports_DoesNotMergeRegularStepsForCustomJobConflict(t *testing.T) {
+func TestMergeJobsFromImports_DoesNotMergeRegularStepsForCustomJobConflict(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
@@ -1244,8 +1335,20 @@ func TestMergeJobsFromYAMLImports_DoesNotMergeRegularStepsForCustomJobConflict(t
 		},
 	}
 
-	importedJobsJSON := `{"test": {"runs-on": "macos-latest", "steps": [{"name": "import", "run": "echo import"}]}}`
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	importsResult := &parser.ImportsResult{
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{
+				Path: "ci.yml",
+				Jobs: map[string]any{
+					"test": map[string]any{
+						"runs-on": "macos-latest",
+						"steps":   []any{map[string]any{"name": "import", "run": "echo import"}},
+					},
+				},
+			},
+		},
+	}
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	testJob := result["test"].(map[string]any)
@@ -1255,19 +1358,32 @@ func TestMergeJobsFromYAMLImports_DoesNotMergeRegularStepsForCustomJobConflict(t
 	assert.Equal(t, "main", steps[0].(map[string]any)["name"])
 }
 
-// TestMergeJobsFromYAMLImports_MultipleImportedJobs tests merging multiple imported jobs
-func TestMergeJobsFromYAMLImports_MultipleImportedJobs(t *testing.T) {
+// TestMergeJobsFromImports_MultipleImportedJobs tests merging multiple imported jobs
+func TestMergeJobsFromImports_MultipleImportedJobs(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
 		"main-job": map[string]any{"runs-on": "ubuntu-latest"},
 	}
 
-	// Multiple JSON objects separated by newlines
-	importedJobsJSON := `{"imported-1": {"runs-on": "ubuntu-latest"}}
-{"imported-2": {"runs-on": "macos-latest"}}`
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path:        "a.md",
+				Sequence:    1,
+				Frontmatter: map[string]any{"jobs": map[string]any{"imported-1": map[string]any{"runs-on": "ubuntu-latest"}}},
+			},
+		},
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{
+				Path:     "b.yml",
+				Sequence: 2,
+				Jobs:     map[string]any{"imported-2": map[string]any{"runs-on": "macos-latest"}},
+			},
+		},
+	}
 
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	assert.Len(t, result, 3)
@@ -1276,42 +1392,45 @@ func TestMergeJobsFromYAMLImports_MultipleImportedJobs(t *testing.T) {
 	assert.Contains(t, result, "imported-2")
 }
 
-// TestMergeJobsFromYAMLImports_MalformedJSON tests error handling with malformed JSON
-func TestMergeJobsFromYAMLImports_MalformedJSON(t *testing.T) {
+// TestMergeJobsFromImports_SkipsNonMapJobsSection tests skipping non-map Markdown jobs sections
+func TestMergeJobsFromImports_SkipsNonMapJobsSection(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
 		"test": map[string]any{"runs-on": "ubuntu-latest"},
 	}
 
-	// Malformed JSON should be skipped
-	importedJobsJSON := `{"malformed": "unclosed`
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "bad.md", Frontmatter: map[string]any{"jobs": "not-a-map"}},
+		},
+	}
 
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
-	// Should return only main jobs, skipping malformed
 	assert.Len(t, result, 1)
 	assert.Contains(t, result, "test")
 }
 
-// TestMergeJobsFromYAMLImports_EmptyLines tests handling of empty lines in imported JSON
-func TestMergeJobsFromYAMLImports_EmptyLines(t *testing.T) {
+// TestMergeJobsFromImports_EmptyEntries tests handling of empty job entries across imports
+func TestMergeJobsFromImports_EmptyEntries(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{}
 
-	// JSON with empty lines and empty objects
-	importedJobsJSON := `
-{}
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "empty.md", Sequence: 1, Frontmatter: map[string]any{}},
+			{Path: "one.md", Sequence: 2, Frontmatter: map[string]any{"jobs": map[string]any{"job-1": map[string]any{"runs-on": "ubuntu-latest"}}}},
+		},
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{Path: "copilot-setup-steps.yml", Sequence: 3, IsCopilotSetupSteps: true},
+			{Path: "two.yml", Sequence: 4, Jobs: map[string]any{"job-2": map[string]any{"runs-on": "macos-latest"}}},
+		},
+	}
 
-{"job-1": {"runs-on": "ubuntu-latest"}}
-
-{}
-{"job-2": {"runs-on": "macos-latest"}}
-`
-
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	assert.Len(t, result, 2)
@@ -1396,9 +1515,15 @@ func TestExtractAdditionalConfigurations_WithMergedJobs(t *testing.T) {
 	tools := map[string]any{}
 	workflowData := &WorkflowData{}
 
-	mergedJobsJSON := `{"imported-job": {"runs-on": "macos-latest"}}`
 	importsResult := &parser.ImportsResult{
-		MergedJobs: mergedJobsJSON,
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{
+				Path: "ci.yml",
+				Jobs: map[string]any{
+					"imported-job": map[string]any{"runs-on": "macos-latest"},
+				},
+			},
+		},
 	}
 
 	err := compiler.extractAdditionalConfigurations(
@@ -1957,8 +2082,8 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 	assert.Empty(t, workflowData.Cache)
 }
 
-// TestMergeJobsFromYAMLImports_PreservesJobOrder tests job merge preserves main job definitions
-func TestMergeJobsFromYAMLImports_PreservesJobOrder(t *testing.T) {
+// TestMergeJobsFromImports_PreservesJobOrder tests job merge preserves main job definitions
+func TestMergeJobsFromImports_PreservesJobOrder(t *testing.T) {
 	compiler := NewCompiler()
 
 	mainJobs := map[string]any{
@@ -1966,10 +2091,14 @@ func TestMergeJobsFromYAMLImports_PreservesJobOrder(t *testing.T) {
 		"job-b": map[string]any{"runs-on": "ubuntu-latest"},
 	}
 
-	importedJobsJSON := `{"job-c": {"runs-on": "ubuntu-latest"}}
-{"job-d": {"runs-on": "macos-latest"}}`
+	importsResult := &parser.ImportsResult{
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{Path: "c.yml", Sequence: 1, Jobs: map[string]any{"job-c": map[string]any{"runs-on": "ubuntu-latest"}}},
+			{Path: "d.yml", Sequence: 2, Jobs: map[string]any{"job-d": map[string]any{"runs-on": "macos-latest"}}},
+		},
+	}
 
-	result, err := compiler.mergeJobsFromYAMLImports(mainJobs, importedJobsJSON)
+	result, err := compiler.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	assert.Len(t, result, 4)
@@ -2074,10 +2203,7 @@ func TestProcessAndMergeServices_EmptyImportedServices(t *testing.T) {
 		},
 	}
 
-	// Empty YAML for imported services
-	importsResult := &parser.ImportsResult{
-		MergedServices: "",
-	}
+	importsResult := &parser.ImportsResult{}
 
 	compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
 

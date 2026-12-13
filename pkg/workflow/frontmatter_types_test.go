@@ -592,8 +592,9 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("handles jobs configuration", func(t *testing.T) {
+	t.Run("ignores jobs and services without duplicating in FrontmatterConfig", func(t *testing.T) {
 		frontmatter := map[string]any{
+			"name": "jobs-and-services-workflow",
 			"jobs": map[string]any{
 				"test-job": map[string]any{
 					"runs-on": "ubuntu-latest",
@@ -604,20 +605,20 @@ func TestParseFrontmatterConfig(t *testing.T) {
 					},
 				},
 			},
+			"services": map[string]any{
+				"postgres": map[string]any{
+					"image": "postgres:16",
+				},
+			},
 		}
 
 		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if config.Jobs == nil {
-			t.Fatal("Jobs should not be nil")
-		}
-
-		if _, ok := config.Jobs["test-job"]; !ok {
-			t.Error("test-job should exist in Jobs")
-		}
+		require.NoError(t, err)
+		require.NotNil(t, config)
+		assert.Equal(t, "jobs-and-services-workflow", config.Name)
+		reconstructed := config.ToMap()
+		assert.NotContains(t, reconstructed, "jobs")
+		assert.NotContains(t, reconstructed, "services")
 	})
 
 	t.Run("accepts valid top-level runs-on and runs-on-slim forms without duplicating in FrontmatterConfig", func(t *testing.T) {

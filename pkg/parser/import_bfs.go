@@ -355,46 +355,25 @@ func handleYAMLWorkflowImportItem(item importQueueItem, state *importBFSState) (
 		return false, nil
 	}
 	parserLog.Printf("Detected YAML workflow file: %s", item.fullPath)
-	jobsOrStepsData, servicesJSON, sourceVersions, err := processYAMLWorkflowImportWithSourceVersions(item.fullPath)
+	imported, sourceVersions, err := processYAMLWorkflowImportWithSourceVersions(item.fullPath)
 	if err != nil {
 		return true, fmt.Errorf("failed to process YAML workflow '%s': %w", item.importPath, err)
 	}
 	state.acc.addActionPinSourceVersions(sourceVersions)
-	appendYAMLImportJobsOrSteps(state.acc, item.importPath, item.fullPath, jobsOrStepsData)
-	appendYAMLImportServices(state.acc, item.importPath, servicesJSON)
-	return true, nil
-}
-
-func appendYAMLImportJobsOrSteps(acc *importAccumulator, importPath, fullPath, jobsOrStepsData string) {
-	if isCopilotSetupStepsFile(fullPath) {
-		if jobsOrStepsData != "" {
-			acc.copilotSetupStepsBuilder.WriteString(jobsOrStepsData + "\n")
-			parserLog.Printf("Added copilot-setup steps (will be inserted at start): %s", importPath)
+	imported.Path = item.importPath
+	imported.Sequence = state.acc.nextImportSequence()
+	state.acc.yamlWorkflowImports = append(state.acc.yamlWorkflowImports, imported)
+	if imported.IsCopilotSetupSteps {
+		stepsYAML, err := marshalCopilotSetupStepsYAML(imported.SetupSteps)
+		if err != nil {
+			return true, fmt.Errorf("failed to process YAML workflow '%s': %w", item.importPath, err)
 		}
-		return
+		if stepsYAML != "" {
+			state.acc.copilotSetupStepsBuilder.WriteString(stepsYAML + "\n")
+			parserLog.Printf("Added copilot-setup steps (will be inserted at start): %s", item.importPath)
+		}
 	}
-	if jobsOrStepsData != "" && jobsOrStepsData != "{}" {
-		acc.jobsBuilder.WriteString(jobsOrStepsData + "\n")
-		parserLog.Printf("Added jobs from YAML workflow: %s", importPath)
-	}
-}
-
-func appendYAMLImportServices(acc *importAccumulator, importPath, servicesJSON string) {
-	if servicesJSON == "" || servicesJSON == "{}" {
-		return
-	}
-	var services map[string]any
-	//nolint:jsonunmarshalbytesconversion // Unmarshal enforces whole-document validation, including trailing data.
-	if err := json.Unmarshal([]byte(servicesJSON), &services); err != nil {
-		return
-	}
-	servicesWrapper := map[string]any{"services": services}
-	servicesYAML, err := yaml.Marshal(servicesWrapper)
-	if err != nil {
-		return
-	}
-	acc.servicesBuilder.WriteString(string(servicesYAML) + "\n")
-	parserLog.Printf("Added services from YAML workflow: %s", importPath)
+	return true, nil
 }
 
 func handleStandardImportItem(item importQueueItem, baseDir string, cache *ImportCache, workflowFilePath string, yamlContent string, state *importBFSState) error {
