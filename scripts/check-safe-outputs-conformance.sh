@@ -418,9 +418,9 @@ check_schema_consistency() {
     fi
     
     # Check if static schemas file exists (embedded JSON)
-    if [ -f "actions/setup/js/safe_outputs_tools.json" ]; then
+    if [ -f "pkg/workflow/js/safe_outputs_tools.json" ]; then
         # Verify it contains MCP tool definitions with inputSchema
-        if ! grep -q '"inputSchema"' "actions/setup/js/safe_outputs_tools.json"; then
+        if ! grep -q '"inputSchema"' "pkg/workflow/js/safe_outputs_tools.json"; then
             log_medium "IMP-003: Static schema definitions missing inputSchema"
             failed=1
         fi
@@ -676,7 +676,7 @@ check_safe_output_target_authorization_coverage
 # MCE-001: Tool Description Constraint Disclosure (Section 8.3 MCE2)
 echo "Running MCE-001: Tool Description Constraint Disclosure..."
 check_mce_constraint_disclosure() {
-    local tools_json="actions/setup/js/safe_outputs_tools.json"
+    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
     local failed=0
     
     if [ ! -f "$tools_json" ]; then
@@ -833,7 +833,7 @@ check_cache_integrity_branches
 # MCE-003: Constraint Limit Consistency (Section 8.3 MCE5)
 echo "Running MCE-003: Constraint Limit Consistency..."
 check_mce_constraint_consistency() {
-    local tools_json="actions/setup/js/safe_outputs_tools.json"
+    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
     local helpers_file="actions/setup/js/comment_limit_helpers.cjs"
     local failed=0
 
@@ -1373,7 +1373,7 @@ check_comment_memory_validation
 # TYPE-003: comment_memory Not Exposed as MCP Tool (Section 7.3, v1.18.0)
 echo "Running TYPE-003: comment_memory Not Exposed as Agent MCP Tool..."
 check_comment_memory_not_mcp_tool() {
-    local safe_outputs_tools="actions/setup/js/safe_outputs_tools.json"
+    local safe_outputs_tools="pkg/workflow/js/safe_outputs_tools.json"
     local failed=0
 
     # Per spec Section 7.3: comment_memory MUST NOT be exposed as an agent-editable MCP tool
@@ -1430,7 +1430,7 @@ check_create_issue_auto_injection
 # INT-001: JSON Schema Draft 7 Validation (Section 9.1)
 echo "Running INT-001: JSON Schema Draft 7 Validation..."
 check_json_schema_draft7() {
-    local tools_json="actions/setup/js/safe_outputs_tools.json"
+    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
     local gateway_handler="actions/setup/js/safe_outputs_handlers.cjs"
     local failed=0
 
@@ -1976,7 +1976,7 @@ check_create_check_run_handler
 echo "Running TYPE-009: add_comment discussions Permission Opt-In Default..."
 check_add_comment_discussions_optin() {
     local go_config="pkg/workflow/add_comment.go"
-    local tools_json="actions/setup/js/safe_outputs_tools.json"
+    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
     local handler_registry="pkg/workflow/safe_output_handlers.go"
     local failed=0
 
@@ -2024,7 +2024,7 @@ check_add_comment_discussions_optin
 echo "Running TYPE-010: Wildcard Target Requirements Validation..."
 check_wildcard_target_requirements() {
     local gateway_handler="actions/setup/js/safe_outputs_handlers.cjs"
-    local tools_json="actions/setup/js/safe_outputs_tools.json"
+    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
     local failed=0
 
     # Per spec Section 7.0.1: When a safe-output type is configured with target: "*",
@@ -2967,7 +2967,7 @@ check_report_provenance_redaction
 echo "Running RPT-002: Automatic Publication Size Redaction..."
 check_report_size_redaction() {
     local size="actions/setup/js/report_size.cjs"
-    local tools_json="actions/setup/js/safe_outputs_tools.json"
+    local tools_json="pkg/workflow/js/safe_outputs_tools.json"
     local failed=0
 
     if [ ! -f "$size" ]; then
@@ -4164,14 +4164,15 @@ check_required_author_filters
 echo "Running TYPE-023: set_issue_status Schema and Security..."
 check_set_issue_status() {
     local handler="actions/setup/js/set_issue_status.cjs"
-    local tools="actions/setup/js/safe_outputs_tools.json"
+    local tools
     local failed=0
 
     if [ ! -f "$handler" ]; then
         log_high "TYPE-023: set_issue_status handler missing: $handler"
         return
     fi
-    if ! python3 - "$tools" <<'PY' >/dev/null 2>&1
+    for tools in pkg/workflow/js/safe_outputs_tools.json actions/setup/js/safe_outputs_tools.json; do
+        if ! python3 - "$tools" <<'PY' >/dev/null 2>&1
 import json, sys
 with open(sys.argv[1]) as f:
     tools = json.load(f)
@@ -4182,10 +4183,11 @@ schema = matches[0]["inputSchema"]
 if not isinstance(schema["required"], list) or "status" not in schema["required"] or schema["additionalProperties"] is not False:
     sys.exit(1)
 PY
-    then
-        log_high "TYPE-023: Cannot validate set_issue_status MCP schema in $tools (status required, additionalProperties false)"
-        failed=1
-    fi
+        then
+            log_high "TYPE-023: Cannot validate set_issue_status MCP schema in $tools (status required, additionalProperties false)"
+            failed=1
+        fi
+    done
     local close_guard='if (expected.state === "closed" && (current.state === "open" || current.state_reason !== expected.state_reason) && config.allow_close !== true)'
     local reopen_guard='if (current.state === "closed" && (expected.state === "open" || current.state_reason !== expected.state_reason) && config.allow_reopen !== true)'
     if ! grep -qF "$close_guard" "$handler" || ! grep -qF "$reopen_guard" "$handler"; then

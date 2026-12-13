@@ -104,11 +104,6 @@ var GitHubNotificationWebhooks []byte
 //go:embed js/default_graders.json
 var DefaultGraders []byte
 
-// SafeOutputsTools is the safe-output tool catalog shared by compiler and runtime.
-//
-//go:embed js/safe_outputs_tools.json
-var SafeOutputsTools string
-
 // BuiltinGraders is the ordered built-in grader catalog shared by compiler and runtime.
 //
 //go:embed js/builtin_graders.json

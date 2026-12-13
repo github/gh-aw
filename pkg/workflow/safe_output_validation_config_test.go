@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/github/gh-aw/actions/setup"
 )
 
 func TestGetValidationConfigJSON(t *testing.T) {
@@ -654,8 +652,7 @@ func TestValidationConfigCoversToolInputSchemas(t *testing.T) {
 			Properties map[string]json.RawMessage `json:"properties"`
 		} `json:"inputSchema"`
 	}
-	if err := json.Unmarshal([]byte(setup.SafeOutputsTools), &tools); err != nil {
-
+	if err := json.Unmarshal([]byte(safeOutputsToolsJSONContent), &tools); err != nil {
 		t.Fatalf("failed to parse safe outputs tool schema: %v", err)
 	}
 

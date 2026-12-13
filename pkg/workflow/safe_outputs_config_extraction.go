@@ -9,8 +9,8 @@ package workflow
 // MCP tool schemas for Safe Outputs are managed through a hybrid approach:
 //
 // ### Static Schemas (30+ built-in safe output types)
-// Defined in: actions/setup/js/safe_outputs_tools.json
-// - Embedded at compile time as setup.SafeOutputsTools
+// Defined in: pkg/workflow/js/safe_outputs_tools.json
+// - Embedded at compile time via //go:embed directive in pkg/workflow/js.go
 // - Contains complete MCP tool definitions with inputSchema for all built-in types
 // - Examples: create_issue, create_pull_request, add_comment, update_project, etc.
 // - Accessed via GetSafeOutputsToolsJSON() function

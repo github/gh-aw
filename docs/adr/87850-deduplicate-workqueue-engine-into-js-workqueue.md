@@ -9,14 +9,14 @@
 
 The work-queue protocol was implemented twice: a Go engine in `pkg/workqueue/` (12 engine files plus parity and engine tests) and a JavaScript implementation in `actions/setup/js/work_queue*.cjs`. Keeping both engines in agreement required differential parity scaffolding (`work_queue_conformance_checks.cjs` and a dedicated `workqueue` benchmark shard) and duplicated every protocol bug fix and feature.
 
-In addition, closed wire records encoded by Go and validated by JavaScript were hand-copied into JavaScript field lists, and shared catalogs/schemas (the safe-output tool catalog, built-in grader catalog, and MCP gateway config schema) were duplicated between Go and JavaScript.
+In addition, closed wire records encoded by Go and validated by JavaScript were hand-copied into JavaScript field lists, and shared catalogs/schemas (the built-in grader catalog and MCP gateway config schema) were duplicated between Go and JavaScript.
 
 ## Decision
 
 1. **One protocol engine, in JavaScript.** `actions/setup/js/work_queue.cjs` defines the `WorkQueue` class. `actions/setup/js/work_queue_cli.cjs` is its CLI adapter, embedded for Go through `actions/setup/session_parsers.go`.
 2. **Go is a thin client.** `pkg/workqueue/runtime.go` invokes Node with the embedded CLI adapter (staging `SessionParserSources` once per process via `sync.OnceValues` and using an isolated per-call `workDir`/`TMPDIR` with process-group cancellation on Unix), and `pkg/workqueue/strict_json.go` decodes settings. The Go engine files, parity tests, and differential harnesses are deleted. If `node` is not on `PATH`, the client returns `ErrRuntimeUnavailable`.
 3. **Closed wire records are declared once in Go.** Structs registered in each package's `WireTypes()` are generated into `actions/setup/js/wire_shapes.schema.json` by `scripts/generate_wire_shapes` (`make sync-wire-shapes`, wired into `make build`). JavaScript reads field sets through `actions/setup/js/wire_shapes.cjs`, and `TestWireShapesSchemaIsCurrent` checks freshness.
-4. **Shared catalogs and schemas are deduplicated.** The MCP gateway config schema, safe-output tool catalog, and built-in grader catalog each live in one canonical location, and docs/workflow references point to `actions/setup/js/safe_outputs_tools.json`.
+4. **Shared catalogs and schemas are deduplicated.** The MCP gateway config schema and built-in grader catalog each live in one canonical location.
 5. **Parity scaffolding is removed.** The Go/JS differential conformance harness and the `workqueue` benchmark shard are deleted.
 
 ## Alternatives Considered
