@@ -56,7 +56,7 @@ func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, run
 	}
 	experimentsCfg, err := decodeMainExperiments(frontmatter)
 	if err != nil {
-		return nil, err
+		return nil, runtimes.Config{}, err
 	}
 	if value, exists := frontmatter["tracker-id"]; exists {
 		if _, ok := value.(string); !ok {
