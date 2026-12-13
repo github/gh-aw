@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
 )
@@ -187,7 +188,8 @@ func TestUpdateIssueArtifactOnlyToolEnabled(t *testing.T) {
 			Required   []string       `json:"required"`
 		} `json:"inputSchema"`
 	}
-	if err := json.Unmarshal([]byte(safeOutputsToolsJSONContent), &tools); err != nil {
+	if err := json.Unmarshal([]byte(setup.SafeOutputsTools), &tools); err != nil {
+
 		t.Fatal(err)
 	}
 	found := false
