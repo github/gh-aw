@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,9 +101,9 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
 				ParsedTools:  &Tools{CLIProxy: true},
-				lspMCPExtensions: map[string]string{
+				Slices: FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{
 					".ts": "typescript",
-				},
+				}}},
 			},
 			expected: []string{lspMCPServerName},
 		},
@@ -156,9 +157,9 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 
 func TestLSPMCPAddsRestrictedBashGrant(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig:     &EngineConfig{ID: string(constants.CopilotEngine)},
-		ParsedTools:      &Tools{CLIProxy: true},
-		lspMCPExtensions: map[string]string{".ts": "typescript"},
+		EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
+		ParsedTools:  &Tools{CLIProxy: true},
+		Slices:       FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 		Tools: map[string]any{
 			"bash":      []any{"echo"},
 			"cli-proxy": true,

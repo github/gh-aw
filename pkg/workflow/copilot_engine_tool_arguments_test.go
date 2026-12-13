@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 )
 
 func TestDailyCracktroBrowserLifecycleToolArguments(t *testing.T) {
@@ -677,7 +678,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 
 func TestCopilotEngineGrantsLSPMCPTools(t *testing.T) {
 	workflowData := &WorkflowData{
-		lspMCPExtensions: map[string]string{".ts": "typescript"},
+		Slices: FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 	}
 	args := NewCopilotEngine().computeCopilotToolArguments(nil, nil, nil, workflowData)
 	for _, tool := range []string{"lsp(list_symbols)", "lsp(get_symbol)", "lsp(find_symbol)", "lsp(find_references)"} {

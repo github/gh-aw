@@ -241,7 +241,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if checkoutError := dynamicCheckoutFailureOutput(data.CheckoutConfigs); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}
-	if data.LSPStructuralDiffs && !data.UseSamples {
+	if data.Slices.LSP.StructuralDiffs && !data.UseSamples {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
 	if isFirewallEnabled(data) {

@@ -46,7 +46,7 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 	for _, toolName := range collectMCPTools(data) {
 		switch toolName {
 		case lspMCPServerName:
-			if len(data.lspMCPExtensions) > 0 {
+			if data.Slices.LSP.MCPEnabled() {
 				add(toolName, lspMCPTools(data))
 			} else if toolConfig, ok := data.Tools[toolName].(map[string]any); ok {
 				add(toolName, collectGenericMCPManifestTools(toolConfig))

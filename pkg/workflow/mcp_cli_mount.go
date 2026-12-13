@@ -132,7 +132,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 				servers = append(servers, name)
 			}
 		}
-		if len(data.lspMCPExtensions) > 0 && !slices.Contains(servers, lspMCPServerName) {
+		if data.Slices.LSP.MCPEnabled() && !slices.Contains(servers, lspMCPServerName) {
 			servers = append(servers, lspMCPServerName)
 		}
 		if isWorkQueueEnabled(data) && !slices.Contains(servers, workqueueslice.ToolName) {

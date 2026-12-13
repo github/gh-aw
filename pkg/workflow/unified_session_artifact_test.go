@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +27,7 @@ func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
 		{name: "reusable workflow", enabled: true, on: "on:\n  workflow_call:", prefix: "${{ needs.activation.outputs.artifact_prefix }}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{AI: "copilot", On: tc.on, SafeOutputs: &SafeOutputsConfig{}, LSPStructuralDiffs: tc.enabled}
+			data := &WorkflowData{AI: "copilot", On: tc.on, SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
 			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)

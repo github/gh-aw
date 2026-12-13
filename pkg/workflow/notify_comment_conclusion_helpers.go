@@ -113,7 +113,7 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 		steps = append(steps, buildDetectionArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.getActionPin)...)
 	}
 	steps = append(steps, buildUsageArtifactInputDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.hasEvalsJob(data), usageExperimentArtifactName(data), c.getActionPin)...)
-	if data.LSPStructuralDiffs {
+	if data.Slices.LSP.StructuralDiffs {
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(data)...)
 	}
 	return append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data)...)
@@ -898,7 +898,7 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 		needs = append(needs, string(constants.DetectionJobName))
 		notifyCommentLog.Print("Added detection job dependency to conclusion job")
 	}
-	if data.LSPStructuralDiffs {
+	if data.Slices.LSP.StructuralDiffs {
 		needs = append(needs, structuralDiffsJobName)
 	}
 	return needs
