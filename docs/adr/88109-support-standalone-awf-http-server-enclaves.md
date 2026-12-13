@@ -21,7 +21,7 @@ Forces:
 
 1. **Add `enclaves[].server` as a standalone entry.** A workflow may declare one server entry, and it cannot be combined with `script`, `agent`, `repos`, `dynamic`, or other repository executors. Required fields are `image` (digest-pinned), `port`, and `healthcheck`. Optional fields are `runtime` (`cloud-hypervisor` by default, or `docker`), `readiness_timeout`, `writable_paths`, `receipts`, `limits`, and the entry-level `timeout` (1–4740 seconds, default 600).
 2. **Expose only `enclave_http_request`.** The compiler registers this single tool on the `awf-enclave` MCP route. No repository seed, `host-github-token`, delegation controller, or extra network domain is required.
-3. **Apply a compile-time sensitivity policy.** Accept `public`, `trusted`, or an omitted value. Reject `internal`, `confidential`, and `sealed`, because HTTP responses cannot be disclosure-budgeted. The `sensitivity` field is removed before the config is sent to AWF.
+3. **Apply a compile-time sensitivity policy.** Require `public` or `trusted`. Reject `internal`, `confidential`, and `sealed`, because HTTP responses cannot be disclosure-budgeted. The `sensitivity` field is removed before the config is sent to AWF.
 4. **Default the server runtime to Cloud Hypervisor.** The server VM bundle is provisioned even when the primary agent uses Docker. `runtime: docker` is an explicit opt-in for shared-kernel isolation.
 5. **Require minimum component versions.** Server enclaves require AWF `v0.29.28` and MCPG `v0.5.20` or newer.
 

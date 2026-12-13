@@ -155,11 +155,6 @@ func (e *Entry) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
-	if _, ok := raw["server"]; ok || decoded.Server != nil {
-		if err := checkServerFields(raw); err != nil {
-			return err
-		}
-	}
 	*e = Entry(decoded)
 	if script, ok := raw["script"]; ok && string(script) == "null" {
 		e.Script = &ScriptConfig{}

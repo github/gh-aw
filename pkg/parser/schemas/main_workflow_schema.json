@@ -15706,7 +15706,7 @@
     "enclave-server": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["image", "port", "healthcheck"],
+      "required": ["image", "port", "healthcheck", "sensitivity"],
       "properties": {
         "image": {
           "type": "string",

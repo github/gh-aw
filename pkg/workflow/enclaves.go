@@ -225,7 +225,7 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 		// HTTP responses are unmetered. Neither AWF's server broker nor MCPG's
 		// repository guards can enforce a finite disclosure budget on them.
 		switch server.Sensitivity {
-		case "", "public", "trusted":
+		case "public", "trusted":
 			return validateEnclaveComponentVersions(workflowData, "enclaves[].server", constants.AWFServerEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
 		default:
 			return fmt.Errorf("enclaves[].server.sensitivity %q requires disclosure controls unavailable for HTTP responses; use a repository enclave for restricted data", server.Sensitivity)

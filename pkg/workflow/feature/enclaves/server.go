@@ -1,8 +1,6 @@
 package enclaves
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -41,65 +39,6 @@ func (s ServerConfig) AWFConfig() ServerConfig {
 	return s
 }
 
-// Reject unexpected fields and explicit empty values before encoding/json
-// collapses them into the zero values used to signal omission.
-func checkServerFields(entry map[string]json.RawMessage) error {
-	for key := range entry {
-		if key != "server" && key != "timeout" {
-			return fmt.Errorf("server enclaves only support server and timeout; remove %q", key)
-		}
-	}
-	if timeout, ok := entry["timeout"]; ok && emptyServerValue(timeout) {
-		return errors.New("server enclave timeout must be a positive integer")
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(entry["server"], &fields); err != nil || fields == nil {
-		return errors.New("enclaves[].server must be an object")
-	}
-	for key, value := range fields {
-		switch key {
-		case "image", "port", "healthcheck", "sensitivity", "readiness_timeout", "writable_paths", "runtime", "receipts":
-		case "limits":
-			if err := checkServerLimitFields(value); err != nil {
-				return err
-			}
-		default:
-			return fmt.Errorf("unsupported enclaves[].server field %q", key)
-		}
-		if emptyServerValue(value) {
-			return fmt.Errorf("enclaves[].server.%s cannot be null, empty, or zero", key)
-		}
-	}
-	return nil
-}
-
-func checkServerLimitFields(value json.RawMessage) error {
-	var limits map[string]json.RawMessage
-	if err := json.Unmarshal(value, &limits); err != nil || limits == nil {
-		return errors.New("enclaves[].server.limits must be an object")
-	}
-	for field, limit := range limits {
-		switch field {
-		case "memory_limit", "cpu_limit", "pids_limit", "tmpfs_limit", "max_requests", "max_request_bytes", "max_response_bytes", "requests_per_second", "request_timeout_ms":
-		default:
-			return fmt.Errorf("unsupported enclaves[].server.limits field %q", field)
-		}
-		if emptyServerValue(limit) {
-			return fmt.Errorf("enclaves[].server.limits.%s must be a positive limit", field)
-		}
-	}
-	return nil
-}
-
-func emptyServerValue(value json.RawMessage) bool {
-	switch string(value) {
-	case "null", `""`, "0", "-0":
-		return true
-	default:
-		return false
-	}
-}
-
 var (
 	serverImagePattern        = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+(?::[0-9]{1,5})?|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?:[0-9]{1,5}|localhost)/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|[-]+)[a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$`)
 	serverHealthcheckPattern  = regexp.MustCompile(`^/[!-~]*$`)
@@ -126,11 +65,11 @@ func validateServer(index int, entry *Entry) error {
 		return fmt.Errorf("enclaves[%d].server.port must be between 1 and 65535", index)
 	}
 	// The runner expands release artifact paths in the same double-quoted JSON argument.
-	if len(s.Healthcheck) > 8192 || !serverHealthcheckPattern.MatchString(s.Healthcheck) || strings.HasPrefix(s.Healthcheck, "//") || strings.ContainsAny(s.Healthcheck, "#\\\"`") || strings.Contains(s.Healthcheck, "${") {
+	if len(s.Healthcheck) > 8192 || !serverHealthcheckPattern.MatchString(s.Healthcheck) || strings.HasPrefix(s.Healthcheck, "//") || strings.ContainsAny(s.Healthcheck, "#\\\"`") || strings.Contains(s.Healthcheck, "${") || normalizedServerPathStartsWithDoubleSlash(s.Healthcheck) {
 		return fmt.Errorf("enclaves[%d].server.healthcheck must be an origin-relative path such as /health", index)
 	}
 	switch s.Sensitivity {
-	case "", "public", "trusted", "internal", "confidential", "sealed":
+	case "public", "trusted", "internal", "confidential", "sealed":
 	default:
 		return fmt.Errorf("enclaves[%d].server.sensitivity must be public, trusted, internal, confidential, or sealed", index)
 	}
@@ -154,6 +93,24 @@ func validateServer(index int, entry *Entry) error {
 		return s.Limits.validate(index, entry.IsCloudHypervisor())
 	}
 	return nil
+}
+
+func normalizedServerPathStartsWithDoubleSlash(healthcheck string) bool {
+	path, _, _ := strings.Cut(healthcheck, "?")
+	var segments []string
+	for _, segment := range strings.Split(strings.TrimPrefix(path, "/"), "/") {
+		dot := strings.ReplaceAll(strings.ToLower(segment), "%2e", ".")
+		switch dot {
+		case ".":
+		case "..":
+			if len(segments) > 0 {
+				segments = segments[:len(segments)-1]
+			}
+		default:
+			segments = append(segments, segment)
+		}
+	}
+	return len(segments) > 1 && segments[0] == ""
 }
 
 func (l ServerLimits) validate(index int, vm bool) error {

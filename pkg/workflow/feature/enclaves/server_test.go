@@ -15,7 +15,7 @@ import (
 func validServer() map[string]any {
 	return map[string]any{
 		"image": "ghcr.io/example/api:v1@sha256:" + strings.Repeat("a", 64),
-		"port":  3000, "healthcheck": "/health?ready=true",
+		"port":  3000, "healthcheck": "/health?ready=true", "sensitivity": "public",
 	}
 }
 
@@ -72,11 +72,7 @@ func TestStandaloneServer(t *testing.T) {
 	entry.Repos = validScriptEntry().Repos
 	require.ErrorContains(t, cfg.Validate(), "only server and timeout")
 
-	for _, key := range []string{"script", "agent", "repos", "dynamic", "image", "runtime", "sensitivity", "env"} {
-		_, err := enclaves.Decode([]any{map[string]any{"server": validServer(), key: nil}})
-		require.ErrorContains(t, err, key)
-	}
-	for _, timeout := range []int{0, -1, 4741} {
+	for _, timeout := range []int{-1, 4741} {
 		cfg, err := enclaves.Decode([]any{map[string]any{"server": validServer(), "timeout": timeout}})
 		if err == nil {
 			err = cfg.Validate()
@@ -94,17 +90,17 @@ func TestServerInvalidSettings(t *testing.T) {
 		{"image", "api@sha256:" + strings.Repeat("b", 64)},
 		{"port", 65536}, {"port", 0}, {"port", "3000"},
 		{"healthcheck", "https://example.org"}, {"healthcheck", "//example.org"},
+		{"healthcheck", "/a/..//other"}, {"healthcheck", "/a/%2e%2e//other"},
 		{"healthcheck", "/bad path"}, {"healthcheck", "/bad#fragment"}, {"healthcheck", `/bad\path`},
 		{"healthcheck", "/${VAR}"}, {"healthcheck", "/${{ github.repository }}"},
 		{"healthcheck", "/`quoted`"}, {"healthcheck", `/bad"path`},
-		{"sensitivity", "unknown"}, {"runtime", ""}, {"runtime", "gvisor"},
-		{"readiness_timeout", 0}, {"readiness_timeout", 301}, {"receipts", nil},
+		{"sensitivity", "unknown"}, {"runtime", "gvisor"},
+		{"readiness_timeout", 301},
 		{"writable_paths", []string{"/data", "/data"}}, {"writable_paths", []string{"/tmp/data"}},
 		{"writable_paths", []string{"/etc"}}, {"writable_paths", []string{"/data/../cache"}},
 		{"writable_paths", []string{"/data//cache"}}, {"writable_paths", []string{"/data/."}},
-		{"limits", map[string]any{"max_requests": 0}}, {"limits", map[string]any{"max_request_bytes": 131073}},
+		{"limits", map[string]any{"max_request_bytes": 131073}},
 		{"limits", map[string]any{"cpu_limit": "00.000"}}, {"limits", map[string]any{"memory_limit": "1GB"}},
-		{"limits", map[string]any{"unknown": 1}}, {"env", map[string]any{}},
 	} {
 		t.Run(tc.key, func(t *testing.T) {
 			server := validServer()

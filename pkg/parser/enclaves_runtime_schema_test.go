@@ -19,12 +19,16 @@ func TestServerEnclaveSchema(t *testing.T) {
 		}, "workflow.md")
 	}
 	require.NoError(t, validate(entry))
+	delete(server, "sensitivity")
+	require.Error(t, validate(entry))
+	server["sensitivity"] = "trusted"
 	require.Error(t, validate(entry, entry))
 	require.Error(t, validate(entry, map[string]any{"script": map[string]any{}, "repos": []any{map[string]any{"repo": "org/repo", "sensitivity": "public"}}}))
 	for key, value := range map[string]any{
 		"image": "ghcr.io/example/api:latest", "port": 65536, "healthcheck": "//other",
 		"runtime": "sbx", "readiness_timeout": 301, "sensitivity": "unknown",
 		"writable_paths": []any{"/etc/config"}, "limits": map[string]any{"max_requests": 0},
+		"env": map[string]any{}, "receipts": nil,
 	} {
 		original, ok := server[key]
 		server[key] = value
