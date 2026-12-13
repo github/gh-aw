@@ -1018,22 +1018,24 @@ func TestCodexEngineMCPScriptsSecrets(t *testing.T) {
 		Features: map[string]any{
 			"mcp-scripts": true, // Feature flag is optional now
 		},
-		MCPScripts: &MCPScriptsConfig{
-			Tools: map[string]*MCPScriptToolConfig{
-				"gh": {
-					Name:        "gh",
-					Description: "Execute gh CLI command",
-					Run:         "gh $INPUT_ARGS",
-					Env: map[string]string{
-						"GH_TOKEN": "${{ github.token }}",
+		Slices: FeatureSlices{
+			MCPScripts: MCPScriptsConfig{
+				Tools: map[string]*MCPScriptToolConfig{
+					"gh": {
+						Name:        "gh",
+						Description: "Execute gh CLI command",
+						Run:         "gh $INPUT_ARGS",
+						Env: map[string]string{
+							"GH_TOKEN": "${{ github.token }}",
+						},
 					},
-				},
-				"api-call": {
-					Name:        "api-call",
-					Description: "Call an API",
-					Script:      "return fetch(url);",
-					Env: map[string]string{
-						"API_KEY": "${{ secrets.API_KEY }}",
+					"api-call": {
+						Name:        "api-call",
+						Description: "Call an API",
+						Script:      "return fetch(url);",
+						Env: map[string]string{
+							"API_KEY": "${{ secrets.API_KEY }}",
+						},
 					},
 				},
 			},

@@ -168,12 +168,14 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 		workflowData := &WorkflowData{
 			Tools:       map[string]any{},
 			ParsedTools: &ToolsConfig{},
-			MCPScripts: &MCPScriptsConfig{
-				Mode: "http",
-				Tools: map[string]*MCPScriptToolConfig{
-					"api": {
-						Env: map[string]string{
-							"API_TOKEN": "${{ secrets.API_TOKEN }}",
+			Slices: FeatureSlices{
+				MCPScripts: MCPScriptsConfig{
+					Mode: "http",
+					Tools: map[string]*MCPScriptToolConfig{
+						"api": {
+							Env: map[string]string{
+								"API_TOKEN": "${{ secrets.API_TOKEN }}",
+							},
 						},
 					},
 				},

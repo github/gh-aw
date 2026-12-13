@@ -349,7 +349,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 			return errors.New("connector Azure OIDC readers permit only DEBUG in workflow env")
 		}
 	}
-	if data.MCPScripts != nil && len(data.MCPScripts.Tools) != 0 {
+	if data.Slices.MCPScripts.Enabled() {
 		return errors.New("connector Azure OIDC readers cannot share a job with mcp-scripts")
 	}
 	firewall := getFirewallConfig(data)

@@ -23,12 +23,14 @@ func TestMCPScriptsWithFirewallIncludesHostDockerInternal(t *testing.T) {
 			},
 			Allowed: []string{"copilot", "github.com"},
 		},
-		MCPScripts: &MCPScriptsConfig{
-			Tools: map[string]*MCPScriptToolConfig{
-				"test-tool": {
-					Name:        "test-tool",
-					Description: "A test tool",
-					Script:      "return 'test';",
+		Slices: FeatureSlices{
+			MCPScripts: MCPScriptsConfig{
+				Tools: map[string]*MCPScriptToolConfig{
+					"test-tool": {
+						Name:        "test-tool",
+						Description: "A test tool",
+						Script:      "return 'test';",
+					},
 				},
 			},
 		},

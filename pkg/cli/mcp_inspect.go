@@ -83,7 +83,7 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	}
 
 	mcpInspectLog.Printf("Workflow parsed: name=%s, has_mcp_scripts=%t",
-		workflowData.Name, workflowData.MCPScripts != nil)
+		workflowData.Name, workflowData.Slices.MCPScripts.Enabled())
 
 	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Workflow parsed successfully"))
@@ -110,9 +110,9 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	// Start mcp-scripts server if present
 	var mcpScriptsServerCmd *exec.Cmd
 	var mcpScriptsTmpDir string
-	if workflowData != nil && workflowData.MCPScripts != nil && len(workflowData.MCPScripts.Tools) > 0 {
+	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
 		// Start mcp-scripts server and add it to the list of MCP configs
-		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, workflowData.MCPScripts, verbose)
+		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, &workflowData.Slices.MCPScripts, verbose)
 		if err != nil {
 			if verbose {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to start mcp-scripts server: %v", err)))

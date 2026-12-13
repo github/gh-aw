@@ -267,9 +267,11 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 				"triage-script": {},
 			},
 		},
-		MCPScripts: &MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-			"lookup": {Name: "lookup"},
-		}},
+		Slices: FeatureSlices{
+			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+				"lookup": {Name: "lookup"},
+			}},
+		},
 	}
 
 	servers := collectMCPServersForManifest(data)
