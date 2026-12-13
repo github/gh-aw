@@ -9,31 +9,6 @@ import (
 
 // Frontmatter extraction helpers for workflow builder.
 
-func skillRefsToStrings(refs []SkillReference) []string {
-	if len(refs) == 0 {
-		return nil
-	}
-
-	skills := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		if ref.Skill == "" {
-			continue
-		}
-		skills = append(skills, ref.Skill)
-	}
-	if len(skills) == 0 {
-		return nil
-	}
-	return skills
-}
-
-func extractFrontmatterSkillReferences(parsedFrontmatter *FrontmatterConfig) []SkillReference {
-	if len(parsedFrontmatter.SkillReferences) == 0 {
-		return nil
-	}
-	return append([]SkillReference(nil), parsedFrontmatter.SkillReferences...)
-}
-
 // extractYAMLSections extracts YAML configuration sections from frontmatter
 func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) error {
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")

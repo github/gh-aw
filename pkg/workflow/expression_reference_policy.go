@@ -58,6 +58,8 @@ func credentialIdentifier(value string, allowHyphen bool) bool {
 	return actionslanguageservice.ActionsIdentifier(value, allowHyphen)
 }
 
+// Credential policies intentionally permit only named references and, for secrets,
+// a disjunction of named secret references, not arbitrary Actions expressions.
 func credentialExpressionPattern(allowNeeds, allowSteps, allowEnv bool) actionslanguageservice.Pattern {
 	return actionslanguageservice.CredentialExpressionPattern(allowNeeds, allowSteps, allowEnv)
 }

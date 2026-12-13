@@ -136,25 +136,12 @@ func ReferencePattern(whole, unwrapped bool, filter func([]string) []string) Pat
 	}}
 }
 
-func isSecretFallbackExpression(expression *Expression) bool {
-	if expression.Kind == "logical" && expression.Token.Text == "||" {
-		for _, child := range expression.Children {
-			if !isSecretFallbackExpression(child) {
-				return false
-			}
-		}
-		return true
-	}
-	path, ok := Reference(expression)
-	return ok && len(path) == 2 && path[0] == "secrets" && ActionsIdentifier(path[1], false)
-}
-
-// CredentialExpressionPattern permits only named secret references (including
-// || disjunctions) and optional named env, needs.*.outputs.*, or
-// steps.*.outputs.* references, not arbitrary Actions expressions.
+// CredentialExpressionPattern matches a whole GitHub Actions expression that
+// references only named secrets (including a || fallback chain of secrets) and,
+// when enabled, named env vars or needs/steps job outputs.
 func CredentialExpressionPattern(allowNeeds, allowSteps, allowEnv bool) Pattern {
 	return Pattern{Whole: true, Filter: func(_ string, expression *Expression) []string {
-		if isSecretFallbackExpression(expression) {
+		if secretFallbackExpression(expression) {
 			return []string{}
 		}
 		path, ok := Reference(expression)
@@ -172,4 +159,17 @@ func CredentialExpressionPattern(allowNeeds, allowSteps, allowEnv bool) Pattern 
 		}
 		return nil
 	}}
+}
+
+func secretFallbackExpression(expression *Expression) bool {
+	if expression.Kind == "logical" && expression.Token.Text == "||" {
+		for _, child := range expression.Children {
+			if !secretFallbackExpression(child) {
+				return false
+			}
+		}
+		return true
+	}
+	path, ok := Reference(expression)
+	return ok && len(path) == 2 && path[0] == "secrets" && ActionsIdentifier(path[1], false)
 }

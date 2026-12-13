@@ -49,7 +49,6 @@ func (c *Compiler) buildInitialWorkflowData(
 	}
 
 	parsedFrontmatter := toolsResult.parsedFrontmatter
-	skillRefs := extractFrontmatterSkillReferences(parsedFrontmatter)
 	var sandboxEngineID string
 	if engineSetup.engineConfig != nil {
 		sandboxEngineID = engineSetup.engineConfig.ID
@@ -74,8 +73,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		ImportedFiles:             importsResult.ImportedFiles,
 		ImportedMetadataDocuments: importsResult.MetadataDocuments,
 		routingHashImports:        importsResult.RoutingHashImports,
-		Skills:                    skillRefsToStrings(skillRefs),
-		SkillReferences:           skillRefs,
 		ImportedMarkdown:          toolsResult.importedMarkdown, // Only imports WITH inputs
 		ImportPaths:               toolsResult.importPaths,      // Import paths for runtime-import macros (imports without inputs)
 		PromptImports:             toolsResult.promptImports,    // Ordered prompt contributions from imports
