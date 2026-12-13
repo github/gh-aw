@@ -1,0 +1,266 @@
+{
+ "date": "2026-12-13",
+ "window": "2026-11-13T20:43:23Z..2026-12-13T20:43:23Z (strict 30d; 767 fetched, 758 in window, 9 excluded)",
+ "total_prs": 758,
+ "merged": 601,
+ "closed": 152,
+ "open": 5,
+ "completed": 753,
+ "merge_rate": 0.798,
+ "last_7_days_rate": 0.888,
+ "last_7_days_completed": 89,
+ "category_rules": "explicit-v10-2026-12-10",
+ "prompt_patterns": {
+  "bug_fix": {
+   "total": 203,
+   "merged": 170,
+   "closed": 32,
+   "open": 1,
+   "rate": 0.842
+  },
+  "feature": {
+   "total": 118,
+   "merged": 111,
+   "closed": 7,
+   "open": 0,
+   "rate": 0.941
+  },
+  "docs": {
+   "total": 103,
+   "merged": 86,
+   "closed": 15,
+   "open": 2,
+   "rate": 0.851
+  },
+  "security": {
+   "total": 88,
+   "merged": 69,
+   "closed": 18,
+   "open": 1,
+   "rate": 0.793
+  },
+  "testing": {
+   "total": 51,
+   "merged": 45,
+   "closed": 5,
+   "open": 1,
+   "rate": 0.9
+  },
+  "dependency": {
+   "total": 50,
+   "merged": 39,
+   "closed": 11,
+   "open": 0,
+   "rate": 0.78
+  },
+  "other": {
+   "total": 47,
+   "merged": 38,
+   "closed": 9,
+   "open": 0,
+   "rate": 0.809
+  },
+  "refactor": {
+   "total": 46,
+   "merged": 34,
+   "closed": 12,
+   "open": 0,
+   "rate": 0.739
+  },
+  "investigate_only": {
+   "total": 44,
+   "merged": 6,
+   "closed": 38,
+   "open": 0,
+   "rate": 0.136
+  },
+  "triage_verify": {
+   "total": 8,
+   "merged": 3,
+   "closed": 5,
+   "open": 0,
+   "rate": 0.375
+  }
+ },
+ "investigate_title_share": 5.8,
+ "investigate_title_merge_rate": 0.136,
+ "triage_verify_merge_rate": 0.375,
+ "refactor_merge_rate": 0.739,
+ "security_merge_rate": 0.793,
+ "code_block_merged_pct": 50.1,
+ "code_block_closed_pct": 32.2,
+ "bullet_list_merged_pct": 99.5,
+ "bullet_list_closed_pct": 95.4,
+ "avg_words_merged": 99.3,
+ "avg_words_closed": 98.5,
+ "length_buckets_completed": {
+  "0-100": {
+   "total": 563,
+   "merged": 436,
+   "closed": 127,
+   "rate": 0.774
+  },
+  "101-150": {
+   "total": 126,
+   "merged": 114,
+   "closed": 12,
+   "rate": 0.905
+  },
+  "151-250": {
+   "total": 33,
+   "merged": 27,
+   "closed": 6,
+   "rate": 0.818
+  },
+  "251+": {
+   "total": 31,
+   "merged": 24,
+   "closed": 7,
+   "rate": 0.774
+  }
+ },
+ "no_change_phrase": {
+  "n": 9,
+  "merged": 1,
+  "rate": 0.111
+ },
+ "wip_title": {
+  "n": 5,
+  "merged": 0
+ },
+ "by_login": {
+  "gh-aw-bot": {
+   "n": 381,
+   "merged": 281
+  },
+  "pelikhan": {
+   "n": 331,
+   "merged": 280
+  },
+  "lpcox": {
+   "n": 30,
+   "merged": 26
+  },
+  "app/copilot-swe-agent": {
+   "n": 8,
+   "merged": 7
+  },
+  "mnkiefer": {
+   "n": 3,
+   "merged": 2
+  }
+ },
+ "category_source": {
+  "title": 693,
+  "default": 47,
+  "label": 18
+ },
+ "keywords_toward_merged": [
+  [
+   "coverage",
+   0.421,
+   0.257
+  ],
+  [
+   "document",
+   0.163,
+   0.066
+  ],
+  [
+   "behavior",
+   0.178,
+   0.092
+  ],
+  [
+   "default",
+   0.141,
+   0.059
+  ],
+  [
+   "tests",
+   0.138,
+   0.059
+  ],
+  [
+   "without",
+   0.27,
+   0.191
+  ],
+  [
+   "retain",
+   0.12,
+   0.046
+  ],
+  [
+   "preserving",
+   0.116,
+   0.046
+  ],
+  [
+   "reference",
+   0.11,
+   0.039
+  ],
+  [
+   "unchanged",
+   0.141,
+   0.072
+  ]
+ ],
+ "keywords_toward_closed": [
+  [
+   "reported",
+   0.126,
+   0.276
+  ],
+  [
+   "repository",
+   0.097,
+   0.23
+  ],
+  [
+   "none",
+   0.02,
+   0.151
+  ],
+  [
+   "proposed",
+   0.01,
+   0.138
+  ],
+  [
+   "remains",
+   0.075,
+   0.197
+  ],
+  [
+   "cause",
+   0.035,
+   0.138
+  ],
+  [
+   "runs",
+   0.125,
+   0.224
+  ],
+  [
+   "failures",
+   0.103,
+   0.184
+  ],
+  [
+   "failed",
+   0.12,
+   0.197
+  ],
+  [
+   "needed",
+   0.032,
+   0.105
+  ]
+ ],
+ "no_change_definition": "regex: 'no (code) change(s) needed/required/made', 'no change', 'nothing needed/to change', 'no fix needed'; redefined 2026-12-13 so not comparable to earlier no_change_phrase values",
+ "caveat": "PR body (Copilot suffix and gh-aw HTML comments stripped) is a proxy for the prompt and is written after the work; outcome-phrasing leaks outcome. Category uses pr-type labels for bug/feature, then ordered title regex. Correlational, not causal. Small-n categories/keywords are noisy.",
+ "_run": "49160953747",
+ "_fetched_file": "copilot-prs.json (767 records)"
+}
