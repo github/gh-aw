@@ -25,8 +25,8 @@ func structuralDiffLanguages(data *WorkflowData) (string, error) {
 		Args       []string `json:"args"`
 	}
 	var languages []language
-	for _, serverID := range sliceutil.SortedKeys(data.LSPAnalysisServers) {
-		server := data.LSPAnalysisServers[serverID]
+	for _, serverID := range sliceutil.SortedKeys(data.Slices.LSP.AnalysisServers) {
+		server := data.Slices.LSP.AnalysisServers[serverID]
 		for _, extension := range sliceutil.SortedKeys(server.FileExtensions) {
 			args := server.Args
 			if args == nil {
@@ -46,7 +46,7 @@ func structuralDiffLanguages(data *WorkflowData) (string, error) {
 }
 
 func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *WorkflowData, phase string) error {
-	if !data.LSPStructuralDiffs || data.UseSamples {
+	if !data.Slices.LSP.StructuralDiffs || data.UseSamples {
 		return nil
 	}
 	languages, err := structuralDiffLanguages(data)
@@ -55,7 +55,7 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	}
 	filterArgument := ""
 	var filtersJSON []byte
-	if filters := data.lspStructuralDiffFiles; filters != nil && (len(filters.Includes) > 0 || len(filters.Excludes) > 0) {
+	if filters := data.Slices.LSP.StructuralDiffFiles; filters != nil && (len(filters.Includes) > 0 || len(filters.Excludes) > 0) {
 		filtersJSON, err = json.Marshal(LSPStructuralDiffConfig{Includes: filters.Includes, Excludes: filters.Excludes})
 		if err != nil {
 			return fmt.Errorf("encode structural diff file filters: %w", err)
@@ -86,7 +86,7 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 }
 
 func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data *WorkflowData) {
-	if !data.LSPStructuralDiffs || data.UseSamples {
+	if !data.Slices.LSP.StructuralDiffs || data.UseSamples {
 		return
 	}
 	c.stepOrderTracker.RecordArtifactUpload("Upload structural diff snapshots", []string{structuralSnapshotsPath})
@@ -94,7 +94,7 @@ func (c *Compiler) generateStructuralSnapshotUpload(yaml *strings.Builder, data 
 }
 
 func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
-	if !data.LSPStructuralDiffs || data.UseSamples {
+	if !data.Slices.LSP.StructuralDiffs || data.UseSamples {
 		return ""
 	}
 	var yaml strings.Builder
@@ -112,11 +112,11 @@ func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
 }
 
 func (data *WorkflowData) structuralDiffCrossRunFingerprints() bool {
-	return data.lspStructuralDiffFiles != nil && data.lspStructuralDiffFiles.CrossRunFingerprints
+	return data.Slices.LSP.StructuralDiffFiles != nil && data.Slices.LSP.StructuralDiffFiles.CrossRunFingerprints
 }
 
 func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
-	if !data.LSPStructuralDiffs {
+	if !data.Slices.LSP.StructuralDiffs {
 		return nil
 	}
 	if data.activationJobOmitted || data.SafeOutputs == nil || isWorkQueueParticipant(data) {

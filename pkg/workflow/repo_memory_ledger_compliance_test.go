@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -72,7 +73,7 @@ func TestRepoMemoryLedgerPreservesOtherExperimentalWarnings(t *testing.T) {
 				RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 					{ID: "events", Ledger: &RepoMemoryLedgerConfig{}},
 				}},
-				LSP: map[string]LSPServerConfig{"typescript": {}},
+				Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}}},
 			}, &output)
 
 			assert.Equal(t, 1, compiler.GetWarningCount())

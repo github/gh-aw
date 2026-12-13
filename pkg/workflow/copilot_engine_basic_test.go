@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/require"
 )
 
@@ -121,7 +122,7 @@ func TestCopilotEngineInstallationLeavesLSPToAgentSetup(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		LSP: map[string]LSPServerConfig{
+		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"python": {
 				Command: "pyright-langserver",
 				Args:    []string{"--stdio"},
@@ -129,7 +130,7 @@ func TestCopilotEngineInstallationLeavesLSPToAgentSetup(t *testing.T) {
 					".py": "python",
 				},
 			},
-		},
+		}}},
 	}
 
 	for _, command := range []string{"", "custom-copilot"} {

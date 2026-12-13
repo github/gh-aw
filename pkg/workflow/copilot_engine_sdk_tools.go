@@ -119,7 +119,7 @@ func hasCopilotSDKMCPTools(workflowData *WorkflowData) bool {
 	if HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.Slices.MCPScripts.Enabled() || usesWebFetchMCPForEngine(NewCopilotEngine(), workflowData) {
 		return true
 	}
-	if len(workflowData.lspMCPExtensions) > 0 {
+	if workflowData.Slices.LSP.MCPEnabled() {
 		return true
 	}
 	for name, value := range workflowData.Tools {
