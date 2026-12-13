@@ -1,7 +1,7 @@
 # ADR-88157: Resolve Imported Jobs and Services from Ordered Markdown and YAML Imports
 
 **Date**: 2026-12-13\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #88144](https://github.com/github/gh-aw/issues/88144), [PR #88157](https://github.com/github/gh-aw/pull/88157)
 
@@ -19,18 +19,18 @@ The JSON round trip also changed native YAML scalars. `fetch-depth: 1` in `share
 
 Issue #88144 asks for YAML imports to be exposed as structured entries that share the Markdown encounter order, with the merged string fields removed. The forces are:
 
-- Cross-format precedence and injected-step ordering must not change. The main workflow still wins, and existing first-wins conflict rules still apply.
+- Cross-format precedence and injected-step ordering must not change. The main workflow still wins, and duplicate imported service IDs retain the legacy behavior of skipping imported services.
 - `gh aw doctor` must report the same secrets as before.
 - The import resolver should not hold two homes for the same `jobs` and `services` data.
 
-Not inferable from PR evidence: the issue's acceptance criteria say recompiling the repository's workflows should produce no lock-file changes. This PR changes two lock files, which the PR presents as an intended correction of `fetch-depth`. That tension needs confirmation.
+The two `fetch-depth` corrections are intentional exceptions to the issue's byte-identical lock-file goal. Preserving the source YAML integer avoids adding a conversion solely to reproduce the old serialization artifact.
 
 ## Decision
 
 1. **Expose YAML imports as structured entries.** `ImportsResult.YAMLWorkflowImports` holds one `ImportedYAMLWorkflow` per imported `.yml`/`.yaml` file, with `Path`, `Sequence`, `IsCopilotSetupSteps`, `Jobs`, `SetupSteps`, and `Services`. Values stay as native `map[string]any`/`[]any`, so there is no JSON round trip.
 2. **Share one encounter sequence.** `importAccumulator.nextImportSequence()` returns `len(frontmatters) + len(yamlWorkflowImports) + 1`. Markdown frontmatters and YAML imports therefore share one 1-based BFS order, which is recorded at encounter time rather than reconstructed later.
 3. **Merge `jobs` and `services` from generic inputs.** The compiler reads imported jobs and services directly from `Frontmatters` (Markdown) and `YAMLWorkflowImports` (YAML), keeping main-workflow precedence.
-4. **Retire the merged string fields.** Remove `MergedJobs` and `MergedServices` from `ImportsResult`, along with `jobsBuilder` and `servicesBuilder` from the accumulator and the unused central typed copies. Copilot-setup steps are marshalled to YAML at merge time from `SetupSteps`.
+4. **Retire the jobs and services string fields.** Remove `MergedJobs` and `MergedServices` from `ImportsResult`, along with `jobsBuilder` and `servicesBuilder` from the accumulator and the unused central typed copies. The existing merged Copilot setup steps remain populated until the separate step-field migration; the structured entries carry setup steps for that later migration.
 5. **Doctor scans the same inputs.** `scanDoctorImportedTokens` scans `jobs` and `services` from ordered Markdown frontmatters and from `YAMLWorkflowImports`, so it reports the same secrets as before.
 
 ## Alternatives Considered
@@ -48,6 +48,8 @@ Not inferable from PR evidence: the issue's acceptance criteria say recompiling 
 - `gh aw doctor` scans the same secrets through structured inputs. A new test covers mixed Markdown and YAML `jobs` and `services` imports.
 
 **Negative:**
-- Two generated lock files change (`daily-doc-updater.lock.yml`, `spec-librarian.lock.yml`). This is intended, but it conflicts with the issue's no-lock-change acceptance criterion and needs confirmation.
+- Two generated lock files change (`daily-doc-updater.lock.yml`, `spec-librarian.lock.yml`), each only to preserve the original integer.
 - Consumers must read two ordered collections (`Frontmatters` and `YAMLWorkflowImports`) and respect `Sequence`. This puts more responsibility on call sites.
-- The change is broad, touching about 27 files across the parser, workflow, and CLI packages. Ordering regressions are the main risk. Mixed-format tests and the Wasm golden tests are the mitigation.
+- Ordering regressions are the main risk across the parser, workflow compiler, and CLI. Mixed-format tests and the Wasm golden tests mitigate that risk.
+
+Reviewed by the PR author.
