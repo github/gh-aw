@@ -2,10 +2,10 @@ package connectors
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -76,7 +76,7 @@ func TestInferenceIsPrunedFromReaderAndWriterPlans(t *testing.T) {
 			require.NoError(t, err)
 			runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 			require.NoError(t, err)
-			command := exec.Command("node", "-e", "require(process.argv[1]).decodePlan(process.env.INFERENCE_PRUNING_PLAN)", runtime)
+			command := nodejstest.Command(t, nodejstest.Fixture(t, "inference_inference_is_pruned_from_reader_and_writer_plans.cjs"), runtime)
 			command.Env = append(os.Environ(), "INFERENCE_PRUNING_PLAN="+encoded)
 			output, err := command.CombinedOutput()
 			require.NoError(t, err, "pruned plan must retain Go/Node parity: %s", output)

@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 )
@@ -115,8 +116,7 @@ func TestZendeskConnectorGrantBoundaries(t *testing.T) {
 }
 
 func TestZendeskConnectorStagedHostDoesNotReadSecrets(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for the staged safe-output host")
 	}
 	runnerTemp := t.TempDir()
@@ -188,7 +188,7 @@ const result = new Function('item','require','process','temporaryIdMap', %s)(
 assert.deepEqual(result, {staged:true,request:proposal});
 assert.equal(calls, 1);
 `, proposalJSON, runnerTemp, setup, encodedJSON, source)
-	command := exec.CommandContext(t.Context(), node, "-e", driver)
+	command := nodejstest.Command(t, nodejstest.Inline(t, driver))
 	command.Env = []string{}
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

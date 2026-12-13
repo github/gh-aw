@@ -3,15 +3,16 @@ package cli
 import (
 	"bytes"
 	"context"
+	"embed"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
 )
 
 type connectorDevelopmentPrepared struct {
@@ -20,41 +21,22 @@ type connectorDevelopmentPrepared struct {
 	ContentFormatted bool                          `json:"contentFormatted"`
 }
 
-const connectorDevelopmentNodeScript = `
-const fs = require("node:fs");
-const { join, dirname } = require("node:path");
-const blocked = () => { throw new Error("offline conformance forbids credentials and requests"); };
-const diagnostic = () => { process.stderr.write("Connector publication diagnostic\n"); };
-global.core = {
-  debug: diagnostic, info: diagnostic, notice: diagnostic, warning: diagnostic, error: diagnostic,
-  setFailed: blocked, setSecret: blocked, getIDToken: blocked,
-};
-global.fetch = async () => blocked();
-const runtime = require(process.argv[1]);
-const input = JSON.parse(fs.readFileSync(0, "utf8"));
-async function main() {
-  const snapshot = runtime.decodePlan(input.plan);
-  let args = input.arguments;
-  let intent;
-  let contentFormatted = false;
-  if (input.capability === "safe-output") {
-    const annotated = Object.values(snapshot.spec.safeOutputs[input.name].inputs || {}).some(value => value.sanitize);
-    if (annotated !== input.formatContent) throw new Error("content annotation mismatch");
-    if (annotated) {
-      const { formatConnectorArguments } = require(join(dirname(process.argv[1]), "connector_content.cjs"));
-      args = formatConnectorArguments(snapshot, input.name, args, { config: {} });
-      contentFormatted = true;
-    }
-    const staged = await runtime.executeConnector(input.plan, input.capability, input.name, args,
-      { staged: true, env: new Proxy(Object.create(null), { get: blocked, has: blocked, ownKeys: blocked }),
-        fetchImpl: async () => blocked() });
-    if (!staged?.staged || !staged.request) throw new Error("staging did not return an intent");
-    intent = staged.request;
-  }
-  process.stdout.write(JSON.stringify({ arguments: args, intent, contentFormatted }));
+//go:embed connector_development_node.cjs
+var connectorDevelopmentSources embed.FS
+
+type connectorDevelopmentNodeRequest struct {
+	Runtime       string         `json:"runtime"`
+	Plan          string         `json:"plan"`
+	Capability    string         `json:"capability"`
+	Name          string         `json:"name"`
+	Arguments     map[string]any `json:"arguments"`
+	FormatContent bool           `json:"formatContent"`
 }
-main().catch(() => { process.exitCode = 1; });
-`
+
+var prepareDevelopmentConnector = nodejs.Bind[connectorDevelopmentNodeRequest, json.RawMessage](
+	nodejs.Embedded(connectorDevelopmentSources, ".").Module("connector_development_node.cjs"),
+	"prepare",
+)
 
 // Only an explicitly trusted runtime path is loaded as code. No connector
 // declaration, input, or credential is interpolated into the Node program.
@@ -73,31 +55,26 @@ func validateDevelopmentConnectorNode(ctx context.Context, path, encoded, capabi
 			return nil, errors.New("annotated safe-output publication requires the matching sibling connector_content.cjs; supply --node-runtime from a complete trusted matching runtime directory, not an isolated copied runtime file")
 		}
 	}
-	payload, err := json.Marshal(struct {
-		Plan          string         `json:"plan"`
-		Capability    string         `json:"capability"`
-		Name          string         `json:"name"`
-		Arguments     map[string]any `json:"arguments"`
-		FormatContent bool           `json:"formatContent"`
-	}{encoded, capability, name, args, formatContent})
-	if err != nil {
-		return nil, errors.New("encode Node connector conformance input")
+	request := connectorDevelopmentNodeRequest{
+		Runtime:       path,
+		Plan:          encoded,
+		Capability:    capability,
+		Name:          name,
+		Arguments:     args,
+		FormatContent: formatContent,
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, "node", "-e", connectorDevelopmentNodeScript, path)
-	command.Env = []string{"NODE_OPTIONS=", "NODE_PATH="}
-	command.Stdin = bytes.NewReader(payload)
-	var output connectorDevelopmentNodeOutput
-	command.Stdout = &output
-	command.WaitDelay = time.Second
-	if err := command.Run(); err != nil {
+	rt := nodejs.New(nodejs.Options{Env: []string{}})
+	defer rt.Close()
+	raw, err := nodejs.Call(ctx, rt, prepareDevelopmentConnector, request)
+	if err != nil || len(raw) > 2*connectors.MaxDocumentBytes+4096 {
 		if formatContent {
 			return nil, errors.New("shared Node connector publication conformance failed; sanitized titles must contain at least 20 Unicode code points and satisfy their declared bounds, and body bounds must fit the generated footer; ensure Node.js is installed and --node-runtime names a complete matching trusted runtime directory including connector_regex.cjs, connector_content.cjs and its dependencies; no credentials or provider requests were used")
 		}
 		return nil, errors.New("shared Node connector conformance failed; ensure Node.js is installed and --node-runtime names the matching trusted connector_runtime.cjs with its connector_regex.cjs sibling; no credentials or provider requests were used")
 	}
-	return decodeDevelopmentConnectorPreparation(output.Bytes(), capability, formatContent)
+	return decodeDevelopmentConnectorPreparation(raw, capability, formatContent)
 }
 
 func decodeDevelopmentConnectorPreparation(output []byte, capability string, formatContent bool) (*connectorDevelopmentPrepared, error) {
@@ -117,15 +94,4 @@ func decodeDevelopmentConnectorPreparation(output []byte, capability string, for
 		return nil, errors.New("shared Node connector conformance did not return the required prepared arguments and staged intent")
 	}
 	return prepared, nil
-}
-
-type connectorDevelopmentNodeOutput struct {
-	bytes.Buffer
-}
-
-func (output *connectorDevelopmentNodeOutput) Write(data []byte) (int, error) {
-	if output.Len()+len(data) > 2*connectors.MaxDocumentBytes+4096 {
-		return 0, errors.New("prepared connector output exceeds its byte bound")
-	}
-	return output.Buffer.Write(data)
 }

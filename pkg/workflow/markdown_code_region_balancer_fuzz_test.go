@@ -4,11 +4,13 @@ package workflow
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/nodejs"
 )
 
 // FuzzMarkdownCodeRegionBalancer performs fuzz testing on the markdown code region balancer
@@ -200,7 +202,11 @@ func runMarkdownBalancerTest(markdown string) (*markdownBalancerTestResult, erro
 	harnessPath := filepath.Join("js", "fuzz_markdown_code_region_balancer_harness.cjs")
 
 	// Execute Node.js with the harness
-	cmd := exec.Command("node", harnessPath)
+	cmd, err := nodejs.Command(context.Background(), harnessPath)
+	if err != nil {
+		return nil, err
+	}
+
 	cmd.Stdin = bytes.NewReader(inputJSON)
 
 	var stdout, stderr bytes.Buffer

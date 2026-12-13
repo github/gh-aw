@@ -10,13 +10,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,7 +53,8 @@ exports.resolveOpenAICompatibleEndpointFromReflect = () => ({provider: "github",
 	require.NoError(t, os.WriteFile(config, content, 0o600))
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", harness, binary)
+	cmd, err := nodejs.Command(ctx, harness, binary)
+	require.NoError(t, err)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
 		"GH_AW_ENGINE_VERSION=" + loadGooseSample(t).Version,
@@ -68,7 +70,7 @@ exports.resolveOpenAICompatibleEndpointFromReflect = () => ({provider: "github",
 	assert.Contains(t, string(output), `"name":"probe__echo"`)
 	assert.Equal(t, int32(1), toolCalls.Load(), "real CLI must perform an authenticated MCP call")
 	assert.Equal(t, int32(2), inferenceCalls.Load(), "real CLI must resume inference after the tool result")
-	parser := exec.Command("node", "-e", `const fs = require("fs"); const { parseGooseLog } = require("./parse_goose_log.cjs"); process.stdout.write(JSON.stringify(parseGooseLog(fs.readFileSync(0, "utf8")).logEntries));`)
+	parser := nodejstest.Command(t, nodejstest.Fixture(t, "goose_runtime_goose_release_runtime.cjs"))
 	parser.Dir = "../../actions/setup/js"
 	parser.Stdin = strings.NewReader(string(output))
 	parsed, err := parser.CombinedOutput()

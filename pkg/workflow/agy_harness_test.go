@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -44,7 +46,8 @@ func agyHarnessCommand(t *testing.T, body string, reflectJSON string) (*exec.Cmd
 	require.NoError(t, os.WriteFile(prompt, []byte("Literal $(touch SHOULD_NOT_EXIST)\n\"quoted\"; --model not-an-argument"), 0o600))
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, "node", harness, binary)
+	cmd, err := nodejs.Command(ctx, harness, binary)
+	require.NoError(t, err)
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GITHUB_WORKSPACE=" + dir, "TMPDIR=" + dir,
 		"GH_AW_ENGINE_VERSION=1.3.6", "GH_AW_AGY_MODEL=gemini-3.8-flash-medium",
@@ -303,7 +306,7 @@ func TestAgyRuntimeScriptsHaveValidSyntax(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), name+".cjs")
 			require.NoError(t, os.WriteFile(file, script, 0o600))
-			out, err := exec.Command("node", "--check", file).CombinedOutput()
+			out, err := nodejstest.Program(t, nodejs.Program{File: file, CheckOnly: true}).CombinedOutput()
 			require.NoError(t, err, "%s", out)
 		})
 	}
@@ -350,7 +353,7 @@ func TestAgyMCPConfigurationAdapter(t *testing.T) {
 			if tt.symlink {
 				require.NoError(t, os.Symlink(filepath.Join(dir, "missing"), filepath.Join(dir, ".agents")))
 			}
-			cmd := exec.Command("node", adapter)
+			cmd := nodejstest.Command(t, adapter)
 			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GITHUB_WORKSPACE=" + dir,
 				"MCP_GATEWAY_OUTPUT=" + gateway, "MCP_GATEWAY_DOMAIN=host.docker.internal",
 				"MCP_GATEWAY_PORT=80"}

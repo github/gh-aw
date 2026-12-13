@@ -3,11 +3,13 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/nodejs"
 )
 
 // TestRemoveJavaScriptCommentsAllRepoFiles tests comment removal on all .cjs files in the repository
@@ -127,7 +129,10 @@ func validateJavaScriptSyntaxIntegration(code, filename string) error {
 	tmpfile.Close()
 
 	// Use Node.js to check syntax without executing the code
-	cmd := exec.Command("node", "--check", tmpfile.Name())
+	cmd, err := nodejs.Program{File: tmpfile.Name(), CheckOnly: true}.Command(context.Background())
+	if err != nil {
+		return fmt.Errorf("syntax check failed: %w", err)
+	}
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("syntax check failed: %s (output: %s)", err, string(output))

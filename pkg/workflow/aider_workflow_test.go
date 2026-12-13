@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -101,7 +102,7 @@ module.exports = {
 	require.NoError(t, os.WriteFile(filepath.Join(tempDir, "awf_reflect.cjs"), []byte(reflectSource), 0o600))
 	promptPath := filepath.Join(tempDir, "prompt with spaces.md")
 	require.NoError(t, os.WriteFile(promptPath, []byte("test prompt"), 0o600))
-	cmd := exec.Command("node", append([]string{harnessPath, command}, args...)...)
+	cmd := nodejstest.Command(t, harnessPath, append([]string{command}, args...)...)
 	cmd.Env = append(os.Environ(),
 		"GH_AW_PROMPT="+promptPath, "AIDER_MODEL=openai/test-model",
 		"GH_AW_LLM_PROVIDER=openai", "OPENAI_API_KEY=test-key", "AWF_REFLECT_ENABLED=0",

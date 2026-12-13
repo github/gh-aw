@@ -6,10 +6,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/github/gh-aw/pkg/nodejs"
 )
 
 // FuzzBashCommandParserModel generates shell programs from a grammar with an
@@ -18,8 +19,7 @@ import (
 //
 //	go test -run='^$' -fuzz=FuzzBashCommandParserModel -fuzztime=30s ./pkg/workflow
 func FuzzBashCommandParserModel(f *testing.F) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		f.Skip("Node.js is required for the Bash parser fuzz harness")
 	}
 	harness, err := filepath.Abs("../../actions/setup/js/fuzz_bash_command_parser_harness.cjs")
@@ -54,7 +54,11 @@ func FuzzBashCommandParserModel(f *testing.F) {
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, node, harness)
+		cmd, err := nodejs.Command(ctx, harness)
+		if err != nil {
+			t.Fatal(err)
+		}
+
 		cmd.Stdin = bytes.NewReader(request)
 		output, err := cmd.CombinedOutput()
 		if err != nil {

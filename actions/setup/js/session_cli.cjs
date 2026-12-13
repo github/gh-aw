@@ -31,12 +31,14 @@ function readSessionInput(inputPath) {
  * CLI adapter for the same parsers and renderers used by workflow summaries.
  * Diagnostics go to stderr; stdout contains only the requested session text.
  * @param {string[]} args
+ * @param {Buffer} [input]
  * @returns {string}
  */
-function sessionCLI(args) {
+function sessionCLI(args, input) {
   const [mode, inputPath, engine, customParser] = args;
   if (mode === "inspect-checkpoint") {
-    return JSON.stringify(inspectSessionCheckpoint(readSessionInput(0)));
+    if (!input) throw new Error("inspect-checkpoint requires session input");
+    return JSON.stringify(inspectSessionCheckpoint(input));
   }
   if (!inputPath) throw new Error("A session input path is required");
   if (mode === "reconstruct") {
@@ -93,13 +95,10 @@ function sessionCLI(args) {
   throw new Error(`Unsupported session CLI mode: ${mode}`);
 }
 
-if (require.main === module) {
-  try {
-    process.stdout.write(sessionCLI(process.argv.slice(2)));
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = error instanceof UnrecognizedSessionError ? 2 : 1;
-  }
+/** Go bridge. @param {{args: string[], input_path?: string}} request @returns {Promise<{output: string}>} */
+async function run(request) {
+  const input = request.input_path ? readSessionInput(request.input_path) : undefined;
+  return { output: sessionCLI(request.args, input) };
 }
 
-module.exports = { sessionCLI, UnrecognizedSessionError };
+module.exports = { sessionCLI, run, UnrecognizedSessionError };

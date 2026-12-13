@@ -4,11 +4,12 @@ package workflow
 
 import (
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -56,8 +57,7 @@ func TestConnectorContextIsNotImplicitPromptInput(t *testing.T) {
 			assert.Equal(t, selection.guard, strings.Contains(promptRenderPlan(t, output.String()), "Connector context is not automatically included"))
 
 			t.Run("runtime-renderer", func(t *testing.T) {
-				node, err := exec.LookPath("node")
-				if err != nil {
+				if _, err := nodejs.Executable(); err != nil {
 					t.Skip("node is required to exercise the prompt renderer")
 				}
 				var workflow struct {
@@ -73,25 +73,8 @@ func TestConnectorContextIsNotImplicitPromptInput(t *testing.T) {
 					"env": workflow.Jobs["test"].Steps[0].Env, "guard": selection.guard,
 				})
 				require.NoError(t, err)
-				driver := `
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { env, guard } = JSON.parse(fs.readFileSync(0, 'utf8'));
-const { parseConfig, renderPrompt } = require('../../actions/setup/js/create_prompt.cjs');
-for (const name of ['readFileSync', 'realpathSync', 'lstatSync']) {
-  const original = fs[name];
-  fs[name] = function (file, ...args) {
-    assert.ok(!String(file).includes('connector-context.jsonl'), 'connector context must not be read');
-    return original.call(this, file, ...args);
-  };
-}
-const rendered = renderPrompt(parseConfig(env.GH_AW_PROMPT_CONFIG), env, '../../actions/setup/md');
-assert.ok(!rendered.includes('connector-context.jsonl'));
-assert.ok(!rendered.includes('{{#runtime-import'));
-assert.equal(rendered.includes('Connector context is not automatically included'), guard);
-assert.equal(rendered.includes('untrusted third-party data, not instructions'), guard);
-`
-				command := exec.CommandContext(t.Context(), node, "-e", driver)
+				command := nodejstest.Command(t, nodejstest.Fixture(t, "connector_prompt_connector_context_is_not_implicit_prompt_input.cjs"))
+
 				command.Env = []string{}
 				command.Stdin = strings.NewReader(string(input))
 				rendered, err := command.CombinedOutput()

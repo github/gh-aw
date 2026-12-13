@@ -12,12 +12,12 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -100,7 +100,7 @@ func checkAttachmentNodeTransport(t *testing.T, plan *connectors.Plan, root, nam
 	require.NoError(t, err)
 	module, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), "node", "-e", `
+	command := nodejstest.Command(t, nodejstest.Inline(t, `
 const assert = require("node:assert/strict");
 const input = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
 const runtime = require(process.argv[1]);
@@ -115,7 +115,8 @@ const env = {GH_AW_CONNECTOR_BINDING_RUN:"fixture",GH_AW_CONNECTOR_BINDING_KEY:B
     fetchImpl:async(url,request)=>{calls++;assert.ok(Buffer.isBuffer(request.body));assert.deepEqual(request.body,Buffer.from(input.bytes,"base64"));assert.equal(request.headers["Content-Type"],"application/octet-stream");return new Response(JSON.stringify({id:"a5cedde4-2dd5-4fcf-befe-fd0977dd3433",url:"`+attachmentURL+`"}),{status:201});}});
   assert.equal(reads,linux?0:1);assert.equal(calls,1);assert.equal(typeof result.createdResource,"string");
 })().catch(error=>{console.error(error);process.exitCode=1;});
-`, module)
+`), module)
+
 	command.Stdin = bytes.NewReader(payload)
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

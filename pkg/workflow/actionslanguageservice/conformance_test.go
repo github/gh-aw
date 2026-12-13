@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,7 +66,7 @@ func TestOfficialParsersConformance(t *testing.T) {
 	require.NoError(t, err)
 	oracle, err := filepath.Abs("conformance/oracle.bundle.mjs")
 	require.NoError(t, err)
-	cmd := exec.Command("node", oracle)
+	cmd := nodejstest.Command(t, oracle)
 	cmd.Stdin = bytes.NewReader(request)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

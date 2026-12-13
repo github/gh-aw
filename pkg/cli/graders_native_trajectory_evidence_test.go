@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -139,14 +140,11 @@ func nativeTrajEvidenceCases() []nativeTrajEvidenceCase {
 }
 
 func TestNativeTrajectoryEvidenceMatchesJavaScript(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
-	flag, err := graderNodePermissionFlag(t.Context(), node)
-	require.NoError(t, err)
 	cases := nativeTrajEvidenceCases()
-	js := runJavaScriptTrajectoryEvidence(t, node, flag, cases)
+	js := runJavaScriptTrajectoryEvidence(t, cases)
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			for j, id := range nativeTrajectoryEvidenceGraderIDs {
@@ -166,7 +164,7 @@ func TestNativeTrajectoryEvidenceMatchesJavaScript(t *testing.T) {
 	}
 }
 
-func runJavaScriptTrajectoryEvidence(t *testing.T, node, flag string, cases []nativeTrajEvidenceCase) [][]json.RawMessage {
+func runJavaScriptTrajectoryEvidence(t *testing.T, cases []nativeTrajEvidenceCase) [][]json.RawMessage {
 	t.Helper()
 	runtimeDir, err := stageGraderRuntime(t.TempDir())
 	require.NoError(t, err)
@@ -183,19 +181,11 @@ func runJavaScriptTrajectoryEvidence(t *testing.T, node, flag string, cases []na
 	}
 	encoded, err := json.Marshal(input)
 	require.NoError(t, err)
-	script := `
-const fs = require("node:fs");
-const path = require("node:path");
-const root = process.argv[1];
-const { createSessionLookups } = require(path.join(root, "grader_session.cjs"));
-const { TRAJECTORY_GRADERS } = require(path.join(root, "trajectory_graders.cjs"));
-const input = JSON.parse(fs.readFileSync(0, "utf8"));
-process.stdout.write(JSON.stringify(input.cases.map(c => {
-  const lookups = createSessionLookups(c.session);
-  return input.ids.map(id => TRAJECTORY_GRADERS[id](lookups.trace, c.config ?? undefined));
-})));
-`
-	command := exec.Command(node, flag, "--allow-fs-read="+runtimeDir, "--eval", script, runtimeDir)
+	command := nodejstest.Program(t, nodejs.Program{
+		File:        nodejstest.Fixture(t, "graders_native_trajectory_evidence_run_java_script_trajectory_evidence.cjs"),
+		Args:        []string{runtimeDir},
+		Permissions: &nodejs.Permissions{FSRead: []string{runtimeDir}},
+	})
 	command.Env = []string{}
 	command.Stdin = bytes.NewReader(encoded)
 	output, err := command.CombinedOutput()
@@ -207,8 +197,7 @@ process.stdout.write(JSON.stringify(input.cases.map(c => {
 }
 
 func TestNativeTrajectoryEvidenceRegexMatchesJavaScript(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	patterns := []string{
@@ -227,15 +216,7 @@ func TestNativeTrajectoryEvidenceRegexMatchesJavaScript(t *testing.T) {
 	}
 	encoded, err := json.Marshal(map[string]any{"patterns": patterns, "texts": texts})
 	require.NoError(t, err)
-	script := `
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-process.stdout.write(JSON.stringify(input.patterns.map(p => {
-  let re;
-  try { re = new RegExp(p, "i"); } catch { return null; }
-  return input.texts.map(t => re.test(t));
-})));
-`
-	command := exec.Command(node, "--eval", script)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "graders_native_trajectory_evidence_native_trajectory_evidence_regex_matches_java_script.cjs"))
 	command.Env = []string{}
 	command.Stdin = bytes.NewReader(encoded)
 	output, err := command.CombinedOutput()
@@ -259,14 +240,13 @@ process.stdout.write(JSON.stringify(input.patterns.map(p => {
 }
 
 func TestNativeTrajectoryEvidenceNumberString(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	values := []float64{0, math.Copysign(0, -1), 1, -1, 1.5, 0.1, 1e-7, 1.5e-7, 1e-6, 123456789, 1e20, 1e21, 1.25e21, 9007199254740993, 5e-324, math.MaxFloat64, 1 / 3.0, -2.5e-10}
 	encoded, err := json.Marshal(values)
 	require.NoError(t, err)
-	command := exec.Command(node, "--eval", `process.stdout.write(JSON.stringify(JSON.parse(require("node:fs").readFileSync(0,"utf8")).map(String)))`)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "graders_native_trajectory_evidence_native_trajectory_evidence_number_string.cjs"))
 	command.Stdin = bytes.NewReader(encoded)
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
