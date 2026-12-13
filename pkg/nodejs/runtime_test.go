@@ -51,6 +51,7 @@ var (
 	missingExpFn  = nodejs.Bind[struct{}, struct{}](testLib.Module("fixtures.cjs"), "doesNotExist")
 	throwCodedFn  = nodejs.Bind[struct{}, struct{}](testLib.Module("fixtures.cjs"), "throwCoded")
 	callHandlerFn = nodejs.Bind[handlerCallRequest, handlerCallReply](testLib.Module("fixtures.cjs"), "callHandler")
+	callBadArgFn  = nodejs.Bind[badArgRequest, handlerCallReply](testLib.Module("fixtures.cjs"), "callHandlerUnserializable")
 	parallelHndFn = nodejs.Bind[struct{}, parallelHandlersReply](testLib.Module("fixtures.cjs"), "callHandlersParallel")
 	emitOutputFn  = nodejs.Bind[struct{}, okReply](testLib.Module("fixtures.cjs"), "emitOutput")
 	exitCodeFn    = nodejs.Bind[exitCodeRequest, struct{}](testLib.Module("fixtures.cjs"), "exitCode")
@@ -105,6 +106,10 @@ type envGetReply struct {
 type handlerCallRequest struct {
 	Name string `json:"name"`
 	Args any    `json:"args"`
+}
+
+type badArgRequest struct {
+	Kind string `json:"kind"`
 }
 
 type handlerCallReply struct {
@@ -542,6 +547,21 @@ func TestHandlersOutputExitAndEmbeddedLibrary(t *testing.T) {
 	jsErr = nil
 	if !errors.As(err, &jsErr) || !strings.Contains(jsErr.Message, "encode handler badmarshal result") {
 		t.Fatalf("unmarshalable handler result got %v, want *nodejs.Error containing 'encode handler badmarshal result'", err)
+	}
+
+	// Unserializable JS arguments to host.call reject cleanly without crashing the host
+	okHandlerFn := callBadArgFn.Handle("ok", func(_ context.Context, _ json.RawMessage) (any, error) {
+		return "ok", nil
+	})
+	for _, kind := range []string{"function", "bigint"} {
+		_, err = nodejs.Call(t.Context(), rt, okHandlerFn, badArgRequest{Kind: kind})
+		jsErr = nil
+		if !errors.As(err, &jsErr) {
+			t.Fatalf("unserializable host.call(%s) got %v, want *nodejs.Error", kind, err)
+		}
+	}
+	if reply, err := nodejs.Call(t.Context(), rt, greetFn, greetRequest{Name: "Alive"}); err != nil || reply.Text != "Hello Alive" {
+		t.Fatalf("host did not stay alive after unserializable host.call: (%+v, %v)", reply, err)
 	}
 
 	// Parallel Promise.all handlers

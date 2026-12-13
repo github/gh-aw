@@ -57,6 +57,12 @@ async function callHandler(request, host) {
   return { value };
 }
 
+async function callHandlerUnserializable(request, host) {
+  const badArg = request.kind === "bigint" ? { n: 1n } : () => {};
+  await host.call("ok", badArg);
+  return { value: "unreachable" };
+}
+
 async function callHandlersParallel(_request, host) {
   const [first, second] = await Promise.all([host.call("first", { n: 1 }), host.call("second", { n: 2 })]);
   return { first, second };
@@ -84,6 +90,7 @@ module.exports = {
   extraField,
   throwCoded,
   callHandler,
+  callHandlerUnserializable,
   callHandlersParallel,
   emitOutput,
   exitCode,

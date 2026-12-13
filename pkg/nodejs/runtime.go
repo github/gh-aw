@@ -133,11 +133,17 @@ func (t *Task[Res]) Wait() (Res, error) {
 }
 
 // Call dispatches fn with request on r and waits for it to finish.
+// Cancelling ctx terminates the worker isolate and returns ctx.Err() promptly;
+// note that worker.terminate() cannot interrupt a synchronous child process
+// (such as execFileSync), which finishes on its own timeout or on Runtime.Close.
 func Call[Req, Res any](ctx context.Context, r *Runtime, fn Func[Req, Res], request Req) (Res, error) {
 	return run(ctx, r, fn, request)
 }
 
 // Dispatch starts fn with request on r and returns a Task without waiting.
+// Cancelling ctx terminates the worker isolate and causes Wait to return ctx.Err();
+// note that worker.terminate() cannot interrupt a synchronous child process
+// (such as execFileSync), which finishes on its own timeout or on Runtime.Close.
 func Dispatch[Req, Res any](ctx context.Context, r *Runtime, fn Func[Req, Res], request Req) *Task[Res] {
 	task := &Task[Res]{
 		done: make(chan struct{}),

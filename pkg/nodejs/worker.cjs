@@ -84,13 +84,22 @@ const host = {
     if (!allowedHandlers.has(name)) {
       return Promise.reject(new Error(`unknown Go handler: ${name}`));
     }
+    let encodedArgs;
+    try {
+      encodedArgs = JSON.stringify(args === undefined ? null : args);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    if (encodedArgs === undefined) {
+      return Promise.reject(new TypeError("handler arguments must be JSON-serializable"));
+    }
     const invoke = nextInvoke++;
     return new Promise((resolve, reject) => {
       pending.set(invoke, { resolve, reject });
       parentPort.postMessage({
         invoke,
         name,
-        args: JSON.stringify(args === undefined ? null : args),
+        args: encodedArgs,
       });
     });
   },
@@ -108,7 +117,11 @@ const host = {
     const fn = mod[workerData.export];
     const result = await fn(workerData.request, host);
     validateShape(result, workerData.response_shape, "response");
-    parentPort.postMessage({ result: JSON.stringify(result === undefined ? null : result) });
+    const encodedResult = JSON.stringify(result === undefined ? null : result);
+    if (encodedResult === undefined) {
+      throw new TypeError("task result must be JSON-serializable");
+    }
+    parentPort.postMessage({ result: encodedResult });
   } catch (err) {
     parentPort.postMessage({ error: serializeError(err) });
   } finally {
