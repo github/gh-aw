@@ -223,6 +223,9 @@ const AWFNVXMinVersion Version = "v0.28.49"
 // the release-attested Cloud Hypervisor enclave executor preview.
 const AWFEnclaveCloudHypervisorMinVersion Version = "v0.28.47"
 
+// AWFServerEnclaveMinVersion supports the HTTP server contract including binary bodies and raw paths.
+const AWFServerEnclaveMinVersion Version = "v0.29.28"
+
 // AWFCloudHypervisorPrimaryEnclaveMinVersion is the minimum AWF version supporting
 // the unified Cloud Hypervisor primary and static script enclave lifecycle.
 const AWFCloudHypervisorPrimaryEnclaveMinVersion Version = "v0.28.51"
@@ -330,6 +333,9 @@ const CopilotNoAskUserMinVersion Version = "1.0.19"
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
 const DefaultMCPGatewayVersion Version = "v0.5.20"
+
+// MCPGServerEnclaveMinVersion is the gateway baseline for standalone HTTP servers.
+const MCPGServerEnclaveMinVersion Version = "v0.5.20"
 
 // MCPGAzureOIDCMinVersion is the first MCPG release supporting Azure federation.
 const MCPGAzureOIDCMinVersion Version = "v0.5.12"

@@ -81,7 +81,8 @@ func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *Wor
 	steps = append(steps, generateCloudHypervisorKVMAccessStep())
 	steps = append(steps, generateCloudHypervisorHostPreflightStep())
 	steps = append(steps, generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(workflowData)))
-	if hasCloudHypervisorEnclaves(workflowData) {
+	// Server VMs use the primary bundle and the pinned OCI image, not repository executor rootfs images.
+	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Slices.Enclaves.Server() == nil {
 		steps = append(steps, generateCloudHypervisorEnclaveArtifactsStep())
 	}
 	return steps
