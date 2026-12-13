@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -233,7 +234,7 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	t.Run("XPIA included by default", func(t *testing.T) {
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{}),
-			Features:    nil,
+			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -254,9 +255,9 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	t.Run("XPIA excluded when feature flag enabled", func(t *testing.T) {
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{}),
-			Features: map[string]any{
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"disable-xpia-prompt": true,
-			},
+			}}},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -277,9 +278,9 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	t.Run("XPIA included when feature flag explicitly disabled", func(t *testing.T) {
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{}),
-			Features: map[string]any{
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"disable-xpia-prompt": false,
-			},
+			}}},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -499,7 +500,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{}),
-			Features:    map[string]any{"cli-proxy": true},
+			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"cli-proxy": true}}},
 			SafeOutputs: nil,
 		}
 
@@ -517,7 +518,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{"github": true}),
-			Features:    nil,
+			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
 			SafeOutputs: nil,
 		}
 

@@ -189,7 +189,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
 	// that replays the workflow's safe-outputs `samples` frontmatter entries
 	// through the safe-outputs MCP server. The engine is never invoked.
-	if data.UseSamples {
+	if data.Slices.WorkflowPolicy.UseSamples {
 		compilerYamlLog.Printf("Replacing engine execution with samples replay driver: engine=%s", engine.GetID())
 		c.generateSamplesReplayStep(yaml, data, logFile)
 		return
@@ -256,7 +256,7 @@ func (c *Compiler) generateLogParsing(yaml *strings.Builder, data *WorkflowData,
 	// GetExecutionSteps. In samples mode GetExecutionSteps is skipped, so the
 	// script is never materialized; suppress the parse step to avoid
 	// MODULE_NOT_FOUND failures.
-	if data.UseSamples {
+	if data.Slices.WorkflowPolicy.UseSamples {
 		if _, ok := engine.(*BehaviorDefinedEngine); ok {
 			compilerYamlLog.Printf("Skipping log parsing for behavior-defined engine %s in samples mode (script not materialized)", engine.GetID())
 			return

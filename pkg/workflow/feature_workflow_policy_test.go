@@ -124,7 +124,6 @@ metadata:
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(mainPath)
 	require.NoError(t, err)
-	assert.Equal(t, "https://docs.example.com/main", data.Docs)
 	assert.Equal(t, "https://docs.example.com/main", data.Slices.WorkflowPolicy.Docs)
 	assert.Nil(t, data.Slices.WorkflowPolicy.GitHubApp)
 }
@@ -136,4 +135,99 @@ func TestResolveWorkflowPolicy_RejectsInvalidMainPolicyFields(t *testing.T) {
 	}, nil)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, `docker-image-pull-policy must be "always" or "never"`)
+}
+
+func TestPullRequestTargetUnrestrictedForksCannotBeEnabledByImport(t *testing.T) {
+	tmpDir := t.TempDir()
+	sharedPath := filepath.Join(tmpDir, "shared-flags.md")
+	require.NoError(t, os.WriteFile(sharedPath, []byte(`---
+features:
+  dangerously-allow-pull-request-target-forks-all: true
+---
+
+Shared import instructions.
+`), 0o600))
+
+	mainPath := filepath.Join(tmpDir, "workflow.md")
+	require.NoError(t, os.WriteFile(mainPath, []byte(`---
+strict: true
+imports:
+  - shared-flags.md
+on:
+  pull_request_target:
+    forks: ["*"]
+    acknowledge-risk: true
+checkout: false
+tools:
+  github: false
+---
+
+Review the contribution.
+`), 0o600))
+
+	compiler := NewCompiler(WithNoEmit(true))
+	err := compiler.CompileWorkflow(mainPath)
+	require.ErrorContains(t, err, "pull_request_target.forks contains '*'")
+}
+
+func TestCompileWorkflowDataAppliesCompileTimeStrictOverrides(t *testing.T) {
+	tmpDir := t.TempDir()
+	workflowPath := filepath.Join(tmpDir, "workflow.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+strict: false
+on: workflow_dispatch
+engine: copilot
+sandbox:
+  agent: false
+features:
+  dangerously-disable-sandbox-agent: true
+tools:
+  github: false
+---
+
+Run task.
+`), 0o600))
+
+	parseCompiler := NewCompiler(WithNoEmit(true))
+	data, err := parseCompiler.ParseWorkflowFile(workflowPath)
+	require.NoError(t, err)
+	require.False(t, data.Slices.WorkflowPolicy.Strict())
+
+	// Enabling strict mode after parsing must still be enforced by CompileWorkflowData
+	// without mutating the caller-owned WorkflowData.
+	parseCompiler.SetStrictMode(true)
+	err = parseCompiler.CompileWorkflowData(data, workflowPath)
+	require.ErrorContains(t, err, "sandbox.agent: false")
+	assert.False(t, data.Slices.WorkflowPolicy.Strict(), "CompileWorkflowData must not mutate caller-owned WorkflowPolicy")
+
+	// A separate compiler backed by aw.json strict: true must also enforce strict mode.
+	repoRoot := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(repoRoot, ".github", "workflows"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(repoRoot, ".github", "workflows", "aw.json"), []byte(`{"strict":true}`), 0o600))
+	repoStrictCompiler := NewCompiler(WithNoEmit(true))
+	repoStrictCompiler.gitRoot = repoRoot
+	err = repoStrictCompiler.CompileWorkflowData(data, workflowPath)
+	require.ErrorContains(t, err, "sandbox.agent: false")
+	assert.False(t, data.Slices.WorkflowPolicy.Strict())
+}
+
+func TestResolveEffectiveEngineIDIgnoresUnrelatedInvalidPolicyFields(t *testing.T) {
+	tmpDir := t.TempDir()
+	workflowPath := filepath.Join(tmpDir, "workflow.md")
+	content := `---
+on: workflow_dispatch
+engine: copilot
+docker-image-pull-policy: if-not-present
+---
+
+Run task.
+`
+	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
+
+	engineID, err := NewCompiler().ResolveEffectiveEngineID(content, workflowPath)
+	require.NoError(t, err)
+	assert.Equal(t, "copilot", engineID)
+
+	_, err = NewCompiler().ParseWorkflowFile(workflowPath)
+	require.ErrorContains(t, err, "'always', 'never'")
 }

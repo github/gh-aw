@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -67,9 +68,9 @@ func TestValidateSandboxConfig(t *testing.T) {
 		{
 			name: "sandbox.agent false with feature enabled",
 			data: &WorkflowData{
-				Features: map[string]any{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"dangerously-disable-sandbox-agent": true,
-				},
+				}}},
 				SandboxConfig: &SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Disabled: true,
@@ -92,9 +93,9 @@ func TestValidateSandboxConfig(t *testing.T) {
 		{
 			name: "sandbox.agent false with feature disabled",
 			data: &WorkflowData{
-				Features: map[string]any{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"dangerously-disable-sandbox-agent": false,
-				},
+				}}},
 				SandboxConfig: &SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Disabled: true,
@@ -107,9 +108,9 @@ func TestValidateSandboxConfig(t *testing.T) {
 		{
 			name: "sandbox.agent false with legacy feature",
 			data: &WorkflowData{
-				Features: map[string]any{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"dangerously-disable-sandbox": true,
-				},
+				}}},
 				SandboxConfig: &SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Disabled: true,
@@ -122,9 +123,9 @@ func TestValidateSandboxConfig(t *testing.T) {
 		{
 			name: "sandbox.agent false with non-boolean feature",
 			data: &WorkflowData{
-				Features: map[string]any{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"dangerously-disable-sandbox-agent": "true",
-				},
+				}}},
 				SandboxConfig: &SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Disabled: true,

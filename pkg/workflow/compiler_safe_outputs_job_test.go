@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -655,7 +656,7 @@ func TestBuildConsolidatedSafeOutputsJobConcurrencyGroup(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:                tt.name,
 				CommentMemoryConfig: tt.commentMemory,
-				Features:            tt.features,
+				Slices:              FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues:     &CreateIssuesConfig{TitlePrefix: "[Test] "},
 					ConcurrencyGroup: tt.concurrencyGroup,

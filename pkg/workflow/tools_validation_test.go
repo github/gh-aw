@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -952,7 +953,7 @@ func TestValidateIntegrityReactions(t *testing.T) {
 		if enabled {
 			features["integrity-reactions"] = true
 		}
-		return &WorkflowData{Features: features}
+		return &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}}
 	}
 
 	tests := []struct {
@@ -1175,7 +1176,7 @@ func TestGetDIFCProxyPolicyJSONWithReactions(t *testing.T) {
 		if enabled {
 			features["integrity-reactions"] = true
 		}
-		return &WorkflowData{Features: features}
+		return &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}}}
 	}
 
 	tests := []struct {

@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +26,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 			t.Run(map[bool]string{false: "inline", true: "external"}[external]+"/"+string(topology), func(t *testing.T) {
 				data := &WorkflowData{
 					AI:               "copilot",
-					Features:         map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
+					Slices:           FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}}},
 					Env:              "env:\n  PRIVATE: ${{ secrets.ARBITRARY_SECRET }}",
 					FrontmatterYAML:  "${{ secrets.FRONTMATTER_ONLY_SECRET }}",
 					MarkdownContent:  "${{ secrets.PROMPT_SECRET }}",
@@ -238,7 +239,7 @@ func TestDetectionRedactionSameEngineInheritedSecret(t *testing.T) {
 				ID:  "copilot",
 				Env: map[string]string{"COPILOT_GITHUB_TOKEN": "${{ secrets.INHERITED_ENGINE_SECRET }}"},
 			},
-			Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
+			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
 		steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")

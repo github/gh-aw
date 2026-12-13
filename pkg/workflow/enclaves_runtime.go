@@ -112,7 +112,7 @@ const (
 
 func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *EnclaveConfig) error {
 	// Require a checked-in boolean opt-in, not an ambient GH_AW_FEATURES override.
-	if enabled, ok := data.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
+	if enabled, ok := data.Slices.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
 		return fmt.Errorf("set features.%s: true only for the official acceptance fixture", cloudHypervisorAgentAcceptanceFeature)
 	}
 	if data.WorkflowID != cloudHypervisorAgentAcceptanceWorkflowID ||

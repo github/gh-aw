@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 var workflowBuilderLog = logger.New("workflow:workflow_builder")
@@ -18,6 +19,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	toolsResult *toolsProcessingResult,
 	engineSetup *engineSetupResult,
 	importsResult *parser.ImportsResult,
+	policy workflowpolicy.Resolved,
 ) (*WorkflowData, error) {
 	workflowBuilderLog.Print("Building initial workflow data")
 	_, subAgents, err := parser.ExtractInlineSubAgents(result.Markdown)
@@ -25,10 +27,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		return nil, err
 	}
 
-	policy, err := c.resolveWorkflowPolicy(result.Frontmatter, importsResult)
-	if err != nil {
-		return nil, err
-	}
 	runnerCfg, err := decodeSection(result.Frontmatter, runner.FieldName, runner.Decode)
 	if err != nil {
 		return nil, err
@@ -66,7 +64,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		RawMarkdown:               result.Markdown,
 		Description:               parsedFrontmatter.Description,
 		Intent:                    parsedFrontmatter.Intent,
-		Docs:                      policy.Docs,
 		Source:                    parsedFrontmatter.Source,
 		Redirect:                  parsedFrontmatter.Redirect,
 		TrackerID:                 parsedFrontmatter.TrackerID,
@@ -111,7 +108,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
 		TrialMode:                 c.trialMode,
 		TrialLogicalRepo:          c.trialLogicalRepoSlug,
-		UseSamples:                policy.UseSamples,
 		StrictMode:                c.strictMode,
 		AllowActionRefs:           c.allowActionRefs,
 		ValidateAWFConfig:         !c.skipValidation,
@@ -120,8 +116,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		ResolvedMCPServers:        toolsResult.resolvedMCPServers,
 		HasExplicitGitHubTool:     toolsResult.hasExplicitGitHubTool,
 		ActionMode:                c.actionMode,
-		InlinedImports:            policy.InlinedImports,
-		TopLevelGitHubApp:         policy.GitHubApp,
 		Slices: FeatureSlices{
 			WorkflowPolicy: policy,
 			Network:        networkSliceValue(engineSetup.networkPermissions),

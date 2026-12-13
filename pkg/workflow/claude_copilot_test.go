@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -168,7 +169,7 @@ func TestClaudeCopilotRequiresSandbox(t *testing.T) {
 	data := &WorkflowData{
 		Model:        "copilot/claude-haiku-4.5",
 		EngineConfig: &EngineConfig{ID: "claude"},
-		Features:     map[string]any{"dangerously-disable-sandbox-agent": true},
+		Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}}},
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{Disabled: true},
 		},
@@ -182,9 +183,9 @@ func TestCopilotRequiresSandboxForLegacyEngine(t *testing.T) {
 	for _, engine := range []string{"claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:       engine,
-				Model:    "copilot/claude-haiku-4.5",
-				Features: map[string]any{"dangerously-disable-sandbox-agent": true},
+				AI:     engine,
+				Model:  "copilot/claude-haiku-4.5",
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}}},
 				SandboxConfig: &SandboxConfig{
 					Agent: &AgentSandboxConfig{Disabled: true},
 				},

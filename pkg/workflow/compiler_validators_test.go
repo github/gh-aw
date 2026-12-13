@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -184,7 +185,7 @@ func TestValidateFeatureConfig(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Features:        tt.features,
+				Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
 
 			err := compiler.validateFeatureConfig(workflowData, markdownPath)
@@ -244,7 +245,7 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("GH_AW_FEATURES", tt.envFeatures)
 			workflowData := &WorkflowData{
-				Features: tt.features,
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
 			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData))
 
@@ -879,7 +880,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.data.Features = map[string]any{"gh-aw-detection": false}
+			tt.data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
 			compiler := NewCompiler()
 			stderr := testutil.CaptureStderr(t, func() {
 				compiler.emitGeneralToolWarnings(tt.data, "test.md")
@@ -970,9 +971,9 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:              "Test",
 		ParsedFrontmatter: &FrontmatterConfig{},
-		Features: map[string]any{
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			"dangerously-disable-sandbox-agent": true,
-		},
+		}}},
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{Disabled: true},
 		},

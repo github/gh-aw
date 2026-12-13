@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestEffectiveStrictMode verifies the strict mode resolution priority:
+// TestResolveMainStrictMode verifies the strict mode resolution priority via the workflow policy slice:
 // CLI flag (--strict) > frontmatter strict field > default (true)
-func TestEffectiveStrictMode(t *testing.T) {
+func TestResolveMainStrictMode(t *testing.T) {
 	tests := []struct {
 		name        string
 		cliStrict   bool
@@ -64,8 +64,8 @@ func TestEffectiveStrictMode(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := &Compiler{strictMode: tt.cliStrict}
-			result := compiler.effectiveStrictMode(tt.frontmatter)
-			assert.Equal(t, tt.expected, result, "effectiveStrictMode should return %v", tt.expected)
+			result := compiler.resolveMainStrictMode(tt.frontmatter)
+			assert.Equal(t, tt.expected, result, "resolveMainStrictMode should return %v", tt.expected)
 		})
 	}
 }

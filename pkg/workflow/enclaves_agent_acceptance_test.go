@@ -16,7 +16,7 @@ const cloudHypervisorAgentAcceptanceSetupActionSHA = "26e5d7e7d2345ae4c8dfa3d901
 
 func cloudHypervisorAgentAcceptanceData() *WorkflowData {
 	data := cloudHypervisorEnclaveWorkflowData(false, true)
-	data.Features = map[string]any{cloudHypervisorAgentAcceptanceFeature: true}
+	data.Slices.WorkflowPolicy.Features = map[string]any{cloudHypervisorAgentAcceptanceFeature: true}
 	data.EngineConfig = &EngineConfig{ID: cloudHypervisorAgentAcceptanceEngine}
 	data.WorkflowID = cloudHypervisorAgentAcceptanceWorkflowID
 	data.If = cloudHypervisorAgentAcceptanceCondition
@@ -89,9 +89,11 @@ func TestValidateCloudHypervisorAgentAcceptance(t *testing.T) {
 	}{
 		{"acceptance", func(*WorkflowData) {}, ""},
 		{"wrapped condition", func(d *WorkflowData) { d.If = "${{ " + d.If + " }}" }, ""},
-		{"no opt-in", func(d *WorkflowData) { d.Features = nil }, "features.cloud-hypervisor-agent-acceptance"},
-		{"false opt-in", func(d *WorkflowData) { d.Features[cloudHypervisorAgentAcceptanceFeature] = false }, "features.cloud-hypervisor-agent-acceptance"},
-		{"string opt-in", func(d *WorkflowData) { d.Features[cloudHypervisorAgentAcceptanceFeature] = "true" }, "features.cloud-hypervisor-agent-acceptance"},
+		{"no opt-in", func(d *WorkflowData) { d.Slices.WorkflowPolicy.Features = nil }, "features.cloud-hypervisor-agent-acceptance"},
+		{"false opt-in", func(d *WorkflowData) { d.Slices.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature] = false }, "features.cloud-hypervisor-agent-acceptance"},
+		{"string opt-in", func(d *WorkflowData) {
+			d.Slices.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature] = "true"
+		}, "features.cloud-hypervisor-agent-acceptance"},
 		{"wrong identity", func(d *WorkflowData) { d.WorkflowID = "other" }, "requires workflow"},
 		{"missing condition", func(d *WorkflowData) { d.If = "" }, "requires workflow"},
 		{"fork condition", func(d *WorkflowData) { d.If = strings.ReplaceAll(d.If, "github/gh-aw-firewall", "octo/fork") }, "requires workflow"},

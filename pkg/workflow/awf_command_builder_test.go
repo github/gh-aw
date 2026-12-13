@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -391,7 +392,7 @@ func TestBuildAWFArgsDiagnosticLogs(t *testing.T) {
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			Features: features,
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}},
 		}
 	}
 
@@ -524,8 +525,8 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			Features: features,
-			Tools:    tools,
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: features}},
+			Tools:  tools,
 		}
 	}
 
@@ -616,7 +617,7 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
 				},
-				Features: map[string]any{},
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}}},
 			},
 			AllowedDomains: "github.com",
 		}

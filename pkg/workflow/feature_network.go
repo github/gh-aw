@@ -20,7 +20,7 @@ func decodeMainNetwork(frontmatter map[string]any) (network.Config, error) {
 }
 
 func (c *Compiler) resolveNetwork(
-	frontmatter map[string]any,
+	strict bool,
 	mainCfg network.Config,
 	importsResult *parser.ImportsResult,
 ) (network.Config, error) {
@@ -29,7 +29,7 @@ func (c *Compiler) resolveNetwork(
 		return network.Config{}, err
 	}
 	resolved, err := network.Resolve(mainCfg, importedCfgs, network.Options{
-		Strict:           c.effectiveStrictMode(frontmatter),
+		Strict:           strict,
 		IsKnownEcosystem: isKnownEcosystemIdentifier,
 		ValidEcosystems:  getValidEcosystemIdentifiers,
 		FailFast:         c.failFast,

@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1402,7 +1403,7 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 				Name:                        "Test Workflow",
 				WorkflowID:                  tt.workflowID,
 				ConcurrencyJobDiscriminator: tt.discriminator,
-				Features:                    tt.features,
+				Slices:                      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 				Tools:                       tt.tools,
 				SafeOutputs: &SafeOutputsConfig{
 					MissingTool:          &MissingToolConfig{},

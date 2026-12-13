@@ -155,7 +155,7 @@ func collectLedgerSafeOutputToolNames(ledgerConfig *LedgerToolConfig) []string {
 }
 
 func collectSafeOutputsManifestTools(data *WorkflowData) []string {
-	if data.UseSamples {
+	if data.Slices.WorkflowPolicy.UseSamples {
 		return []string{"noop"}
 	}
 

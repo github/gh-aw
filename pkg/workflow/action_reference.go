@@ -170,19 +170,11 @@ func (c *Compiler) recordGeneratedActionRef(reference string) {
 }
 
 func getFrontmatterActionTag(data *WorkflowData) (bool, string) {
-	if data == nil || data.Features == nil {
-		return false, ""
+	if tag := getActionTagFromFeatures(data); tag != "" {
+		actionRefLog.Printf("action-tag feature detected: %s - using action mode behavior", tag)
+		return true, tag
 	}
-	actionTagVal, exists := data.Features["action-tag"]
-	if !exists {
-		return false, ""
-	}
-	actionTagStr, ok := actionTagVal.(string)
-	if !ok || actionTagStr == "" {
-		return false, ""
-	}
-	actionRefLog.Printf("action-tag feature detected: %s - using action mode behavior", actionTagStr)
-	return true, actionTagStr
+	return false, ""
 }
 
 func (c *Compiler) resolveSetupReference(data *WorkflowData, hasActionTag bool, frontmatterActionTag string) string {
@@ -243,14 +235,9 @@ func (c *Compiler) convertToRemoteActionRef(localPath string, data *WorkflowData
 	if c.actionTag != "" {
 		tag = c.actionTag
 		actionRefLog.Printf("Using action-tag from compiler: %s", tag)
-	} else if data != nil && data.Features != nil {
-		// Check WorkflowData.Features for action-tag
-		if actionTagVal, exists := data.Features["action-tag"]; exists {
-			if actionTagStr, ok := actionTagVal.(string); ok && actionTagStr != "" {
-				tag = actionTagStr
-				actionRefLog.Printf("Using action-tag from features: %s", tag)
-			}
-		}
+	} else if featureTag := getActionTagFromFeatures(data); featureTag != "" {
+		tag = featureTag
+		actionRefLog.Printf("Using action-tag from features: %s", tag)
 	}
 
 	// Fall back to compiler version if no tag specified
@@ -288,13 +275,7 @@ func (c *Compiler) convertToExternalActionsRef(localPath string, data *WorkflowD
 	// Determine tag: use compiler actionTag or version
 	tag := c.actionTag
 	if tag == "" {
-		if data != nil && data.Features != nil {
-			if actionTagVal, exists := data.Features["action-tag"]; exists {
-				if actionTagStr, ok := actionTagVal.(string); ok && actionTagStr != "" {
-					tag = actionTagStr
-				}
-			}
-		}
+		tag = getActionTagFromFeatures(data)
 	}
 	if tag == "" {
 		tag = c.version

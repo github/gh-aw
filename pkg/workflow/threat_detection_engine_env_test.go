@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -202,7 +203,7 @@ func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *test
 			t.Run(name+"/"+baseURL, func(t *testing.T) {
 				data := &WorkflowData{
 					AI:                 "copilot",
-					Features:           map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"},
+					Slices:             FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}}},
 					EngineConfig:       &EngineConfig{ID: "copilot", Env: map[string]string{}},
 					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 					NetworkPermissions: &NetworkPermissions{Allowed: []string{"defaults", providerHost}},
@@ -678,8 +679,8 @@ func TestBuildDetectionEngineExecutionStepUsesCopilotForPi(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI:       "pi",
-		Features: map[string]any{"gh-aw-detection": false},
+		AI:     "pi",
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 		EngineConfig: &EngineConfig{
 			ID: "pi",
 		},

@@ -686,8 +686,8 @@ func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmissio
 // with features.group-concurrency-queue: false.
 func isGroupConcurrencyQueueEnabled(data *WorkflowData) bool {
 	flag := strings.ToLower(strings.TrimSpace(string(constants.GroupConcurrencyQueueFeatureFlag)))
-	if data != nil && data.Features != nil {
-		for key, value := range data.Features {
+	if data != nil && data.Slices.WorkflowPolicy.Features != nil {
+		for key, value := range data.Slices.WorkflowPolicy.Features {
 			if strings.EqualFold(key, flag) {
 				return parseGroupConcurrencyQueueFeatureValue(value)
 			}

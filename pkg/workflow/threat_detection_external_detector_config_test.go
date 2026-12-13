@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -146,7 +147,7 @@ func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 			if got := compiler.getThreatDetectionEngineID(test.data); got != test.data.AI {
 				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, test.data.AI)
 			}
-			test.data.Features = map[string]any{"gh-aw-detection": false}
+			test.data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
 			if got := compiler.getThreatDetectionEngineID(test.data); got != test.expected {
 				t.Fatalf("legacy provider selection = %q, want %q", got, test.expected)
 			}
@@ -162,7 +163,7 @@ func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
 			ID:      "codex-experimental",
 			Version: "0.105.0",
 		},
-		Features: map[string]any{"gh-aw-detection": true},
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "codex-experimental"},
 		}},
@@ -426,9 +427,9 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		// After Pi->Copilot normalization, the model must be extracted from the
 		// "pi/model-name" form so the Copilot CLI receives a bare model ID.
 		data := &WorkflowData{
-			AI:       "copilot",
-			Model:    "copilot/gpt-5.4",
-			Features: map[string]any{"gh-aw-detection": false},
+			AI:     "copilot",
+			Model:  "copilot/gpt-5.4",
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					EngineConfig: &EngineConfig{
@@ -487,9 +488,9 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		// getThreatDetectionEngineID normalizes Pi → Copilot, so extractPiModelID must
 		// fire and strip the "pi/" prefix so the Copilot CLI receives a bare model ID.
 		data := &WorkflowData{
-			AI:       "pi",
-			Features: map[string]any{"gh-aw-detection": false},
-			Model:    "pi/claude-haiku-4.5",
+			AI:     "pi",
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
+			Model:  "pi/claude-haiku-4.5",
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -285,7 +286,7 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 
 func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
 	servers := collectMCPServersForManifest(&WorkflowData{
-		UseSamples: true,
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{UseSamples: true}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 			NoOp:         &NoOpConfig{},

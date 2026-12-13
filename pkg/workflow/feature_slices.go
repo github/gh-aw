@@ -162,10 +162,6 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	ctx.workflowData.Slices.Evals = evalsCfg
-	// Populate the compatibility Features map during populateWorkflowBuildContext
-	// (matching the previous extractYAMLSections/mergeImportedWorkflowConfiguration
-	// lifecycle boundary, after validateWorkflowBuildContext).
-	ctx.workflowData.Features = ctx.workflowData.Slices.WorkflowPolicy.Features
 	mcpScriptsCfg, err := resolveImportedSectionValue(
 		ctx.frontmatter.Frontmatter,
 		ctx.engineSetup.importsResult,

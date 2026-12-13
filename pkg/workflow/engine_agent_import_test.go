@@ -736,6 +736,7 @@ func TestResolveMarkdownArtifactsPreservesNilPromptImports(t *testing.T) {
 		&FrontmatterConfig{},
 		&parser.ImportsResult{},
 		nil,
+		false,
 	)
 	if err != nil {
 		t.Fatalf("resolveMarkdownArtifacts returned error: %v", err)

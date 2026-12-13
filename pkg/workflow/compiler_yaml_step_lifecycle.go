@@ -255,11 +255,10 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	}
 	// Always include strict mode flag for lockdown validation.
 	// validateLockdownRequirements uses this to enforce strict: true for public repositories.
-	// Use effectiveStrictMode to infer strictness from the source (frontmatter), not just the CLI flag.
-	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.effectiveStrictMode(data.RawFrontmatter))
+	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", data.Slices.WorkflowPolicy.Strict())
 	// When a workflow_call trigger is present, pass the target_repo resolved by the
 	// resolve-host-repo step so it can be stored in aw_info.json for observability.
-	if hasWorkflowCallTrigger(data.On) && !data.InlinedImports {
+	if hasWorkflowCallTrigger(data.On) && !data.Slices.WorkflowPolicy.InlinedImports {
 		yaml.WriteString("          GH_AW_INFO_WORKFLOW_INPUTS: ${{ toJSON(inputs) }}\n")
 		yaml.WriteString("          GH_AW_INFO_TARGET_REPO: ${{ steps.resolve-host-repo.outputs.target_repo }}\n")
 	}
@@ -285,7 +284,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_COSTS: '%s'\n", escapedModelCostsJSON)
 		}
 	}
-	runtimeFeatures := runtimeVisibleFeatures(data.Features)
+	runtimeFeatures := runtimeVisibleFeatures(data.Slices.WorkflowPolicy.Features)
 	if systemPromptMode(data) != "" {
 		runtimeFeatures = maps.Clone(runtimeFeatures)
 		delete(runtimeFeatures, systemPromptFeature)

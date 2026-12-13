@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -421,7 +422,7 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 	data := &WorkflowData{
 		Name:                 "metadata",
 		WorkflowID:           "metadata",
-		InlinedImports:       true,
+		Slices:               FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
 		MainWorkflowMarkdown: "## agent: `reader`\n---\ndescription: |-\n" + strings.Repeat("  Read repository files carefully.\n", 800) + "  ${{ github.event.issue.body }}\nmodel: small\ntools: [Read]\n---\nBody\n## end agent: `reader`",
 	}
 	var output strings.Builder

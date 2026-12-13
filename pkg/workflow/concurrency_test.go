@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestCommentMemoryWorkflowConcurrencyNoCancellation(t *testing.T) {
@@ -250,7 +251,7 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 			workflowData: &WorkflowData{
 				On:                 "on:\n  pull_request:\n  workflow_dispatch:",
 				CommandOtherEvents: map[string]any{"pull_request": nil},
-				Features:           map[string]any{"group-concurrency-queue": false},
+				Slices:             FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"group-concurrency-queue": false}}},
 			},
 			isAliasTrigger: true,
 			expected: `concurrency:
@@ -454,9 +455,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 			name: "top-level concurrency can disable queue max feature",
 			workflowData: &WorkflowData{
 				On: "on:\n  schedule:\n    - cron: '0 0 * * *'",
-				Features: map[string]any{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"group-concurrency-queue": false,
-				},
+				}}},
 			},
 			isAliasTrigger: false,
 			expected: `concurrency:
@@ -711,9 +712,9 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			workflowData: &WorkflowData{
 				On:           "on:\n  schedule:\n    - cron: '0 0 * * *'",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				Features: map[string]any{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"group-concurrency-queue": false,
-				},
+				}}},
 			},
 			expected: `concurrency:
   group: "gh-aw-copilot-${{ github.workflow }}"`,

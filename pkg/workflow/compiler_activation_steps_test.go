@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -172,8 +173,8 @@ func TestActivationStepsAddCrossRepoGuidanceStep(t *testing.T) {
 
 	t.Run("skips for inlined imports", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			On:             "\"on\":\n  workflow_call:\n",
-			InlinedImports: true,
+			On:     "\"on\":\n  workflow_call:\n",
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
 		})
 
 		compiler.addActivationCrossRepoGuidanceStep(ctx)
@@ -237,7 +238,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 		prCheckout := false
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			On:              "on:\n  pull_request:\n  workflow_call:\n",
-			InlinedImports:  true,
+			Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
 			EngineConfig:    &EngineConfig{ID: "copilot", CopilotSDK: true},
 			CheckoutConfigs: []*CheckoutConfig{{PullRequest: &prCheckout}},
 		})
@@ -252,14 +253,14 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 	t.Run("SDK staging uses the callee ref when activation-context is current", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			On:             "on:\n  pull_request:\n  workflow_call:\n",
-			InlinedImports: true,
-			EngineConfig:   &EngineConfig{ID: "copilot", CopilotSDK: true},
+			On: "on:\n  pull_request:\n  workflow_call:\n",
+
+			EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
 			Slices: FeatureSlices{
 				ActivationChecks: activationchecks.Config{
 					ActivationContext: activationchecks.ActivationContextCurrent,
 				},
-			},
+				WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
 		})
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
@@ -271,9 +272,9 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 	t.Run("skips when checkout is disabled by action tag", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			Features: map[string]any{
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"action-tag": "v1.2.3",
-			},
+			}}},
 		})
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)

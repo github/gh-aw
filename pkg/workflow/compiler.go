@@ -375,7 +375,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	}
 
 	if needsAppTokenCheck {
-		if err := c.validateAppTokenPermissions(parsedWorkflow, c.effectiveStrictMode(workflowData.RawFrontmatter), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
+		if err := c.validateAppTokenPermissions(parsedWorkflow, workflowData.Slices.WorkflowPolicy.Strict(), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
 			return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
@@ -666,6 +666,7 @@ func (c *Compiler) compileWorkflowDataWithResult(workflowData *WorkflowData, mar
 
 	c.resetForCompile(workflowData, markdownPath)
 	defer c.clearCompileState()
+	workflowData = c.withCompileStrictOverrides(workflowData)
 
 	// Direct callers can reuse WorkflowData and change RunsOn between compiles.
 	// Parsed workflows already distinguish explicit runners from defaults.
@@ -684,7 +685,7 @@ func (c *Compiler) compileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	if err := c.withEffectiveStrictMode(workflowData.RawFrontmatter, func() error {
+	if err := c.withStrictMode(workflowData.Slices.WorkflowPolicy.Strict(), func() error {
 		return c.validateStrictFirewall("", nil, workflowData.SandboxConfig)
 	}); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)

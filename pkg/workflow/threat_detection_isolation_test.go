@@ -15,8 +15,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
-
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestThreatDetectionSplitEngineProviderIsolation(t *testing.T) {
@@ -327,7 +327,7 @@ func TestCopilotStepSummaryPath(t *testing.T) {
 	}{
 		{name: "agent", want: AgentStepSummaryPath},
 		{name: "external detection", workflowData: &WorkflowData{IsDetectionRun: true}, want: AgentStepSummaryPath},
-		{name: "inline detection", workflowData: &WorkflowData{IsDetectionRun: true, Features: map[string]any{"gh-aw-detection": false}}, want: constants.ThreatDetectionStepSummaryPath},
+		{name: "inline detection", workflowData: &WorkflowData{IsDetectionRun: true, Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}}}, want: constants.ThreatDetectionStepSummaryPath},
 	}
 
 	for _, tt := range tests {

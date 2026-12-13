@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -322,9 +323,9 @@ func TestCompileWorkflowData_RejectsDisabledSandboxInStrictMode(t *testing.T) {
 		RawFrontmatter: map[string]any{
 			"strict": true,
 		},
-		Features: map[string]any{
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			"dangerously-disable-sandbox-agent": true,
-		},
+		}}},
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{Disabled: true},
 		},
@@ -582,9 +583,9 @@ func TestValidateWorkflowData(t *testing.T) {
 				Command:         []string{"echo", "test"},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Features: map[string]any{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"action-mode": "invalid-mode",
-				},
+				}}},
 			},
 			strictMode:    false,
 			shouldError:   true,

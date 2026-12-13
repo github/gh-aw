@@ -101,14 +101,8 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if fc.TimeoutMinutes != nil {
 		result["timeout-minutes"] = fc.TimeoutMinutes.ToValue()
 	}
-	if fc.Strict != nil {
-		result["strict"] = *fc.Strict
-	}
 	if len(fc.Labels) > 0 {
 		result["labels"] = fc.Labels
-	}
-	if fc.GitHubApp != nil {
-		result["github-app"] = githubAppConfigToMap(fc.GitHubApp)
 	}
 
 	// Configuration sections
@@ -160,10 +154,7 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 		}
 	}
 
-	// Features and secrets
-	if fc.Features != nil {
-		result["features"] = fc.Features
-	}
+	// Secrets
 	if fc.Secrets != nil {
 		result["secrets"] = fc.Secrets
 	}
@@ -189,37 +180,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 		result["metadata"] = fc.Metadata
 	}
 
-	return result
-}
-
-func githubAppConfigToMap(app *GitHubAppConfig) map[string]any {
-	result := make(map[string]any)
-	if app.AppID != "" {
-		result["client-id"] = app.AppID
-	}
-	if app.PrivateKey != "" {
-		result["private-key"] = app.PrivateKey
-	}
-	if app.IgnoreIfMissing {
-		result["ignore-if-missing"] = true
-	}
-	if app.Owner != "" {
-		result["owner"] = app.Owner
-	}
-	if len(app.Repositories) > 0 {
-		repositories := make([]any, 0, len(app.Repositories))
-		for _, repository := range app.Repositories {
-			repositories = append(repositories, repository)
-		}
-		result["repositories"] = repositories
-	}
-	if len(app.Permissions) > 0 {
-		permissions := make(map[string]any, len(app.Permissions))
-		for permission, level := range app.Permissions {
-			permissions[permission] = level
-		}
-		result["permissions"] = permissions
-	}
 	return result
 }
 

@@ -45,12 +45,13 @@ type engineSetupResult struct {
 // - Strict mode validations
 func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, cleanPath string, content []byte, markdownDir string) (*engineSetupResult, error) {
 	orchestratorEngineLog.Printf("Setting up engine and processing imports")
+	mainStrict, mainFeatures := c.resolveEngineStagePolicy(result.Frontmatter)
 	mainModelPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
 	mainBudgets, err := decodeMainBudgets(result.Frontmatter)
 	if err != nil {
 		return nil, err
 	}
-	engineSetting, engineConfig, model, err := c.extractAndValidateEngineConfig(result.Frontmatter, mainModelPolicy.Model, mainBudgets)
+	engineSetting, engineConfig, model, err := c.extractAndValidateEngineConfig(result.Frontmatter, mainModelPolicy.Model, mainBudgets, mainStrict)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,7 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		return nil, err
 	}
 	preMergeNetwork := network.ApplyDefault(mainNetwork)
-	if err := c.runStrictFrontmatterValidations(result.Frontmatter, &preMergeNetwork); err != nil {
+	if err := c.runStrictFrontmatterValidations(result.Frontmatter, &preMergeNetwork, mainStrict, mainFeatures); err != nil {
 		return nil, err
 	}
 	engineSetting, engineConfig = c.applyEngineOverride(engineSetting, engineConfig)
@@ -67,7 +68,7 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err := c.validateEarlyEngineSetting(result.Frontmatter, engineSetting, engineConfig); err != nil {
 		return nil, c.formatUnknownEngineError(result, cleanPath, content, err)
 	}
-	importsResult, resolvedNetwork, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, engineSetting, mainNetwork)
+	importsResult, resolvedNetwork, err := c.processEngineImportsAndMerge(result, cleanPath, content, markdownDir, engineSetting, mainNetwork, mainStrict)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +116,7 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if _, ok := agenticEngine.(*AgyEngine); ok && model == "" {
 		model = constants.AgyDefaultModel
 	}
-	sandboxSlice, err = c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, networkPermissions, sandboxSlice, agenticEngine, importsResult)
+	sandboxSlice, err = c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, networkPermissions, sandboxSlice, agenticEngine, importsResult, mainStrict)
 	if err != nil {
 		return nil, err
 	}
@@ -135,9 +136,9 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	}, nil
 }
 
-func (c *Compiler) extractAndValidateEngineConfig(frontmatter map[string]any, topLevelModel string, mainBudgets budgets.Config) (string, *EngineConfig, string, error) {
+func (c *Compiler) extractAndValidateEngineConfig(frontmatter map[string]any, topLevelModel string, mainBudgets budgets.Config, strict bool) (string, *EngineConfig, string, error) {
 	setting, config, model := c.extractEngineConfig(frontmatter, topLevelModel, budgets.Resolve(mainBudgets, nil, budgets.Options{}))
-	if err := c.withEffectiveStrictMode(frontmatter, func() error {
+	if err := c.withStrictMode(strict, func() error {
 		return validateEngineCooldown(config)
 	}); err != nil {
 		return "", nil, "", err
@@ -219,10 +220,10 @@ func (c *Compiler) validateAndRegisterInlineEngineConfig(engineConfig *EngineCon
 	return nil
 }
 
-func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions) error {
-	return c.withEffectiveStrictMode(frontmatter, func() error {
+func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, strict bool, features map[string]any) error {
+	return c.withStrictMode(strict, func() error {
 		orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", c.strictMode)
-		if err := c.validateStrictMode(frontmatter, networkPermissions); err != nil {
+		if err := c.validateStrictMode(frontmatter, networkPermissions, features); err != nil {
 			orchestratorEngineLog.Printf("Strict mode validation failed: %v", err)
 			return err
 		}
@@ -244,9 +245,9 @@ func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, n
 	})
 }
 
-func (c *Compiler) withEffectiveStrictMode(frontmatter map[string]any, fn func() error) error {
+func (c *Compiler) withStrictMode(strict bool, fn func() error) error {
 	initialStrictMode := c.strictMode
-	c.strictMode = c.effectiveStrictMode(frontmatter)
+	c.strictMode = strict
 	defer func() {
 		c.strictMode = initialStrictMode
 	}()
@@ -288,6 +289,7 @@ func (c *Compiler) processEngineImportsAndMerge(
 	markdownDir string,
 	engineSetting string,
 	mainNetwork network.Config,
+	strict bool,
 ) (*parser.ImportsResult, network.Config, error) {
 	orchestratorEngineLog.Printf("Processing imports from frontmatter")
 	importCache := c.getSharedImportCache()
@@ -303,7 +305,7 @@ func (c *Compiler) processEngineImportsAndMerge(
 	if err := scanImportedMarkdownFiles(importsResult.ImportedFiles, markdownDir, importCache); err != nil {
 		return nil, network.Config{}, err
 	}
-	resolvedNetwork, err := c.resolveNetwork(result.Frontmatter, mainNetwork, importsResult)
+	resolvedNetwork, err := c.resolveNetwork(strict, mainNetwork, importsResult)
 	if err != nil {
 		orchestratorEngineLog.Printf("Network permissions resolution failed: %v", err)
 		return nil, network.Config{}, err
@@ -677,6 +679,7 @@ func (c *Compiler) runPostEngineValidations(
 	sandboxSlice sandbox.Config,
 	agenticEngine CodingAgentEngine,
 	importsResult *parser.ImportsResult,
+	strict bool,
 ) (sandbox.Config, error) {
 	sandboxConfig := sandboxConfigFromSlice(sandboxSlice)
 	enableFirewallByDefaultForCopilot(engineSetting, networkPermissions, sandboxConfig)
@@ -692,7 +695,7 @@ func (c *Compiler) runPostEngineValidations(
 	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{SandboxConfig: sandboxConfig, NetworkPermissions: networkPermissions}); err != nil {
 		return sandboxSlice, err
 	}
-	err := c.withEffectiveStrictMode(frontmatter, func() error {
+	err := c.withStrictMode(strict, func() error {
 		if err := validateEngineCooldown(engineConfig); err != nil {
 			return err
 		}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -130,7 +131,7 @@ func TestDurableWorkflowConcurrency(t *testing.T) {
 				WorkflowID:   "continuable",
 				On:           "on:\n  issues:\n  workflow_dispatch:\n",
 				EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
-				Features:     test.features,
+				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: test.features}},
 			}
 			concurrency := GenerateConcurrencyConfig(data, false)
 			require.Contains(t, concurrency, `group: "gh-aw-durable-continuable"`)

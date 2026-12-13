@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,9 +53,9 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 			},
 		},
 		Tools: map[string]any{},
-		Features: map[string]any{
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			"mcp-scripts": true,
-		},
+		}}},
 	}
 
 	compiler := &Compiler{}
@@ -165,9 +166,9 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 				"mode": "local",
 			},
 		},
-		Features: map[string]any{
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			"mcp-scripts": true,
-		},
+		}}},
 	}
 
 	compiler := &Compiler{}

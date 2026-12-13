@@ -62,7 +62,7 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 	// This requires the "dangerously-disable-sandbox-agent" feature to be explicitly enabled.
 	if sandboxConfig.Agent != nil && sandboxConfig.Agent.Disabled {
 		flag := string(constants.DangerouslyDisableSandboxAgentFeatureFlag)
-		value, found := getFeatureValueCaseInsensitive(workflowData.Features, flag)
+		value, found := getFeatureValueCaseInsensitive(workflowData.Slices.WorkflowPolicy.Features, flag)
 		enabled, isBoolean := value.(bool)
 		if !found || !isBoolean || !enabled {
 			return NewValidationError(

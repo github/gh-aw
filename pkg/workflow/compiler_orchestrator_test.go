@@ -547,7 +547,7 @@ Test content
 	assert.NotEmpty(t, workflowData.Concurrency, "Concurrency should be extracted")
 	assert.NotEmpty(t, workflowData.RunName, "RunName should be extracted")
 	assert.NotEmpty(t, workflowData.Env, "Env should be extracted")
-	assert.NotEmpty(t, workflowData.Features, "Features should be extracted")
+	assert.NotEmpty(t, workflowData.Slices.WorkflowPolicy.Features, "Features should be extracted")
 	assert.NotEmpty(t, workflowData.If, "If condition should be extracted")
 	assert.NotEmpty(t, workflowData.TimeoutMinutes, "TimeoutMinutes should be extracted")
 	assert.NotEmpty(t, workflowData.RunsOn, "RunsOn should be extracted")
