@@ -808,7 +808,7 @@ Mixed Markdown and YAML jobs and services workflow.
 				fetchDepths = append(fetchDepths, inputs["fetch-depth"])
 			}
 		}
-		require.Equal(t, []any{1}, fetchDepths, name)
+		require.Equal(t, []any{uint64(1)}, fetchDepths, name)
 	}
 
 	// Agent job receives merged services from both Markdown and YAML imports.
