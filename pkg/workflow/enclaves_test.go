@@ -790,10 +790,10 @@ Check the health endpoint.
 			require.NoError(t, err)
 			lock := strings.ReplaceAll(string(lockBytes), `\"`, `"`)
 			for _, want := range []string{`"tools": ["enclave_http_request"]`, `"enclaves":[{"server":`, `"readiness_timeout":15`, `"writable_paths":["/app/cache"]`, `"receipts":true`, `"max_requests":5`, `"timeout":45`} {
-				assert.True(t, strings.Contains(lock, want), "missing %s", want)
+				assert.Contains(t, lock, want)
 			}
 			for _, unwanted := range []string{`"sensitivity"`, `enclave_run_script`, `enclave_run_agent`, enclaveDynamicController, enclaveGitHubDelegationControlEndpointEnv, "cloud_hypervisor_setup_enclave_artifacts.sh", "localhost:3000"} {
-				assert.False(t, strings.Contains(lock, unwanted), "unexpected %s", unwanted)
+				assert.NotContains(t, lock, unwanted)
 			}
 			for _, marker := range []string{"cloud_hypervisor_setup_bundle.sh", `"cloudHypervisor":`, "GH_AW_CLOUD_HYPERVISOR_SUPERVISOR", "GH_AW_CLOUD_HYPERVISOR_ARTIFACT_MANIFEST", "Grant runner access to KVM"} {
 				assert.Equal(t, runtime != "docker", strings.Contains(lock, marker), marker)

@@ -4,6 +4,7 @@ package enclaves
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -383,7 +384,7 @@ func (c Config) Validate() error {
 		return nil
 	}
 	if len(c.Entries) > 1 && c.Server() != nil {
-		return fmt.Errorf("enclaves: a server must be the only entry; remove other executors")
+		return errors.New("enclaves: a server must be the only entry; remove other executors")
 	}
 	seenTypes := make(map[string]struct{}, len(c.Entries))
 	repositorySensitivities := make(map[string]string)

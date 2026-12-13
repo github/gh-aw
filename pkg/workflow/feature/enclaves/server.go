@@ -2,6 +2,7 @@ package enclaves
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -49,11 +50,11 @@ func checkServerFields(entry map[string]json.RawMessage) error {
 		}
 	}
 	if timeout, ok := entry["timeout"]; ok && emptyServerValue(timeout) {
-		return fmt.Errorf("server enclave timeout must be a positive integer")
+		return errors.New("server enclave timeout must be a positive integer")
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(entry["server"], &fields); err != nil || fields == nil {
-		return fmt.Errorf("enclaves[].server must be an object")
+		return errors.New("enclaves[].server must be an object")
 	}
 	for key, value := range fields {
 		switch key {
@@ -75,7 +76,7 @@ func checkServerFields(entry map[string]json.RawMessage) error {
 func checkServerLimitFields(value json.RawMessage) error {
 	var limits map[string]json.RawMessage
 	if err := json.Unmarshal(value, &limits); err != nil || limits == nil {
-		return fmt.Errorf("enclaves[].server.limits must be an object")
+		return errors.New("enclaves[].server.limits must be an object")
 	}
 	for field, limit := range limits {
 		switch field {
@@ -156,10 +157,13 @@ func validateServer(index int, entry *Entry) error {
 }
 
 func (l ServerLimits) validate(index int, vm bool) error {
-	if l.MemoryLimit != "" && !serverSizePattern.MatchString(l.MemoryLimit) {
+	const mib = 1 << 20
+	memory, ok := serverSizeBytes(l.MemoryLimit, 512*mib)
+	if !ok {
 		return fmt.Errorf("enclaves[%d].server.limits.memory_limit must be a positive size such as 512m", index)
 	}
-	if l.TmpfsLimit != "" && !serverSizePattern.MatchString(l.TmpfsLimit) {
+	tmpfs, ok := serverSizeBytes(l.TmpfsLimit, 64*mib)
+	if !ok {
 		return fmt.Errorf("enclaves[%d].server.limits.tmpfs_limit must be a positive size such as 64m", index)
 	}
 	if l.CPULimit != "" {
@@ -172,12 +176,10 @@ func (l ServerLimits) validate(index int, vm bool) error {
 		}
 	}
 	if vm {
-		const mib = 1 << 20
-		memory := serverSizeBytes(l.MemoryLimit, 512*mib)
 		if memory%mib != 0 || memory < 256*mib || memory > 8192*mib {
 			return fmt.Errorf("enclaves[%d].server.limits.memory_limit must be 256–8192 whole MiB for cloud-hypervisor", index)
 		}
-		if serverSizeBytes(l.TmpfsLimit, 64*mib) > memory/2 {
+		if tmpfs > memory/2 {
 			return fmt.Errorf("enclaves[%d].server.limits.tmpfs_limit must not exceed half of memory_limit for cloud-hypervisor", index)
 		}
 	}
@@ -199,20 +201,25 @@ func (l ServerLimits) validate(index int, vm bool) error {
 	return nil
 }
 
-// serverSizeBytes converts a size already checked against serverSizePattern.
-func serverSizeBytes(size string, fallback int64) int64 {
+func serverSizeBytes(size string, fallback int64) (int64, bool) {
 	if size == "" {
-		return fallback
+		return fallback, true
 	}
-	n, _ := strconv.ParseInt(size[:len(size)-1], 10, 64)
+	if !serverSizePattern.MatchString(size) {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(size[:len(size)-1], 10, 64)
+	if err != nil {
+		return 0, false
+	}
 	switch size[len(size)-1] {
 	case 'g', 'G':
-		return n << 30
+		return n << 30, true
 	case 'm', 'M':
-		return n << 20
+		return n << 20, true
 	case 'k', 'K':
-		return n << 10
+		return n << 10, true
 	default:
-		return n
+		return n, true
 	}
 }
