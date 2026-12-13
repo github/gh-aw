@@ -118,9 +118,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	} else if fc.Runtimes != nil {
 		result["runtimes"] = fc.Runtimes
 	}
-	if fc.Jobs != nil {
-		result["jobs"] = fc.Jobs
-	}
 
 	// Event and trigger configuration
 	if fc.On != nil {
@@ -180,9 +177,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	}
 	if fc.Container != nil {
 		result["container"] = fc.Container
-	}
-	if fc.Services != nil {
-		result["services"] = fc.Services
 	}
 
 	// Import and inclusion

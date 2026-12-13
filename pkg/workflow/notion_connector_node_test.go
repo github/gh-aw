@@ -5,17 +5,18 @@ package workflow
 import (
 	"bytes"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
 
 func TestNotionConnectorBundledNodeRuntime(t *testing.T) {
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err, "Node.js is required to verify the bundled connector runtime")
 	read, write := notionFrozenPlans(t)
 	readEncoded, err := read.Encode()
@@ -29,7 +30,7 @@ func TestNotionConnectorBundledNodeRuntime(t *testing.T) {
 	require.NoError(t, err)
 	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), node, "testdata/notion/runtime.cjs", runtime)
+	command := nodejstest.Command(t, "testdata/notion/runtime.cjs", runtime)
 	command.Stdin = bytes.NewReader(input)
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
@@ -37,7 +38,7 @@ func TestNotionConnectorBundledNodeRuntime(t *testing.T) {
 }
 
 func TestNotionConnectorGeneratedScriptSyntax(t *testing.T) {
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err)
 	source := strings.Replace(notionConsumerExample(t), "  staged: true\n", "", 1)
 	compiler, data, path, err := parseNotionConsumer(t, source)
@@ -65,8 +66,8 @@ func TestNotionConnectorGeneratedScriptSyntax(t *testing.T) {
 		require.True(t, ok)
 		code, _, ok := strings.Cut(rest, "\n"+strings.TrimSuffix(delimiter, "'")+"\n")
 		require.True(t, ok)
-		command := exec.CommandContext(t.Context(), node, "--check", "-")
-		command.Stdin = strings.NewReader(code)
+		scriptPath := nodejstest.Script(t, "safe_output_script_notion_add_comment.cjs", code)
+		command := nodejstest.Program(t, nodejs.Program{File: scriptPath, CheckOnly: true})
 		result, err := command.CombinedOutput()
 		require.NoError(t, err, "%s", result)
 	}

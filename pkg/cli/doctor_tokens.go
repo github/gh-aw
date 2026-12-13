@@ -288,9 +288,9 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 	}
 	// Scan compiler-resolved configuration rather than unrelated shared files.
 	sections := append([]string{
-		imports.MergedJobs, imports.MergedSteps, imports.MergedPreSteps,
+		imports.MergedSteps, imports.MergedPreSteps,
 		imports.MergedPreAgentSteps, imports.MergedPostSteps,
-		imports.CopilotSetupSteps, imports.MergedServices,
+		imports.CopilotSetupSteps,
 	}, imports.MergedEngines...)
 	for _, section := range sections {
 		if err := scanDoctorTokenSection(section, names, environments); err != nil {
@@ -313,7 +313,7 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
 			}
 		}
-		for _, sectionKey := range []string{"mcp-servers", "observability", "secret-masking", "checkout", "safe-outputs"} {
+		for _, sectionKey := range []string{"mcp-servers", "observability", "secret-masking", "checkout", "safe-outputs", "jobs", "services"} {
 			if section, ok := imported.Frontmatter[sectionKey]; ok {
 				if err := scanDoctorTokenValues(section, sectionKey, names, environments); err != nil {
 					if sectionKey == "safe-outputs" {
@@ -321,6 +321,18 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 					}
 					return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
 				}
+			}
+		}
+	}
+	for _, yamlImport := range imports.YAMLWorkflowImports {
+		if len(yamlImport.Jobs) > 0 {
+			if err := scanDoctorTokenValues(yamlImport.Jobs, "jobs", names, environments); err != nil {
+				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
+			}
+		}
+		if len(yamlImport.Services) > 0 {
+			if err := scanDoctorTokenValues(yamlImport.Services, "services", names, environments); err != nil {
+				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
 			}
 		}
 	}

@@ -6,17 +6,17 @@ import (
 	"bytes"
 	"io"
 	"net/http"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/require"
 )
 
 func TestLinearDevelopmentShorthandStaging(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for shared publication conformance")
 	}
 	root, err := filepath.Abs("../..")

@@ -303,7 +303,7 @@ func DownloadWorkflowLogsFromStdin(ctx context.Context, opts StdinLogsOptions) (
 					fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf("Parsed log for run %d → %s", processedRun.Run.DatabaseID, logMdPath)))
 				}
 			}
-			if err := parseFirewallLogs(result.LogsPath, opts.Verbose); err != nil {
+			if err := parseFirewallLogs(ctx, result.LogsPath, opts.Verbose); err != nil {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to parse firewall logs for run %d: %v", processedRun.Run.DatabaseID, err)))
 			} else {
 				firewallMdPath := filepath.Join(result.LogsPath, "firewall.md")

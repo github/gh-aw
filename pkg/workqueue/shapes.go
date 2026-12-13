@@ -64,32 +64,15 @@ var parameterTypes = map[string]reflect.Type{
 	"migrate":       reflect.TypeFor[WorkIDsParameters](),
 }
 
-var runtimeTypes = map[string]reflect.Type{
-	"constants":    reflect.TypeFor[runtimeConstantsRequest](),
-	"read":         reflect.TypeFor[runtimeReadRequest](),
-	"replay":       reflect.TypeFor[runtimeReplayRequest](),
-	"render":       reflect.TypeFor[runtimeRenderRequest](),
-	"render_log":   reflect.TypeFor[runtimeRenderLogRequest](),
-	"snapshot":     reflect.TypeFor[runtimeSnapshotRequest](),
-	"submit_work":  reflect.TypeFor[runtimeSubmitWorkRequest](),
-	"submit_graph": reflect.TypeFor[runtimeSubmitGraphRequest](),
-	"cancel_work":  reflect.TypeFor[runtimeCancelWorkRequest](),
-	"release":      reflect.TypeFor[runtimeReleaseRequest](),
-	"checkpoint":   reflect.TypeFor[runtimeCheckpointRequest](),
-}
-
 // WireTypes names every closed work queue wire record: records by name,
-// operations by kind, request parameters by "<kind>.parameters", and runtime
-// bridge requests by "runtime.<op>". The names are $defs keys of
-// actions/setup/js/wire_shapes.schema.json under "workqueue.".
+// operations by kind, and request parameters by "<kind>.parameters". The names
+// are $defs keys of actions/setup/js/wire_shapes.schema.json under
+// "workqueue.".
 func WireTypes() map[string]reflect.Type {
 	types := maps.Clone(recordTypes)
 	maps.Copy(types, operationTypes)
 	for kind, t := range parameterTypes {
 		types[kind+".parameters"] = t
-	}
-	for op, t := range runtimeTypes {
-		types["runtime."+op] = t
 	}
 	return types
 }

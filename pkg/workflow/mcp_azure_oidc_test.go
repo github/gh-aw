@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -132,11 +133,8 @@ func TestMCPAzureOIDCExpressionRoundTrip(t *testing.T) {
 	command := exec.Command("bash", "-c", "cat <<EOF\n{\n"+output.String()+"}\nEOF")
 	rendered, err := command.Output()
 	require.NoError(t, err)
-	command = exec.Command("node", "-e", `
-const fs = require("fs");
-const {resolveMCPConfigExpressions} = require("../../actions/setup/js/start_mcp_gateway.cjs");
-process.stdout.write(JSON.stringify(resolveMCPConfigExpressions(JSON.parse(fs.readFileSync(0, "utf8")))));
-`)
+	command = nodejstest.Command(t, nodejstest.Fixture(t, "mcp_azure_oidc_mcp_azure_oidc_expression_round_trip.cjs"))
+
 	command.Stdin = strings.NewReader(string(rendered))
 	command.Env = os.Environ()
 	tenant := "tenant\"\\\n$(printf unsafe)`printf unsafe`"

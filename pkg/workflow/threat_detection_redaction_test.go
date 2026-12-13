@@ -5,12 +5,13 @@ package workflow
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/goccy/go-yaml"
@@ -249,31 +250,14 @@ func TestDetectionRedactionSameEngineInheritedSecret(t *testing.T) {
 }
 
 func TestDetectionRedactionInlineSkipConclusion(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to verify the inline no-output conclusion")
 	}
 	// Loading is allowed, but a no-output conclusion must not read any payload.
-	script := `
-const { main } = require('../../actions/setup/js/parse_threat_detection_results.cjs');
-const assert = require('node:assert/strict');
-require('node:fs').readFileSync = () => { throw new Error('unexpected payload read'); };
-const outputs = {};
-global.core = {
-  info() {}, exportVariable() {},
-  error(message) { throw new Error(message); },
-  setFailed(message) { throw new Error(message); },
-  setOutput(name, value) { outputs[name] = value; },
-};
-main().then(() => {
-  assert.equal(outputs.conclusion, 'skipped');
-  assert.equal(outputs.success, 'true');
-  assert.equal(outputs.reason, '');
-}).catch(error => { console.error(error); process.exitCode = 1; });
-`
 	for _, warnMode := range []string{"false", "true"} {
 		t.Run("warn="+warnMode, func(t *testing.T) {
-			cmd := exec.Command(node, "-e", script)
+			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "threat_detection_redaction_detection_redaction_inline_skip_conclusion.cjs"))
+
 			cmd.Env = append(os.Environ(), "RUN_DETECTION=false", "GH_AW_DETECTION_CONTINUE_ON_ERROR="+warnMode)
 			output, err := cmd.CombinedOutput()
 			require.NoError(t, err, "%s", output)

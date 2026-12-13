@@ -38,7 +38,8 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 		acc.connectors = append(acc.connectors, ConnectorImport{Source: item.importPath, Registrations: registrations})
 	}
 
-	// Record each imported workflow's substituted frontmatter in BFS extraction order.
+	// Record each imported workflow's substituted frontmatter in shared BFS encounter order.
+	imported.Sequence = acc.nextImportSequence()
 	acc.frontmatters = append(acc.frontmatters, imported)
 
 	// Phase 3: Extract engine configuration (id, runtime, mcp timeouts, model preference).
@@ -56,8 +57,8 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 	// Phase 4: Extract scalar and builder-based configuration fields.
 	acc.extractConfigFields(fm, item.fullPath)
 
-	// Phase 5: Extract step and job fields and validate imported env conflicts.
-	acc.extractStepAndJobFields(fm)
+	// Phase 5: Extract pre-steps in BFS order and validate imported env conflicts.
+	acc.appendYAMLBuilderField(fm, "pre-steps", &acc.preStepsBuilder)
 	if err := validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath); err != nil {
 		return err
 	}

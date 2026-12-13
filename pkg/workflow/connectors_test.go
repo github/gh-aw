@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/stretchr/testify/assert"
@@ -179,7 +180,7 @@ func TestConnectorPlanEnvironmentCollision(t *testing.T) {
 
 func TestConnectorGeneratedSafeOutputHost(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to exercise the generated safe-output host")
 	}
 	for _, mode := range []struct {
@@ -227,7 +228,7 @@ assert.equal(call.options.shell, undefined);
 assert.equal(call.options.timeout, 25000);
 assert.equal(call.options.maxBuffer, 2097152);
 `, mode.runtime, source, mode.compiled || mode.runtime)
-			output, err := exec.CommandContext(t.Context(), "node", "-e", driver).CombinedOutput()
+			output, err := nodejstest.Command(t, nodejstest.Inline(t, driver)).CombinedOutput()
 			require.NoError(t, err, "%s", output)
 		})
 	}

@@ -1,6 +1,6 @@
 ---
 name: developer-internals
-description: "Internal gh-aw architecture: typed settings, feature slices, validation, pure session graders, safe output messages, schema validation, YAML compatibility, and MCP logs guardrail."
+description: "Internal gh-aw architecture: typed settings, feature slices, validation, pure session graders, safe output messages, schema validation, YAML compatibility, MCP logs guardrail, and Go-to-JavaScript calls (pkg/nodejs)."
 ---
 
 
@@ -16,12 +16,15 @@ Use this reference when working on the gh-aw compiler internals, typed settings 
 - [Session Graders](#session-graders)
 - [Safe Output Messages](#safe-output-messages)
 - [Schema Validation](#schema-validation)
+- [Calling JavaScript from Go](#calling-javascript-from-go)
 - [YAML Compatibility](#yaml-compatibility)
 - [MCP Logs Guardrail](#mcp-logs-guardrail)
 
 For new built-in graders or grading-semantic changes, follow
 [grader-integration](../grader-integration/SKILL.md) for JavaScript/Go wiring,
 parity tests, packaging, specification, and reference updates.
+
+To run JavaScript from Go, use `pkg/nodejs`; never execute or look up `node` elsewhere. See [Calling JavaScript from Go](#calling-javascript-from-go).
 
 ## Validation Architecture
 
@@ -573,6 +576,51 @@ For a closed record shared by Go and JavaScript:
 - Keep rules a field list cannot express (byte limits, error codes, cross-field rules) in code, with shared fixtures for parity.
 - Generate nothing for JSON one side only reads leniently: no code would read the field names.
 - Add no third-party dependency for schema generation or validation.
+
+## Calling JavaScript from Go
+
+- `pkg/nodejs` is the only package that executes or looks up `node`; never call `exec.Command("node", ...)` or `exec.LookPath("node")` elsewhere.
+- Load JavaScript only from files (embedded libraries via `nodejs.Embedded` or on-disk directories via `nodejs.Dir`), never from inline source strings.
+- Use `nodejs.Default()` for trusted modules; it shares one singleton Node.js process across the Go process.
+- Create a dedicated runtime with `nodejs.New(nodejs.Options{...})` and `defer rt.Close()` only for code that needs a private environment or executable.
+- Describe an exported `async function (request, host)` once with `nodejs.Bind[Req, Res](module, "export")`.
+- Invoke tasks with `nodejs.Call(ctx, rt, fn, request)`, or start them without waiting via `nodejs.Dispatch(ctx, rt, fn, request)` and collect results with `task.Wait()` / `task.Done()`.
+- Define `Req` and `Res` as closed structs whose `json` tags are the shared schema: a field without `omitempty`/`omitzero` is required, and missing or unknown top-level fields are rejected in both directions.
+- Every task runs in a fresh `worker_threads` isolate, in parallel, with absolute paths and the caller's environment (stripped of `NODE_OPTIONS` and `NODE_PATH`).
+- Use `fn.Env(...)`, `fn.Output(w)`, and `fn.Handle(name, h)` to set a task's environment, capture stdout/stderr diagnostics, and expose Go handlers that JavaScript awaits with `await host.call(name, args)`.
+- Throw an `Error` with a string `code` in JavaScript and inspect it in Go with `errors.As(err, &jsErr)` (`*nodejs.Error`).
+- Use `nodejs.Program` / `nodejs.Command` only for standalone program files (argv/stdin/stdout/exit code), long-lived servers, or code relying on the Node.js permission model (worker threads are outside `--permission`).
+- In Go tests, use `pkg/nodejs/nodejstest` (`nodejstest.Command`, `nodejstest.Program`, `nodejstest.Fixture`, `nodejstest.Inline`) with static fixtures under `<pkg>/testdata/nodejs/`.
+
+**Example (firewall summary bridge):**
+
+```go
+type firewallSummaryRequest struct {
+	LogsDir string `json:"logs_dir"`
+}
+
+type firewallSummaryReply struct {
+	Markdown string `json:"markdown"`
+}
+
+var summarizeFirewallLogs = nodejs.Bind[firewallSummaryRequest, firewallSummaryReply](
+	setup.JavaScript.Module("parse_firewall_logs.cjs"),
+	"summarize",
+)
+
+reply, err := nodejs.Call(ctx, nodejs.Default(), summarizeFirewallLogs, firewallSummaryRequest{LogsDir: absoluteLogsDir})
+```
+
+```js
+/**
+ * Go bridge entry point.
+ * @param {{logs_dir: string}} request
+ * @returns {{markdown: string}}
+ */
+function summarize(request) {
+  return { markdown: summarizeFirewallLogsDir(request.logs_dir) ?? "" };
+}
+```
 
 ## YAML Compatibility
 

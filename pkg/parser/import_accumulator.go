@@ -11,6 +11,7 @@ import (
 // a method to convert the accumulated state into the final ImportsResult.
 type importAccumulator struct {
 	frontmatters             []ImportedFrontmatter
+	yamlWorkflowImports      []ImportedYAMLWorkflow
 	connectors               []ConnectorImport
 	markdownBuilder          strings.Builder // imports with substituted inputs or schema defaults (compile-time substitution)
 	importPaths              []string        // Import paths for runtime-import macro generation
@@ -20,9 +21,7 @@ type importAccumulator struct {
 	actionPinSourceVersions  map[string]string
 	preStepsBuilder          strings.Builder
 	preAgentStepsBuilder     strings.Builder
-	servicesBuilder          strings.Builder
 	postStepsBuilder         strings.Builder
-	jobsBuilder              strings.Builder // Jobs from imported YAML workflows
 	engines                  []string
 	enginePrerequisites      map[string]EnginePrerequisites
 	plugins                  []string
@@ -57,6 +56,12 @@ func newImportAccumulator() *importAccumulator {
 	}
 }
 
+// nextImportSequence returns the next 1-based BFS encounter sequence shared
+// across Markdown frontmatters and YAML workflow imports.
+func (acc *importAccumulator) nextImportSequence() int {
+	return len(acc.frontmatters) + len(acc.yamlWorkflowImports) + 1
+}
+
 // toImportsResult converts the accumulated state to a final ImportsResult.
 // topologicalOrder is the result from topologicalSortImports.
 func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *ImportsResult {
@@ -72,6 +77,7 @@ func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *Import
 func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 	result := &ImportsResult{
 		Frontmatters:            acc.frontmatters,
+		YAMLWorkflowImports:     acc.yamlWorkflowImports,
 		Connectors:              acc.connectors,
 		MergedEngines:           acc.engines,
 		EnginePrerequisites:     acc.enginePrerequisites,
@@ -86,9 +92,7 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		ActionPinSourceVersions: acc.actionPinSourceVersions,
 		MergedPreSteps:          acc.preStepsBuilder.String(),
 		MergedPreAgentSteps:     acc.preAgentStepsBuilder.String(),
-		MergedServices:          acc.servicesBuilder.String(),
 		MergedPostSteps:         acc.postStepsBuilder.String(),
-		MergedJobs:              acc.jobsBuilder.String(),
 		AgentFile:               acc.agentFile,
 		SubAgentModels:          acc.subAgentModels,
 		SubAgents:               acc.subAgents,

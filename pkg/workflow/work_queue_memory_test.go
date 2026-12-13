@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
@@ -139,8 +140,7 @@ func TestWorkQueueMemoryConflictsAndRepeatedValidation(t *testing.T) {
 }
 
 func TestWorkQueueMemoryGeneratedWrapper(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to execute the generated preparation wrapper")
 	}
 	data := memoryWorker(workQueueMemoryFixture())
@@ -156,7 +156,7 @@ func TestWorkQueueMemoryGeneratedWrapper(t *testing.T) {
 	assignment := `{"dispatch_id":"d","claims":[{"handle":"h1","claim_id":"c1","work_id":"w1","work":{},"result_refs":[]}]}`
 	assignmentFile := filepath.Join(directory, "assignment.json")
 	require.NoError(t, os.WriteFile(assignmentFile, []byte(assignment), 0o400))
-	command := exec.Command(node, "-e", `(async()=>{const execute=await require(process.argv[1]).main();process.stdout.write(JSON.stringify(await execute({memory:{work_id:"w1"}})));})().catch(error=>{console.error(error);process.exitCode=1;});`, filename)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "work_queue_memory_work_queue_memory_generated_wrapper.cjs"), filename)
 	command.Env = append(os.Environ(), "GH_AW_CLAIM_ASSIGNMENT="+assignmentFile)
 	output, err := command.Output()
 	require.NoError(t, err)

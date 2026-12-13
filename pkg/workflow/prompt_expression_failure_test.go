@@ -3,11 +3,12 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -152,8 +153,7 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 
 func runGeneratedMetadataPrompt(t *testing.T, dir, generated string, values map[string]string) string {
 	t.Helper()
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for compiler-to-runtime coverage")
 	}
 	runtimeDir, err := filepath.Abs("../../actions/setup/js")
@@ -183,25 +183,8 @@ func runGeneratedMetadataPrompt(t *testing.T, dir, generated string, values map[
 	}
 	serialized, err := json.Marshal(steps)
 	require.NoError(t, err)
-	command := exec.Command(node, "-e", `
-const fs = require("fs"), path = require("path");
-const dir = process.argv[2];
-fs.mkdirSync(path.join(dir, "gh-aw", "prompts"), { recursive: true });
-fs.cpSync(path.join(process.argv[3], "..", "md"), path.join(dir, "gh-aw", "prompts"), { recursive: true });
-const core = { info() {}, debug() {}, warning() {}, setFailed(message) { throw new Error(message); } };
-const context = { payload: {}, repo: { owner: "github", repo: "gh-aw" } };
-const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-(async () => {
-  for (const step of JSON.parse(process.argv[1])) {
-    if (!step.With.Script) continue;
-    process.env = { ...process.env, RUNNER_TEMP: dir, GITHUB_WORKSPACE: dir, ...step.Env };
-    await new AsyncFunction("require", "core", "context", step.With.Script)(require, core, context);
-  }
-  const result = {};
-  for (const file of ["prompt.txt", "user.txt"]) result[file] = fs.readFileSync(path.join(dir, "gh-aw", "aw-prompts", file), "utf8");
-  process.stdout.write(JSON.stringify(result));
-})().catch(error => { console.error(error); process.exitCode = 1; });
-`, string(serialized), dir, runtimeDir)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "prompt_expression_failure_run_generated_metadata_prompt.cjs"), string(serialized), dir, runtimeDir)
+
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, string(output))
 	return string(output)

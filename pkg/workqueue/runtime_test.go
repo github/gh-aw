@@ -3,19 +3,19 @@ package workqueue
 import (
 	"bytes"
 	"context"
-	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 )
 
 func requireNode(t *testing.T) {
 	t.Helper()
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is not on PATH")
 	}
 }
@@ -23,7 +23,7 @@ func requireNode(t *testing.T) {
 func oneWorkLedger(t *testing.T) []byte {
 	t.Helper()
 	requireNode(t)
-	cmd := exec.Command("node", "-e", `const h=require("./actions/setup/js/work_queue_test_helpers.cjs");process.stdout.write(h.ledgerText(h.submit([],[h.work("a")])))`)
+	cmd := nodejstest.Command(t, nodejstest.Fixture(t, "work_queue_one_work_ledger.cjs"))
 	cmd.Dir = "../.."
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -36,16 +36,8 @@ func oneWorkLedger(t *testing.T) []byte {
 
 func TestRuntimeConstantsMatchJavaScript(t *testing.T) {
 	requireNode(t)
-	var got struct {
-		Version                 int      `json:"version"`
-		DefaultBranch           string   `json:"default_branch"`
-		FileName                string   `json:"file_name"`
-		OperationsPerCommit     int      `json:"operations_per_commit"`
-		LedgerBytes             int      `json:"ledger_bytes"`
-		WorkCancellationReasons []string `json:"work_cancellation_reasons"`
-		ReleaseReasons          []string `json:"release_reasons"`
-	}
-	if err := runRuntime(t.Context(), "", runtimeConstantsRequest{Op: "constants"}, &got); err != nil {
+	got, err := runRuntime(t.Context(), "", callConstants, runtimeConstantsRequest{})
+	if err != nil {
 		t.Fatalf("runRuntime(constants): %v", err)
 	}
 	if got.Version != Version {
@@ -68,75 +60,6 @@ func TestRuntimeConstantsMatchJavaScript(t *testing.T) {
 	}
 	if !slices.Equal(got.ReleaseReasons, ReleaseReasons) {
 		t.Errorf("release_reasons: got %v, want %v", got.ReleaseReasons, ReleaseReasons)
-	}
-}
-
-func TestRuntimeReportsMissingNode(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	err := runRuntime(t.Context(), "", runtimeConstantsRequest{Op: "constants"}, nil)
-	if !errors.Is(err, ErrRuntimeUnavailable) {
-		t.Fatalf("expected ErrRuntimeUnavailable, got %v", err)
-	}
-}
-
-func TestRuntimeCleansUpSources(t *testing.T) {
-	requireNode(t)
-	tempDir := t.TempDir()
-	t.Setenv("TMPDIR", tempDir)
-	t.Setenv("TMP", tempDir)
-	t.Setenv("TEMP", tempDir)
-
-	for _, tc := range []struct {
-		name    string
-		ctx     context.Context
-		op      string
-		wantErr bool
-	}{
-		{name: "success", ctx: t.Context(), op: "constants"},
-		{name: "failure", ctx: t.Context(), op: "invalid", wantErr: true},
-		{name: "cancelled", ctx: canceledContext(), op: "constants", wantErr: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			err := runRuntime(tc.ctx, "", runtimeConstantsRequest{Op: tc.op}, nil)
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("runRuntime error = %v, wantErr %v", err, tc.wantErr)
-			}
-			entries, err := os.ReadDir(tempDir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(entries) != 0 {
-				t.Fatalf("runtime left temporary files: %v", entries)
-			}
-		})
-	}
-}
-
-func canceledContext() context.Context {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	return ctx
-}
-
-func TestRuntimeReportsMalformedOutput(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell stub requires POSIX sh")
-	}
-	binDir := t.TempDir()
-	stub := filepath.Join(binDir, "node")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf 'not-json\\n'\n"), 0o700); err != nil {
-		t.Fatalf("write stub node: %v", err)
-	}
-	t.Setenv("PATH", binDir)
-	err := runRuntime(t.Context(), "", runtimeConstantsRequest{Op: "constants"}, nil)
-	if err == nil {
-		t.Fatal("expected error for malformed Node output, got nil")
-	}
-	if errors.Is(err, ErrRuntimeUnavailable) {
-		t.Fatalf("expected decode error rather than ErrRuntimeUnavailable, got %v", err)
-	}
-	if !strings.Contains(err.Error(), "failed to decode work queue runtime output") {
-		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
@@ -183,4 +106,59 @@ func TestReplaySnapshotResolvesRelativeFinishIntentsPath(t *testing.T) {
 	if !strings.Contains(string(replayed.FinishIntents), `"h1"`) {
 		t.Fatalf("expected finish intent h1 from relative path, got %s", string(replayed.FinishIntents))
 	}
+}
+
+func TestRuntimeCleansUpSources(t *testing.T) {
+	requireNode(t)
+	missingLog := filepath.Join(t.TempDir(), "missing.jsonl")
+	tempDir := t.TempDir()
+	if err := nodejs.Default().Close(); err != nil {
+		t.Fatalf("close shared runtime: %v", err)
+	}
+	t.Cleanup(func() { _ = nodejs.Default().Close() })
+	t.Setenv("TMPDIR", tempDir)
+	t.Setenv("TMP", tempDir)
+	t.Setenv("TEMP", tempDir)
+
+	for _, tc := range []struct {
+		name    string
+		call    func() error
+		wantErr bool
+	}{
+		{name: "success", call: func() error {
+			_, err := runRuntime(t.Context(), "", callConstants, runtimeConstantsRequest{})
+			return err
+		}},
+		{name: "failure", wantErr: true, call: func() error {
+			_, err := runRuntime(t.Context(), "", callReplay, runtimeReplayRequest{LogPath: missingLog})
+			return err
+		}},
+		{name: "cancelled", wantErr: true, call: func() error {
+			_, err := runRuntime(canceledContext(), "", callConstants, runtimeConstantsRequest{})
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.call()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("runRuntime error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if err := nodejs.Default().Close(); err != nil {
+				t.Fatalf("close shared runtime: %v", err)
+			}
+			entries, err := os.ReadDir(tempDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 0 {
+				t.Fatalf("runtime left temporary files: %v", entries)
+			}
+		})
+	}
+}
+
+func canceledContext() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
 }

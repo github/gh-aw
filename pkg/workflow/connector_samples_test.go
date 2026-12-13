@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -232,7 +234,7 @@ Review.
 }
 
 func TestConnectorSamplesReplayThroughMCP(t *testing.T) {
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err)
 	c, root := awConnectorCompiler(t)
 	data, err := c.ParseWorkflowString(awConnectorHeader+awConnectorSource(t)+`safe-outputs:
@@ -256,7 +258,7 @@ Review.
 	require.NoError(t, err)
 	driver, err := filepath.Abs("../../actions/setup/js/apply_samples.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), node, driver)
+	command := nodejstest.Command(t, driver)
 	command.Env = []string{
 		"PATH=" + os.Getenv("PATH"), "RUNNER_TEMP=" + root, "GITHUB_WORKSPACE=" + root,
 		"GITHUB_REPOSITORY=fixture/fixture", "GH_AW_SAFE_OUTPUTS_CONFIG_PATH=" + configPath,
@@ -343,7 +345,8 @@ func TestConnectorSamplesRuntimeValuesCannotInjectReplayControl(t *testing.T) {
 				head := runGit("rev-parse", "HEAD")
 				driver, err := filepath.Abs("../../actions/setup/js/apply_samples.cjs")
 				require.NoError(t, err)
-				command := exec.CommandContext(t.Context(), "node", driver)
+				command := nodejstest.Command(t, driver)
+
 				command.Env = []string{
 					"PATH=" + os.Getenv("PATH"), "TMPDIR=" + root, "RUNNER_TEMP=" + root, "GITHUB_WORKSPACE=" + root,
 					"GITHUB_REPOSITORY=fixture/fixture", "GH_AW_SAFE_OUTPUTS_CONFIG_PATH=" + configPath,
