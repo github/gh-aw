@@ -147,6 +147,7 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 		"ambient-folders":        []any{"../outside-repo"},
 		"observability":          map[string]any{"otlp": map[string]any{"if-missing": 123}},
 		"checkout":               true,
+		"skills":                 "non-array-shape",
 		dailyaicredits.FieldName: map[string]any{"backend": "repo-memory"},
 	}
 	before, err := json.Marshal(frontmatter)
@@ -159,6 +160,7 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 	assert.NotContains(t, config.ToMap(), budgets.FieldMaxAICredits)
 	assert.NotContains(t, config.ToMap(), "ambient-folders")
 	assert.NotContains(t, config.ToMap(), "secret-masking")
+	assert.NotContains(t, config.ToMap(), "skills")
 
 	after, err := json.Marshal(frontmatter)
 	require.NoError(t, err)

@@ -49,7 +49,6 @@ func (c *Compiler) buildInitialWorkflowData(
 	}
 
 	parsedFrontmatter := toolsResult.parsedFrontmatter
-	skillRefs := extractFrontmatterSkillReferences(parsedFrontmatter)
 	pluginRefs := mergeFrontmatterPluginReferences(parsedFrontmatter, importsResult.MergedPlugins, importsResult.MergedPluginObjects)
 	var sandboxEngineID string
 	if engineSetup.engineConfig != nil {
@@ -75,8 +74,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		ImportedFiles:             importsResult.ImportedFiles,
 		ImportedMetadataDocuments: importsResult.MetadataDocuments,
 		routingHashImports:        importsResult.RoutingHashImports,
-		Skills:                    skillRefsToStrings(skillRefs),
-		SkillReferences:           skillRefs,
 		Plugins:                   pluginRefsToStrings(pluginRefs),
 		PluginReferences:          pluginRefs,
 		ImportedMarkdown:          toolsResult.importedMarkdown, // Only imports WITH inputs

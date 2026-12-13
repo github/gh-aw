@@ -28,6 +28,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
@@ -99,6 +100,8 @@ type FeatureSlices struct {
 	Experiments experiments.Config
 
 	Runtimes runtimes.Resolved
+
+	Skills skills.Config
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

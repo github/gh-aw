@@ -3,6 +3,9 @@ package workflow
 import (
 	"fmt"
 	"os"
+	"slices"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
 // resolveFrontmatterSkillRefs pins non-SHA remote skill refs (owner/repo[/path]@ref) to
@@ -13,11 +16,19 @@ import (
 // recommending an explicit ref. Local skill paths and GitHub Actions expressions are
 // ignored.
 //
-// data.SkillReferences and data.Skills are always populated together from the same
-// frontmatter "skills" entries (in the same order), so resolving SkillReferences and
-// mirroring the result into Skills keeps both in sync without resolving each entry twice.
+// data.Slices.Skills owns the resolved skills config; pinning clones and updates
+// data.Slices.Skills and mirrors the result into the compatibility fields
+// data.SkillReferences and data.Skills until 02p removes them.
 func (c *Compiler) resolveFrontmatterSkillRefs(data *WorkflowData, markdownPath string) {
 	if data == nil {
+		return
+	}
+	if data.Slices.Skills.Enabled() {
+		pinned := skills.Config{References: slices.Clone(data.Slices.Skills.References)}
+		for i := range pinned.References {
+			pinned.References[i].Skill = c.resolveSkillRefSpec(data, markdownPath, pinned.References[i].Skill, i)
+		}
+		applySkillsSlice(data, pinned)
 		return
 	}
 	if len(data.SkillReferences) > 0 {
