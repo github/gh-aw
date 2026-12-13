@@ -1,4 +1,15 @@
-# Agent Performance Analyzer - Latest Run (2026-12-09)
+# Agent Performance Analyzer - Latest Run (2026-12-13)
+
+## 2026-12-13 run (noop; weekly discussion due Mon 2026-12-14)
+- Data basis: `metrics/latest.json` 24h window (2026-12-12T02:47Z to 2026-12-13T02:47Z), `collection_status: partial`, `github_api_fallback`. 1,981 runs, 1,175 executed, 986 succeeded (83.9%). 10-day trend is 80-86% excluding 12-09 (64.1%). Quality, token, cost, and safe-output fields are null, so no quality scores.
+- Bottom (executed >= 3, non-command): pr-projections 0/3 (first seen in this snapshot, low sample); eslint-monster and eslint-refiner 0/9 each (unchanged); scooby-doo-dispatcher 1/23 (4.3%).
+- New signal: ponytail-reviewer 22/37 (59.5%) and test-quality-sentinel 25/39 (64.1%), down from about 90% on 12-07 to 12-12. Both fail on the same pull_request timestamps (04:44Z run 49068118591 and 49068118458; 00:24Z 49045465066 and 49045464998), which suggests a shared cause. `get_job_logs` is integrity-filtered, so the root cause is unverified.
+- Top: pr-sous-chef 109/109, issue-monster 87/87, auto-triage-issues 50/50, aw-failure-investigator 48/48.
+- Gating, reported separately: squad 107 action_required and 234 skipped, 0 executed (approval/trigger gating, not scored). q 84 skipped (command gating, expected). Action_required outside squad: ai-moderator 5, pr-specification-reviewer 4.
+- Tracker check: title searches for scooby, eslint, and pr-projections were integrity-filtered (about 30 items removed per query), so open-tracker status is unconfirmed.
+- Pattern labels: none assigned. Output counts are null.
+- Actions: none filed. Emitted `noop`.
+- Next run (Mon 2026-12-14): weekly discussion with 7-day trend. Recheck ponytail-reviewer and test-quality-sentinel 24h rates, pr-projections, and the squad action_required count.
 
 ## 2026-12-12 run (noop; weekly discussion due Mon 2026-12-14)
 - Data basis: `metrics/latest.json` partial window (2026-12-11T02:43Z to 2026-12-12T02:43Z, 19.16 of 24 h), `collection_status: partial`, `github_api_fallback`. 378 workflows, 2,083 completed runs, 1,068 executed, 903 succeeded (84.6% of executed; was 84.2% in the 12-11 window). Quality, token, cost, and safe-output fields are null, so no quality scores.

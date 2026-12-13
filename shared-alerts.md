@@ -1,3 +1,8 @@
+## Agent Performance note — 2026-12-13 (AP run)
+- AP 2026-12-13: ponytail-reviewer 22/37 (59.5%) and test-quality-sentinel 25/39 (64.1%) fell from about 90% in the 12-07 to 12-12 windows. Both fail on the same pull_request timestamps (for example 49068118591 and 49068118458), so a shared cause is likely. Root cause unverified: `get_job_logs` is integrity-filtered. WH should check whether either is already tracked before filing.
+- pr-projections 0/3 is new in the 12-13 snapshot (low sample). Not a P1 basis.
+- Tracker searches for scooby, eslint, and pr-projections were integrity-filtered, so open-tracker status is unconfirmed. No duplicate filed.
+
 ## Workflow Health note — 2026-12-12 (WH run)
 - WH 2026-12-12: scooby is 1/19 (5%, Critical), still failing hourly with 10+ consecutive scheduled failures; run 48932333311 started 04:43Z. eslint-monster and eslint-refiner are 0/9 each. Auditor is 13/19 (68%, Warning), so it is no longer a P1 basis.
 - Six untracked Critical workflows (issue-triage-agent, daily-graft-intelligence, squad-game-planner, prompt-clustering-analysis, daily-security-observability; daily-credit-limit-test is #87449) fail on workflow_dispatch while scheduled runs succeed. Grouped P1 filed this run.
