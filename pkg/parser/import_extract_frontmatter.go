@@ -55,7 +55,6 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 	}
 
 	// Phase 4: Extract scalar and builder-based configuration fields.
-	acc.extractConfigFields(fm, item.fullPath)
 
 	// Phase 5: Extract pre-steps in BFS order and validate imported env conflicts.
 	acc.appendYAMLBuilderField(fm, "pre-steps", &acc.preStepsBuilder)
