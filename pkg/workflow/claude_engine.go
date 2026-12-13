@@ -296,7 +296,7 @@ func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *WorkflowData, toolsWithM
 			delete(allowedToolsInput, "work-queue")
 		}
 	}
-	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(allowedToolsInput, workflowData.SafeOutputs, workflowData.CacheMemoryConfig, workflowData.DriveMemoryConfig, workflowData.MCPScripts, workflowData.SandboxConfig, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
+	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(allowedToolsInput, workflowData.SafeOutputs, workflowData.CacheMemoryConfig, workflowData.DriveMemoryConfig, &workflowData.Slices.MCPScripts, workflowData.SandboxConfig, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
 	if workflowData.Slices.LSP.MCPEnabled() {
 		for _, name := range lspMCPTools(workflowData) {
 			if allowedTools != "" {

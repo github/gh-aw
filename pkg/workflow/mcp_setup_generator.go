@@ -237,7 +237,7 @@ func collectMCPTools(workflowData *WorkflowData) []string {
 	if workflowData.RepoMemoryConfig.ledgerEntry() != nil {
 		mcpTools = append(mcpTools, "ledger")
 	}
-	if IsMCPScriptsEnabled(workflowData.MCPScripts) {
+	if workflowData.Slices.MCPScripts.Enabled() {
 		mcpTools = append(mcpTools, "mcp-scripts")
 	}
 	if enclavesEnabled(workflowData) {

@@ -60,8 +60,8 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 	if workflowData.ParsedTools != nil {
 		detectFromMCPConfigs(workflowData.ParsedTools, requirements)
 	}
-	if workflowData.MCPScripts != nil {
-		detectFromMCPScripts(workflowData.MCPScripts, requirements)
+	if workflowData.Slices.MCPScripts.Enabled() {
+		detectFromMCPScripts(&workflowData.Slices.MCPScripts, requirements)
 	}
 	detectFromInlineEngineDriver(workflowData, requirements)
 

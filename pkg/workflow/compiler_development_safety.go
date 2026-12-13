@@ -36,7 +36,7 @@ func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
 	if len(data.ResolvedMCPServers) > 0 || (data.ParsedTools != nil && len(data.ParsedTools.Custom) > 0) {
 		unsupported = append(unsupported, "custom MCP servers")
 	}
-	if data.MCPScripts != nil {
+	if data.Slices.MCPScripts.Enabled() {
 		unsupported = append(unsupported, "mcp-scripts")
 	}
 	unsupported = append(unsupported, dryRunResolvedOutputEffects(data)...)

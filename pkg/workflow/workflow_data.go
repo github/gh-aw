@@ -112,7 +112,6 @@ type WorkflowData struct {
 	SandboxConfig                  *SandboxConfig           // parsed sandbox configuration (AWF or SRT)
 	SafeOutputs                    *SafeOutputsConfig       // output configuration for automatic output routes
 	SafeOutputsInputEnvVars        map[string]string        // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
-	MCPScripts                     *MCPScriptsConfig        // mcp-scripts configuration for custom MCP tools
 	LabelNames                     []string                 // label names that must match for pull_request_target labeled events (on.labels)
 	IssueStatusFilter              *IssueStatusFilterConfig // captured issues.status_changed transition filters
 	CacheMemoryConfig              *CacheMemoryConfig       // parsed cache-memory configuration

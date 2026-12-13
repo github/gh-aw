@@ -152,7 +152,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 	if hasRestrictedBashAllowlist {
 		effectiveWorkflowData := buildCLIWorkflowDataForMounts(workflowData, tools, safeOutputs, mcpScripts)
 
-		for _, serverName := range getMountedCLIServerNamesIfBashRestricted(effectiveWorkflowData, tools, safeOutputs, mcpScripts) {
+		for _, serverName := range getMCPCLIServerNames(effectiveWorkflowData) {
 			args = append(args, "--allow-tool", fmt.Sprintf("shell(%s:*)", serverName))
 		}
 		// When playwright is configured in CLI mode, playwright-cli must be executable.

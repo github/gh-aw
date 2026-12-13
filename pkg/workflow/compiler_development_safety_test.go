@@ -24,7 +24,7 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 		{"on.steps", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}}}},
 		{"custom MCP servers", WorkflowData{ResolvedMCPServers: map[string]any{"external": map[string]any{"command": "unsafe"}}}},
 		{"custom MCP servers", WorkflowData{ParsedTools: &Tools{Custom: map[string]MCPServerConfig{"external": {Command: "unsafe"}}}}},
-		{"mcp-scripts", WorkflowData{MCPScripts: &MCPScriptsConfig{}}},
+		{"mcp-scripts", WorkflowData{Slices: FeatureSlices{MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{"tool": {Run: "echo unsafe"}}}}}},
 		{"safe-outputs.scripts", WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"publish": {}}}}},
 		{"permissions.id-token", WorkflowData{Permissions: "permissions:\n  id-token: write\n"}},
 		{"on.permissions.id-token", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Permissions: &activationhooks.Permissions{Scopes: map[string]string{"id-token": "write"}}}}}},
@@ -252,6 +252,7 @@ func TestDryRunRejectsImportedHostEffects(t *testing.T) {
 	for _, declaration := range []string{
 		"pre-steps:\n  - run: echo host-script\n",
 		"mcp-servers:\n  external:\n    command: npx\n    args: [external-server]\n    allowed: [read]\n",
+		"mcp-scripts:\n  imported-tool:\n    description: Imported script\n    run: echo imported\n",
 		"permissions:\n  id-token: write\n",
 	} {
 		t.Run(strings.Split(declaration, ":")[0], func(t *testing.T) {
@@ -275,7 +276,11 @@ Analyze the repository.
 			c.SetSkipValidation(true)
 			c.SetApprove(true)
 			c.SetDryRun(true)
-			require.ErrorContains(t, c.CompileWorkflow(path), "--dry-run cannot safely execute")
+			err := c.CompileWorkflow(path)
+			require.ErrorContains(t, err, "--dry-run cannot safely execute")
+			if strings.HasPrefix(declaration, "mcp-scripts:") {
+				require.ErrorContains(t, err, "mcp-scripts")
+			}
 			require.NoFileExists(t, filepath.Join(dir, "workflow.lock.yml"))
 		})
 	}

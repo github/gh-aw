@@ -394,9 +394,11 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 				},
 			},
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"query": {Name: "query", Description: "test", Script: "return {};"},
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"query": {Name: "query", Description: "test", Script: "return {};"},
+						},
 					},
 				},
 				ParsedTools: &Tools{

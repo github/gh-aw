@@ -54,11 +54,13 @@ func TestConformanceTransportsWithoutGitHubMCP(t *testing.T) {
 	data := &WorkflowData{
 		Tools:       source.Tools,
 		ParsedTools: NewTools(source.Tools),
-		Slices:      FeatureSlices{WorkQueue: mustDecodeWorkQueueTest(t, source.Tools["work-queue"])},
+		Slices: FeatureSlices{
+			WorkQueue: mustDecodeWorkQueueTest(t, source.Tools["work-queue"]),
+			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+				"conformance-challenge": {Script: "return 'nonce';"},
+			}},
+		},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-		MCPScripts: &MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-			"conformance-challenge": {Script: "return 'nonce';"},
-		}},
 	}
 	require.ElementsMatch(t, []string{"mcpscripts", "safeoutputs", "work-queue"}, getMCPCLIServerNames(data))
 	require.False(t, primaryGitHubMCPEnabled(data))
