@@ -11,11 +11,6 @@ var skillsFrontmatterLog = logger.New("workflow:skills_frontmatter")
 // switches downstream compiler readers directly onto the skills slice.
 type SkillReference = skills.Reference
 
-// looksLikeAmbiguousSHA delegates to the skills slice until plugins migrates to its own slice.
-func looksLikeAmbiguousSHA(ref string) bool {
-	return skills.LooksLikeAmbiguousSHA(ref)
-}
-
 // parsedSkillRefSpec is a compatibility projection of skills.ParsedSpec used by
 // plugin helpers and skills readers until 01z and 02p migrate them.
 type parsedSkillRefSpec struct {

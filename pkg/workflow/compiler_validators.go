@@ -237,10 +237,7 @@ func (c *Compiler) validateToolConfiguration(workflowData *WorkflowData, markdow
 	}
 	c.emitGeneralToolWarnings(workflowData, markdownPath)
 	c.resolveFrontmatterSkillRefs(workflowData, markdownPath)
-	if err := c.validatePlugins(workflowData); err != nil {
-		return err
-	}
-	if err := c.validatePluginSupport(workflowData); err != nil {
+	if err := c.validateResolvedPlugins(workflowData); err != nil {
 		return err
 	}
 	if err := c.resolveFrontmatterPluginRefs(workflowData); err != nil {
@@ -667,7 +664,7 @@ var experimentalFeatureChecks = []struct {
 		return len(w.LSP) > 0 || w.LSPStructuralDiffs || len(w.lspMCPExtensions) > 0
 	}},
 	{"enclaves", hasCloudHypervisorEnclaves},
-	{"plugins", func(w *WorkflowData) bool { return len(w.Plugins) > 0 }},
+	{"plugins", isPluginsEnabled},
 	{"drive-memory", func(w *WorkflowData) bool { return w.DriveMemoryConfig != nil && len(w.DriveMemoryConfig.Drives) > 0 }},
 	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.ExperimentConfigs) }},
 	{"issue-intent", hasIssueIntentEnabled},
