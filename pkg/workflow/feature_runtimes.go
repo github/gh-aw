@@ -70,6 +70,9 @@ func decodeRelaxedRuntimes(section any) runtimes.Config {
 				cleanEntry[key] = val
 			}
 		}
+		if len(entryMap) > 0 && len(cleanEntry) == 0 {
+			continue
+		}
 		if cfg, err := runtimes.Decode(map[string]any{id: cleanEntry}); err == nil {
 			if entry, ok := cfg.Entries[id]; ok {
 				entries[id] = entry

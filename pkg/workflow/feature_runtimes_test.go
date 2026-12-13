@@ -183,11 +183,24 @@ External documentation imported with relaxed validation.
 `
 	require.NoError(t, os.WriteFile(filepath.Join(docsDir, "ci-notes.md"), []byte(externalDoc), 0o644))
 
+	metadataDoc := `---
+title: Runtime Notes
+runtimes:
+  node:
+    version: false
+    notes: "Not a runtime override"
+---
+
+Metadata-only runtime entry after filtering.
+`
+	require.NoError(t, os.WriteFile(filepath.Join(docsDir, "runtime-notes.md"), []byte(metadataDoc), 0o644))
+
 	mainContent := `---
 on: workflow_dispatch
 engine: copilot
 imports:
   - ../docs/ci-notes.md
+  - ../docs/runtime-notes.md
 ---
 
 Test workflow body.

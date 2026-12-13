@@ -1,7 +1,7 @@
 # ADR-88155: Resolve Runtimes Settings Only in the Runtimes Slice
 
 **Date**: 2026-12-13\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [PR #88155](https://github.com/github/gh-aw/pull/88155), [Issue #88145](https://github.com/github/gh-aw/issues/88145)
 
@@ -27,7 +27,7 @@ Evidence: a search of non-test Go under `pkg/` and `cmd/` finds no remaining ref
 
 1. **Add `pkg/workflow/feature/runtimes` as the only decoder, validator, and resolver for `runtimes`.** `Decode` validates one section. `Resolve(main, imports)` returns `Resolved{Merged, Main, RunInstallScripts}`.
 2. **Keep the current precedence.** For each runtime ID, a later import replaces earlier imports and main entries wholesale. `RunInstallScripts` is true when main or any import sets `runtimes.node.run-install-scripts: true`. Only `node` counts.
-3. **Resolve main and each ordered import in the compiler adapter** (`pkg/workflow/feature_runtimes.go`). Imports using relaxed validation (Markdown outside `.github/workflows`) drop invalid keys instead of failing.
+3. **Resolve main and each ordered import in the compiler adapter** (`pkg/workflow/feature_runtimes.go`). Imports using relaxed validation (Markdown outside `.github/workflows`) drop invalid properties instead of failing. An entry with only invalid properties does not replace a valid earlier entry.
 4. **Populate the existing compatibility views from slice output.** `WorkflowData.Runtimes` gets the merged view. `FrontmatterConfig.Runtimes` and `RuntimesTyped` get the main-only view.
 5. **Delete the import resolver's producers** (`MergedRuntimes`, `MergedRunInstallScripts`) and the `mergeRuntimes` and `resolveRunInstallScripts` helpers. The follow-up PR moves readers to the slice and removes the compatibility fields.
 
@@ -49,5 +49,7 @@ Evidence: a search of non-test Go under `pkg/` and `cmd/` finds no remaining ref
 **Negative**
 
 - Two shapes coexist until the follow-up PR: the `Resolved` slice and the legacy `map[string]any` and `RuntimesConfig` views. The compatibility copies could drift before they are removed.
-- Main-workflow validation is stricter. The slice rejects unknown runtime properties and wrong-typed values, and `ParseFrontmatterConfig` now returns an error for them. The previous typed parser silently skipped such entries. Whether the JSON schema already rejects these cases was not checked in this draft.
+- The typed frontmatter parser now reports invalid runtime properties rather than silently skipping them.
 - Relaxed imports (Markdown outside `.github/workflows`) silently drop invalid keys, so typos in those files are not reported.
+
+Reviewed by the PR author.
