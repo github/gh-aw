@@ -4,6 +4,7 @@ package enclaves
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -72,12 +73,12 @@ type Repository struct {
 	Sensitivity string `json:"sensitivity"`
 }
 
-// Entry configures one AWF-owned, finite-disclosure private repository executor.
-// Each executor type (script or agent) may appear at most once.
+// Entry configures one AWF repository executor or a standalone HTTP server.
 type Entry struct {
 	Script         *ScriptConfig  `json:"script,omitempty"`
 	Agent          *AgentConfig   `json:"agent,omitempty"`
-	Repos          []*Repository  `json:"repos"`
+	Server         *ServerConfig  `json:"server,omitempty"`
+	Repos          []*Repository  `json:"repos,omitempty"`
 	Dynamic        *DynamicPolicy `json:"dynamic,omitempty"`
 	Runtime        string         `json:"runtime,omitempty"`
 	Image          string         `json:"image,omitempty"`
@@ -186,10 +187,31 @@ func (c Config) Enabled() bool {
 	return len(c.Entries) > 0
 }
 
+// Server returns the configured HTTP server, or nil for repository executors.
+func (c Config) Server() *ServerConfig {
+	for _, entry := range c.Entries {
+		if entry != nil && entry.Server != nil {
+			return entry.Server
+		}
+	}
+	return nil
+}
+
+// IsCloudHypervisor includes the server runtime default, unlike repository executors.
+func (e *Entry) IsCloudHypervisor() bool {
+	if e == nil {
+		return false
+	}
+	if e.Server != nil {
+		return e.Server.Runtime == "" || e.Server.Runtime == RuntimeCloudHypervisor
+	}
+	return e.Runtime == RuntimeCloudHypervisor
+}
+
 // HasCloudHypervisor reports whether any enclave entry selects the cloud-hypervisor runtime.
 func (c Config) HasCloudHypervisor() bool {
 	for _, entry := range c.Entries {
-		if entry != nil && entry.Runtime == RuntimeCloudHypervisor {
+		if entry.IsCloudHypervisor() {
 			return true
 		}
 	}
@@ -255,6 +277,9 @@ func (c Config) EnabledTools() []string {
 			tools = append(tools, "enclave_run_agent")
 			agentEnabled = true
 		}
+		if entry.Server != nil {
+			tools = append(tools, "enclave_http_request")
+		}
 	}
 	return tools
 }
@@ -285,10 +310,16 @@ func (c Config) AgentRepositories() []*Repository {
 	return repos
 }
 
-// Executor returns the entry's executor kind ("script" or "agent") if unambiguous.
+// Executor returns the entry's executor kind if unambiguous.
 func (e *Entry) Executor() (string, bool) {
 	if e == nil {
 		return "", false
+	}
+	if e.Server != nil {
+		if e.Script != nil || e.Agent != nil {
+			return "", false
+		}
+		return "server", true
 	}
 	if e.Script != nil && e.Agent == nil {
 		return "script", true
@@ -347,6 +378,9 @@ func (c Config) Validate() error {
 	if !c.Enabled() {
 		return nil
 	}
+	if len(c.Entries) > 1 && c.Server() != nil {
+		return errors.New("enclaves: a server must be the only entry; remove other executors")
+	}
 	seenTypes := make(map[string]struct{}, len(c.Entries))
 	repositorySensitivities := make(map[string]string)
 	for i, entry := range c.Entries {
@@ -363,7 +397,10 @@ func validateEntry(index int, enclave *Entry, seenTypes map[string]struct{}, rep
 	}
 	enclaveType, ok := enclave.Executor()
 	if !ok {
-		return fmt.Errorf("enclaves[%d] must contain exactly one of script or agent. Example:\n\nenclaves:\n  - script:\n    repos:\n      - repo: org/my-repo\n        sensitivity: confidential", index)
+		return fmt.Errorf("enclaves[%d] must contain exactly one of script or agent or server. Example:\n\nenclaves:\n  - script:\n    repos:\n      - repo: org/my-repo\n        sensitivity: confidential", index)
+	}
+	if enclaveType == "server" {
+		return validateServer(index, enclave)
 	}
 	if _, ok := seenTypes[enclaveType]; ok {
 		return fmt.Errorf("enclaves contains duplicate executor type %q; each type may appear at most once. Example:\n\nenclaves:\n  - script:\n    repos:\n      - repo: org/my-repo\n        sensitivity: confidential\n  - agent:\n      model: gpt-5\n    repos:\n      - repo: org/my-repo\n        sensitivity: confidential", enclaveType)

@@ -1,11 +1,49 @@
 ---
-title: Private repository enclaves
-description: Configure unified AWF script and agent enclaves through the trusted MCP gateway.
+title: Repository and HTTP server enclaves
+description: Configure AWF script, agent, and isolated HTTP server enclaves through the trusted MCP gateway.
 ---
 
-The top-level `enclaves` array enables finite-disclosure access to approved private repositories. The compiler registers `enclave_run_script` or `enclave_run_agent` from the keyed entries present on the `awf-enclave` MCP route. Omit the array to disable enclaves.
+The top-level `enclaves` array selects one isolated HTTP server or finite-disclosure access to approved repositories. Omit the array to disable enclaves.
 
 Enclaves require AWF network isolation, which every supported `sandbox.agent.runtime` profile provides, so the compiler launches mcpg in bridge mode and AWF can attach it to the isolated topology.
+
+## Standalone HTTP server
+
+Use `enclaves[].server` as the only entry. Replace the example image and digest with a pinned Linux/amd64 service that listens on port 3000 and returns HTTP 2xx for `GET /health`. No repository seed, `host-github-token`, delegation controller, or extra network domain is needed.
+
+```aw wrap
+on: workflow_dispatch
+network:
+  allowed: [defaults]
+sandbox:
+  agent:
+    runtime: docker
+enclaves:
+  - server:
+      runtime: cloud-hypervisor
+      image: ghcr.io/example/api@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      port: 3000
+      healthcheck: /health
+      sensitivity: trusted
+      writable_paths: [/app/cache]
+      limits:
+        memory_limit: 1g
+        max_requests: 10
+    timeout: 120
+```
+
+To check connectivity, call `enclave_http_request` with `{"path":"/health"}`. This is the only tool on the `awf-enclave` route. AWF fixes the destination; the agent receives no direct URL or published port. Use an origin-relative path, not a full URL. The broker defaults to GET, accepts `bodyEncoding: "base64"` for binary request bodies, and supports `rawPath: true` to preserve the original path without changing the origin.
+
+AWF `v0.29.28` and MCPG `v0.5.20` or newer are required. The primary agent must use Docker. The default `server.runtime` is `cloud-hypervisor`; the compiler provisions the release-attested VM bundle on a GitHub-hosted Ubuntu x86_64 KVM runner. Set `server.runtime: docker` for shared-kernel isolation. Docker server enclaves require executable static BusyBox at `/usr/bin/busybox` on the Docker daemon host (for example, install `busybox-static`). The runner checks this prerequisite using `readelf` when not using ARC DinD; for a separate Docker daemon, verify it on the daemon host as well. Both runtimes provide a read-only root and no external network. Up to eight unique, normalized, absolute non-system `writable_paths` receive private `rw,nosuid,nodev,noexec` tmpfs mounts.
+
+`timeout` sets the lifetime including startup (1–4740 seconds, default 600). `readiness_timeout` allows 1–300 seconds for the health check (default 30, capped by the lifetime). `receipts` defaults to `false`. Under `limits`, set `memory_limit`, `cpu_limit`, `pids_limit`, `tmpfs_limit`, `max_requests`, `max_request_bytes`, `max_response_bytes`, `requests_per_second`, or `request_timeout_ms`. For VM sizing, the unpacked image and each tmpfs must individually fit within half the VM memory. See the [AWF configuration reference, §14.1b](https://github.com/github/gh-aw-firewall/blob/v0.29.28/docs/awf-config-spec.md).
+
+> [!CAUTION]
+> HTTP responses do not use repository disclosure budgets. Use only services whose responses may be returned in full to the agent. `server.sensitivity` is a required gh-aw compile-time policy, not an AWF field. Specify `public` or `trusted` to allow the HTTP tool. The compiler rejects `internal`, `confidential`, and `sealed` because the broker cannot enforce those restrictions. `trusted` does not grant credentials or additional network access.
+
+## Repository executors
+
+The compiler registers `enclave_run_script` or `enclave_run_agent` from the keyed entries on the `awf-enclave` MCP route.
 
 ```yaml
 sandbox:

@@ -137,6 +137,15 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 	})
 
 	awfHelpersLog.Print("Successfully built AWF command")
+	if config.WorkflowData != nil {
+		if server := config.WorkflowData.Slices.Enclaves.Server(); server != nil && server.Runtime == "docker" && !isArcDindTopology(config.WorkflowData) {
+			command = `if [ ! -x /usr/bin/busybox ] || ! /usr/bin/busybox true || ! command -v readelf >/dev/null 2>&1 || ! readelf -l /usr/bin/busybox >/dev/null 2>&1 || readelf -l /usr/bin/busybox | grep -q INTERP; then
+  echo "Docker server enclaves require executable static /usr/bin/busybox and readelf on the runner; install busybox-static and binutils, and verify BusyBox on the Docker daemon host" >&2
+  exit 1
+fi
+` + command
+		}
+	}
 	return prependHostGitHubTokenCheck(command, config.WorkflowData)
 }
 

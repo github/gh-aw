@@ -46,6 +46,22 @@ func fullTestImageManifest() map[string]string {
 	}
 }
 
+func TestModelRoutingDefaultImagesIncludeServerEnclave(t *testing.T) {
+	data := newImagesWorkflowData(nil)
+	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: &enclaves.ServerConfig{}}}
+	image := defaultAWFImageForRole(awfImageRoleEnclaveMcpServer, getAWFImageTag(getFirewallConfig(data)))
+	cache := NewActionCache(t.TempDir())
+	pinned := image + "@sha256:" + strings.Repeat("a", 64)
+	cache.SetContainerPin(image, "sha256:"+strings.Repeat("a", 64), pinned)
+	images, _ := modelRoutingDefaultImagesWithCache(data, nil, cache)
+	assert.Equal(t, pinned, images[awfImageRoleEnclaveMcpServer])
+	images, _ = modelRoutingDefaultImagesWithCache(data, map[string]string{awfImageRoleEnclaveMcpServer: testPinnedAgent}, cache)
+	assert.NotContains(t, images, awfImageRoleEnclaveMcpServer)
+	data.Slices.Enclaves.Entries = nil
+	images, _ = modelRoutingDefaultImagesWithCache(data, nil, cache)
+	assert.NotContains(t, images, awfImageRoleEnclaveMcpServer)
+}
+
 func TestExtractSandboxAgentImages(t *testing.T) {
 	cfg, err := sandbox.Decode(map[string]any{
 		"agent": map[string]any{

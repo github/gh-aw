@@ -13,6 +13,9 @@ func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
 }
 
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
+	if workflowData != nil && workflowData.Slices.Enclaves.Server() != nil && isCloudHypervisorRuntime(workflowData) {
+		return errors.New("enclaves server is incompatible with sandbox.agent.runtime: cloud-hypervisor; use sandbox.agent.runtime: docker")
+	}
 	if !hasCloudHypervisorEnclaves(workflowData) {
 		return nil
 	}
@@ -52,7 +55,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 		return err
 	}
 	for i, enclave := range workflowData.Slices.Enclaves.Entries {
-		if enclave.Runtime != string(AgentRuntimeCloudHypervisor) {
+		if !enclave.IsCloudHypervisor() {
 			return errors.New("enclaves cloud-hypervisor runtime cannot be mixed with Docker or default enclave runtimes; set runtime: cloud-hypervisor on every enclave entry")
 		}
 		if isCloudHypervisorRuntime(workflowData) && enclave.Agent != nil {

@@ -755,6 +755,97 @@ func TestGenerateEnclaveGatewayContract(t *testing.T) {
 	assert.Contains(t, excluded, enclaveMCPGatewayIdentityEnv)
 }
 
+func TestCompileServerEnclave(t *testing.T) {
+	for _, runtime := range []string{"", "cloud-hypervisor", "docker"} {
+		t.Run("runtime="+runtime, func(t *testing.T) {
+			workflowPath := filepath.Join(t.TempDir(), "http.md")
+			content := `---
+on: workflow_dispatch
+network:
+  allowed: [defaults]
+sandbox:
+  agent:
+    runtime: docker
+enclaves:
+  - server:
+      image: ghcr.io/example/api@sha256:` + strings.Repeat("a", 64) + `
+      port: 3000
+      healthcheck: /health
+      sensitivity: trusted
+      readiness_timeout: 15
+      writable_paths: [/app/cache]
+      receipts: true
+      limits:
+        max_requests: 5
+    timeout: 45
+---
+Check the health endpoint.
+`
+			if runtime != "" {
+				content = strings.Replace(content, "      port:", "      runtime: "+runtime+"\n      port:", 1)
+			}
+			require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0o600))
+			require.NoError(t, NewCompiler(WithSkipValidation(false)).CompileWorkflow(workflowPath))
+			lockBytes, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
+			require.NoError(t, err)
+			lock := strings.ReplaceAll(string(lockBytes), `\"`, `"`)
+			assert.NotContains(t, lock, "invalid AWF config JSON")
+			for _, want := range []string{`"tools": ["enclave_http_request"]`, `"enclaves":[{"server":`, `"readiness_timeout":15`, `"writable_paths":["/app/cache"]`, `"receipts":true`, `"max_requests":5`, `"timeout":45`} {
+				assert.Contains(t, lock, want)
+			}
+			for _, unwanted := range []string{`"sensitivity"`, `enclave_run_script`, `enclave_run_agent`, enclaveDynamicController, enclaveGitHubDelegationControlEndpointEnv, "cloud_hypervisor_setup_enclave_artifacts.sh", "localhost:3000"} {
+				assert.NotContains(t, lock, unwanted)
+			}
+			for _, marker := range []string{"cloud_hypervisor_setup_bundle.sh", `"cloudHypervisor":`, "GH_AW_CLOUD_HYPERVISOR_SUPERVISOR", "GH_AW_CLOUD_HYPERVISOR_ARTIFACT_MANIFEST", "Grant runner access to KVM"} {
+				assert.Equal(t, runtime != "docker", strings.Contains(lock, marker), marker)
+			}
+			assert.Equal(t, runtime == "docker", strings.Contains(lock, "install busybox-static"))
+		})
+	}
+}
+
+func TestServerEnclaveAWFConfigValidation(t *testing.T) {
+	data := enclaveWorkflowData(false, false, 0, 0)
+	data.ValidateAWFConfig = true
+	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: &enclaves.ServerConfig{
+		Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64),
+		Port:  3000, Healthcheck: "/health", Sensitivity: "public",
+	}}}
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	require.NoError(t, err)
+	require.NoError(t, validateAWFConfigJSON(configJSON))
+	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"x","port":0,"healthcheck":"/"}}]}`))
+	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"ghcr.io/example/api@sha256:`+strings.Repeat("a", 64)+`","port":3000,"healthcheck":"/"},"repos":[]}]}`))
+}
+
+func TestServerEnclavePolicy(t *testing.T) {
+	data := enclaveWorkflowData(false, false, 0, 0)
+	server := &enclaves.ServerConfig{Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64), Port: 3000, Healthcheck: "/", Sensitivity: "trusted"}
+	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: server}}
+	require.NoError(t, validateEnclavesConfig(data))
+	data.RunsOn = "runs-on: self-hosted"
+	require.ErrorContains(t, validateEnclavesConfig(data), "GitHub-hosted")
+	data.RunsOn = ""
+	data.SandboxConfig.Agent.Runtime = AgentRuntimeDockerSudoIptables
+	require.ErrorContains(t, validateEnclavesConfig(data), "docker-sudo-iptables")
+	data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+	for _, level := range []string{"", "internal", "confidential", "sealed"} {
+		server.Sensitivity = level
+		require.ErrorContains(t, validateEnclavesConfig(data), "sensitivity")
+	}
+	server.Sensitivity = "public"
+	require.NoError(t, validateEnclavesConfig(data))
+	for _, runtime := range []string{"", "cloud-hypervisor", "docker"} {
+		server.Runtime = runtime
+		data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+		require.ErrorContains(t, validateEnclavesConfig(data), "use sandbox.agent.runtime: docker")
+	}
+	server.Runtime = ""
+	data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+	data.NetworkPermissions.Firewall.Version = "v0.29.27"
+	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.28")
+}
+
 func TestCompileEnclaveStartupOrdering(t *testing.T) {
 	tmp := t.TempDir()
 	workflowPath := filepath.Join(tmp, "enclave.md")
