@@ -8895,9 +8895,9 @@
           [ex, ey] = p(a1);
         return `<path class="door" d="M${x} ${y}L${sx} ${sy}A${r} ${r} 0 0 1 ${ex} ${ey}"/>`;
       };
-      let b = `<defs><pattern id="ekbG" width="24" height="24" patternUnits="userSpaceOnUse"><path class="gm" d="M24 0H0V24"/></pattern><pattern id="ekbGM" width="120" height="120" patternUnits="userSpaceOnUse"><path class="gM" d="M120 0H0V120"/></pattern>`;
+      let b = `<defs><pattern id="ekbG" width="24" height="24" patternUnits="userSpaceOnUse"><path data-cracktro-arrow="ignore" class="gm" d="M24 0H0V24"/></pattern><pattern id="ekbGM" width="120" height="120" patternUnits="userSpaceOnUse"><path class="gM" d="M120 0H0V120"/></pattern>`;
       b += `<pattern id="ekbHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V10" stroke="#79c0ff38" stroke-width="2"/></pattern>`;
-      b += `<marker id="ekbAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 2L10 5L0 8Z" fill="#79c0ff66"/></marker></defs>`;
+      b += `<marker id="ekbAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path data-cracktro-arrow="ignore" d="M0 2L10 5L0 8Z" fill="#79c0ff66"/></marker></defs>`;
       b += `<rect width="1920" height="1080" fill="url(#ekbG)"/><rect width="1920" height="1080" fill="url(#ekbGM)"/>`;
       // thick outer wall, hatched between the two faces
       b += `<path class="hz" fill-rule="evenodd" d="${room(L, T, R, B)}${room(L + k, T + k, R - k, B - k)}"/>`;
@@ -8918,7 +8918,7 @@
       // dimensions
       b += dimH(L, X1, 1040, "410") + dimH(X1, X2, 1040, "770") + dimH(X2, R, 1040, "440") + dimV(T, Y1, 1835, "410") + dimV(Y1, B, 1835, "440");
       // north arrow + title block
-      b += `<g transform="translate(1420,78)"><circle r="26" class="w2"/><path d="M0 -34L8 0H-8Z" fill="#79c0ff59"/><text class="c" y="-40">N</text></g>`;
+      b += `<g transform="translate(1420,78)"><circle r="26" class="w2"/><path data-cracktro-arrow="ignore" d="M0 -34L8 0H-8Z" fill="#79c0ff59"/><text class="c" y="-40">N</text></g>`;
       b += `<rect class="w2" x="1480" y="34" width="380" height="92"/><path class="w2" d="M1480 82H1860M1700 82V126"/>`;
       b += `<text class="big" x="1496" y="66">ENCLAVE · FOOTPRINT</text><text x="1496" y="110">PLAN · SINGLE USE</text><text x="1716" y="110">DWG EK-01</text>`;
       bp.innerHTML = b;
@@ -9838,7 +9838,7 @@
     const isAgent = id => !PEOPLE.has(id) && !WORK.has(id);
     const born = id => RF_LAY.findIndex(l => l.n[id]);
 
-    const ISSUE = {
+    const ISSUE = { evidence: {
       kind: "comment",
       title: "A real issue handed to a coding agent",
       file: "Comment on #73121 · [static-analysis] Suppress RGS-018 false positive on checksum-verified Agy install",
@@ -9876,7 +9876,7 @@
         note: "Issue Monster wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
       },
-    };
+    } };
     // nodes drawn once at the origin, 34 units in radius, then placed and scaled by transform
     const disc = () => aw.badge({ x: 0, y: 0, engine: AG, icon: AG, fill: aw.fg(AG) });
     const NODE = {
@@ -9890,7 +9890,7 @@
       V1: () => disc(),
       V2: () => disc(),
       SC: () => disc(),
-      CP: () => aw.agent({ x: 0, y: 0, engine: "copilot", evidence: ISSUE }),
+      CP: () => aw.agent({ x: 0, y: 0, engine: "copilot", evidence: ISSUE.evidence }),
       D1: () => disc(),
       D2: () => disc(),
       D3: () => disc(),
@@ -11148,8 +11148,9 @@
         g += `<path class="fm-wire p" d="M272 ${y} H296" marker-end="url(#${p}ArrP)"/>`;
         g += `<path class="fm-wire p" id="fmOut${i}" d="M610 ${y} H${OX - 9}" marker-end="url(#${p}ArrP)"/>`;
         g += `<path class="fm-wire b" id="fmRev${i}" d="M${OX + 65} ${y} H${OX + 72} V${MY} H${MX - 38}" marker-end="url(#${p}ArrB)"/>`;
-        g += aw.agent({ id: `fmTask${i}`, x: 320, y, w: 290, label: L.tasks[i][0], engine: AG_RA, evidence: L.tasks[i][2].evidence });
-        g += aw.box({ id: `fmOutI${i}`, x: OX + 29, y, icon: L.tasks[i][1], evidence: L.tasks[i][3].evidence });
+        const [taskLabel, taskIcon, taskIn, taskOut] = L.tasks[i];
+        g += aw.agent({ id: `fmTask${i}`, x: 320, y, w: 290, label: taskLabel, engine: AG_RA, evidence: taskIn.evidence });
+        g += aw.box({ id: `fmOutI${i}`, x: OX + 29, y, icon: taskIcon, evidence: taskOut.evidence });
       });
       g += `<path class="fm-wire b" id="fmLoop" d="M${MX} ${MY + 34} V${VH - 20} H52 V${SY + 36}" marker-end="url(#${p}ArrB)"/>`;
       g += aw.agent({ x: 40, y: SY, w: 200, label: L.pick, engine: AG_RA, cls: "fm-sched", evidence: L.sched.evidence });
@@ -14686,7 +14687,7 @@
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 950 700");
     svg.innerHTML =
-      `<defs><marker id="bstArr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c9d1d9"/></marker></defs>` +
+      `<defs><marker id="bstArr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path data-cracktro-arrow="ignore" d="M0,0 L10,5 L0,10 z" fill="#c9d1d9"/></marker></defs>` +
       `<path class="bst-wire" d="M944,430 H712" marker-end="url(#bstArr)"/>` +
       `<path class="bst-wire" d="M370,224 V112" marker-end="url(#bstArr)"/>` +
       `<path class="bst-wire" d="M540,52 H944" marker-end="url(#bstArr)"/>` +
@@ -15701,7 +15702,7 @@
 
     const GLYPHS =
       '<svg class="j" viewBox="0 0 24 24"><path d="M12 4v15M8 19h8M4.5 7h15M4.5 7 2 13M4.5 7 7 13M19.5 7 17 13M19.5 7 22 13"/><path class="pan" d="M1.5 13h6a3 3 0 0 1-6 0ZM16.5 13h6a3 3 0 0 1-6 0Z"/></svg>' +
-      '<svg class="v" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.5"/></svg><svg class="x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+      '<svg class="v" viewBox="0 0 24 24"><path data-cracktro-arrow="ignore" d="M5 12.5l4.6 4.6L19 7.5"/></svg><svg class="x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg>';
     const router = h("div", { class: "ar-router", style: { left: `${ROUTER.x}px`, top: `${ROUTER.y - 46}px` } }, "Router");
     // one wire from the router to each pick's card, drawn as that pick flies out, and a faint one to the rest of its ranking
     const wirePath = (rank, y1) => {
@@ -24473,14 +24474,13 @@
       bars = [...svg.querySelectorAll(".ao-bar")],
       finds = [...svg.querySelectorAll(".ao-find")];
     // Show evidence for the illustrative cards: each button sits at the top right of its card (SVG units scaled to the .ao-svg box)
-    const cardEv = (ev, right, y = 96) => {
-      const b = CracktroDeck.evidence(ev);
+    const cardEv = (b, right, y = 96) => {
       Object.assign(b.style, { position: "absolute", left: `${150 + ((right - 10) * 1620) / VW}px`, top: `${300 + (y * 648) / VH}px`, transform: "translateX(-100%)", zIndex: 5 });
       return b;
     };
     const cardEvs = [
       cardEv(
-        {
+        CracktroDeck.evidence({
           kind: "markdown",
           title: "Real health tiers",
           file: ".github/workflows/workflow-health-manager.md",
@@ -24497,11 +24497,11 @@
           mark: [133, 135],
           note: "The health manager scores each workflow by its run success rate, so a workflow below 60% is flagged critical.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/workflow-health-manager.md?plain=1#L129-L135",
-        },
+        }),
         356
       ),
       cardEv(
-        {
+        CracktroDeck.evidence({
           kind: "markdown",
           title: "Real gh aw audit",
           file: "docs/src/content/docs/reference/audit.md",
@@ -24516,11 +24516,11 @@
           mark: [8],
           note: "gh aw audit downloads a run's artifacts and logs and analyzes its tool usage and network behavior for an agent to read.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/audit.md?plain=1#L8-L12",
-        },
+        }),
         802
       ),
       cardEv(
-        {
+        CracktroDeck.evidence({
           kind: "markdown",
           title: "Real cost-driver checks",
           file: ".github/aw/optimize-agentic-workflow.md",
@@ -24536,12 +24536,12 @@
           mark: [56, 58],
           note: "The optimizer looks for the tool calls that dominate token usage and for whole-file reads over 20 KB, the usual cause of late-session spikes.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/optimize-agentic-workflow.md?plain=1#L55-L60",
-        },
+        }),
         1258,
         310
       ),
       cardEv(
-        {
+        CracktroDeck.evidence({
           kind: "markdown",
           title: "Real edit-and-recompile steps",
           file: ".github/aw/optimize-agentic-workflow.md",
@@ -24557,7 +24557,7 @@
           mark: [116, 117],
           note: "The fix edits the workflow markdown, recompiles its lock file and reports the savings with the pull request.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/optimize-agentic-workflow.md?plain=1#L114-L119",
-        },
+        }),
         1692
       ),
     ];
@@ -25206,7 +25206,7 @@
     const OTEL = { c: "#79c0ff", ic: '<path d="M8 14h22M16 26h30M24 38h24M12 50h16"/><circle cx="8" cy="14" r="3"/><circle cx="16" cy="26" r="3"/><circle cx="24" cy="38" r="3"/><circle cx="12" cy="50" r="3"/>' };
     const SRV =
       '<rect x="10" y="10" width="44" height="13" rx="3"/><rect x="10" y="26" width="44" height="13" rx="3"/><rect x="10" y="42" width="44" height="13" rx="3"/><path d="M17 16.5h2M17 32.5h2M17 48.5h2M40 16.5h8M40 32.5h8M40 48.5h8"/>';
-    const FW = { c: "#4493f8", ic: '<path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14Z"/><path d="M22 32l7 7 13-14"/>' };
+    const FW = { c: "#4493f8", ic: '<path d="M32 6 54 14v16c0 14-9 24-22 28C19 54 10 44 10 30V14Z"/><path data-cracktro-arrow="ignore" d="M22 32l7 7 13-14"/>' };
     const ECO = {
       c: "#a5d6ff",
       ic: '<rect x="8" y="8" width="20" height="20" rx="4"/><rect x="36" y="8" width="20" height="20" rx="4"/><rect x="8" y="36" width="20" height="20" rx="4"/><rect x="38" y="38" width="20" height="20" rx="4" transform="rotate(12 48 48)"/>',
@@ -34493,7 +34493,10 @@
     const esc = aw.esc;
     const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
     // cfg.ev maps a node id (Sched, Agent, Issue, Copilot, PR, Dev, Merge) to the evidence it opens
-    const ev = id => (cfg.ev && cfg.ev[id] ? { evidence: cfg.ev[id] } : {});
+    const ev = id => {
+      const node = cfg.ev && cfg.ev[id];
+      return node ? { evidence: node.evidence } : {};
+    };
     const agent = (id, x, y, w, label) => aw.agent({ id: P + id, x, y, w, label, ...ev(id) });
     const dev = (id, x, y, w, label, who) => aw.developer({ id: P + id, x, y, w, label, avatar: who, cls: "mra-dev", clip: P + "Clip", ...ev(id) });
     const box = (id, x, y, icon, cap = []) => aw.box({ id: P + id, x, y, icon, ...ev(id) }) + cap.map((l, k) => `<text class="pol-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
@@ -34664,7 +34667,7 @@
       labels: { e2: ["audits"], e3: ["dedupes"], e4: ["files one", "checklist issue"], e5: ["assigned"] },
       dev: ["Maintainer", "mona"],
       ev: {
-        Sched: {
+        Sched: { evidence: {
           kind: "yaml",
           title: "Real daily schedule",
           file: ".github/workflows/terminal-stylist.md",
@@ -34673,8 +34676,8 @@
           mark: [7, 8],
           note: "The stylist wakes once a day and skips the run while its last checklist issue is still open.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L5-L8",
-        },
-        Agent: {
+        } },
+        Agent: { evidence: {
           kind: "markdown",
           title: "Real stylist role",
           file: ".github/workflows/terminal-stylist.md",
@@ -34687,8 +34690,8 @@
           mark: [48],
           note: "The prompt casts the agent as a console-output reviewer whose only job is consistent terminal output.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L46-L48",
-        },
-        Issue: {
+        } },
+        Issue: { evidence: {
           kind: "yaml",
           title: "Real one-issue output",
           file: ".github/workflows/terminal-stylist.md",
@@ -34697,8 +34700,8 @@
           mark: [38, 40, 41],
           note: "The only write the stylist may request is one prefixed issue a run, labelled for the Copilot work queue.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L37-L41",
-        },
-        Copilot: {
+        } },
+        Copilot: { evidence: {
           kind: "yaml",
           title: "Real Scooby Doo hand-off",
           file: ".github/workflows/scooby-doo-worker.md",
@@ -34707,8 +34710,8 @@
           mark: [59, 60, 62],
           note: "A separate work-queue worker assigns Copilot to each scooby-snack issue, which is how the checklist reaches Copilot.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/scooby-doo-worker.md?plain=1#L58-L64",
-        },
-        PR: {
+        } },
+        PR: { evidence: {
           kind: "markdown",
           title: "Real Copilot pull request",
           file: ".github/workflows/scooby-doo-worker.md",
@@ -34724,8 +34727,8 @@
           mark: [120, 121],
           note: "Once assigned, Copilot analyses the issue and opens a pull request with the fix.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/scooby-doo-worker.md?plain=1#L117-L122",
-        },
-        Dev: {
+        } },
+        Dev: { evidence: {
           kind: "markdown",
           title: "Real human review",
           file: "docs/src/content/docs/reference/compliance-patterns.md",
@@ -34740,8 +34743,8 @@
           mark: [17, 18],
           note: "The coding agent's pull request is reviewed by a human maintainer, not by the agent that filed the issue.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compliance-patterns.md?plain=1#L14-L18",
-        },
-        Merge: {
+        } },
+        Merge: { evidence: {
           kind: "markdown",
           title: "Real human merge",
           file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
@@ -34754,7 +34757,7 @@
           mark: [8],
           note: "In this research-to-merge pattern the last step, merging, stays with a human.",
           href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L8-L10",
-        },
+        } },
       },
       aria: "Terminal Stylist loop: every day an agent audits the CLI's console output for formatters, Lip Gloss styles, NO_COLOR and terminal detection, rechecks its last audit, and files one checklist issue that Copilot turns into a merged pull request, flipping each terminal line from before to after",
       // measured on gh-aw: [terminal-stylist] discussions, then checklist issues and the merged Copilot pull requests that closed them
