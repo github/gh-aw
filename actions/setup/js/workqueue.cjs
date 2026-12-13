@@ -2,7 +2,8 @@
 // @safe-outputs-exempt USE-001 — errors are raised via queueError(code, message) from work_queue_codec.cjs and carry stable work-queue protocol codes, not the E/ERR_ catalog codes.
 "use strict";
 
-const log = require("./work_queue_logging.cjs").createWorkQueueLogger("dispatch");
+const { createWorkQueueLogger, queueControlErrorCode } = require("./work_queue_logging.cjs");
+const log = createWorkQueueLogger("dispatch");
 const { closed, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
 const { poolEnv, readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
 const { loadQueue, publishRequest } = require("./work_queue_binding.cjs");
@@ -149,32 +150,59 @@ async function removeTasks(target, workIds) {
 /**
  * One dispatcher tick: claim up to `parallel` Work of the pool (priority, then FIFO)
  * and launch a worker per Dispatch. `retry` bounds attempts of launch_failed releases.
+ * Emits one `work_queue.dispatch.run` span of counts only: no Work, Dispatch, or payload.
  * @param {QueueTarget} target
  * @param {DispatcherConfig} dispatcher
  * @returns {Promise<ControlReceipt>}
  */
 async function dispatchTasks(target, dispatcher) {
-  const policy = requirePolicy(target);
-  const pool = poolEnv(policy, dispatcher.pool);
-  const maxAttempts = Math.min(pool.max_attempts, dispatcher.retry);
-  const effectivePolicy = maxAttempts === pool.max_attempts ? policy : { ...policy, pools: { ...policy.pools, [dispatcher.pool]: { ...pool, max_attempts: maxAttempts } } };
-  const budget = Math.min(dispatcher.parallel, MAX_TICK_CLAIMS);
-  // Every compiled worker is launchable from the generated dispatcher workflow.
-  const config = { workflows: policy.workers, work_queue_workflows: policy.workers, workflow_files: Object.fromEntries(policy.workers.map(worker => [worker, ".lock.yml"])) };
-  const receipt = await dispatchQueueIntent({
-    githubClient: target.githubClient,
-    context: target.context,
-    core: target.core,
-    ...branchOption(target),
-    policy: effectivePolicy,
-    role: "dispatcher",
-    config,
-    remainingDispatches: budget,
-    dependencyResolver: dependencyResolver(target),
-    message: { pool: dispatcher.pool, max_claims: budget, max_dispatches: budget },
-  });
-  log.debug("dispatcher.tick.complete", { dispatches: receipt.dispatches ?? 0, budget });
-  return receipt;
+  const startMs = Date.now();
+  /** @type {Record<string, string | number>} */
+  const attributes = { "gh-aw.work_queue.operation": "dispatch", "gh-aw.work_queue.pool": dispatcher.pool };
+  let isError = false;
+  try {
+    const policy = requirePolicy(target);
+    const pool = poolEnv(policy, dispatcher.pool);
+    const maxAttempts = Math.min(pool.max_attempts, dispatcher.retry);
+    const effectivePolicy = maxAttempts === pool.max_attempts ? policy : { ...policy, pools: { ...policy.pools, [dispatcher.pool]: { ...pool, max_attempts: maxAttempts } } };
+    const budget = Math.min(dispatcher.parallel, MAX_TICK_CLAIMS);
+    attributes["gh-aw.work_queue.dispatch.budget"] = budget;
+    // Every compiled worker is launchable from the generated dispatcher workflow.
+    const config = { workflows: policy.workers, work_queue_workflows: policy.workers, aw_context_workflows: policy.workers, workflow_files: Object.fromEntries(policy.workers.map(worker => [worker, ".lock.yml"])) };
+    const receipt = await dispatchQueueIntent({
+      githubClient: target.githubClient,
+      context: target.context,
+      core: target.core,
+      ...branchOption(target),
+      policy: effectivePolicy,
+      role: "dispatcher",
+      config,
+      remainingDispatches: budget,
+      dependencyResolver: dependencyResolver(target),
+      message: { pool: dispatcher.pool, max_claims: budget, max_dispatches: budget },
+    });
+    const dispatches = receipt.dispatches ?? 0;
+    const launches = receipt.launches ?? [];
+    const started = launches.filter(launch => launch.state === "started").length;
+    attributes["gh-aw.work_queue.dispatch.count"] = dispatches;
+    attributes["gh-aw.work_queue.dispatch.launched"] = started;
+    attributes["gh-aw.work_queue.dispatch.launch_failed"] = launches.length - started;
+    log.debug("dispatcher.tick.complete", { dispatches, budget });
+    return receipt;
+  } catch (error) {
+    isError = true;
+    // An allowlisted code only: error messages can carry URLs or credentials.
+    attributes["gh-aw.work_queue.error.type"] = queueControlErrorCode(error);
+    throw error;
+  } finally {
+    try {
+      // Required here so callers of the task API do not load the OTLP sender.
+      await require("./otlp.cjs").logSpan("work_queue.dispatch", attributes, { startMs, endMs: Date.now(), isError, timeoutMs: 2000, maxRetries: 0, onError: () => log.debug("dispatcher.tick.telemetry_failed") });
+    } catch {
+      // Telemetry never fails a tick; exporter errors are not logged, they can carry credentials.
+      log.debug("dispatcher.tick.telemetry_failed");
+    }
+  }
 }
 
 /**
