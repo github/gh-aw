@@ -2,7 +2,9 @@ package workqueue
 
 import (
 	"bytes"
+	"context"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -104,4 +106,59 @@ func TestReplaySnapshotResolvesRelativeFinishIntentsPath(t *testing.T) {
 	if !strings.Contains(string(replayed.FinishIntents), `"h1"`) {
 		t.Fatalf("expected finish intent h1 from relative path, got %s", string(replayed.FinishIntents))
 	}
+}
+
+func TestRuntimeCleansUpSources(t *testing.T) {
+	requireNode(t)
+	missingLog := filepath.Join(t.TempDir(), "missing.jsonl")
+	tempDir := t.TempDir()
+	if err := nodejs.Default().Close(); err != nil {
+		t.Fatalf("close shared runtime: %v", err)
+	}
+	t.Cleanup(func() { _ = nodejs.Default().Close() })
+	t.Setenv("TMPDIR", tempDir)
+	t.Setenv("TMP", tempDir)
+	t.Setenv("TEMP", tempDir)
+
+	for _, tc := range []struct {
+		name    string
+		call    func() error
+		wantErr bool
+	}{
+		{name: "success", call: func() error {
+			_, err := runRuntime(t.Context(), "", callConstants, runtimeConstantsRequest{})
+			return err
+		}},
+		{name: "failure", wantErr: true, call: func() error {
+			_, err := runRuntime(t.Context(), "", callReplay, runtimeReplayRequest{LogPath: missingLog})
+			return err
+		}},
+		{name: "cancelled", wantErr: true, call: func() error {
+			_, err := runRuntime(canceledContext(), "", callConstants, runtimeConstantsRequest{})
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.call()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("runRuntime error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if err := nodejs.Default().Close(); err != nil {
+				t.Fatalf("close shared runtime: %v", err)
+			}
+			entries, err := os.ReadDir(tempDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 0 {
+				t.Fatalf("runtime left temporary files: %v", entries)
+			}
+		})
+	}
+}
+
+func canceledContext() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
 }
