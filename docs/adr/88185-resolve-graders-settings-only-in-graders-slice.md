@@ -1,6 +1,6 @@
 # Resolve graders settings only in the graders feature slice
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-13
 - **PR:** [#88185](https://github.com/github/gh-aw/pull/88185)
@@ -15,7 +15,7 @@ The top-level `graders` frontmatter configures built-in and custom session grade
 Move decoding, validation, and ordered import merging for `graders` into `pkg/workflow/feature/graders`:
 
 - `Decode` reads one workflow's partial `graders` section, including the zero-config `{}` form and explicit `null` per grader.
-- `Resolve` deep-merges imported declarations in import order, applies the main workflow on top, applies built-in defaults, and validates the merged definitions once.
+- `Resolve` deep-merges imported declarations in import order, applies the main workflow on top, applies built-in defaults, and validates the merged definitions once. An explicit `null` discards earlier overrides for that grader; an empty mapping leaves them in place.
 - The removed `graders.operational-value.run` key still fails compilation with migration guidance to `graders.operational-value.script`.
 
 A compiler adapter writes the slice's resolved output into the existing graders field on workflow data. Raw-frontmatter patching for imported graders, the import resolver's `MergedGraders` producer, and the unused central typed `graders` field are removed.
@@ -35,4 +35,6 @@ Positive:
 Negative:
 
 - The compatibility field on workflow data remains until the follow-up reader-migration PR, so two representations of the same configuration coexist temporarily.
-- Merge semantics (including explicit `null` resetting a grader to defaults) now live in slice code. The slice's unit tests must cover them. The issue's acceptance criteria (no lock-file changes on recompile and passing Wasm golden tests) are not verified by this draft.
+- The slice owns the merge semantics, including explicit `null` resets. Its unit tests cover these semantics, and pre-push validation found no workflow lock file changes.
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
