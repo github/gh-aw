@@ -800,10 +800,15 @@ Mixed Markdown and YAML jobs and services workflow.
 	require.Contains(t, compiled.Jobs, "md_job")
 	require.Contains(t, compiled.Jobs, "yaml_job")
 	for _, name := range []string{"md_job", "yaml_job"} {
-		require.Len(t, compiled.Jobs[name].Steps, 1, name)
-		inputs, ok := compiled.Jobs[name].Steps[0]["with"].(map[string]any)
-		require.True(t, ok, name)
-		require.Equal(t, 1, inputs["fetch-depth"], name)
+		var fetchDepths []any
+		for _, step := range compiled.Jobs[name].Steps {
+			if uses, ok := step["uses"].(string); ok && strings.HasPrefix(uses, "actions/checkout@") {
+				inputs, ok := step["with"].(map[string]any)
+				require.True(t, ok, name)
+				fetchDepths = append(fetchDepths, inputs["fetch-depth"])
+			}
+		}
+		require.Equal(t, []any{1}, fetchDepths, name)
 	}
 
 	// Agent job receives merged services from both Markdown and YAML imports.
