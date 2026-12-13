@@ -289,6 +289,8 @@ function normalizeLegacyWorkQueueContext(awContext, rawClaim) {
  * resolve the current item (issue, pull request, discussion, check, etc.)
  * that triggered the calling workflow.
  *
+ * @param {any} [ctx] - Event context of the calling run. Defaults to the github-script
+ *   global; callers that are handed a context (the work-queue dispatcher) pass theirs.
  * @returns {{
  *   repo: string,
  *   run_id: string,
@@ -373,14 +375,14 @@ function normalizeLegacyWorkQueueContext(awContext, rawClaim) {
  * a dispatched run should resume. Only continuation dispatchers set it, and it is
  * never relayed, so it applies to exactly one hop.
  */
-function buildAwContext() {
-  const { item_type, item_number, comment_id, comment_node_id } = resolveItemContext(context.payload);
+function buildAwContext(ctx = context) {
+  const { item_type, item_number, comment_id, comment_node_id } = resolveItemContext(ctx.payload);
   const workflowRef = process.env.GITHUB_WORKFLOW_REF ?? "";
-  const currentRepo = `${context.repo.owner}/${context.repo.repo}`;
-  const currentRunId = String(process.env.GITHUB_RUN_ID ?? context.runId ?? "");
+  const currentRepo = `${ctx.repo.owner}/${ctx.repo.repo}`;
+  const currentRunId = String(process.env.GITHUB_RUN_ID ?? ctx.runId ?? "");
   const currentRunAttempt = String(process.env.GITHUB_RUN_ATTEMPT ?? "1");
   const currentHopId = buildWorkflowCallId(currentRunId, currentRunAttempt, workflowRef);
-  const inheritedContext = readInboundAwContext(context.payload);
+  const inheritedContext = readInboundAwContext(ctx.payload);
   const inheritedHopId = readHopId(inheritedContext);
   const parentHopId = resolveParentHopId(inheritedContext, currentHopId);
   const episodeId = typeof inheritedContext?.episode_id === "string" && inheritedContext.episode_id.trim() ? inheritedContext.episode_id.trim() : inheritedHopId || currentHopId;
@@ -389,7 +391,7 @@ function buildAwContext() {
       ? inheritedContext.origin_event.trim()
       : typeof inheritedContext?.event_type === "string" && inheritedContext.event_type.trim()
         ? inheritedContext.event_type.trim()
-        : (context.eventName ?? "");
+        : (ctx.eventName ?? "");
   const rootRepo =
     typeof inheritedContext?.root_repo === "string" && inheritedContext.root_repo.trim()
       ? inheritedContext.root_repo.trim()
@@ -415,15 +417,15 @@ function buildAwContext() {
   // True when the triggering event is issue_comment:edited, the comment was authored
   // by a GitHub App bot (login ends with "[bot]"), and the editor (actor) differs from
   // the comment author — the bot-posted-menu / user-checks-box pattern.
-  const isIssueCommentEdited = context.eventName === "issue_comment" && context.payload?.action === "edited";
-  const triggerCommentAuthor = context.payload?.comment?.user?.login;
+  const isIssueCommentEdited = ctx.eventName === "issue_comment" && ctx.payload?.action === "edited";
+  const triggerCommentAuthor = ctx.payload?.comment?.user?.login;
   const triggerCommentByBot = typeof triggerCommentAuthor === "string" && triggerCommentAuthor.endsWith("[bot]");
-  const allowBotAuthoredTriggerComment = isIssueCommentEdited && triggerCommentByBot && triggerCommentAuthor !== (context.actor ?? "");
+  const allowBotAuthoredTriggerComment = isIssueCommentEdited && triggerCommentByBot && triggerCommentAuthor !== (ctx.actor ?? "");
 
   return {
     ...normalizeWebhookContext(inheritedContext),
     repo: currentRepo,
-    run_id: String(context.runId ?? ""),
+    run_id: String(ctx.runId ?? ""),
     run_attempt: currentRunAttempt,
     // GITHUB_WORKFLOW_REF provides the full workflow file path including the ref,
     // e.g. "owner/repo/.github/workflows/dispatcher.yml@refs/heads/main"
@@ -447,18 +449,18 @@ function buildAwContext() {
     // and callee workflow_call executions. Kept as a legacy alias of hop_id.
     workflow_call_id: currentHopId,
     time: new Date().toISOString(),
-    actor: context.actor ?? "",
-    event_type: context.eventName ?? "",
+    actor: ctx.actor ?? "",
+    event_type: ctx.eventName ?? "",
     item_type,
     item_number,
     comment_id,
     comment_node_id,
     // Both are delivery-time evidence, never a claim about the latest API state.
-    ...(context.payload?.issue && !context.payload.issue.pull_request
+    ...(ctx.payload?.issue && !ctx.payload.issue.pull_request
       ? {
           issue_status: {
-            snapshot: context.payload.issue.status ?? null,
-            ...(context.eventName === "issues" && context.payload.action === "status_changed" ? { event: context.payload.status ?? null, previous: context.payload.changes?.status?.from ?? null } : {}),
+            snapshot: ctx.payload.issue.status ?? null,
+            ...(ctx.eventName === "issues" && ctx.payload.action === "status_changed" ? { event: ctx.payload.status ?? null, previous: ctx.payload.changes?.status?.from ?? null } : {}),
           },
         }
       : isRecord(inheritedContext?.issue_status)
@@ -471,21 +473,16 @@ function buildAwContext() {
         : {}),
     // Only event-recorded revisions are propagated; an API read of today's head
     // cannot reconstruct the revision when an earlier issue comment was posted.
-    pr_head_sha:
-      context.eventName === "pull_request_review"
-        ? (context.payload?.review?.commit_id ?? "")
-        : context.eventName === "pull_request_review_comment"
-          ? (context.payload?.comment?.commit_id ?? "")
-          : (context.payload?.pull_request?.head?.sha ?? ""),
-    comment_updated_at: context.payload?.comment?.updated_at ?? context.payload?.comment?.created_at ?? "",
+    pr_head_sha: ctx.eventName === "pull_request_review" ? (ctx.payload?.review?.commit_id ?? "") : ctx.eventName === "pull_request_review_comment" ? (ctx.payload?.comment?.commit_id ?? "") : (ctx.payload?.pull_request?.head?.sha ?? ""),
+    comment_updated_at: ctx.payload?.comment?.updated_at ?? ctx.payload?.comment?.created_at ?? "",
     // deployment_state carries the GitHub deployment_status state value when the
     // triggering event is deployment_status. Empty string for all other events.
     // Propagated to called workflows so they can access the deployment state.
-    deployment_state: context.eventName === "deployment_status" ? (context.payload?.deployment_status?.state ?? "") : "",
+    deployment_state: ctx.eventName === "deployment_status" ? (ctx.payload?.deployment_status?.state ?? "") : "",
     // workflow_run_conclusion carries the conclusion of the triggering workflow_run
     // when the event is workflow_run. Empty string for all other events.
     // Propagated to called workflows so they can access the workflow run conclusion.
-    workflow_run_conclusion: context.eventName === "workflow_run" ? (context.payload?.workflow_run?.conclusion ?? "") : "",
+    workflow_run_conclusion: ctx.eventName === "workflow_run" ? (ctx.payload?.workflow_run?.conclusion ?? "") : "",
     // Propagate the current OTLP trace ID to dispatched child workflows so that
     // composite actions share the same trace as their parent.  Empty string when
     // OTLP is not configured or the parent setup step has not run yet.
@@ -497,7 +494,7 @@ function buildAwContext() {
     // trigger_label is the label name from labeled/unlabeled events (pull_request_target,
     // issues, pull_request, etc.). Empty string for events without label data such as
     // workflow_dispatch, push, or schedule.
-    trigger_label: context.payload?.label?.name ?? "",
+    trigger_label: ctx.payload?.label?.name ?? "",
     // experiments is a compact JSON string of the A/B experiment variant assignments
     // picked by pick_experiment.cjs for the current workflow run (e.g. {"caveman":"yes"}).
     // Empty string when no experiments are declared or the assignments file cannot be read.

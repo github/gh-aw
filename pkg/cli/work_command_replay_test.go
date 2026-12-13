@@ -128,8 +128,7 @@ func TestWorkQueueArtifactReplayChecksWorkerAssignmentAgainstBoundRun(t *testing
 	t.Parallel()
 
 	log, ids := workQueueMixedFixture(t)
-	assignment, err := workqueue.AssignmentForDispatch(log.state(), ids["running_dispatch"])
-	require.NoError(t, err)
+	assignment := log.assignment(ids["running_dispatch"])
 	for _, test := range []struct {
 		runID string
 		err   string

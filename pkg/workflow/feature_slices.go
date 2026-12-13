@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
@@ -95,6 +96,8 @@ type FeatureSlices struct {
 
 	WorkQueue workqueueslice.Resolved
 
+	Experiments experiments.Config
+
 	Runtimes runtimes.Resolved
 }
 
@@ -170,6 +173,9 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		ctx.workflowData.MCPScripts = &cfg
 	} else {
 		ctx.workflowData.MCPScripts = nil
+	}
+	if err := c.resolveExperiments(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
 	}
 	return nil
 }

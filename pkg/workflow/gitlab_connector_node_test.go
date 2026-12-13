@@ -159,7 +159,7 @@ func TestGitLabConnectorGeneratedNodeHostStagesWithoutSecretsOrNetwork(t *testin
 	root := t.TempDir()
 	target := filepath.Join(root, "gh-aw", "actions")
 	require.NoError(t, os.MkdirAll(target, 0700))
-	for _, file := range []string{"connector_runtime.cjs", "connector_regex.cjs", "error_codes.cjs"} {
+	for _, file := range []string{"connector_runtime.cjs", "connector_regex.cjs", "error_codes.cjs", "wire_shapes.cjs", "wire_shapes.schema.json"} {
 		content, err := os.ReadFile(filepath.Join(assets, file))
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(target, file), content, 0600))

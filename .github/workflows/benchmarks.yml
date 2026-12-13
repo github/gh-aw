@@ -25,15 +25,15 @@ jobs:
   bench:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.shard == 'workqueue' && 25 || 15 }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [cli, workflow, workqueue, other]
+        shard: [cli, workflow, other]
     env:
       SHARD: ${{ matrix.shard }}
       # Keep time-based samples separate from the old fixed-iteration baselines.
-      ARTIFACT_NAME: benchmark-results-${{ matrix.shard }}${{ matrix.shard != 'workqueue' && '-timed' || '' }}
+      ARTIFACT_NAME: benchmark-results-${{ matrix.shard }}-timed
       # Scanner integration is covered by CGO; do not benchmark Docker pulls or timeouts.
       BENCH_SKIP: '^BenchmarkCompile(With(Zizmor|Poutine|AllSecurityTools)|ComplexWithSecurityTools)$'
     steps:
@@ -61,7 +61,6 @@ jobs:
           case "$package" in
             pkg/cli) shard=cli ;;
             pkg/workflow|pkg/workflow/*) shard=workflow ;;
-            pkg/workqueue) shard=workqueue ;;
             *) shard=other ;;
           esac
           if [ "$shard" = "$SHARD" ]; then
@@ -74,10 +73,6 @@ jobs:
         fi
         # Average short benchmarks over many iterations to reduce runner noise.
         benchtime=100ms
-        # Each replay already takes seconds; retain every ledger size with one iteration.
-        if [ "$SHARD" = workqueue ]; then
-          benchtime=1x
-        fi
         make bench BENCH_PACKAGES="${selected[*]}" BENCH_TIME="$benchtime" BENCH_COUNT=6
         {
           echo "## Benchmark results: $SHARD"

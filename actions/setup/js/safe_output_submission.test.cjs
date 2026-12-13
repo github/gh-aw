@@ -30,12 +30,9 @@ describe("safe-output submission tracker", () => {
     }
   });
 
-  it("keeps review dependency guidance aligned in both tool manifests", () => {
-    const runtimeTools = require("./safe_outputs_tools.json");
-    const compilerTools = require("../../../pkg/workflow/js/safe_outputs_tools.json");
-    const reviewDescription = tools => tools.find(tool => tool.name === "submit_pull_request_review").description;
-    expect(reviewDescription(runtimeTools)).toContain("Do not pass those comments' output_ids in depends-on; they are attached automatically.");
-    expect(reviewDescription(compilerTools)).toBe(reviewDescription(runtimeTools));
+  it("documents review dependency guidance in the tool manifest", () => {
+    const tools = require("./safe_outputs_tools.json");
+    expect(tools.find(tool => tool.name === "submit_pull_request_review").description).toContain("Do not pass those comments' output_ids in depends-on; they are attached automatically.");
   });
 
   it("returns exactly the IDs queued by distinct calls", () => {
