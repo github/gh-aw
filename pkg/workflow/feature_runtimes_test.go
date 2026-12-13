@@ -201,6 +201,9 @@ runtimes:
     version: [18, 22]
     action-repo: actions/setup-node
     run-install-scripts: true
+  python:
+    version: null
+    action-repo: actions/setup-python
 ---
 
 An invalid version must not become a default runtime override.
@@ -228,5 +231,6 @@ Test workflow body.
 	require.NoError(t, err)
 	assert.Equal(t, "22", data.Slices.Runtimes.Merged["node"].Version)
 	assert.Equal(t, map[string]any{"version": "22"}, data.Runtimes["node"])
+	assert.NotContains(t, data.Runtimes, "python")
 	assert.True(t, data.RunInstallScripts)
 }

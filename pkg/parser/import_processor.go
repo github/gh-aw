@@ -36,6 +36,8 @@ type ImportedFrontmatter struct {
 	Frontmatter map[string]any
 	// RelaxedValidation keeps MCP servers on the separate last-wins path.
 	RelaxedValidation bool
+	// RelaxedRuntimeValidation applies to non-workflow Markdown even after import rewrites.
+	RelaxedRuntimeValidation bool
 	// Sequence records the shared breadth-first encounter order across Markdown
 	// and YAML workflow imports.
 	Sequence int

@@ -29,7 +29,7 @@ func (c *Compiler) resolveRuntimes(
 			if !exists {
 				continue
 			}
-			if imp.RelaxedValidation {
+			if imp.RelaxedRuntimeValidation {
 				importedCfgs = append(importedCfgs, runtimes.DecodeRelaxed(section))
 				continue
 			}

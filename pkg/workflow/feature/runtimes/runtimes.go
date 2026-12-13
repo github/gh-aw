@@ -116,6 +116,11 @@ func DecodeRelaxed(section any) Config {
 		var entry Entry
 		var valid, invalidVersion bool
 		for key, field := range fields {
+			if key == "version" && field == nil {
+				log.Printf("Ignoring null version in relaxed runtime %s", id)
+				invalidVersion = true
+				continue
+			}
 			if err := decodeEntryProperty(&entry, id, key, field); err != nil {
 				log.Printf("Ignoring relaxed runtime property: %v", err)
 				invalidVersion = invalidVersion || key == "version"
