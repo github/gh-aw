@@ -106,7 +106,7 @@ func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(data *WorkflowData) ([]Git
 	}
 
 	// Prefer the repository's Go version unless the workflow specifies one.
-	checkoutMgr := NewCheckoutManager(data.CheckoutConfigs)
+	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
 	var checkoutSteps strings.Builder
 	if c.shouldAddCheckoutStep(data) {
 		for _, step := range checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin) {

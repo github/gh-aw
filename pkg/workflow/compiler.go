@@ -208,7 +208,7 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 	if err := c.validateWebhookWorkflow(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := checkout.ValidateRuntimeEntries(workflowData.CheckoutConfigs); err != nil {
+	if err := checkout.ValidateRuntimeEntries(workflowData.Slices.Checkout.Entries); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := c.validateEngineRuntimeRequirements(workflowData); err != nil {

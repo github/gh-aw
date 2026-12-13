@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -214,7 +215,7 @@ func TestValidateSteeringIssue(t *testing.T) {
 		{name: "valid", data: steeringTestData()},
 		{
 			name: "supports normal pull request options",
-			data: &WorkflowData{CheckoutDisabled: true, SafeOutputs: &SafeOutputsConfig{
+			data: &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Disabled: true}}, SafeOutputs: &SafeOutputsConfig{
 				Steer: true,
 				CreatePullRequests: &CreatePullRequestsConfig{
 					TargetRepoSlug:      "owner/repo",

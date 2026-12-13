@@ -27,7 +27,7 @@ func compileSideRepoWorkflow(t *testing.T, content string) ([]*WorkflowData, str
 	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0644), "write workflow file")
 
 	compiler := NewCompiler()
-	// ParseWorkflowFile populates CheckoutConfigs, SafeOutputs, and Name —
+	// ParseWorkflowFile populates Slices.Checkout, SafeOutputs, and Name —
 	// exactly the fields examined by GenerateMaintenanceWorkflow.
 	workflowData, err := compiler.ParseWorkflowFile(workflowPath)
 	require.NoError(t, err, "parse workflow data")

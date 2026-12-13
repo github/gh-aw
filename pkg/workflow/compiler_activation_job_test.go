@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
+	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -66,7 +67,7 @@ func TestDynamicWorkflowsSavedWhenPRCheckoutDisabled(t *testing.T) {
 			ID:               "dynamic-test",
 			DynamicWorkflows: &enabled,
 		},
-		CheckoutConfigs: []*CheckoutConfig{{PullRequest: &disabled}},
+		Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}},
 	}
 	job, err := compiler.buildActivationJob(data, false, "", "dynamic.lock.yml")
 	require.NoError(t, err)
@@ -86,7 +87,7 @@ func TestClaudeWorkflowsNotSavedWhenDynamicWorkflowsDisabled(t *testing.T) {
 			ID:               "claude",
 			DynamicWorkflows: &disabled,
 		},
-		CheckoutConfigs: []*CheckoutConfig{{PullRequest: &disabled}},
+		Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}},
 	}
 	job, err := NewCompiler().buildActivationJob(data, false, "", "claude.lock.yml")
 	require.NoError(t, err)
@@ -103,11 +104,11 @@ func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
 		wantRepoRef bool
 	}{
 		{name: "default snapshot", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read"}, wantFull: true},
-		{name: "no snapshot", data: &WorkflowData{Name: "test", AI: "claude", CheckoutConfigs: []*CheckoutConfig{{PullRequest: &disabled}}, EngineConfig: &EngineConfig{ID: "claude", DynamicWorkflows: &disabled}}},
-		{name: "checkout disabled", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", CheckoutDisabled: true}},
+		{name: "no snapshot", data: &WorkflowData{Name: "test", AI: "claude", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}}, EngineConfig: &EngineConfig{ID: "claude", DynamicWorkflows: &disabled}}},
+		{name: "checkout disabled", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Disabled: true}}}},
 		{name: "pull request target", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", IsPullRequestTarget: true}},
 		{name: "no contents permission", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "issues: read"}},
-		{name: "different root repository", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", CheckoutConfigs: []*CheckoutConfig{{Repository: "other/repo"}}}},
+		{name: "different root repository", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "other/repo"}}}}}},
 		{name: "reusable workflow", data: &WorkflowData{Name: "test", AI: "claude", On: `"on":
   workflow_call:`, Permissions: "contents: read"}, wantFull: true, wantRepoRef: true},
 	} {
@@ -154,7 +155,7 @@ func TestCopilotDynamicWorkflowsSnapshotWithPRCheckoutDisabled(t *testing.T) {
 					ID:               "copilot",
 					DynamicWorkflows: tt.setting,
 				},
-				CheckoutConfigs: []*CheckoutConfig{{PullRequest: &disabled}},
+				Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}},
 			}
 			job, err := NewCompiler().buildActivationJob(data, false, "", "copilot.lock.yml")
 			require.NoError(t, err)

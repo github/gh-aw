@@ -204,8 +204,8 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 		if data.TrialMode && data.TrialLogicalRepo != "" {
 			combinedPromptText = applyTrialLogicalRepoToGitHubContext(combinedPromptText, data.TrialLogicalRepo)
 		}
-		if checkoutsContent := buildCheckoutsPromptContent(data.CheckoutConfigs); checkoutsContent != "" {
-			unifiedPromptLog.Printf("Injecting checkout list into GitHub context (%d checkouts)", len(data.CheckoutConfigs))
+		if checkoutsContent := buildCheckoutsPromptContent(data.Slices.Checkout.Entries); checkoutsContent != "" {
+			unifiedPromptLog.Printf("Injecting checkout list into GitHub context (%d checkouts)", len(data.Slices.Checkout.Entries))
 			const closeTag = "</github-context>"
 			if idx := strings.LastIndex(combinedPromptText, closeTag); idx >= 0 {
 				combinedPromptText = combinedPromptText[:idx] + checkoutsContent + combinedPromptText[idx:]

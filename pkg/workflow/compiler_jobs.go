@@ -874,7 +874,7 @@ func (c *Compiler) extractJobsFromFrontmatter(frontmatter map[string]any) map[st
 // Otherwise, checkout is always added to ensure the agent has access to the repository.
 func (c *Compiler) shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If checkout was explicitly disabled via checkout: false, skip it
-	if data.CheckoutDisabled {
+	if data.Slices.Checkout.Disabled {
 		workflowLog.Print("Skipping checkout step: checkout disabled via checkout: false")
 		return false
 	}
@@ -882,7 +882,7 @@ func (c *Compiler) shouldAddCheckoutStep(data *WorkflowData) bool {
 	// If permissions.contents: none is set, skip only the default (workflow-repository)
 	// checkout step; other configured checkouts (e.g. a target-only sidecar checkout)
 	// are still generated separately.
-	if data.CheckoutSkipDefault {
+	if data.Slices.Checkout.SkipDefault {
 		workflowLog.Print("Skipping default checkout step: permissions.contents is none (target-only checkout)")
 		return false
 	}
