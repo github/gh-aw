@@ -22,7 +22,8 @@ features:
   gh-aw-detection: true
 timeout-minutes: 15
 checkout:
-  fetch-depth: 0
+  # The PR merge commit's two parents are the snapshots the comparison needs.
+  fetch-depth: 2
   pull-request: false
 imports:
   - shared/otlp.md
