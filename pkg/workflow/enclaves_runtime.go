@@ -13,24 +13,23 @@ func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
 }
 
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
-	if workflowData != nil && workflowData.Slices.Enclaves.Server() != nil && isCloudHypervisorRuntime(workflowData) {
-		return errors.New("enclaves server is incompatible with sandbox.agent.runtime: cloud-hypervisor; use sandbox.agent.runtime: docker")
+	if isCloudHypervisorRuntime(workflowData) && workflowData.Slices.Enclaves.Server() != nil {
+		return validateCloudHypervisorEnclaveVersion(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion)
 	}
 	if !hasCloudHypervisorEnclaves(workflowData) {
 		return nil
 	}
 	agent := getAgentConfig(workflowData)
-	if agent == nil {
-		return nil
+	if agent != nil {
+		switch agent.Runtime {
+		case AgentRuntimeDockerSudoIptables, "sbx", "nvx":
+			return fmt.Errorf("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: %s", agent.Runtime)
+		}
 	}
-	switch agent.Runtime {
-	case AgentRuntimeDockerSudoIptables:
-		return errors.New("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: docker-sudo-iptables; use sandbox.agent.runtime: docker")
-	case "sbx", "nvx":
-		return fmt.Errorf("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: %s; use a Docker primary agent runtime", agent.Runtime)
-	default:
-		return nil
+	if !isCloudHypervisorRuntime(workflowData) && awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion) {
+		return errors.New("cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor; for a Docker primary, select docker on every enclave, including server.runtime")
 	}
+	return nil
 }
 
 func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
