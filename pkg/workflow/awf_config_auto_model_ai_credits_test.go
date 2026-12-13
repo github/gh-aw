@@ -38,9 +38,9 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 					ID:           "copilot",
 					MaxAICredits: 1000,
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				},
+				}},
 			},
 		}
 
@@ -78,7 +78,7 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 			AllowedDomains: "github.com",
 			WorkflowData:   workflowData,
 		}
-		workflowData.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+		workflowData.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 
 		jsonStr, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err)

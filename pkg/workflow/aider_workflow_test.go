@@ -56,8 +56,8 @@ func TestAiderNetworkRequiresPackageEcosystemOptIn(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			domains := domainSet(t, engine.allowedDomains(&WorkflowData{
 				Model: "openai/gpt-5", EngineConfig: &EngineConfig{},
-				NetworkPermissions: &NetworkPermissions{Allowed: test.allowed},
-				Runtimes:           test.runtimes,
+				Slices:   FeatureSlices{Network: NetworkPermissions{Allowed: test.allowed}},
+				Runtimes: test.runtimes,
 			}))
 			if test.wantOpenAI {
 				assert.Contains(t, domains, "api.openai.com")

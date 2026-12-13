@@ -22,7 +22,7 @@ func cloudHypervisorAgentAcceptanceData() *WorkflowData {
 	data.If = cloudHypervisorAgentAcceptanceCondition
 	data.Slices.Enclaves.WorkflowDispatchOnly = true
 	data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
-	data.NetworkPermissions.Firewall.Version = cloudHypervisorAgentAcceptanceAWFVersion
+	data.Slices.Network.Firewall.Version = cloudHypervisorAgentAcceptanceAWFVersion
 	enclave := data.Slices.Enclaves.Entries[0]
 	enclave.Agent = &AgentEnclaveConfig{
 		Engine:           cloudHypervisorAgentAcceptanceEngine,
@@ -120,9 +120,9 @@ func TestValidateCloudHypervisorAgentAcceptance(t *testing.T) {
 		{"task", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Agent.MaxTaskBytes = 4097 }, "agent.max-task-bytes: 4096"},
 		{"requests", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Agent.MaxModelRequests = 9 }, "agent.max-model-requests: 8"},
 		{"tokens", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Agent.MaxModelTokens = 2049 }, "agent.max-model-tokens: 2048"},
-		{"old version", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Version = "v0.28.61" }, "version: v0.28.62"},
-		{"latest version", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Version = "latest" }, "version: v0.28.62"},
-		{"branch version", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Version = "main" }, "version: v0.28.62"},
+		{"old version", func(d *WorkflowData) { d.Slices.Network.Firewall.Version = "v0.28.61" }, "version: v0.28.62"},
+		{"latest version", func(d *WorkflowData) { d.Slices.Network.Firewall.Version = "latest" }, "version: v0.28.62"},
+		{"branch version", func(d *WorkflowData) { d.Slices.Network.Firewall.Version = "main" }, "version: v0.28.62"},
 		{"image", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Image = "custom:latest" }, ".image is incompatible"},
 		{"dynamic", func(d *WorkflowData) {
 			dynamic := dynamicEnclaveWorkflowData().Slices.Enclaves.Entries[0]

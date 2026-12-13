@@ -103,9 +103,9 @@ func TestModelAliasesAWFConfigJSON(t *testing.T) {
 		AllowedDomains: "github.com",
 		WorkflowData: &workflow.WorkflowData{
 			EngineConfig: &workflow.EngineConfig{ID: "copilot"},
-			NetworkPermissions: &workflow.NetworkPermissions{
+			Slices: workflow.FeatureSlices{Network: workflow.NetworkPermissions{
 				Firewall: &workflow.FirewallConfig{Enabled: true},
-			},
+			}},
 			// Simulate: import defines a new alias, main overrides a builtin.
 			ModelMappings: workflow.MergeImportedModelAliases(
 				[]map[string][]string{

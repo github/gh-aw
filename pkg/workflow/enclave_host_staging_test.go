@@ -48,7 +48,7 @@ func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
 
 func TestDefaultDockerEnclavePinsFailClosed(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 30)
-	data.NetworkPermissions.Firewall.Version = "v99.99.99"
+	data.Slices.Network.Firewall.Version = "v99.99.99"
 	require.ErrorContains(t, validateDefaultDockerEnclaveImagePins(data), "immutable same-release pin")
 	require.ErrorContains(t, validateSandboxConfig(data), "immutable same-release pin")
 	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
@@ -62,7 +62,7 @@ func TestDefaultDockerEnclaveMissingRolePin(t *testing.T) {
 	for _, role := range []string{"enclave-agent", "enclave-mcp-server"} {
 		t.Run(role, func(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 30)
-			data.NetworkPermissions.Firewall.Version = "v0.29.5"
+			data.Slices.Network.Firewall.Version = "v0.29.5"
 			image := constants.DefaultFirewallRegistry + "/" + role + ":0.29.5"
 			cache := &ActionCache{ContainerPins: map[string]ContainerPin{image: {Image: image}}}
 			require.ErrorContains(t, validateDefaultDockerEnclaveImagePinsWithCache(data, cache), image)
@@ -74,7 +74,7 @@ func TestDefaultDockerEnclaveMissingRolePin(t *testing.T) {
 
 func TestExplicitEnclaveImageManifestRemainsAuthoritative(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 30)
-	data.NetworkPermissions.Firewall.Version = "v99.99.99"
+	data.Slices.Network.Firewall.Version = "v99.99.99"
 	data.SandboxConfig.Agent.Images = map[string]string{
 		awfImageRoleEnclaveAgent: "registry.example.com/custom/agent:fixed@sha256:" + strings.Repeat("a", 64),
 	}
@@ -90,7 +90,7 @@ func TestExplicitEnclaveImageManifestRemainsAuthoritative(t *testing.T) {
 
 func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 30)
-	data.NetworkPermissions.Firewall.Version = "v0.29.5"
+	data.Slices.Network.Firewall.Version = "v0.29.5"
 	data.SandboxConfig.Agent.HostGitHubToken = "${{ secrets.HOST_STAGING_TOKEN }}"
 	data.EngineConfig = &EngineConfig{ID: "copilot"}
 	env := map[string]string{}
@@ -142,7 +142,7 @@ func TestEnclaveHostCredentialConfigValidation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 30)
-			data.NetworkPermissions.Firewall.Version = tc.version
+			data.Slices.Network.Firewall.Version = tc.version
 			data.SandboxConfig.Agent.HostGitHubToken = tc.value
 			if tc.noEnclaves {
 				data.Slices.Enclaves.Entries = nil
@@ -330,7 +330,7 @@ func TestDockerEnclaveInstallationWrapperReleaseBoundary(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 30)
 			data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
 			data.SandboxConfig.Agent.Version = tc.version
-			data.NetworkPermissions.Firewall.Version = tc.version
+			data.Slices.Network.Firewall.Version = tc.version
 			setup := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), data), "\n")
 			assert.Equal(t, tc.helper, strings.Contains(setup, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, setup, "Install AWF binary")

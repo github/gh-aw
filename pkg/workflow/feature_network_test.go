@@ -5,6 +5,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
@@ -59,12 +60,6 @@ Main workflow instructions.
 	assert.Equal(t, []string{"tracker.example.com"}, data.Slices.Network.Blocked)
 	require.NotNil(t, data.Slices.Network.HostedWeb)
 	assert.False(t, data.Slices.Network.HostedWeb.Enabled)
-
-	require.NotNil(t, data.NetworkPermissions)
-	assert.Equal(t, wantAllowed, data.NetworkPermissions.Allowed)
-	assert.Equal(t, []string{"tracker.example.com"}, data.NetworkPermissions.Blocked)
-	require.NotNil(t, data.NetworkPermissions.HostedWeb)
-	assert.False(t, data.NetworkPermissions.HostedWeb.Enabled)
 }
 
 func TestNetworkSliceRejectsImportedWildcardInStrictMode(t *testing.T) {
@@ -104,17 +99,14 @@ Main workflow.
 	require.ErrorContains(t, err, "strict mode: wildcard '*' is not allowed")
 }
 
-func TestAppendObservabilityAllowedDomainsUpdatesSliceAndCompatField(t *testing.T) {
+func TestAppendObservabilityAllowedDomainsUpdatesSliceWithoutMutatingOriginal(t *testing.T) {
+	originalAllowed := []string{"defaults"}
 	data := &WorkflowData{
 		Slices: FeatureSlices{
 			Network: NetworkPermissions{
-				Allowed:           []string{"defaults"},
+				Allowed:           originalAllowed,
 				ExplicitlyDefined: true,
 			},
-		},
-		NetworkPermissions: &NetworkPermissions{
-			Allowed:           []string{"defaults"},
-			ExplicitlyDefined: true,
 		},
 	}
 
@@ -127,7 +119,7 @@ func TestAppendObservabilityAllowedDomainsUpdatesSliceAndCompatField(t *testing.
 	appendObservabilityAllowedDomains(data, resolved)
 
 	assert.Equal(t, []string{"defaults", "traces.example.com"}, data.Slices.Network.Allowed)
-	assert.Equal(t, []string{"defaults", "traces.example.com"}, data.NetworkPermissions.Allowed)
+	assert.Equal(t, []string{"defaults"}, originalAllowed)
 }
 
 func TestNetworkSliceImportEmptyAndDefaultsPreserveAllowlist(t *testing.T) {
@@ -169,8 +161,6 @@ Main workflow.
 			data, err := compiler.ParseWorkflowFile(mainPath)
 			require.NoError(t, err)
 			assert.Equal(t, []string{"api.example.com"}, data.Slices.Network.Allowed)
-			require.NotNil(t, data.NetworkPermissions)
-			assert.Equal(t, []string{"api.example.com"}, data.NetworkPermissions.Allowed)
 		})
 	}
 }
@@ -213,4 +203,76 @@ Main workflow.
 	require.NoError(t, err)
 	assert.Equal(t, []string{"api.example.com"}, data.Slices.Network.Allowed)
 	assert.Contains(t, data.CustomSteps, "Relaxed shared step")
+}
+
+func TestNetworkLegacyFieldsRemovedFromHubStructs(t *testing.T) {
+	wdType := reflect.TypeFor[WorkflowData]()
+	_, hasNetwork := wdType.FieldByName("Network")
+	_, hasNetworkPerms := wdType.FieldByName("NetworkPermissions")
+	assert.False(t, hasNetwork, "WorkflowData should not retain a legacy Network field")
+	assert.False(t, hasNetworkPerms, "WorkflowData should not retain a legacy NetworkPermissions field")
+
+	fcType := reflect.TypeFor[FrontmatterConfig]()
+	_, hasFCNetwork := fcType.FieldByName("Network")
+	assert.False(t, hasFCNetwork, "FrontmatterConfig should not retain a legacy Network field")
+}
+
+func TestDecodeMainNetworkRejectsInvalidHostedWebShapes(t *testing.T) {
+	tests := []struct {
+		name        string
+		value       any
+		wantContain []string
+		wantAbsent  []string
+	}{
+		{
+			name:        "boolean true hosted-web",
+			value:       map[string]any{"hosted-web": true},
+			wantContain: []string{"network.hosted-web"},
+		},
+		{
+			name:        "string max-uses",
+			value:       map[string]any{"hosted-web": map[string]any{"max-uses": "bad"}},
+			wantContain: []string{"network.hosted-web.max-uses", "expected integer", "got string"},
+			wantAbsent:  []string{"network.network"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := decodeMainNetwork(map[string]any{"network": tc.value})
+			require.Error(t, err)
+			for _, want := range tc.wantContain {
+				assert.Contains(t, err.Error(), want)
+			}
+			for _, absent := range tc.wantAbsent {
+				assert.NotContains(t, err.Error(), absent)
+			}
+		})
+	}
+}
+
+func TestThreatDetectionNetworkSetupDoesNotMutateMainSlice(t *testing.T) {
+	mainData := &WorkflowData{
+		Name: "main",
+		AI:   "copilot",
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Allowed:           []string{"api.example.com"},
+				Blocked:           []string{"blocked.example.com"},
+				ExplicitlyDefined: true,
+				Firewall: &FirewallConfig{
+					Enabled: true,
+					Version: "v0.26.0",
+					Args:    []string{"--debug"},
+				},
+			},
+		},
+	}
+
+	detectionData := buildThreatDetectionWorkflowDataWithPins(mainData, "copilot", actionPinServices{})
+	require.NotNil(t, detectionData.Slices.Network.Firewall)
+	assert.Equal(t, "v0.26.0", detectionData.Slices.Network.Firewall.Version)
+	assert.Empty(t, detectionData.Slices.Network.Allowed, "threat detection must not inherit main allowed domains")
+
+	detectionData.Slices.Network.Firewall.Args[0] = "--mutated"
+	assert.Equal(t, []string{"--debug"}, mainData.Slices.Network.Firewall.Args)
 }

@@ -392,9 +392,9 @@ func TestBehaviorEngineGitHubTransportEffectiveRules(t *testing.T) {
 			for _, config := range githubTransportNetworkConfigs {
 				t.Run(config.name, func(t *testing.T) {
 					data := &WorkflowData{
-						Model:              "copilot/auto",
-						EngineConfig:       &EngineConfig{ID: tt.name},
-						NetworkPermissions: &NetworkPermissions{Allowed: config.allowed, Blocked: config.blocked, ExplicitlyDefined: true},
+						Model:        "copilot/auto",
+						EngineConfig: &EngineConfig{ID: tt.name},
+						Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: config.allowed, Blocked: config.blocked, ExplicitlyDefined: true}},
 					}
 					command := engine.buildFirewallCommand(frontmatter.Engine.Behaviors.Execution, data, "/tmp/gh-aw/agent-stdio.log", "agent", UniversalLLMBackendCopilot)
 					allowed := firewallDomainRules(t, command, "allowDomains")

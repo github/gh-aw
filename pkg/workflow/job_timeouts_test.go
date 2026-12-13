@@ -425,7 +425,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			name:    "non-AWF workflow leaves step and job timeouts unpadded",
 			timeout: "timeout-minutes: 60",
 			mutate: func(d *WorkflowData) {
-				d.NetworkPermissions = nil
+				d.Slices.Network = NetworkPermissions{}
 				d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}
 			},
 			wantBudget:      "60",
@@ -445,7 +445,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 		{
 			name:            "legacy Docker AWF without agentTimeout leaves step and job timeouts unpadded",
 			timeout:         "timeout-minutes: 60",
-			mutate:          func(d *WorkflowData) { d.NetworkPermissions = &NetworkPermissions{Firewall: awfLegacy} },
+			mutate:          func(d *WorkflowData) { d.Slices.Network = NetworkPermissions{Firewall: awfLegacy} },
 			wantBudget:      "60",
 			wantAgentTO:     0,
 			wantStepTimeout: "60",
@@ -455,7 +455,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			name:    "cloud-hypervisor on legacy AWF still enforces literal agentTimeout and adds headroom",
 			timeout: "timeout-minutes: 60",
 			mutate: func(d *WorkflowData) {
-				d.NetworkPermissions = &NetworkPermissions{Firewall: awfLegacy}
+				d.Slices.Network = NetworkPermissions{Firewall: awfLegacy}
 				d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}
 			},
 			wantBudget:      "60",
@@ -484,9 +484,9 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				TimeoutMinutes:     tt.timeout,
-				RunsOn:             "runs-on: ubuntu-latest",
-				NetworkPermissions: &NetworkPermissions{Firewall: awfSupported},
+				TimeoutMinutes: tt.timeout,
+				RunsOn:         "runs-on: ubuntu-latest",
+				Slices:         FeatureSlices{Network: NetworkPermissions{Firewall: awfSupported}},
 			}
 			if tt.mutate != nil {
 				tt.mutate(data)

@@ -77,9 +77,9 @@ func TestHTTPMCPDomainsOnlyAllowedForSanitization(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{ExplicitlyDefined: true},
-				Tools:              map[string]any{"github": tt.tool},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices:       FeatureSlices{Network: NetworkPermissions{ExplicitlyDefined: true}},
+				Tools:        map[string]any{"github": tt.tool},
 			}
 			for range 2 {
 				domains, err := compiler.computeAllowedDomainsForSanitization(data)

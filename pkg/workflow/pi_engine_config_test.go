@@ -131,7 +131,7 @@ func TestPiEngineNativeProvidersAndFederation(t *testing.T) {
 		assert.Contains(t, directDomains, tt.domain)
 	}
 	google.EngineConfig.Auth = &EngineAuthConfig{Type: "github-oidc", Provider: "gcp"}
-	google.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+	google.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 	assert.NotContains(t, engine.GetRequiredSecretNames(google), "GEMINI_API_KEY")
 }
 
@@ -147,9 +147,9 @@ func TestPiEngineSessionAndBareArguments(t *testing.T) {
 
 func TestPiEngineRejectsUnroutableProvider(t *testing.T) {
 	data := &WorkflowData{
-		Model:              "openrouter/anthropic/claude-sonnet-4",
-		EngineConfig:       &EngineConfig{ID: "pi"},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Model:        "openrouter/anthropic/claude-sonnet-4",
+		EngineConfig: &EngineConfig{ID: "pi"},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	require.ErrorContains(t, NewCompiler().validatePiEngineConfig(data), "credential-isolated AWF route")
 	data.EngineConfig.LLMProvider = LLMProviderOpenAI

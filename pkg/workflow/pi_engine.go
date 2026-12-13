@@ -678,7 +678,7 @@ func (e *PiEngine) piAllowedDomains(workflowData *WorkflowData, modelConfigured 
 		if modelConfigured {
 			model = workflowData.Model
 		}
-		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.Tools, workflowData.Runtimes)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)

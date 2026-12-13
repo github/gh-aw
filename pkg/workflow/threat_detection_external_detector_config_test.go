@@ -52,9 +52,9 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 							},
 						},
 					},
-					NetworkPermissions: &NetworkPermissions{
+					Slices: FeatureSlices{Network: NetworkPermissions{
 						Allowed: []string{"main-provider.example.com"},
-					},
+					}},
 				}
 				originalEnv := maps.Clone(data.EngineConfig.Env)
 				detectionData := buildExternalDetectorWorkflowData(data, detectionEngine)
@@ -203,9 +203,9 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 				"PI_CUSTOM_FLAG":  "main-only",
 			},
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Allowed: []string{"main-only-provider.example.com"},
-		},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "codex"}},
 		},

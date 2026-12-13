@@ -313,9 +313,9 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
-			},
+			}},
 			SandboxConfig: &SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Type: SandboxTypeAWF,
@@ -763,9 +763,9 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 	}
 	data := &WorkflowData{
 		AI: "copilot",
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: version},
-		},
+		}},
 		ContainerPinMappings: containerPins,
 	}
 
@@ -800,10 +800,10 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 func TestBuildThreatDetectionContainerImagesRequiresPinnedOptionalRoles(t *testing.T) {
 	const version = "1.2.3"
 	data := &WorkflowData{
-		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: version},
-		},
+		}},
+
 		ContainerPinMappings: map[string]string{
 			defaultAWFImageForRole(awfImageRoleSquid, version): "mirror.example.com/awf/squid:" + version +
 				"@sha256:" + strings.Repeat("a", 64),

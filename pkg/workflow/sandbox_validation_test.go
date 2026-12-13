@@ -31,10 +31,10 @@ func TestMicroVMRunnerValidation(t *testing.T) {
 		} {
 			t.Run(string(runtime)+"/"+tc.name, func(t *testing.T) {
 				data := &WorkflowData{
-					RunsOn:             renderRunsOnSnippet(tc.runner),
-					SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: tc.version, Command: tc.command}},
-					NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: floor}},
-					Tools:              map[string]any{"github": map[string]any{"mode": "remote"}},
+					RunsOn:        renderRunsOnSnippet(tc.runner),
+					SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime, Version: tc.version, Command: tc.command}},
+					Slices:        FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: floor}}},
+					Tools:         map[string]any{"github": map[string]any{"mode": "remote"}},
 				}
 				err := validateSandboxConfig(data)
 				if tc.want == "" {

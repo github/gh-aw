@@ -18,7 +18,7 @@ import (
 func TestResolveSkipIfDecision(t *testing.T) {
 	firewallEnabledData := func() *WorkflowData {
 		return &WorkflowData{
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
 	}
 
@@ -280,10 +280,10 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 						EngineConfig:   &EngineConfig{ID: definition.ID},
 						IsDetectionRun: phase == "detection",
 						IsEvalsRun:     phase == "evals",
-						NetworkPermissions: &NetworkPermissions{
+						Slices: FeatureSlices{Network: NetworkPermissions{
 							Allowed:  []string{"defaults"},
 							Firewall: &FirewallConfig{Enabled: true},
-						},
+						}},
 					}
 					if phase == "empty" {
 						data.Slices.SkipIfDecision = skipifdecision.Config{Questions: []string{}}

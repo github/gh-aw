@@ -32,12 +32,12 @@ func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 				Input:  3.0,
 				Output: 15.0,
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: "v0.27.42",
 				},
-			},
+			}},
 		})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), string(constants.AWFDefaultAiCreditsPricingMinVersion))
@@ -67,12 +67,12 @@ func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 				Input:  3.0,
 				Output: 15.0,
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: string(constants.AWFDefaultAiCreditsPricingMinVersion),
 				},
-			},
+			}},
 		})
 		require.NoError(t, err)
 	})

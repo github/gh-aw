@@ -49,8 +49,8 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 		t.Run(permission, func(t *testing.T) {
 			data := &WorkflowData{
 				Model: "copilot/claude-haiku-4.5", Permissions: permission,
-				EngineConfig:       &EngineConfig{ID: "claude"},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				EngineConfig: &EngineConfig{ID: "claude"},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}
 			env := engine.buildClaudeCommandEnv(data)
 			assert.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])

@@ -17,9 +17,9 @@ import (
 func validNVXWorkflowData() *WorkflowData {
 	return &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "copilot"},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Version: "v0.28.49"},
-		},
+		}},
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID:      "awf",
@@ -104,7 +104,7 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 
 	t.Run("rejects unsupported AWF versions", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		data.NetworkPermissions.Firewall.Version = "v0.28.48"
+		data.Slices.Network.Firewall.Version = "v0.28.48"
 
 		err := validateNVXRuntimeConfig(data, data.SandboxConfig.Agent)
 		require.Error(t, err)
@@ -175,7 +175,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 		{"host ports", func(d *WorkflowData) { d.SandboxConfig.Agent.AllowHostPorts = []int{8080} }},
 		{"service ports", func(d *WorkflowData) { d.ServicePortExpressions = "SERVICE_PORT: ${{ job.services.api.ports['80'] }}" }},
 		{"primary-agent enclaves", func(d *WorkflowData) { d.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{}}} }},
-		{"custom AWF arguments", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Args = []string{"--enable-host-access"} }},
+		{"custom AWF arguments", func(d *WorkflowData) { d.Slices.Network.Firewall.Args = []string{"--enable-host-access"} }},
 	}
 
 	for _, tt := range tests {

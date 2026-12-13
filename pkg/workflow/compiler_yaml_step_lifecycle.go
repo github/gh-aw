@@ -110,12 +110,9 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Network configuration
-	var allowedDomains []string
+	allowedDomains := data.Slices.Network.Allowed
 	firewallEnabled := false
 	firewallVersion := ""
-	if data.NetworkPermissions != nil {
-		allowedDomains = data.NetworkPermissions.Allowed
-	}
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil {
 		firewallEnabled = firewallConfig.Enabled
 		firewallVersion = firewallConfig.Version

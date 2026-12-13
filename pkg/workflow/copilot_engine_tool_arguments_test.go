@@ -76,7 +76,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 				"bash": []any{"*"},
 			},
 			workflowData: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{Allowed: []string{"example.com"}},
+				Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{"example.com"}}},
 			},
 			expected: []string{"--allow-tool", "shell"},
 		},

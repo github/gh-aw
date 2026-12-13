@@ -140,7 +140,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 						"AWF_AUTH_OIDC_AUDIENCE":               "https://api.openai.com/v1",
 					},
 				},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},

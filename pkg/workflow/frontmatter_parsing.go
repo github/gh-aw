@@ -46,10 +46,6 @@ func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, run
 		return nil, runtimes.Config{}, &frontmatterConfigError{field: "github-app", cause: err}
 	}
 	githubApp := policyCfg.GitHubApp
-	networkCfg, err := decodeMainNetwork(frontmatter)
-	if err != nil {
-		return nil, runtimes.Config{}, err
-	}
 	runtimesCfg, err := decodeMainRuntimes(frontmatter)
 	if err != nil {
 		return nil, runtimes.Config{}, err
@@ -73,10 +69,6 @@ func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, run
 	config, err := decodeFrontmatterConfig(normalized)
 	if err != nil {
 		return nil, runtimes.Config{}, err
-	}
-	if networkCfg.ExplicitlyDefined {
-		cfg := networkCfg
-		config.Network = &cfg
 	}
 	if runtimesCfg.Enabled() {
 		config.RuntimesTyped = runtimesConfigFromSlice(runtimesCfg)

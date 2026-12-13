@@ -221,12 +221,12 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 
 	workflowData := &WorkflowData{
 		AI: "claude",
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 				Version: "0.28.4",
 			},
-		},
+		}},
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Images: map[string]string{
@@ -263,9 +263,9 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 	mappedMCP := "mirror.example.com/mcp/image:v0.28.4@sha256:" + strings.Repeat("b", 64)
 	workflowData := &WorkflowData{
 		AI: "claude",
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
-		},
+		}},
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Images: map[string]string{
@@ -296,9 +296,9 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 	newData := func() *WorkflowData {
 		return &WorkflowData{
 			AI: "claude",
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
-			},
+			}},
 		}
 	}
 
@@ -339,7 +339,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("DinD pre-staging includes its helper image", func(t *testing.T) {
 		data := newData()
-		data.NetworkPermissions.Firewall.Args = []string{"--dind-pre-stage-dirs"}
+		data.Slices.Network.Firewall.Args = []string{"--dind-pre-stage-dirs"}
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 

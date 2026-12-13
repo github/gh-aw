@@ -74,10 +74,10 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 	t.Run("awf_reflect_enabled_when_firewall_on", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test",
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed:  []string{"defaults"},
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
@@ -203,9 +203,9 @@ func TestBehaviorDefinedEngineCustomCommandWithHarnessInstallsNode(t *testing.T)
 	steps := engine.GetInstallationSteps(&WorkflowData{
 		Name:         "test",
 		EngineConfig: &EngineConfig{Command: "/custom/testharness"},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 	})
 	stepContent := strings.Join(flattenSteps(steps), "\n")
 

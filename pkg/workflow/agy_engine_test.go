@@ -158,8 +158,8 @@ func TestAgyStepSummaryIsolation(t *testing.T) {
 	for _, firewallEnabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("firewall=%t", firewallEnabled), func(t *testing.T) {
 			data := &WorkflowData{
-				AI:                 "agy",
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: firewallEnabled}},
+				AI:     "agy",
+				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: firewallEnabled}}},
 			}
 			steps := NewAgyEngine().GetExecutionSteps(data, "agent-stdio.log")
 			require.Len(t, steps, 1)
@@ -218,9 +218,9 @@ func TestAgyDryRunAllowsBuiltInNativePermissions(t *testing.T) {
 func TestAgyNativeRuntimeDefaults(t *testing.T) {
 	engine := NewAgyEngine()
 	data := &WorkflowData{
-		AI:                 "agy",
-		EngineConfig:       &EngineConfig{ID: "agy"},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		AI:           "agy",
+		EngineConfig: &EngineConfig{ID: "agy"},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
@@ -260,7 +260,7 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 			Version: "1.3.1",
 			Env:     map[string]string{"CONFORMANCE_MARKER": "agy"},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor},
 		},
@@ -273,7 +273,7 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 	assert.Contains(t, content, "GH_AW_AGY_MODEL: gemini-3.8-pro-high")
 	assert.Contains(t, content, "CONFORMANCE_MARKER: agy")
 
-	data.NetworkPermissions.Firewall.Enabled = false
+	data.Slices.Network.Firewall.Enabled = false
 	data.SandboxConfig.Agent.Disabled = true
 	steps = engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)

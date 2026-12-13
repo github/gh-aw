@@ -174,9 +174,9 @@ func TestCopilotEngineSkipInstallationWithCommand(t *testing.T) {
 	// Test with custom command + firewall - should still install AWF runtime
 	workflowData = &WorkflowData{
 		EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-copilot"},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 	}
 	steps = engine.GetInstallationSteps(workflowData)
 
@@ -290,7 +290,7 @@ func TestCopilotEngineInstallationWithCommandAndCopilotSDK(t *testing.T) {
 				},
 			}
 			if tt.withFirewall {
-				workflowData.NetworkPermissions = &NetworkPermissions{
+				workflowData.Slices.Network = NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				}
 			}

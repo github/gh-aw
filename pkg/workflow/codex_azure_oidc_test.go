@@ -33,10 +33,10 @@ func TestCodexAzureOIDCAuthentication(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", LLMProvider: tt.provider, Auth: tt.auth},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: tt.firewall}},
-				Tools:              map[string]any{"github": map[string]any{}},
-				ParsedTools:        &ToolsConfig{GitHub: &GitHubToolConfig{}},
+				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: tt.provider, Auth: tt.auth},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: tt.firewall}}},
+				Tools:        map[string]any{"github": map[string]any{}},
+				ParsedTools:  &ToolsConfig{GitHub: &GitHubToolConfig{}},
 			}
 			engine := NewCodexEngine()
 			secrets := engine.GetRequiredSecretNames(data)
@@ -133,7 +133,7 @@ func TestCodexAzureOIDCFallbackKeepsKeylessProvider(t *testing.T) {
 			ID: "codex", FallbackModels: []string{"openai/gpt-5.3-codex"},
 			Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "azure", AzureTenantID: "tenant", AzureClientID: "client"},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	assert.Empty(t, fallbackProviderSecretNames(data))
 	env := NewCodexEngine().buildCodexExecutionEnv(data, true, true, "GH_AW_MODEL_AGENT_CODEX")
@@ -219,8 +219,8 @@ func TestValidateOpenAIWIFEngineAuth(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflow := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", Auth: tt.auth, Env: tt.env},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
+				EngineConfig: &EngineConfig{ID: "codex", Auth: tt.auth, Env: tt.env},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}}},
 			}
 			if tt.modelRouting {
 				workflow.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{}
@@ -625,8 +625,8 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 				}
 				data := &WorkflowData{
 					AI: "codex", EngineConfig: config,
-					NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
-					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: tt.engineDisabled}},
+					Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}}},
+					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: tt.engineDisabled}},
 				}
 				if strings.Contains(authSource, "override") {
 					data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "codex"}
@@ -662,7 +662,7 @@ func TestCodexOpenAIWIFFallbackKeepsKeylessProvider(t *testing.T) {
 			ID: "codex", FallbackModels: []string{"openai/gpt-5.3-codex"},
 			Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "openai", OpenAIIdentityProviderID: "idp", ServiceAccountID: "service-account", Audience: "https://api.openai.com/v1"},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	assert.Empty(t, fallbackProviderSecretNames(data))
 	env := map[string]string{}

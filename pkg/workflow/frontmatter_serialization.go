@@ -1,19 +1,5 @@
 package workflow
 
-func hostedWebPolicyToMap(policy *HostedWebPolicy) map[string]any {
-	m := make(map[string]any)
-	if len(policy.Allowed) > 0 {
-		m["allowed"] = policy.Allowed
-	}
-	if len(policy.Blocked) > 0 {
-		m["blocked"] = policy.Blocked
-	}
-	if policy.MaxUses != 0 {
-		m["max-uses"] = policy.MaxUses
-	}
-	return m
-}
-
 // countRuntimes counts the number of non-nil runtimes in RuntimesConfig
 func countRuntimes(config *RuntimesConfig) int {
 	if config == nil {
@@ -125,39 +111,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	}
 	if fc.If != "" {
 		result["if"] = fc.If
-	}
-
-	// Network
-	if fc.Network != nil {
-		// Convert NetworkPermissions to map format
-		// If allowed list is just ["defaults"], convert to string format "defaults"
-		if len(fc.Network.Allowed) == 1 && fc.Network.Allowed[0] == "defaults" && !fc.Network.AllowedInput && fc.Network.Firewall == nil && fc.Network.HostedWeb == nil && len(fc.Network.Blocked) == 0 { //nolint:uncheckedsliceindex // The length check ensures index zero exists.
-			result["network"] = "defaults"
-		} else {
-			networkMap := make(map[string]any)
-			if len(fc.Network.Allowed) > 0 {
-				networkMap["allowed"] = fc.Network.Allowed
-			}
-			if fc.Network.AllowedInput {
-				networkMap["allowed-input"] = true
-			}
-			if len(fc.Network.Blocked) > 0 {
-				networkMap["blocked"] = fc.Network.Blocked
-			}
-			if fc.Network.HostedWeb != nil {
-				if fc.Network.HostedWeb.Enabled {
-					networkMap["hosted-web"] = hostedWebPolicyToMap(fc.Network.HostedWeb)
-				} else {
-					networkMap["hosted-web"] = false
-				}
-			}
-			if fc.Network.Firewall != nil {
-				networkMap["firewall"] = fc.Network.Firewall
-			}
-			if len(networkMap) > 0 {
-				result["network"] = networkMap
-			}
-		}
 	}
 
 	// Features and secrets

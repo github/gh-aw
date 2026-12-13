@@ -48,10 +48,10 @@ func TestPiDurablePlanUsesNativeSessionsWithoutExtraDependencies(t *testing.T) {
 		{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeDocker}},
 	} {
 		data := &WorkflowData{
-			WorkflowID:         "durable",
-			EngineConfig:       &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
-			SandboxConfig:      sandbox,
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: false}},
+			WorkflowID:    "durable",
+			EngineConfig:  &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
+			SandboxConfig: sandbox,
+			Slices:        FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: false}}},
 		}
 		require.False(t, isFirewallDisabledBySandboxAgent(data))
 		require.False(t, isFirewallEnabled(data))

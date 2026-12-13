@@ -300,7 +300,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 			ParsedFrontmatter: &FrontmatterConfig{},
 		}, nil)
 		c.injectOTLPConfig(wd)
-		assert.Nil(t, wd.NetworkPermissions, "NetworkPermissions should remain nil for expression endpoints")
+		assert.Empty(t, wd.Slices.Network.Allowed, "Allowed should remain empty for expression endpoints")
 		assert.True(t, isOTLPDefaultCredentialsCheckNeeded(wd), "enterprise defaults should be flagged")
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}")
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.GH_AW_DEFAULT_OTLP_HEADERS }}")
@@ -323,7 +323,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{}, nil)
 		c.injectOTLPConfig(wd)
-		assert.Nil(t, wd.NetworkPermissions, "NetworkPermissions should remain nil for expression endpoints")
+		assert.Empty(t, wd.Slices.Network.Allowed, "Allowed should remain empty for expression endpoints")
 		assert.True(t, isOTLPDefaultCredentialsCheckNeeded(wd), "enterprise defaults should be flagged")
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: ${{ secrets.GH_AW_DEFAULT_OTLP_ENDPOINT || vars.GH_AW_DEFAULT_OTLP_ENDPOINT }}")
 	})
@@ -337,10 +337,8 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		// NetworkPermissions.Allowed should NOT be populated (can't resolve expression)
-		if wd.NetworkPermissions != nil {
-			assert.Empty(t, wd.NetworkPermissions.Allowed, "Allowed should be empty for expression endpoints")
-		}
+		// Slices.Network.Allowed should NOT be populated (can't resolve expression)
+		assert.Empty(t, wd.Slices.Network.Allowed, "Allowed should be empty for expression endpoints")
 
 		// Env should contain the OTEL vars
 		require.NotEmpty(t, wd.Env, "Env should be set")
@@ -393,9 +391,8 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		require.NotNil(t, wd.NetworkPermissions, "NetworkPermissions should be created")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "sts.googleapis.com")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "iamcredentials.googleapis.com")
+		assert.Contains(t, wd.Slices.Network.Allowed, "sts.googleapis.com")
+		assert.Contains(t, wd.Slices.Network.Allowed, "iamcredentials.googleapis.com")
 	})
 
 	t.Run("adds domain to new NetworkPermissions and injects env vars for static URL", func(t *testing.T) {
@@ -407,8 +404,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		require.NotNil(t, wd.NetworkPermissions, "NetworkPermissions should be created")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "traces.example.com", "should contain OTLP domain")
+		assert.Contains(t, wd.Slices.Network.Allowed, "traces.example.com", "should contain OTLP domain")
 
 		require.NotEmpty(t, wd.Env, "Env should be set")
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com:4317")
@@ -523,9 +519,9 @@ func TestInjectOTLPConfig(t *testing.T) {
 	t.Run("appends domain to existing NetworkPermissions.Allowed", func(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"api.github.com", "pypi.org"},
-			},
+			}},
 		}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com:4317"},
@@ -533,9 +529,9 @@ func TestInjectOTLPConfig(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "api.github.com", "existing domains should remain")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "pypi.org", "existing domains should remain")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "traces.example.com", "OTLP domain should be appended")
+		assert.Contains(t, wd.Slices.Network.Allowed, "api.github.com", "existing domains should remain")
+		assert.Contains(t, wd.Slices.Network.Allowed, "pypi.org", "existing domains should remain")
+		assert.Contains(t, wd.Slices.Network.Allowed, "traces.example.com", "OTLP domain should be appended")
 	})
 
 	t.Run("appends OTEL vars to existing Env block", func(t *testing.T) {
@@ -1351,9 +1347,8 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		require.NotNil(t, wd.NetworkPermissions, "NetworkPermissions should be created")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "primary.example.com")
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "secondary.example.com")
+		assert.Contains(t, wd.Slices.Network.Allowed, "primary.example.com")
+		assert.Contains(t, wd.Slices.Network.Allowed, "secondary.example.com")
 	})
 
 	t.Run("sets GH_AW_OTLP_ALL_HEADERS when multiple endpoints have headers", func(t *testing.T) {
@@ -1441,7 +1436,7 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		})
 		c.injectOTLPConfig(wd)
 
-		assert.Nil(t, wd.NetworkPermissions, "expression endpoints should not add to firewall (NetworkPermissions should be nil)")
+		assert.Empty(t, wd.Slices.Network.Allowed, "expression endpoints should not add to firewall allowlist")
 	})
 
 	t.Run("object form: injects single endpoint with per-endpoint headers", func(t *testing.T) {
@@ -1461,8 +1456,7 @@ func TestInjectOTLPConfig_MultipleEndpoints(t *testing.T) {
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com:4317")
 		assert.Contains(t, wd.Env, "OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer tok")
 		assert.Contains(t, wd.Env, "GH_AW_OTLP_ENDPOINTS:")
-		require.NotNil(t, wd.NetworkPermissions)
-		assert.Contains(t, wd.NetworkPermissions.Allowed, "traces.example.com")
+		assert.Contains(t, wd.Slices.Network.Allowed, "traces.example.com")
 	})
 }
 

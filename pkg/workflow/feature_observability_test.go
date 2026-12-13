@@ -232,7 +232,7 @@ func TestObservabilityReadersIgnoreRawFrontmatterWhenSliceUnset(t *testing.T) {
 	require.NoError(t, err)
 	data.Slices = FeatureSlices{}
 	data.Env = ""
-	data.NetworkPermissions = nil
+	data.Slices.Network = NetworkPermissions{}
 	data.RawFrontmatter["metadata"] = map[string]any{"version": "v1"}
 	data.RawFrontmatter["observability"] = map[string]any{"otlp": map[string]any{
 		"endpoint":            "https://collector.example.com/v1/traces",
@@ -251,7 +251,7 @@ func TestObservabilityReadersIgnoreRawFrontmatterWhenSliceUnset(t *testing.T) {
 
 	compiler.injectOTLPConfig(data)
 	assert.Empty(t, data.Env)
-	assert.Nil(t, data.NetworkPermissions)
+	assert.Empty(t, data.Slices.Network.Allowed)
 	assert.False(t, data.Slices.Observability.IsResolved())
 
 	// Also ensure CompileToYAML does not lazily re-decode invalid raw observability frontmatter.

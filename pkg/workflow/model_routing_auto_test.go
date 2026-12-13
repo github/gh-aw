@@ -321,9 +321,9 @@ func TestAutoModelRouting_Stage2RollbackForCopilotAndPi(t *testing.T) {
 			data := &WorkflowData{
 				Model:        "copilot/auto",
 				EngineConfig: &EngineConfig{ID: engine},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, SSLBump: true},
-				},
+				}},
 			}
 
 			outcome := NewCompiler().resolveAutoModelRouting(data, data.Model, false, false, "workflow.md")

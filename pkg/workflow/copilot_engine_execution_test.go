@@ -297,7 +297,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 					Tools: map[string]any{"bash": []any{"*"}},
 				}
 				if mode.firewall {
-					data.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+					data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 				}
 				engine := NewCopilotEngine()
 				args, _ := engine.buildCopilotArgs(data)

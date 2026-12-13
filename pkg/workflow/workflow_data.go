@@ -53,7 +53,6 @@ type WorkflowData struct {
 	pullRequestTargetWarned        bool           // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
 	Connectors                     ConnectorState // Compiler-resolved connector plans, webhook subscriptions, and inference-auth provenance
 	Permissions                    string
-	Network                        string // top-level network permissions configuration
 	Concurrency                    string // workflow-level concurrency configuration
 	RunName                        string
 	Env                            string
@@ -108,7 +107,6 @@ type WorkflowData struct {
 	AgentJobNeeds                  []string                 // resolved direct dependencies of the agent job
 	Cache                          string                   // cache configuration
 	NeedsTextOutput                bool                     // whether the workflow uses ${{ needs.task.outputs.text }}
-	NetworkPermissions             *NetworkPermissions      // parsed network permissions
 	SandboxConfig                  *SandboxConfig           // parsed sandbox configuration (AWF or SRT)
 	SafeOutputs                    *SafeOutputsConfig       // output configuration for automatic output routes
 	SafeOutputsInputEnvVars        map[string]string        // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container

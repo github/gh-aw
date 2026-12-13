@@ -17,7 +17,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{
 			Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-6-sol"},
 		}},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}},
+		Slices:             FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}}},
 		ModelMappings:      map[string][]string{"small": {"copilot/*haiku*"}},
 		ModelPolicyBlocked: []string{"gpt-5.4-mini"},
 		SubAgentModels: []parser.SubAgentModel{
@@ -66,7 +66,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.False(t, apiProxySupportsRoutingCandidateModels(data))
 
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
-	data.NetworkPermissions.Firewall.Version = "v0.28.31"
+	data.Slices.Network.Firewall.Version = "v0.28.31"
 	proxy = build()
 	require.NotContains(t, proxy["routing"].(map[string]any), "candidateModels")
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["allowedModels"])
@@ -173,7 +173,7 @@ func TestModelRoutingCandidateExpressionsAndImportedCandidates(t *testing.T) {
 				Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-6-sol"},
 			},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}},
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}}},
 	}
 	compiler := &Compiler{}
 	data.EngineConfig = compiler.mergeImportedModelRoutingConfigs(data.EngineConfig, []string{
