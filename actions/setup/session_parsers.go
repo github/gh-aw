@@ -113,3 +113,16 @@ var SafeOutputsTools string
 //
 //go:embed js/builtin_graders.json
 var BuiltinGraders []byte
+
+// ExchangeOTLPWorkloadIdentity is the Google workload identity token exchange
+// script. The compiler inlines it because the exchange step runs before the
+// setup step copies the .cjs files onto the runner.
+//
+//go:embed js/exchange_otlp_workload_identity.cjs
+var ExchangeOTLPWorkloadIdentity string
+
+// ExchangeOTLPAzureWorkloadIdentity is the Azure counterpart of
+// ExchangeOTLPWorkloadIdentity.
+//
+//go:embed js/exchange_otlp_azure_workload_identity.cjs
+var ExchangeOTLPAzureWorkloadIdentity string
