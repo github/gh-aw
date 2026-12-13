@@ -1,86 +1,60 @@
 {
   "source": "pr-triage",
   "repository": "github/gh-aw",
-  "author_filter": "github-actions[bot]",
+  "run_id": "49047268253",
+  "generated_at": "2026-12-13T01:02:46Z",
   "cooldown_hours": 1,
-  "run_id": "48973648738",
-  "generated_at": "2026-12-12T12:28:14Z",
-  "open_pr_total": 28,
-  "eligible_total": 9,
-  "eligible_pr_numbers": [
-    87648,
-    87612,
-    87577,
-    87542,
-    87509,
-    87478,
-    87443,
-    87558,
-    87551
-  ],
+  "eligible_total": 7,
   "selected_candidates": [
     {
-      "number": 87648,
-      "title": "[spec-extractor] Update package specifications for agentdrain, cli, console, constants",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 38
+      "number": 87833,
+      "title": "[duplicate-code] Duplicate Code: Extract shared LibraryCalls helper for os-call library linters",
+      "category": "refactor",
+      "risk": "medium",
+      "priority": "medium",
+      "action": "batch_review",
+      "score": 44,
+      "batch": "agent-maintenance-1"
     },
     {
-      "number": 87612,
-      "title": "[instructions] Sync instruction files with release 1.4.8",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 30
-    },
-    {
-      "number": 87577,
-      "title": "[go-osv] docs: refresh Go dependency advisory report (2026-12-12)",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 25
-    },
-    {
-      "number": 87542,
-      "title": "[docs-diagram] Add compile flow diagram to overview",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 34
-    },
-    {
-      "number": 87509,
-      "title": "[sergo] Cap stdout from source-download git archive",
-      "category": "bug",
-      "risk": "high",
-      "priority": "high",
-      "action": "fast_track",
-      "score": 85
-    },
-    {
-      "number": 87478,
-      "title": "[test-parallel] Parallelize safe Jira provider tests",
+      "number": 87739,
+      "title": "[test-parallel] Parallelize independent connector tests",
       "category": "test",
       "risk": "low",
       "priority": "medium",
       "action": "auto_merge",
-      "score": 41
+      "score": 41,
+      "batch": "agent-tests-1"
     },
     {
-      "number": 87443,
-      "title": "[docs] docs: unbloat dependabot-rollout gallery example",
+      "number": 87729,
+      "title": "Correct specification references and validation history",
       "category": "docs",
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
-      "score": 38
+      "score": 36,
+      "batch": "agent-docs-1"
+    },
+    {
+      "number": 87716,
+      "title": "Clarify run help and DeepSeek smoke-test messages",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 38,
+      "batch": "agent-docs-1"
+    },
+    {
+      "number": 87623,
+      "title": "Correct Copilot model-list artifact guidance",
+      "category": "docs",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 34,
+      "batch": "agent-docs-1"
     },
     {
       "number": 87558,
@@ -89,7 +63,8 @@
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
-      "score": 36
+      "score": 33,
+      "batch": "agent-docs-1"
     },
     {
       "number": 87551,
@@ -98,101 +73,63 @@
       "risk": "low",
       "priority": "low",
       "action": "auto_merge",
-      "score": 31
+      "score": 32,
+      "batch": "agent-docs-1"
     }
   ],
   "batches": [
     {
-      "id": "docs-chore-1",
-      "category": [
-        "docs",
-        "chore"
-      ],
+      "id": "agent-docs-1",
       "numbers": [
-        87648,
-        87612,
-        87577,
-        87542,
-        87443,
+        87729,
+        87716,
+        87623,
         87558,
         87551
       ],
-      "reason": "Low-risk docs and maintenance updates with similar change patterns and no user-facing runtime risk."
+      "reason": "Low-risk documentation and maintenance PRs with similar scope and no runtime changes."
+    },
+    {
+      "id": "agent-tests-1",
+      "numbers": [
+        87739
+      ],
+      "reason": "Low-risk test-only change with moderate validation value."
+    },
+    {
+      "id": "agent-maintenance-1",
+      "numbers": [
+        87833
+      ],
+      "reason": "Refactor-heavy cleanup with low code blast radius but code-path changes."
     }
   ],
   "summary": {
-    "repository": "github/gh-aw",
-    "run_id": "48973648738",
-    "generated_at": "2026-12-12T12:28:14Z",
-    "eligible_prs": 9,
     "category_distribution": {
-      "docs": 6,
+      "docs": 4,
       "test": 1,
-      "bug": 1,
+      "refactor": 1,
       "chore": 1,
       "formatting": 0,
-      "refactor": 0,
+      "bug": 0,
       "feature": 0
     },
     "risk_distribution": {
-      "low": 8,
-      "medium": 0,
-      "high": 1
+      "low": 6,
+      "medium": 1,
+      "high": 0
     },
     "priority_distribution": {
-      "low": 7,
-      "medium": 1,
-      "high": 1
+      "low": 5,
+      "medium": 2,
+      "high": 0
     },
     "action_distribution": {
-      "auto_merge": 8,
-      "fast_track": 1,
-      "batch_review": 0,
+      "auto_merge": 5,
+      "batch_review": 1,
+      "fast_track": 0,
       "defer": 0,
       "close": 0
     }
-  },
-  "top_priority_prs": [
-    87509,
-    87478,
-    87648
-  ],
-  "auto_merge_candidates": [
-    87648,
-    87612,
-    87577,
-    87542,
-    87478,
-    87443,
-    87558,
-    87551
-  ],
-  "fast_track_items": [
-    87509
-  ],
-  "batch_opportunities": [
-    {
-      "id": "docs-chore-1",
-      "numbers": [
-        87648,
-        87612,
-        87577,
-        87542,
-        87443,
-        87558,
-        87551
-      ]
-    }
-  ],
-  "close_candidates": [],
-  "key_trends": [
-    "The eligible app/github-copilot PR set is dominated by low-risk docs and chore work, plus one high-priority bug fix and one low-risk test improvement.",
-    "The docs/chore cluster is cleanly batchable and should merge without additional human review churn.",
-    "The stdout guard fix is the only item requiring expedited human attention before release work."
-  ],
-  "next_actions": [
-    "Merge the low-risk docs/chore batch after the final branch state is confirmed.",
-    "Prioritize human review on PR #87509 for the source-download stdout cap before broader release work.",
-    "Keep the 1-hour cooldown gate in place for future app/github-copilot PR triage runs."
-  ]
+  }
 }
