@@ -21,6 +21,7 @@ graders:
   loops:
     threshold: 2
     enabled: true
+    direction: sideways
   trajectory-ndtw: {}
   operational-value:
     script: "return [{id: 'score', value: 1}]"
@@ -38,6 +39,7 @@ imports:
 graders:
   loops:
     threshold: 8
+    direction: lower_is_better
   operational-value:
     threshold: 1
 ---
@@ -50,6 +52,7 @@ Test.
 	require.NotNil(t, data.Graders)
 
 	assert.InDelta(t, 8.0, *data.Slices.Graders.Graders["loops"].Threshold, 1e-9)
+	assert.Equal(t, "lower_is_better", data.Slices.Graders.Graders["loops"].Direction)
 	assert.Contains(t, data.Slices.Graders.EnabledGraderIDs(), "trajectory-ndtw")
 	assert.Equal(t, "return [{id: 'score', value: 1}]", data.Slices.Graders.Graders["operational-value"].Script)
 	assert.InDelta(t, 1.0, *data.Slices.Graders.Graders["operational-value"].Threshold, 1e-9)

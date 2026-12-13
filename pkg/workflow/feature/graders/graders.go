@@ -310,9 +310,6 @@ func decodeEntry(raw map[string]any, id string) (*Entry, error) {
 
 	entry := &Entry{}
 	if v, exists := raw["script"]; exists {
-		if _, builtin := builtinMetaByID[id]; builtin {
-			return nil, fmt.Errorf("graders.%s.script cannot override a built-in grader; choose a custom grader ID", id)
-		}
 		script, valid := v.(string)
 		if !valid {
 			return nil, fmt.Errorf("graders.%s.script must be nonempty JavaScript of at most 256 KiB", id)
@@ -337,9 +334,6 @@ func decodeEntry(raw map[string]any, id string) (*Entry, error) {
 	}
 	if err := decodeOptionalString(raw, "direction", id, &entry.Direction); err != nil {
 		return nil, err
-	}
-	if entry.Direction != nil && *entry.Direction != "higher_is_better" && *entry.Direction != "lower_is_better" {
-		return nil, fmt.Errorf("graders.%s.direction must be 'higher_is_better' or 'lower_is_better', got %q", id, *entry.Direction)
 	}
 	if err := decodeOptionalFloat(raw, "threshold", id, &entry.Threshold); err != nil {
 		return nil, err
@@ -376,22 +370,21 @@ func Resolve(main Config, imports []Config) (Resolved, error) {
 		resolved.Graders[id] = builtinDefFromMeta(builtinMetaByID[id])
 	}
 
-	explicitIDs := make(map[string]struct{})
+	explicitIDs := make(map[string]explicitFields)
 	seenRawIDs := make(map[string]string)
-	scriptProvided := make(map[string]bool)
 
 	for _, imp := range imports {
-		if err := applyConfig(&resolved, imp, explicitIDs, seenRawIDs, scriptProvided); err != nil {
+		if err := applyConfig(&resolved, imp, explicitIDs, seenRawIDs); err != nil {
 			return Resolved{}, err
 		}
 	}
-	if err := applyConfig(&resolved, main, explicitIDs, seenRawIDs, scriptProvided); err != nil {
+	if err := applyConfig(&resolved, main, explicitIDs, seenRawIDs); err != nil {
 		return Resolved{}, err
 	}
 
 	for _, id := range slices.Sorted(maps.Keys(explicitIDs)) {
 		_, isBuiltin := builtinMetaByID[id]
-		if err := validateResolvedDefinition(resolved.Graders[id], isBuiltin, scriptProvided[id]); err != nil {
+		if err := validateResolvedDefinition(resolved.Graders[id], isBuiltin, explicitIDs[id]); err != nil {
 			return Resolved{}, err
 		}
 	}
@@ -400,12 +393,15 @@ func Resolve(main Config, imports []Config) (Resolved, error) {
 	return resolved, nil
 }
 
+type explicitFields struct {
+	script, direction bool
+}
+
 func applyConfig(
 	resolved *Resolved,
 	cfg Config,
-	explicitIDs map[string]struct{},
+	explicitIDs map[string]explicitFields,
 	seenRawIDs map[string]string,
-	scriptProvided map[string]bool,
 ) error {
 	for _, id := range slices.Sorted(maps.Keys(cfg.Entries)) {
 		rawID := cfg.rawIDFor(id)
@@ -418,19 +414,18 @@ func applyConfig(
 		if entry == nil {
 			// Explicit null restores defaults and clears earlier imported overrides.
 			resolved.Graders[id] = newExplicitDefinition(id)
-			explicitIDs[id] = struct{}{}
-			delete(scriptProvided, id)
+			explicitIDs[id] = explicitFields{}
 			continue
 		}
 
-		if _, seen := explicitIDs[id]; !seen {
+		fields, seen := explicitIDs[id]
+		if !seen {
 			resolved.Graders[id] = newExplicitDefinition(id)
-			explicitIDs[id] = struct{}{}
 		}
 		applyEntry(resolved.Graders[id], entry)
-		if entry.Script != nil {
-			scriptProvided[id] = true
-		}
+		fields.script = fields.script || entry.Script != nil
+		fields.direction = fields.direction || entry.Direction != nil
+		explicitIDs[id] = fields
 	}
 	return nil
 }
@@ -486,9 +481,17 @@ func applyEntry(def *Definition, entry *Entry) {
 	}
 }
 
-func validateResolvedDefinition(def *Definition, isBuiltin, scriptProvided bool) error {
-	if scriptProvided && (strings.TrimSpace(def.Script) == "" || len(def.Script) > maxScriptBytes) {
-		return fmt.Errorf("graders.%s.script must be nonempty JavaScript of at most 256 KiB", def.ID)
+func validateResolvedDefinition(def *Definition, isBuiltin bool, fields explicitFields) error {
+	if fields.script {
+		if isBuiltin {
+			return fmt.Errorf("graders.%s.script cannot override a built-in grader; choose a custom grader ID", def.ID)
+		}
+		if strings.TrimSpace(def.Script) == "" || len(def.Script) > maxScriptBytes {
+			return fmt.Errorf("graders.%s.script must be nonempty JavaScript of at most 256 KiB", def.ID)
+		}
+	}
+	if fields.direction && def.Direction != "higher_is_better" && def.Direction != "lower_is_better" {
+		return fmt.Errorf("graders.%s.direction must be 'higher_is_better' or 'lower_is_better', got %q", def.ID, def.Direction)
 	}
 	if def.Config != nil {
 		if mode, found := def.Config["evidence-mode"]; found && def.Script == "" {

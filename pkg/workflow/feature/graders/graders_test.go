@@ -143,7 +143,7 @@ func TestResolveMergesPartialDeclarationsAcrossImportsAndMain(t *testing.T) {
 
 func TestResolveExplicitNullRestoresBuiltinDefaultsOverImport(t *testing.T) {
 	imp, err := Decode(map[string]any{
-		"loops": map[string]any{"enabled": false, "threshold": 2},
+		"loops": map[string]any{"enabled": false, "threshold": 2, "direction": "up", "script": "return 1"},
 	})
 	require.NoError(t, err)
 	main, err := Decode(map[string]any{
@@ -156,6 +156,8 @@ func TestResolveExplicitNullRestoresBuiltinDefaultsOverImport(t *testing.T) {
 	assert.Contains(t, resolved.EnabledGraderIDs(), "loops")
 	assert.Nil(t, resolved.Graders["loops"].Enabled)
 	assert.Equal(t, BuiltinMetaByID("loops").Threshold, resolved.Graders["loops"].Threshold)
+	assert.Equal(t, BuiltinMetaByID("loops").Direction, resolved.Graders["loops"].Direction)
+	assert.Empty(t, resolved.Graders["loops"].Script)
 	assert.True(t, resolved.Graders["loops"].Explicit)
 }
 
@@ -230,11 +232,10 @@ func TestDecodeRejectsRemovedRunAndInvalidShapes(t *testing.T) {
 			{name: "duplicate normalized id", section: map[string]any{"loops": nil, " loops ": nil}, wantErr: "duplicate id"},
 			{name: "non-map entry", section: map[string]any{"loops": true}, wantErr: "must be a map or null"},
 			{name: "unsupported field", section: map[string]any{"loops": map[string]any{"unsupported": true}}, wantErr: "is not supported"},
-			{name: "script on builtin", section: map[string]any{"loops": map[string]any{"script": "return 1"}}, wantErr: "cannot override a built-in grader"},
 			{name: "non-string script", section: map[string]any{"custom": map[string]any{"script": 123}}, wantErr: "must be nonempty JavaScript"},
 			{name: "bad enabled", section: map[string]any{"loops": map[string]any{"enabled": "yes"}}, wantErr: "must be a boolean"},
 			{name: "bad name", section: map[string]any{"loops": map[string]any{"name": 123}}, wantErr: "must be a string"},
-			{name: "bad direction", section: map[string]any{"loops": map[string]any{"direction": "up"}}, wantErr: "must be 'higher_is_better' or 'lower_is_better'"},
+			{name: "non-string direction", section: map[string]any{"loops": map[string]any{"direction": false}}, wantErr: "must be a string"},
 			{name: "bad threshold", section: map[string]any{"loops": map[string]any{"threshold": "high"}}, wantErr: "must be a number"},
 			{name: "NaN threshold", section: map[string]any{"loops": map[string]any{"threshold": math.NaN()}}, wantErr: "must be a number"},
 			{name: "bad config", section: map[string]any{"loops": map[string]any{"config": true}}, wantErr: "must be an object"},
@@ -249,6 +250,22 @@ func TestDecodeRejectsRemovedRunAndInvalidShapes(t *testing.T) {
 }
 
 func TestResolveValidationErrors(t *testing.T) {
+	t.Run("remaining invalid imported values fail", func(t *testing.T) {
+		for _, tc := range []struct {
+			entry   map[string]any
+			wantErr string
+		}{
+			{entry: map[string]any{"script": "return 1"}, wantErr: "cannot override a built-in grader"},
+			{entry: map[string]any{"direction": "up"}, wantErr: "must be 'higher_is_better' or 'lower_is_better'"},
+			{entry: map[string]any{"direction": ""}, wantErr: "must be 'higher_is_better' or 'lower_is_better'"},
+		} {
+			imp, err := Decode(map[string]any{"loops": tc.entry})
+			require.NoError(t, err)
+			_, err = Resolve(Config{}, []Config{imp})
+			require.ErrorContains(t, err, tc.wantErr)
+		}
+	})
+
 	t.Run("empty or oversized script fails after merge", func(t *testing.T) {
 		for _, tc := range []struct {
 			script  string
