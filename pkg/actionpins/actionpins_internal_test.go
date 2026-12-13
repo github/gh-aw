@@ -428,6 +428,7 @@ func TestFindCompatiblePin_SemverFallback(t *testing.T) {
 		version       string
 		wantFound     bool
 		wantVersion   string
+		wantSHA       string
 		availablePins []ActionPin
 	}{
 		{
@@ -435,6 +436,7 @@ func TestFindCompatiblePin_SemverFallback(t *testing.T) {
 			version:       "v5",
 			wantFound:     true,
 			wantVersion:   "v5.2.0",
+			wantSHA:       "sha-v5-2",
 			availablePins: pins,
 		},
 		{
@@ -445,6 +447,7 @@ func TestFindCompatiblePin_SemverFallback(t *testing.T) {
 			version:     "v5.0.0",
 			wantFound:   true,
 			wantVersion: "v5.0.0",
+			wantSHA:     "sha-v5-0",
 			availablePins: []ActionPin{
 				{Repo: "actions/checkout", Version: "v5.0.0", SHA: "sha-v5-0"},
 				{Repo: "actions/checkout", Version: "v4.9.9", SHA: "sha-v4-9"},
@@ -459,6 +462,7 @@ func TestFindCompatiblePin_SemverFallback(t *testing.T) {
 			version:       "v5.0.0",
 			wantFound:     true,
 			wantVersion:   "v5.2.0",
+			wantSHA:       "sha-v5-2",
 			availablePins: pins,
 		},
 		{
@@ -470,6 +474,7 @@ func TestFindCompatiblePin_SemverFallback(t *testing.T) {
 			version:     "v5",
 			wantFound:   true,
 			wantVersion: "v5.0.0",
+			wantSHA:     "sha-low",
 			availablePins: []ActionPin{
 				{Repo: "actions/checkout", Version: "v5.0.0", SHA: "sha-low"},
 				{Repo: "actions/checkout", Version: "v5.2.0", SHA: "sha-high"},
@@ -482,6 +487,7 @@ func TestFindCompatiblePin_SemverFallback(t *testing.T) {
 			version:     "v5.1",
 			wantFound:   true,
 			wantVersion: "v5.2.0",
+			wantSHA:     "sha-a",
 			availablePins: []ActionPin{
 				{Repo: "actions/checkout", Version: "v5.2.0", SHA: "sha-a"},
 				{Repo: "actions/checkout", Version: "v5.0.0", SHA: "sha-b"},
@@ -508,6 +514,7 @@ func TestFindCompatiblePin_SemverFallback(t *testing.T) {
 			require.Equal(t, tt.wantFound, found)
 			if tt.wantFound {
 				assert.Equal(t, tt.wantVersion, pin.Version)
+				assert.Equal(t, tt.wantSHA, pin.SHA, "selected version should retain its corresponding SHA")
 			} else {
 				assert.Equal(t, ActionPin{}, pin, "expected zero-value ActionPin when not found")
 			}
