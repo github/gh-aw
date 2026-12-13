@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 )
 
@@ -21,8 +22,10 @@ func TestBuildPreActivationJobWithPermissionCheck(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:    "Test Workflow",
-		Command: []string{"test"},
+		Name: "Test Workflow",
+		Slices: FeatureSlices{
+			Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},

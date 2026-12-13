@@ -56,16 +56,15 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 				Drive: &memory.DriveConfig{Drives: []memory.DriveEntry{{ID: "default"}}},
 			},
 		},
-		LabelCommandRemoveLabel: true,
-		AdaptiveRouting:         true,
-		Tools:                   map[string]any{"github": true},
-		ParsedTools:             &Tools{GitHub: &GitHubToolConfig{}},
-		CacheMemoryConfig:       &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
-		DriveMemoryConfig:       &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default"}}},
-		SafeOutputs:             &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
-		Cache:                   "cache:\n  key: example\n  path: example\n",
-		RunName:                 workQueueWorkerRunName,
-		ParsedFrontmatter:       &FrontmatterConfig{},
+		AdaptiveRouting:   true,
+		Tools:             map[string]any{"github": true},
+		ParsedTools:       &Tools{GitHub: &GitHubToolConfig{}},
+		CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
+		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default"}}},
+		SafeOutputs:       &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
+		Cache:             "cache:\n  key: example\n  path: example\n",
+		RunName:           workQueueWorkerRunName,
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 	compiler := NewCompiler()
 	compiler.SetDryRun(true)
@@ -75,7 +74,6 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.False(t, result.Slices.ActivationFeedback.StatusComment.Enabled())
 	assert.False(t, result.Slices.ActivationFeedback.LockForAgent)
 	assert.False(t, result.Slices.Commands.Label.RemoveLabel)
-	assert.False(t, result.LabelCommandRemoveLabel)
 	assert.False(t, result.Slices.ActivationChecks.ReportBlockedVersionEnabled())
 	assert.True(t, result.Slices.ActivationChecks.UpdateCheckEnabled())
 	assert.False(t, result.AdaptiveRouting)
@@ -103,7 +101,6 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, data.Slices.ActivationFeedback.StatusComment.Started())
 	assert.True(t, data.Slices.ActivationFeedback.LockForAgent)
 	assert.True(t, data.Slices.Commands.Label.RemoveLabel)
-	assert.True(t, data.LabelCommandRemoveLabel)
 	assert.True(t, isWorkQueueEnabled(data))
 	assert.False(t, data.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.False(t, data.Slices.Memory.Drive.Drives[0].RestoreOnly)
@@ -428,10 +425,12 @@ Test development job controls.
 			}
 		}
 		if enabled {
+			assert.Contains(t, activation, "get_trigger_label.cjs")
 			assert.Contains(t, string(content), `GH_AW_INFO_DRY_RUN: "true"`)
 			assert.NotContains(t, compiled.Jobs, "unlock")
 			assert.Contains(t, extractJobSection(string(content), "safe_outputs"), `GH_AW_SAFE_OUTPUTS_STAGED: "true"`)
 		} else {
+			assert.NotContains(t, activation, "get_trigger_label.cjs")
 			assert.NotContains(t, string(content), "GH_AW_INFO_DRY_RUN:")
 			assert.Contains(t, compiled.Jobs, "unlock")
 		}

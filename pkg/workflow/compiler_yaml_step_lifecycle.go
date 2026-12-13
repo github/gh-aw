@@ -485,16 +485,17 @@ func (c *Compiler) generateOutputCollectionStep(yaml *strings.Builder, data *Wor
 	yaml.WriteString("          GITHUB_API_URL: ${{ github.api_url }}\n")
 
 	// Add command names for command trigger prevention in safe outputs
-	if len(data.Command) > 0 {
-		if commandsJSON, err := json.Marshal(data.Command); err == nil {
+	cmds := data.Slices.Commands
+	if cmds.Slash.Enabled() {
+		if commandsJSON, err := json.Marshal(cmds.Slash.Names); err == nil {
 			writeFormattedYAML(yaml, "          GH_AW_COMMANDS: %q\n", string(commandsJSON))
 		}
-		if data.CommandPlaceholder != "" {
-			writeFormattedYAML(yaml, "          GH_AW_COMMAND_PLACEHOLDER: %q\n", data.CommandPlaceholder)
+		if cmds.Slash.Placeholder != "" {
+			writeFormattedYAML(yaml, "          GH_AW_COMMAND_PLACEHOLDER: %q\n", cmds.Slash.Placeholder)
 		}
 	}
-	if len(data.LabelCommand) > 0 {
-		if labelCommandsJSON, err := json.Marshal(data.LabelCommand); err == nil {
+	if cmds.Label.Enabled() {
+		if labelCommandsJSON, err := json.Marshal(cmds.Label.Names); err == nil {
 			writeFormattedYAML(yaml, "          GH_AW_LABEL_COMMANDS: %q\n", string(labelCommandsJSON))
 		}
 	}

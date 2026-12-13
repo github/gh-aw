@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -1179,11 +1180,19 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "with slash command and placeholder",
 			workflowData: &WorkflowData{
-				Name:               "Test Workflow",
-				Command:            []string{"review-bot"},
-				LabelCommand:       []string{"deploy"},
-				CommandPlaceholder: "to review this PR",
-				SafeOutputs:        &SafeOutputsConfig{},
+				Name: "Test Workflow",
+				Slices: FeatureSlices{
+					Commands: commands.Config{
+						Slash: commands.SlashConfig{
+							Names:       []string{"review-bot"},
+							Placeholder: "to review this PR",
+						},
+						Label: commands.LabelConfig{
+							Names: []string{"deploy"},
+						},
+					},
+				},
+				SafeOutputs: &SafeOutputsConfig{},
 			},
 			workflowID: "test-workflow",
 			expectedVars: map[string]string{

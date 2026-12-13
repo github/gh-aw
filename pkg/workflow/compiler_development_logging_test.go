@@ -24,9 +24,8 @@ import (
 func TestDryRunMutationLogging(t *testing.T) {
 	if os.Getenv("GH_AW_TEST_DRY_RUN_LOGGING") == "1" {
 		data := &WorkflowData{
-			On:                      "on: push\n",
-			LabelCommandRemoveLabel: true,
-			AdaptiveRouting:         true,
+			On:              "on: push\n",
+			AdaptiveRouting: true,
 			Slices: FeatureSlices{
 				TriggerAccess: triggeraccess.Config{
 					Roles: []string{"all"},
@@ -96,7 +95,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 	require.NoError(t, err, string(output))
 	for _, path := range []string{
 		"DryRun", "Slices.TriggerAccess.Roles", "Slices.TriggerAccess.Bots", "Slices.ActivationFeedback.Reaction.Type", "Slices.ActivationFeedback.Reaction.RemoveOnComplete",
-		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "Slices.Commands.Label.RemoveLabel", "LabelCommandRemoveLabel",
+		"Slices.ActivationFeedback.StatusComment.Mode", "Slices.ActivationFeedback.LockForAgent", "Slices.Commands.Label.RemoveLabel",
 		"Slices.ModelPolicy.AdaptiveRouting", "AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
 		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "EngineConfig.MaxAICredits", "Tools.github", "Slices.WorkQueue.DryRunSuppressed",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",

@@ -61,7 +61,8 @@ func logResolvedTriggerAccess(cfg triggeraccess.Config) {
 // generateMembershipCheck generates steps for the check_membership job that only sets outputs.
 func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) []string {
 	access := data.Slices.TriggerAccess
-	if len(data.Command) > 0 {
+	hasCommand := data.Slices.Commands.Slash.Enabled()
+	if hasCommand {
 		steps = append(steps, "      - name: Check team membership for command workflow\n")
 	} else {
 		steps = append(steps, "      - name: Check team membership for workflow\n")
@@ -70,7 +71,7 @@ func (c *Compiler) generateMembershipCheck(data *WorkflowData, steps []string) [
 	// For command workflows the command position check runs first (before this step).
 	// Only run the membership check when the command was actually triggered to avoid
 	// a confusing "access denied" warning on every non-slash-command activation.
-	if len(data.Command) > 0 {
+	if hasCommand {
 		steps = append(steps, fmt.Sprintf("        if: steps.%s.outputs.%s == 'true'\n", constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput))
 	}
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))

@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/goccy/go-yaml"
@@ -74,9 +75,15 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 		c.SetActionMode(ActionModeRelease)
 
 		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
-			Name:               "wf",
-			Command:            []string{"triage"},
-			CommandCentralized: true,
+			Name: "wf",
+			Slices: FeatureSlices{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{
+						Names:       []string{"triage"},
+						Centralized: true,
+					},
+				},
+			},
 		}, "./actions/setup")
 
 		assert.Contains(t, permissions, "pull-requests: read")
@@ -87,8 +94,12 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 		c.SetActionMode(ActionModeRelease)
 
 		_, permissions := c.buildPreActivationPermissions(&WorkflowData{
-			Name:    "wf",
-			Command: []string{"triage"},
+			Name: "wf",
+			Slices: FeatureSlices{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{Names: []string{"triage"}},
+				},
+			},
 		}, "./actions/setup")
 
 		assert.Empty(t, permissions)
@@ -112,9 +123,13 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 						Scopes: map[string]string{"issues": "write"},
 					},
 				},
+				Commands: commands.Config{
+					Label: commands.LabelConfig{
+						Decentralized: true,
+						Events:        []string{"pull_request"},
+					},
+				},
 			},
-			LabelCommandDecentralized: true,
-			LabelCommandEvents:        []string{"pull_request"},
 		}
 
 		steps, permissions := c.buildPreActivationPermissions(data, "./actions/setup")

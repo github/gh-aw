@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationchecks"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -649,7 +650,7 @@ func TestActivationCrossRepoGuidanceStepRequiresResolveHostRepo(t *testing.T) {
 
 			workflowData := &WorkflowData{
 				Name:            "Test Workflow",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test\n\nContent",
 				On: `"on":
   workflow_call:`,

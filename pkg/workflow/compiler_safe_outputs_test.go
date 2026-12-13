@@ -318,21 +318,21 @@ func TestParseOnSection(t *testing.T) {
 			} else {
 				require.NoError(t, err, "Expected no error but got one")
 				if len(tt.expectedCommand) > 0 {
-					assert.Equal(t, tt.expectedCommand, tt.workflowData.Command, "Command mismatch")
+					assert.Equal(t, tt.expectedCommand, tt.workflowData.Slices.Commands.Slash.Names, "Command mismatch")
 				}
 				if tt.expectedReaction != "" {
 					assert.Equal(t, tt.expectedReaction, tt.workflowData.Slices.ActivationFeedback.Reaction.Type, "Reaction mismatch")
 				}
-				assert.Equal(t, tt.expectedCentralized, tt.workflowData.CommandCentralized, "CommandCentralized mismatch")
-				assert.Equal(t, tt.expectedLabelDecentralized, tt.workflowData.LabelCommandDecentralized, "LabelCommandDecentralized mismatch")
+				assert.Equal(t, tt.expectedCentralized, tt.workflowData.Slices.Commands.Slash.Centralized, "CommandCentralized mismatch")
+				assert.Equal(t, tt.expectedLabelDecentralized, tt.workflowData.Slices.Commands.Label.Decentralized, "LabelCommandDecentralized mismatch")
 				assert.Equal(t, tt.expectedLockAgent, tt.workflowData.Slices.ActivationFeedback.LockForAgent, "LockForAgent mismatch")
 				if tt.expectedConcurrencyContains != "" {
 					assert.Contains(t, tt.workflowData.Concurrency, tt.expectedConcurrencyContains)
 				}
 				if tt.checkCommandEvents {
-					assert.NotNil(t, tt.workflowData.CommandOtherEvents, "CommandOtherEvents should be set")
+					assert.NotNil(t, tt.workflowData.Slices.Commands.Slash.OtherEvents, "CommandOtherEvents should be set")
 					if tt.expectedOtherEvents != nil {
-						assert.Equal(t, tt.expectedOtherEvents, tt.workflowData.CommandOtherEvents, "CommandOtherEvents mismatch")
+						assert.Equal(t, tt.expectedOtherEvents, tt.workflowData.Slices.Commands.Slash.OtherEvents, "CommandOtherEvents mismatch")
 					}
 				}
 			}

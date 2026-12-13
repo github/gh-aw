@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -176,9 +177,11 @@ func TestConclusionJob(t *testing.T) {
 			// Create a test workflow
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:    "Test Workflow",
-				Slices:  FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.aiReaction)}}},
-				Command: tt.command,
+				Name: "Test Workflow",
+				Slices: FeatureSlices{
+					ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.aiReaction)}},
+					Commands:           commands.Config{Slash: commands.SlashConfig{Names: tt.command}},
+				},
 			}
 
 			if tt.addCommentConfig {

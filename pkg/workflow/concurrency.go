@@ -269,7 +269,7 @@ func hasIssueCommentTrigger(workflowData *WorkflowData) bool {
 	on := workflowData.On
 	return strings.Contains(on, "issue_comment") ||
 		strings.Contains(on, "slash_command") ||
-		len(workflowData.Command) > 0
+		workflowData.Slices.Commands.Slash.Enabled()
 }
 
 // hasBotSelfCancelRisk returns true when the workflow's auto-generated concurrency
@@ -419,8 +419,8 @@ func shouldEnableCancelInProgress(workflowData *WorkflowData, isCommandTrigger b
 	}
 	if isCommandTrigger {
 		// Expanded command events include PR comments, not necessarily a PR trigger.
-		_, commandPR := workflowData.CommandOtherEvents["pull_request"]
-		_, labelCommandPR := workflowData.LabelCommandOtherEvents["pull_request"]
+		_, commandPR := workflowData.Slices.Commands.Slash.OtherEvents["pull_request"]
+		_, labelCommandPR := workflowData.Slices.Commands.Label.OtherEvents["pull_request"]
 		return commandPR || labelCommandPR
 	}
 

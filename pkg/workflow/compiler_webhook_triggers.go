@@ -33,7 +33,7 @@ func validateCompiledWebhookTriggers(data *WorkflowData) error {
 		return fmt.Errorf("cannot validate exclusive gateway dispatch route: %w", err)
 	}
 	const message = "on.gateway-dispatch is exclusive; gateway subscriptions require only the compiler-generated repository_dispatch route"
-	if len(data.Command) != 0 || len(data.LabelCommand) != 0 {
+	if data.Slices.Commands.HasAny() {
 		return errors.New(message)
 	}
 	for _, name := range sortedWebhookKeys(frontmatter.On) {

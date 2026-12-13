@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -190,7 +191,15 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 	warnings := make(map[string]bool)
 	data := &WorkflowData{
 		Name: "test", WorkflowID: "test",
-		Command: []string{"test"}, CommandEvents: []string{"issue_comment"}, CommandCentralized: true,
+		Slices: FeatureSlices{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{
+					Names:       []string{"test"},
+					Events:      []string{"issue_comment"},
+					Centralized: true,
+				},
+			},
+		},
 		CheckoutConfigs: []*CheckoutConfig{
 			{Repository: "org/side-a", Current: true},
 			{Repository: "org/side-b", Current: true},
