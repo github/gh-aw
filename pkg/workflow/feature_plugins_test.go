@@ -197,15 +197,16 @@ func TestResolvePluginsAllowsRelaxedNonWorkflowMetadataImport(t *testing.T) {
 	importsResult := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{
 			{
-				Path:              "docs/notes.md",
-				RelaxedValidation: true,
+				Path:                     "docs/notes.md",
+				RelaxedRuntimeValidation: true,
 				Frontmatter: map[string]any{
 					"plugins": map[string]any{"kind": "unrelated-doc-metadata"},
 				},
 			},
 			{
-				Path:              "docs/empty-entry.md",
-				RelaxedValidation: true,
+				Path:                     "docs/empty-entry.md",
+				RelaxedValidation:        true,
+				RelaxedRuntimeValidation: true,
 				Frontmatter: map[string]any{
 					"plugins": []any{"", "octo-org/agent-plugin@" + testPluginSHA},
 				},

@@ -177,9 +177,8 @@ func Decode(section any) (Config, error) {
 }
 
 // DecodeRelaxed decodes plugins from a non-workflow Markdown import whose
-// frontmatter failed workflow schema validation. Unrelated non-array metadata,
-// empty strings, and non-string/non-object entries are ignored while remaining
-// plugin entries are validated strictly.
+// frontmatter uses relaxed validation. Unrelated metadata is ignored while
+// entries declaring a plugin reference are validated strictly.
 func DecodeRelaxed(section any) (Config, error) {
 	rawPlugins, ok := section.([]any)
 	if !ok || len(rawPlugins) == 0 {
@@ -201,6 +200,10 @@ func DecodeRelaxed(section any) (Config, error) {
 			refs = append(refs, Reference{Plugin: pluginSpec})
 			isObject = append(isObject, false)
 		case map[string]any:
+			plugin, ok := typed["plugin"].(string)
+			if !ok || strings.TrimSpace(plugin) == "" {
+				continue
+			}
 			ref, err := decodePluginObject(i, typed)
 			if err != nil {
 				return Config{}, err

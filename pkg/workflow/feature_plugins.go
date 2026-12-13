@@ -30,7 +30,7 @@ func (c *Compiler) resolvePlugins(
 				continue
 			}
 			decode := plugins.Decode
-			if imp.RelaxedValidation {
+			if imp.RelaxedRuntimeValidation {
 				decode = plugins.DecodeRelaxed
 			}
 			cfg, err := decode(section)

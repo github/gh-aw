@@ -421,13 +421,22 @@ func TestDecodeRelaxed(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, cfg.Enabled())
 
-		cfg, err = DecodeRelaxed([]any{"", 42, "octo-org/agent-plugin@main"})
+		cfg, err = DecodeRelaxed([]any{
+			"", 42,
+			map[string]any{"name": "eslint-plugin-react"},
+			map[string]any{"plugin": 42},
+			map[string]any{"plugin": " "},
+			"octo-org/agent-plugin@main",
+			map[string]any{"plugin": "octo-org/other-plugin@main"},
+		})
 		require.NoError(t, err)
-		assert.Equal(t, []string{"octo-org/agent-plugin@main"}, cfg.Strings())
+		assert.Equal(t, []string{"octo-org/agent-plugin@main", "octo-org/other-plugin@main"}, cfg.Strings())
 	})
 
 	t.Run("still validates surviving entries strictly", func(t *testing.T) {
 		_, err := DecodeRelaxed([]any{"octo-org/agent-plugin@1f181b3"})
 		require.ErrorContains(t, err, "truncated or malformed commit SHA")
+		_, err = DecodeRelaxed([]any{map[string]any{"plugin": "octo-org/agent-plugin@main", "github-token": false}})
+		require.ErrorContains(t, err, "github-token must be a string")
 	})
 }
