@@ -65,39 +65,6 @@ func (acc *importAccumulator) extractPlugins(fm map[string]any) {
 		}
 	}
 }
-func (acc *importAccumulator) extractRunInstallScripts(fm map[string]any, fullPath string) {
-	if acc.runInstallScripts {
-		return
-	}
-	if hasNodeRuntimeRunInstallScripts(fm) {
-		acc.runInstallScripts = true
-		parserLog.Printf("Extracted runtimes.node.run-install-scripts: true from import: %s", fullPath)
-	}
-}
-func hasNodeRuntimeRunInstallScripts(fm map[string]any) bool {
-	runtimesAny, hasRuntimes := fm["runtimes"]
-	if !hasRuntimes {
-		return false
-	}
-	runtimesMap, ok := runtimesAny.(map[string]any)
-	if !ok {
-		return false
-	}
-	nodeAny, hasNode := runtimesMap["node"]
-	if !hasNode {
-		return false
-	}
-	nodeMap, ok := nodeAny.(map[string]any)
-	if !ok {
-		return false
-	}
-	rsAny, hasRS := nodeMap["run-install-scripts"]
-	if !hasRS {
-		return false
-	}
-	rsBool, ok := rsAny.(bool)
-	return ok && rsBool
-}
 func computeImportRelPath(fullPath, importPath string) string {
 	normalizedFullPath := filepath.ToSlash(fullPath)
 	if idx := strings.LastIndex(normalizedFullPath, "/.github/"); idx >= 0 {

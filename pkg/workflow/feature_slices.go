@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
@@ -93,6 +94,8 @@ type FeatureSlices struct {
 	Memory memory.Config
 
 	WorkQueue workqueueslice.Resolved
+
+	Runtimes runtimes.Resolved
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

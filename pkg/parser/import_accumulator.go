@@ -20,7 +20,6 @@ type importAccumulator struct {
 	actionPinSourceVersions  map[string]string
 	preStepsBuilder          strings.Builder
 	preAgentStepsBuilder     strings.Builder
-	runtimesBuilder          strings.Builder
 	servicesBuilder          strings.Builder
 	postStepsBuilder         strings.Builder
 	jobsBuilder              strings.Builder // Jobs from imported YAML workflows
@@ -30,7 +29,6 @@ type importAccumulator struct {
 	pluginObjects            []map[string]any
 	gradersBuilder           strings.Builder
 	experimentsBuilder       strings.Builder
-	runInstallScripts        bool // true if any imported workflow sets runtimes.node.run-install-scripts: true
 	agentFile                string
 	agentImportSpec          string
 	repositoryImports        []string
@@ -90,8 +88,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		ActionPinSourceVersions: acc.actionPinSourceVersions,
 		MergedPreSteps:          acc.preStepsBuilder.String(),
 		MergedPreAgentSteps:     acc.preAgentStepsBuilder.String(),
-		MergedRuntimes:          acc.runtimesBuilder.String(),
-		MergedRunInstallScripts: acc.runInstallScripts,
 		MergedServices:          acc.servicesBuilder.String(),
 		MergedPostSteps:         acc.postStepsBuilder.String(),
 		MergedJobs:              acc.jobsBuilder.String(),

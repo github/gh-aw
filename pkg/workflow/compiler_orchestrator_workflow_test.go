@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -77,7 +78,7 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 		allIncludedFiles:     []string{"/file1", "/file2"},
 		markdownContent:      "Full markdown content",
 		tools:                map[string]any{"bash": []string{"echo"}},
-		runtimes:             map[string]any{"node": "18"},
+		runtimes:             runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "18"}}},
 		toolsTimeout:         "300",
 		toolsStartupTimeout:  "60",
 		needsTextOutput:      true,
@@ -136,7 +137,6 @@ func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
 
 	toolsResult := &toolsProcessingResult{
 		tools:             map[string]any{},
-		runtimes:          map[string]any{},
 		parsedFrontmatter: &FrontmatterConfig{},
 	}
 
@@ -2111,7 +2111,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 		importPaths:          []string{"/path1", "/path2"},
 		allIncludedFiles:     []string{"/file1"},
 		tools:                map[string]any{"tool1": "config1"},
-		runtimes:             map[string]any{"runtime1": "v1"},
+		runtimes:             runtimes.Resolved{Merged: map[string]runtimes.Entry{"runtime1": {Version: "v1"}}},
 		safeOutputs:          &SafeOutputsConfig{},
 	}
 

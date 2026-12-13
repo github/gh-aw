@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -413,37 +412,6 @@ func ensureWorkflowDispatchItemNumberInput(eventsMap map[string]any) bool {
 		}
 	}
 	return true
-}
-
-// mergeRuntimes merges runtime configurations from frontmatter and imports
-func mergeRuntimes(topRuntimes map[string]any, importedRuntimesJSON string) (map[string]any, error) {
-	toolsLog.Printf("Merging runtimes: topRuntimes=%d", len(topRuntimes))
-	result := make(map[string]any)
-
-	// Start with top-level runtimes
-	maps.Copy(result, topRuntimes)
-
-	// Merge imported runtimes (newline-separated JSON objects)
-	if importedRuntimesJSON != "" {
-		lines := strings.SplitSeq(strings.TrimSpace(importedRuntimesJSON), "\n")
-		for line := range lines {
-			line = strings.TrimSpace(line)
-			if line == "" || line == "{}" {
-				continue
-			}
-
-			var importedRuntimes map[string]any
-			if err := json.Unmarshal([]byte(line), &importedRuntimes); err != nil {
-				return nil, fmt.Errorf("failed to parse imported runtimes JSON: %w", err)
-			}
-
-			// Merge imported runtimes - later imports override earlier ones
-			maps.Copy(result, importedRuntimes)
-		}
-	}
-
-	toolsLog.Printf("Merged %d total runtimes", len(result))
-	return result, nil
 }
 
 // hasIssueTrigger checks if the workflow has an issue trigger in its 'on' section

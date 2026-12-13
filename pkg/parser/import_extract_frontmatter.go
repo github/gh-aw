@@ -62,9 +62,6 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 		return err
 	}
 
-	// Phase 6: Extract run-install-scripts flag.
-	acc.extractRunInstallScripts(fm, item.fullPath)
-
 	if includeOrderedSteps {
 		acc.extractOrderedStepFields(fm)
 	}

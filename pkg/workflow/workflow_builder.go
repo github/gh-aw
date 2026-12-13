@@ -98,8 +98,8 @@ func (c *Compiler) buildInitialWorkflowData(
 		lspStructuralDiffFiles:    toolsResult.lsp.StructuralDiffFiles,
 		lspAgentConfigPath:        toolsResult.lsp.AgentConfigPath,
 		ParsedTools:               NewTools(toolsResult.tools),
-		Runtimes:                  toolsResult.runtimes,
-		RunInstallScripts:         toolsResult.runInstallScripts,
+		Runtimes:                  runtimesMapFromEntries(toolsResult.runtimes.Merged),
+		RunInstallScripts:         toolsResult.runtimes.RunInstallScripts,
 		MarkdownContent:           toolsResult.markdownContent,
 		SubAgentModels:            append(toolsResult.subAgentModels, importsResult.SubAgentModels...),
 		SubAgents:                 append(subAgents, importsResult.SubAgents...),
@@ -138,6 +138,7 @@ func (c *Compiler) buildInitialWorkflowData(
 			ModelPolicy:    engineSetup.modelPolicy,
 			Budgets:        engineSetup.budgetsSlice,
 			WorkQueue:      workQueueCfg,
+			Runtimes:       toolsResult.runtimes,
 		},
 		EngineConfigSteps: engineSetup.configSteps,
 	}
