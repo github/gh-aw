@@ -44,6 +44,9 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 	workflowData := &WorkflowData{
 		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				"mcp-scripts": true,
+			}},
 			MCPScripts: MCPScriptsConfig{
 				Tools: map[string]*MCPScriptToolConfig{
 					"test-tool": {
@@ -55,9 +58,6 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 			},
 		},
 		Tools: map[string]any{},
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-			"mcp-scripts": true,
-		}}},
 	}
 
 	compiler := &Compiler{}
@@ -158,6 +158,9 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 			CreateIssues: &CreateIssuesConfig{},
 		},
 		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				"mcp-scripts": true,
+			}},
 			MCPScripts: MCPScriptsConfig{
 				Tools: map[string]*MCPScriptToolConfig{
 					"test": {Name: "test", Run: "echo test"},
@@ -170,9 +173,6 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 				"mode": "local",
 			},
 		},
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-			"mcp-scripts": true,
-		}}},
 	}
 
 	compiler := &Compiler{}
