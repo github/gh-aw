@@ -1293,7 +1293,7 @@ func TestRecompileDefaultModelRouting_EligibleLocksOnly(t *testing.T) {
 		require.NoError(t, mainPolicy.Validate())
 		resolvedPolicy, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
 		require.NoError(t, err)
-		mainEngine := NewCompiler().decodeMainEngine(result.Frontmatter, mainPolicy.Model, decodeTopLevelBudgetsCompat(result.Frontmatter))
+		mainEngine := NewCompiler().decodeMainEngine(result.Frontmatter, mainPolicy.Model)
 		explicitChoice := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, "", nil, "", false, resolvedPolicy)
 		guarded := strings.Contains(lock, "id: "+modelRoutingDecisionStepID)
 		// The dynamic decision step resolves a model expression the workflow declares.
