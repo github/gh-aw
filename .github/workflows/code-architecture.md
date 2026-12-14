@@ -102,7 +102,7 @@ steps:
     run: |
       set -euo pipefail
       python3 - <<'PY' > /tmp/gh-aw/agent/factsheet.json
-      import json, math, os, re, subprocess, time
+      import json, math, os, re, subprocess, sys, time
       from collections import Counter, defaultdict
       from datetime import datetime, timezone
 
@@ -146,11 +146,10 @@ steps:
 
       src_set = set(src_files)
 
-      # Dedupe & 90-day cooldowns across code-architecture and open code-contracts issues.
       now = time.time()
       cooled = set()
       recent_items = []
-      footer_re = re.compile(r"(?im)^\W*code-architecture\s+target\W*:?\s*`?([^\s`*]+)`?")
+      footer_re = re.compile(r"(?im)^\W*code-architecture\s+target\W*:?\s*`*([^\s`*]+)")
 
       def parse_ts(s):
           return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() if s else 0
@@ -176,13 +175,24 @@ steps:
                   if label == "code-architecture" and tgt and (is_open or age <= 90):
                       cooled.add(tgt)
 
-      state = load_json(state_path)
-      if not isinstance(state, dict):
-          state = {"completed_runs": 0, "visited": {}}
-      visited = state.get("visited", {})
-      completed_runs = int(state.get("completed_runs", 0))
-      # Keep the top rank after a saved visit; advance for each unsaved run.
       run_number = int(os.environ["GITHUB_RUN_NUMBER"])
+      try:
+          with open(state_path) as fh:
+              state = json.load(fh)
+          if (not isinstance(state, dict)
+              or any(type(state.get(k, 0)) is not int or state.get(k, 0) < 0 for k in ("completed_runs", "last_run"))
+              or state.get("last_run", 0) > run_number
+              or not isinstance(state.get("visited", {}), dict)
+              or any(type(v) is not int or not 0 <= v <= now for v in state.get("visited", {}).values())):
+              raise ValueError("invalid visit state")
+      except FileNotFoundError:
+          state = {}
+      except ValueError as exc:
+          print(f"Ignoring {state_path}: {exc}", file=sys.stderr)
+          state = {}
+      visited = state.get("visited", {})
+      completed_runs = state.get("completed_runs", 0)
+      # Keep the top rank after a saved visit; advance for each unsaved run.
       offset = run_number - 1 - state.get("last_run", 0)
 
       busy = set()
@@ -226,7 +236,7 @@ steps:
           "newest_sampled_commit_at": datetime.fromtimestamp(max(history_times), timezone.utc).isoformat(),
       }
 
-      # ---- TYPE MODE: score central structs/classes/interfaces and compute structural fact sheet ----
+      # Type fact sheet.
       def parse_type_decls():
           cands = []
           for f in src_files:
@@ -290,7 +300,6 @@ steps:
               bound_vars = [v for v, _ in var_counts.most_common(4)]
           var_pat = "|".join(re.escape(v) for v in bound_vars) if bound_vars else "self|this"
 
-          # Field read/write & lazy-init table.
           field_readers = defaultdict(set)
           field_writers = defaultdict(set)
           field_lazy = defaultdict(set)
@@ -428,7 +437,7 @@ steps:
               "recent_items": recent_items,
           }
 
-      # ---- BOUNDARY MODE: score largest/highest-fan-in directories and compute surface vs. external-caller facts ----
+      # Boundary fact sheet.
       def build_boundary_factsheet(target_dir):
           dir_files = sorted(f for f in src_files if os.path.dirname(f) == target_dir)
           exported = []
@@ -442,7 +451,7 @@ steps:
                           exported.append((m.group(1), f))
               except Exception:
                   pass
-          # Sample external usage across outside_files using one grep pass for top prefix groups.
+          # Sample external usage by prefix group.
           prefix_groups = defaultdict(list)
           for f in dir_files:
               stem = re.sub(r"\.[^.]+$", "", os.path.basename(f))
@@ -453,11 +462,10 @@ steps:
               key=lambda x: (-x["file_count"], x["prefix"]),
           )[:15]
 
-          # Count external directories referencing this directory path (import-based heuristic).
+          # Approximate external callers using import paths.
           ext_importers = [p for p in sh("git", "grep", "-l", target_dir).splitlines() if p in src_set and os.path.dirname(p) != target_dir]
           ext_importer_dirs = Counter(os.path.dirname(p) for p in ext_importers)
 
-          # Total LOC in directory
           total_loc = 0
           for f in dir_files:
               try:
@@ -486,7 +494,6 @@ steps:
                   chosen = sorted(matches, key=lambda c: -len(c["fields"]))[0]
                   return build_type_factsheet(chosen)
           else:
-              # Rank central types by field count & definition-file activity, picking least-recently-visited eligible.
               scored = []
               for c in cands:
                   key = f"{c['name']}@{c['path']}"
@@ -499,7 +506,7 @@ steps:
                   score = math.log(len(c["fields"]) + 1) * (1 + act)
                   scored.append((last_vis > 0, -score, key, c))
               if scored:
-                  # Pre-filter top 25 by size/activity, then weight by actual referencing_src_files (skip <=4-file local DTOs).
+                  # Skip local DTOs with references in fewer than five files.
                   pre = sorted(scored, key=lambda x: x[1])[:25]
                   weighted = []
                   for _, neg_base, key, c in pre:
@@ -580,7 +587,7 @@ To file an issue, **verify all four elements using current source and the availa
 4. **Checked falsifier:** Explicitly verify why this is *not* an intentional data-transfer object, composition root, cohesive state machine, or already-enforced lifecycle.
 
 Keep the issue crisp and scannable (**under ~400 words plus one compact evidence table**), ending with a visible footer line:
-``Code-architecture target: `<target_key>` ``
+Use plain text `Code-architecture target:` followed by the target key in a single inline code span.
 
 ### Strictly Banned Outputs (Emit `noop` Instead)
 - Standalone point bugs or edge-case disagreements (those belong in `code-contracts`).

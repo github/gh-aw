@@ -96,7 +96,7 @@ steps:
 
       # Run deterministic, language-agnostic slice selection (2 to 5 files) with independent visit tracking.
       python3 - <<'PY' > /tmp/gh-aw/agent/slice.json
-      import json, os, re, subprocess, time
+      import json, os, re, subprocess, sys, time
       from collections import defaultdict
       from datetime import datetime, timezone
 
@@ -184,7 +184,7 @@ steps:
       now = time.time()
       cooled = set()
       open_items, closed_items = [], []
-      footer_re = re.compile(r"(?im)^\W*code-contracts\s+family\W*:?\s*`?([^\s`*]+)`?")
+      footer_re = re.compile(r"(?im)^\W*code-contracts\s+family\W*:?\s*`*([^\s`*]+)")
 
       def parse_ts(s):
           return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() if s else 0
@@ -233,13 +233,24 @@ steps:
       closed_items.sort(key=lambda x: -x[0])
       recent_items = open_items + [rec for _, rec in closed_items[:30]]
 
-      state = load_json(state_path)
-      if not isinstance(state, dict):
-          state = {"completed_runs": 0, "visited": {}}
-      visited = state.get("visited", {})
-      completed_runs = int(state.get("completed_runs", 0))
-      # Keep the top rank after a saved visit; advance for each unsaved run.
       run_number = int(os.environ["GITHUB_RUN_NUMBER"])
+      try:
+          with open(state_path) as fh:
+              state = json.load(fh)
+          if (not isinstance(state, dict)
+              or any(type(state.get(k, 0)) is not int or state.get(k, 0) < 0 for k in ("completed_runs", "last_run"))
+              or state.get("last_run", 0) > run_number
+              or not isinstance(state.get("visited", {}), dict)
+              or any(type(v) is not int or not 0 <= v <= now for v in state.get("visited", {}).values())):
+              raise ValueError("invalid visit state")
+      except FileNotFoundError:
+          state = {}
+      except ValueError as exc:
+          print(f"Ignoring {state_path}: {exc}", file=sys.stderr)
+          state = {}
+      visited = state.get("visited", {})
+      completed_runs = state.get("completed_runs", 0)
+      # Keep the top rank after a saved visit; advance for each unsaved run.
       offset = run_number - 1 - state.get("last_run", 0)
 
       # The shallow boundary has no parent on disk; don't count its tree as a mass addition.
@@ -428,7 +439,7 @@ Every issue MUST include:
 - **Concrete evidence:** at least 2 repository-relative `file:line` references (including at least one traced caller/consumer or conflicting site) plus at least 1 observable signal (a concrete input where two paths disagree, cross-directory co-change, multi-writer state, or a missing contract test).
 - **Why exceptions do not apply** (1 sentence).
 - **Proposed single owner / boundary & smallest 1-PR first step** (including whether tests currently cover the area, and what native unit test would keep it fixed) so a maintainer can approve and assign it directly.
-- A visible footer line at the bottom: ``Code-contracts family: `<family>` ``
+- A visible footer line at the bottom: plain text `Code-contracts family:` followed by the family in a single inline code span.
 
 ### Strictly Banned Outputs (Emit `noop` Instead)
 - Style, formatting, comment-only, or purely cosmetic naming issues.

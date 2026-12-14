@@ -75,6 +75,35 @@ class CodeReviewWorkflowTests(unittest.TestCase):
         state.write_text(saved)
         self.assertEqual(self.select("code-contracts", run=3)["family"], "quiet")
 
+    def test_contract_forced_sweep_rotates_within_lru_after_unsaved_run(self):
+        for name in ("quiet1", "quiet2", "active"):
+            (self.repo / f"{name}.go").write_text("package example\n")
+        self.commit(20)
+        (self.repo / "active.go").write_text("package example\n\nvar Changed int\n")
+        self.commit(2)
+        state = self.cache / "code-contracts-state.json"
+        saved = json.dumps({"completed_runs": 2, "last_run": 2, "visited": {"active": self.now - 20 * 86400}})
+        for run, expected in ((3, "quiet1"), (4, "quiet2")):
+            state.write_text(saved)
+            self.assertEqual(self.select("code-contracts", run=run)["family"], expected)
+
+    def test_invalid_visit_state_does_not_abort_selection(self):
+        folder = self.repo / "module"
+        folder.mkdir()
+        for i in range(10):
+            (folder / f"module{i}.go").write_text("package example\n")
+        self.commit(2)
+        for workflow, mode in (("code-architecture", "boundary"), ("code-contracts", "")):
+            state = self.cache / f"{workflow}-state.json"
+            baseline = self.select(workflow, run=3, mode=mode)
+            key = "target_key" if mode else "family"
+            for invalid in ({"last_run": "2"}, {"completed_runs": None}, {"visited": []},
+                            {"visited": {baseline[key]: "not a timestamp"}}, {"last_run": 99}):
+                with self.subTest(workflow=workflow, invalid=invalid):
+                    state.write_text(json.dumps(invalid))
+                    self.assertEqual(self.select(workflow, run=3, mode=mode)[key], baseline[key])
+                    self.assertEqual(json.loads(state.read_text())["completed_runs"], 1)
+
     def test_architecture_rotation_and_issue_cooldowns(self):
         for directory, name in (("push_routing", "Config"), ("other", "Options")):
             folder = self.repo / directory
@@ -101,7 +130,7 @@ class CodeReviewWorkflowTests(unittest.TestCase):
             ("code-architecture", "open_arch.json", "Code-architecture target", "target_key", "Config@push_routing/types.go"),
             ("code-contracts", "open_issues.json", "Code-contracts family", "family", "push_routing/types"),
         ):
-            for footer in (key, key.replace("_", r"\_"), f"`{key}`"):
+            for footer in (key, key.replace("_", r"\_"), f"`{key}`", f"``{key}``"):
                 with self.subTest(workflow=workflow, footer=footer):
                     (self.root / "agent" / filename).write_text(json.dumps([{"body": f"{label}: {footer}"}]))
                     result = self.select(workflow)
