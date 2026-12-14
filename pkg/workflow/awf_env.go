@@ -19,7 +19,6 @@ import (
 // directly in run blocks.
 func applyDefaultMaxAICreditsEnvToMap(env map[string]string, input engineInput) {
 	workflowData := engineSettings(input)
-
 	if env == nil {
 		return
 	}
@@ -105,9 +104,8 @@ func injectMaxAICreditsExpression(awfConfigJSON string, expr string) string {
 //   - engine.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - agent.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - names listed in the frontmatter excluded-env field (unconditionally)
-func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string) []string {
+func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string) []string { //nolint:largefunc // Existing environment classification logic is intentionally kept together.
 	workflowData := engineSettings(input)
-	//nolint:largefunc // Existing environment classification logic is intentionally kept together.
 	seen := make(map[string]struct {
 	})
 	var names []string

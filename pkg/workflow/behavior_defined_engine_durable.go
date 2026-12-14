@@ -47,7 +47,8 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 	if err != nil {
 		return nil, fmt.Errorf("engine %q behaviors.durable.files: %w", e.GetID(), err)
 	}
-	plan := &DurableExecutionPlan{Files: files, ExecutionSteps: engine.getExecutionSteps(newMainEngineRun(data, pins), logFile, pins)}
+	run := newMainEngineRun(data, pins)
+	plan := &DurableExecutionPlan{Files: files, ExecutionSteps: engine.getExecutionSteps(run, logFile, pins)}
 	for _, dependency := range durable.Installation {
 		if dependency.PackageManager != "npm" || !durableDependencyVersion.MatchString(dependency.Version) ||
 			dependency.PackageName == "" || dependency.VerifyCommand == "" {
@@ -56,8 +57,8 @@ func (e *BehaviorDefinedEngine) getDurableExecutionPlan(data *WorkflowData, logF
 		if err := validateNpmPackageName(dependency.PackageName); err != nil {
 			return nil, fmt.Errorf("engine %q durable dependency: %w", e.GetID(), err)
 		}
-		depData := *data
-		depConfig := *data.EngineConfig
+		depData := *run
+		depConfig := *run.EngineConfig
 		depConfig.Version = dependency.Version
 		depData.EngineConfig = &depConfig
 		depDefinition := deepCopyEngineDefinition(definition)

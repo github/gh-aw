@@ -305,8 +305,7 @@ func TestCopilotPluginInstallationSteps(t *testing.T) {
 func TestPluginInstallationFollowsEngineInstallation(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	data := &WorkflowData{
-		Name: "plugins-order",
-
+		Name:         "plugins-order",
 		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices:       testPluginSlices("octo-org/agent-plugin@" + testPluginSHA),
 	}

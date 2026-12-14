@@ -593,7 +593,7 @@ func (e *BaseEngine) RenderConfig(_ *ResolvedEngineTarget) ([]map[string]any, er
 // pin services explicitly without storing runtime services on WorkflowData or mutating
 // engine instances.
 type actionPinInstallEngine interface {
-	getInstallationSteps(workflowData engineInput, pins actionPinServices) []GitHubActionStep
+	getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep
 }
 
 type actionPinExecEngine interface {
@@ -612,9 +612,7 @@ type actionPinDurableEngine interface {
 	getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error)
 }
 
-func getEngineInstallationStepsWithPins(engine CodingAgentEngine, input engineInput, pins actionPinServices) []GitHubActionStep {
-	workflowData := engineSettings(input)
-
+func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	if p, ok := engine.(actionPinInstallEngine); ok {
 		return p.getInstallationSteps(workflowData, pins)
 	}
@@ -898,7 +896,6 @@ func (r *EngineRegistry) GetEngineByPrefix(prefix string) (CodingAgentEngine, er
 // timeout is bounded independently by resolveAgentJobTimeoutValue.
 func resolveStepTimeoutValue(input engineInput) string {
 	workflowData := engineSettings(input)
-
 	defaultValue := strconv.Itoa(int(constants.DefaultAgenticWorkflowTimeout / time.Minute))
 	if workflowData == nil {
 		return defaultValue

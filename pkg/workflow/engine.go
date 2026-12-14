@@ -25,7 +25,6 @@ const WorkflowCallNetworkAllowedEnvVar = "GH_AW_WORKFLOW_CALL_NETWORK_ALLOWED"
 
 func injectWorkflowCallNetworkAllowedEnv(env map[string]string, input engineInput) {
 	workflowData := engineSettings(input)
-
 	if shouldUseWorkflowCallNetworkAllowedInput(workflowData) {
 		env[WorkflowCallNetworkAllowedEnvVar] = fmt.Sprintf("${{ inputs.%s }}", NetworkAllowedInputName)
 	}

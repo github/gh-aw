@@ -726,7 +726,6 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := testRun(testRunPhase(tt.isDetectionRun, false), &WorkflowData{
 				Name: "test-workflow",
-
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Allowed: []string{"defaults"},
 					Firewall: &FirewallConfig{
@@ -794,7 +793,6 @@ func TestCodexEngineDetectionRunChainsSchemaWriteBeforeCodexWithoutAWF(t *testin
 
 	workflowData := testRun(runPhaseDetection, &WorkflowData{
 		Name: "test-workflow",
-
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Allowed: []string{"defaults"},
 			Firewall: &FirewallConfig{

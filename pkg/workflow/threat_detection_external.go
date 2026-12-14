@@ -158,7 +158,6 @@ func buildThreatDetectionContainerImages(data *WorkflowData) map[string]string {
 
 func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionPinServices) map[string]string {
 	data := engineSettings(input)
-
 	if len(data.ContainerPinMappings) == 0 {
 		return nil
 	}

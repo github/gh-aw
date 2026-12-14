@@ -77,7 +77,6 @@ func workflowProviderModelIDs(data *EngineRun, provider string) map[string]any {
 // live catalogue.
 func resolveModelRoutingCandidateGroups(input engineInput, engineName string) ([]modelRoutingCandidateGroup, error) {
 	data := engineSettings(input)
-
 	if !isModelRoutingEnabled(data) {
 		return nil, nil
 	}
@@ -461,7 +460,6 @@ func modelPatternsMayOverlap(a, b string) bool {
 // native candidates on the legacy allowlist keep their provider prefix.
 func modelRoutingAWFCandidatesWithCache(input engineInput, engineName string, allowed, blocked []string, cache *ActionCache) ([]string, error) {
 	data := engineSettings(input)
-
 	modelRoutingCandidatesLog.Printf("Resolving model-routing AWF candidates for engine=%s", engineName)
 	groups, err := resolveModelRoutingCandidateGroups(data, engineName)
 	if err != nil {

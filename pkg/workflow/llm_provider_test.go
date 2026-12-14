@@ -44,7 +44,6 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "detection run on default isolated Docker runtime",
 			workflowData: testRun(runPhaseDetection, &WorkflowData{
-
 				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
 			}),
 			provider:    LLMProviderGitHub,
@@ -53,7 +52,6 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "detection run on host-access runtime",
 			workflowData: testRun(runPhaseDetection, &WorkflowData{
-
 				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeDockerSudoIptables}}},
 			}),
 			provider:    LLMProviderGitHub,
@@ -62,7 +60,6 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "evals run on default isolated Docker runtime",
 			workflowData: testRun(runPhaseEvals, &WorkflowData{
-
 				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
 			}),
 			provider:    LLMProviderGitHub,
@@ -71,7 +68,6 @@ func TestLLMProviderGatewayBaseURLFollowsNetworkTopology(t *testing.T) {
 		{
 			name: "evals run on host-access runtime",
 			workflowData: testRun(runPhaseEvals, &WorkflowData{
-
 				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeDockerSudoIptables}}},
 			}),
 			provider:    LLMProviderGitHub,

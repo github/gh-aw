@@ -43,7 +43,6 @@ func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 	t.Run("sets default detection expression for detection runs", func(t *testing.T) {
 		env := map[string]string{}
 		applyDefaultMaxAICreditsEnvToMap(env, testRun(runPhaseDetection, &WorkflowData{
-
 			EngineConfig: &EngineConfig{ID: "copilot"},
 		}))
 		assert.Equal(t, compilerenv.BuildDefaultDetectionMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10)), env[awfMaxAICreditsVarName])
@@ -52,7 +51,6 @@ func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 	t.Run("sets default evals expression for evals runs", func(t *testing.T) {
 		env := map[string]string{}
 		applyDefaultMaxAICreditsEnvToMap(env, testRun(runPhaseEvals, &WorkflowData{
-
 			EngineConfig: &EngineConfig{ID: "copilot"},
 		}))
 		assert.Equal(t, compilerenv.BuildDefaultEvalsMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10)), env[awfMaxAICreditsVarName])

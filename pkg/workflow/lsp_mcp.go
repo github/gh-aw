@@ -20,7 +20,6 @@ var lspMCPNavigationTools = []string{"list_symbols", "get_symbol", "find_symbol"
 
 func lspMCPTools(input engineInput) []string {
 	data := engineSettings(input)
-
 	if lspMCPMutationsAllowed(data) {
 		return slices.Concat(lspMCPNavigationTools, []string{"refactor"})
 	}
@@ -173,7 +172,6 @@ func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
 // that every path in the separate MCP checkout mount is writable in the guest.
 func lspMCPMutationsAllowed(input engineInput) bool {
 	data := engineSettings(input)
-
 	if !data.Slices.LSP.MCPRefactor || isCloudHypervisorRuntime(data) {
 		return false
 	}

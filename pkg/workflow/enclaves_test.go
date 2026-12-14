@@ -162,7 +162,7 @@ func TestEnclaveGatewayRequiresAWFExclusion(t *testing.T) {
 			data.Slices.Network.Firewall.Version = tc.version
 			err := validateEnclavesConfig(data)
 			env := map[string]string{}
-			addEnclaveGatewayKeyToEnv(env, data)
+			addEnclaveGatewayKeyToEnv(env, NewMainEngineRun(data))
 			if tc.errContains != "" {
 				require.ErrorContains(t, err, tc.errContains)
 				assert.NotContains(t, env, "MCP_GATEWAY_API_KEY")

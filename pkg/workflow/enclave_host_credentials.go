@@ -8,7 +8,6 @@ import (
 
 func validateHostGitHubTokenConfig(input engineInput) error {
 	data := engineSettings(input)
-
 	agent := getAgentConfig(data)
 	if agent == nil || agent.HostGitHubToken == "" {
 		return nil

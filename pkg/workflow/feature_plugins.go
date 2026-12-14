@@ -75,7 +75,6 @@ func (c *Compiler) validateResolvedPlugins(workflowData *WorkflowData) error {
 
 func isPluginsEnabled(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return workflowData != nil && workflowData.Slices.Plugins.Enabled()
 }
 

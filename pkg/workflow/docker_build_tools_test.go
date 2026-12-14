@@ -18,7 +18,6 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 	t.Run("includes build-tools image when topology is arc-dind and firewall enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "claude"},
-
 			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
@@ -73,7 +72,6 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 		customTag := "0.27.5"
 		workflowData := &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
-
 			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,

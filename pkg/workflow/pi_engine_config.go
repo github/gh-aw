@@ -21,7 +21,6 @@ type piSessionConfig struct {
 
 func piSessionSettings(input engineInput) piSessionConfig {
 	data := engineSettings(input)
-
 	var parsed struct {
 		Session piSessionConfig `json:"session"`
 	}

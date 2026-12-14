@@ -37,7 +37,6 @@ func splitDomainList(domains string) []string {
 // rules are widened using union with env policy.
 func resolveModelPolicyForAWFConfig(input engineInput) ([]string, []string) {
 	workflowData := engineSettings(input)
-
 	envAllowed, hasAllowedOverride := compilerenv.ResolvePolicyModelsAllowed()
 	envBlocked, hasBlockedOverride := compilerenv.ResolvePolicyModelsBlocked()
 	var allowed []string

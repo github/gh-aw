@@ -238,7 +238,6 @@ func connectorInferenceEnvKey(key string) bool {
 
 func usesConnectorInference(input engineInput) bool {
 	data := engineSettings(input)
-
 	if data != nil {
 		for _, connector := range data.Connectors.Resolved {
 			if connector.Inference != nil {

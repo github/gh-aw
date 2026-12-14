@@ -323,7 +323,6 @@ func TestCodexGitHubDirectToolCatalogConfiguration(t *testing.T) {
 
 	for _, configOnly := range []bool{false, true} {
 		step, err := NewCodexEngine().renderConfigurationStep(testRun(testRunPhase(configOnly, false), &WorkflowData{
-
 			Model:        "copilot/gpt-5.6-sol",
 			EngineConfig: &EngineConfig{ID: "codex", Env: map[string]string{"CODEX_HOME": home}},
 		}), nil, configOnly)
@@ -460,7 +459,6 @@ func TestCodexNativeConfigExcludesEnvironmentWithoutOverrides(t *testing.T) {
 
 func TestCodexDetectionConfigKeepsInferenceSettingsWithoutAgentMCP(t *testing.T) {
 	config, err := NewCodexEngine().buildNativeConfig(testRun(runPhaseDetection, &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			Config: "model_reasoning_effort = \"high\"\n[mcp_servers.github]\ntool_timeout_sec = 180\n",
 		},
@@ -574,8 +572,7 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	data := &WorkflowData{
-		Name: "plugins-order",
-
+		Name:         "plugins-order",
 		EngineConfig: &EngineConfig{ID: "codex"},
 		Slices:       testPluginSlices("octo-org/agent-plugin@" + testPluginSHA),
 	}

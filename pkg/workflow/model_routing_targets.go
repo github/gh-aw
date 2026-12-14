@@ -112,7 +112,6 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 // engine's execution step uses; a copilot/ fixed model can select GitHub Copilot.
 func modelRoutingEngineCredentialProvider(engineName string, input engineInput) LLMProvider {
 	data := engineSettings(input)
-
 	switch engineName {
 	case "claude":
 		return NewClaudeEngine().ResolveLLMProvider(data)

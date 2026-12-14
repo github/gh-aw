@@ -280,8 +280,7 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 						RunGating: rungating.Resolved{Admission: true},
 						Budgets:   budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
 					},
-					DryRun: dryRun,
-
+					DryRun:       dryRun,
 					EngineConfig: &EngineConfig{ID: engine},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}

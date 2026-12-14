@@ -49,7 +49,6 @@ func sectionTokenBrokerEnabled(config map[string]any) bool {
 
 func usesTokenBrokerInference(input engineInput) bool {
 	data := engineSettings(input)
-
 	if !tokenBrokerRequestEnabled(data) {
 		return false
 	}
@@ -71,7 +70,6 @@ func usesTokenBrokerInference(input engineInput) bool {
 
 func tokenBrokerRequestEnabled(input engineInput) bool {
 	data := engineSettings(input)
-
 	return data != nil && data.Slices.TokenBroker.CopilotRequest
 }
 
@@ -88,14 +86,12 @@ func usesTokenBrokerTasks(input engineInput) bool {
 
 func usesTokenBrokerGitHubTool(input engineInput) bool {
 	data := engineSettings(input)
-
 	return data != nil && data.ParsedTools != nil && data.ParsedTools.GitHub != nil &&
 		data.ParsedTools.GitHub.TokenBroker && data.Tools["github"] != false
 }
 
 func usesTokenBrokerSafeOutputs(input engineInput) bool {
 	data := engineSettings(input)
-
 	return data != nil && data.SafeOutputs != nil && data.SafeOutputs.TokenBroker
 }
 
@@ -191,7 +187,6 @@ func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Perm
 
 func (c *Compiler) buildTokenBrokerRequestStep(input engineInput, condition string) []string {
 	data := engineSettings(input)
-
 	if !usesTokenBrokerInference(data) {
 		return nil
 	}

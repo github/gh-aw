@@ -83,7 +83,6 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 	compiler := NewCompiler()
 	t.Run("only active main engine versions are included", func(t *testing.T) {
 		data := &WorkflowData{
-
 			EngineConfig: &EngineConfig{
 				ID:         "copilot",
 				Version:    "1.2.3-custom",
@@ -105,7 +104,6 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 
 	t.Run("non-npm drivers keep their own SDK version", func(t *testing.T) {
 		data := &WorkflowData{
-
 			EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true, Driver: "driver.py"},
 		}
 		versions := compiler.collectEngineVersionsForMetadata(data)
@@ -116,7 +114,6 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 
 	t.Run("includes active detection engine version", func(t *testing.T) {
 		data := &WorkflowData{
-
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
@@ -186,9 +183,8 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		explicitPath := filepath.Join(dir, "explicit.md")
 		require.NoError(t, os.WriteFile(explicitPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		explicitData := &WorkflowData{
-			Name:     "explicit",
-			Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
-
+			Name:              "explicit",
+			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
 			EngineConfig:      &EngineConfig{ID: "copilot"},
 			RunsOn:            "runs-on:\n  - self-hosted\n  - linux",
 			ParsedFrontmatter: &FrontmatterConfig{},
@@ -216,9 +212,8 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		defaultPath := filepath.Join(dir, "default.md")
 		require.NoError(t, os.WriteFile(defaultPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		defaultData := &WorkflowData{
-			Name:     "default",
-			Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
-
+			Name:              "default",
+			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
 			EngineConfig:      &EngineConfig{ID: "copilot"},
 			ParsedFrontmatter: &FrontmatterConfig{},
 			RawMarkdown:       "Test.\n",

@@ -146,13 +146,11 @@ const (
 // and api-proxy image are at least minVersion (rejecting unpinned "latest").
 func apiProxySupportsVersion(input engineInput, minVersion constants.Version, check apiProxyFeatureCheck) bool {
 	data := engineSettings(input)
-
 	return apiProxySupportsVersionWithCache(data, minVersion, check, nil)
 }
 
 func apiProxySupportsVersionWithCache(input engineInput, minVersion constants.Version, check apiProxyFeatureCheck, cache *ActionCache) bool {
 	data := engineSettings(input)
-
 	if check == apiProxyCheckRoutedImage && !isModelRoutingEnabled(data) {
 		return false
 	}
@@ -180,7 +178,6 @@ func apiProxySupportsVersionWithCache(input engineInput, minVersion constants.Ve
 // (and supportedEfforts), callable before or without ModelRouting enabled.
 func apiProxySupportsModelSelector(input engineInput) bool {
 	data := engineSettings(input)
-
 	return apiProxySupportsVersion(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckOptionalImage)
 }
 
@@ -190,7 +187,6 @@ func apiProxySupportsRoutingEfforts(data *WorkflowData) bool {
 
 func apiProxySupportsRoutingEffortsWithCache(input engineInput, cache *ActionCache) bool {
 	data := engineSettings(input)
-
 	return apiProxySupportsVersionWithCache(data, constants.AWFRoutingSupportedEffortsMinVersion, apiProxyCheckRoutedImage, cache)
 }
 
@@ -210,6 +206,5 @@ func apiProxySupportsRoutingEndpoints(data *WorkflowData) bool {
 
 func apiProxySupportsRoutingEndpointsWithCache(input engineInput, cache *ActionCache) bool {
 	data := engineSettings(input)
-
 	return apiProxySupportsVersionWithCache(data, constants.AWFModelRoutingFallbackMinVersion, apiProxyCheckRoutedImage, cache)
 }

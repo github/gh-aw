@@ -64,7 +64,6 @@ func TestGetVersionForSetup(t *testing.T) {
 		{
 			name: "EngineConfig.ID takes priority over AI field",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "claude"},
 			},
 			expectedVersion: string(constants.DefaultClaudeCodeVersion),

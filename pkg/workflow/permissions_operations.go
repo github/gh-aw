@@ -94,7 +94,6 @@ func (p *Permissions) HasAnyWriteScope() bool {
 // for Copilot authentication instead of requiring COPILOT_GITHUB_TOKEN.
 func hasCopilotRequestsWritePermission(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil {
 		return false
 	}

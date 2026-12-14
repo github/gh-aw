@@ -33,7 +33,6 @@ type copilotSDKToolConfig struct {
 
 func isCopilotSDKMode(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.CopilotSDK
 }
 

@@ -491,7 +491,6 @@ func TestEngineConfigRestoreUsesRegisteredEngineManifestFolders(t *testing.T) {
 	compiler := NewCompiler()
 	require.NoError(t, compiler.engineRegistry.Register(engine))
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{ID: engine.GetID(), DynamicWorkflows: &enabled},
 	}
 	var yaml strings.Builder

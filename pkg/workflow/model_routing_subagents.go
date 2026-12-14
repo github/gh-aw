@@ -78,7 +78,6 @@ func hasRoutedSubAgentPrompt(agent inlineSubAgentRoutingInfo, engineID string) b
 // role collisions with agents that use the router.
 func inlineSubAgentRoutingMetadata(input engineInput) []inlineSubAgentRoutingInfo {
 	data := engineSettings(input)
-
 	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals || len(data.SubAgents) == 0 {
 		return nil
 	}
@@ -111,7 +110,6 @@ func inlineSubAgentRoutingMetadata(input engineInput) []inlineSubAgentRoutingInf
 // an explicit router model value (`router` or `router/*`).
 func hasExplicitRoutedInlineSubAgents(input engineInput) bool {
 	data := engineSettings(input)
-
 	for _, agent := range inlineSubAgentRoutingMetadata(data) {
 		if isReservedRouterModelName(agent.model) {
 			return true
@@ -138,7 +136,6 @@ func isDirectAutoAliasUnshadowed(mappings map[string][]string) bool {
 // cleanly by returning nil without error.
 func autoRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) []inlineSubAgentRoutingInfo {
 	data := engineSettings(input)
-
 	if data == nil || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled {
 		return nil
 	}
@@ -202,7 +199,6 @@ func hasAutoRoutedInlineSubAgentsWithCache(data *EngineRun, cache *ActionCache) 
 // router-backed selection (explicit router values or eligible unshadowed auto).
 func hasRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) bool {
 	data := engineSettings(input)
-
 	return hasExplicitRoutedInlineSubAgents(data) || hasAutoRoutedInlineSubAgentsWithCache(data, cache)
 }
 
@@ -237,7 +233,6 @@ func hasAWFRouterSidecar(data *EngineRun) bool {
 
 func hasAWFRouterSidecarWithCache(input engineInput, cache *ActionCache) bool {
 	data := engineSettings(input)
-
 	return isModelRoutingEnabled(data) || hasRoutedInlineSubAgentsWithCache(data, cache)
 }
 
@@ -264,7 +259,6 @@ func apiProxySupportsSubagentModelRouting(data *EngineRun) bool {
 // rejecting unsupported providers, Copilot BYOK overrides, and custom native targets.
 func subagentRoutingProvider(input engineInput, engineName string) (string, error) {
 	data := engineSettings(input)
-
 	engineID := strings.ToLower(engineName)
 	var provider string
 	switch engineID {
@@ -391,7 +385,6 @@ func effectiveSubagentEnv(data *EngineRun, workflowEnv map[string]any, key strin
 
 func validateSubagentRoutingEnvValues(input engineInput, provider string, workflowEnv map[string]any) error {
 	data := engineSettings(input)
-
 	effective := func(key string) string { return effectiveSubagentEnv(data, workflowEnv, key) }
 	const wireModel = "COPILOT_PROVIDER_WIRE_MODEL"
 	if effective(wireModel) != "" {
@@ -523,7 +516,6 @@ func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, work
 // contract for inline sub-agents that declare `router` or `router/*`.
 func validateSubagentModelRouting(input engineInput, engineName string) error {
 	data := engineSettings(input)
-
 	agents := inlineSubAgentRoutingMetadata(data)
 	var routed []inlineSubAgentRoutingInfo
 	roleCounts := make(map[string]int, len(agents))

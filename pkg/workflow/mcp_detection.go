@@ -13,7 +13,6 @@ func isMCPServerConfig(value any) bool {
 // cache-only bootstrap and GitHub CLI mode, unlike the gateway backend list.
 func HasMCPServers(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil {
 		return false
 	}

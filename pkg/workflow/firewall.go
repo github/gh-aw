@@ -17,7 +17,6 @@ type FirewallConfig = network.FirewallConfig
 // isFirewallDisabledBySandboxAgent checks if the firewall is disabled via sandbox.agent: false
 func isFirewallDisabledBySandboxAgent(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled()
 }
 
@@ -28,7 +27,6 @@ func isFirewallDisabledBySandboxAgent(input engineInput) bool {
 // Firewall is disabled if sandbox.agent is explicitly set to false
 func isFirewallEnabled(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	// Check if sandbox.agent: false (new way to disable firewall)
 	if isFirewallDisabledBySandboxAgent(workflowData) {
 		firewallLog.Print("Firewall disabled via sandbox.agent: false")
@@ -56,7 +54,6 @@ func isFirewallEnabled(input engineInput) bool {
 // getFirewallConfig returns the firewall configuration from network permissions
 func getFirewallConfig(input engineInput) *FirewallConfig {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil {
 		return nil
 	}
@@ -105,7 +102,6 @@ func getFirewallConfig(input engineInput) *FirewallConfig {
 // getAgentConfig returns the agent sandbox configuration from sandbox config
 func getAgentConfig(input engineInput) *AgentSandboxConfig {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil {
 		return nil
 	}
@@ -117,7 +113,6 @@ func getAgentConfig(input engineInput) *AgentSandboxConfig {
 // Hypervisor microVM (preview).
 func isCloudHypervisorRuntime(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	agentConfig := getAgentConfig(workflowData)
 	if agentConfig == nil || agentConfig.Disabled {
 		return false
@@ -127,7 +122,6 @@ func isCloudHypervisorRuntime(input engineInput) bool {
 
 func isNVXRuntime(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	agentConfig := getAgentConfig(workflowData)
 	if agentConfig == nil || agentConfig.Disabled {
 		return false
@@ -152,7 +146,6 @@ func declaresIgnoredFilesystemAllowWrite(workflowData *WorkflowData) bool {
 
 func isAWFNetworkIsolationEnabled(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	if isNVXRuntime(workflowData) {
 		return true
 	}

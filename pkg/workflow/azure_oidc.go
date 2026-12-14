@@ -2,7 +2,6 @@ package workflow
 
 func isAzureOIDCWithAWF(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
 		return false
 	}

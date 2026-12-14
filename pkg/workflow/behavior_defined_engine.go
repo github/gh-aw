@@ -124,7 +124,6 @@ func (e *BehaviorDefinedEngine) GetModelEnvVarName() string {
 
 func (e *BehaviorDefinedEngine) GetRequiredSecretNames(input engineInput) []string {
 	workflowData := engineSettings(input)
-
 	var backend UniversalLLMBackend
 	if e.usesUniversalLLMConsumer() {
 		backend = e.resolveBackend(workflowData)
@@ -222,9 +221,7 @@ func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *EngineRun) []
 }
 
 //nolint:largefunc // Existing installation steps assembly is kept in generated order.
-func (e *BehaviorDefinedEngine) getInstallationSteps(input engineInput, pins actionPinServices) []GitHubActionStep {
-	workflowData := engineSettings(input)
-
+func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	behavior := e.behavior()
 	if behavior == nil {
 		return nil

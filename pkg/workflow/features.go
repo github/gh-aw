@@ -19,7 +19,6 @@ const DetectionFlagDeprecationWarning = "features.gh-aw-detection is deprecated 
 // If workflowData is nil or has no features, it falls back to checking the environment variable only.
 func isFeatureEnabled(flag constants.FeatureFlag, input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	flagLower := strings.ToLower(strings.TrimSpace(string(flag)))
 	logEnabled := featuresLog.Enabled()
 	if logEnabled {

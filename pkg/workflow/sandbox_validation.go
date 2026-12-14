@@ -228,7 +228,6 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 // that the self-hosted runtime controls are present.
 func supportsSelfHostedMicroVM(input engineInput) bool {
 	data := engineSettings(input)
-
 	if agent := getAgentConfig(data); agent == nil || agent.Command != "" {
 		return false
 	}
@@ -239,7 +238,6 @@ func supportsSelfHostedMicroVM(input engineInput) bool {
 
 func explicitlySelfHostedRunner(input engineInput) bool {
 	data := engineSettings(input)
-
 	if data == nil {
 		return false
 	}
@@ -256,7 +254,6 @@ const microVMRunnerRequirements = "Use a dedicated Ubuntu 24.04 x86_64 host with
 
 func validateMicroVMRunner(input engineInput, runtime AgentRuntime) error {
 	data := engineSettings(input)
-
 	if isArcDindTopology(data) {
 		return NewValidationError("sandbox.agent.runtime", string(runtime), string(runtime)+" is incompatible with runner.topology: arc-dind",
 			"Run the agent job directly on the host without ARC DinD. "+microVMRunnerRequirements)

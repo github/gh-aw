@@ -53,7 +53,6 @@ type modelRoutingRuntimeConflict struct {
 // the compiler cannot rule routing out.
 func modelRoutingRuntimeCompatibility(input engineInput) *modelRoutingRuntimeConflict {
 	data := engineSettings(input)
-
 	agentConfig := getAgentConfig(data)
 	if agentConfig != nil && agentConfig.Disabled {
 		return nil
@@ -129,7 +128,6 @@ func modelRoutingRuntimeSupportConflict(data *EngineRun, agentConfig *AgentSandb
 // runtime, topology, mount, or host that AWF refuses to route.
 func validateModelRoutingRuntimeCompatibility(input engineInput) error {
 	data := engineSettings(input)
-
 	if !isModelRoutingEnabled(data) {
 		return nil
 	}

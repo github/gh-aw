@@ -53,7 +53,6 @@ func normalizeLLMProvider(provider string) LLMProvider {
 
 func resolveEngineLLMProvider(input engineInput, defaultProvider LLMProvider) LLMProvider {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.LLMProvider == "" {
 		provider := normalizeLLMProvider(string(defaultProvider))
 		llmProviderLog.Printf("Resolved LLM provider from default: %s", provider)
@@ -66,7 +65,6 @@ func resolveEngineLLMProvider(input engineInput, defaultProvider LLMProvider) LL
 
 func resolveEngineLLMProviderFromModel(input engineInput, defaultProvider LLMProvider) LLMProvider {
 	workflowData := engineSettings(input)
-
 	if workflowData != nil && workflowData.EngineConfig != nil && len(workflowData.EngineConfig.FallbackModels) > 0 &&
 		workflowData.EngineConfig.LLMProvider == "" {
 		return fallbackModelProvider(workflowData.Model, defaultProvider)
@@ -113,7 +111,6 @@ func llmProviderSecretNames(provider LLMProvider) []string {
 
 func llmProviderSecretExpression(provider LLMProvider, input engineInput) string {
 	workflowData := engineSettings(input)
-
 	switch provider {
 	case LLMProviderGitHub:
 		if hasCopilotRequestsWritePermission(workflowData) {
@@ -138,7 +135,6 @@ func llmProviderGatewayBaseURL(provider LLMProvider, workflowData *EngineRun) st
 
 func llmGatewayBaseURL(port int, input engineInput) string {
 	workflowData := engineSettings(input)
-
 	host := "host.docker.internal"
 	if isAWFAgentOnNetworkIsolationTopology(workflowData) {
 		host = constants.AWFAPIProxyHostname

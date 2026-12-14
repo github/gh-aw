@@ -439,7 +439,6 @@ func TestPromptToolEngineCapabilities(t *testing.T) {
 
 func TestPromptToolCustomCLITransport(t *testing.T) {
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{ID: "copilot"},
 		Tools: map[string]any{
 			"cli-proxy": true,

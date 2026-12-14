@@ -59,13 +59,11 @@ func (e *ClaudeEngine) GetModelEnvVarName() string {
 // A copilot/ model selects GitHub inference unless the provider is explicitly overridden.
 func (e *ClaudeEngine) ResolveLLMProvider(input engineInput) LLMProvider {
 	workflowData := engineSettings(input)
-
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderAnthropic)
 }
 
 func (e *ClaudeEngine) UsesWebFetchFallback(input engineInput) bool {
 	data := engineSettings(input)
-
 	return e.ResolveLLMProvider(data) == LLMProviderGitHub || isFirewallEnabled(data)
 }
 
@@ -83,7 +81,6 @@ func (e *ClaudeEngine) GetAPMTarget() string {
 // is needed and only common MCP secrets are returned.
 func (e *ClaudeEngine) GetRequiredSecretNames(input engineInput) []string {
 	workflowData := engineSettings(input)
-
 	provider := e.ResolveLLMProvider(workflowData)
 	if claudeSkipsStaticSecret(provider, workflowData) {
 		return append(collectCommonMCPSecrets(workflowData), fallbackProviderSecretNames(workflowData)...)
@@ -115,14 +112,12 @@ func (e *ClaudeEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 
 func claudeSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return provider == LLMProviderAnthropic && (isAnthropicWIF(workflowData) || isDatabricksOIDC(workflowData)) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
 }
 
 func isDatabricksOIDC(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
 		return false
 	}
@@ -134,7 +129,6 @@ func isDatabricksOIDC(input engineInput) bool {
 // Workload Identity Federation (github-oidc auth type with provider=anthropic).
 func isAnthropicWIF(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
 		return false
 	}
@@ -146,9 +140,7 @@ func (e *ClaudeEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubAct
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *ClaudeEngine) getInstallationSteps(input engineInput, pins actionPinServices) []GitHubActionStep {
-	workflowData := engineSettings(input)
-
+func (e *ClaudeEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	claudeLog.Printf("Generating installation steps for Claude engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
@@ -516,7 +508,6 @@ func (e *ClaudeEngine) claudeAllowedDomains(data *EngineRun, pins actionPinServi
 
 func claudeSecretEnvVarNames(input engineInput) []string {
 	data := engineSettings(input)
-
 	return append(engineCoreSecretVarNames("claude"), llmProviderSecretNames(NewClaudeEngine().ResolveLLMProvider(data))...)
 }
 

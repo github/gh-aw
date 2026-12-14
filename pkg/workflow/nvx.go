@@ -47,7 +47,6 @@ var trustedNVXSignerWorkflows = map[string]struct{}{
 
 func validateNVXRuntimeConfig(input engineInput, agentConfig *AgentSandboxConfig) error {
 	workflowData := engineSettings(input)
-
 	if agentConfig == nil {
 		return nil
 	}

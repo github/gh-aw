@@ -100,7 +100,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 		{
 			name: "api-target from main engine config is propagated to detection step",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "copilot-api.contoso-aw.ghe.com",
@@ -114,7 +113,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 		{
 			name: "api-target inherited when threat detection has its own engine config without api-target",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "api.acme.ghe.com",
@@ -134,7 +132,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 		{
 			name: "detection engine config api-target takes precedence over main engine config",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "api.acme.ghe.com",
@@ -154,7 +151,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 		{
 			name: "no api-target when main engine config has none",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
@@ -204,7 +200,6 @@ func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *test
 		} {
 			t.Run(name+"/"+baseURL, func(t *testing.T) {
 				data := &WorkflowData{
-
 					EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{}},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 					Slices: FeatureSlices{
@@ -646,7 +641,6 @@ func TestBuildDetectionEngineExecutionStepUsesExplicitCopilotForPi(t *testing.T)
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-
 		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 		EngineConfig: &EngineConfig{
 			ID: "pi",
@@ -757,7 +751,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelMappings(t *testing.T) 
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-
 		Model: "small",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -801,7 +794,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-
 		Model: "accounts/fireworks/models/minimax-m3",
 		EngineConfig: &EngineConfig{
 			ID: "claude",

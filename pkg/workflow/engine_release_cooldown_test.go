@@ -378,7 +378,6 @@ func TestEngineReleaseCooldownWarningCoversAllApplicableSettings(t *testing.T) {
 	})}
 	three, thirty := 3, 30
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{ID: "copilot", Cooldown: &three},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "copilot", Cooldown: &thirty},
@@ -407,7 +406,6 @@ func TestEngineReleaseCooldownDeprecatedFlagPreservesCopilotSDK(t *testing.T) {
 	days := 7
 	detectorConfig := &EngineConfig{ID: "copilot", CopilotSDK: true, Cooldown: &days}
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{ID: "pi", Command: "custom"},
 		Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}}},
 		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: detectorConfig}},

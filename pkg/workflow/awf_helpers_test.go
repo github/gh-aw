@@ -1467,7 +1467,6 @@ func TestAgyCustomGeminiTargetIsAllowedWithoutDefaultUpstream(t *testing.T) {
 	const customTarget = "gemini-proxy.example.com"
 	compiler := NewCompiler()
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			ID: "agy",
 			Env: map[string]string{

@@ -42,7 +42,6 @@ func TestValidateBYOKProviderHostAllowlist(t *testing.T) {
 					env["COPILOT_PROVIDER_BASE_URL"] = tt.baseURL
 				}
 				data := &WorkflowData{
-
 					EngineConfig: &EngineConfig{ID: "copilot", Env: env},
 					Slices: FeatureSlices{Network: NetworkPermissions{
 						Allowed:  tt.allowed,
@@ -149,7 +148,6 @@ func TestBYOKProviderHostEffectiveEnvironments(t *testing.T) {
 				agent.Env = map[string]string{"COPILOT_PROVIDER_BASE_URL": *tt.agentURL}
 			}
 			data := &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: tt.engine, Env: map[string]string{"COPILOT_PROVIDER_BASE_URL": tt.engineURL}},
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: agent}},
 			}

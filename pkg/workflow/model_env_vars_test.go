@@ -132,7 +132,6 @@ func TestModelEnvVarInjectionForDetectionJob(t *testing.T) {
 			workflowData := testRun(runPhaseDetection, &WorkflowData{
 				Name:         "test-detection",
 				EngineConfig: &EngineConfig{ID: tt.engine},
-
 				Tools: map[string]any{
 					"bash": []any{"cat", "grep"},
 				},
@@ -189,7 +188,6 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 		workflowData := testRun(runPhaseEvals, &WorkflowData{
 			Name:         "test-evals-claude",
 			EngineConfig: &EngineConfig{ID: "claude"},
-
 			Tools: map[string]any{
 				"bash": []any{"echo"},
 			},
@@ -218,8 +216,7 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 		workflowData := testRun(runPhaseEvals, &WorkflowData{
 			Name:         "test-evals-expression-claude",
 			EngineConfig: &EngineConfig{ID: "claude"},
-
-			Model: "${{ inputs.model }}",
+			Model:        "${{ inputs.model }}",
 			Tools: map[string]any{
 				"bash": []any{"echo"},
 			},
@@ -245,8 +242,7 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 // TestExplicitModelConfigOverridesEnvVar tests that explicit model configuration takes precedence
 func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-explicit-model",
-
+		Name:  "test-explicit-model",
 		Model: "gpt-4",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -300,8 +296,7 @@ func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 // via COPILOT_MODEL=auto without any transformation or fallback env var.
 func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-auto-model",
-
+		Name:  "test-auto-model",
 		Model: "auto",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -351,8 +346,7 @@ func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 // must not expose "copilot/auto" as a reachable model in the large fallback chain.
 func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-auto-claude",
-
+		Name:  "test-auto-claude",
 		Model: "auto",
 		EngineConfig: &EngineConfig{
 			ID: "claude",
@@ -551,8 +545,7 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name: "test-expression-model",
-
+				Name:  "test-expression-model",
 				Model: tt.model,
 				EngineConfig: &EngineConfig{
 					ID: tt.engine,
@@ -634,8 +627,7 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 	t.Setenv(compilerenv.DefaultDetectionModel, "")
 	workflowData := testRun(runPhaseDetection, &WorkflowData{
-		Name: "test-detection-expression-model",
-
+		Name:  "test-detection-expression-model",
 		Model: "${{ inputs.model }}",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",

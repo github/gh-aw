@@ -67,7 +67,6 @@ func isUnshadowedAutoAlias(mappings map[string][]string) bool {
 
 func fallbackModelProviders(input engineInput) []LLMProvider {
 	data := engineSettings(input)
-
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
 	}
@@ -117,7 +116,6 @@ func fallbackModelProviders(input engineInput) []LLMProvider {
 
 func fallbackProviderSecretNames(input engineInput) []string {
 	data := engineSettings(input)
-
 	var names []string
 	for _, provider := range fallbackModelProviders(data) {
 		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
@@ -201,7 +199,6 @@ func (c *Compiler) validateEngineFallbackModels(data *WorkflowData) error {
 
 func validateEngineFallbackModelsWithPins(input engineInput, pins actionPinServices) error {
 	data := engineSettings(input)
-
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
 	}

@@ -101,7 +101,6 @@ func getUniversalLLMBackendProfile(backend UniversalLLMBackend, useCopilotReques
 
 func (e *UniversalLLMConsumerEngine) resolveBackend(input engineInput) UniversalLLMBackend {
 	workflowData := engineSettings(input)
-
 	if isModelRoutingEnabled(workflowData) && declarativeTaskRoutingEngines[workflowData.EngineConfig.ID] != "" {
 		// The router selector is not a provider/model pin; AWF binds the Copilot model at launch.
 		return UniversalLLMBackendCopilot
@@ -124,7 +123,6 @@ func (e *UniversalLLMConsumerEngine) GetUniversalRequiredSecretNames(workflowDat
 
 func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(input engineInput, backend UniversalLLMBackend) []string {
 	workflowData := engineSettings(input)
-
 	universalLLMConsumerLog.Printf("Collecting required secret names for backend: %s", backend)
 	profile := getUniversalLLMBackendProfile(backend, hasCopilotRequestsWritePermission(workflowData))
 	secrets := append([]string{}, profile.coreSecretNames...)
@@ -182,7 +180,6 @@ func (e *UniversalLLMConsumerEngine) ApplyUniversalProviderEnv(env map[string]st
 
 func (e *UniversalLLMConsumerEngine) applyUniversalProviderEnvForBackend(env map[string]string, input engineInput, firewallEnabled bool, backend UniversalLLMBackend) {
 	workflowData := engineSettings(input)
-
 	universalLLMConsumerLog.Printf("Applying provider env for backend=%s, firewallEnabled=%t", backend, firewallEnabled)
 	profile := getUniversalLLMBackendProfile(backend, hasCopilotRequestsWritePermission(workflowData))
 	maps.Copy(env, profile.env)

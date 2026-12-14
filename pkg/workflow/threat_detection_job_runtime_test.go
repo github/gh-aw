@@ -279,7 +279,6 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "copilot inherited custom command",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "copilot", Command: "/opt/custom/copilot"},
 				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
@@ -674,7 +673,6 @@ func TestDetectionExecutionStepsCACert(t *testing.T) {
 
 	t.Run("public endpoint override can disable inherited CA", func(t *testing.T) {
 		data := &WorkflowData{
-
 			EngineConfig: &EngineConfig{
 				ID:        "claude",
 				APITarget: "private-upstream.example.com",

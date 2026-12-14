@@ -92,7 +92,6 @@ func resolveExecutionStepTimeoutValue(data *EngineRun) string {
 // expression.
 func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
 	data := engineSettings(input)
-
 	if data == nil || workflowRunPhase(data) == runPhaseDetection || data.Slices.WorkflowPolicy.UseSamples || !isFirewallEnabled(data) {
 		return 0
 	}
@@ -112,7 +111,6 @@ func agentStepHeadroomCapMinutes(data *EngineRun) int {
 // expression-based.
 func agentRunnerMaxTimeoutMinutes(input engineInput) int {
 	data := engineSettings(input)
-
 	if data == nil || strings.TrimSpace(data.RunsOn) == "" {
 		return githubHostedRunnerMaxJobTimeoutMinutes
 	}
@@ -184,7 +182,6 @@ func addHeadroomWithinCap(base, headroom, cap int) int {
 //  2. constants.DefaultDetectionJobTimeout (10 minutes)
 func resolveDetectionJobTimeoutValue(input engineInput) string {
 	data := engineSettings(input)
-
 	if override, ok := builtinJobTimeoutOverride(data, string(constants.DetectionJobName)); ok {
 		return override
 	}
@@ -195,7 +192,6 @@ func resolveDetectionJobTimeoutValue(input engineInput) string {
 // configured in frontmatter, if any.
 func builtinJobTimeoutOverride(input engineInput, jobName string) (string, bool) {
 	data := engineSettings(input)
-
 	minutes, ok := builtinJobTimeoutOverrideMinutes(data, jobName)
 	if !ok {
 		return "", false
@@ -228,7 +224,6 @@ func builtinJobTimeoutOverrideMinutes(data *EngineRun, jobName string) (int, boo
 // time and report false.
 func literalStepTimeoutMinutes(input engineInput) (int, bool) {
 	data := engineSettings(input)
-
 	raw := strings.TrimSpace(resolveStepTimeoutValue(data))
 	minutes, err := strconv.Atoi(raw)
 	if err != nil || minutes <= 0 {

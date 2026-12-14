@@ -468,7 +468,6 @@ func (c *Compiler) generateStopDIFCProxyStep(yaml *strings.Builder, data *Workfl
 // because reaction-based integrity decisions require the proxy to identify reaction authors.
 func isCliProxyNeeded(input engineInput) bool {
 	data := engineSettings(input)
-
 	cliProxyEnabled := isGitHubCLIModeEnabled(data)
 	integrityReactionsEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data)
 

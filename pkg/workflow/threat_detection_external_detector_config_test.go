@@ -27,7 +27,6 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 					mainProvider = "google"
 				}
 				data := &WorkflowData{
-
 					Model: "main-alias",
 					EngineConfig: &EngineConfig{
 						ID:          mainEngine,
@@ -157,7 +156,6 @@ func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			ID:      "codex-experimental",
 			Version: "0.105.0",
@@ -191,7 +189,6 @@ Inspect the repository.
 
 func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing.T) {
 	data := &WorkflowData{
-
 		Model: "openai/gpt-5",
 		EngineConfig: &EngineConfig{
 			ID:          "pi",
@@ -249,7 +246,6 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 
 func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			ID: "claude",
 			Env: map[string]string{
@@ -284,7 +280,6 @@ func TestMergeThreatDetectionEngineEnvSameEngine(t *testing.T) {
 func TestExternalDetectorInheritsOpenAIBaseURL(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			ID: "codex",
 			Env: map[string]string{
@@ -564,7 +559,6 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 	// discarding Version and installing the package's "latest" release instead.
 	t.Run("no override present inherits Version/Config/Args/HarnessScript/Driver", func(t *testing.T) {
 		data := &WorkflowData{
-
 			EngineConfig: &EngineConfig{
 				ID:            "opencode",
 				Version:       "1.2.14",
@@ -605,7 +599,6 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 
 	t.Run("explicit override takes precedence over main engine config", func(t *testing.T) {
 		data := &WorkflowData{
-
 			EngineConfig: &EngineConfig{
 				ID:      "opencode",
 				Version: "1.2.14",
@@ -631,7 +624,6 @@ func TestResolveExternalDetectorEngineConfigInheritsVersionFromMainEngine(t *tes
 
 	t.Run("does not inherit main-engine fields when resolved detection engine differs", func(t *testing.T) {
 		data := &WorkflowData{
-
 			EngineConfig: &EngineConfig{
 				ID:            "pi",
 				Version:       "9.9.9-pi-only",
@@ -691,7 +683,6 @@ func TestBuildExternalDetectorWorkflowDataInheritsMaxTurnCacheMisses(t *testing.
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{
 			Budgets: budgets.Config{MaxTurnCacheMisses: 500},
@@ -716,7 +707,6 @@ func TestBuildExternalDetectorWorkflowDataPreservesExplicitEngineMaxTurns(t *tes
 		},
 	})
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{ID: "claude", deprecatedMaxTurns: "10"},
 		Slices: FeatureSlices{
 			Budgets: budgets.Config{MaxTurns: "10"},

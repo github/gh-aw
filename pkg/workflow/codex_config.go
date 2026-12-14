@@ -272,7 +272,6 @@ func validateCodexManagedConfig(config *codexNativeConfig, firewallEnabled, gith
 
 func codexHome(input engineInput) string {
 	workflowData := engineSettings(input)
-
 	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Durable != nil {
 		return durableSessionDirectory("codex")
 	}
@@ -355,7 +354,6 @@ func codexShellEnvironmentVars(workflowData *EngineRun) []string {
 
 func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []string, configOnly bool) (GitHubActionStep, error) {
 	workflowData := engineSettings(input)
-
 	config, err := e.buildNativeConfig(workflowData, mcpTools)
 	if err != nil {
 		return nil, err

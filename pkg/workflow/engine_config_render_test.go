@@ -72,8 +72,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 	const configStepName = "Write engine config"
 
 	data := &WorkflowData{
-		Name: "Test Workflow",
-
+		Name:            "Test Workflow",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
 		ParsedTools:     &ToolsConfig{},
@@ -107,8 +106,7 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name: "Test Workflow",
-
+		Name:            "Test Workflow",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
 		ParsedTools:     &ToolsConfig{},

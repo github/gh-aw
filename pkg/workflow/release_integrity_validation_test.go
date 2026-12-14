@@ -76,7 +76,6 @@ func TestCompileDefaultCopilotReleaseChecksumPin(t *testing.T) {
 func releasePinnedWorkflowData() *WorkflowData {
 	return &WorkflowData{
 		Name: "release-pins",
-
 		EngineConfig: &EngineConfig{
 			ID: "copilot", Version: "1.0.99", ChecksumsSHA256: testEngineChecksumsPin,
 		},

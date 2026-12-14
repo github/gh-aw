@@ -67,7 +67,6 @@ func (e *PiEngine) GetModelEnvVarName() string {
 // Default is github, overridable via engine.model-provider.
 func (e *PiEngine) ResolveLLMProvider(input engineInput) LLMProvider {
 	workflowData := engineSettings(input)
-
 	return resolveEngineLLMProvider(workflowData, LLMProvider(piReflectProviderName(resolvePiBackend(workflowData))))
 }
 
@@ -79,7 +78,6 @@ func (e *PiEngine) ResolveLLMProvider(input engineInput) LLMProvider {
 // provider name used by Pi CLI's built-in model registry.
 func resolvePiBackend(input engineInput) UniversalLLMBackend {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil || workflowData.EngineConfig == nil {
 		return UniversalLLMBackendCopilot
 	}
@@ -146,7 +144,6 @@ func piReflectProviderName(backend UniversalLLMBackend) string {
 
 func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend UniversalLLMBackend, input engineInput) string {
 	workflowData := engineSettings(input)
-
 	if backend == UniversalLLMBackendCodex && isPiAzureOIDC(workflowData) {
 		return "AWF_AZURE_OIDC"
 	}
@@ -174,7 +171,6 @@ func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend Un
 // Copilot LLM gateway and reuses COPILOT_GITHUB_TOKEN.
 func (e *PiEngine) GetRequiredSecretNames(input engineInput) []string {
 	workflowData := engineSettings(input)
-
 	piLog.Print("Collecting required secrets for Pi engine")
 	profile := piProviderProfile(workflowData)
 	secrets := append([]string{}, profile.coreSecretNames...)
@@ -224,9 +220,7 @@ func (e *PiEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionS
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *PiEngine) getInstallationSteps(input engineInput, pins actionPinServices) []GitHubActionStep {
-	workflowData := engineSettings(input)
-
+func (e *PiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	piLog.Printf("Generating installation steps for Pi engine: workflow=%s", workflowData.Name)
 
 	var steps []GitHubActionStep

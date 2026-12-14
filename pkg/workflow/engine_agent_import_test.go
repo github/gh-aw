@@ -649,7 +649,6 @@ func TestCompilerIncludesAgentFileViaImportPaths(t *testing.T) {
 	// Simulate what the orchestrator populates: the agent file is in ImportPaths (no inputs).
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-
 		EngineConfig: &EngineConfig{
 			ID: "claude",
 		},
@@ -697,8 +696,7 @@ func TestGeneratePromptFallsBackWhenPromptImportsIsEmpty(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-
+		Name:             "test-workflow",
 		EngineConfig:     &EngineConfig{ID: "claude"},
 		ImportedMarkdown: "Legacy parameterized content.",
 		ImportPaths:      []string{"shared/legacy.md"},

@@ -74,7 +74,6 @@ func behaviorEngineDefaultVersion(engineID string, registry *EngineRegistry) str
 // attribute telemetry to the firewall runtime that executed the job.
 func getAWFVersionForSetup(input engineInput) string {
 	data := engineSettings(input)
-
 	if data == nil {
 		return ""
 	}

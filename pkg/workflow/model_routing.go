@@ -52,7 +52,6 @@ func decodeModelRoutingJSONDocument(raw string, value any) error {
 
 func isModelRoutingEnabled(input engineInput) bool {
 	data := engineSettings(input)
-
 	return data != nil && data.EngineConfig != nil && data.EngineConfig.ModelRouting != nil
 }
 
@@ -391,7 +390,6 @@ var modelRoutingNativeLLMProviders = map[string]LLMProvider{
 // on GitHub Copilot (or is not supported).
 func modelRoutingNativeProvider(engineName string, input engineInput) string {
 	data := engineSettings(input)
-
 	engineName = strings.ToLower(engineName)
 	native, ok := modelRoutingNativeLLMProviders[engineName]
 	if !ok || modelRoutingProvider(engineName, data) != native {
@@ -404,7 +402,6 @@ func modelRoutingNativeProvider(engineName string, input engineInput) string {
 // the native provider for native routing, otherwise github-copilot.
 func modelRoutingNamespace(input engineInput, engineName string) string {
 	data := engineSettings(input)
-
 	if provider := modelRoutingNativeProvider(engineName, data); provider != "" {
 		return provider
 	}
@@ -413,7 +410,6 @@ func modelRoutingNamespace(input engineInput, engineName string) string {
 
 func modelRoutingProvider(engineName string, input engineInput) LLMProvider {
 	data := engineSettings(input)
-
 	engineName = strings.ToLower(engineName)
 	switch engineName {
 	case "copilot", "pi":
@@ -436,7 +432,6 @@ func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
 
 func apiProxySupportsRoutingCandidateModelsWithCache(input engineInput, cache *ActionCache) bool {
 	data := engineSettings(input)
-
 	if !isModelRoutingEnabled(data) {
 		return false
 	}
@@ -482,7 +477,6 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 
 func validateModelRoutingWithCache(input engineInput, engineName string, cache *ActionCache) error {
 	workflowData := engineSettings(input)
-
 	if !isModelRoutingEnabled(workflowData) {
 		return nil
 	}

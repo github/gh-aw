@@ -35,7 +35,6 @@ import (
 //	// Returns: "llm-router.internal.example.com"
 func extractAPITargetHost(input engineInput, envVar string) string {
 	workflowData := engineSettings(input)
-
 	// Check if engine config and env are available
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Env == nil {
 		return ""
@@ -145,7 +144,6 @@ func extractAPITargetAuthHeader(workflowData *EngineRun, provider string) string
 
 func extractAPITargetConfig(input engineInput, provider string) *AgentAPIProxyTargetConfig {
 	workflowData := engineSettings(input)
-
 	agent := getAgentConfig(workflowData)
 	if agent == nil || agent.Targets == nil {
 		return nil
@@ -211,7 +209,6 @@ func resolveCopilotAPITarget(workflowData *EngineRun, preserveProviderHTTP bool)
 // GetCopilotAPITarget().
 func isCopilotBYOKMode(input engineInput, sandboxEnabled bool) bool {
 	workflowData := engineSettings(input)
-
 	providerOverrideBYOK := resolveEngineLLMProvider(workflowData, LLMProviderGitHub) != LLMProviderGitHub && sandboxEnabled
 	return providerOverrideBYOK || engineEnvHasNonEmptyValue(workflowData, constants.CopilotProviderBaseURL)
 }
@@ -220,13 +217,11 @@ func isCopilotBYOKMode(input engineInput, sandboxEnabled bool) bool {
 // GitHub-hosted setup via BYOK routing and/or explicit Copilot API target overrides.
 func isCopilotCustomConfig(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return isCopilotBYOKMode(workflowData, isFirewallEnabled(workflowData)) || GetCopilotAPITarget(workflowData) != ""
 }
 
 func extractLiteralEngineEnvHost(input engineInput, envVar string) string {
 	workflowData := engineSettings(input)
-
 	env := getEngineEnvOverrides(workflowData)
 	if env == nil {
 		return ""
@@ -254,7 +249,6 @@ func extractLiteralEngineEnvHost(input engineInput, envVar string) string {
 // Copilot CLI requests in BYOK mode. Duplicate hosts are removed.
 func GetCopilotAllowlistTargets(input engineInput) []string {
 	workflowData := engineSettings(input)
-
 	var targets []string
 	seen := make(map[string]struct{})
 
@@ -300,7 +294,6 @@ const DefaultGeminiAPITarget = "generativelanguage.googleapis.com"
 // Returns empty string if the engine is not Gemini and no custom GEMINI_API_BASE_URL is configured.
 func GetGeminiAPITarget(input engineInput, engineName string) string {
 	workflowData := engineSettings(input)
-
 	awfHelpersLog.Printf("Getting Gemini API target for engine: %s", engineName)
 	if engineName == string(constants.AgyEngine) {
 		if customTarget := extractAPITargetHost(workflowData, "GOOGLE_GEMINI_BASE_URL"); customTarget != "" {

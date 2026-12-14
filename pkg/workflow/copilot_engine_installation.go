@@ -113,9 +113,7 @@ func (e *CopilotEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubAc
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *CopilotEngine) getInstallationSteps(input engineInput, pins actionPinServices) []GitHubActionStep {
-	workflowData := engineSettings(input)
-
+func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	copilotInstallLog.Printf("Generating installation steps for Copilot engine: workflow=%s", workflowData.Name)
 	inlineDriverWriteStep := buildInlineCopilotSDKDriverWriteStep(workflowData)
 	sdkInstallStep := buildCopilotSDKInstallStep(workflowData)
@@ -192,7 +190,6 @@ func buildCopilotSDKInstallStep(workflowData *EngineRun) GitHubActionStep {
 
 func usesDefaultCopilotSDKNPM(input engineInput) bool {
 	data := engineSettings(input)
-
 	if data.EngineConfig == nil || data.EngineConfig.Command != "" {
 		return false
 	}
@@ -202,7 +199,6 @@ func usesDefaultCopilotSDKNPM(input engineInput) bool {
 
 func selectCopilotSDKInstallSpec(input engineInput) copilotSDKInstallSpec {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil || workflowData.EngineConfig == nil || !workflowData.EngineConfig.CopilotSDK {
 		return copilotSDKInstallSpec{}
 	}
@@ -221,7 +217,6 @@ func selectCopilotSDKInstallSpec(input engineInput) copilotSDKInstallSpec {
 
 func selectDefaultCopilotSDKInstallSpec(input engineInput) copilotSDKInstallSpec {
 	workflowData := engineSettings(input)
-
 	if inlineRuntimeID := copilotSDKInlineDriverRuntimeID(workflowData); inlineRuntimeID != "" {
 		return getInlineCopilotSDKInstallSpec(inlineRuntimeID)
 	}

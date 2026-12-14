@@ -204,7 +204,6 @@ func TestBundledDetectionInheritsIndependentRuntimeSettings(t *testing.T) {
 
 func TestBundledDetectionPreservesExplicitlyClearedAPITarget(t *testing.T) {
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			ID:        "copilot",
 			APITarget: "api.example.com",
@@ -224,7 +223,6 @@ func TestBundledGeminiDetectionRejectsCustomCommand(t *testing.T) {
 	for _, location := range []string{"main", "detector"} {
 		t.Run(location, func(t *testing.T) {
 			data := &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "gemini"},
 				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}},
 				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},

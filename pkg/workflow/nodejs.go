@@ -35,7 +35,6 @@ func generateNodeJsSetupStep(data *WorkflowData) GitHubActionStep {
 
 func generateNodeJsSetupStepWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
 	data := engineSettings(input)
-
 	step := GitHubActionStep{
 		"      - name: Setup Node.js",
 		"        uses: " + getActionPinForDataWithPins("actions/setup-node", data, pins),
@@ -58,7 +57,6 @@ func resolveNodeSetupActionOverride(data *EngineRun) (string, string) {
 
 func resolveNodeSetupVersion(input engineInput) string {
 	data := engineSettings(input)
-
 	if data == nil {
 		return ""
 	}
@@ -70,7 +68,6 @@ func resolveNodeSetupVersion(input engineInput) string {
 // mirroring generateSetupStep, including workflow-aware default action pins.
 func resolveNodeSetupActionRefWithPins(input engineInput, pins actionPinServices) string {
 	data := engineSettings(input)
-
 	actionRepo, actionVersion := resolveNodeSetupActionOverride(data)
 	if actionRepo == "" && actionVersion == "" {
 		return getActionPinForDataWithPins("actions/setup-node", data, pins)
@@ -92,7 +89,6 @@ func generateNodeJsSetupStepForWorkflow(data *WorkflowData) GitHubActionStep {
 
 func generateNodeJsSetupStepForWorkflowWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
 	data := engineSettings(input)
-
 	return rewriteNodeSetupStep(generateNodeJsSetupStepWithPins(data, pins), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
 }
 
@@ -197,7 +193,6 @@ func buildStandardNpmEngineInstallSteps(
 	pins ...actionPinServices,
 ) []GitHubActionStep {
 	workflowData := engineSettings(input)
-
 	var activePins actionPinServices
 	if len(pins) > 0 {
 		activePins = pins[0]
@@ -262,7 +257,6 @@ func BuildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData
 
 func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, input engineInput, stageCopilotCLI bool, pins ...actionPinServices) []GitHubActionStep {
 	workflowData := engineSettings(input)
-
 	var activePins actionPinServices
 	if len(pins) > 0 {
 		activePins = pins[0]

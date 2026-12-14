@@ -82,7 +82,6 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			data := &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "copilot", ModelRouting: routing},
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
@@ -748,7 +747,6 @@ func TestModelRoutingModelAttributionOutputs(t *testing.T) {
 	for _, engineID := range []string{"copilot", "claude", "codex", "pi"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
-
 				Model:        "must-not-be-baked-in",
 				EngineConfig: &EngineConfig{ID: engineID, ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}},
 			}
@@ -864,7 +862,6 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 				routing.AllowedModels = []string{tc.model}
 			}
 			data := &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID:           tc.engineID,
 					LLMProvider:  LLMProviderGitHub,

@@ -64,7 +64,6 @@ func NewCodexEngine() *CodexEngine {
 
 func (e *CodexEngine) UsesWebFetchFallback(input engineInput) bool {
 	data := engineSettings(input)
-
 	return isFirewallEnabled(data)
 }
 
@@ -80,13 +79,11 @@ func (e *CodexEngine) GetModelEnvVarName() string {
 // engine.provider (or engine.model-provider) override always takes precedence.
 func (e *CodexEngine) ResolveLLMProvider(input engineInput) LLMProvider {
 	workflowData := engineSettings(input)
-
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderOpenAI)
 }
 
 func codexDaybreakBlueEnabled(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.ID != "codex" {
 		return false
 	}
@@ -126,7 +123,6 @@ func codexModelID(model string) string {
 // and any common MCP secrets.
 func (e *CodexEngine) GetRequiredSecretNames(input engineInput) []string {
 	workflowData := engineSettings(input)
-
 	var secrets []string
 	provider := e.ResolveLLMProvider(workflowData)
 	if !codexSkipsStaticSecret(provider, workflowData) {
@@ -160,7 +156,6 @@ func (e *CodexEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHub
 
 func codexSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return isCodexAzureOIDC(workflowData) || isCodexOpenAIWIF(workflowData) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
 }
@@ -168,21 +163,18 @@ func codexSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
 // Entra token exchange is owned by the AWF sidecar, never by the Codex process.
 func isCodexAzureOIDC(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return isAzureOIDCWithAWF(workflowData) &&
 		NewCodexEngine().ResolveLLMProvider(workflowData) == LLMProviderOpenAI
 }
 
 func isCodexOpenAIWIF(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return isOpenAIWIFWithAWF(workflowData) &&
 		NewCodexEngine().ResolveLLMProvider(workflowData) == LLMProviderOpenAI
 }
 
 func codexOIDCAuthMode(input engineInput) string {
 	workflowData := engineSettings(input)
-
 	if isCodexAzureOIDC(workflowData) {
 		return "azure"
 	}
@@ -196,9 +188,7 @@ func (e *CodexEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActi
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *CodexEngine) getInstallationSteps(input engineInput, pins actionPinServices) []GitHubActionStep {
-	workflowData := engineSettings(input)
-
+func (e *CodexEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	codexEngineLog.Printf("Generating installation steps for Codex engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
@@ -380,7 +370,6 @@ func (e *CodexEngine) codexStructuredOutputConfig(workflowData *EngineRun) (stri
 
 func (e *CodexEngine) codexCommandName(input engineInput) string {
 	workflowData := engineSettings(input)
-
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		codexEngineLog.Printf("Using custom command: %s", workflowData.EngineConfig.Command)
 		return workflowData.EngineConfig.Command

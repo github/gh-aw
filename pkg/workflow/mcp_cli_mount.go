@@ -76,9 +76,8 @@ func appendCustomMCPServerIfEligible(servers []string, toolName string, toolValu
 //
 // Returns nil when no servers are eligible for mounting.
 // Engine capabilities control GitHub CLI proxying and automatic mount augmentation.
-func getMCPCLIServerNames(input engineInput) []string {
+func getMCPCLIServerNames(input engineInput) []string { //nolint:largefunc // Existing CLI proxy selection handles all supported tool sources.
 	data := engineSettings(input)
-	//nolint:largefunc // Existing CLI proxy selection handles all supported tool sources.
 	if data == nil {
 		return nil
 	}
@@ -220,7 +219,6 @@ func restrictedBashCommands(tools map[string]any) []any {
 
 func withMountedCLIShellCommandsInRestrictedBash(input engineInput) map[string]any {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil {
 		return nil
 	}
@@ -248,7 +246,6 @@ func withMountedCLIShellCommandsInRestrictedBash(input engineInput) map[string]a
 // wrappers do not otherwise prevent native MCP access.
 func getMCPCLIExcludeFromAgentConfig(input engineInput) []string {
 	data := engineSettings(input)
-
 	if data == nil || !data.effectiveTools().CLIProxy {
 		return nil
 	}

@@ -434,8 +434,7 @@ func TestValidatePermissions(t *testing.T) {
 			workflowData: &WorkflowData{
 				Name:            "Test",
 				MarkdownContent: "# Test",
-
-				Permissions: NewPermissionsContentsRead(),
+				Permissions:     NewPermissionsContentsRead(),
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 					Auth: &EngineAuthConfig{
@@ -452,8 +451,7 @@ func TestValidatePermissions(t *testing.T) {
 			workflowData: &WorkflowData{
 				Name:            "Test",
 				MarkdownContent: "# Test",
-
-				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
+				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 					Auth: &EngineAuthConfig{
@@ -730,8 +728,7 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 	markdownPath := filepath.Join(tmpDir, "test.md")
 
 	workflowData := &WorkflowData{
-		Name: "Test",
-
+		Name:        "Test",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -763,7 +760,6 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 
 func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 	workflowData := &WorkflowData{
-
 		Permissions:  NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{ID: "copilot"},
 	}
@@ -784,8 +780,7 @@ func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 
 func TestValidatePermissions_QuietSuppressesCopilotRequestsTip(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "Test",
-
+		Name:        "Test",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -810,7 +805,6 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "Pi without Copilot authentication",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "pi"},
 				Permissions:  NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
@@ -821,7 +815,6 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "does not warn with copilot requests permission",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "pi"},
 				Permissions:  NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 				SafeOutputs: &SafeOutputsConfig{
@@ -832,7 +825,6 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "Pi with token configured only on main engine",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID: "pi",
 					Env: map[string]string{
@@ -848,7 +840,6 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "does not warn with explicit detection Copilot token",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "pi"},
 				Permissions:  NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
@@ -866,7 +857,6 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "does not warn with Copilot BYOK credentials",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID: "pi",
 				},
@@ -887,7 +877,6 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "does not warn when threat detection is disabled",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "pi"},
 				Permissions:  NewPermissionsContentsRead(),
 			},
@@ -895,7 +884,6 @@ func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 		{
 			name: "does not warn for a non-Copilot detection override",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "pi"},
 				Permissions:  NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{

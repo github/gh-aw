@@ -18,7 +18,6 @@ const systemPromptManifestDigest = "${{ needs.activation.outputs.system_prompt_m
 
 func systemPromptMode(input engineInput) string {
 	data := engineSettings(input)
-
 	if data == nil {
 		return ""
 	}

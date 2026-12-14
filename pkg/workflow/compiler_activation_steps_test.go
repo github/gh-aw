@@ -256,8 +256,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 	t.Run("SDK staging uses the callee ref when activation-context is current", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			Triggers: TriggerSummary{YAML: "on:\n  pull_request:\n  workflow_call:\n"},
-
+			Triggers:     TriggerSummary{YAML: "on:\n  pull_request:\n  workflow_call:\n"},
 			EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
 			Slices: FeatureSlices{
 				ActivationChecks: activationchecks.Config{

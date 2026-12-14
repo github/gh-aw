@@ -113,7 +113,6 @@ func TestDurableThreatDetectionStartsFresh(t *testing.T) {
 	for _, id := range []string{"copilot", "claude", "codex", "pi"} {
 		t.Run(id, func(t *testing.T) {
 			data := &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID: id, Durable: &DurableConfig{RetentionDays: 7},
 				},

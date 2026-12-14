@@ -261,7 +261,6 @@ func hasGitHubApp(githubTool map[string]any) bool {
 // to `tools.github.mode: gh-proxy`.
 func isGitHubCLIModeEnabled(input engineInput) bool {
 	data := engineSettings(input)
-
 	if data == nil {
 		return false
 	}

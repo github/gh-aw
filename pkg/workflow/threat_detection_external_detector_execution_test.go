@@ -24,7 +24,6 @@ func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
 func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			ID:      "copilot",
 			Command: "/opt/custom/copilot",
@@ -292,7 +291,6 @@ func TestBuildExternalDetectorExecutionStepRespectsExplicitHarnessMaxRetries(t *
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			ID:                "codex",
 			HarnessMaxRetries: "5",

@@ -35,7 +35,6 @@ func connectorAzureMount(secret string) string {
 
 func connectorAzureReaderSecrets(input engineInput) []string {
 	data := engineSettings(input)
-
 	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals {
 		return nil
 	}

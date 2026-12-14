@@ -64,7 +64,6 @@ func TestDynamicWorkflowsSavedWhenPRCheckoutDisabled(t *testing.T) {
 	require.NoError(t, compiler.engineRegistry.Register(engine))
 	data := &WorkflowData{
 		Name: "Dynamic workflows",
-
 		EngineConfig: &EngineConfig{
 			ID:               "dynamic-test",
 			DynamicWorkflows: &enabled,
@@ -84,7 +83,6 @@ func TestClaudeWorkflowsNotSavedWhenDynamicWorkflowsDisabled(t *testing.T) {
 	disabled := false
 	data := &WorkflowData{
 		Name: "Claude workflows",
-
 		EngineConfig: &EngineConfig{
 			ID:               "claude",
 			DynamicWorkflows: &disabled,
@@ -152,7 +150,6 @@ func TestCopilotDynamicWorkflowsSnapshotWithPRCheckoutDisabled(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
 				Name: "Copilot workflows",
-
 				EngineConfig: &EngineConfig{
 					ID:               "copilot",
 					DynamicWorkflows: tt.setting,
@@ -442,7 +439,6 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 			}
 			data := &WorkflowData{
 				Triggers: TriggerSummary{YAML: tt.onSection},
-
 				Slices: FeatureSlices{
 					ActivationChecks: activationchecks.Config{
 						ActivationContext: activationContext,

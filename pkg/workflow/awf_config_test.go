@@ -2635,7 +2635,6 @@ func TestBuildAWFCommand_ResolvesMaxAICreditsFromEnv(t *testing.T) {
 				AllowedDomains:             "github.com,api.github.com",
 				ResolveMaxAICreditsFromEnv: true,
 				Run: testRun(testRunPhase(tt.isDetection, tt.isEvals), &WorkflowData{
-
 					EngineConfig: &EngineConfig{ID: "copilot"},
 					Slices: FeatureSlices{Network: NetworkPermissions{
 						Firewall: &FirewallConfig{Enabled: true},

@@ -73,7 +73,6 @@ func (e *CopilotEngine) GetModelEnvVarName() string {
 // Default is github, overridable via engine.model-provider.
 func (e *CopilotEngine) ResolveLLMProvider(input engineInput) LLMProvider {
 	workflowData := engineSettings(input)
-
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderGitHub)
 }
 
@@ -83,7 +82,6 @@ func (e *CopilotEngine) ResolveLLMProvider(input engineInput) LLMProvider {
 // is configured — allowing them to pass through strict-mode validation and the secret filter.
 func (e *CopilotEngine) GetRequiredSecretNames(input engineInput) []string {
 	workflowData := engineSettings(input)
-
 	copilotLog.Print("Collecting required secrets for Copilot engine")
 	provider := e.ResolveLLMProvider(workflowData)
 	secrets := append([]string{}, llmProviderSecretNames(provider)...)

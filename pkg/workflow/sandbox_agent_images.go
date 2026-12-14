@@ -65,7 +65,6 @@ var awfPinnedImagePattern = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[
 // getSandboxAgentImagesWithCache returns the configured sandbox.agent.images manifest, or nil.
 func getSandboxAgentImagesWithCache(input engineInput, cache *ActionCache) map[string]string {
 	workflowData := engineSettings(input)
-
 	return getSandboxAgentImagesForSidecarWithCache(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache), cache)
 }
 
@@ -138,7 +137,6 @@ func requiredAWFImageRoles(workflowData *EngineRun) []string {
 
 func requiredAWFImageRolesWithCache(input engineInput, cache *ActionCache) []string {
 	workflowData := engineSettings(input)
-
 	return requiredAWFImageRolesForSidecar(workflowData, hasAWFRouterSidecarWithCache(workflowData, cache))
 }
 
@@ -221,7 +219,6 @@ func defaultAWFImageForRole(role, imageTag string) string {
 
 func customAWFArgs(input engineInput) []string {
 	workflowData := engineSettings(input)
-
 	var args []string
 	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
 		args = append(args, agentConfig.Args...)
@@ -267,7 +264,6 @@ func validateSandboxAgentImagesWithCache(workflowData *WorkflowData, cache *Acti
 
 func validateSandboxAgentImagesForSidecarWithCache(input engineInput, routerSidecar bool, cache *ActionCache) error {
 	workflowData := engineSettings(input)
-
 	images := getSandboxAgentImagesForSidecarWithCache(workflowData, routerSidecar, cache)
 	if images == nil {
 		return nil

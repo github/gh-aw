@@ -110,7 +110,6 @@ func getSandboxRuntimeProfile(workflowData *WorkflowData) sandboxRuntimeProfile 
 // docker-sudo-iptables profile (privileged AWF, iptables networking, host access).
 func isLegacySecurityRuntime(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	agentConfig := getAgentConfig(workflowData)
 	if agentConfig == nil || agentConfig.Disabled {
 		return false

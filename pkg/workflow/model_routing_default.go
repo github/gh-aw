@@ -63,7 +63,6 @@ const modelRoutingActiveDownstream = "needs.activation.outputs." + modelRoutingD
 // rather than an authored or imported engine.model-routing block.
 func isModelRoutingImplicit(input engineInput) bool {
 	data := engineSettings(input)
-
 	return isModelRoutingEnabled(data) && data.EngineConfig.ModelRouting.implicit
 }
 
@@ -87,7 +86,6 @@ func modelRoutingRuntimeVariables(engineID string) (agentVar, defaultVar string,
 // implicit default, or from the main agent's model expression for dynamic routing.
 func isModelRoutingRuntimeGuarded(input engineInput) bool {
 	data := engineSettings(input)
-
 	if !isModelRoutingImplicit(data) && !isModelRoutingDynamic(data) {
 		return false
 	}
@@ -99,7 +97,6 @@ func isModelRoutingRuntimeGuarded(input engineInput) bool {
 // compile-time emissions can omit the non-routed model settings.
 func isModelRoutingUnconditional(input engineInput) bool {
 	data := engineSettings(input)
-
 	return isModelRoutingEnabled(data) && !isModelRoutingRuntimeGuarded(data)
 }
 

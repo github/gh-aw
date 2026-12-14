@@ -462,7 +462,6 @@ func buildAWFAllowDomains(domains []string) []string {
 // and the custom image manifest for the AWF container section.
 func resolveAWFContainerImages(input engineInput, firewallConfig *FirewallConfig, cache *ActionCache) (string, map[string]string) {
 	workflowData := engineSettings(input)
-
 	// A custom image manifest (sandbox.agent.images) is a closed set of digest-pinned
 	// references. AWF rejects it alongside imageTag, which would select a different
 	// effective image, so the compiler-owned tag is suppressed when it is configured.
@@ -477,7 +476,6 @@ func resolveAWFContainerImages(input engineInput, firewallConfig *FirewallConfig
 // compiler validates AWF configs, checks it against the embedded schema.
 func marshalAWFConfigJSON(awfConfig *AWFConfigFile, input engineInput) (string, error) {
 	workflowData := engineSettings(input)
-
 	jsonStr, err := jsonutil.MarshalCompactNoHTMLEscape(awfConfig)
 	if err != nil {
 		return "", fmt.Errorf("invalid AWF config values: expected generated output to be JSON-serializable; encountered serialization error: %w. This indicates a compiler bug; please report it", err)
@@ -587,7 +585,6 @@ func awfRuntimeAgentTimeoutExpression(workflowData *EngineRun) string {
 // embedding ${{ }} expressions in the script.
 func applyAWFRuntimeAgentTimeoutEnvToMap(env map[string]string, input engineInput) {
 	workflowData := engineSettings(input)
-
 	if env == nil {
 		return
 	}
@@ -624,7 +621,6 @@ func extractPlatformType(workflowData *EngineRun) string {
 // empty string when unset.
 func extractAPIProxyCACert(input engineInput) string {
 	workflowData := engineSettings(input)
-
 	agent := getAgentConfig(workflowData)
 	if agent == nil {
 		return ""
@@ -709,6 +705,5 @@ func getRunnerTopology(workflowData *EngineRun) runner.Topology {
 // isArcDindTopology returns true when the workflow targets ARC/DinD runners.
 func isArcDindTopology(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return workflowData != nil && workflowData.Slices.Runner.IsArcDind()
 }

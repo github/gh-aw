@@ -50,7 +50,6 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 		{
 			name: "uses threat detection engine config when specified",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID: "claude",
 				},
@@ -272,7 +271,6 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitHarnessMaxRetries(t *t
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			ID:                "codex",
 			HarnessMaxRetries: "5",
@@ -325,7 +323,6 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 		{
 			name: "agent field stripped when model is explicitly configured",
 			data: &WorkflowData{
-
 				Model: "claude-opus-4.6",
 				EngineConfig: &EngineConfig{
 					ID:    "copilot",
@@ -339,7 +336,6 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 		{
 			name: "agent field stripped when no model configured",
 			data: &WorkflowData{
-
 				EngineConfig: &EngineConfig{
 					ID:    "copilot",
 					Agent: "my-agent",
@@ -414,7 +410,6 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "copilot engine with custom model uses specified model",
 			data: &WorkflowData{
-
 				Model: "gpt-4",
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
@@ -429,7 +424,6 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "explicit Copilot detector preserves its explicit model",
 			data: &WorkflowData{
-
 				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 				Model:  "copilot/gpt-5.4",
 				EngineConfig: &EngineConfig{

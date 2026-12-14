@@ -112,7 +112,6 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 			name: "github-oidc engine auth adds id-token: write to detection job",
 			data: &WorkflowData{
 				Name: "test-workflow",
-
 				EngineConfig: &EngineConfig{
 					ID:   "claude",
 					Auth: &EngineAuthConfig{Type: "github-oidc"},
@@ -129,7 +128,6 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 			name: "complete OpenAI OIDC environment adds id-token permission",
 			data: &WorkflowData{
 				Name: "test-workflow",
-
 				EngineConfig: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
@@ -151,7 +149,6 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 			name: "unvalidated OIDC environment does not grant id-token permission",
 			data: &WorkflowData{
 				Name: "test-workflow",
-
 				EngineConfig: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
@@ -505,7 +502,6 @@ func TestDetectionActivationArtifactDownloadUsesActivationPrefixForWorkflowCall(
 func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{
 			ID: "codex",
 			Env: map[string]string{

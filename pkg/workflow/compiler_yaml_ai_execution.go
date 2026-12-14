@@ -593,7 +593,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 
 	// Add engine-specific installation steps (includes Node.js setup and secret validation for npm-based engines)
 	pins := c.pinServices()
-	installSteps := getEngineInstallationStepsWithPins(engine, data, pins)
+	installSteps := getEngineInstallationStepsWithPins(engine, data.engineSettings(), pins)
 	c.compileState.durableExecutionPlan = nil
 	if guard := generateMicroVMRunnerGuard(data); guard != nil {
 		installSteps = append([]GitHubActionStep{guard}, installSteps...)

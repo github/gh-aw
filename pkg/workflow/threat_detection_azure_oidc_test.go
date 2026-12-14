@@ -41,7 +41,6 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 				AzureTenantID: "tenant", AzureClientID: "client",
 			}
 			data := &WorkflowData{
-
 				EngineConfig: &EngineConfig{ID: "codex"},
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: tt.version},

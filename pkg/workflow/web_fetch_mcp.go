@@ -6,12 +6,10 @@ const webFetchMCPServer = "web-fetch"
 // gateway's backend config. Its stdio child therefore runs inside AWF.
 func usesWebFetchMCP(input engineInput) bool {
 	data := engineSettings(input)
-
 	return data != nil && data.webFetchFallback && data.effectiveTools().WebFetch != nil
 }
 
 func usesWebFetchMCPForEngine(engine CapabilityProvider, input engineInput) bool {
 	data := engineSettings(input)
-
 	return data != nil && data.effectiveTools().WebFetch != nil && engine.UsesWebFetchFallback(data)
 }

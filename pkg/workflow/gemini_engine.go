@@ -42,7 +42,6 @@ func NewGeminiEngine() *GeminiEngine {
 
 func (e *GeminiEngine) UsesWebFetchFallback(input engineInput) bool {
 	data := engineSettings(input)
-
 	return isFirewallEnabled(data)
 }
 
@@ -59,7 +58,6 @@ func (e *GeminiEngine) GetModelEnvVarName() string {
 // is needed and only common MCP secrets are returned.
 func (e *GeminiEngine) GetRequiredSecretNames(input engineInput) []string {
 	workflowData := engineSettings(input)
-
 	geminiLog.Print("Collecting required secrets for Gemini engine")
 
 	var secrets []string
@@ -125,9 +123,7 @@ func (e *GeminiEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubAct
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *GeminiEngine) getInstallationSteps(input engineInput, pins actionPinServices) []GitHubActionStep {
-	workflowData := engineSettings(input)
-
+func (e *GeminiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	geminiLog.Printf("Generating installation steps for Gemini engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified

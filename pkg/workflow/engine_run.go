@@ -200,6 +200,14 @@ const (
 func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, path detectionPath) *EngineRun {
 	id := engine.GetID()
 	run := newDetectorSetup(data, id, path, c.pinServices())
+	if path == bundledDetection {
+		hasDetectorEnv := run.EngineConfig.Env != nil
+		configureBundledDetector(data, run)
+		// Gemini's detector-only execution allowlist includes both installation bindings.
+		if id == "gemini" && hasDetectorEnv && len(getEngineEnvOverrides(data)) == 0 {
+			run.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
+		}
+	}
 	run.Model = resolveThreatDetectionModel(data, id, engine)
 	originalID := ResolveEngineID(data)
 	if so := data.SafeOutputs; so != nil && so.ThreatDetection != nil {
@@ -286,8 +294,7 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	run := newDetectionBase(data, id, pins)
 	config := resolveExternalDetectorEngineConfig(data, id)
 	run.EngineConfig = config
-	detectorEnv := config.Env != nil
-	config.Env = maps.Clone(mergeThreatDetectionEngineEnv(data, id, config.Env))
+	config.Env = mergeThreatDetectionEngineEnv(data, id, config.Env)
 	if config.HarnessMaxRetries == "" {
 		config.HarnessMaxRetries = "0"
 	}
@@ -310,10 +317,5 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 		run.Slices.Budgets.MaxTurns = config.deprecatedMaxTurns
 	}
 	applyDetectorProxyLimit(data, &run.Slices.Budgets, id)
-	configureBundledDetector(data, run)
-	// Gemini's detector-only allowlist includes the two installation bindings.
-	if id == "gemini" && detectorEnv && len(getEngineEnvOverrides(data)) == 0 {
-		config.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
-	}
 	return run
 }

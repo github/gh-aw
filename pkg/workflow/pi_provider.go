@@ -35,7 +35,6 @@ var piNativeProviderKeys = map[string][]string{
 
 func piConfiguredProvider(input engineInput) string {
 	data := engineSettings(input)
-
 	if data != nil {
 		if provider, _, ok := strings.Cut(data.Model, "/"); ok {
 			switch strings.ToLower(provider) {
@@ -77,7 +76,6 @@ func piExecutionProvider(data *EngineRun) string {
 
 func piProviderProfile(input engineInput) universalLLMBackendProfile {
 	data := engineSettings(input)
-
 	profile := piStaticProviderProfile(data)
 	if data != nil && data.EngineConfig != nil && data.EngineConfig.Auth != nil &&
 		data.EngineConfig.Auth.Type == "github-oidc" && isFirewallEnabled(data) &&

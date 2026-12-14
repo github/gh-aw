@@ -60,7 +60,6 @@ func applyEngineDurableField(config *EngineConfig, options map[string]any) {
 
 func durableWorkflowID(input engineInput) string {
 	data := engineSettings(input)
-
 	id := data.WorkflowID
 	if id == "" {
 		id = data.Name
@@ -127,7 +126,6 @@ func validateDurableFiles(files []string) error {
 
 func durableExecutionEnv(input engineInput) (map[string]string, error) {
 	data := engineSettings(input)
-
 	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
 		return nil, errors.New("engine.durable is required for durable execution")
 	}

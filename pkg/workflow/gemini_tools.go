@@ -127,7 +127,6 @@ func computeGeminiShellTools(bashConfig any) []string {
 //     the context and tools settings.
 func (e *GeminiEngine) geminiBaseConfigJSON(input engineInput) string {
 	workflowData := engineSettings(input)
-
 	geminiToolsLog.Printf("Generating Gemini settings step for: %s", workflowData.Name)
 
 	tools := withMountedCLIShellCommandsInRestrictedBash(workflowData)

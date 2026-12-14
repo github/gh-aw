@@ -76,7 +76,6 @@ type EngineInstallConfig struct {
 // so that overridden token expressions are used instead of the default "${{ secrets.KEY }}".
 func getEngineEnvOverrides(input engineInput) map[string]string {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil || workflowData.EngineConfig == nil {
 		return nil
 	}
@@ -96,7 +95,6 @@ func ResolveEngineID(input engineInput) string {
 // engine.env and has a non-empty (after trimming whitespace) value.
 func engineEnvHasNonEmptyValue(input engineInput, key string) bool {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil || workflowData.EngineConfig == nil {
 		return false
 	}
@@ -110,7 +108,6 @@ func engineEnvHasNonEmptyValue(input engineInput, key string) bool {
 // the user-specified working directory rather than the default GITHUB_WORKSPACE.
 func applyEngineCwdEnv(env map[string]string, input engineInput) {
 	workflowData := engineSettings(input)
-
 	applySkipIfDecisionEnv(env, workflowData)
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Cwd == "" {
 		return
@@ -132,7 +129,6 @@ func applyEngineVersionEnv(env map[string]string, workflowData *EngineRun) {
 // applyOptionalEngineToolTimeouts adds optional tool timeout environment variables.
 func applyOptionalEngineToolTimeouts(env map[string]string, input engineInput) {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil {
 		return
 	}
@@ -147,7 +143,6 @@ func applyOptionalEngineToolTimeouts(env map[string]string, input engineInput) {
 // applyEngineMaxTurnsEnv sets GH_AW_MAX_TURNS from the budgets slice or the default expression.
 func applyEngineMaxTurnsEnv(env map[string]string, input engineInput) {
 	workflowData := engineSettings(input)
-
 	if workflowData != nil && workflowData.Slices.Budgets.MaxTurns != "" {
 		env["GH_AW_MAX_TURNS"] = workflowData.Slices.Budgets.MaxTurns
 		return
@@ -211,7 +206,6 @@ func buildShellHarnessCommand(engineName, command string) string {
 // applyEngineAndAgentEnv merges custom environment variables from engine and agent configs.
 func applyEngineAndAgentEnv(env map[string]string, input engineInput, log *logger.Logger) {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil {
 		return
 	}
@@ -241,7 +235,6 @@ func applyEngineAndAgentEnv(env map[string]string, input engineInput, log *logge
 
 func applyPlaywrightBrowserEnv(env map[string]string, input engineInput) {
 	workflowData := engineSettings(input)
-
 	if isPlaywrightCLIMode(workflowData.Tools) {
 		env["PLAYWRIGHT_BROWSERS_PATH"] = playwrightBrowsersPath
 	}

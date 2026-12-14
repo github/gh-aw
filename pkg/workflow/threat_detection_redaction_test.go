@@ -230,7 +230,6 @@ Review documentation.
 func TestDetectionRedactionSameEngineInheritedSecret(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		data := &WorkflowData{
-
 			EngineConfig: &EngineConfig{
 				ID:  "copilot",
 				Env: map[string]string{"COPILOT_GITHUB_TOKEN": "${{ secrets.INHERITED_ENGINE_SECRET }}"},

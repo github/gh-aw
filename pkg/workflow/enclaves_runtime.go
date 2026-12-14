@@ -11,7 +11,6 @@ import (
 
 func hasCloudHypervisorEnclaves(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	return workflowData != nil && workflowData.Slices.Enclaves.HasCloudHypervisor()
 }
 
@@ -21,7 +20,6 @@ const selfHostedEnclaveRequirement = "self-hosted cloud-hypervisor enclaves requ
 // pins, require AWF itself to accept the profile rather than assuming support.
 func canAttemptSelfHostedEnclaves(input engineInput) bool {
 	data := engineSettings(input)
-
 	return hasCloudHypervisorEnclaves(data) && isCloudHypervisorRuntime(data) && supportsSelfHostedMicroVM(data) &&
 		semverutil.Compare(getAWFImageTag(getFirewallConfig(data)), "v0.29.29") > 0
 }

@@ -2,7 +2,6 @@ package workflow
 
 func isOpenAIWIFWithAWF(input engineInput) bool {
 	workflowData := engineSettings(input)
-
 	if workflowData == nil {
 		return false
 	}

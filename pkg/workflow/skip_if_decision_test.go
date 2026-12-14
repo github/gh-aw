@@ -251,6 +251,9 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 	for _, harness := range []bool{false, true} {
 		for _, durable := range []bool{false, true} {
 			for _, phase := range []string{"absent", "empty", "agent", "detection", "evals"} {
+				if durable && (phase == runPhaseDetection || phase == runPhaseEvals) {
+					continue // Only the main job can request durable execution.
+				}
 				name := phase
 				if harness {
 					name += "/custom-harness"
@@ -276,7 +279,6 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 						Name:         "declarative",
 						WorkflowID:   "declarative",
 						EngineConfig: &EngineConfig{ID: definition.ID},
-
 						Slices: FeatureSlices{Network: NetworkPermissions{
 							Allowed:  []string{"defaults"},
 							Firewall: &FirewallConfig{Enabled: true},
@@ -290,9 +292,6 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 					run := testRun(phase, data)
 					steps := engine.GetExecutionSteps(run, "/tmp/test.log")
 					if durable {
-						if phase == runPhaseDetection || phase == runPhaseEvals {
-							data.Slices.SkipIfDecision = skipifdecision.Config{}
-						}
 						data.EngineConfig.Durable = &DurableConfig{RetentionDays: 7}
 						plan, err := engine.GetDurableExecutionPlan(data, "/tmp/test.log")
 						require.NoError(t, err)

@@ -723,7 +723,6 @@ func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, data *Work
 
 func validateNativeSessionCapture(input engineInput) error {
 	data := engineSettings(input)
-
 	if isFirewallDisabledBySandboxAgent(data) {
 		return errors.New("protected-session-capture requires sandbox.agent to be enabled")
 	}

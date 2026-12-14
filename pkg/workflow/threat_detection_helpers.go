@@ -97,7 +97,6 @@ func isThreatDetectionExplicitlyDisabledInConfigs(configs []string) bool {
 // tool, runtime and provider settings never add detector egress permissions.
 func threatDetectionAllowedDomains(engineID string, input engineInput) string {
 	data := engineSettings(input)
-
 	switch engineID {
 	case string(constants.CopilotEngine):
 		if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
@@ -131,7 +130,6 @@ func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectio
 
 func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvider, bool) {
 	data := engineSettings(input)
-
 	if data == nil {
 		return "", false
 	}
@@ -157,7 +155,9 @@ func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
 
 func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
-	return newDetectorSetup(data, engineID, bundledDetection, pins)
+	run := newDetectorSetup(data, engineID, bundledDetection, pins)
+	configureBundledDetector(data, run)
+	return run
 }
 
 func configureBundledDetector(data *WorkflowData, d *EngineRun) {

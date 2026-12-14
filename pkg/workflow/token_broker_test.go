@@ -341,7 +341,6 @@ func TestTokenBrokerRequestOnlyPreservesTaskCredentials(t *testing.T) {
 func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices: FeatureSlices{
 			TokenBroker: tokenbroker.Resolved{CopilotTask: true},
@@ -475,7 +474,6 @@ func TestTokenBrokerSupportsDetectionInference(t *testing.T) {
 func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{
 			TokenBroker: tokenbroker.Resolved{CopilotRequest: true},

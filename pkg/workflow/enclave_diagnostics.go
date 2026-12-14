@@ -18,7 +18,6 @@ const (
 
 func enclaveDiagnosticsEnabled(input engineInput) bool {
 	data := engineSettings(input)
-
 	agent := getAgentConfig(data)
 	return agent != nil && agent.EnclaveDebugPublic != nil && *agent.EnclaveDebugPublic
 }
@@ -29,7 +28,6 @@ func validateEnclaveDiagnostics(data *WorkflowData) error {
 
 func validateEnclaveDiagnosticsWithCache(input engineInput, cache *ActionCache) error {
 	data := engineSettings(input)
-
 	if !enclaveDiagnosticsEnabled(data) {
 		return nil
 	}

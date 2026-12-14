@@ -219,7 +219,6 @@ func TestAgyDryRunAllowsBuiltInNativePermissions(t *testing.T) {
 func TestAgyNativeRuntimeDefaults(t *testing.T) {
 	engine := NewAgyEngine()
 	data := &WorkflowData{
-
 		EngineConfig: &EngineConfig{ID: "agy"},
 		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
@@ -253,7 +252,6 @@ func TestAgyCLIOverrideUsesBuiltInDefaults(t *testing.T) {
 func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 	engine := NewAgyEngine()
 	data := &WorkflowData{
-
 		Model: "gemini-3.8-pro-high",
 		EngineConfig: &EngineConfig{
 			ID:      "agy",

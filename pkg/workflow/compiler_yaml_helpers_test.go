@@ -110,7 +110,6 @@ func TestBuildJobsAndValidate(t *testing.T) {
 					Name:        "Test Workflow",
 					Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 					Permissions: NewPermissionsContentsRead(),
-
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
 					},
@@ -414,7 +413,6 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 				Permissions: NewPermissionsContentsRead(),
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test",
-
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
