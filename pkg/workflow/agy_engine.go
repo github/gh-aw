@@ -55,7 +55,7 @@ func (e *AgyEngine) GetSupportedEnvVarKeys() []string {
 	return []string{constants.GeminiAPIKey}
 }
 
-func (e *AgyEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *AgyEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	if workflowData == nil {
 		return []string{constants.GeminiAPIKey}
 	}
@@ -77,11 +77,11 @@ func (e *AgyEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubAc
 	})
 }
 
-func (e *AgyEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *AgyEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *AgyEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *AgyEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	agyLog.Print("Generating Agy runtime installation steps")
 	return buildNpmEngineInstallStepsWithAWF([]GitHubActionStep{generateNodeJsSetupStepWithPins(workflowData, pins)}, workflowData, false, pins)
 }

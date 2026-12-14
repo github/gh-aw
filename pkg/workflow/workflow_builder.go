@@ -72,6 +72,8 @@ func (c *Compiler) buildInitialWorkflowData(
 		Source:                    parsedFrontmatter.Source,
 		Redirect:                  parsedFrontmatter.Redirect,
 		TrackerID:                 parsedFrontmatter.TrackerID,
+		Labels:                    parsedFrontmatter.Labels,
+		Resources:                 parsedFrontmatter.Resources,
 		ImportedFiles:             importsResult.ImportedFiles,
 		ImportedMetadataDocuments: importsResult.MetadataDocuments,
 		routingHashImports:        importsResult.RoutingHashImports,
@@ -87,7 +89,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		MarkdownContent:           toolsResult.markdownContent,
 		SubAgentModels:            append(toolsResult.subAgentModels, importsResult.SubAgentModels...),
 		SubAgents:                 append(subAgents, importsResult.SubAgents...),
-		AI:                        engineSetup.engineSetting,
 		Model:                     engineSetup.model,
 		EngineConfig:              engineSetup.engineConfig,
 		GHES:                      c.ghesArtifactCompat,
@@ -102,8 +103,9 @@ func (c *Compiler) buildInitialWorkflowData(
 		StrictMode:                c.strictMode,
 		AllowActionRefs:           c.allowActionRefs,
 		ValidateAWFConfig:         !c.skipValidation,
-		ParsedFrontmatter:         toolsResult.parsedFrontmatter,
 		ActionMode:                c.actionMode,
+
+		ThreatDetectionSuppressions: parsedFrontmatter.ThreatDetectionSuppressions,
 		Slices: FeatureSlices{
 			WorkflowPolicy: policy,
 			Network:        engineSetup.networkSlice,
@@ -116,7 +118,10 @@ func (c *Compiler) buildInitialWorkflowData(
 			WorkQueue:      workQueueCfg,
 			Runtimes:       toolsResult.runtimes,
 		},
-		EngineConfigSteps: engineSetup.configSteps,
+	}
+
+	if timeout := parsedFrontmatter.TimeoutMinutes; timeout != nil && *timeout != "" {
+		workflowData.TimeoutMinutes = "timeout-minutes: " + timeout.String()
 	}
 
 	if !hasExplicitConcurrencyGroup(result.Frontmatter) {

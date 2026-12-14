@@ -53,7 +53,7 @@ func (c *Compiler) lintCompiledWorkflow(data *WorkflowData, content, sourcePath 
 		if diagnostic.ThreatRuleID != "" {
 			message = diagnostic.ThreatRuleID + ": " + message
 			if diagnostic.RuleID != "overprovisioned-secrets" &&
-				isThreatDetectionRuleSuppressed(data.ParsedFrontmatter.ThreatDetectionSuppressions, diagnostic.ThreatRuleID, time.Now()) {
+				isThreatDetectionRuleSuppressed(data.ThreatDetectionSuppressions, diagnostic.ThreatRuleID, time.Now()) {
 				continue
 			}
 		}

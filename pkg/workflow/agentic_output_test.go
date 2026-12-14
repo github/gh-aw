@@ -642,7 +642,7 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/th-aw/test.log")
 
 		// Convert all steps to string for analysis
 		var allStepsStr strings.Builder
@@ -677,7 +677,7 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/th-aw/test.log")
 
 		// Convert all steps to string for analysis
 		var allStepsStr strings.Builder
@@ -704,7 +704,7 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 			// No network permissions
 		}
 
-		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/th-aw/test.log")
 
 		// Convert all steps to string for analysis
 		var allStepsStr strings.Builder
@@ -734,7 +734,7 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/th-aw/test.log")
 
 		// Convert all steps to string for analysis
 		var allStepsStr strings.Builder

@@ -299,7 +299,7 @@ func TestRoutingAllowedModelsRejectsUnknownName(t *testing.T) {
 	require.NotContains(t, compiled.err.Error(), "github-copilot/smal")
 
 	data := routedPolicyWorkflowData("copilot", "", nil, nil, []string{"smal"})
-	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 	require.ErrorContains(t, err, `"smal"`)
 
 	// Exact ids are not checked against a live catalogue.

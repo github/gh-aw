@@ -529,7 +529,7 @@ func TestGenerateSafeOutputsConfigNormalizeClosingKeywordsPerType(t *testing.T) 
 func TestPopulateDispatchWorkflowFilesNoSafeOutputs(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: nil}
 	// Should not panic
-	populateDispatchWorkflowFiles(data, "/some/path")
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, "/some/path")
 }
 
 func TestGenerateSafeOutputsConfigAddsDataFlagsForBodyHandlers(t *testing.T) {
@@ -599,7 +599,7 @@ func TestPopulateDispatchWorkflowFilesNoWorkflows(t *testing.T) {
 		},
 	}
 	// Should not panic or modify anything
-	populateDispatchWorkflowFiles(data, "/some/path")
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, "/some/path")
 	assert.Nil(t, data.SafeOutputs.DispatchWorkflow.WorkflowFiles, "WorkflowFiles should remain nil")
 }
 
@@ -624,7 +624,7 @@ func TestPopulateDispatchWorkflowFilesFindsLockFile(t *testing.T) {
 		},
 	}
 
-	populateDispatchWorkflowFiles(data, markdownPath)
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, markdownPath)
 
 	require.NotNil(t, data.SafeOutputs.DispatchWorkflow.WorkflowFiles, "WorkflowFiles should be populated")
 	assert.Equal(t, ".lock.yml", data.SafeOutputs.DispatchWorkflow.WorkflowFiles["deploy"],

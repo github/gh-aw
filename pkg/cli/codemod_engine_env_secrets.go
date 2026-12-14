@@ -109,12 +109,9 @@ func allowedEngineEnvSecretKeys(engineID string) map[string]struct {
 	if engineID != "" {
 		registry := workflow.GetGlobalEngineRegistry()
 		if engine, err := registry.GetEngine(engineID); err == nil {
-			// Use a minimal WorkflowData so we get only the engine's unconditional secrets.
-			// An empty tools config and no MCP scripts omit conditional secrets.
-			minimalData := &workflow.WorkflowData{
-				Tools: &workflow.ToolsConfig{},
-			}
-			for _, name := range engine.GetRequiredSecretNames(minimalData) {
+			// An empty run excludes conditional secrets for tools and MCP scripts.
+			run := workflow.NewMainEngineRun(&workflow.WorkflowData{})
+			for _, name := range engine.GetRequiredSecretNames(run) {
 				allowed[name] = struct {
 				}{}
 			}

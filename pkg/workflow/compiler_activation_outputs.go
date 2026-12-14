@@ -295,11 +295,13 @@ func workQueueAssignmentOpenCondition() ConditionNode {
 	return BuildNotEquals(BuildPropertyAccess("needs."+string(constants.ActivationJobName)+".outputs."+workQueueAssignmentSettledOutput), BuildStringLiteral("true"))
 }
 
-func isWorkQueueEnabled(data *WorkflowData) bool {
+func isWorkQueueEnabled(input engineInput) bool {
+	data := engineSettings(input)
 	return data != nil && data.Slices.WorkQueue.Enabled()
 }
 
-func isWorkQueueWorker(data *WorkflowData) bool {
+func isWorkQueueWorker(input engineInput) bool {
+	data := engineSettings(input)
 	return data != nil && data.Slices.WorkQueue.IsWorker()
 }
 

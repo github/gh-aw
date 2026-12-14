@@ -483,10 +483,10 @@ func (c *Compiler) collectRuntimeImportMarkdownForCompilerAnalysis(data *Workflo
 	if !strings.Contains(seedContent, "{{#runtime-import") && !strings.Contains(seedContent, "{{#import") {
 		return ""
 	}
-	return collectRuntimeImportMarkdownContent(seedContent, workspaceRoot, map[string]struct{}{})
+	return collectRuntimeImportMarkdownContent(&c.workflowReads, seedContent, workspaceRoot, map[string]struct{}{})
 }
 
-func collectRuntimeImportMarkdownContent(markdownContent, workspaceRoot string, seen map[string]struct{}) string {
+func collectRuntimeImportMarkdownContent(reads *workflowReadRecorder, markdownContent, workspaceRoot string, seen map[string]struct{}) string {
 	refs := extractRuntimeImportReferences(removeXMLComments(markdownContent))
 	if len(refs) == 0 {
 		return ""
@@ -494,7 +494,7 @@ func collectRuntimeImportMarkdownContent(markdownContent, workspaceRoot string, 
 
 	var builder strings.Builder
 	for _, ref := range refs {
-		content, ok, stop := readRuntimeImportMarkdownForAnalysis(ref, workspaceRoot, seen)
+		content, ok, stop := readRuntimeImportMarkdownForAnalysis(reads, ref, workspaceRoot, seen)
 		if stop {
 			return builder.String()
 		}
@@ -503,7 +503,7 @@ func collectRuntimeImportMarkdownContent(markdownContent, workspaceRoot string, 
 		}
 		builder.WriteByte('\n')
 		builder.WriteString(content)
-		if nested := collectRuntimeImportMarkdownContent(content, workspaceRoot, seen); nested != "" {
+		if nested := collectRuntimeImportMarkdownContent(reads, content, workspaceRoot, seen); nested != "" {
 			builder.WriteByte('\n')
 			builder.WriteString(nested)
 		}
@@ -511,7 +511,7 @@ func collectRuntimeImportMarkdownContent(markdownContent, workspaceRoot string, 
 	return builder.String()
 }
 
-func readRuntimeImportMarkdownForAnalysis(ref runtimeImportReference, workspaceRoot string, seen map[string]struct{}) (string, bool, bool) {
+func readRuntimeImportMarkdownForAnalysis(reads *workflowReadRecorder, ref runtimeImportReference, workspaceRoot string, seen map[string]struct{}) (string, bool, bool) {
 	if strings.HasPrefix(strings.ToLower(ref.importPath), "https:") {
 		return "", false, false
 	}
@@ -520,7 +520,7 @@ func readRuntimeImportMarkdownForAnalysis(ref runtimeImportReference, workspaceR
 		if _, alreadySeen := seen[seenKey]; alreadySeen {
 			return "", false, false
 		}
-		if !runtimeImportAnalysisRealPathAllowed(candidate, workspaceRoot) {
+		if !runtimeImportAnalysisRealPathAllowed(reads, candidate, workspaceRoot) {
 			continue
 		}
 		rawContent, err := parser.ReadFile(candidate)
@@ -561,7 +561,8 @@ func applyRuntimeImportLineRangeForAnalysis(content string, startLine, endLine i
 	return strings.Join(lines[start-1:end], "\n")
 }
 
-func runtimeImportAnalysisRealPathAllowed(candidate, workspaceRoot string) bool {
+func runtimeImportAnalysisRealPathAllowed(reads *workflowReadRecorder, candidate, workspaceRoot string) bool {
+	reads.recordRuntimeImport(candidate)
 	for _, base := range []string{
 		filepath.Join(workspaceRoot, strings.TrimSuffix(constants.GithubDir, "/")),
 		filepath.Join(workspaceRoot, ".agents"),

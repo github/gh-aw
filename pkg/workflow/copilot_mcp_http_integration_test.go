@@ -81,7 +81,7 @@ func TestCopilotEngine_HTTPMCPWithHeaderSecrets_Integration(t *testing.T) {
 	}
 
 	// Test execution steps to verify env variables are declared
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/log.txt")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/log.txt")
 
 	// Find the execution step
 	var executionStepContent string
@@ -143,7 +143,7 @@ func TestCopilotEngine_MultipleHTTPMCPTools_Integration(t *testing.T) {
 	engine := NewCopilotEngine()
 
 	// Test execution steps
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/log.txt")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/log.txt")
 
 	// Find the execution step
 	var executionStepContent string
@@ -232,7 +232,7 @@ func TestCopilotEngine_HTTPMCPWithoutSecrets_Integration(t *testing.T) {
 	}
 
 	// Test execution steps - should not have extra env variables
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/log.txt")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/log.txt")
 
 	var executionStepContent string
 	for _, step := range steps {

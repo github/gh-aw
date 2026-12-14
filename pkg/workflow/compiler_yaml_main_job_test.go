@@ -566,7 +566,6 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:            "Test Workflow",
-					AI:              "copilot",
 					MarkdownContent: "Test prompt",
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
@@ -590,7 +589,6 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:              "Test Workflow",
-					AI:                "copilot",
 					MarkdownContent:   "Test prompt",
 					RepositoryImports: []string{"github/example@main"},
 					EngineConfig: &EngineConfig{
@@ -613,7 +611,6 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:            "Test Workflow",
-					AI:              "copilot",
 					MarkdownContent: "Test prompt",
 					CustomSteps: `steps:
   - name: Custom Build
@@ -636,7 +633,6 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:            "Test Workflow",
-					AI:              "copilot",
 					MarkdownContent: "Test prompt",
 					SafeOutputs: &SafeOutputsConfig{
 						CreatePullRequests: &CreatePullRequestsConfig{},
@@ -658,7 +654,6 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:            "Test Workflow",
-					AI:              "copilot",
 					MarkdownContent: "Test prompt",
 					AgentFile:       "test-agent.md",
 					AgentImportSpec: "github/example@main", // Parser only handles owner/repo format
@@ -718,7 +713,6 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -754,7 +748,6 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -793,7 +786,6 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -843,7 +835,6 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -890,7 +881,6 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Run npm --version",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -926,7 +916,6 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Run npm --version",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -951,7 +940,6 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Run npm --version",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -991,7 +979,6 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -1032,7 +1019,6 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -1059,7 +1045,6 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -1232,7 +1217,6 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 	makeData := func(checkoutConfigs []*CheckoutConfig) *WorkflowData {
 		return &WorkflowData{
 			Name:            "Test Workflow",
-			AI:              "copilot",
 			MarkdownContent: "Test prompt",
 			EngineConfig:    &EngineConfig{ID: "copilot"},
 			Tools:           &ToolsConfig{},
@@ -1319,7 +1303,6 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
 		Tools:           &ToolsConfig{},

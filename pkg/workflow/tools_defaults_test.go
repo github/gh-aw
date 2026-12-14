@@ -38,7 +38,7 @@ func TestEffectiveGitHubTools(t *testing.T) {
 
 	tools := NewTools(map[string]any{"github": map[string]any{"mode": "remote", "read-only": false}})
 	data := &WorkflowData{
-		Tools: tools, ParsedFrontmatter: &FrontmatterConfig{},
+		Tools:    tools,
 		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"},
 	}
 	require.NoError(t, compiler.applyDefaults(data, "test.md"))
@@ -96,7 +96,7 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 		{"dry-run", map[string]any{"github": map[string]any{"read-only": false}}, true, true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{Tools: NewTools(tc.input), ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{Tools: NewTools(tc.input)}
 			if tc.defaults {
 				data.Tools.applyDefaults(nil, false)
 			}
@@ -138,7 +138,7 @@ func TestEffectiveEditPolicyPreservesPiJSON(t *testing.T) {
 		tools := NewTools(map[string]any{"edit": tc.input})
 		tools.applyDefaults(nil, false)
 		data := &WorkflowData{Tools: tools}
-		require.Equal(t, tc.want, piToolPolicyJSON(data))
+		require.Equal(t, tc.want, piToolPolicyJSON(NewMainEngineRun(data)))
 	}
 }
 
@@ -199,7 +199,7 @@ Read issues.
 	require.Contains(t, lock, `"min-integrity": "$GITHUB_MCP_GUARD_MIN_INTEGRITY"`)
 	require.Contains(t, lock, `GITHUB_MCP_GUARD_MIN_INTEGRITY: ${{ steps.determine-automatic-lockdown.outputs.min_integrity }}`)
 	require.Contains(t, lock, `GITHUB_MCP_GUARD_REPOS: ${{ steps.determine-automatic-lockdown.outputs.repos }}`)
-	require.Contains(t, (&CopilotEngine{}).computeCopilotToolArguments(data), "github(issue_read)")
+	require.Contains(t, (&CopilotEngine{}).computeCopilotToolArguments(NewMainEngineRun(data)), "github(issue_read)")
 }
 
 func TestEffectiveToolsPreserveCustomHTTPGitHub(t *testing.T) {

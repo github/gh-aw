@@ -81,6 +81,7 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 // resetForParse resets per-workflow parse state while preserving long-lived
 // compiler options, shared caches, batch warning lists, and workflowIdentifier.
 func (c *Compiler) resetForParse(markdownPath string) {
+	c.workflowReads = workflowReadRecorder{}
 	c.markdownPath = markdownPath
 	c.compileState = compileState{}
 	c.configureGHESCompatibility()
@@ -99,6 +100,7 @@ func (c *Compiler) resetForParse(markdownPath string) {
 // needed by compilation (such as custom engine registrations) and long-lived
 // compiler options/caches intact.
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
+	c.workflowReads = workflowReadRecorder{}
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
 	policyOptions := c.workflowPolicyOptions()
@@ -406,7 +408,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		}
 	}
 	if templateErr != nil {
-		if !isThreatDetectionDiagnosticSuppressed(templateErr, workflowData.ParsedFrontmatter.ThreatDetectionSuppressions, time.Now()) {
+		if !isThreatDetectionDiagnosticSuppressed(templateErr, workflowData.ThreatDetectionSuppressions, time.Now()) {
 			return "", nil, nil, templateErr
 		}
 		templateInjectionValidationLog.Print("Skipping CTR-006 diagnostic due to active threat-detection-suppress entry")

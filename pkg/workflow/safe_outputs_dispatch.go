@@ -27,7 +27,7 @@ var safeOutputsDispatchWorkflowLog = logger.New("workflow:safe_outputs_dispatch"
 // enforce each worker's contract.
 //
 // Priority order: .lock.yml > .yml > .md (same-batch compilation target)
-func populateDispatchWorkflowFiles(data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) error {
+func populateDispatchWorkflowFiles(reads *workflowReadRecorder, data *WorkflowData, markdownPath string, caches ...*parser.ImportCache) error {
 	if data.SafeOutputs == nil || data.SafeOutputs.DispatchWorkflow == nil {
 		return nil
 	}
@@ -46,7 +46,7 @@ func populateDispatchWorkflowFiles(data *WorkflowData, markdownPath string, cach
 
 	for _, workflowName := range data.SafeOutputs.DispatchWorkflow.Workflows {
 		// Find the workflow file
-		fileResult, err := findWorkflowFile(workflowName, markdownPath)
+		fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 		if err != nil {
 			safeOutputsConfigLog.Printf("Warning: error finding workflow %s: %v", workflowName, err)
 			continue

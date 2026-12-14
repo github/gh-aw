@@ -58,7 +58,7 @@ var mcpGatewayConfigLog = logger.New("workflow:mcp_gateway_config")
 
 const safeOutputsMount = "${RUNNER_TEMP}/gh-aw/safeoutputs:${RUNNER_TEMP}/gh-aw/safeoutputs:rw"
 
-func defaultMCPGatewayVersionForWorkflow(workflowData *WorkflowData) string {
+func defaultMCPGatewayVersionForWorkflow(workflowData engineInput) string {
 	defaultVersion := string(constants.DefaultMCPGatewayVersion)
 	if enclaveDynamicRepositoryPolicyEnabled(workflowData) &&
 		!versionAtLeast(defaultVersion, defaultVersion, string(constants.MCPGDynamicRepositoryDelegationMinVersion)) {
@@ -67,7 +67,8 @@ func defaultMCPGatewayVersionForWorkflow(workflowData *WorkflowData) string {
 	return defaultVersion
 }
 
-func effectiveMCPGatewayVersion(workflowData *WorkflowData) string {
+func effectiveMCPGatewayVersion(input engineInput) string {
+	workflowData := engineSettings(input)
 	if workflowData != nil &&
 		workflowData.Slices.Sandbox.MCP != nil &&
 		workflowData.Slices.Sandbox.MCP.Version != "" {
@@ -103,6 +104,14 @@ func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
 		mcpGatewayConfigLog.Print("Setting default gateway payloadDir")
 	}
 
+	var extraMounts []string
+	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadAssets != nil {
+		extraMounts = []string{safeOutputsMount}
+	}
+	workflowData.Slices.Sandbox = sandboxWithGatewayDefaults(workflowData.engineSettings(), extraMounts...)
+}
+
+func sandboxWithGatewayDefaults(workflowData *EngineRun, extraMounts ...string) SandboxConfig {
 	defaults := sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   defaultMCPGatewayVersionForWorkflow(workflowData),
@@ -116,14 +125,7 @@ func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
 		PayloadDir: constants.DefaultMCPGatewayPayloadDir,
 	}
 
-	// Ensure safeoutputs mount is present whenever upload assets is configured,
-	// even when users provide custom mounts.
-	var extraMounts []string
-	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadAssets != nil {
-		extraMounts = []string{safeOutputsMount}
-	}
-
-	workflowData.Slices.Sandbox = workflowData.Slices.Sandbox.WithMCPDefaults(defaults, extraMounts...)
+	return workflowData.Slices.Sandbox.WithMCPDefaults(defaults, extraMounts...)
 }
 
 // buildMCPGatewayConfig builds the gateway configuration for inclusion in MCP config files
@@ -143,7 +145,11 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 
 	// Ensure default configuration is set
 	ensureDefaultMCPGatewayConfig(workflowData)
-	mcpCfg := workflowData.Slices.Sandbox.MCP
+	return gatewayRuntimeConfig(workflowData.engineSettings(), workflowData)
+}
+
+func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewayRuntimeConfig {
+	mcpCfg := run.Slices.Sandbox.MCP
 
 	// Get payload size threshold (use default if not configured)
 	payloadSizeThreshold := mcpCfg.PayloadSizeThreshold
@@ -162,9 +168,9 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	// SessionTimeout comes from engine.mcp.session-timeout in frontmatter (via EngineConfig).
 	// ToolTimeout comes from engine.mcp.tool-timeout in frontmatter (via EngineConfig).
 	var sessionTimeout, toolTimeout string
-	if workflowData.EngineConfig != nil {
-		sessionTimeout = workflowData.EngineConfig.MCPSessionTimeout
-		toolTimeout = workflowData.EngineConfig.MCPToolTimeout
+	if run.EngineConfig != nil {
+		sessionTimeout = run.EngineConfig.MCPSessionTimeout
+		toolTimeout = run.EngineConfig.MCPToolTimeout
 	}
 
 	// Compute startupTimeout from tools.startup-timeout (integer seconds) or fall back to
@@ -172,8 +178,8 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	// built-in 30-second default cannot silently evict a safeoutputs backend that starts
 	// slightly late. GitHub Actions expressions (non-numeric strings) fall back to the default.
 	startupTimeout := int(constants.DefaultMCPStartupTimeout / time.Second)
-	if workflowData.ToolsStartupTimeout != "" {
-		if n := templatableIntValue(&workflowData.ToolsStartupTimeout); n > 0 {
+	if run.ToolsStartupTimeout != "" {
+		if n := templatableIntValue(&run.ToolsStartupTimeout); n > 0 {
 			startupTimeout = n
 		}
 	}
@@ -181,8 +187,8 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	// Derive ForcePublicRepos and SinkVisibilityExemptServers from tools.github.private-to-public-flows.
 	var forcePublicRepos *bool
 	var sinkVisibilityExemptServers []string
-	if workflowData.Tools != nil && workflowData.Tools.GitHub != nil {
-		switch v := workflowData.Tools.GitHub.PrivateToPublicFlows.(type) {
+	if github := run.effectiveTools().GitHub; github != nil {
+		switch v := github.PrivateToPublicFlows.(type) {
 		case string:
 			if v == "allow" {
 				// Blanket opt-out: disable the runtime public-repos override.

@@ -609,8 +609,12 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 		name     string
 		generate func(*WorkflowData, actionPinServices) GitHubActionStep
 	}{
-		{name: "workflow setup for detection and evals", generate: generateNodeJsSetupStepForWorkflowWithPins},
-		{name: "default setup", generate: generateNodeJsSetupStepWithPins},
+		{name: "workflow setup for detection and evals", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
+		}},
+		{name: "default setup", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+			return generateNodeJsSetupStepWithPins(data, pins)
+		}},
 		{name: "npm engine installation", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "22"}}
 			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true, pins)

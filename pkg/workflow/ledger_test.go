@@ -476,7 +476,7 @@ func TestNotesLedgerToolConfiguration(t *testing.T) {
 	require.Contains(t, section.Content, "if it contradicts the note, do not rely on it and down-vote")
 
 	data := &WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Ledger: config}}}
-	metaJSON, err := generateToolsMetaJSON(data, "")
+	metaJSON, err := generateToolsMetaJSON(new(workflowReadRecorder), data, "")
 	require.NoError(t, err)
 	var meta ToolsMeta
 	require.NoError(t, json.Unmarshal([]byte(metaJSON), &meta))
@@ -806,7 +806,7 @@ func TestBuiltinLedgerTools(t *testing.T) {
 		{Name: "cache", Type: "map"},
 	}}
 	data := &WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Ledger: config}}}
-	metaJSON, err := generateToolsMetaJSON(data, "")
+	metaJSON, err := generateToolsMetaJSON(new(workflowReadRecorder), data, "")
 	require.NoError(t, err)
 	var meta ToolsMeta
 	require.NoError(t, json.Unmarshal([]byte(metaJSON), &meta))
@@ -834,7 +834,7 @@ func TestBuiltinLedgerTools(t *testing.T) {
 	require.NotContains(t, schema["required"], "ledger")
 
 	config.Ledgers = append(config.Ledgers, LedgerConfig{Name: "archive", Type: "map"})
-	metaJSON, err = generateToolsMetaJSON(data, "")
+	metaJSON, err = generateToolsMetaJSON(new(workflowReadRecorder), data, "")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal([]byte(metaJSON), &meta))
 	for _, tool := range meta.DynamicTools {

@@ -34,7 +34,7 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	build := func() map[string]any {
 		t.Helper()
 		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-			EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data,
+			EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data),
 		})
 		require.NoError(t, err)
 		require.NoError(t, validateAWFConfigJSON(configJSON))
@@ -159,7 +159,7 @@ Work.
 	require.GreaterOrEqual(t, compiler.GetWarningCount(), 1)
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data,
+		EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 	require.Contains(t, configJSON, `"candidateModels":["github-copilot/gpt-6-sol"]`)
@@ -184,7 +184,7 @@ func TestModelRoutingCandidateExpressionsAndImportedCandidates(t *testing.T) {
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
 
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data,
+		EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
@@ -249,7 +249,7 @@ sandbox:
 	setRoutingCandidateModelsProxyImage(data, "0.28.33")
 
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data,
+		EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 	var config map[string]any
@@ -337,7 +337,7 @@ func TestImportedWorkflowModelRoutingOmittedAllowedModelsMeansAnyModel(t *testin
 			setRoutingCandidateModelsProxyImage(data, "0.28.33")
 
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data,
+				EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data),
 			})
 			require.NoError(t, err)
 			var config map[string]any

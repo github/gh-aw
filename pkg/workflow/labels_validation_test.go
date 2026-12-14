@@ -69,11 +69,7 @@ func TestValidateLabels(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
-				ParsedFrontmatter: &FrontmatterConfig{
-					Labels: tt.labels,
-				},
-			}
+			workflowData := &WorkflowData{Labels: tt.labels}
 
 			err := validateLabels(workflowData)
 
@@ -90,9 +86,7 @@ func TestValidateLabels(t *testing.T) {
 }
 
 func TestValidateLabels_EmptyFrontmatter(t *testing.T) {
-	workflowData := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{},
-	}
+	workflowData := &WorkflowData{}
 
 	err := validateLabels(workflowData)
 	assert.NoError(t, err, "Should handle empty frontmatter gracefully")
@@ -123,11 +117,10 @@ func TestCompileRunsLabelAndResourceValidation(t *testing.T) {
 		compiler := NewCompiler()
 		data, err := compiler.ParseWorkflowFile(workflowPath)
 		require.NoError(t, err)
-		require.NotNil(t, data.ParsedFrontmatter)
-		assert.Equal(t, []string{"shared/helper.md"}, data.ParsedFrontmatter.Resources)
+		assert.Equal(t, []string{"shared/helper.md"}, data.Resources)
 		require.NoError(t, compiler.validateResourcesAndDispatches(data, workflowPath))
 
-		data.ParsedFrontmatter.Resources = []string{"shared/${{ inputs.path }}"}
+		data.Resources = []string{"shared/${{ inputs.path }}"}
 		err = compiler.validateResourcesAndDispatches(data, workflowPath)
 		require.Error(t, err)
 		assert.ErrorContains(t, err, "contains GitHub Actions expression syntax")

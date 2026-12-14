@@ -285,7 +285,7 @@ func shouldWarnClaudeCopilotRequestsPermission(workflowData *WorkflowData, workf
 	if ResolveEngineID(workflowData) != "claude" || tokenBrokerRequestEnabled(workflowData) {
 		return false
 	}
-	if NewClaudeEngine().ResolveLLMProvider(workflowData) != LLMProviderGitHub {
+	if NewClaudeEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
 		return false
 	}
 	if level, exists := workflowPermissions.GetExplicit(PermissionCopilotRequests); exists && level == PermissionNone {
@@ -362,7 +362,7 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 func validateCodexCopilotAwfVersion(workflowData *WorkflowData) error {
 	if workflowData == nil || workflowData.EngineConfig == nil ||
 		workflowData.EngineConfig.ID != string(constants.CodexEngine) ||
-		NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderGitHub {
+		NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)

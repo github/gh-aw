@@ -37,8 +37,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	}
 
 	pins := c.pinServices()
-	run := c.newDetectionEngineRun(data, engine, inlineDetection)
-	threatDetectionData := run.detectionRenderData(data, pins)
+	threatDetectionData := c.newDetectionEngineRun(data, engine, inlineDetection)
 
 	var steps []string
 
@@ -67,10 +66,9 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 
 	// Codex detection runs with no MCP tools, but still needs MCP gateway/config bootstrap
 	// so config.toml includes the OpenAI proxy provider used by AWF API proxy mode.
-	if engine.GetID() == "codex" {
+	if codex, ok := engine.(*CodexEngine); ok {
 		var mcpSetup strings.Builder
-		if err := c.generateMCPSetup(&mcpSetup, engine, threatDetectionData); err == nil {
-			mergeDetectionDockerInventory(data, threatDetectionData)
+		if err := c.generateDetectorCodexSetup(&mcpSetup, codex, threatDetectionData, data); err == nil {
 			for line := range strings.SplitSeq(mcpSetup.String(), "\n") {
 				if line != "" {
 					steps = append(steps, line+"\n")
@@ -198,4 +196,25 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	}
 
 	return steps
+}
+
+// Inline Codex needs the proxy bootstrap, but never any agent MCP servers.
+func (c *Compiler) generateDetectorCodexSetup(yaml *strings.Builder, codex *CodexEngine, run *EngineRun, inventory *WorkflowData) error {
+	pins := c.pinServices()
+	run.Slices.Sandbox = sandboxWithGatewayDefaults(run)
+	images := collectRunDockerImages(nil, run, inventory, c.actionMode, pins)
+	generateDownloadDockerImagesStep(yaml, images, dockerImagePullPolicy(inventory))
+	step, err := codex.renderConfigurationStep(run, nil, false)
+	if err != nil {
+		return err
+	}
+	for _, line := range step {
+		yaml.WriteString(line + "\n")
+	}
+	env := map[string]string{"CODEX_HOME": codexHome(run)}
+	applyOptionalEngineToolTimeouts(env, run)
+	if err := writeGatewayBootstrap(yaml, run, nil, codex, nil, nil, env, nil, pins); err != nil {
+		return err
+	}
+	return renderCodexGatewayConfig(yaml, nil, nil, nil, gatewayRuntimeConfig(run, nil), pins)
 }

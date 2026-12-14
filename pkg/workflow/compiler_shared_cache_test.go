@@ -274,7 +274,7 @@ func TestAWFFallbackValidationSharesContainerMappingWarnings(t *testing.T) {
 	data.ContainerPinMappings = map[string]string{
 		image: "ghcr.io/octo-org/proxy:9.9.9@sha256:" + strings.Repeat("a", 64),
 	}
-	config := (AWFCommandConfig{EngineName: "copilot", WorkflowData: data}).WithCompilerActionPins(compiler)
+	config := (AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}).WithCompilerActionPins(compiler)
 
 	stderr := captureStderrOutput(t, func() {
 		require.NoError(t, compiler.validateEngineFallbackModels(data))
@@ -328,7 +328,7 @@ func TestCompilerSharedActionCache_ModelRoutingAndSubAgentCacheOnlyPins(t *testi
 
 		standalone := NewCompiler()
 		standalone.gitRoot = tmpDir
-		config := (AWFCommandConfig{EngineName: "copilot", WorkflowData: data}).WithCompilerActionPins(standalone)
+		config := (AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}).WithCompilerActionPins(standalone)
 		rawConfig, err := BuildAWFConfigJSON(config)
 		require.NoError(t, err)
 		require.Contains(t, rawConfig, defaultAWFImageForRole(awfImageRoleAPIProxy, syntheticTag)+"@sha256:")

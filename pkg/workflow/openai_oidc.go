@@ -1,6 +1,7 @@
 package workflow
 
-func isOpenAIWIFWithAWF(workflowData *WorkflowData) bool {
+func isOpenAIWIFWithAWF(input engineInput) bool {
+	workflowData := engineSettings(input)
 	if workflowData == nil {
 		return false
 	}

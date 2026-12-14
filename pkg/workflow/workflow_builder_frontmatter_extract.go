@@ -29,13 +29,6 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	}
 	workflowData.If = ifCondition
 
-	// Populate timeout-minutes from typed frontmatter.
-	if workflowData.ParsedFrontmatter.TimeoutMinutes != nil {
-		if v := workflowData.ParsedFrontmatter.TimeoutMinutes.String(); v != "" {
-			workflowData.TimeoutMinutes = "timeout-minutes: " + v
-		}
-	}
-
 	workflowData.RunsOn = c.extractTopLevelYAMLSection(frontmatter, "runs-on")
 	if runsOn, ok := frontmatter["runs-on"]; ok {
 		workflowData.AgentImageRunner = formatAgentImageRunnerIdentifier(runsOn)

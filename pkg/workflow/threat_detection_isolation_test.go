@@ -314,12 +314,12 @@ Test workflow`
 func TestCopilotStepSummaryPath(t *testing.T) {
 	tests := []struct {
 		name         string
-		workflowData *WorkflowData
+		workflowData *EngineRun
 		want         string
 	}{
 		{name: "agent", want: AgentStepSummaryPath},
-		{name: "external detection", workflowData: &WorkflowData{IsDetectionRun: true}, want: AgentStepSummaryPath},
-		{name: "deprecated flag", workflowData: &WorkflowData{IsDetectionRun: true, Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}}}, want: AgentStepSummaryPath},
+		{name: "external detection", workflowData: testRun(runPhaseDetection, &WorkflowData{}), want: AgentStepSummaryPath},
+		{name: "deprecated flag", workflowData: testRun(runPhaseDetection, &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}}}), want: AgentStepSummaryPath},
 	}
 
 	for _, tt := range tests {
@@ -986,7 +986,6 @@ Analyze outputs.
 			{
 				name: "native OpenAI",
 				data: &WorkflowData{
-					AI:           "codex",
 					EngineConfig: &EngineConfig{ID: "codex"},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				},
@@ -994,7 +993,6 @@ Analyze outputs.
 			{
 				name: "Azure OIDC",
 				data: &WorkflowData{
-					AI: "codex",
 					EngineConfig: &EngineConfig{
 						ID: "codex",
 						Auth: &EngineAuthConfig{
@@ -1008,7 +1006,6 @@ Analyze outputs.
 			{
 				name: "OpenAI WIF",
 				data: &WorkflowData{
-					AI: "codex",
 					EngineConfig: &EngineConfig{
 						ID: "codex",
 						Auth: &EngineAuthConfig{
@@ -1399,21 +1396,42 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 // detection and evals runs. These runs have no MCP sidecars, so the MCP gateway
 // host and DIFC/CLI proxy host must stay on the non-isolated values even though
 // the LLM gateway URL follows the AWF topology. Detector egress remains restricted.
+func TestStandaloneCLIProxyStep(t *testing.T) {
+	data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"mode": "cli"}})}
+	gotStep := NewCompiler().buildStartCliProxyStepYAML(data)
+	wantStep := `      - name: Start CLI Proxy
+        env:
+          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GH_HOST: ${{ env.GH_HOST }}
+          GITHUB_HOST: ${{ env.GITHUB_HOST }}
+          GITHUB_ENTERPRISE_HOST: ${{ env.GITHUB_ENTERPRISE_HOST }}
+          GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
+          GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
+          CLI_PROXY_POLICY: '{"allow-only":{"repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}","min-integrity":"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"}}'
+          CLI_PROXY_IMAGE: '` + resolveProxyContainerImage(data.Slices.Sandbox.MCP, data) + `'
+        run: |
+          bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
+`
+	if gotStep != wantStep {
+		t.Errorf("CLI proxy step changed.\ngot:\n%s\nwant:\n%s", gotStep, wantStep)
+	}
+}
+
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
-	detectionData := buildThreatDetectionWorkflowData(&WorkflowData{AI: "copilot"}, "claude")
+	detectionData := newDetectionBase(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}, "claude", actionPinServices{})
 	detectionData.Tools = NewTools(cliTools())
-	// Mirrors the evals WorkflowData built in buildEvalsEngineSteps.
-	evalsData := &WorkflowData{
-		AI:         "claude",
-		IsEvalsRun: true,
-		Tools:      NewTools(cliTools()),
-		Slices:     FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
-	}
+	evalsData := testRun(runPhaseEvals, &WorkflowData{
+		EngineConfig: &EngineConfig{ID: "claude"},
+		Tools:        NewTools(cliTools()),
+		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
+	})
 
 	for _, tt := range []struct {
 		name string
-		data *WorkflowData
+		data *EngineRun
 	}{
 		{name: "detection", data: detectionData},
 		{name: "evals", data: evalsData},
@@ -1428,35 +1446,15 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 				t.Errorf("MCP gateway domain = %q, want %q", domain, "host.docker.internal")
 			}
 
-			gotArgs := appendCliProxyArgs(AWFCommandConfig{WorkflowData: tt.data}, nil, nil)
+			gotArgs := appendCliProxyArgs(AWFCommandConfig{Run: tt.data}, nil, nil)
 			wantArgs := []string{"--difc-proxy-host", "host.docker.internal:18443", "--difc-proxy-ca-cert", constants.TmpDIFCProxyTLSCACert}
 			if !slices.Equal(gotArgs, wantArgs) {
 				t.Errorf("CLI proxy args = %q, want %q", gotArgs, wantArgs)
 			}
 
-			gotStep := NewCompiler().buildStartCliProxyStepYAML(tt.data)
-			wantStep := `      - name: Start CLI Proxy
-        env:
-          GH_TOKEN: ${{ secrets.GH_AW_GITHUB_MCP_SERVER_TOKEN || secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
-          GITHUB_SERVER_URL: ${{ github.server_url }}
-          GITHUB_API_URL: ${{ github.api_url }}
-          GH_HOST: ${{ env.GH_HOST }}
-          GITHUB_HOST: ${{ env.GITHUB_HOST }}
-          GITHUB_ENTERPRISE_HOST: ${{ env.GITHUB_ENTERPRISE_HOST }}
-          GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
-          GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
-          CLI_PROXY_POLICY: '{"allow-only":{"repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}","min-integrity":"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"}}'
-          CLI_PROXY_IMAGE: '` + resolveProxyContainerImage(tt.data.Slices.Sandbox.MCP, tt.data) + `'
-        run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
-`
-			if gotStep != wantStep {
-				t.Errorf("CLI proxy step changed.\ngot:\n%s\nwant:\n%s", gotStep, wantStep)
-			}
-
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     "claude",
-				WorkflowData:   tt.data,
+				Run:            tt.data,
 				AllowedDomains: "api.github.com,example.com",
 			})
 			if err != nil {

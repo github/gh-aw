@@ -444,7 +444,8 @@ func (c *Compiler) generateStopDIFCProxyStep(yaml *strings.Builder, data *Workfl
 //
 // The cli-proxy feature is implicitly enabled when integrity-reactions is enabled,
 // because reaction-based integrity decisions require the proxy to identify reaction authors.
-func isCliProxyNeeded(data *WorkflowData) bool {
+func isCliProxyNeeded(input engineInput) bool {
+	data := engineSettings(input)
 	cliProxyEnabled := isGitHubCLIModeEnabled(data)
 	integrityReactionsEnabled := isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data)
 

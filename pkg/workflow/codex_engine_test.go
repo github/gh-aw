@@ -19,7 +19,7 @@ import (
 func TestCodexEngine_ResolveLLMProvider_DefaultOpenAI(t *testing.T) {
 	engine := NewCodexEngine()
 
-	asserted := engine.ResolveLLMProvider(&WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}})
+	asserted := engine.ResolveLLMProvider(NewMainEngineRun(&WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}))
 	if asserted != LLMProviderOpenAI {
 		t.Fatalf("expected default model-provider to be openai, got %q", asserted)
 	}
@@ -36,7 +36,7 @@ func TestCodexDaybreakBlue(t *testing.T) {
 		},
 	}
 	execution := func() string {
-		return strings.Join(engine.GetExecutionSteps(data, "test-log")[0], "\n")
+		return strings.Join(engine.GetExecutionSteps(NewMainEngineRun(data), "test-log")[0], "\n")
 	}
 	assert.NotContains(t, execution(), program)
 	data.EngineConfig.Features["codex-daybreak-blue"] = true
@@ -175,7 +175,7 @@ func TestCodexEngine_ResolveLLMProviderFromModel(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if actual := engine.ResolveLLMProvider(tt.data); actual != tt.expected {
+			if actual := engine.ResolveLLMProvider(NewMainEngineRun(tt.data)); actual != tt.expected {
 				t.Fatalf("expected provider %q, got %q", tt.expected, actual)
 			}
 		})
@@ -213,7 +213,7 @@ func TestCodexEngineCopilotModelUsesGitHubInference(t *testing.T) {
 		}},
 	}
 
-	stepContent := strings.Join([]string(engine.GetExecutionSteps(workflowData, "test-log")[0]), "\n")
+	stepContent := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0]), "\n")
 	expected := []string{
 		`GH_AW_LLM_PROVIDER: github`,
 		`AWF_REFLECT_ENABLED: 1`,
@@ -232,7 +232,7 @@ func TestCodexEngineCopilotModelUsesGitHubInference(t *testing.T) {
 		t.Errorf("GitHub inference must not use OpenAI credentials, got:\n%s", stepContent)
 	}
 
-	secrets := engine.GetRequiredSecretNames(workflowData)
+	secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 	if len(secrets) != 1 || secrets[0] != "COPILOT_GITHUB_TOKEN" {
 		t.Fatalf("expected only COPILOT_GITHUB_TOKEN, got %v", secrets)
 	}
@@ -251,14 +251,14 @@ func TestCodexEngineCopilotModelUsesGitHubActionsToken(t *testing.T) {
 		}},
 	}
 
-	stepContent := strings.Join([]string(engine.GetExecutionSteps(workflowData, "test-log")[0]), "\n")
+	stepContent := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0]), "\n")
 	if !strings.Contains(stepContent, `COPILOT_GITHUB_TOKEN: ${{ github.token }}`) {
 		t.Errorf("expected GitHub Actions token for the Copilot provider, got:\n%s", stepContent)
 	}
 	if !strings.Contains(stepContent, `export CODEX_API_KEY="$`+constants.CopilotBYOKDummyAPIKeyEnvVar+`"`) {
 		t.Errorf("expected Codex to use the BYOK sentinel, got:\n%s", stepContent)
 	}
-	if secrets := engine.GetRequiredSecretNames(workflowData); len(secrets) != 0 {
+	if secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData)); len(secrets) != 0 {
 		t.Fatalf("expected no inference secret with copilot-requests permission, got %v", secrets)
 	}
 	if step := engine.GetSecretValidationStep(workflowData); len(step) != 0 {
@@ -287,7 +287,7 @@ func TestCodexEngine(t *testing.T) {
 	}
 
 	// Test installation steps
-	steps := engine.GetInstallationSteps(&WorkflowData{})
+	steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{}))
 	// Secret validation is now in the activation job; installation has Node.js setup + Install Codex = 2 steps
 	expectedStepCount := 2
 	if len(steps) != expectedStepCount {
@@ -315,7 +315,7 @@ func TestCodexEngine(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
 	}
-	execSteps := engine.GetExecutionSteps(workflowData, "test-log")
+	execSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(execSteps) != 1 {
 		t.Fatalf("Expected 1 step for Codex execution, got %d", len(execSteps))
 	}
@@ -372,7 +372,7 @@ func TestCodexEngineWithVersion(t *testing.T) {
 	engine := NewCodexEngine()
 
 	// Test installation steps without version (should use pinned default version)
-	stepsNoVersion := engine.GetInstallationSteps(&WorkflowData{})
+	stepsNoVersion := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{}))
 	foundNoVersionInstall := false
 	expectedPackage := fmt.Sprintf("@openai/codex@%s", constants.DefaultCodexVersion)
 	for _, step := range stepsNoVersion {
@@ -395,7 +395,7 @@ func TestCodexEngineWithVersion(t *testing.T) {
 	workflowData := &WorkflowData{
 		EngineConfig: engineConfig,
 	}
-	stepsWithVersion := engine.GetInstallationSteps(workflowData)
+	stepsWithVersion := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	foundVersionInstall := false
 	for _, step := range stepsWithVersion {
 		for _, line := range step {
@@ -420,14 +420,14 @@ func TestCodexEngineStableReleaseInstallation(t *testing.T) {
 				configuredVersion = ""
 			}
 			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex", Version: configuredVersion}}
-			steps := NewCodexEngine().GetInstallationSteps(data)
+			steps := NewCodexEngine().GetInstallationSteps(NewMainEngineRun(data))
 			require.Len(t, steps, 2)
 			assert.Contains(t, strings.Join(steps[0], "\n"), "Setup Node.js")
 			assert.Contains(t, strings.Join(steps[1], "\n"), "npm install -g @openai/codex@"+version)
 			assert.Contains(t, strings.Join(steps[1], "\n"), "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
 			assert.Contains(t, strings.Join(steps[1], "\n"), "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
 
-			microVM := strings.Join(generateCodexMicroVMCLIInstallStep(data), "\n")
+			microVM := strings.Join(generateCodexMicroVMCLIInstallStep(NewMainEngineRun(data)), "\n")
 			assert.Contains(t, microVM, `npm install --ignore-scripts --prefix "${RUNNER_TEMP}/gh-aw/engine-cli" @openai/codex@`+version)
 			assert.Contains(t, microVM, `ln -sf "../node_modules/.bin/codex" "${RUNNER_TEMP}/gh-aw/engine-cli/bin/codex"`)
 			assert.Contains(t, microVM, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
@@ -442,7 +442,7 @@ func TestCodexEngineExecutionIncludesGitHubAWPrompt(t *testing.T) {
 		Name: "test-workflow",
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	// Should have at least one step
 	if len(steps) == 0 {
@@ -475,7 +475,7 @@ func TestCodexEngineExecutionIncludesGitHubAWPrompt(t *testing.T) {
 func TestCodexEngineExecutionUsesWritableCodexHome(t *testing.T) {
 	engine := NewCodexEngine()
 
-	steps := engine.GetExecutionSteps(&WorkflowData{Name: "test-workflow"}, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-workflow"}), "/tmp/gh-aw/test.log")
 	if len(steps) == 0 {
 		t.Fatal("Expected at least one execution step")
 	}
@@ -494,7 +494,7 @@ func TestCodexEngineExecutionDumpsInternalLogsOnFailure(t *testing.T) {
 	}
 
 	t.Run("without firewall", func(t *testing.T) {
-		steps := engine.GetExecutionSteps(&WorkflowData{Name: "test-workflow"}, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-workflow"}), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected a single execution step (internal log rendering is handled by the shared detect-agent-errors step), got %d steps", len(steps))
 		}
@@ -505,7 +505,7 @@ func TestCodexEngineExecutionDumpsInternalLogsOnFailure(t *testing.T) {
 			Name:   "test-workflow",
 			Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected a single execution step (internal log rendering is handled by the shared detect-agent-errors step), got %d steps", len(steps))
 		}
@@ -685,7 +685,7 @@ func TestCodexEngineExecutionAddsMountedMCPCLIPathSetup(t *testing.T) {
 		}},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 	if len(steps) == 0 {
 		t.Fatal("Expected execution step")
 	}
@@ -724,9 +724,8 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
-				Name:           "test-workflow",
-				IsDetectionRun: tt.isDetectionRun,
+			workflowData := testRun(testRunPhase(tt.isDetectionRun, false), &WorkflowData{
+				Name: "test-workflow",
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Allowed: []string{"defaults"},
 					Firewall: &FirewallConfig{
@@ -736,7 +735,7 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 				Tools: NewTools(map[string]any{
 					"bash": []any{"*"},
 				}),
-			}
+			})
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
 			if len(steps) == 0 {
@@ -792,9 +791,8 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 func TestCodexEngineDetectionRunChainsSchemaWriteBeforeCodexWithoutAWF(t *testing.T) {
 	engine := NewCodexEngine()
 
-	workflowData := &WorkflowData{
-		Name:           "test-workflow",
-		IsDetectionRun: true,
+	workflowData := testRun(runPhaseDetection, &WorkflowData{
+		Name: "test-workflow",
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Allowed: []string{"defaults"},
 			Firewall: &FirewallConfig{
@@ -804,7 +802,7 @@ func TestCodexEngineDetectionRunChainsSchemaWriteBeforeCodexWithoutAWF(t *testin
 		Tools: NewTools(map[string]any{
 			"bash": []any{"*"},
 		}),
-	}
+	})
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
 	if len(steps) == 0 {
@@ -844,7 +842,7 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
+			workflowData := testRun(testRunPhase(tt.isDetectionRun, tt.isEvalsRun), &WorkflowData{
 				Name: "test-workflow",
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Allowed: []string{"defaults"},
@@ -855,9 +853,7 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
 				}),
-				IsDetectionRun: tt.isDetectionRun,
-				IsEvalsRun:     tt.isEvalsRun,
-			}
+			})
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
 			if len(steps) == 0 {
@@ -1147,7 +1143,7 @@ func TestCodexEngineMCPScriptsSecrets(t *testing.T) {
 
 	for _, engine := range []CodingAgentEngine{NewCodexEngine(), NewCopilotEngine(), NewClaudeEngine(), NewAgyEngine()} {
 		t.Run(engine.GetID(), func(t *testing.T) {
-			execSteps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			execSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 			if len(execSteps) == 0 {
 				t.Fatal("Expected at least one execution step")
 			}
@@ -1160,7 +1156,7 @@ func TestCodexEngineMCPScriptsSecrets(t *testing.T) {
 					t.Error("MCP script secret bindings must not reach the agent environment")
 				}
 			}
-			for _, secret := range engine.GetRequiredSecretNames(workflowData) {
+			for _, secret := range engine.GetRequiredSecretNames(NewMainEngineRun(workflowData)) {
 				if secret == "API_KEY" || strings.HasPrefix(secret, "GH_AW_MCP_SCRIPTS_ENV_") {
 					t.Error("MCP script secrets must not be authorized for agent forwarding")
 				}
@@ -1258,7 +1254,7 @@ func TestCodexEngineSkipInstallationWithCommand(t *testing.T) {
 	workflowData := &WorkflowData{
 		EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-codex"},
 	}
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	if len(steps) != 0 {
 		t.Errorf("Expected 0 installation steps when command is specified, got %d", len(steps))
@@ -1278,7 +1274,7 @@ func TestCodexEngineEnvOverridesTokenExpression(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1304,7 +1300,7 @@ func TestCodexEngineEnvOverridesTokenExpression(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1324,7 +1320,7 @@ func TestCodexEngineWebSearch(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
 		}
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1347,7 +1343,7 @@ func TestCodexEngineWebSearch(t *testing.T) {
 				WebSearch: &WebSearchToolConfig{},
 			},
 		}
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1371,7 +1367,7 @@ func TestCodexEngineBashDisabled(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
 		}
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1386,7 +1382,7 @@ func TestCodexEngineBashDisabled(t *testing.T) {
 			Name:  "test-workflow",
 			Tools: &Tools{bashDisabled: true},
 		}
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1474,7 +1470,7 @@ func TestCodexEngineWebFetch(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
 		}
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1490,7 +1486,7 @@ func TestCodexEngineWebFetch(t *testing.T) {
 				WebFetch: &WebFetchToolConfig{},
 			},
 		}
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1512,7 +1508,7 @@ func TestCodexEngineWithExpressionVersion(t *testing.T) {
 		},
 	}
 
-	installSteps := engine.GetInstallationSteps(workflowData)
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	// Find the npm install step
 	var installStep string
@@ -1557,7 +1553,7 @@ func TestCodexEngineExecutionUsesHarness(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
 	}
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step for Codex execution, got %d", len(steps))
 	}
@@ -1601,7 +1597,7 @@ func TestCodexEngineExecutionCustomHarness(t *testing.T) {
 			HarnessScript: "custom_codex_harness.cjs",
 		},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step for Codex execution, got %d", len(steps))
 	}
@@ -1640,7 +1636,7 @@ func TestCodexEngineForwardsSafeOutputsInputEnvVars(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -1711,7 +1707,7 @@ func TestCodexEngineModelRoutingExecutionStep(t *testing.T) {
 		Tools:  NewTools(map[string]any{}),
 	}
 
-	step := strings.Join([]string(NewCodexEngine().GetExecutionSteps(workflowData, "test-log")[0]), "\n")
+	step := strings.Join([]string(NewCodexEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0]), "\n")
 	require.Contains(t, step, "GH_AW_MODEL_ROUTING")
 	require.Contains(t, step, "candidateModels")
 	require.NotContains(t, step, "GH_AW_MODEL_AGENT_CODEX:")

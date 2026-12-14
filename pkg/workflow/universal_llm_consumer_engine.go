@@ -99,7 +99,8 @@ func getUniversalLLMBackendProfile(backend UniversalLLMBackend, useCopilotReques
 	}
 }
 
-func (e *UniversalLLMConsumerEngine) resolveBackend(workflowData *WorkflowData) UniversalLLMBackend {
+func (e *UniversalLLMConsumerEngine) resolveBackend(input engineInput) UniversalLLMBackend {
+	workflowData := engineSettings(input)
 	if isModelRoutingEnabled(workflowData) && declarativeTaskRoutingEngines[workflowData.EngineConfig.ID] != "" {
 		// The router selector is not a provider/model pin; AWF binds the Copilot model at launch.
 		return UniversalLLMBackendCopilot
@@ -116,11 +117,12 @@ func (e *UniversalLLMConsumerEngine) resolveBackend(workflowData *WorkflowData) 
 	return backend
 }
 
-func (e *UniversalLLMConsumerEngine) GetUniversalRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *UniversalLLMConsumerEngine) GetUniversalRequiredSecretNames(workflowData engineInput) []string {
 	return e.getUniversalRequiredSecretNamesForBackend(workflowData, e.resolveBackend(workflowData))
 }
 
-func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(workflowData *WorkflowData, backend UniversalLLMBackend) []string {
+func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(input engineInput, backend UniversalLLMBackend) []string {
+	workflowData := engineSettings(input)
 	universalLLMConsumerLog.Printf("Collecting required secret names for backend: %s", backend)
 	profile := getUniversalLLMBackendProfile(backend, hasCopilotRequestsWritePermission(workflowData))
 	secrets := append([]string{}, profile.coreSecretNames...)
@@ -162,11 +164,12 @@ func (e *UniversalLLMConsumerEngine) GetUniversalSecretValidationStep(workflowDa
 	})
 }
 
-func (e *UniversalLLMConsumerEngine) ApplyUniversalProviderEnv(env map[string]string, workflowData *WorkflowData, firewallEnabled bool) {
+func (e *UniversalLLMConsumerEngine) ApplyUniversalProviderEnv(env map[string]string, workflowData engineInput, firewallEnabled bool) {
 	e.applyUniversalProviderEnvForBackend(env, workflowData, firewallEnabled, e.resolveBackend(workflowData))
 }
 
-func (e *UniversalLLMConsumerEngine) applyUniversalProviderEnvForBackend(env map[string]string, workflowData *WorkflowData, firewallEnabled bool, backend UniversalLLMBackend) {
+func (e *UniversalLLMConsumerEngine) applyUniversalProviderEnvForBackend(env map[string]string, input engineInput, firewallEnabled bool, backend UniversalLLMBackend) {
+	workflowData := engineSettings(input)
 	universalLLMConsumerLog.Printf("Applying provider env for backend=%s, firewallEnabled=%t", backend, firewallEnabled)
 	profile := getUniversalLLMBackendProfile(backend, hasCopilotRequestsWritePermission(workflowData))
 	maps.Copy(env, profile.env)
@@ -248,7 +251,7 @@ type UniversalCLIEngineExecutionConfig struct {
 //
 //nolint:largefunc // Keeps universal engine setup in generated execution order.
 func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
-	workflowData *WorkflowData,
+	workflowData *EngineRun,
 	logFile string,
 	cfg UniversalCLIEngineExecutionConfig,
 ) []GitHubActionStep {
@@ -312,7 +315,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			EngineName:         cfg.DefaultCommandName,
 			EngineCommand:      engineCommandWithPath,
 			LogFile:            logFile,
-			WorkflowData:       workflowData,
+			Run:                workflowData,
 			UsesTTY:            false,
 			AllowedDomains:     allowedDomains,
 		})
@@ -342,7 +345,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/" + cfg.MCPConfigFile
 	}
 
-	applySafeOutputEnvToMap(env, workflowData)
+	maps.Copy(env, workflowData.safeOutputEnv)
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 

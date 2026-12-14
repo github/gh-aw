@@ -63,7 +63,7 @@ func TestCompilerLockFileLogo(t *testing.T) {
 			}
 			repoConfig, err := LoadRepoConfig(dir)
 			require.NoError(t, err)
-			data := &WorkflowData{Source: "test.md", Description: "Test workflow", ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{Source: "test.md", Description: "Test workflow"}
 			var header strings.Builder
 			require.NoError(t, compiler.generateWorkflowHeader(&header, data, "frontmatter-hash", "body-hash", []string{"TEST_SECRET"}, []string{"actions/checkout@v6"}, repoConfig))
 

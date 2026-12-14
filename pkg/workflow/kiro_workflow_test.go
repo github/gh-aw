@@ -45,7 +45,7 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 		Model: "kiro/auto", EngineConfig: &EngineConfig{},
 		Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{}}},
 	}
-	domains := domainSet(t, engine.allowedDomains(data))
+	domains := domainSet(t, engine.allowedDomains(NewMainEngineRun(data)))
 	for _, host := range []string{
 		"host.docker.internal", "github.com", "api.github.com",
 		"raw.githubusercontent.com", "objects.githubusercontent.com",
@@ -71,12 +71,12 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 		}
 	}
 	data.Slices.Network.Allowed = []string{"kiro-vendor"}
-	optedIn := domainSet(t, engine.allowedDomains(data))
+	optedIn := domainSet(t, engine.allowedDomains(NewMainEngineRun(data)))
 	for _, host := range vendorDomains {
 		assert.Contains(t, optedIn, host, "vendor hosts must remain available through explicit opt-in")
 	}
 	data.Slices.Network.Allowed = telemetry
-	telemetryOptedIn := domainSet(t, engine.allowedDomains(data))
+	telemetryOptedIn := domainSet(t, engine.allowedDomains(NewMainEngineRun(data)))
 	for _, host := range telemetry {
 		assert.Contains(t, telemetryOptedIn, host, "telemetry must remain available through explicit opt-in")
 		for rule := range optedIn {

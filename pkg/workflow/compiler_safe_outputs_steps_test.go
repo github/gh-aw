@@ -381,11 +381,10 @@ func TestBuildSharedPRCheckoutStepsConditions(t *testing.T) {
 // TestBuildHandlerManagerStep tests handler manager step generation
 func TestBuildHandlerManagerStep(t *testing.T) {
 	tests := []struct {
-		name              string
-		safeOutputs       *SafeOutputsConfig
-		parsedFrontmatter *FrontmatterConfig
-		checkContains     []string
-		checkNotContains  []string
+		name             string
+		safeOutputs      *SafeOutputsConfig
+		checkContains    []string
+		checkNotContains []string
 	}{
 		{
 			name: "basic handler manager",
@@ -476,7 +475,6 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 					Project: "https://github.com/orgs/github-agentic-workflows/projects/1",
 				},
 			},
-			parsedFrontmatter: &FrontmatterConfig{},
 			checkContains: []string{
 				"name: Process Safe Outputs",
 				"GH_AW_PROJECT_URL: \"https://github.com/orgs/github-agentic-workflows/projects/1\"",
@@ -585,9 +583,8 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 			compiler := NewCompiler()
 
 			workflowData := &WorkflowData{
-				Name:              "Test Workflow",
-				SafeOutputs:       tt.safeOutputs,
-				ParsedFrontmatter: tt.parsedFrontmatter,
+				Name:        "Test Workflow",
+				SafeOutputs: tt.safeOutputs,
 			}
 
 			steps, err := compiler.buildHandlerManagerStep(workflowData)

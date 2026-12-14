@@ -41,17 +41,18 @@ func NewCopilotEngine() *CopilotEngine {
 			experimental:     false,
 			ghSkillAgentName: "github-copilot",
 			capabilities: EngineCapabilities{
-				ToolsAllowlist:       true,
-				MCP:                  true,
-				AutoMCPCLI:           true,
-				MaxTurns:             true,  // AWF max-turns is supported for Copilot runs
-				MaxContinuations:     true,  // Copilot CLI supports --autopilot with --max-autopilot-continues
-				WebSearch:            false, // Offline BYOK mode disables native web tools
-				WebFetchFallback:     true,  // Both CLI and SDK run in BYOK mode
-				BareMode:             true,  // Copilot CLI supports --no-custom-instructions
-				BashCommandAllowlist: true,  // Copilot enforces tools.bash allowlist via --allow-tool shell(cmd)
-				Plugins:              true,  // Copilot CLI supports Agent Plugins
-				DynamicWorkflows:     true,
+				ToolsAllowlist:         true,
+				MCP:                    true,
+				RemoteGitHubTokenAlias: true,
+				AutoMCPCLI:             true,
+				MaxTurns:               true,  // AWF max-turns is supported for Copilot runs
+				MaxContinuations:       true,  // Copilot CLI supports --autopilot with --max-autopilot-continues
+				WebSearch:              false, // Offline BYOK mode disables native web tools
+				WebFetchFallback:       true,  // Both CLI and SDK run in BYOK mode
+				BareMode:               true,  // Copilot CLI supports --no-custom-instructions
+				BashCommandAllowlist:   true,  // Copilot enforces tools.bash allowlist via --allow-tool shell(cmd)
+				Plugins:                true,  // Copilot CLI supports Agent Plugins
+				DynamicWorkflows:       true,
 			},
 			dedicatedLLMGatewayPort: constants.CopilotLLMGatewayPort,
 		},
@@ -71,7 +72,7 @@ func (e *CopilotEngine) GetModelEnvVarName() string {
 
 // ResolveLLMProvider returns the effective provider for Copilot inference.
 // Default is github, overridable via engine.model-provider.
-func (e *CopilotEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvider {
+func (e *CopilotEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderGitHub)
 }
 
@@ -79,7 +80,7 @@ func (e *CopilotEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvid
 // This includes COPILOT_GITHUB_TOKEN and optionally MCP_GATEWAY_AGENT_ID.
 // It also includes COPILOT_PROVIDER_* env var keys that may carry secrets when BYOK mode
 // is configured — allowing them to pass through strict-mode validation and the secret filter.
-func (e *CopilotEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *CopilotEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	copilotLog.Print("Collecting required secrets for Copilot engine")
 	provider := e.ResolveLLMProvider(workflowData)
 	secrets := append([]string{}, llmProviderSecretNames(provider)...)

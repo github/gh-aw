@@ -70,7 +70,11 @@ func (data *WorkflowData) effectiveTools() *Tools {
 // CLI-mounted tools still need grants; converters remove their native MCP entries
 // only after the wrappers have been created.
 func (data *WorkflowData) engineVisibleTools() map[string]any {
-	tools := data.effectiveTools().ToMap()
+	return data.effectiveTools().engineVisibleTools(isWorkQueueEnabled(data))
+}
+
+func (config *ToolsConfig) engineVisibleTools(workQueueEnabled bool) map[string]any {
+	tools := config.ToMap()
 	for name, value := range tools {
 		switch name {
 		case "bash", "edit", "web-fetch", "web-search", "playwright":
@@ -88,7 +92,7 @@ func (data *WorkflowData) engineVisibleTools() map[string]any {
 		}
 		delete(tools, name)
 	}
-	if isWorkQueueEnabled(data) {
+	if workQueueEnabled {
 		tools["work-queue"] = true
 	}
 	if len(tools) == 0 {

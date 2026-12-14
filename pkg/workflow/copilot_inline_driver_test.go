@@ -125,14 +125,14 @@ func TestCopilotEngineInstallationWithInlineDriver(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			steps := engine.GetInstallationSteps(&WorkflowData{
+			steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
 				EngineConfig: &EngineConfig{
 					ID:           "copilot",
 					CopilotSDK:   true,
 					InlineDriver: &InlineEngineDriver{Runtime: tt.runtime, Source: tt.source},
 					Driver:       inlineCopilotSDKDriverWrapperPath,
 				},
-			})
+			}))
 
 			allSteps := flattenStepText(steps)
 			assert.Contains(t, allSteps, "Write Inline Copilot SDK Driver")
@@ -145,7 +145,7 @@ func TestCopilotEngineInstallationWithInlineDriver(t *testing.T) {
 
 func TestCopilotEngineExecutionStepsWithInlineDriver(t *testing.T) {
 	engine := NewCopilotEngine()
-	steps := engine.GetExecutionSteps(&WorkflowData{
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
 		Name: "inline-driver-test",
 		EngineConfig: &EngineConfig{
 			ID:           "copilot",
@@ -153,7 +153,7 @@ func TestCopilotEngineExecutionStepsWithInlineDriver(t *testing.T) {
 			InlineDriver: &InlineEngineDriver{Runtime: "python", Source: "print('hello')"},
 			Driver:       inlineCopilotSDKDriverWrapperPath,
 		},
-	}, "/tmp/gh-aw/test.log")
+	}), "/tmp/gh-aw/test.log")
 
 	require.Len(t, steps, 1)
 	stepContent := strings.Join(steps[0], "\n")
@@ -189,14 +189,14 @@ func TestInlineJavaInstallStep_BootstrapsMaven(t *testing.T) {
 	// rather than unconditionally invoking mvn and failing on self-hosted runners.
 	engine := NewCopilotEngine()
 
-	steps := engine.GetInstallationSteps(&WorkflowData{
+	steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
 		EngineConfig: &EngineConfig{
 			ID:           "copilot",
 			CopilotSDK:   true,
 			InlineDriver: &InlineEngineDriver{Runtime: "java", Source: "class Main {}"},
 			Driver:       inlineCopilotSDKDriverWrapperPath,
 		},
-	})
+	}))
 
 	allSteps := flattenStepText(steps)
 	assert.Contains(t, allSteps, "command -v mvn", "step must check for existing mvn before bootstrapping")
@@ -208,7 +208,7 @@ func TestInlineJavaInstallStep_BootstrapsMaven(t *testing.T) {
 func TestInlineGoDriverWriteStep_UsesEffectiveGoVersion(t *testing.T) {
 	// The generated go.mod must reflect an explicitly pinned runtimes.go.version
 	// rather than always emitting the repository-default Go version.
-	step := buildInlineCopilotSDKDriverWriteStep(&WorkflowData{
+	step := buildInlineCopilotSDKDriverWriteStep(NewMainEngineRun(&WorkflowData{
 		EngineConfig: &EngineConfig{
 			ID:           "copilot",
 			CopilotSDK:   true,
@@ -219,7 +219,7 @@ func TestInlineGoDriverWriteStep_UsesEffectiveGoVersion(t *testing.T) {
 			Main:   map[string]runtimes.Entry{"go": {Version: "1.22"}},
 			Merged: map[string]runtimes.Entry{"go": {Version: "1.25"}},
 		}},
-	})
+	}))
 
 	content := strings.Join(step, "\n")
 	assert.Contains(t, content, "go 1.22", "go.mod should use the explicitly pinned Go version")
@@ -278,14 +278,14 @@ func TestInlineGoInstallStep_CompilesBinary(t *testing.T) {
 	// can exec it directly without recompiling on every agent invocation.
 	engine := NewCopilotEngine()
 
-	steps := engine.GetInstallationSteps(&WorkflowData{
+	steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
 		EngineConfig: &EngineConfig{
 			ID:           "copilot",
 			CopilotSDK:   true,
 			InlineDriver: &InlineEngineDriver{Runtime: "go", Source: "package main\nfunc main(){}"},
 			Driver:       inlineCopilotSDKDriverWrapperPath,
 		},
-	})
+	}))
 
 	allSteps := flattenStepText(steps)
 	assert.Contains(t, allSteps, "go build", "install step must compile the driver to a binary")
@@ -327,7 +327,7 @@ func TestHeredocWrite_TrailingNewlineDoesNotProduceBlankLine(t *testing.T) {
 			Driver:       inlineCopilotSDKDriverWrapperPath,
 		},
 	}
-	step := buildInlineCopilotSDKDriverWriteStep(wd)
+	step := buildInlineCopilotSDKDriverWriteStep(NewMainEngineRun(wd))
 	content := strings.Join(step, "\n")
 
 	// Find the heredoc block for the Python source and verify the delimiter

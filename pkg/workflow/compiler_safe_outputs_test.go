@@ -308,9 +308,6 @@ func TestParseOnSection(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Compiler{}
-			parsedFrontmatter, parseErr := ParseFrontmatterConfig(tt.frontmatter)
-			require.NoError(t, parseErr)
-			tt.workflowData.ParsedFrontmatter = parsedFrontmatter
 			err := c.parseOnSection(tt.frontmatter, tt.workflowData, tt.markdownPath)
 
 			if tt.expectedError {
