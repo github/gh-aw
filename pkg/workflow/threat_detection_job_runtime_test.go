@@ -18,7 +18,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDetectionExecutionSettingCoverage(t *testing.T) {
+func TestDetectionExecutionDecisionCoverage(t *testing.T) {
+	// This checks decision completeness, not conformance. The behavior tests
+	// exercise the detector's actual inheritance, overrides, and isolation.
 	// Override includes selective inheritance, such as keeping blocked domains
 	// without granting the agent's allowed domains. Decide per key, not per slice.
 	inherit := []string{"env", "runner", "token-broker", "max-turn-cache-misses", "docker-image-pull-policy"}

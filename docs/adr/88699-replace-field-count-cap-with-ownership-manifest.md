@@ -1,7 +1,7 @@
 # ADR-88699: Check Workflow Field Ownership Instead of Counting Fields
 
 **Date:** 2026-12-14
-**Status:** Draft
+**Status:** Accepted
 **Deciders:** rabeckett (PR author)
 **Pull Request:** #88699
 **Related Issue:** #88696 (closed by this PR)
@@ -16,7 +16,7 @@ ADR-87484 guards the shared compiler hub structs with numeric root-field caps. `
 
 Threat detection also needs an explicit decision for each execution setting it could receive from the main workflow: inherit, override, or exclude. Some settings share a slice (for example, blocked domains are kept while allowed domains are not), so the decision has to be made per key, not per slice.
 
-PR #88685 changes six outgoing role fields on the same struct. Classification applies only to fields present when this PR merges.
+PR #88685 moved six execution-role fields out of the struct before this change. The manifest covers only the fields that remain.
 
 ## Decision
 
@@ -26,8 +26,8 @@ Replace the `WorkflowData` root-count cap with a test-only ownership manifest. T
    - an authored setting, with a domain (`identity`, `source`, `actions`, `execution`, or `policy`) and the schema keys it owns; fields inside the `Slices` wrapper are classified one by one;
    - a provenance or derived field; or
    - an awaiting-eviction entry (`host`, `agentrun`, `run`, or `result`). The set starts with 26 names and may only shrink. The baseline is frozen, so reclassifying a field as derived or replacing it with a new flag does not clear its debt.
-2. **`TestWorkflowDataAuthoredKeys`** checks that the root of each claimed schema key exists in `main_workflow_schema.json` and that no key has two owners.
-3. **`TestDetectionExecutionSettingCoverage`** (`pkg/workflow/threat_detection_job_runtime_test.go`) requires every execution-domain key, plus `docker-image-pull-policy`, to appear in exactly one of the `inherit`, `override`, or `exclude` lists.
+2. **`TestWorkflowDataAuthoredKeys`** checks that each claimed key path is explicitly declared in `main_workflow_schema.json` and that no key has two owners.
+3. **`TestDetectionExecutionDecisionCoverage`** requires every declared execution-domain key, plus `docker-image-pull-policy`, to appear in exactly one of the `inherit`, `override`, or `exclude` lists. Separate behavior tests verify the detector's actual inheritance, overrides, and isolation.
 
 No struct tags are added to production types. No CI workflow, linter, or dependency changes are included. `DEVGUIDE.md` documents the new rules.
 
@@ -42,14 +42,15 @@ No struct tags are added to production types. No CI workflow, linter, or depende
 **Positive**
 
 - Every `WorkflowData` field must be justified in the manifest or on the shrinking eviction list, so misplaced host or scratch fields fail regardless of total field count.
-- A new execution setting fails `TestDetectionExecutionSettingCoverage` until someone records whether detection inherits, overrides, or excludes it, even before the `Slices` wrapper is removed.
+- A new execution key in the manifest fails the decision check until someone records whether detection inherits, overrides, or excludes it, even before the `Slices` wrapper is removed.
 - The eviction list gives a measurable target for the upcoming slice-wrapper retirement.
 
 **Negative**
 
 - Each new `WorkflowData` field needs a manifest entry in the same PR. This is intended friction, but it adds maintenance work for contributors.
-- The manifest repeats schema-key knowledge by hand. `TestWorkflowDataAuthoredKeys` checks only root keys, so a typo in a nested key (for example, `on.skip-if-match`) is not caught.
+- The manifest records schema-key ownership by hand. Adding a key inside an existing feature group requires updating that group's entry; reflection does not classify the group's internals.
 - Domain placement is a manual review judgment. A field in the wrong domain still passes if its keys exist in the schema.
-- The manifest must be reconciled with PR #88685 at merge time. Merge order may require reclassifying the role fields.
 
 **References:** issue #88696, ADR-87484, `DEVGUIDE.md` (field-ownership section).
+
+Reviewed by the PR author.
