@@ -15,7 +15,6 @@ func TestDetectionEngineDoesNotInheritCustomEngineVersion(t *testing.T) {
 		for _, configID := range []string{"", engineID} {
 			t.Run(engineID+"/"+configID, func(t *testing.T) {
 				data := &WorkflowData{
-					AI: engineID,
 					EngineConfig: &EngineConfig{
 						ID: configID, Version: "0.86.2",
 						Args: []string{"--custom-engine-only"}, Driver: "custom-driver.cjs",
@@ -50,9 +49,8 @@ func TestDetectionEngineVersionOverrides(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:           "copilot",
 				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
-				EngineConfig: &EngineConfig{Version: "1.0.87"},
+				EngineConfig: &EngineConfig{ID: "copilot", Version: "1.0.87"},
 				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: test.override}},
 			}
 			compiler := NewCompiler()

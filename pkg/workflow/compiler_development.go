@@ -39,8 +39,7 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		github.ReadOnly = true
 		tools.GitHub = &github
 	}
-	result.ParsedTools = &tools
-	result.Tools = tools.ToMap()
+	result.Tools = &tools
 	result.Slices.Memory = result.Slices.Memory.DryRun()
 	return &result
 }

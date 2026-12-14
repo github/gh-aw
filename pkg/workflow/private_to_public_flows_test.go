@@ -94,7 +94,7 @@ func TestBuildMCPGatewayConfigPrivateToPublicFlows(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			wd := &WorkflowData{
-				ParsedTools: &Tools{
+				Tools: &Tools{
 					GitHub: &GitHubToolConfig{
 						ReadOnly:             true,
 						PrivateToPublicFlows: tt.privateToPublicFlows,
@@ -341,9 +341,9 @@ tools:
 			require.NoError(t, err)
 
 			compiler.SetStrictMode(true)
-			require.NotNil(t, workflowData.ParsedTools)
-			require.NotNil(t, workflowData.ParsedTools.GitHub)
-			workflowData.ParsedTools.GitHub.PrivateToPublicFlows = "allow"
+			require.NotNil(t, workflowData.Tools)
+			require.NotNil(t, workflowData.Tools.GitHub)
+			workflowData.Tools.GitHub.PrivateToPublicFlows = "allow"
 
 			err = compileFunction.compile(compiler, workflowData, "workflow.md")
 			require.ErrorContains(t, err, "tools.github.private-to-public-flows")
@@ -373,7 +373,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 			initialWarnings := compiler.GetWarningCount()
 			workflowData := &WorkflowData{
 				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: !tt.strictMode}},
-				ParsedTools: &Tools{
+				Tools: &Tools{
 					GitHub: &GitHubToolConfig{PrivateToPublicFlows: tt.value},
 				},
 			}
@@ -398,7 +398,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 		compiler := NewCompiler()
 		initialWarnings := compiler.GetWarningCount()
 		require.NoError(t, compiler.validatePrivateToPublicFlowsPolicy(&WorkflowData{
-			ParsedTools: &Tools{GitHub: &GitHubToolConfig{}},
+			Tools: &Tools{GitHub: &GitHubToolConfig{}},
 		}))
 		assert.Equal(t, initialWarnings, compiler.GetWarningCount())
 	})
@@ -419,10 +419,7 @@ func extractGatewaySection(yaml string) string {
 func TestPrivateToPublicFlowsAllowSuppressesSinkVisibility(t *testing.T) {
 	t.Run("allow suppresses sink-visibility in auto-lockdown path", func(t *testing.T) {
 		wd := &WorkflowData{
-			Tools: map[string]any{
-				"github": map[string]any{},
-			},
-			ParsedTools: &Tools{
+			Tools: &Tools{
 				GitHub: &GitHubToolConfig{
 					ReadOnly:             false,
 					PrivateToPublicFlows: "allow",
@@ -441,10 +438,7 @@ func TestPrivateToPublicFlowsAllowSuppressesSinkVisibility(t *testing.T) {
 
 	t.Run("no allow preserves sink-visibility in auto-lockdown path", func(t *testing.T) {
 		wd := &WorkflowData{
-			Tools: map[string]any{
-				"github": map[string]any{},
-			},
-			ParsedTools: &Tools{
+			Tools: &Tools{
 				GitHub: &GitHubToolConfig{
 					ReadOnly: false,
 				},
@@ -463,30 +457,30 @@ func TestPrivateToPublicFlowsAllowSuppressesSinkVisibility(t *testing.T) {
 func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 	t.Run("valid declared servers accepted", func(t *testing.T) {
 		wd := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{}, "my-server": map[string]any{}},
-			ParsedTools: &Tools{
-				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "my-server"}},
+			Tools: &Tools{
+				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "my-server", "work-queue"}},
+				Custom: map[string]MCPServerConfig{"my-server": {}},
 			},
+			Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()},
 		}
 		assert.NoError(t, validatePrivateToPublicFlowsServerIDs(wd))
 	})
 
 	t.Run("unknown server ID rejected", func(t *testing.T) {
 		wd := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{}},
-			ParsedTools: &Tools{
-				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "undeclared-server"}},
+			Tools: &Tools{
+				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github", "work-queue", "undeclared-server"}},
 			},
 		}
 		err := validatePrivateToPublicFlowsServerIDs(wd)
 		require.Error(t, err, "undeclared server ID should be rejected")
 		require.ErrorContains(t, err, "undeclared-server")
+		require.ErrorContains(t, err, "work-queue")
 	})
 
 	t.Run("allow string form skipped", func(t *testing.T) {
 		wd := &WorkflowData{
-			Tools: map[string]any{"github": map[string]any{}},
-			ParsedTools: &Tools{
+			Tools: &Tools{
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: "allow"},
 			},
 		}
@@ -502,7 +496,7 @@ func TestValidatePrivateToPublicFlowsServerIDs(t *testing.T) {
 func TestValidatePrivateToPublicFlowsStringValue(t *testing.T) {
 	t.Run("allow string accepted", func(t *testing.T) {
 		wd := &WorkflowData{
-			ParsedTools: &Tools{
+			Tools: &Tools{
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: "allow"},
 			},
 		}
@@ -511,7 +505,7 @@ func TestValidatePrivateToPublicFlowsStringValue(t *testing.T) {
 
 	t.Run("invalid string rejected", func(t *testing.T) {
 		wd := &WorkflowData{
-			ParsedTools: &Tools{
+			Tools: &Tools{
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: "Allow"},
 			},
 		}
@@ -523,7 +517,7 @@ func TestValidatePrivateToPublicFlowsStringValue(t *testing.T) {
 
 	t.Run("list form skipped", func(t *testing.T) {
 		wd := &WorkflowData{
-			ParsedTools: &Tools{
+			Tools: &Tools{
 				GitHub: &GitHubToolConfig{PrivateToPublicFlows: []string{"github"}},
 			},
 		}

@@ -99,9 +99,17 @@ type ToolsConfig struct {
 	disabled        map[string]struct{}
 	invalidBash     bool
 	defaultsApplied bool
-	// Declarations owned by other slices and non-server shorthand values.
-	passThrough    map[string]any
-	ledgerParseErr error
+
+	// Authored refusals survive defaults that can re-enable a built-in tool.
+	explicitlyDisabledTools map[string]struct{}
+	bashDisabled            bool
+	hasExplicitGitHubTool   bool
+	resolvedMCPServers      map[string]*MCPServerConfig
+
+	// Preserve wire settings without treating a shadowed built-in as a custom
+	// server for runtime discovery.
+	shadowedMCPServers map[string]MCPServerConfig
+	ledgerParseErr     error
 }
 
 // UnmarshalJSON preserves the boolean, null, and object forms of agentic-workflows.
@@ -233,8 +241,8 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	return result
 }
 
-// ToMap converts the ToolsConfig back to a map[string]any for backward compatibility.
-// This is useful when interfacing with legacy code that expects map[string]any.
+// ToMap projects a fresh YAML-shaped declaration map for consumers that need
+// authored value shapes. It is not a second source of tool policy.
 func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing conversion preserves backwards-compatible map shape.
 	if t == nil {
 		toolsTypesLog.Print("Converting nil ToolsConfig to empty map")
@@ -324,24 +332,77 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 		result["startup-timeout"] = t.StartupTimeout.ToValue()
 	}
 
-	// Add custom tools - convert MCPServerConfig to map[string]any
-	for name, config := range t.Custom {
-		result[name] = mcpServerConfigToMap(config)
-	}
-	copyToolValues(result, t.passThrough)
+	t.addMCPServerDeclarations(result)
 
 	toolsTypesLog.Printf("Constructed map with %d entries from ToolsConfig", len(result))
 	return result
 }
 
+func (t *ToolsConfig) addMCPServerDeclarations(result map[string]any) {
+	for name, config := range t.Custom {
+		result[name] = mcpServerConfigToMap(config)
+	}
+	for name, config := range t.shadowedMCPServers {
+		result[name] = mcpServerConfigToMap(config)
+	}
+}
+
+// mcpConnectionTools projects connection declarations for domain, credential,
+// image and mount inspection without serializing unrelated built-in tools.
+func (t *ToolsConfig) mcpConnectionTools() map[string]any {
+	if t == nil {
+		return nil
+	}
+	tools := make(map[string]any, len(t.Custom)+len(t.shadowedMCPServers))
+	if t.GitHub != nil {
+		tools["github"] = t.GitHub.toMap()
+	}
+	t.addMCPServerDeclarations(tools)
+	return tools
+}
+
 func (t *ToolsConfig) isDisabled(name string) bool {
+	if t == nil {
+		return false
+	}
 	_, disabled := t.disabled[name]
 	return disabled
+}
+
+func decodeMCPServerInventory(servers map[string]any) map[string]*MCPServerConfig {
+	inventory := make(map[string]*MCPServerConfig, len(servers))
+	for name, value := range servers {
+		if config, ok := value.(map[string]any); ok {
+			parsed := parseMCPServerConfig(config)
+			inventory[name] = &parsed
+		} else {
+			inventory[name] = nil
+		}
+	}
+	return inventory
+}
+
+func (t *ToolsConfig) mcpServerDeclarations() map[string]any {
+	if t == nil {
+		return nil
+	}
+	servers := make(map[string]any, len(t.resolvedMCPServers))
+	for name, config := range t.resolvedMCPServers {
+		if config != nil {
+			servers[name] = mcpServerConfigToMap(*config)
+		} else {
+			servers[name] = nil
+		}
+	}
+	return servers
 }
 
 // Legacy engine and gateway readers use YAML-shaped lists and distinguish
 // omitted settings (notably lockdown and allowlists) from explicit zero values.
 func (g *GitHubToolConfig) toMap() map[string]any {
+	if g == nil {
+		return nil
+	}
 	result := make(map[string]any)
 	if !g.omitReadOnly {
 		result["read-only"] = g.ReadOnly

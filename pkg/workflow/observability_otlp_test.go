@@ -414,7 +414,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 	t.Run("injects OTEL_RESOURCE_ATTRIBUTES with gh-aw context and engine id", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{AI: "copilot"}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com:4317"},
 			},
@@ -447,7 +447,7 @@ func TestInjectOTLPConfig(t *testing.T) {
 
 	t.Run("percent-encodes OTEL_RESOURCE_ATTRIBUTES engine id value", func(t *testing.T) {
 		c := newCompiler()
-		wd := resolveTestObservability(t, &WorkflowData{AI: `copilot,eq=uals\slash`}, map[string]any{
+		wd := resolveTestObservability(t, &WorkflowData{EngineConfig: &EngineConfig{ID: `copilot,eq=uals\slash`}}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{"endpoint": "https://traces.example.com:4317"},
 			},
@@ -494,8 +494,8 @@ func TestInjectOTLPConfig(t *testing.T) {
 	t.Run("appends custom OTLP resource attributes", func(t *testing.T) {
 		c := newCompiler()
 		wd := resolveTestObservability(t, &WorkflowData{
-			AI:   "copilot",
-			Name: "triage weekly",
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Name:         "triage weekly",
 		}, map[string]any{
 			"observability": map[string]any{
 				"otlp": map[string]any{

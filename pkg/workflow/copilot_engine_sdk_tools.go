@@ -31,7 +31,8 @@ type copilotSDKToolConfig struct {
 	ExplicitlyDisabledTools []string                   `json:"explicitlyDisabledTools,omitempty"`
 }
 
-func isCopilotSDKMode(workflowData *WorkflowData) bool {
+func isCopilotSDKMode(input engineInput) bool {
+	workflowData := engineSettings(input)
 	return workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.CopilotSDK
 }
 
@@ -46,12 +47,12 @@ func isCopilotToolValueEnabled(tools map[string]any, name string) bool {
 	return true
 }
 
-func isCopilotEditToolEnabled(tools map[string]any, workflowData *WorkflowData) bool {
+func isCopilotEditToolEnabled(tools map[string]any, workflowData *EngineRun) bool {
 	if workflowData != nil {
 		// ExplicitlyDisabledTools is captured before default-tool resolution can
 		// remove edit:false. Keep this guard before drive-memory so an author
 		// can explicitly refuse write/edit tools even when drive-memory is used.
-		if _, explicitlyDisabled := workflowData.ExplicitlyDisabledTools["edit"]; explicitlyDisabled {
+		if _, explicitlyDisabled := workflowData.effectiveTools().explicitlyDisabledTools["edit"]; explicitlyDisabled {
 			return false
 		}
 	}
@@ -64,8 +65,8 @@ func isCopilotEditToolEnabled(tools map[string]any, workflowData *WorkflowData) 
 	if workflowData != nil && workflowData.Slices.Memory.Drive != nil && len(workflowData.Slices.Memory.Drive.Drives) > 0 {
 		return true
 	}
-	if workflowData != nil && workflowData.ParsedTools != nil {
-		return workflowData.ParsedTools.Edit != nil
+	if workflowData != nil && workflowData.Tools != nil {
+		return workflowData.Tools.Edit != nil
 	}
 	return false
 }
@@ -109,8 +110,8 @@ func isCopilotBashToolEnabled(tools map[string]any) bool {
 	}
 }
 
-func hasCopilotSDKMCPTools(workflowData *WorkflowData, tools map[string]any) bool {
-	if HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.Slices.MCPScripts.Enabled() || usesWebFetchMCPForEngine(NewCopilotEngine(), workflowData) {
+func hasCopilotSDKMCPTools(workflowData *EngineRun, tools map[string]any) bool {
+	if workflowData.safeOutputsEnabled || workflowData.Slices.MCPScripts.Enabled() || usesWebFetchMCPForEngine(NewCopilotEngine(), workflowData) {
 		return true
 	}
 	if workflowData.Slices.LSP.MCPEnabled() {
@@ -125,7 +126,7 @@ func hasCopilotSDKMCPTools(workflowData *WorkflowData, tools map[string]any) boo
 			// ExplicitlyDisabledTools is captured before default-tool resolution, which can
 			// re-add a "github" entry (e.g. for steering issue comments) even when the author
 			// explicitly set github: false. Honor the author's explicit refusal here.
-			if _, explicitlyDisabled := workflowData.ExplicitlyDisabledTools["github"]; explicitlyDisabled {
+			if _, explicitlyDisabled := workflowData.effectiveTools().explicitlyDisabledTools["github"]; explicitlyDisabled {
 				continue
 			}
 			return true
@@ -163,9 +164,9 @@ func extractCopilotAllowedTools(args []string) []string {
 	return result
 }
 
-func buildCopilotSDKToolConfig(workflowData *WorkflowData, toolArgs []string) copilotSDKToolConfig {
+func buildCopilotSDKToolConfig(workflowData *EngineRun, toolArgs []string) copilotSDKToolConfig {
 	if workflowData == nil {
-		workflowData = &WorkflowData{}
+		workflowData = &EngineRun{}
 	}
 	maxToolCalls := workflowData.Slices.Budgets.MaxToolCalls
 	dynamicWorkflows := dynamicWorkflowsEnabled(NewCopilotEngine(), workflowData.EngineConfig)
@@ -178,7 +179,7 @@ func buildCopilotSDKToolConfig(workflowData *WorkflowData, toolArgs []string) co
 		Version:      copilotSDKToolConfigVersion,
 		MaxToolCalls: maxToolCalls,
 		Capabilities: copilotSDKToolCapabilities{
-			Bash:             !workflowData.BashDisabled && isCopilotBashToolEnabled(tools),
+			Bash:             !workflowData.effectiveTools().bashDisabled && isCopilotBashToolEnabled(tools),
 			Edit:             isCopilotEditToolEnabled(tools, workflowData),
 			WebSearch:        false,
 			DynamicWorkflows: dynamicWorkflows,
@@ -189,17 +190,17 @@ func buildCopilotSDKToolConfig(workflowData *WorkflowData, toolArgs []string) co
 			AllowedTools: extractCopilotAllowedTools(sdkToolArgs),
 		},
 	}
-	for name := range workflowData.ExplicitlyDisabledTools {
+	for name := range workflowData.effectiveTools().explicitlyDisabledTools {
 		config.ExplicitlyDisabledTools = append(config.ExplicitlyDisabledTools, name)
 	}
-	if _, explicitlyDisabled := workflowData.ExplicitlyDisabledTools["bash"]; workflowData.BashDisabled && !explicitlyDisabled {
+	if _, explicitlyDisabled := workflowData.effectiveTools().explicitlyDisabledTools["bash"]; workflowData.effectiveTools().bashDisabled && !explicitlyDisabled {
 		config.ExplicitlyDisabledTools = append(config.ExplicitlyDisabledTools, "bash")
 	}
 	slices.Sort(config.ExplicitlyDisabledTools)
 	return config
 }
 
-func buildCopilotSDKToolConfigJSON(workflowData *WorkflowData, toolArgs []string) string {
+func buildCopilotSDKToolConfigJSON(workflowData *EngineRun, toolArgs []string) string {
 	if !isCopilotSDKMode(workflowData) {
 		return ""
 	}

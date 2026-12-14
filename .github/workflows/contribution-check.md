@@ -156,8 +156,6 @@ steps:
           echo "::warning::PR $PR_NUMBER file evidence unavailable; record triage:error."
         fi
       done <<< "$PR_NUMBERS"
-features:
-  gh-aw-detection: true
 evals:
   - id: prs-evaluated
     question: Did the agent dispatch PRs to the contribution-checker subagent and produce evaluation results for each PR?

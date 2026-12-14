@@ -157,7 +157,7 @@ func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data
 	}
 
 	preActivationData := &WorkflowData{
-		ParsedTools: data.ParsedTools,
+		Tools:       data.Tools,
 		SafeOutputs: data.SafeOutputs,
 		Slices:      FeatureSlices{Memory: memory.Config{Cache: data.Slices.Memory.Cache}.DryRun()},
 	}

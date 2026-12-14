@@ -16,11 +16,12 @@ const piLazyNativeSkillsIsolation = "pi-native-skills-awf-docker"
 const systemPromptAgentMode = "${{ needs.activation.outputs.system_prompt_mode }}"
 const systemPromptManifestDigest = "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
 
-func systemPromptMode(data *WorkflowData) string {
+func systemPromptMode(input engineInput) string {
+	data := engineSettings(input)
 	if data == nil {
 		return ""
 	}
-	mode, _ := data.Slices.WorkflowPolicy.Features[systemPromptFeature].(string)
+	mode, _ := data.features[systemPromptFeature].(string)
 	return mode
 }
 
@@ -58,10 +59,10 @@ func lazySystemPromptSupported(data *WorkflowData) bool {
 		engine.Driver != "" || engine.InlineDriver != nil || engine.HarnessScript != "" ||
 		engine.Durable != nil || engine.Version != "" || engine.Agent != "" ||
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0 ||
-		data.Slices.WorkflowPolicy.UseSamples || data.IsDetectionRun || enclavesEnabled(data) ||
+		data.Slices.WorkflowPolicy.UseSamples || enclavesEnabled(data) ||
 		!isFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
-		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.BashDisabled {
+		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.effectiveTools().bashDisabled {
 		return false
 	}
 	// These engines read explicitly routed files, not ambient skill directories.
@@ -96,7 +97,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 		return "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"
 	case data.Slices.Plugins.Enabled() || len(ambientFolders(data)) != 0 || data.Slices.Skills.Enabled():
 		return "plugins, ambient folders, and external skills are unsupported"
-	case data.Slices.WorkflowPolicy.UseSamples || data.IsDetectionRun:
+	case data.Slices.WorkflowPolicy.UseSamples:
 		return "sample and detection jobs are unsupported"
 	case isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data):
 		return "requires XPIA prompt protection"
@@ -108,7 +109,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 }
 
 func systemPromptSandboxSupported(data *WorkflowData) bool {
-	if len(collectMCPServerConfiguredMounts(data.Tools)) != 0 || data.Slices.MCPScripts.Enabled() {
+	if len(collectMCPServerConfiguredMounts(data.Tools.mcpConnectionTools())) != 0 || data.Slices.MCPScripts.Enabled() {
 		return false
 	}
 	if gateway := data.Slices.Sandbox.MCP; gateway != nil {
@@ -141,10 +142,10 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 	features := map[string]any{
 		"xpia":                 !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data),
 		"webhook":              len(data.Connectors.WebhookSubscriptions) > 0,
-		"playwright":           hasPlaywrightTool(data.ParsedTools),
-		"playwright-cli":       isPlaywrightCLIMode(data.Tools),
+		"playwright":           hasPlaywrightTool(data.Tools),
+		"playwright-cli":       hasPlaywrightTool(data.Tools),
 		"firewall":             isFirewallEnabled(data),
-		"github":               hasGitHubTool(data.ParsedTools),
+		"github":               hasGitHubTool(data.Tools),
 		"github-proxy":         isGitHubCLIModeEnabled(data),
 		"github-cli":           slices.Contains(cliOnly, constants.GitHubMCPServerID.String()),
 		"safe-outputs-cli":     !engineSupportsMCPToolCalls(c.engineCatalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
@@ -157,7 +158,7 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 	if c.trialMode {
 		features["trial-repository"] = c.trialLogicalRepoSlug
 	}
-	if !data.BashDisabled {
+	if !data.effectiveTools().bashDisabled {
 		features["mcp-cli"] = cliServers
 	}
 	features["checkouts"] = checkouts
@@ -298,12 +299,9 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 		return nil
 	}
 	tools := make(map[string]any)
-	for name, builder := range handlerRegistry {
-		if name == "create_report_incomplete_issue" {
-			// This downstream handler is not registered as an agent-facing tool.
-			continue
-		}
-		if handler := builder(config); handler != nil {
+	for _, row := range safeOutputHandlers {
+		if handler := row.typed.build(config); handler != nil {
+			name := row.ToolName
 			tools[name] = handler["max"]
 		}
 	}
@@ -320,8 +318,9 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 		tools[name] = 1
 	}
 	shared := make(map[string]any)
-	for _, family := range []string{"dispatch_workflow", "call_workflow"} {
-		handler := handlerRegistry[family](config)
+	for _, row := range []safeOutputHandlerDescriptor{dispatchWorkflowHandler, callWorkflowHandler} {
+		family := row.ToolName
+		handler := row.typed.build(config)
 		if workflows, ok := handler["workflows"].([]string); ok && len(workflows) > 0 {
 			delete(tools, family)
 			for _, name := range workflows {

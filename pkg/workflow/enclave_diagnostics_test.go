@@ -96,7 +96,7 @@ func TestEnclaveDiagnosticsWrapperHelperReleaseBoundary(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 180)
 			data.Slices.Sandbox.Agent.Version = tc.version
 			data.Slices.Network.Firewall.Version = tc.version
-			step := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), data), "\n")
+			step := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data)), "\n")
 			assert.Equal(t, tc.helper, strings.Contains(step, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, step, "--rootless")
 			assert.NotContains(t, step, "GH_TOKEN")
@@ -109,7 +109,7 @@ func TestEnclaveDiagnosticsConfig(t *testing.T) {
 	for _, enabled := range []*bool{nil, new(false), new(true)} {
 		data := publicDiagnosticsWorkflowData()
 		data.Slices.Sandbox.Agent.EnclaveDebugPublic = enabled
-		config, err := BuildAWFConfigJSON(AWFCommandConfig{WorkflowData: data, EngineName: "copilot"})
+		config, err := BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data), EngineName: "copilot"})
 		require.NoError(t, err)
 		var decoded map[string]any
 		require.NoError(t, json.Unmarshal([]byte(config), &decoded))
@@ -118,11 +118,11 @@ func TestEnclaveDiagnosticsConfig(t *testing.T) {
 	data := publicDiagnosticsWorkflowData()
 	data.Slices.Sandbox.Agent.EnclaveDebugPublic = nil
 	data.Slices.Enclaves.Entries[0].Repos[0].Sensitivity = "confidential"
-	config, err := BuildAWFConfigJSON(AWFCommandConfig{WorkflowData: data, EngineName: "copilot"})
+	config, err := BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data), EngineName: "copilot"})
 	require.NoError(t, err)
 	require.Contains(t, config, `"enclaveDebugPublic":false`)
 	data.Slices.Enclaves.Entries = nil
-	config, err = BuildAWFConfigJSON(AWFCommandConfig{WorkflowData: data, EngineName: "copilot"})
+	config, err = BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data), EngineName: "copilot"})
 	require.NoError(t, err)
 	require.NotContains(t, config, "enclaveDebugPublic")
 }

@@ -28,11 +28,11 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			Tools:        make(map[string]any),
+			Tools:        NewTools(make(map[string]any)),
 			SafeOutputs:  nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -81,7 +81,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 					}},
 			}
 
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 			stepContent := strings.Join([]string(steps[0]), "\n")
 
 			if !strings.Contains(stepContent, `GH_AW_COPILOT_SRC="$(command -v copilot 2>/dev/null || true)"`) {
@@ -116,7 +116,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		stepContent := strings.Join([]string(steps[0]), "\n")
 
 		if strings.Contains(stepContent, "GH_AW_COPILOT_BIN") {
@@ -131,10 +131,10 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				ID:            "copilot",
 				HarnessScript: "custom_copilot_harness.cjs",
 			},
-			Tools: make(map[string]any),
+			Tools: NewTools(make(map[string]any)),
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -160,10 +160,10 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				ID:      "copilot",
 				Command: `bash -lc 'echo custom command'`,
 			},
-			Tools: make(map[string]any),
+			Tools: NewTools(make(map[string]any)),
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -235,8 +235,8 @@ func TestCopilotGeneratedHarnessCommandSupportsSpacedRunnerPaths(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			commandName, _ := engine.resolveCopilotCommand(tc.workflowData, true)
-			command := copilotBinaryPathSetup + "\n" + engine.buildCopilotExecPrefix(tc.workflowData, commandName)
+			commandName, _ := engine.resolveCopilotCommand(NewMainEngineRun(tc.workflowData), true)
+			command := copilotBinaryPathSetup + "\n" + engine.buildCopilotExecPrefix(NewMainEngineRun(tc.workflowData), commandName)
 			cmd := exec.Command("bash", "-c", command)
 			cmd.Env = append(os.Environ(),
 				"GH_AW_NODE_BIN="+nodePath,
@@ -284,11 +284,11 @@ func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
 					EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: sdk},
 					Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}},
 				}
-				commandName, _ := engine.resolveCopilotCommand(data, true)
+				commandName, _ := engine.resolveCopilotCommand(NewMainEngineRun(data), true)
 				invocation := buildAWFInvocationCommand(buildAWFCommandScriptInput{
-					awfCommand:          GetAWFCommandPrefix(data),
-					awfArgs:             BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", WorkflowData: data}),
-					shellWrappedCommand: WrapCommandInShell(engine.buildCopilotExecPrefix(data, commandName)),
+					awfCommand:          GetAWFCommandPrefix(NewMainEngineRun(data)),
+					awfArgs:             BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}),
+					shellWrappedCommand: WrapCommandInShell(engine.buildCopilotExecPrefix(NewMainEngineRun(data), commandName)),
 					logFile:             filepath.Join(t.TempDir(), "agent.log"),
 				})
 
@@ -345,7 +345,7 @@ set -o pipefail
 				}
 				require.Equal(t, want, args)
 
-				oldScript := strings.Replace(script, GetAWFCommandPrefix(data),
+				oldScript := strings.Replace(script, GetAWFCommandPrefix(NewMainEngineRun(data)),
 					`sudo --preserve-env /usr/bin/env PATH="$PATH" /usr/local/bin/awf`, 1)
 				oldCmd := exec.Command("bash", "--noprofile", "--norc", "-c", oldScript)
 				oldCmd.Env = cmd.Env

@@ -349,9 +349,9 @@ func TestBuildCustomJobsDoesNotAutoAddActivationToOutputReferencedJobs(t *testin
 	}
 
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		// precompute has no explicit needs and its output is referenced in the markdown
 		MarkdownContent: "Action: ${{ needs.precompute.outputs.action }}",
 		Jobs: map[string]any{

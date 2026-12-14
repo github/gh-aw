@@ -95,7 +95,8 @@ func isThreatDetectionExplicitlyDisabledInConfigs(configs []string) bool {
 // threatDetectionAllowedDomains is the compiler's fixed detector policy. Inference,
 // including custom endpoints, goes through the API proxy. Main-agent network,
 // tool, runtime and provider settings never add detector egress permissions.
-func threatDetectionAllowedDomains(engineID string, data *WorkflowData) string {
+func threatDetectionAllowedDomains(engineID string, input engineInput) string {
+	data := engineSettings(input)
 	switch engineID {
 	case string(constants.CopilotEngine):
 		if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
@@ -116,28 +117,19 @@ func threatDetectionAllowedDomains(engineID string, data *WorkflowData) string {
 // engine env and detection-specific overrides, inheriting main engine settings
 // only when both configurations resolve to the same engine ID.
 //
-// Detection values take precedence when keys overlap. For the same engine, when detectionEnv is empty,
-// it still returns a copy of the main env map to avoid aliasing/mutation of the
-// parent WorkflowData.EngineConfig.Env by downstream detection-specific updates.
+// Detector overrides win. Provider setup may add bindings, so never alias either input.
 func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectionEnv map[string]string) map[string]string {
-	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.Env) == 0 {
-		return detectionEnv
+	mainEnv := getEngineEnvOverrides(data)
+	if len(mainEnv) == 0 || !sameThreatDetectionEngine(data, engineID) {
+		return maps.Clone(detectionEnv)
 	}
-	mainEnv := data.EngineConfig.Env
-	if !sameThreatDetectionEngine(data, engineID) {
-		return detectionEnv
-	}
-	if len(detectionEnv) == 0 {
-		return maps.Clone(mainEnv)
-	}
-
-	merged := make(map[string]string, len(mainEnv)+len(detectionEnv))
-	maps.Copy(merged, mainEnv)
+	merged := maps.Clone(mainEnv)
 	maps.Copy(merged, detectionEnv)
 	return merged
 }
 
-func resolveWorkflowEngineProvider(data *WorkflowData, engineID string) (LLMProvider, bool) {
+func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvider, bool) {
+	data := engineSettings(input)
 	if data == nil {
 		return "", false
 	}
@@ -155,42 +147,44 @@ func resolveWorkflowEngineProvider(data *WorkflowData, engineID string) (LLMProv
 	}
 }
 
-// buildExternalDetectorWorkflowData creates the base WorkflowData for an external
-// detector step. It calls buildThreatDetectionWorkflowData and then applies the
-// detection engine config, env, and APITarget inheritance that is shared by both
-// the install step and the execution step. Callers add step-specific overrides
-// (such as network permissions or mounts) on top of the returned value.
-func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *WorkflowData {
-	return buildExternalDetectorWorkflowDataWithPins(data, engineID, actionPinServices{})
+// Installation and provider validation need the detector's setup settings,
+// without execution-only mounts or runtime model fallback expressions.
+func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
+	return bundledDetectorSetupWithPins(data, engineID, actionPinServices{})
 }
 
-func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID string, pins actionPinServices) *WorkflowData {
+func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
-	d := buildThreatDetectionWorkflowDataWithPins(data, engineID, pins)
+	run := newDetectorSetup(data, engineID, bundledDetection, pins)
+	configureBundledDetector(data, run)
+	return run
+}
+
+func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
+	config := resolveExternalDetectorEngineConfig(data, id)
+	// Bundled detection installs the standard CLI even when the main agent runs a custom command.
+	if (config.ID == "copilot" || config.ID == "gemini" || config.ID == "pi") && config.Command != "" {
+		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", config.ID)
+		config.Command = ""
+	}
+	return config
+}
+
+func configureBundledDetector(data *WorkflowData, d *EngineRun) {
+	engineID := ResolveEngineID(d)
 	// Preserve explicit policy only for bundled detection, alongside the shared
 	// builder's OTLP exclusions, without aliasing the source workflow's slice.
 	d.Slices.ExcludedEnv = d.Slices.ExcludedEnv.Prepend(data.Slices.ExcludedEnv.Names...)
-	d.Tools = map[string]any{
-		"bash": []any{"*"},
-	}
-	d.EngineConfig = resolveExternalDetectorEngineConfig(data, engineID)
 	if d.EngineConfig.Auth == nil && data.EngineConfig != nil &&
 		sameThreatDetectionEngine(data, engineID) && data.EngineConfig.Auth != nil {
 		auth := *data.EngineConfig.Auth
 		d.EngineConfig.Auth = &auth
-	}
-	// Keep the standard CLI for detection, even if the primary agent
-	// runs a custom command.
-	if (engineID == "copilot" || engineID == "gemini") && d.EngineConfig.Command != "" {
-		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", engineID)
-		d.EngineConfig.Command = ""
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
 		d.Model = data.SafeOutputs.ThreatDetection.Model
 	} else if !isModelRoutingDynamic(data) {
 		d.Model = inheritedDetectionModel(data, engineID)
 	}
-	d.EngineConfig.Env = mergeThreatDetectionEngineEnv(data, engineID, d.EngineConfig.Env)
 	if d.EngineConfig.Env == nil {
 		d.EngineConfig.Env = make(map[string]string)
 	}
@@ -198,7 +192,7 @@ func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID stri
 		configurePiDetection(d, data)
 	}
 	if engineID == "gemini" {
-		d.Tools = map[string]any{"bash": []any{"threat_detection_result"}, "edit": map[string]any{}}
+		d.Tools.Bash = &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}
 		d.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(d)
 		// Preserve the upstream API target while forcing the CLI through AWF.
 		d.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, d)
@@ -223,18 +217,9 @@ func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID stri
 	if d.EngineConfig.APITarget == "" && !explicitAPITarget && data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
 		d.EngineConfig.APITarget = data.EngineConfig.APITarget
 	}
-	d.Slices.Budgets = buildDetectionBudgets(data)
-	if d.EngineConfig.deprecatedMaxTurns != "" {
-		d.Slices.Budgets.MaxTurns = d.EngineConfig.deprecatedMaxTurns
-	}
-	applyDetectorProxyLimit(data, d, engineID)
-	if d.EngineConfig.HarnessMaxRetries == "" {
-		d.EngineConfig.HarnessMaxRetries = "0"
-	}
-	return d
 }
 
-func applyDetectorProxyLimit(data, d *WorkflowData, engineID string) {
+func applyDetectorProxyLimit(data *WorkflowData, limits *budgets.Config, engineID string) {
 	var maxTurns *int
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil {
 		maxTurns = data.SafeOutputs.ThreatDetection.MaxTurns
@@ -246,7 +231,7 @@ func applyDetectorProxyLimit(data, d *WorkflowData, engineID string) {
 		// Preserve the built-in proxy default unless a turn limit was requested.
 		return
 	}
-	d.Slices.Budgets.MaxRuns = limit
+	limits.MaxRuns = limit
 }
 
 // resolveExternalDetectorEngineConfig determines the EngineConfig used to install and

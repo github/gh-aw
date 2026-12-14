@@ -397,7 +397,7 @@ func TestBehaviorEngineGitHubTransportEffectiveRules(t *testing.T) {
 						EngineConfig: &EngineConfig{ID: tt.name},
 						Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: config.allowed, Blocked: config.blocked, ExplicitlyDefined: true}},
 					}
-					command := engine.buildFirewallCommand(frontmatter.Engine.Behaviors.Execution, data, "/tmp/gh-aw/agent-stdio.log", "agent", UniversalLLMBackendCopilot)
+					command := engine.buildFirewallCommand(frontmatter.Engine.Behaviors.Execution, NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log", "agent", UniversalLLMBackendCopilot)
 					allowed := firewallDomainRules(t, command, "allowDomains")
 					if len(config.allowed) == 0 {
 						assert.ElementsMatch(t, tt.expected, allowed)

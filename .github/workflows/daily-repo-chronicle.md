@@ -57,8 +57,6 @@ imports:
   - shared/trends.md
   - shared/otlp.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 evals:
   - id: activity_collected
     question: Did the agent collect daily repository activity including commits, PRs, issues, and discussions?

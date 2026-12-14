@@ -136,9 +136,9 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 							},
 						},
 					}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{}, // Add MCP server to satisfy validation
-				},
+				}),
 			},
 			wantErr: false,
 		},
@@ -159,9 +159,9 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 							ID: "awf",
 						},
 					}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{}, // Add MCP server to satisfy validation
-				},
+				}),
 			},
 			wantErr: false,
 		},
@@ -262,7 +262,7 @@ func TestCopilotEngineWithCustomMounts(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) < 1 {
 			t.Fatal("Expected at least 1 execution step")
@@ -299,7 +299,7 @@ func TestCopilotEngineWithCustomMounts(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
@@ -343,7 +343,7 @@ func TestCopilotEngineWithCustomMounts(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")

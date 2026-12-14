@@ -153,7 +153,7 @@ func TestWorkflowBuildersDeriveGitHubAppOwnerFromCheckoutRepository(t *testing.T
 				},
 			},
 		}}},
-		ParsedTools: &Tools{
+		Tools: &Tools{
 			GitHub: &GitHubToolConfig{
 				Mode: "local",
 				GitHubApp: &GitHubAppConfig{

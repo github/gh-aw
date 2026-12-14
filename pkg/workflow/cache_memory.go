@@ -27,8 +27,8 @@ func generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
 
 	// Extract GitHub guard policy for integrity-aware cache key generation.
 	var githubConfig *GitHubToolConfig
-	if data.ParsedTools != nil {
-		githubConfig = data.ParsedTools.GitHub
+	if data.Tools != nil {
+		githubConfig = data.Tools.GitHub
 	}
 	integrityLevel := cacheIntegrityLevel(githubConfig)
 	for i, cache := range data.Slices.Memory.Cache.Caches {
@@ -514,8 +514,8 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 
 		// Generate cache key using integrity-aware format (matches generateCacheMemorySteps)
 		var githubConfig *GitHubToolConfig
-		if data.ParsedTools != nil {
-			githubConfig = data.ParsedTools.GitHub
+		if data.Tools != nil {
+			githubConfig = data.Tools.GitHub
 		}
 		cacheKey := computeIntegrityCacheKey(cache, githubConfig)
 

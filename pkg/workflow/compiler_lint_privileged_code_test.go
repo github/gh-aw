@@ -29,7 +29,7 @@ func TestCompilerLintPrivilegedCodeDiagnostics(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{Tools: map[string]any{"github": map[string]any{"min-integrity": "approved"}}, ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"min-integrity": "approved"}}), ParsedFrontmatter: &FrontmatterConfig{}}
 			compiler := NewCompiler(WithLint(true))
 			require.NoError(t, compiler.lintCompiledWorkflow(data, tt.source, "test.md"))
 			require.Equal(t, 1, compiler.GetWarningCount(), "default compiler lint must report the new warning")

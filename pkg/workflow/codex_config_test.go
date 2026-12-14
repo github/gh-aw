@@ -64,7 +64,7 @@ func TestCodexNativeConfigStructuralOverrides(t *testing.T) {
 		},
 		ToolsTimeout: "120",
 	}
-	config, err := engine.buildNativeConfig(data, []string{"github"})
+	config, err := engine.buildNativeConfig(NewMainEngineRun(data), []string{"github"})
 	require.NoError(t, err)
 	payload, err := json.Marshal(config)
 	require.NoError(t, err)
@@ -94,22 +94,22 @@ func TestCodexNativeConfigStructuralOverrides(t *testing.T) {
 
 func TestCodexWebFetchNativeConfigDefaults(t *testing.T) {
 	data := &WorkflowData{
-		Tools:               map[string]any{"web-fetch": nil},
+		Tools:               NewTools(map[string]any{"web-fetch": nil}),
 		Slices:              FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		ToolsTimeout:        "90",
 		ToolsStartupTimeout: "180",
 		EngineConfig:        &EngineConfig{ID: "codex", Config: "[mcp_servers.web-fetch]\ntool_timeout_sec = 240\n"},
 	}
-	config, err := NewCodexEngine().buildNativeConfig(data, nil)
+	config, err := NewCodexEngine().buildNativeConfig(NewMainEngineRun(data), nil)
 	require.NoError(t, err)
 	server := config.Defaults["mcp_servers"].(map[string]any)["web-fetch"].(map[string]any)
 	assert.Equal(t, 90, server["tool_timeout_sec"])
 	assert.Equal(t, 180, server["startup_timeout_sec"])
 	assert.Contains(t, config.Overrides["mcp_servers"], "web-fetch")
 
-	data.Tools["web-fetch"] = false
+	data.Tools = NewTools(map[string]any{"web-fetch": false})
 	data.EngineConfig.Config = ""
-	config, err = NewCodexEngine().buildNativeConfig(data, nil)
+	config, err = NewCodexEngine().buildNativeConfig(NewMainEngineRun(data), nil)
 	require.NoError(t, err)
 	assert.NotContains(t, config.Defaults["mcp_servers"], "web-fetch")
 }
@@ -166,7 +166,7 @@ func TestCodexGitHubInferenceUsesDirectShellTools(t *testing.T) {
 				Name:         "provider-tool-config",
 				Model:        test.model,
 				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: test.provider},
-				BashDisabled: test.disableShell,
+				Tools:        &Tools{bashDisabled: test.disableShell},
 			}
 			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
@@ -199,13 +199,13 @@ func TestCodexGitHubInferenceRejectsExecToolOverride(t *testing.T) {
 		`model_catalog_json = "/custom/models.json"`,
 	} {
 		t.Run(config, func(t *testing.T) {
-			_, err := NewCodexEngine().buildNativeConfig(&WorkflowData{
+			_, err := NewCodexEngine().buildNativeConfig(NewMainEngineRun(&WorkflowData{
 				Model: "copilot/gpt-5.6-sol",
 				EngineConfig: &EngineConfig{
 					ID:     "codex",
 					Config: config,
 				},
-			}, nil)
+			}), nil)
 			require.ErrorContains(t, err, "exec custom tool")
 		})
 	}
@@ -215,14 +215,14 @@ func TestCodexGitHubInferenceShellOverrides(t *testing.T) {
 	for _, disabled := range []bool{false, true} {
 		for _, enabled := range []bool{false, true} {
 			data := &WorkflowData{
-				Model:        "copilot/gpt-5.6-terra",
-				BashDisabled: disabled,
+				Model: "copilot/gpt-5.6-terra",
+				Tools: &Tools{bashDisabled: disabled},
 				EngineConfig: &EngineConfig{
 					ID:     "codex",
 					Config: fmt.Sprintf("[features]\nshell_tool = %t", enabled),
 				},
 			}
-			config, err := NewCodexEngine().buildNativeConfig(data, nil)
+			config, err := NewCodexEngine().buildNativeConfig(NewMainEngineRun(data), nil)
 			if disabled && enabled {
 				require.ErrorContains(t, err, "tools.bash is disabled")
 			} else {
@@ -322,11 +322,10 @@ func TestCodexGitHubDirectToolCatalogConfiguration(t *testing.T) {
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 
 	for _, configOnly := range []bool{false, true} {
-		step, err := NewCodexEngine().renderConfigurationStep(&WorkflowData{
-			IsDetectionRun: configOnly,
-			Model:          "copilot/gpt-5.6-sol",
-			EngineConfig:   &EngineConfig{ID: "codex", Env: map[string]string{"CODEX_HOME": home}},
-		}, nil, configOnly)
+		step, err := NewCodexEngine().renderConfigurationStep(testRun(testRunPhase(configOnly, false), &WorkflowData{
+			Model:        "copilot/gpt-5.6-sol",
+			EngineConfig: &EngineConfig{ID: "codex", Env: map[string]string{"CODEX_HOME": home}},
+		}), nil, configOnly)
 		require.NoError(t, err)
 		rendered := strings.Join(step, "\n")
 		assert.Less(t, strings.Index(rendered, "--direct-tools"), strings.Index(rendered, "--bootstrap"))
@@ -376,7 +375,7 @@ func TestCodexNativeConfigShellEnvironment(t *testing.T) {
 		Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"OMITTED"}}},
 	}
 
-	config, err := NewCodexEngine().buildNativeConfig(data, nil)
+	config, err := NewCodexEngine().buildNativeConfig(NewMainEngineRun(data), nil)
 	require.NoError(t, err)
 	policy := config.Defaults["shell_environment_policy"].(map[string]any)
 	assert.Equal(t, "all", policy["inherit"])
@@ -393,12 +392,12 @@ func TestCodexNativeConfigShellEnvironment(t *testing.T) {
 func TestCodexNativeConfigCanonicalFiltersAcrossSetupModes(t *testing.T) {
 	for _, mode := range []string{"--bootstrap", "gateway", "--config-only"} {
 		t.Run(mode, func(t *testing.T) {
-			config, err := NewCodexEngine().buildNativeConfig(&WorkflowData{
+			config, err := NewCodexEngine().buildNativeConfig(NewMainEngineRun(&WorkflowData{
 				Name: "filter-policy",
 				EngineConfig: &EngineConfig{
 					Config: "[shell_environment_policy.filters]\nPATH = \"include\"\n\"PRIVATE_*\" = \"exclude\"",
 				},
-			}, []string{"github"})
+			}), []string{"github"})
 			require.NoError(t, err)
 			payload, err := json.Marshal(config)
 			require.NoError(t, err)
@@ -446,10 +445,10 @@ func TestCodexNativeConfigCanonicalFiltersAcrossSetupModes(t *testing.T) {
 func TestCodexNativeConfigExcludesEnvironmentWithoutOverrides(t *testing.T) {
 	for _, env := range []map[string]string{nil, {}, {"CUSTOM_REGION": "east", "CUSTOM_MODE": "test", "PATH": "/custom/bin"}} {
 		t.Run(fmt.Sprintf("overrides-%d", len(env)), func(t *testing.T) {
-			names := codexShellEnvironmentVars(&WorkflowData{
+			names := codexShellEnvironmentVars(NewMainEngineRun(&WorkflowData{
 				EngineConfig: &EngineConfig{Env: env},
 				Slices:       FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"PATH", "HOME", "CUSTOM_REGION"}}},
-			})
+			}))
 			assert.NotContains(t, names, "PATH")
 			assert.NotContains(t, names, "HOME")
 			assert.NotContains(t, names, "CUSTOM_REGION")
@@ -459,12 +458,11 @@ func TestCodexNativeConfigExcludesEnvironmentWithoutOverrides(t *testing.T) {
 }
 
 func TestCodexDetectionConfigKeepsInferenceSettingsWithoutAgentMCP(t *testing.T) {
-	config, err := NewCodexEngine().buildNativeConfig(&WorkflowData{
-		IsDetectionRun: true,
+	config, err := NewCodexEngine().buildNativeConfig(testRun(runPhaseDetection, &WorkflowData{
 		EngineConfig: &EngineConfig{
 			Config: "model_reasoning_effort = \"high\"\n[mcp_servers.github]\ntool_timeout_sec = 180\n",
 		},
-	}, nil)
+	}), nil)
 	require.NoError(t, err)
 	assert.Equal(t, "high", config.Overrides["model_reasoning_effort"])
 	assert.NotContains(t, config.Overrides, "mcp_servers")
@@ -473,7 +471,7 @@ func TestCodexDetectionConfigKeepsInferenceSettingsWithoutAgentMCP(t *testing.T)
 func TestCodexModelArgumentsDoNotDuplicateCompilerModel(t *testing.T) {
 	for _, args := range [][]string{{"-m", "gpt-5.4"}, {"--model=gpt-5.4"}, {"--model", "gpt-5.4"}, {"-m=gpt-5.4"}, {"-mgpt-5.4"}} {
 		data := &WorkflowData{EngineConfig: &EngineConfig{Args: args}}
-		command := NewCodexEngine().buildCodexCommand(data, "codex", "codex_harness.cjs", false, "MODEL", "")
+		command := NewCodexEngine().buildCodexCommand(NewMainEngineRun(data), "codex", "codex_harness.cjs", false, "MODEL", "")
 		assert.NotContains(t, command, `${MODEL:+ --model "$MODEL"}`)
 		assert.Contains(t, command, strings.Join(args, " "))
 	}
@@ -482,9 +480,9 @@ func TestCodexModelArgumentsDoNotDuplicateCompilerModel(t *testing.T) {
 
 func TestCodexExplicitProviderMarker(t *testing.T) {
 	for _, provider := range []LLMProvider{"", LLMProviderOpenAI, LLMProviderGitHub} {
-		env := NewCodexEngine().buildCodexExecutionEnv(&WorkflowData{
+		env := NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(&WorkflowData{
 			EngineConfig: &EngineConfig{ID: "codex", LLMProvider: provider},
-		}, true, false, "MODEL")
+		}), true, false, "MODEL")
 		if provider == "" {
 			assert.NotContains(t, env, "GH_AW_LLM_PROVIDER_EXPLICIT")
 		} else {
@@ -504,7 +502,7 @@ func TestCodexExecutionEnvKeepsValidatedCodexHomeAfterOverrides(t *testing.T) {
 		}},
 	}
 
-	env := NewCodexEngine().buildCodexExecutionEnv(data, false, false, "MODEL")
+	env := NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(data), false, false, "MODEL")
 
 	assert.Equal(t, constants.TmpMcpConfigDir, env["CODEX_HOME"])
 }
@@ -532,10 +530,10 @@ func TestCodexNativeConfigValidation(t *testing.T) {
 		"[model_providers.openai-proxy]\nbase_url = \"https://example.com\"",
 	} {
 		t.Run(config, func(t *testing.T) {
-			_, err := NewCodexEngine().buildNativeConfig(&WorkflowData{
+			_, err := NewCodexEngine().buildNativeConfig(NewMainEngineRun(&WorkflowData{
 				EngineConfig: &EngineConfig{Config: config},
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-			}, []string{"github"})
+			}), []string{"github"})
 			require.Error(t, err)
 		})
 	}
@@ -575,7 +573,6 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	data := &WorkflowData{
 		Name:         "plugins-order",
-		AI:           "codex",
 		EngineConfig: &EngineConfig{ID: "codex"},
 		Slices:       testPluginSlices("octo-org/agent-plugin@" + testPluginSHA),
 	}
@@ -600,7 +597,7 @@ func TestCodexAPITargetUsesEffectiveProvider(t *testing.T) {
 			data := &WorkflowData{EngineConfig: &EngineConfig{
 				ID: "codex", LLMProvider: provider, APITarget: "llm.example.test",
 			}}
-			serialized, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "codex", WorkflowData: data})
+			serialized, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "codex", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			var config AWFConfigFile
 			require.NoError(t, json.Unmarshal([]byte(serialized), &config))

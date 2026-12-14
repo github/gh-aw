@@ -214,9 +214,9 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 			}
 			document, err := aw.Parse("---\n" + tt.policy + authored + "checkout: false\n---\nReview.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}, Tools: tt.resolved, Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
+			data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}, Tools: NewTools(tt.resolved), Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
 			if tt.name == "comment disabled GitHub" {
-				data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+				data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
 			}
 			content := "on: " + tt.trigger + "\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n"
 			compiler := NewCompiler(WithLint(true))
@@ -684,10 +684,14 @@ Maintain the repository.
 	require.NoError(t, err)
 	require.Contains(t, string(lock), "persist-credentials: true")
 	require.Contains(t, string(lock), "Configure Git credentials")
-	require.NotEmpty(t, compiler.prCheckoutLintBlock)
+	job, ok := compiler.jobManager.GetJob("safe_outputs")
+	require.True(t, ok)
+	require.NotEmpty(t, job.emittedCheckoutOrigins)
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ntools:\n  github: false\n---\nNo PR checkout.\n"), 0o600))
 	require.NoError(t, compiler.CompileWorkflow(path))
-	require.Empty(t, compiler.prCheckoutLintBlock, "compiler reuse must not preserve a previous workflow's exception")
+	if job, ok = compiler.jobManager.GetJob("safe_outputs"); ok {
+		require.Empty(t, job.emittedCheckoutOrigins, "compiler reuse must not preserve a previous workflow's exemption")
+	}
 }
 
 func TestCompilerLintGeneratedPRCheckoutTransformations(t *testing.T) {

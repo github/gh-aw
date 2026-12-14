@@ -71,14 +71,14 @@ func normalizeCopilotBashCommand(cmdStr string) string {
 // computeCopilotToolArguments computes the --allow-tool arguments for Copilot CLI based on tool configurations.
 // It handles bash/shell tools, edit tools, safe outputs, mcp-scripts, and MCP server tools.
 // Returns a sorted list of arguments ready to be passed to the Copilot CLI.
-func (e *CopilotEngine) computeCopilotToolArguments(workflowData *WorkflowData) []string { //nolint:largefunc // Existing engine permission mapping is intentionally centralized.
+func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []string { //nolint:largefunc // Existing engine permission mapping is intentionally centralized.
 	tools := workflowData.engineVisibleTools()
 	copilotEngineToolsLog.Printf("Computing tool arguments: tools=%d", len(tools))
 
 	var args []string
 	hasRestrictedBashAllowlist := false
 	hasUnrestrictedBash := false
-	bashDisabled := workflowData.BashDisabled
+	bashDisabled := workflowData.effectiveTools().bashDisabled
 
 	// Check if bash has wildcard - if so, use --allow-all-tools in CLI mode.
 	// SDK mode and restricted-network workflows must keep shell permission scoped
@@ -162,7 +162,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *WorkflowData) 
 
 	// Handle safe_outputs MCP server - allow all tools if safe outputs are enabled
 	// This includes both safeOutputs config and safeOutputs.Jobs
-	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
+	if workflowData.safeOutputsEnabled {
 		copilotEngineToolsLog.Print("Safe-outputs enabled, adding MCP server permission")
 		args = append(args, "--allow-tool", constants.SafeOutputsMCPServerID.String())
 	}
@@ -206,7 +206,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *WorkflowData) 
 		// GitHub is a special case - it's an MCP server but doesn't have explicit MCP config in the workflow
 		// It gets MCP configuration through the parser's processBuiltinMCPTool
 		if toolName == "github" {
-			if _, explicitlyDisabled := workflowData.ExplicitlyDisabledTools["github"]; explicitlyDisabled {
+			if _, explicitlyDisabled := workflowData.effectiveTools().explicitlyDisabledTools["github"]; explicitlyDisabled {
 				continue
 			}
 			if toolConfigMap, ok := toolConfig.(map[string]any); ok {

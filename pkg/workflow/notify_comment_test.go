@@ -287,9 +287,9 @@ func TestConclusionJob(t *testing.T) {
 func TestConclusionJobRunsForSkillInstallFailures(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI:          "copilot",
-		Slices:      testSkillSlices("owner/repo/skills/example@deadbeef"),
-		SafeOutputs: &SafeOutputsConfig{},
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		Slices:       testSkillSlices("owner/repo/skills/example@deadbeef"),
+		SafeOutputs:  &SafeOutputsConfig{},
 	}
 
 	condition := RenderCondition(compiler.buildConclusionJobCondition(data, string(constants.AgentJobName), nil))
@@ -1409,7 +1409,7 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 				WorkflowID:                  tt.workflowID,
 				ConcurrencyJobDiscriminator: tt.discriminator,
 				Slices:                      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
-				Tools:                       tt.tools,
+				Tools:                       NewTools(tt.tools),
 				SafeOutputs: &SafeOutputsConfig{
 					MissingTool:          &MissingToolConfig{},
 					ReportFailureAsIssue: tt.reportFailure,

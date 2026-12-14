@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,6 +36,118 @@ func TestActionCache(t *testing.T) {
 	_, found = cache.Get("actions/unknown", "v1")
 	if found {
 		t.Error("Expected cache miss for unknown action")
+	}
+}
+
+func TestActionCacheConcurrentMetadata(t *testing.T) {
+	cache := NewActionCache(t.TempDir())
+	const repo = "owner/action"
+	sha := strings.Repeat("a", 40)
+	var wg sync.WaitGroup
+	for _, name := range []string{"title", "body"} {
+		wg.Go(func() {
+			metadata := &actionYAMLFile{
+				Inputs:      map[string]*ActionYAMLInput{name: {Required: true}},
+				Description: name,
+			}
+			for range 100 {
+				cache.setActionMetadata(repo, "v1", sha, metadata)
+				cache.SetContainerPin("image", name, "image@"+name)
+				entry, ok := cache.getEntry(repo + "@v1")
+				if !ok || entry.SHA != sha || entry.Inputs[entry.ActionDescription] == nil {
+					t.Errorf("inconsistent action metadata: %+v", entry)
+					return
+				}
+				if _, newest, found := cache.FindNewestEntryForRepo(repo); !found || newest.Version != "v1" {
+					t.Errorf("missing newest pin: %+v", newest)
+				}
+				if _, anyPin, found := cache.FindAnyEntryForRepo(repo); !found || anyPin.Inputs[anyPin.ActionDescription] == nil {
+					t.Errorf("inconsistent implicit pin: %+v", anyPin)
+				}
+				if match, found := cache.FindEntryBySHA(repo, sha); !found || match.Inputs[match.ActionDescription] == nil {
+					t.Errorf("inconsistent SHA match: %+v", match)
+				}
+				if pin, ok := cache.GetContainerPin("image"); !ok || pin.PinnedImage != "image@"+pin.Digest {
+					t.Errorf("inconsistent container pin: %+v", pin)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	cache.Set(repo, "v1", "new-sha")
+	cache.setActionMetadata(repo, "v1", sha, &actionYAMLFile{Description: "stale"})
+	if entry, _ := cache.getEntry(repo + "@v1"); entry.SHA != "new-sha" || entry.ActionDescription != "" || entry.Inputs != nil {
+		t.Fatalf("late metadata replaced a newer pin: %+v", entry)
+	}
+}
+
+func TestActionCacheFrozenGeneratedPin(t *testing.T) {
+	const repo = "actions/checkout"
+	embedded, ok := getLatestActionPinByRepo(repo)
+	if !ok {
+		t.Fatal("expected an embedded checkout pin")
+	}
+	for _, version := range []string{"v999.0.0", embedded.Version} {
+		cache := NewActionCache("")
+		compiler := NewCompiler()
+		compiler.actionCache = cache
+		compiler.actionResolver = NewActionResolver(cache)
+		oldSHA, newSHA := strings.Repeat("a", 40), strings.Repeat("b", 40)
+		cache.Set(repo, version, oldSHA)
+		cache.FreezePinView()
+		cache.Set(repo, version, newSHA)
+		pin := compiler.getCachedActionPin(repo, &WorkflowData{})
+		if extractSHAFromPinnedRef(pin) != oldSHA {
+			t.Errorf("generated pin for %s used live SHA: %s", version, pin)
+		}
+		if _, used := compiler.actionResolver.GetUsedCacheKeys()[formatActionCacheKey(repo, version)]; !used {
+			t.Errorf("generated pin not recorded for %s", version)
+		}
+		if sha, err := compiler.actionResolver.ResolveSHA(t.Context(), repo, version); err != nil || sha != newSHA {
+			t.Errorf("explicit pin for %s: %s, %v", version, sha, err)
+		}
+	}
+}
+
+func TestActionCacheFrozenPinView(t *testing.T) {
+	root := t.TempDir()
+	cache := NewActionCache(root)
+	const repo = "owner/action"
+	oldSHA, newSHA := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	cache.Set(repo, "v8.0.0", oldSHA)
+	cache.FreezePinView()
+	cache.Set(repo, "v9.0.0", newSHA)
+
+	if _, entry, ok := cache.FindAnyEntryForRepo(repo); !ok || entry.SHA != oldSHA {
+		t.Fatalf("implicit pin changed: %+v", entry)
+	}
+	if _, entry, ok := cache.FindNewestEntryForRepo(repo); !ok || entry.SHA != oldSHA {
+		t.Fatalf("newest pin changed: %+v", entry)
+	}
+	if version, _ := resolveAdvisoryActionVersion(repo, newSHA, "", cache); version != "" {
+		t.Fatalf("advisory inferred mid-batch version %q", version)
+	}
+	if version, _ := resolveAdvisoryActionVersion(repo, oldSHA, "", cache); version != "v8.0.0" {
+		t.Fatalf("lost pre-batch advisory version: %q", version)
+	}
+	if sha, ok := cache.Get(repo, "v9.0.0"); !ok || sha != newSHA {
+		t.Fatal("exact lookup did not see the new pin")
+	}
+	if err := cache.Save(); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := NewActionCache(root)
+	if err := reloaded.Load(); err != nil {
+		t.Fatal(err)
+	}
+	for version, want := range map[string]string{"v8.0.0": oldSHA, "v9.0.0": newSHA} {
+		if sha, ok := reloaded.Get(repo, version); !ok || sha != want {
+			t.Errorf("missing saved pin for %s", version)
+		}
+	}
+	cache.FreezePinView()
+	if _, entry, ok := cache.FindNewestEntryForRepo(repo); !ok || entry.SHA != newSHA {
+		t.Fatalf("next batch did not see new pin: %+v", entry)
 	}
 }
 

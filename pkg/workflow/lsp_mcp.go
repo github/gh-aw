@@ -18,7 +18,8 @@ const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14
 
 var lspMCPNavigationTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
 
-func lspMCPTools(data *WorkflowData) []string {
+func lspMCPTools(input engineInput) []string {
+	data := engineSettings(input)
 	if lspMCPMutationsAllowed(data) {
 		return slices.Concat(lspMCPNavigationTools, []string{"refactor"})
 	}
@@ -169,7 +170,8 @@ func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
 // The independent MCP container must not weaken agent filesystem policy. Keep
 // Cloud Hypervisor read-only too: a generated allowWrite entry does not prove
 // that every path in the separate MCP checkout mount is writable in the guest.
-func lspMCPMutationsAllowed(data *WorkflowData) bool {
+func lspMCPMutationsAllowed(input engineInput) bool {
+	data := engineSettings(input)
 	if !data.Slices.LSP.MCPRefactor || isCloudHypervisorRuntime(data) {
 		return false
 	}

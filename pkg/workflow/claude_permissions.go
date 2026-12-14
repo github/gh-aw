@@ -4,7 +4,7 @@ import "strings"
 
 // Bare deny rules remove tools from Claude's context before permission-mode approval,
 // so auto, acceptEdits, and bypassPermissions cannot re-enable disabled native tools.
-func claudeDisabledTools(data *WorkflowData, allowed string) []string {
+func claudeDisabledTools(data *EngineRun, allowed string) []string {
 	granted := make(map[string]struct{})
 	for tool := range strings.SplitSeq(allowed, ",") {
 		name, _, _ := strings.Cut(tool, "(")
@@ -15,7 +15,7 @@ func claudeDisabledTools(data *WorkflowData, allowed string) []string {
 		return ok
 	}
 	denied := []string{"AskUserQuestion"}
-	if data.BashDisabled || data.effectiveTools().bashRefused() || !has("Bash") {
+	if data.effectiveTools().bashDisabled || data.effectiveTools().bashRefused() || !has("Bash") {
 		denied = append(denied, "Bash")
 	}
 	for _, tool := range []string{"WebFetch", "WebSearch"} {

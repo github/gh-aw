@@ -42,7 +42,7 @@ func TestClaudeEngine(t *testing.T) {
 
 	// Test installation steps (should have 2 steps: Node.js setup + install;
 	// secret validation is now in the activation job via GetSecretValidationStep)
-	installSteps := engine.GetInstallationSteps(&WorkflowData{})
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{}))
 	if len(installSteps) != 2 {
 		t.Errorf("Expected 2 installation steps for Claude (Node.js setup + install), got %d", len(installSteps))
 	}
@@ -76,7 +76,7 @@ func TestClaudeEngine(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
 	}
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step (execution), got %d", len(steps))
 	}
@@ -167,7 +167,7 @@ func TestClaudeEngineWithOutput(t *testing.T) {
 		Name:        "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{}, // non-nil means hasOutput=true
 	}
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step (execution), got %d", len(steps))
 	}
@@ -186,12 +186,12 @@ func TestClaudeEngineNonAWFKeepsStderrOutOfTranscript(t *testing.T) {
 	engine := NewClaudeEngine()
 	workflowData := &WorkflowData{Name: "test-workflow"}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
 
 	stepContent := strings.Join([]string(steps[0]), "\n")
 	assert.Contains(t, stepContent, "--debug-file /tmp/gh-aw/claude-debug.log")
-	assert.Contains(t, stepContent, `${GH_AW_MODEL_DETECTION_CLAUDE:+ --model "$GH_AW_MODEL_DETECTION_CLAUDE"} | tee -a /tmp/gh-aw/agent-stdio.log`)
+	assert.Contains(t, stepContent, `${GH_AW_MODEL_AGENT_CLAUDE:+ --model "$GH_AW_MODEL_AGENT_CLAUDE"} | tee -a /tmp/gh-aw/agent-stdio.log`)
 	assert.NotContains(t, stepContent, "2>&1 | tee -a /tmp/gh-aw/agent-stdio.log")
 	assert.NotContains(t, stepContent, "awf")
 }
@@ -211,7 +211,7 @@ func TestClaudeEngineLLMProviderGitHubUsesCopilotCredentials(t *testing.T) {
 			}},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	require.Len(t, steps, 1)
 	stepContent := strings.Join([]string(steps[0]), "\n")
 
@@ -221,7 +221,7 @@ func TestClaudeEngineLLMProviderGitHubUsesCopilotCredentials(t *testing.T) {
 	assert.Contains(t, stepContent, `export ANTHROPIC_API_KEY="$COPILOT_DUMMY_BYOK"`)
 	assert.Contains(t, stepContent, fmt.Sprintf("ANTHROPIC_BASE_URL: http://api-proxy:%d", constants.CopilotLLMGatewayPort))
 
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", WorkflowData: workflowData})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", Run: NewMainEngineRun(workflowData)})
 	require.NoError(t, err)
 	assert.Contains(t, configJSON, `"isolation":true`)
 }
@@ -237,7 +237,7 @@ func TestClaudeEngineCopilotModelPrefixUsesIsolatedGateway(t *testing.T) {
 			}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	require.Len(t, steps, 1)
 	stepContent := strings.Join([]string(steps[0]), "\n")
 	assert.Contains(t, stepContent, "GH_AW_LLM_PROVIDER: github")
@@ -300,7 +300,7 @@ func TestClaudeEngineAllowedDomainsFollowEffectiveTarget(t *testing.T) {
 	engine := NewClaudeEngine()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			domains := strings.Split(engine.claudeAllowedDomains(tt.data, actionPinServices{}), ",")
+			domains := strings.Split(engine.claudeAllowedDomains(NewMainEngineRun(tt.data), actionPinServices{}), ",")
 			assert.Equal(t, tt.wantAPI, slices.Contains(domains, "api.anthropic.com"))
 			assert.NotContains(t, domains, "anthropic.com")
 			if tt.wantTarget != "" {
@@ -321,7 +321,7 @@ func TestClaudeEngineCopilotCustomCommandUsesIsolatedGatewayBootstrap(t *testing
 		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	require.Len(t, steps, 1)
 	stepContent := strings.Join([]string(steps[0]), "\n")
 	assert.Contains(t, stepContent, "custom-claude")
@@ -338,7 +338,7 @@ func TestClaudeEngineDoesNotSetGatewayURLWithoutFirewall(t *testing.T) {
 		}},
 	}
 
-	assert.NotContains(t, engine.buildClaudeCommandEnv(workflowData), "ANTHROPIC_BASE_URL")
+	assert.NotContains(t, engine.buildClaudeCommandEnv(NewMainEngineRun(workflowData)), "ANTHROPIC_BASE_URL")
 }
 
 func TestClaudeEngineAllowsMountedMCPCLICommandsInRestrictedBash(t *testing.T) {
@@ -346,7 +346,7 @@ func TestClaudeEngineAllowsMountedMCPCLICommandsInRestrictedBash(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash":       []any{"echo"},
 			"cli-proxy":  true,
 			"playwright": true,
@@ -354,13 +354,13 @@ func TestClaudeEngineAllowsMountedMCPCLICommandsInRestrictedBash(t *testing.T) {
 				"command": "npx",
 				"args":    []any{"-y", "@acme/mcp-server"},
 			},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	require.Len(t, steps, 1, "Expected one execution step")
 
 	stepContent := strings.Join([]string(steps[0]), "\n")
@@ -477,10 +477,10 @@ func TestClaudeEnginePermissionMode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:         "test-workflow",
-				Tools:        tt.tools,
+				Tools:        NewTools(tt.tools),
 				EngineConfig: tt.engineConfig,
 			}
-			steps := engine.GetExecutionSteps(workflowData, "test-log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 			require.Len(t, steps, 1, "Expected one execution step")
 			stepContent := strings.Join([]string(steps[0]), "\n")
 			assert.Contains(t, stepContent, "--permission-mode "+tt.expectedMode,
@@ -614,7 +614,7 @@ func TestClaudeEngineConfiguration(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name: tc.workflowName,
 			}
-			steps := engine.GetExecutionSteps(workflowData, tc.logFile)
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), tc.logFile)
 			if len(steps) != 1 {
 				t.Fatalf("Expected 1 step (execution), got %d", len(steps))
 			}
@@ -670,7 +670,7 @@ func TestClaudeEngineWithVersion(t *testing.T) {
 
 	// Check installation steps for custom version
 	// Secret validation is now in the activation job; installation has Node.js setup + install = 2 steps
-	installSteps := engine.GetInstallationSteps(workflowData)
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	if len(installSteps) != 2 {
 		t.Fatalf("Expected 2 installation steps (Node.js setup + install), got %d", len(installSteps))
 	}
@@ -684,7 +684,7 @@ func TestClaudeEngineWithVersion(t *testing.T) {
 		t.Errorf("Expected no --ignore-scripts flag for Claude Code, got:\n%s", installStep)
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step (execution), got %d", len(steps))
 	}
@@ -721,7 +721,7 @@ func TestClaudeEngineWithoutVersion(t *testing.T) {
 		EngineConfig: engineConfig,
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step (execution), got %d", len(steps))
 	}
@@ -745,7 +745,7 @@ func TestClaudeEngineWithNilConfig(t *testing.T) {
 		EngineConfig: nil,
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step (execution), got %d", len(steps))
 	}
@@ -766,12 +766,12 @@ func TestClaudeEngineWithMCPServers(t *testing.T) {
 	// Test with GitHub MCP tool configured
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{},
-		},
+		}),
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step (execution), got %d", len(steps))
 	}
@@ -801,7 +801,7 @@ func TestClaudeEngineWithSafeOutputs(t *testing.T) {
 	// Test with safe-outputs configured (which adds safe-outputs MCP server)
 	workflowData := &WorkflowData{
 		Name:  "test-workflow",
-		Tools: map[string]any{},
+		Tools: NewTools(map[string]any{}),
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -809,7 +809,7 @@ func TestClaudeEngineWithSafeOutputs(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step (execution), got %d", len(steps))
 	}
@@ -848,7 +848,7 @@ func TestClaudeEngineNoDoubleEscapePrompt(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		stepContent := strings.Join([]string(steps[0]), "\n")
 
 		// With harness: prompt is passed via --prompt-file, not via shell expansion.
@@ -873,7 +873,7 @@ func TestClaudeEngineNoDoubleEscapePrompt(t *testing.T) {
 			AgentFile: ".github/agents/test-agent.md",
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		stepContent := strings.Join([]string(steps[0]), "\n")
 
 		// Must still read from prompt.txt via --prompt-file — not from a PROMPT_TEXT shell variable
@@ -918,7 +918,7 @@ func TestClaudeEngineHarnessUsesPromptFile(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -950,7 +950,7 @@ func TestClaudeEngineCustomHarnessOverridesBuiltIn(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -983,7 +983,7 @@ func TestClaudeEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 		}},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	if len(steps) == 0 {
 		t.Fatal("Expected at least one step")
 	}
@@ -1011,7 +1011,7 @@ func TestClaudeEngineSkipInstallationWithCommand(t *testing.T) {
 	workflowData := &WorkflowData{
 		EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-claude"},
 	}
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	if len(steps) != 0 {
 		t.Errorf("Expected 0 installation steps when command is specified, got %d", len(steps))
@@ -1031,7 +1031,7 @@ func TestClaudeEngineEnvOverridesTokenExpression(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1057,7 +1057,7 @@ func TestClaudeEngineEnvOverridesTokenExpression(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
 			t.Fatalf("Expected 1 step, got %d", len(steps))
 		}
@@ -1083,7 +1083,7 @@ func TestClaudeEngineWithExpressionVersion(t *testing.T) {
 	}
 
 	// Expression version must use env var injection in the install step
-	installSteps := engine.GetInstallationSteps(workflowData)
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	// Expect: Node.js setup step + install step
 	if len(installSteps) != 2 {
 		t.Fatalf("Expected 2 installation steps, got %d", len(installSteps))
@@ -1187,11 +1187,11 @@ func TestClaudeEngineModelRoutingExecutionStep(t *testing.T) {
 				Goal: "cost", Mode: "balanced", AllowedModels: []string{"claude-opus-5"},
 			},
 		},
-		Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-		ParsedTools: NewTools(map[string]any{}),
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		Tools:  NewTools(map[string]any{}),
 	}
 
-	step := strings.Join([]string(NewClaudeEngine().GetExecutionSteps(workflowData, "test-log")[0]), "\n")
+	step := strings.Join([]string(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0]), "\n")
 	require.Contains(t, step, "GH_AW_MODEL_ROUTING")
 	require.Contains(t, step, "candidateModels")
 	require.NotContains(t, step, "ANTHROPIC_MODEL:")
@@ -1206,17 +1206,17 @@ func TestClaudeEngineReflectEnabledOnlyWhenSandboxed(t *testing.T) {
 		Name:         "sandboxed-claude",
 		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-		ParsedTools:  NewTools(map[string]any{}),
+		Tools:        NewTools(map[string]any{}),
 	}
-	sandboxedStep := strings.Join([]string(engine.GetExecutionSteps(sandboxed, "test-log")[0]), "\n")
+	sandboxedStep := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(sandboxed), "test-log")[0]), "\n")
 	require.Contains(t, sandboxedStep, "AWF_REFLECT_ENABLED: 1")
 
 	unsandboxed := &WorkflowData{
 		Name:         "unsandboxed-claude",
 		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}},
-		ParsedTools:  NewTools(map[string]any{}),
+		Tools:        NewTools(map[string]any{}),
 	}
-	unsandboxedStep := strings.Join([]string(engine.GetExecutionSteps(unsandboxed, "test-log")[0]), "\n")
+	unsandboxedStep := strings.Join([]string(engine.GetExecutionSteps(NewMainEngineRun(unsandboxed), "test-log")[0]), "\n")
 	require.NotContains(t, unsandboxedStep, "AWF_REFLECT_ENABLED")
 }

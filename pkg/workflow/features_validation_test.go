@@ -230,12 +230,22 @@ func TestValidateFeatures(t *testing.T) {
 			expectError: false,
 		},
 		{
+			name: "top-level codex features are rejected",
+			data: &WorkflowData{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+					"codex-daybreak-blue": true,
+				}}},
+			},
+			expectError: true,
+			errorMsg:    "must be configured under engine.features",
+		},
+		{
 			name: "disable-xpia-prompt with bash tool - allowed in non-strict mode",
 			data: &WorkflowData{
 				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"disable-xpia-prompt": true,
 				}}},
-				ParsedTools: NewTools(map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash": true,
 				}),
 			},

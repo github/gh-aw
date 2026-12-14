@@ -122,7 +122,7 @@ func (e *BehaviorDefinedEngine) GetModelEnvVarName() string {
 	return behavior.Execution.ModelEnvVarName
 }
 
-func (e *BehaviorDefinedEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *BehaviorDefinedEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	var backend UniversalLLMBackend
 	if e.usesUniversalLLMConsumer() {
 		backend = e.resolveBackend(workflowData)
@@ -130,7 +130,7 @@ func (e *BehaviorDefinedEngine) GetRequiredSecretNames(workflowData *WorkflowDat
 	return e.getRequiredSecretNamesForBackend(workflowData, backend)
 }
 
-func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *WorkflowData, backend UniversalLLMBackend) []string {
+func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *EngineRun, backend UniversalLLMBackend) []string {
 	if e.usesUniversalLLMConsumer() {
 		return e.getUniversalRequiredSecretNamesForBackend(workflowData, backend)
 	}
@@ -150,11 +150,11 @@ func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *W
 	for _, secret := range collectCommonMCPSecrets(workflowData) {
 		addSecret(secret)
 	}
-	parsedTools, tools := extractToolsConfig(workflowData)
-	if hasGitHubTool(parsedTools) {
+	tools := workflowData.effectiveTools()
+	if hasGitHubTool(tools) {
 		addSecret("GITHUB_MCP_SERVER_TOKEN")
 	}
-	for varName := range collectHTTPMCPHeaderSecrets(tools) {
+	for varName := range collectHTTPMCPHeaderSecrets(tools.mcpConnectionTools()) {
 		addSecret(varName)
 	}
 	return secrets
@@ -215,12 +215,12 @@ func (e *BehaviorDefinedEngine) GetSecretValidationStep(workflowData *WorkflowDa
 	})
 }
 
-func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
 //nolint:largefunc // Existing installation steps assembly is kept in generated order.
-func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	behavior := e.behavior()
 	if behavior == nil {
 		return nil

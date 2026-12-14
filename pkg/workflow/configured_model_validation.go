@@ -12,7 +12,7 @@ import (
 
 func (c *Compiler) warnCopilotIntegrationModelAvailability(data *WorkflowData, markdownPath string) {
 	if data == nil || data.EngineConfig == nil || data.EngineConfig.ID != "copilot" ||
-		NewCopilotEngine().ResolveLLMProvider(data) != LLMProviderGitHub ||
+		NewCopilotEngine().ResolveLLMProvider(data.engineSettings()) != LLMProviderGitHub ||
 		data.EngineConfig.Env[constants.CopilotProviderBaseURL] != "" {
 		return
 	}
@@ -44,7 +44,7 @@ func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdo
 	model = strings.ToLower(model)
 	baseModel, _, _ := strings.Cut(model, "?")
 	usesGitHubInference := strings.HasPrefix(baseModel, "copilot/") ||
-		NewCodexEngine().ResolveLLMProvider(data) == LLMProviderGitHub
+		NewCodexEngine().ResolveLLMProvider(data.engineSettings()) == LLMProviderGitHub
 	if !usesGitHubInference || codexModelID(baseModel) == "auto" || isCodexCompatibleModel(baseModel) {
 		return
 	}

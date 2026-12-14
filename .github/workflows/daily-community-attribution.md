@@ -401,7 +401,6 @@ steps:
       echo "  readme_status.txt                   — whether the pre-step changed README.md (changed/unchanged)"
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: community_contributions_scanned
     question: Did the agent scan community-labeled issues and attribute contributions using the five-tier strategy?

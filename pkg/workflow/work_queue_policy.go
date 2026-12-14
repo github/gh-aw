@@ -135,7 +135,7 @@ func (c *Compiler) validateWorkQueueTargets(data *WorkflowData, markdownPath str
 		return nil
 	}
 	for _, name := range data.SafeOutputs.DispatchWorkflow.Workflows {
-		sourcePath, err := resolveWorkQueueWorkerSource(name, markdownPath)
+		sourcePath, err := resolveWorkQueueWorkerSource(&c.workflowReads, name, markdownPath)
 		if errors.Is(err, errNotCompilerManagedWorkQueueTarget) {
 			return fmt.Errorf("work-queue: approved worker %q requires compiler-managed workflow source", name)
 		}
@@ -155,8 +155,8 @@ func (c *Compiler) validateWorkQueueTargets(data *WorkflowData, markdownPath str
 
 var errNotCompilerManagedWorkQueueTarget = errors.New("workflow source is not compiler-managed")
 
-func resolveWorkQueueWorkerSource(name, markdownPath string) (string, error) {
-	target, err := findWorkflowFile(name, markdownPath)
+func resolveWorkQueueWorkerSource(reads *workflowReadRecorder, name, markdownPath string) (string, error) {
+	target, err := findWorkflowFile(reads, name, markdownPath)
 	if err != nil {
 		return "", err
 	}

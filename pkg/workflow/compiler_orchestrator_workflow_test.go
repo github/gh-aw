@@ -122,9 +122,9 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 	assert.Equal(t, "Main markdown", workflowData.MainWorkflowMarkdown)
 	assert.Equal(t, []string{"/file1", "/file2"}, workflowData.IncludedFiles)
 	assert.Equal(t, "Full markdown content", workflowData.MarkdownContent)
-	assert.Equal(t, "copilot", workflowData.AI)
+	assert.Equal(t, "copilot", ResolveEngineID(workflowData))
 	assert.NotNil(t, workflowData.EngineConfig)
-	assert.NotNil(t, workflowData.ParsedTools)
+	assert.NotNil(t, workflowData.Tools)
 	assert.Equal(t, []string{"defaults"}, workflowData.Slices.Network.Allowed)
 	assert.True(t, workflowData.Slices.Sandbox.Configured())
 	assert.Equal(t, "300", workflowData.ToolsTimeout)
@@ -367,7 +367,7 @@ func TestValidateWorkflowEngineSettings_PreservesLegacyErrorOrder(t *testing.T) 
 func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		AI: "codex",
+		EngineConfig: &EngineConfig{ID: "codex"},
 		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"go": {
 				Command: "gopls",
@@ -1488,8 +1488,8 @@ func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
-		Triggers:    summarizeTriggers(frontmatter),
+		Tools:    NewTools(map[string]any{}),
+		Triggers: summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
@@ -1514,8 +1514,8 @@ func TestProcessOnSectionAndFilters_DraftFilter(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
-		Triggers:    summarizeTriggers(frontmatter),
+		Tools:    NewTools(map[string]any{}),
+		Triggers: summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "draft-workflow.md")
@@ -1540,8 +1540,8 @@ func TestProcessOnSectionAndFilters_LabelFilter(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
-		Triggers:    summarizeTriggers(frontmatter),
+		Tools:    NewTools(map[string]any{}),
+		Triggers: summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "label-workflow.md")
@@ -1565,8 +1565,8 @@ func TestProcessOnSectionAndFilters_ForkFilter(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
-		Triggers:    summarizeTriggers(frontmatter),
+		Tools:    NewTools(map[string]any{}),
+		Triggers: summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "fork-workflow.md")
@@ -1604,8 +1604,8 @@ This tests phase execution order.
 
 	// Verify all phases completed successfully by checking resulting data
 	assert.NotEmpty(t, workflowData.MarkdownContent, "Markdown should be processed")
-	assert.NotEmpty(t, workflowData.AI, "Engine should be set")
-	assert.NotNil(t, workflowData.ParsedTools, "Tools should be initialized")
+	assert.NotEmpty(t, ResolveEngineID(workflowData), "Engine should be set")
+	assert.NotNil(t, workflowData.Tools, "Tools should be initialized")
 	assert.NotEmpty(t, workflowData.Slices.Network.Allowed, "Network permissions should be set")
 	assert.NotEmpty(t, workflowData.Permissions, "Permissions should be extracted")
 }
@@ -1746,12 +1746,12 @@ Test content with ${{ steps.sanitized.outputs.text }} usage.
 	assert.Equal(t, "test-source", workflowData.Source)
 
 	// Verify data from engine setup phase
-	assert.Equal(t, "copilot", workflowData.AI)
+	assert.Equal(t, "copilot", ResolveEngineID(workflowData))
 	assert.NotNil(t, workflowData.EngineConfig)
 	assert.Contains(t, workflowData.Slices.Network.Allowed, "github.com")
 
 	// Verify data from tools processing phase
-	assert.NotNil(t, workflowData.ParsedTools)
+	assert.NotNil(t, workflowData.Tools)
 	assert.NotNil(t, workflowData.Tools)
 	assert.True(t, workflowData.NeedsTextOutput)
 	assert.NotEmpty(t, workflowData.MarkdownContent)
@@ -1871,7 +1871,7 @@ This workflow tests all sections.
 	assert.Equal(t, "Complete Workflow", workflowData.FrontmatterName)
 	assert.Equal(t, "Test all sections", workflowData.Description)
 	assert.Equal(t, "complete-test", workflowData.Source)
-	assert.Equal(t, "copilot", workflowData.AI)
+	assert.Equal(t, "copilot", ResolveEngineID(workflowData))
 	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.True(t, workflowData.Slices.Network.ExplicitlyDefined)
@@ -1892,7 +1892,7 @@ This workflow tests all sections.
 	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Bots)
 	assert.NotEmpty(t, workflowData.Jobs)
 	assert.NotEmpty(t, workflowData.Slices.Network.Allowed)
-	assert.NotNil(t, workflowData.ParsedTools)
+	assert.NotNil(t, workflowData.Tools)
 }
 
 // TestParseWorkflowFile_ErrorPropagationFromEngineSetup tests error propagation from engine setup phase
@@ -2161,7 +2161,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	assert.Equal(t, "Main", workflowData.MainWorkflowMarkdown)
 	assert.Equal(t, []string{"/path1", "/path2"}, workflowData.ImportPaths)
 	assert.Equal(t, []string{"/file1"}, workflowData.IncludedFiles)
-	assert.Equal(t, "copilot", workflowData.AI)
+	assert.Equal(t, "copilot", ResolveEngineID(workflowData))
 	assert.NotNil(t, workflowData.Tools)
 	assert.Equal(t, "v1", workflowData.Slices.Runtimes.Merged["runtime1"].Version)
 	assert.NotNil(t, workflowData.EngineConfig)

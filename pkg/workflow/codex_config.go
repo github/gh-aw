@@ -77,7 +77,7 @@ func validateCodexConfigValues(value any) error {
 	return nil
 }
 
-func (e *CodexEngine) buildNativeConfig(workflowData *WorkflowData, mcpTools []string) (*codexNativeConfig, error) {
+func (e *CodexEngine) buildNativeConfig(workflowData *EngineRun, mcpTools []string) (*codexNativeConfig, error) {
 	config := &codexNativeConfig{
 		Defaults: map[string]any{
 			"history": map[string]any{"persistence": "none"},
@@ -95,7 +95,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *WorkflowData, mcpTools []s
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
 		// Direct mode exposes function-backed exec_command, not the unsupported
 		// code-mode exec custom tool.
-		features["shell_tool"] = !workflowData.BashDisabled
+		features["shell_tool"] = !workflowData.effectiveTools().bashDisabled
 		features["code_mode"] = false
 		features["code_mode_only"] = false
 		config.Defaults["model_catalog_json"] = path.Join(codexHome(workflowData), "models.json")
@@ -126,7 +126,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *WorkflowData, mcpTools []s
 		if err != nil {
 			return nil, err
 		}
-		if workflowData.IsDetectionRun {
+		if workflowRunPhase(workflowData) == runPhaseDetection {
 			// Detection inherits inference settings, not the agent's MCP tool configuration.
 			if _, exists := config.Overrides["mcp_servers"]; exists {
 				codexMCPLog.Print("Skipping inherited agent MCP settings for Codex detection")
@@ -140,13 +140,13 @@ func (e *CodexEngine) buildNativeConfig(workflowData *WorkflowData, mcpTools []s
 	return config, nil
 }
 
-func configureCodexProxyAuthentication(proxy map[string]any, workflowData *WorkflowData) {
+func configureCodexProxyAuthentication(proxy map[string]any, workflowData *EngineRun) {
 	if !isCodexAzureOIDC(workflowData) && !isCodexOpenAIWIF(workflowData) {
 		proxy["env_key"] = "CODEX_API_KEY"
 	}
 }
 
-func codexNativeServerDefaults(workflowData *WorkflowData, mcpTools []string) map[string]any {
+func codexNativeServerDefaults(workflowData *EngineRun, mcpTools []string) map[string]any {
 	servers := make(map[string]any)
 	if usesWebFetchMCPForEngine(NewCodexEngine(), workflowData) {
 		mcpTools = append([]string{webFetchMCPServer}, mcpTools...)
@@ -270,7 +270,8 @@ func validateCodexManagedConfig(config *codexNativeConfig, firewallEnabled, gith
 	return nil
 }
 
-func codexHome(workflowData *WorkflowData) string {
+func codexHome(input engineInput) string {
+	workflowData := engineSettings(input)
 	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Durable != nil {
 		return durableSessionDirectory("codex")
 	}
@@ -311,7 +312,7 @@ func isSafeCodexHome(home string) bool {
 	return true
 }
 
-func codexConfigEnv(workflowData *WorkflowData) map[string]string {
+func codexConfigEnv(workflowData *EngineRun) map[string]string {
 	result := make(map[string]string)
 	if workflowData == nil || workflowData.EngineConfig == nil {
 		return result
@@ -324,7 +325,7 @@ func codexConfigEnv(workflowData *WorkflowData) map[string]string {
 	return result
 }
 
-func codexShellEnvironmentVars(workflowData *WorkflowData) []string {
+func codexShellEnvironmentVars(workflowData *EngineRun) []string {
 	names := map[string]struct{}{}
 	for _, name := range []string{
 		"PATH", "HOME", "SHELL", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "LC_CTYPE", "USER", "LOGNAME",
@@ -351,7 +352,8 @@ func codexShellEnvironmentVars(workflowData *WorkflowData) []string {
 	return sliceutil.SortedKeys(names)
 }
 
-func (e *CodexEngine) renderConfigurationStep(workflowData *WorkflowData, mcpTools []string, configOnly bool) (GitHubActionStep, error) {
+func (e *CodexEngine) renderConfigurationStep(input engineInput, mcpTools []string, configOnly bool) (GitHubActionStep, error) {
+	workflowData := engineSettings(input)
 	config, err := e.buildNativeConfig(workflowData, mcpTools)
 	if err != nil {
 		return nil, err
@@ -379,7 +381,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 		return nil
 	}
 	config := workflowData.EngineConfig
-	engineID := workflowData.AI
+	engineID := ResolveEngineID(workflowData)
 	if engineID == "" {
 		engineID = config.ID
 	}
@@ -396,7 +398,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 	if config.Command != "" {
 		return nil
 	}
-	provider := NewCodexEngine().ResolveLLMProvider(workflowData)
+	provider := NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings())
 	if provider != LLMProviderOpenAI && provider != LLMProviderGitHub {
 		return NewValidationError("engine.model-provider", string(provider),
 			"Codex requires an OpenAI Responses-compatible provider",
@@ -407,11 +409,9 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 			"Codex with the GitHub provider requires the AWF sandbox",
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
-	if workflowData.Tools["web-fetch"] == false {
-		if search, enabled := workflowData.Tools["web-search"]; enabled && search != false {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
-			c.IncrementWarningCount()
-		}
+	if tools := workflowData.Tools; tools.isDisabled("web-fetch") && tools.WebSearch != nil {
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
+		c.IncrementWarningCount()
 	}
 	return nil
 }

@@ -37,11 +37,11 @@ func TestValidateSandboxConfig(t *testing.T) {
 						Type: SandboxTypeAWF,
 					},
 				}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{
 						"mode": "remote",
 					},
-				},
+				}),
 			},
 		},
 		{
@@ -52,15 +52,10 @@ func TestValidateSandboxConfig(t *testing.T) {
 						Type: SandboxTypeAWF,
 					},
 				}},
-				Tools: map[string]any{
-					"github": map[string]any{
-						"mode": "remote",
-					},
-				},
-				ResolvedMCPServers: map[string]any{
-					"mempalace": map[string]any{
-						"type": "http",
-						"url":  "http://host.docker.internal:8765/mcp",
+				Tools: &Tools{
+					GitHub: &GitHubToolConfig{Mode: GitHubMCPModeRemote, ReadOnly: true},
+					resolvedMCPServers: map[string]*MCPServerConfig{
+						"mempalace": {Type: "http", URL: "http://host.docker.internal:8765/mcp"},
 					},
 				},
 			},

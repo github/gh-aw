@@ -55,7 +55,7 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 				"mcp-scripts": true, // Feature flag is optional now
 			}},
 		},
-		Tools:           make(map[string]any),
+		Tools:           NewTools(make(map[string]any)),
 		FrontmatterHash: "stabletesthash1234567890abcdef",
 	}
 
@@ -202,7 +202,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Tools: map[string]any{"github": map[string]any{}},
+				Tools: NewTools(map[string]any{"github": map[string]any{}}),
 			}
 			if tt.sandboxConfig != nil {
 				workflowData.Slices.Sandbox = *tt.sandboxConfig
@@ -224,7 +224,7 @@ func TestMCPGatewayVersionFromFrontmatter(t *testing.T) {
 				"Version after normalization should be %s (%s)", tt.expectedVersion, tt.description)
 
 			// Test 1: Verify docker image collection uses the correct version
-			dockerImages := collectDockerImages(workflowData.Tools, workflowData, ActionModeRelease)
+			dockerImages := collectDockerImages(workflowData.Tools.ToMap(), workflowData, ActionModeRelease)
 			expectedImage := constants.DefaultMCPGatewayContainer + ":" + tt.expectedVersion
 			// collectDockerImages applies embedded container pins when available, so resolve
 			// the pinned reference for the expected image if one exists.

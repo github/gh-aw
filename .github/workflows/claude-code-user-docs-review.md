@@ -63,7 +63,6 @@ imports:
   - shared/graders.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: docs_reviewed
     question: Did the agent review the project documentation from the perspective of a Claude Code user?

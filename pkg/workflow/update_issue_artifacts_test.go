@@ -170,7 +170,7 @@ func TestUpdateIssueArtifactOnlyToolEnabled(t *testing.T) {
 	if _, enabled := computeEnabledToolNames(data)["update_issue"]; !enabled {
 		t.Fatal("Artifact-only update_issue tool must remain enabled")
 	}
-	metaJSON, err := generateToolsMetaJSON(data, "")
+	metaJSON, err := generateToolsMetaJSON(new(workflowReadRecorder), data, "")
 	if err != nil {
 		t.Fatal(err)
 	}

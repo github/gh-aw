@@ -162,12 +162,12 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	}
 
 	// Validate bash tool configuration
-	if err := validateBashToolConfig(workflowData.ParsedTools, workflowData.Name); err != nil {
+	if err := validateBashToolConfig(workflowData.Tools, workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
 	// Validate that cli-proxy is not enabled while shell execution is refused
-	if err := validateCLIProxyBashCompatibility(workflowData.ParsedTools, workflowData.Name); err != nil {
+	if err := validateCLIProxyBashCompatibility(workflowData.Tools, workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
@@ -182,24 +182,24 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	}
 
 	// Validate GitHub tool configuration
-	if err := validateGitHubToolConfig(workflowData.ParsedTools, workflowData.Name); err != nil {
+	if err := validateGitHubToolConfig(workflowData.Tools, workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
 	// Validate GitHub tool read-only configuration
-	if err := validateGitHubReadOnly(workflowData.ParsedTools, workflowData.Name); err != nil {
+	if err := validateGitHubReadOnly(workflowData.Tools, workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
 	// Validate GitHub guard policy configuration
-	if err := validateGitHubGuardPolicy(workflowData.ParsedTools, workflowData.Name); err != nil {
+	if err := validateGitHubGuardPolicy(workflowData.Tools, workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
-	emitGitHubLockdownGuardPolicyWarning(c, workflowData.ParsedTools, cleanPath)
-	emitMinIntegrityNoneBashWarning(c, workflowData.ParsedTools, cleanPath)
+	emitGitHubLockdownGuardPolicyWarning(c, workflowData.Tools, cleanPath)
+	emitMinIntegrityNoneBashWarning(c, workflowData.Tools, cleanPath)
 
 	// Validate integrity-reactions feature configuration
-	if err := validateIntegrityReactions(workflowData.ParsedTools, workflowData.Name, workflowData, workflowData.Slices.Sandbox.MCP); err != nil {
+	if err := validateIntegrityReactions(workflowData.Tools, workflowData.Name, workflowData, workflowData.Slices.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 	return nil

@@ -19,7 +19,7 @@ import (
 
 func enclaveWorkflowData(script, agent bool, scriptTimeout, agentTimeout int) *WorkflowData {
 	data := &WorkflowData{
-		Tools: map[string]any{},
+		Tools: NewTools(map[string]any{}),
 		Slices: FeatureSlices{
 			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
@@ -142,6 +142,77 @@ func TestValidateEnclavesRequiresNetworkIsolation(t *testing.T) {
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "requires AWF network isolation")
+}
+
+func TestEnclaveGatewayRequiresAWFExclusion(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		firewall    bool
+		version     string
+		errContains string
+	}{
+		{"firewall disabled", false, "", "enclaves requires the AWF firewall"},
+		{"old version", true, "v0.25.2", "enclaves requires AWF v0.25.3 or newer"},
+		{"unknown version", true, "custom-branch", "enclaves requires AWF v0.25.3 or newer"},
+		{"minimum version", true, "v0.25.3", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := enclaveWorkflowData(true, false, 30, 0)
+			data.Slices.Network.Firewall.Enabled = tc.firewall
+			data.Slices.Network.Firewall.Version = tc.version
+			err := validateEnclavesConfig(data)
+			env := map[string]string{}
+			addEnclaveGatewayKeyToEnv(env, NewMainEngineRun(data))
+			if tc.errContains != "" {
+				require.ErrorContains(t, err, tc.errContains)
+				assert.NotContains(t, env, "MCP_GATEWAY_API_KEY")
+			} else {
+				require.NoError(t, err)
+				assert.Contains(t, env, "MCP_GATEWAY_API_KEY")
+			}
+		})
+	}
+}
+
+func TestCompileEnclaveRejectsUnsafeAWF(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		network     string
+		version     string
+		errContains string
+	}{
+		{"firewall disabled", "  firewall: false", "latest", "Unknown property: firewall"},
+		{"old version", "  allowed: [defaults]", "v0.25.2", "enclaves requires AWF v0.25.3 or newer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "enclave.md")
+			content := `---
+on: workflow_dispatch
+strict: false
+network:
+` + tc.network + `
+engine: copilot
+sandbox:
+  agent:
+    id: awf
+    version: ` + tc.version + `
+enclaves:
+  - script:
+    repos:
+      - repo: octo-org/private-service
+        sensitivity: confidential
+    timeout: 45
+---
+Run the enclave.
+`
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+			compiler := NewCompiler()
+			compiler.SetSkipValidation(true)
+			require.ErrorContains(t, compiler.CompileWorkflow(path), tc.errContains)
+			_, err := os.Stat(stringutil.MarkdownToLockFile(path))
+			require.True(t, os.IsNotExist(err))
+		})
+	}
 }
 
 func TestValidateEnclavesRejectsDuplicateTypes(t *testing.T) {
@@ -279,7 +350,7 @@ func TestEnclaveConfigRejectsAmbiguousDiscriminator(t *testing.T) {
 func TestBuildAWFConfigJSONEnclaves(t *testing.T) {
 	data := enclaveWorkflowData(true, true, 45, 180)
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -305,7 +376,7 @@ func TestBuildAWFConfigJSONEnclaves(t *testing.T) {
 func TestBuildAWFConfigJSONEnclaveGitHubIssues(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -319,7 +390,7 @@ func TestBuildAWFConfigJSONEnclaveGitHubIssues(t *testing.T) {
 func TestBuildAWFConfigJSONEnclaveGitHubTools(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -342,7 +413,7 @@ func TestBuildAWFConfigJSONEnclaveGitHubToolsUsesEffectiveRepos(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	data.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = nil
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -359,7 +430,7 @@ func TestBuildAWFConfigJSONEnclaveGitHubToolsUsesEffectiveRepos(t *testing.T) {
 func TestBuildAWFConfigJSONDynamicEnclavePolicy(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -665,7 +736,7 @@ func TestDynamicEnclaveGatewayContract(t *testing.T) {
 
 	var output strings.Builder
 	require.NoError(t, generateMCPGatewaySetup(
-		&output, data.Tools, []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
+		&output, data.Tools.ToMap(), []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
 	))
 	generated := output.String()
 	// The gateway's strict-stdin config schema does not accept a
@@ -713,7 +784,7 @@ func TestGenerateEnclaveGatewayContract(t *testing.T) {
 	ensureDefaultMCPGatewayConfig(data)
 	var output strings.Builder
 	require.NoError(t, generateMCPGatewaySetup(
-		&output, data.Tools, []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
+		&output, data.Tools.ToMap(), []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
 	))
 	generated := output.String()
 
@@ -835,7 +906,7 @@ func TestServerEnclaveAWFConfigValidation(t *testing.T) {
 		Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64),
 		Port:  3000, Healthcheck: "/health", Sensitivity: "public",
 	}}}
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
 	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"x","port":0,"healthcheck":"/"}}]}`))

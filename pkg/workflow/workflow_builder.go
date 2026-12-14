@@ -1,10 +1,12 @@
 package workflow
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
@@ -53,6 +55,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		sandboxEngineID = engineSetup.engineConfig.ID
 	}
 	resolvedSandbox := engineSetup.sandboxSlice.WithDefaults(sandboxEngineID)
+	tools := buildEffectiveTools(toolsResult)
 
 	workflowData := &WorkflowData{
 		Triggers:                  triggers,
@@ -79,14 +82,11 @@ func (c *Compiler) buildInitialWorkflowData(
 		PromptMarkdown:            toolsResult.promptMarkdown,
 		IncludedFiles:             toolsResult.allIncludedFiles,
 		ImportInputs:              importsResult.ImportInputs,
-		Tools:                     toolsResult.tools,
-		ExplicitlyDisabledTools:   toolsResult.explicitlyDisabledTools,
-		ParsedTools:               NewTools(toolsResult.tools),
+		Tools:                     tools,
 		enginePrerequisites:       toolsResult.enginePrerequisites,
 		MarkdownContent:           toolsResult.markdownContent,
 		SubAgentModels:            append(toolsResult.subAgentModels, importsResult.SubAgentModels...),
 		SubAgents:                 append(subAgents, importsResult.SubAgents...),
-		AI:                        engineSetup.engineSetting,
 		Model:                     engineSetup.model,
 		EngineConfig:              engineSetup.engineConfig,
 		GHES:                      c.ghesArtifactCompat,
@@ -102,8 +102,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		AllowActionRefs:           c.allowActionRefs,
 		ValidateAWFConfig:         !c.skipValidation,
 		ParsedFrontmatter:         toolsResult.parsedFrontmatter,
-		ResolvedMCPServers:        toolsResult.resolvedMCPServers,
-		HasExplicitGitHubTool:     toolsResult.hasExplicitGitHubTool,
 		ActionMode:                c.actionMode,
 		Slices: FeatureSlices{
 			WorkflowPolicy: policy,
@@ -117,8 +115,8 @@ func (c *Compiler) buildInitialWorkflowData(
 			WorkQueue:      workQueueCfg,
 			Runtimes:       toolsResult.runtimes,
 		},
-		EngineConfigSteps: engineSetup.configSteps,
 	}
+
 	if !hasExplicitConcurrencyGroup(result.Frontmatter) {
 		if importedConcurrency := resolveImportedConcurrencyGroup(importsResult.Frontmatters); importedConcurrency != nil {
 			workflowData.Concurrency = c.extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
@@ -131,6 +129,31 @@ func (c *Compiler) buildInitialWorkflowData(
 	c.emitModelPolicyWarnings(engineSetup.modelPolicy.Warnings)
 
 	return workflowData, nil
+}
+
+func buildEffectiveTools(result *toolsProcessingResult) *ToolsConfig {
+	tools := maps.Clone(result.tools)
+	sliceTools := [...]string{
+		memory.CacheFieldName, memory.DriveFieldName, memory.CommentFieldName, memory.RepoFieldName, memory.LedgerFieldName,
+		"work-queue",
+	}
+	for _, name := range sliceTools {
+		delete(tools, name)
+	}
+	config := NewTools(tools)
+	// A custom MCP server can shadow a feature name without being owned by that feature.
+	for _, name := range sliceTools {
+		if server, ok := result.tools[name].(map[string]any); ok {
+			if isMCP, _ := hasMCPConfig(server); isMCP {
+				config.addShadowedMCPServer(name, server)
+			}
+		}
+	}
+	config.explicitlyDisabledTools = maps.Clone(result.explicitlyDisabledTools)
+	config.disabled = collectExplicitlyDisabledTools(result.tools)
+	config.hasExplicitGitHubTool = result.hasExplicitGitHubTool
+	config.resolvedMCPServers = decodeMCPServerInventory(result.resolvedMCPServers)
+	return config
 }
 
 // sourceActionPinVersions collects inline labels from frontmatter and imported action steps.

@@ -81,6 +81,7 @@ func (c *Compiler) CompileWorkflow(markdownPath string) error {
 // resetForParse resets per-workflow parse state while preserving long-lived
 // compiler options, shared caches, batch warning lists, and workflowIdentifier.
 func (c *Compiler) resetForParse(markdownPath string) {
+	c.workflowReads = workflowReadRecorder{}
 	c.markdownPath = markdownPath
 	c.compileState = compileState{}
 	c.configureGHESCompatibility()
@@ -99,6 +100,7 @@ func (c *Compiler) resetForParse(markdownPath string) {
 // needed by compilation (such as custom engine registrations) and long-lived
 // compiler options/caches intact.
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
+	c.workflowReads = workflowReadRecorder{}
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
 	policyOptions := c.workflowPolicyOptions()
@@ -783,7 +785,7 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 	}
 
 	// Note: Markdown content size is now handled by splitting into multiple steps in generatePrompt
-	workflowLog.Printf("Workflow: %s, Tools: %d", workflowData.Name, len(workflowData.Tools))
+	workflowLog.Printf("Workflow: %s, Tools: %d", workflowData.Name, len(workflowData.Tools.GetToolNames()))
 
 	// Note: compute-text functionality is now inlined directly in the task job
 	// instead of using a shared action file

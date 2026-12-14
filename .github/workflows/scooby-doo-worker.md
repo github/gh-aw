@@ -12,8 +12,6 @@ permissions:
   issues: read
   pull-requests: read
   copilot-requests: write
-features:
-  gh-aw-detection: true
 model: copilot/gpt-5
 engine: pi
 imports:

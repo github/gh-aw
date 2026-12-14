@@ -47,7 +47,6 @@ safe-outputs:
     run-failure: "🛠️ Forge cooling down! [{workflow_name}]({run_url}) {status}. The anvil awaits another attempt..."
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: workflow_file_generated
     question: Did the agent generate a new agentic workflow markdown file based on the user request?

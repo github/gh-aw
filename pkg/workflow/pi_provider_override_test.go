@@ -30,7 +30,7 @@ func TestPiProviderOverridesSelectOneConsistentProfile(t *testing.T) {
 				profile := piProviderProfile(data)
 				assert.Contains(t, profile.coreSecretNames, test.secret)
 				assert.Equal(t, test.port, profile.gatewayPort)
-				assert.Equal(t, test.provider, piExecutionProvider(data))
+				assert.Equal(t, test.provider, piExecutionProvider(NewMainEngineRun(data)))
 			}
 		})
 	}

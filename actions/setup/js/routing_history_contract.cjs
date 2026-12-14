@@ -6,6 +6,8 @@ const { ERR_CONFIG } = require("./error_codes.cjs");
 const STATE_VERSION = 3;
 const STATE_FILE = "state.json";
 const RUNS_FILE = "runs.jsonl";
+const UNEXPLAINED_WINDOW = 10;
+const UNEXPLAINED_WINDOW_READ_LIMIT = 50;
 const WORKFLOW_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/;
 const GENERATION_HASH = /^[0-9a-f]{64}:[0-9a-f]{64}$/;
 const SCOPE_PART = /^[a-z0-9][a-z0-9-]*$/;
@@ -78,6 +80,20 @@ function hasRetiredUnexplainedUnverified(window) {
   return isRecord(window) && Object.hasOwn(window, "unverified");
 }
 
+/**
+ * @param {any} win
+ * @param {number} resetAfterRun
+ * @returns {boolean}
+ */
+function isValidUnexplainedWindow(win, resetAfterRun) {
+  const validAscUnique = (/** @type {unknown} */ list) => Array.isArray(list) && list.length <= UNEXPLAINED_WINDOW_READ_LIMIT && list.every((n, i) => Number.isSafeInteger(n) && n > resetAfterRun && (i === 0 || n > list[i - 1]));
+  if (!Number.isSafeInteger(resetAfterRun) || resetAfterRun < 0) return false;
+  if (!isRecord(win) || hasRetiredUnexplainedUnverified(win)) return false;
+  if (!validAscUnique(win.runs) || !validAscUnique(win.charged)) return false;
+  const runSet = new Set(win.runs);
+  return win.charged.every((/** @type {number} */ n) => runSet.has(n));
+}
+
 /** @param {unknown} version @param {string} workflow */
 function routingStateReadGuidance(version, workflow) {
   if (typeof version === "number" && Number.isSafeInteger(version) && version > 0 && version !== STATE_VERSION) {
@@ -86,19 +102,43 @@ function routingStateReadGuidance(version, workflow) {
   return `invalid v${STATE_VERSION} ${STATE_FILE} for ${workflow}; inspect the routing history branch or restore a known-good state`;
 }
 
+/**
+ * Validate persisted v3 state before preparing a summary or applying a save.
+ * @param {unknown} parsed
+ * @param {string} workflow
+ * @returns {string | null}
+ */
+function persistedStateValidationError(parsed, workflow) {
+  if (!hasRoutingStateEnvelope(parsed, workflow)) return routingStateReadGuidance(isRecord(parsed) ? parsed.v : undefined, workflow);
+  if (!hasValidGenerationFence(parsed.generation)) return `${STATE_FILE} has an invalid generation fence`;
+  if (!hasValidScopeRecords(parsed.scopes)) return `${STATE_FILE} has an invalid scope record`;
+
+  const win = parsed.unexplained_window;
+  const invalidState = routingStateReadGuidance(parsed.v, workflow);
+  if (hasRetiredUnexplainedUnverified(win)) return `retired unexplained_window.unverified; ${invalidState}`;
+  if (!Number.isSafeInteger(parsed.reset_after_run) || parsed.reset_after_run < 0) return win === undefined ? invalidState : `invalid unexplained_window; ${invalidState}`;
+  if (!Number.isSafeInteger(parsed.last_run) || parsed.last_run < 0) return invalidState;
+  if (!Number.isSafeInteger(parsed.unexplained) || parsed.unexplained < 0) return invalidState;
+  // Older v3 states may omit the window; the next save initializes it.
+  if (win === undefined) return null;
+
+  if (!isValidUnexplainedWindow(win, parsed.reset_after_run) || win.charged.length > parsed.unexplained) return `invalid unexplained_window; ${invalidState}`;
+  return null;
+}
+
 module.exports = {
   STATE_VERSION,
   STATE_FILE,
   RUNS_FILE,
+  UNEXPLAINED_WINDOW,
   isRecord,
   routingHistoryBranch,
   routingScope,
   isConcreteLevel,
   readRoutingIdentity,
   hasRoutingStateIdentity,
-  hasRoutingStateEnvelope,
-  hasValidGenerationFence,
-  hasValidScopeRecords,
   hasRetiredUnexplainedUnverified,
+  isValidUnexplainedWindow,
+  persistedStateValidationError,
   routingStateReadGuidance,
 };

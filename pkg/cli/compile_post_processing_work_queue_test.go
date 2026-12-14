@@ -25,7 +25,7 @@ func TestGenerateWorkQueueEventWorkflowSkipsRepoConfigWhenIssueMirroringIsUnused
 	require.NoError(t, os.WriteFile(generatedPath, []byte("stale"), 0o600))
 
 	err := generateWorkQueueEventWorkflowWrapper(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{{
-		Tools: map[string]any{"work-queue": true},
+		Tools: workflow.NewTools(map[string]any{"work-queue": true}),
 	}}, workflowDir, repoRoot, true, false)
 
 	require.NoError(t, err)
@@ -43,7 +43,7 @@ func TestGenerateWorkQueueWorkersNeedNoEventWorkflow(t *testing.T) {
 
 	err := generateWorkQueueEventWorkflowWrapper(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{{
 		Name:  "Queue worker",
-		Tools: map[string]any{"work-queue": map[string]any{"worker": true}},
+		Tools: workflow.NewTools(map[string]any{"work-queue": map[string]any{"worker": true}}),
 	}}, workflowDir, repoRoot, true, false)
 
 	require.NoError(t, err)

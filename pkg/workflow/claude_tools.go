@@ -110,7 +110,7 @@ func isExplicitlyDisabledTool(tool any) bool {
 // --permission-mode acceptEdits is in use, because acceptEdits actually enforces the
 // allowlist (unlike bypassPermissions which silently ignores it).
 // Panics if callers pass a Claude-specific tools section instead of neutral tools.
-func (e *ClaudeEngine) computeAllowedClaudeToolsStringWithDynamicWorkflows(tools map[string]any, safeOutputs *SafeOutputsConfig, cacheMemoryConfig *CacheMemoryConfig, driveMemoryConfig *DriveMemoryConfig, mcpScripts *MCPScriptsConfig, sandboxConfig *SandboxConfig, dynamicWorkflows bool) string {
+func (e *ClaudeEngine) computeAllowedClaudeToolsStringWithDynamicWorkflows(tools map[string]any, safeOutputsConfigured bool, cacheMemoryConfig *CacheMemoryConfig, driveMemoryConfig *DriveMemoryConfig, mcpScripts *MCPScriptsConfig, sandboxConfig *SandboxConfig, dynamicWorkflows bool) string {
 	claudeToolsLog.Print("Computing allowed Claude tools string")
 
 	tools = e.prepareClaudeToolsForAllowedList(tools, dynamicWorkflows)
@@ -119,7 +119,9 @@ func (e *ClaudeEngine) computeAllowedClaudeToolsStringWithDynamicWorkflows(tools
 	allowedTools = appendCacheMemoryTools(allowedTools, cacheMemoryConfig)
 	allowedTools = appendDriveMemoryTools(allowedTools, driveMemoryConfig)
 	allowedTools = appendSandboxWritableTools(allowedTools, sandboxConfig)
-	allowedTools = appendSafeOutputsTools(allowedTools, safeOutputs)
+	if safeOutputsConfigured {
+		allowedTools = append(allowedTools, "mcp__"+string(constants.SafeOutputsMCPServerID))
+	}
 	allowedTools = appendMCPScriptsTools(allowedTools, mcpScripts)
 	allowedTools = dedupeAllowedTools(allowedTools)
 
@@ -421,14 +423,6 @@ func normalizeSandboxWritablePattern(writablePath string) (string, bool) {
 		return "//**", true
 	}
 	return "//" + strings.Trim(path, "/") + "/**", true //nolint:manualpathconcat // Claude absolute permission patterns start with two slashes.
-}
-
-func appendSafeOutputsTools(allowedTools []string, safeOutputs *SafeOutputsConfig) []string {
-	if safeOutputs == nil {
-		return allowedTools
-	}
-	allowedTools = append(allowedTools, "mcp__"+string(constants.SafeOutputsMCPServerID))
-	return allowedTools
 }
 
 func appendMCPScriptsTools(allowedTools []string, mcpScripts *MCPScriptsConfig) []string {

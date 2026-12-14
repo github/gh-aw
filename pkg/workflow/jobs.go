@@ -74,7 +74,11 @@ type Job struct {
 	Outputs                    map[string]string // YAML-ready scalar snippets, emitted verbatim by WriteJobsYAML
 	actionsCondition           bool
 	experimentsBrokerReporter  bool
-	// Actions contributes typed steps after Steps, and typed conditions,
+	stepSlots                  []jobStepSlot
+	checkoutStepStarts         []stepFragmentPosition
+	checkoutOrigins            []int // Source line of each owned step; zero for other steps.
+	emittedCheckoutOrigins     []int
+	// Actions contributes trailing typed steps, and typed conditions,
 	// environment values, and output bindings. It is lowered after all job
 	// augmentation so output references can derive dependencies centrally.
 	Actions *actions.Job
@@ -84,6 +88,42 @@ type Job struct {
 	With           map[string]any    // Input parameters for reusable workflow
 	Secrets        map[string]string // Secrets for reusable workflow (explicit mappings)
 	SecretsInherit bool              // When true, emits "secrets: inherit" (passes all caller secrets)
+}
+
+// Slots are declared in emission order at boundaries in Steps, which can
+// contain several fragments per step. Unplaced Actions.Steps still come last.
+type jobStepSlot struct {
+	name       string
+	before     int
+	envStart   int // Byte offset within the following step for late env entries.
+	steps      []actions.Step
+	fieldOrder []string
+}
+
+func (job *Job) stepSlot(name string) *jobStepSlot {
+	for i := range job.stepSlots {
+		if job.stepSlots[i].name == name {
+			return &job.stepSlots[i]
+		}
+	}
+	return nil
+}
+
+func (job *Job) insertLegacySteps(at int, steps []string) {
+	if len(steps) == 0 {
+		return
+	}
+	job.Steps = slices.Insert(job.Steps, at, steps...)
+	for i := range job.stepSlots {
+		if job.stepSlots[i].before >= at {
+			job.stepSlots[i].before += len(steps)
+		}
+	}
+	for i, start := range job.checkoutStepStarts {
+		if at <= start.fragment {
+			job.checkoutStepStarts[i].fragment += len(steps)
+		}
+	}
 }
 
 func (job *Job) ensurePermissions() *Permissions {
@@ -232,11 +272,14 @@ func (jm *JobManager) WriteJobsYAML(b *strings.Builder) {
 	// jobOrder is kept sorted alphabetically by AddJob
 	for _, jobName := range jm.jobOrder {
 		job := jm.jobs[jobName]
+		job.emittedCheckoutOrigins = job.checkoutOrigins
 		if strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" &&
 			(job.Name != string(constants.ReportExperimentsJobName) || job.experimentsBrokerReporter) {
 			var jobYAML strings.Builder
 			jm.renderJobTo(&jobYAML, job)
-			b.WriteString(renderStepForRunner(jobYAML.String(), job.RunsOn, job.Name))
+			rendered, origins := renderStepForRunnerWithOrigins(jobYAML.String(), job.RunsOn, job.Name, job.checkoutOrigins)
+			job.emittedCheckoutOrigins = origins
+			b.WriteString(rendered)
 			continue
 		}
 		jm.renderJobTo(b, job)

@@ -822,7 +822,7 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	if err != nil {
 		return "", err
 	}
-	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools)...)
+	base = mergeAllowedDomainList(base, extractHTTPMCPDomains(data.Tools.mcpConnectionTools())...)
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 
@@ -867,7 +867,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	// Compute domains from explicit network config, tools, and runtimes to match
 	// what's provided to the actual firewall at runtime. Engine domain sets are
 	// only included when explicitly referenced in network.allowed.
-	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
+	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Slices.Network, data.engineVisibleTools(), data.Slices.Runtimes.Merged)
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.
@@ -897,7 +897,8 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	return base, nil
 }
 
-func explicitGeminiAPITargetHost(data *WorkflowData, engineID string) string {
+func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
+	data := engineSettings(input)
 	if data == nil || data.EngineConfig == nil || data.EngineConfig.Env == nil {
 		return ""
 	}
@@ -928,8 +929,7 @@ func validateDomainEngineModel(data *WorkflowData) (string, error) {
 	var engineID string
 	if data.EngineConfig != nil {
 		engineID = data.EngineConfig.ID
-	} else if data.AI != "" {
-		engineID = data.AI
+
 	}
 	if engineID == "" {
 		return "", nil

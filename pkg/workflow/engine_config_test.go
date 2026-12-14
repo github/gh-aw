@@ -794,8 +794,8 @@ This is a test workflow.`,
 			}
 
 			// Check AI field (backwards compatibility)
-			if workflowData.AI != test.expectedAI {
-				t.Errorf("Expected AI '%s', got '%s'", test.expectedAI, workflowData.AI)
+			if ResolveEngineID(workflowData) != test.expectedAI {
+				t.Errorf("Expected AI '%s', got '%s'", test.expectedAI, ResolveEngineID(workflowData))
 			}
 
 			// Check EngineConfig
@@ -1045,7 +1045,7 @@ func TestEngineConfigurationWithModel(t *testing.T) {
 				Model:        tt.expectedModel,
 				EngineConfig: tt.engineConfig,
 			}
-			steps := tt.engine.GetExecutionSteps(workflowData, "test-log")
+			steps := tt.engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 
 			if len(steps) == 0 {
 				t.Fatalf("Expected at least one step, got none")
@@ -1071,8 +1071,7 @@ func TestEngineConfigurationWithModel(t *testing.T) {
 			case "codex":
 				if tt.expectedModel != "" {
 					// Codex passes model via GH_AW_MODEL_*_CODEX with shell expansion
-					// The workflow has no SafeOutputs, so it uses the detection env var
-					expectedEnvLine := constants.EnvVarModelDetectionCodex + ": " + tt.expectedModel
+					expectedEnvLine := constants.EnvVarModelAgentCodex + ": " + tt.expectedModel
 					if !strings.Contains(stepContent, expectedEnvLine) {
 						t.Errorf("Expected step to contain env var for model %s, got step content:\n%s", tt.expectedModel, stepContent)
 					}
@@ -1136,7 +1135,7 @@ func TestEngineConfigurationWithCustomEnvVars(t *testing.T) {
 			if tt.hasOutput {
 				workflowData.SafeOutputs = &SafeOutputsConfig{}
 			}
-			steps := tt.engine.GetExecutionSteps(workflowData, "test-log")
+			steps := tt.engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 
 			if len(steps) == 0 {
 				t.Fatalf("Expected at least one step, got none")
@@ -1193,7 +1192,7 @@ func TestNilEngineConfig(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name: "test-workflow",
 			}
-			steps := engine.GetExecutionSteps(workflowData, "test-log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 
 			// Engines should return at least one step
 			if len(steps) == 0 {
@@ -1386,7 +1385,7 @@ func TestEngineBareModeCopilotArgs(t *testing.T) {
 	}
 
 	engine := NewCopilotEngine()
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	var foundFlag bool
 	for _, step := range steps {
@@ -1412,7 +1411,7 @@ func TestEngineBareModeCopilotArgsNotPresent(t *testing.T) {
 	}
 
 	engine := NewCopilotEngine()
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	for _, step := range steps {
 		for _, line := range step {
@@ -1434,7 +1433,7 @@ func TestEngineBareModeClaude(t *testing.T) {
 	}
 
 	engine := NewClaudeEngine()
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	var foundFlag bool
 	for _, step := range steps {
@@ -1460,7 +1459,7 @@ func TestEngineBareModeClaude_NotPresent(t *testing.T) {
 	}
 
 	engine := NewClaudeEngine()
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	for _, step := range steps {
 		for _, line := range step {
@@ -1546,7 +1545,7 @@ func TestBareMode_UnsupportedEngineNoFlag(t *testing.T) {
 		}
 
 		engine := NewCodexEngine()
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 		for _, step := range steps {
 			for _, line := range step {
@@ -1566,7 +1565,7 @@ func TestBareMode_UnsupportedEngineNoFlag(t *testing.T) {
 		}
 
 		engine := NewGeminiEngine()
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 		for _, step := range steps {
 			for _, line := range step {

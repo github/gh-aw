@@ -53,9 +53,7 @@ func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
 		data.Slices.ModelPolicy.AdaptiveRouting &&
 		!data.DryRun &&
-		!data.Slices.WorkflowPolicy.UseSamples &&
-		!data.IsDetectionRun &&
-		!data.IsEvalsRun
+		!data.Slices.WorkflowPolicy.UseSamples
 }
 
 // adaptiveRoutingIneligibility returns why the workflow cannot keep a routing history,

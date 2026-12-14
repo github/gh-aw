@@ -67,7 +67,7 @@ func TestDurableBuiltinSessionDeclarations(t *testing.T) {
 		t.Run(id, func(t *testing.T) {
 			engine, err := registry.GetEngine(id)
 			require.NoError(t, err)
-			data := &WorkflowData{WorkflowID: "test", AI: id, EngineConfig: &EngineConfig{ID: id, Durable: &DurableConfig{RetentionDays: 7}}}
+			data := &WorkflowData{WorkflowID: "test", EngineConfig: &EngineConfig{ID: id, Durable: &DurableConfig{RetentionDays: 7}}}
 			plan, err := engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 			require.NoError(t, err)
 			require.NoError(t, validateDurableFiles(plan.Files))
@@ -113,13 +113,12 @@ func TestDurableThreatDetectionStartsFresh(t *testing.T) {
 	for _, id := range []string{"copilot", "claude", "codex", "pi"} {
 		t.Run(id, func(t *testing.T) {
 			data := &WorkflowData{
-				AI: id,
 				EngineConfig: &EngineConfig{
 					ID: id, Durable: &DurableConfig{RetentionDays: 7},
 				},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
-			detection := buildExternalDetectorWorkflowData(data, id)
+			detection := bundledDetectorSetup(data, id)
 			require.Nil(t, detection.EngineConfig.Durable, "detection must not inherit the primary agent's continuation")
 			text := strings.Join(NewCompiler().buildDetectionEngineExecutionStep(data), "")
 			require.NotContains(t, text, "GH_AW_DURABLE_STORAGE")

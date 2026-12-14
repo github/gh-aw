@@ -60,19 +60,19 @@ func TestResolveWorkQueueWorkerSource(t *testing.T) {
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "generated.lock.yml"), nil, 0o600))
 
-	sourcePath, err := resolveWorkQueueWorkerSource("worker", markdownPath)
+	sourcePath, err := resolveWorkQueueWorkerSource(new(workflowReadRecorder), "worker", markdownPath)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join(dir, "worker.md"), sourcePath)
 
-	sourcePath, err = resolveWorkQueueWorkerSource("ordinary", markdownPath)
+	sourcePath, err = resolveWorkQueueWorkerSource(new(workflowReadRecorder), "ordinary", markdownPath)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join(dir, "ordinary.md"), sourcePath)
 
-	sourcePath, err = resolveWorkQueueWorkerSource("generated", markdownPath)
+	sourcePath, err = resolveWorkQueueWorkerSource(new(workflowReadRecorder), "generated", markdownPath)
 	require.ErrorIs(t, err, errNotCompilerManagedWorkQueueTarget)
 	require.Empty(t, sourcePath)
 
-	sourcePath, err = resolveWorkQueueWorkerSource("../outside", markdownPath)
+	sourcePath, err = resolveWorkQueueWorkerSource(new(workflowReadRecorder), "../outside", markdownPath)
 	require.ErrorContains(t, err, "path traversal not allowed")
 	require.Empty(t, sourcePath)
 }
@@ -92,6 +92,7 @@ func TestWorkQueueDispatchTargetsMustBeCompilerManagedWorkers(t *testing.T) {
 	}
 	compiler := NewCompiler()
 	require.NoError(t, compiler.validateWorkQueueTargets(dispatcher("worker"), markdownPath))
+	require.True(t, compiler.ReadOtherWorkflow())
 	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("ordinary"), markdownPath),
 		"work-queue: approved target \"ordinary\" must declare tools.work-queue.worker: true; ordinary delegated workflows have no Claim-scoped delivery adapter")
 	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("../outside"), markdownPath),
@@ -229,9 +230,9 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.NotContains(t, step, "work_queue_dispatch_credential")
 	require.Equal(t, 1, strings.Count(step, "setupGlobals(core, github, context, exec, io, getOctokit, process.env.GH_AW_GITHUB_TOKEN_SOURCE);"))
 
-	setup, err := compiler.buildSafeOutputsSetupAndDownloadSteps(data, "")
-	require.NoError(t, err)
-	require.NotContains(t, strings.Join(setup, ""), "work_queue_finish")
+	setup := &Job{}
+	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(setup, data, ""))
+	require.NotContains(t, strings.Join(setup.Steps, ""), "work_queue_finish")
 	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "worker.md")
 	require.NoError(t, err)
 	all := strings.Join(handler, "")
@@ -387,7 +388,7 @@ func TestWorkQueueFalseRejectedBySliceDecoder(t *testing.T) {
 	require.ErrorContains(t, err, "tools.work-queue: scheduling cannot be disabled")
 }
 
-func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingToolsMap(t *testing.T) {
+func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "claude-observer.md")
 	source := "---\non: workflow_dispatch\nengine: claude\ntools:\n  work-queue: true\n---\nInspect queue.\n"
@@ -400,15 +401,16 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingToolsMap(t *t
 
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Equal(t, true, data.Tools["work-queue"])
+	require.True(t, isWorkQueueEnabled(data))
+	require.NotContains(t, data.Tools.ToMap(), "work-queue")
 
 	compiler.SetDryRun(true)
 	dryData := compiler.dryRunWorkflowData(data)
 	require.False(t, isWorkQueueEnabled(dryData))
-	require.Equal(t, true, dryData.Tools["work-queue"], "dry-run must suppress via slice rather than mutating Tools[\"work-queue\"]")
+	require.True(t, isWorkQueueEnabled(data), "dry-run must not mutate the source queue")
 	require.NotContains(t, dryData.gatewaySetupServers().names, "work-queue")
 
-	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(dryData, "/tmp/claude.log")
+	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(NewMainEngineRun(dryData), "/tmp/claude.log")
 	require.NotContains(t, allowedTools, "mcp__work-queue")
 }
 
@@ -420,7 +422,7 @@ func TestWorkQueueWorkerDiscoveryWithSplitImportedBackoff(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "worker.md"), []byte(workerSource), 0o600))
 
 	dispatcherPath := filepath.Join(dir, "dispatcher.md")
-	workers, err := discoverWorkQueueWorkers(dispatcherPath, false)
+	workers, err := discoverWorkQueueWorkers(new(workflowReadRecorder), dispatcherPath, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"worker"}, workers)
 
@@ -451,7 +453,6 @@ func TestWorkQueueCrossFieldBackoffErrorDeferredToPreparePolicy(t *testing.T) {
 func TestDurableValidationAllowsUnresolvedWorkQueueObserver(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI:           "copilot",
 		EngineConfig: &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
 		Slices:       FeatureSlices{WorkQueue: workQueueObserverSlice()},
 	}

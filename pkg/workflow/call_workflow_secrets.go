@@ -19,8 +19,8 @@ var callWorkflowSecretsLog = logger.New("workflow:call_workflow_secrets")
 //
 // Returns nil when no compiled workflow file is found or when no secrets are declared,
 // which signals the caller to fall back to secrets: inherit for backward compatibility.
-func extractCallWorkflowSecrets(workflowName, markdownPath string) ([]string, error) {
-	fileResult, err := findWorkflowFile(workflowName, markdownPath)
+func extractCallWorkflowSecrets(reads *workflowReadRecorder, workflowName, markdownPath string) ([]string, error) {
+	fileResult, err := findWorkflowFile(reads, workflowName, markdownPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find workflow file for '%s': %w", workflowName, err)
 	}

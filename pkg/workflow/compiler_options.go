@@ -88,7 +88,7 @@ func NewCompiler(opts ...CompilerOption) *Compiler {
 		artifactManager:        NewArtifactManager(),
 		actionPinWarnings:      make(map[string]bool), // Initialize warning cache
 		priorManifests:         make(map[string]*GHAWManifest),
-		ownerTypeCache:         make(map[string]string),        // Initialize owner-type cache (keyed by owner login)
+		ownerTypeCache:         &ownerTypeCache{entries: make(map[string]string)},
 		tipsShown:              make(map[string]bool),          // Initialize one-time tip tracking (keyed by message)
 		featureUsage:           make(map[string]int),           // Initialize batch feature usage counts
 		permissionWarningShown: make(map[string]string),        // Initialize one-time permission warning tracking (keyed by markdown path)

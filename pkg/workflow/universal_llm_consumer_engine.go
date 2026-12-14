@@ -99,7 +99,8 @@ func getUniversalLLMBackendProfile(backend UniversalLLMBackend, useCopilotReques
 	}
 }
 
-func (e *UniversalLLMConsumerEngine) resolveBackend(workflowData *WorkflowData) UniversalLLMBackend {
+func (e *UniversalLLMConsumerEngine) resolveBackend(input engineInput) UniversalLLMBackend {
+	workflowData := engineSettings(input)
 	if isModelRoutingEnabled(workflowData) && declarativeTaskRoutingEngines[workflowData.EngineConfig.ID] != "" {
 		// The router selector is not a provider/model pin; AWF binds the Copilot model at launch.
 		return UniversalLLMBackendCopilot
@@ -116,11 +117,12 @@ func (e *UniversalLLMConsumerEngine) resolveBackend(workflowData *WorkflowData) 
 	return backend
 }
 
-func (e *UniversalLLMConsumerEngine) GetUniversalRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *UniversalLLMConsumerEngine) GetUniversalRequiredSecretNames(workflowData engineInput) []string {
 	return e.getUniversalRequiredSecretNamesForBackend(workflowData, e.resolveBackend(workflowData))
 }
 
-func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(workflowData *WorkflowData, backend UniversalLLMBackend) []string {
+func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(input engineInput, backend UniversalLLMBackend) []string {
+	workflowData := engineSettings(input)
 	universalLLMConsumerLog.Printf("Collecting required secret names for backend: %s", backend)
 	profile := getUniversalLLMBackendProfile(backend, hasCopilotRequestsWritePermission(workflowData))
 	secrets := append([]string{}, profile.coreSecretNames...)
@@ -137,29 +139,19 @@ func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(w
 		secrets = append(secrets, collectCommonMCPSecrets(workflowData)...)
 	}
 
-	parsedTools, tools := extractToolsConfig(workflowData)
+	tools := workflowData.effectiveTools()
 
-	if hasGitHubTool(parsedTools) {
+	if hasGitHubTool(tools) {
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
-	headerSecrets := collectHTTPMCPHeaderSecrets(tools)
+	headerSecrets := collectHTTPMCPHeaderSecrets(tools.mcpConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
 
 	universalLLMConsumerLog.Printf("Resolved %d required secret names for backend %s", len(secrets), backend)
 	return secrets
-}
-
-func extractToolsConfig(workflowData *WorkflowData) (*ToolsConfig, map[string]any) {
-	if workflowData == nil {
-		return nil, map[string]any{}
-	}
-	if workflowData.Tools == nil {
-		return workflowData.ParsedTools, map[string]any{}
-	}
-	return workflowData.ParsedTools, workflowData.Tools
 }
 
 func (e *UniversalLLMConsumerEngine) GetUniversalSecretValidationStep(workflowData *WorkflowData, engineName, docsURL string) GitHubActionStep {
@@ -172,11 +164,12 @@ func (e *UniversalLLMConsumerEngine) GetUniversalSecretValidationStep(workflowDa
 	})
 }
 
-func (e *UniversalLLMConsumerEngine) ApplyUniversalProviderEnv(env map[string]string, workflowData *WorkflowData, firewallEnabled bool) {
+func (e *UniversalLLMConsumerEngine) ApplyUniversalProviderEnv(env map[string]string, workflowData engineInput, firewallEnabled bool) {
 	e.applyUniversalProviderEnvForBackend(env, workflowData, firewallEnabled, e.resolveBackend(workflowData))
 }
 
-func (e *UniversalLLMConsumerEngine) applyUniversalProviderEnvForBackend(env map[string]string, workflowData *WorkflowData, firewallEnabled bool, backend UniversalLLMBackend) {
+func (e *UniversalLLMConsumerEngine) applyUniversalProviderEnvForBackend(env map[string]string, input engineInput, firewallEnabled bool, backend UniversalLLMBackend) {
+	workflowData := engineSettings(input)
 	universalLLMConsumerLog.Printf("Applying provider env for backend=%s, firewallEnabled=%t", backend, firewallEnabled)
 	profile := getUniversalLLMBackendProfile(backend, hasCopilotRequestsWritePermission(workflowData))
 	maps.Copy(env, profile.env)
@@ -258,7 +251,7 @@ type UniversalCLIEngineExecutionConfig struct {
 //
 //nolint:largefunc // Keeps universal engine setup in generated execution order.
 func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
-	workflowData *WorkflowData,
+	workflowData *EngineRun,
 	logFile string,
 	cfg UniversalCLIEngineExecutionConfig,
 ) []GitHubActionStep {
@@ -284,6 +277,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 	engineCommand := fmt.Sprintf("%s run %s %s", commandName, shellJoinArgs(cliArgs), promptArg)
 	engineCommand = getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + engineCommand
 
+	allowedSecrets := e.GetUniversalRequiredSecretNames(workflowData)
 	firewallEnabled := isFirewallEnabled(workflowData)
 	var command string
 	if firewallEnabled {
@@ -298,7 +292,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			cfg.EngineConstant,
 			model,
 			&workflowData.Slices.Network,
-			workflowData.Tools,
+			workflowData.engineVisibleTools(),
 			workflowData.Slices.Runtimes.Merged,
 		)
 
@@ -311,13 +305,19 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			engineCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, engineCommandWithPath)
 		}
 
+		var excludeEnv []string
+		if enclavesEnabled(workflowData) {
+			profile := getUniversalLLMBackendProfile(e.resolveBackend(workflowData), hasCopilotRequestsWritePermission(workflowData))
+			excludeEnv = ComputeAWFExcludeEnvVarNames(workflowData, profile.coreSecretNames)
+		}
 		command = BuildAWFCommand(AWFCommandConfig{
-			EngineName:     cfg.DefaultCommandName,
-			EngineCommand:  engineCommandWithPath,
-			LogFile:        logFile,
-			WorkflowData:   workflowData,
-			UsesTTY:        false,
-			AllowedDomains: allowedDomains,
+			ExcludeEnvVarNames: excludeEnv,
+			EngineName:         cfg.DefaultCommandName,
+			EngineCommand:      engineCommandWithPath,
+			LogFile:            logFile,
+			Run:                workflowData,
+			UsesTTY:            false,
+			AllowedDomains:     allowedDomains,
 		})
 	} else if cfg.WriteTimestamp {
 		command = fmt.Sprintf("set -o pipefail\nexport no_proxy=\"${NO_PROXY:-}\"\nprintf '%%s' \"$(date +%%s%%3N)\" > %s\n%s 2>&1 | tee -a %s",
@@ -345,7 +345,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/" + cfg.MCPConfigFile
 	}
 
-	applySafeOutputEnvToMap(env, workflowData)
+	maps.Copy(env, workflowData.safeOutputEnv)
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 
@@ -376,8 +376,8 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		"      - name: " + cfg.StepName,
 		"        id: agentic_execution",
 	}
-	allowedSecrets := e.GetUniversalRequiredSecretNames(workflowData)
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv)
 
 	steps = append(steps, GitHubActionStep(stepLines))

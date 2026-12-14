@@ -48,7 +48,7 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 
 		effective := effectiveNVXConfig(data.Slices.Sandbox.Agent.NVX)
 		assert.Equal(t, defaultNVXMountPolicy, effective.MountPolicy)
-		assert.Equal(t, "musl", getNVXGuestLibc(data))
+		assert.Equal(t, "musl", getNVXGuestLibc(NewMainEngineRun(data)))
 		assert.Equal(t, defaultNVXSignerWorkflow, effective.SignerWorkflow)
 		assert.Equal(t, 512, effective.MemoryMiB)
 		assert.Equal(t, int64(536870912), effective.MemoryMaxBytes)
@@ -128,9 +128,9 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 	assert.Equal(t, "${{ runner.temp }}/nvx/initramfs.cpio.gz", effective.InitramfsPath)
 	assert.Equal(t, "${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.json", effective.ArtifactManifestPath)
 	assert.Equal(t, "${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.sigstore.jsonl", effective.ArtifactManifestBundlePath)
-	assert.Equal(t, "musl", getNVXGuestLibc(data))
+	assert.Equal(t, "musl", getNVXGuestLibc(NewMainEngineRun(data)))
 
-	config := AWFCommandConfig{EngineName: "copilot", WorkflowData: data}
+	config := AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}
 	command := BuildAWFCommand(config)
 	assert.Contains(t, command, "--container-runtime nvx")
 	assert.Contains(t, command, "--nvx-artifact-manifest-bundle")
@@ -191,7 +191,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 
 func TestNVXAWFConfigAndCommand(t *testing.T) {
 	data := validNVXWorkflowData()
-	config := AWFCommandConfig{EngineName: "copilot", WorkflowData: data}
+	config := AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}
 
 	configJSON, err := BuildAWFConfigJSON(config)
 	require.NoError(t, err)

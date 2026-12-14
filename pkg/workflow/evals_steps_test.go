@@ -43,9 +43,8 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 		ID: "claude", HarnessScript: "custom.cjs", HarnessMaxRetries: "7",
 		Env: map[string]string{"AGENT_AUTH": "${{ secrets.AGENT_AUTH }}"},
 	}
-	data.ParsedTools = &Tools{GitHub: &GitHubToolConfig{GitHubToken: "${{ secrets.WORKFLOW_AUTH }}"}}
-	data.Tools = map[string]any{"github": map[string]any{}}
-	data.ResolvedMCPServers = map[string]any{"private-server": map[string]any{"command": "custom-mcp"}}
+	data.Tools = &Tools{GitHub: &GitHubToolConfig{GitHubToken: "${{ secrets.WORKFLOW_AUTH }}"}}
+	data.Tools.resolvedMCPServers = map[string]*MCPServerConfig{"private-server": {Command: "custom-mcp"}}
 	data.Slices.Network.Allowed = []string{"agent.example.com"}
 	data.Slices.Sandbox.Agent = &AgentSandboxConfig{Mounts: []string{"/agent:/agent:ro"}}
 	data.Slices.Budgets.MaxTurns = "12"
@@ -55,14 +54,15 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 	data.Environment = "production"
 	data.Permissions = NewPermissionsIssuesWrite()
 
-	run := newMainEngineRun(data)
-	assert.Contains(t, run.Tools, "github")
-	assert.Contains(t, run.MCPServers, "private-server")
-	assert.Equal(t, "7", run.HarnessMaxRetries)
-	assert.Contains(t, run.Network.Allowed, "agent.example.com")
-	assert.Contains(t, run.Sandbox.Agent.Mounts, "/agent:/agent:ro")
-	assert.Equal(t, "12", run.Budgets.MaxTurns)
-	assert.Contains(t, run.Env, "AGENT_AUTH")
+	run := NewMainEngineRun(data)
+	visibleTools := run.engineVisibleTools()
+	assert.Contains(t, visibleTools, "github")
+	assert.NotContains(t, visibleTools, "private-server")
+	assert.Equal(t, "7", run.EngineConfig.HarnessMaxRetries)
+	assert.Contains(t, run.Slices.Network.Allowed, "agent.example.com")
+	assert.Contains(t, run.Slices.Sandbox.Agent.Mounts, "/agent:/agent:ro")
+	assert.Equal(t, "12", run.Slices.Budgets.MaxTurns)
+	assert.Contains(t, run.EngineConfig.Env, "AGENT_AUTH")
 	assert.Equal(t, []string{"Skip the agent?"}, run.SkipQuestions)
 	assert.Equal(t, wantDecisions, compiler.buildEvalsDecisionData(data))
 	gotGrader, err := compiler.newGraderJobInput(data)
@@ -78,7 +78,6 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex", "pi", "custom"} {
 		t.Run(engine, func(t *testing.T) {
 			data := evalsTestData()
-			data.AI = engine
 			data.Model = "unrelated-agent-model"
 			data.EngineConfig = &EngineConfig{ID: engine, Command: "custom-command", HarnessScript: "custom.cjs", Agent: "custom-agent"}
 			compiler := NewCompiler()

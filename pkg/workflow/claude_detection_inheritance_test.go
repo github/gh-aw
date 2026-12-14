@@ -17,7 +17,7 @@ func TestClaudeDetectionPreservesProviderAndContextPolicy(t *testing.T) {
 		deprecatedMaxTurns: "10", Agent: "main-only", Cwd: "/main-only",
 	}
 	data := &WorkflowData{
-		AI: "claude", EngineConfig: config,
+		EngineConfig: config,
 		Slices: FeatureSlices{
 			Budgets: budgets.Config{MaxTurns: "10", MaxAICredits: budgets.CreditLimit{Numeric: 50}},
 		},

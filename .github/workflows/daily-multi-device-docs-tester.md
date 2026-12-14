@@ -120,8 +120,6 @@ pre-agent-steps:
       cd "$EXPR_GITHUB_WORKSPACE/docs" || exit 1
       npm ci
       npm run build
-features:
-  gh-aw-detection: true
 evals:
   - id: device_tests_completed
     question: Did the agent test the documentation site across the requested device form factors?

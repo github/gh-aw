@@ -41,7 +41,7 @@ type safeOutputsHandlerOutputsAndActionState struct {
 // hasHandlerManagerTypes reports whether the workflow configures any safe-output type that is
 // processed by the consolidated handler manager step (as opposed to a dedicated job/step).
 func hasHandlerManagerTypes(data *WorkflowData) bool {
-	for _, handler := range typedSafeOutputHandlers {
+	for _, handler := range safeOutputHandlers {
 		if !handler.typed.managerOptional && handler.typed.enabled(data.SafeOutputs) {
 			return true
 		}
@@ -204,7 +204,7 @@ func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]
 
 func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]string) {
 
-	for _, h := range typedSafeOutputHandlers {
+	for _, h := range safeOutputHandlers {
 		if h.typed.outputs == nil || !h.typed.enabled(data.SafeOutputs) {
 			continue
 		}

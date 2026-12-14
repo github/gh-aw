@@ -453,7 +453,6 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 			{name: "custom checkout", data: &WorkflowData{CustomSteps: "      - uses: actions/checkout@v4\n"}},
 		} {
 			t.Run(engineID+"/"+tt.name, func(t *testing.T) {
-				tt.data.AI = engineID
 				if tt.data.EngineConfig == nil {
 					tt.data.EngineConfig = &EngineConfig{}
 				}
@@ -492,7 +491,6 @@ func TestEngineConfigRestoreUsesRegisteredEngineManifestFolders(t *testing.T) {
 	compiler := NewCompiler()
 	require.NoError(t, compiler.engineRegistry.Register(engine))
 	data := &WorkflowData{
-		AI:           engine.GetID(),
 		EngineConfig: &EngineConfig{ID: engine.GetID(), DynamicWorkflows: &enabled},
 	}
 	var yaml strings.Builder

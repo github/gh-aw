@@ -50,17 +50,13 @@ func TestModelEnvVarInjectionForAgentJob(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create a simple workflow with the specified engine
-			// Add SafeOutputs to distinguish from detection jobs
+			// A main agent without safe outputs must still use the agent model.
 			workflowData := &WorkflowData{
-				Name: "test-workflow",
-				AI:   tt.engine,
-				Tools: map[string]any{
+				Name:         "test-workflow",
+				EngineConfig: &EngineConfig{ID: tt.engine},
+				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
-				},
-				SafeOutputs: &SafeOutputsConfig{
-					// Just enough to make it an agent job
-				},
+				}),
 			}
 
 			// Get the engine
@@ -70,7 +66,7 @@ func TestModelEnvVarInjectionForAgentJob(t *testing.T) {
 			}
 
 			// Get execution steps
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 			// Convert steps to string for analysis
 			var stepsStr strings.Builder
@@ -133,15 +129,13 @@ func TestModelEnvVarInjectionForDetectionJob(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create a minimal detection workflow (no SafeOutputs)
-			workflowData := &WorkflowData{
-				Name:        "test-detection",
-				AI:          tt.engine,
-				SafeOutputs: nil, // This makes it a detection job
-				Tools: map[string]any{
+			workflowData := testRun(runPhaseDetection, &WorkflowData{
+				Name:         "test-detection",
+				EngineConfig: &EngineConfig{ID: tt.engine},
+				Tools: NewTools(map[string]any{
 					"bash": []any{"cat", "grep"},
-				},
-			}
+				}),
+			})
 
 			// Get the engine
 			engine, err := GetGlobalEngineRegistry().GetEngine(tt.engine)
@@ -191,14 +185,13 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 	}
 
 	t.Run("unset model uses GH_AW_MODEL_EVALS_CLAUDE fallback", func(t *testing.T) {
-		workflowData := &WorkflowData{
-			Name:       "test-evals-claude",
-			AI:         "claude",
-			IsEvalsRun: true,
-			Tools: map[string]any{
+		workflowData := testRun(runPhaseEvals, &WorkflowData{
+			Name:         "test-evals-claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
+			Tools: NewTools(map[string]any{
 				"bash": []any{"echo"},
-			},
-		}
+			}),
+		})
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/evals.log")
 		var stepsStr strings.Builder
@@ -220,15 +213,14 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 	})
 
 	t.Run("expression model uses evals fallback env", func(t *testing.T) {
-		workflowData := &WorkflowData{
-			Name:       "test-evals-expression-claude",
-			AI:         "claude",
-			IsEvalsRun: true,
-			Model:      "${{ inputs.model }}",
-			Tools: map[string]any{
+		workflowData := testRun(runPhaseEvals, &WorkflowData{
+			Name:         "test-evals-expression-claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
+			Model:        "${{ inputs.model }}",
+			Tools: NewTools(map[string]any{
 				"bash": []any{"echo"},
-			},
-		}
+			}),
+		})
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/evals-expression.log")
 		var stepsStr strings.Builder
@@ -251,14 +243,13 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:  "test-explicit-model",
-		AI:    "copilot",
 		Model: "gpt-4",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{
 			// Just enough to make it an agent job
 		},
@@ -269,7 +260,7 @@ func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 		t.Fatalf("Failed to get engine: %v", err)
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	// Convert steps to string
 	var stepsStr strings.Builder
@@ -306,14 +297,13 @@ func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:  "test-auto-model",
-		AI:    "copilot",
 		Model: "auto",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
@@ -322,7 +312,7 @@ func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 		t.Fatalf("Failed to get engine: %v", err)
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test-auto.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test-auto.log")
 
 	var stepsStr strings.Builder
 	for _, step := range steps {
@@ -357,14 +347,13 @@ func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:  "test-auto-claude",
-		AI:    "claude",
 		Model: "auto",
 		EngineConfig: &EngineConfig{
 			ID: "claude",
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{},
 		Slices: FeatureSlices{
 			ModelPolicy: modelpolicy.Resolved{
@@ -406,20 +395,19 @@ func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 	tests := []struct {
 		name           string
-		safeOutputs    *SafeOutputsConfig
+		detection      bool
 		expectedOrgVar string
 		features       map[string]any
 		expectedTail   string
 	}{
 		{
 			name:           "Agent job maps GH_AW_MODEL_AGENT_COPILOT to COPILOT_MODEL",
-			safeOutputs:    &SafeOutputsConfig{},
 			expectedOrgVar: constants.EnvVarModelAgentCopilot,
 			expectedTail:   "vars." + compilerenv.DefaultModelCopilot + " || '" + constants.CopilotBYOKDefaultModel + "'",
 		},
 		{
 			name:           "Detection job maps GH_AW_MODEL_DETECTION_COPILOT to COPILOT_MODEL",
-			safeOutputs:    nil,
+			detection:      true,
 			expectedOrgVar: constants.EnvVarModelDetectionCopilot,
 			expectedTail:   "vars." + compilerenv.DefaultModelCopilot + " || '" + constants.CopilotBYOKDefaultModel + "'",
 		},
@@ -427,15 +415,15 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
-				Name: "test-workflow",
-				AI:   "copilot",
-				Tools: map[string]any{
+			workflowData := testRun(testRunPhase(tt.detection, false), &WorkflowData{
+				Name:         "test-workflow",
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
-				},
-				SafeOutputs: tt.safeOutputs,
-				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
-			}
+				}),
+
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
+			})
 
 			engine, err := GetGlobalEngineRegistry().GetEngine("copilot")
 			if err != nil {
@@ -558,14 +546,13 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:  "test-expression-model",
-				AI:    tt.engine,
 				Model: tt.model,
 				EngineConfig: &EngineConfig{
 					ID: tt.engine,
 				},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
-				},
+				}),
 				SafeOutputs: &SafeOutputsConfig{},
 			}
 
@@ -574,7 +561,7 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 				t.Fatalf("Failed to get engine: %v", err)
 			}
 
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 			var stepsStr strings.Builder
 			for _, step := range steps {
@@ -639,18 +626,16 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 // for Copilot use the native COPILOT_MODEL environment variable.
 func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 	t.Setenv(compilerenv.DefaultDetectionModel, "")
-	workflowData := &WorkflowData{
+	workflowData := testRun(runPhaseDetection, &WorkflowData{
 		Name:  "test-detection-expression-model",
-		AI:    "copilot",
 		Model: "${{ inputs.model }}",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"cat", "grep"},
-		},
-		SafeOutputs: nil, // detection job
-	}
+		}),
+	})
 
 	engine, err := GetGlobalEngineRegistry().GetEngine("copilot")
 	if err != nil {
@@ -718,11 +703,11 @@ func TestGetModelEnvVarName(t *testing.T) {
 // Regression test for: Codex lock compiler places --model flag before exec subcommand.
 func TestCodexModelFlagPositionAfterExec(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-codex-model-position",
-		AI:   "codex",
-		Tools: map[string]any{
+		Name:         "test-codex-model-position",
+		EngineConfig: &EngineConfig{ID: "codex"},
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
@@ -731,7 +716,7 @@ func TestCodexModelFlagPositionAfterExec(t *testing.T) {
 		t.Fatalf("Failed to get engine: %v", err)
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	var stepsStr strings.Builder
 	for _, step := range steps {

@@ -40,7 +40,7 @@ func NewGeminiEngine() *GeminiEngine {
 	}
 }
 
-func (e *GeminiEngine) UsesWebFetchFallback(data *WorkflowData) bool {
+func (e *GeminiEngine) UsesWebFetchFallback(data *EngineRun) bool {
 	return isFirewallEnabled(data)
 }
 
@@ -55,7 +55,7 @@ func (e *GeminiEngine) GetModelEnvVarName() string {
 // HTTP MCP header secrets, and mcp-scripts secrets.
 // When Google/Vertex WIF (github-oidc + provider=google) is configured, no static API key
 // is needed and only common MCP secrets are returned.
-func (e *GeminiEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *GeminiEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	geminiLog.Print("Collecting required secrets for Gemini engine")
 
 	var secrets []string
@@ -67,13 +67,13 @@ func (e *GeminiEngine) GetRequiredSecretNames(workflowData *WorkflowData) []stri
 	secrets = append(secrets, collectCommonMCPSecrets(workflowData)...)
 
 	// Add GitHub token for GitHub MCP server if present
-	if hasGitHubTool(workflowData.ParsedTools) {
+	if hasGitHubTool(workflowData.Tools) {
 		geminiLog.Print("Adding GITHUB_MCP_SERVER_TOKEN secret")
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools)
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
@@ -99,14 +99,14 @@ func (e *GeminiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 		SecretNames: []string{"GEMINI_API_KEY"},
 		EngineName:  "Gemini CLI",
 		DocsURL:     "https://geminicli.com/docs/get-started/authentication/",
-		Skip:        isGeminiVertexWIF,
+		Skip:        func(w *WorkflowData) bool { return isGeminiVertexWIF(w.engineSettings()) },
 	})
 }
 
 // isGeminiVertexWIF returns true when the workflow is configured to use Google
 // Workload Identity Federation (github-oidc auth type with provider=gcp) and
 // has the required fields set (workload-identity-provider, service-account, project).
-func isGeminiVertexWIF(workflowData *WorkflowData) bool {
+func isGeminiVertexWIF(workflowData *EngineRun) bool {
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
 		return false
 	}
@@ -117,11 +117,11 @@ func isGeminiVertexWIF(workflowData *WorkflowData) bool {
 		auth.GoogleProject != ""
 }
 
-func (e *GeminiEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *GeminiEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *GeminiEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *GeminiEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	geminiLog.Printf("Generating installation steps for Gemini engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
@@ -198,11 +198,11 @@ func (e *GeminiEngine) GetPreBundleSteps(workflowData *WorkflowData) []GitHubAct
 }
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Gemini
-func (e *GeminiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+func (e *GeminiEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
 	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
 }
 
-func (e *GeminiEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
+func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep { //nolint:largefunc // Existing Gemini step assembly is kept in generated order.
 	geminiLog.Printf("Generating execution steps for Gemini engine: workflow=%s, firewall=%v", workflowData.Name, isFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
@@ -261,11 +261,11 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 	if firewallEnabled {
 		// Get allowed domains: prefer the pre-warmed per-compile cache to avoid
 		// re-running the expensive map+sort operation.
-		allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+		allowedDomains, ok := workflowData.cachedAllowedDomains()
 		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
 				&workflowData.Slices.Network,
-				workflowData.Tools,
+				workflowData.engineVisibleTools(),
 				workflowData.Slices.Runtimes.Merged,
 			)
 		}
@@ -289,7 +289,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 			EngineName:     "gemini",
 			EngineCommand:  buildShellHarnessCommand("gemini", geminiCommandWithPath),
 			LogFile:        logFile,
-			WorkflowData:   workflowData,
+			Run:            workflowData,
 			UsesTTY:        false,
 			AllowedDomains: allowedDomains,
 			// Create the agent step summary file before AWF starts so it is accessible
@@ -367,7 +367,7 @@ touch %s
 	}
 
 	// Add safe outputs env
-	applySafeOutputEnvToMap(env, workflowData)
+	maps.Copy(env, workflowData.safeOutputEnv)
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 
@@ -430,6 +430,7 @@ touch %s
 	// Filter environment variables for security
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 
 	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
 	// fallback expression that is always allowed when cli-proxy is enabled)

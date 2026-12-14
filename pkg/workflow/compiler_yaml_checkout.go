@@ -33,7 +33,7 @@ func (c *Compiler) generateOTLPTelemetrySteps(yaml *strings.Builder, data *Workf
 	}
 }
 
-func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData) (*CheckoutManager, bool, error) {
+func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData, origins *[]stepFragmentPosition) (*CheckoutManager, bool, error) {
 	c.generateOTLPTelemetrySteps(yaml, data)
 
 	// Add pre-steps before checkout and the subsequent built-in steps in this agent job.
@@ -60,16 +60,10 @@ func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *
 		checkoutMgr.SetCrossRepoTargetRepo("${{ needs.activation.outputs.target_repo }}")
 	}
 
-	c.generateAppTokenAndDefaultCheckoutSteps(yaml, data, checkoutMgr, needsCheckout)
+	c.generateAppTokenAndDefaultCheckoutSteps(yaml, data, checkoutMgr, needsCheckout, origins)
 
 	// Emit additional (non-default) user-configured checkouts
-	additionalLines := checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin)
-	if len(additionalLines) > 0 {
-		c.agentCheckoutLintBlocks = append(c.agentCheckoutLintBlocks, strings.Join(additionalLines, ""))
-	}
-	for _, line := range additionalLines {
-		yaml.WriteString(line)
-	}
+	writeOwnedCheckoutSteps(yaml, checkoutMgr.GenerateAdditionalCheckoutSteps(c.getActionPin), origins)
 
 	// Emit a manifest step that records the path and resolved default branch for each
 	// non-default cross-repo checkout. The safe-outputs MCP server reads this file to
@@ -94,7 +88,7 @@ func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *
 // as job outputs (runner v2.308+). Minting here makes the token available as
 // steps.checkout-app-token-{index}.outputs.token within the same job, just like the
 // github-mcp-app-token pattern.
-func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool) {
+func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool, origins *[]stepFragmentPosition) {
 	// When the default workspace checkout is not emitted, its app-token minting step
 	// must be skipped too: nothing references the token, so minting it would grant an
 	// unused token despite the user's explicit opt-out.
@@ -117,16 +111,13 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 		c.trialLogicalRepoSlug,
 		c.getActionPin,
 	)
-	c.agentCheckoutLintBlocks = append(c.agentCheckoutLintBlocks, strings.Join(defaultLines, ""))
-	for _, line := range defaultLines {
-		yaml.WriteString(line)
-	}
+	writeOwnedCheckoutSteps(yaml, defaultLines, origins)
 
 	// Add CLI build steps in dev mode (after automatic checkout, before other steps)
 	// This builds the gh-aw CLI and Docker image for use by the agentic-workflows MCP server
 	// Only generate build steps if agentic-workflows tool is enabled
 	if c.actionMode.IsDev() {
-		if _, hasAgenticWorkflows := data.Tools["agentic-workflows"]; hasAgenticWorkflows {
+		if data.Tools.HasTool("agentic-workflows") {
 			compilerYamlLog.Printf("Generating CLI build steps for dev mode (agentic-workflows tool enabled)")
 			c.generateDevModeCLIBuildSteps(yaml)
 		} else {

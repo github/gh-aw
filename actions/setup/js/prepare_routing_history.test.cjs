@@ -8,7 +8,8 @@ const turnVectors = req("./fixtures/routing-history/aw3-turns.json");
 const overlapVectors = req("./fixtures/routing-history/overlap-timelines.json");
 const reducerVectors = req("./fixtures/routing-history/aw2-reducer.json");
 const { emptyState, applyRun, trimRuns } = req("./routing_history.cjs");
-const { buildSummary, computeTurns, fetchRunsForPrepare, isValidPersistedState, main, readPrepareConfig, readStateFromBranch, resolveSafeSummaryFile } = req("./prepare_routing_history.cjs");
+const { buildSummary, computeTurns, fetchRunsForPrepare, main, readPrepareConfig, readStateFromBranch, resolveSafeSummaryFile } = req("./prepare_routing_history.cjs");
+const { persistedStateValidationError } = req("./routing_history_contract.cjs");
 
 const GEN_A = "a".repeat(64) + ":" + "b".repeat(64);
 const GEN_B = "c".repeat(64) + ":" + "d".repeat(64);
@@ -518,7 +519,23 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       workflow: "triage",
     });
     expect(nestedRes.status).toBe("unreadable");
-    expect(nestedRes).toMatchObject({ error: "invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state" });
+    expect(nestedRes).toMatchObject({ error: "state.json has an invalid scope record" });
+  });
+
+  it.each([
+    ["retired key", { unexplained_window: { runs: [], charged: [], unverified: [] } }, "retired unexplained_window.unverified; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state"],
+    ["malformed window", { unexplained_window: { runs: "bad", charged: [] } }, "invalid unexplained_window; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state"],
+    ["invalid generation", { generation: { hash: "", since_run: 1 } }, "state.json has an invalid generation fence"],
+  ])("returns the specific validation diagnostic for %s", async (_name, patch, error) => {
+    const state = { ...emptyState("triage"), ...patch };
+    const result = await readStateFromBranch({
+      githubClient: { rest: { repos: { getContent: vi.fn().mockResolvedValue({ data: { sha: "x", encoding: "utf8", content: JSON.stringify(state) } }) } } },
+      owner: "octo",
+      repo: "repo",
+      branch: "memory/adaptive-routing/triage",
+      workflow: "triage",
+    });
+    expect(result).toMatchObject({ status: "unreadable", state: null, error });
   });
 
   it("stands aside cleanly when activation bypassed model routing (GH_AW_ROUTING_ENABLED=false)", async () => {
@@ -1490,20 +1507,22 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         unverified: [53],
       },
     };
-    expect(isValidPersistedState(valid, "triage")).toBe(true);
-    expect(isValidPersistedState({ ...valid, unexplained_window: undefined }, "triage")).toBe(true);
-    expect(isValidPersistedState({ ...valid, unexplained: 2 }, "triage")).toBe(true);
-    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: "bad", charged: [] } }, "triage")).toBe(false);
+    expect(persistedStateValidationError(valid, "triage")).toBeNull();
+    expect(persistedStateValidationError({ ...valid, unexplained_window: undefined }, "triage")).toBeNull();
+    expect(persistedStateValidationError({ ...valid, unexplained: 2 }, "triage")).toBeNull();
+    const invalidWindow = "invalid unexplained_window; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state";
+    const retiredWindow = "retired unexplained_window.unverified; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state";
+    expect(persistedStateValidationError({ ...valid, last_run: 100, unexplained: 2, unexplained_window: { runs: "bad", charged: [99, 100] } }, "triage")).toBe(invalidWindow);
     // Tally mismatch: charged has 2 runs while unexplained claims 0.
-    expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: [10, 11], charged: [10, 11] } }, "triage")).toBe(false);
+    expect(persistedStateValidationError({ ...valid, unexplained: 0, unexplained_window: { runs: [10, 11], charged: [10, 11] } }, "triage")).toBe(invalidWindow);
     // Retired unexplained_window.unverified key fails closed (non-empty, empty, or null).
-    expect(isValidPersistedState(retiredUnverified, "triage")).toBe(false);
-    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: [] } }, "triage")).toBe(false);
-    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: null } }, "triage")).toBe(false);
+    expect(persistedStateValidationError(retiredUnverified, "triage")).toBe(retiredWindow);
+    expect(persistedStateValidationError({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: [] } }, "triage")).toBe(retiredWindow);
+    expect(persistedStateValidationError({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: null } }, "triage")).toBe(retiredWindow);
     // Charged entry not in runs.
-    expect(isValidPersistedState({ ...valid, unexplained: 1, unexplained_window: { runs: [10], charged: [11] } }, "triage")).toBe(false);
+    expect(persistedStateValidationError({ ...valid, unexplained: 1, unexplained_window: { runs: [10], charged: [11] } }, "triage")).toBe(invalidWindow);
     // Exceeds 50-run window bound.
-    expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: Array.from({ length: 51 }, (_, i) => 1 + i), charged: [] } }, "triage")).toBe(false);
+    expect(persistedStateValidationError({ ...valid, unexplained: 0, unexplained_window: { runs: Array.from({ length: 51 }, (_, i) => 1 + i), charged: [] } }, "triage")).toBe(invalidWindow);
 
     const resumed = buildSummary({
       state: valid,
@@ -1520,6 +1539,14 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(resumedFromStaleTally.explore).toMatchObject({ allowed: true, reason: "clear" });
 
+    // A legacy 50-entry window counts only charges among its newest 10 runs (#42..#51).
+    const legacyRun = { workflow: "triage", run: { id: "5202", number: 52, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" };
+    const agedOut = { ...valid, unexplained: 2, unexplained_window: { runs: valid.unexplained_window.runs, charged: [10, 41] } };
+    expect(persistedStateValidationError(agedOut, "triage")).toBeNull();
+    expect(buildSummary({ state: agedOut, run: legacyRun, level: "balanced" }).explore).toMatchObject({ allowed: true, reason: "clear" });
+    const active = { ...valid, unexplained: 2, unexplained_window: { runs: valid.unexplained_window.runs, charged: [42, 51] } };
+    expect(buildSummary({ state: active, run: legacyRun, level: "balanced" }).explore).toMatchObject({ allowed: false, reason: "unexplained_runs" });
+
     expect(() =>
       buildSummary({
         state: retiredUnverified,
@@ -1527,5 +1554,27 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         level: "balanced",
       })
     ).toThrow(/retired unexplained_window\.unverified/);
+  });
+
+  it.each(["last_run", "reset_after_run", "unexplained"])("rejects invalid %s values", field => {
+    for (const value of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      const state = { ...emptyState("triage"), [field]: value };
+      expect(persistedStateValidationError(state, "triage")).toContain("invalid v3 state.json for triage");
+    }
+  });
+
+  it.each([
+    [{ runs: [-1], charged: [] }, 0],
+    [{ runs: [1.5], charged: [] }, 0],
+    [{ runs: [10], charged: [] }, 10],
+    [{ runs: [10, 10], charged: [] }, 0],
+    [{ runs: [11, 10], charged: [] }, 0],
+    [{ runs: [10, 11], charged: [10, 10] }, 0],
+    [{ runs: [10, 11], charged: [11, 10] }, 0],
+    [{ runs: [10], charged: [1.5] }, 0],
+    [{ runs: [10], charged: [10] }, 10],
+  ])("rejects invalid window entries %#", (window, reset) => {
+    const state = { ...emptyState("triage"), reset_after_run: reset, unexplained: 2, unexplained_window: window };
+    expect(persistedStateValidationError(state, "triage")).toBe("invalid unexplained_window; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state");
   });
 });

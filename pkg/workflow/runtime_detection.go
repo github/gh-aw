@@ -57,8 +57,8 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 	}
 
 	// Detect from MCP server configurations
-	if workflowData.ParsedTools != nil {
-		detectFromMCPConfigs(workflowData.ParsedTools, requirements)
+	if workflowData.Tools != nil {
+		detectFromMCPConfigs(workflowData.Tools, requirements)
 	}
 	if workflowData.Slices.MCPScripts.Enabled() {
 		detectFromMCPScripts(&workflowData.Slices.MCPScripts, requirements)
@@ -160,9 +160,6 @@ func requiresNodeForEngineHarness(workflowData *WorkflowData) bool {
 	}
 
 	engineID := workflowData.EngineConfig.ID
-	if engineID == "" {
-		engineID = workflowData.AI
-	}
 	if engineID == "" {
 		engineID = string(constants.DefaultEngine)
 	}

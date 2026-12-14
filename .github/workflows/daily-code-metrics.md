@@ -92,7 +92,6 @@ pre-agent-steps:
       fi
 features:
   system-prompt: eager # Pi lazy mode does not support the chart setup step.
-  gh-aw-detection: true
 evals:
   - id: metrics_collected
     question: Did the agent collect daily code metrics for the repository?

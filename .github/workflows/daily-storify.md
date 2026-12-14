@@ -47,7 +47,6 @@ imports:
       expires: 2d
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: episodes_analyzed
     question: Did the workflow identify and analyze episode-level activity from the last 24 hours?

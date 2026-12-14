@@ -20,6 +20,7 @@ type activationJobBuildContext struct {
 	workflowRunRepoSafety  string
 	lockFilename           string
 	steps                  []string
+	runInfoSlot            jobStepSlot
 	outputs                map[string]string
 	engine                 CodingAgentEngine
 	hasReaction            bool
@@ -85,7 +86,7 @@ func (c *Compiler) newActivationJobBuildContext(
 	// steps.pick-experiment.outputs.<name> when engine.model references an experiment.
 	c.addActivationExperimentSteps(ctx)
 
-	engine, err := c.getAgenticEngine(data.AI)
+	engine, err := c.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get agentic engine: %w", err)
 	}
@@ -231,7 +232,8 @@ func (c *Compiler) addActivationEngineOutputs(ctx *activationJobBuildContext, en
 		}
 	}
 	var awInfoYAML strings.Builder
-	c.generateCreateAwInfo(&awInfoYAML, ctx.data, engine)
+	envStart := c.generateCreateAwInfo(&awInfoYAML, ctx.data, engine)
+	ctx.runInfoSlot = jobStepSlot{name: activationRunInfoSlot, before: len(ctx.steps), envStart: envStart}
 	ctx.steps = append(ctx.steps, awInfoYAML.String())
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"

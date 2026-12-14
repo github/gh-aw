@@ -36,7 +36,6 @@ safe-outputs:
     expires: 7d
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: discussion-created
     question: Did the agent create a constraint solving problem of the day discussion?

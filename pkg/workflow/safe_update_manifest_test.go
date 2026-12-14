@@ -242,7 +242,7 @@ func TestCollectMemoryValidationScripts(t *testing.T) {
 
 func TestCollectMCPServersForManifest(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"toolsets": []any{"issues"},
 				"allowed":  []any{"list_issues", "get_issue"},
@@ -260,7 +260,7 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 				"url":  "https://example.test/mcp",
 			},
 			"cache-memory": true,
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 			NoOp:         &NoOpConfig{},
@@ -302,11 +302,11 @@ func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
 
 func TestCollectMCPServersForManifestGitHubToolsets(t *testing.T) {
 	servers := (&WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"toolsets": []any{"repos", "issues"},
 			},
-		},
+		}),
 	}).manifestInventory()
 
 	require.Len(t, servers, 1)
@@ -319,9 +319,9 @@ func TestCollectMCPServersForManifestGitHubToolsets(t *testing.T) {
 
 func TestCollectMCPServersForManifestEmptyGitHubSnapshot(t *testing.T) {
 	servers := (&WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{"toolsets": []any{"not-in-catalog"}},
-		},
+		}),
 	}).manifestInventory()
 	encoded, err := json.Marshal(servers)
 	require.NoError(t, err)
@@ -330,11 +330,11 @@ func TestCollectMCPServersForManifestEmptyGitHubSnapshot(t *testing.T) {
 
 func TestCollectMCPServersForManifestGitHubGHProxy(t *testing.T) {
 	servers := (&WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"mode": "gh-proxy",
 			},
-		},
+		}),
 	}).manifestInventory()
 
 	assert.Empty(t, servers)

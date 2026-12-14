@@ -69,8 +69,6 @@ safe-outputs:
     run-success: "[{workflow_name}]({run_url}) DeepSeek Harness delivered."
     run-failure: "[{workflow_name}]({run_url}) {status}. DeepSeek Harness encountered an unexpected failure."
 timeout-minutes: 15
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

@@ -10,7 +10,7 @@ import (
 )
 
 // Keep the upper bounds tight when removing fields (ADR-87484).
-const maxWorkflowDataFields = 105
+const maxWorkflowDataFields = 99
 
 const maxFrontmatterConfigFields = 20
 

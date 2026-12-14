@@ -244,16 +244,16 @@ func TestGenerateSafeOutputsConfigExcludesGitHubTokens(t *testing.T) {
 			assert.NotContains(t, parsed["comment_memory"], "github-token")
 			for _, handler := range []string{"add_comment", "create_issue"} {
 				assert.Contains(t, parsed, handler)
-				assert.Equal(t, token, handlerRegistry[handler](data.SafeOutputs)["github-token"],
+				assert.Equal(t, token, runtimeSafeOutputBuilder(handler)(data.SafeOutputs)["github-token"],
 					"generating agent config must not mutate handler credentials")
 			}
 			for _, handler := range []string{"create_pull_request", "push_to_pull_request_branch"} {
 				assert.Contains(t, parsed, handler)
-				assert.Equal(t, token, handlerRegistry[handler](data.SafeOutputs)["head-github-token"])
+				assert.Equal(t, token, runtimeSafeOutputBuilder(handler)(data.SafeOutputs)["head-github-token"])
 			}
 			tools := parsed["dispatch_repository"].(map[string]any)["tools"].(map[string]any)
 			assert.Equal(t, "ci", tools["trigger_ci"].(map[string]any)["event_type"])
-			handlerTools := handlerRegistry["dispatch_repository"](data.SafeOutputs)["tools"].(map[string]any)
+			handlerTools := runtimeSafeOutputBuilder("dispatch_repository")(data.SafeOutputs)["tools"].(map[string]any)
 			assert.Equal(t, token, handlerTools["trigger_ci"].(map[string]any)["github-token"])
 		})
 	}
@@ -529,7 +529,7 @@ func TestGenerateSafeOutputsConfigNormalizeClosingKeywordsPerType(t *testing.T) 
 func TestPopulateDispatchWorkflowFilesNoSafeOutputs(t *testing.T) {
 	data := &WorkflowData{SafeOutputs: nil}
 	// Should not panic
-	populateDispatchWorkflowFiles(data, "/some/path")
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, "/some/path")
 }
 
 func TestGenerateSafeOutputsConfigAddsDataFlagsForBodyHandlers(t *testing.T) {
@@ -599,7 +599,7 @@ func TestPopulateDispatchWorkflowFilesNoWorkflows(t *testing.T) {
 		},
 	}
 	// Should not panic or modify anything
-	populateDispatchWorkflowFiles(data, "/some/path")
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, "/some/path")
 	assert.Nil(t, data.SafeOutputs.DispatchWorkflow.WorkflowFiles, "WorkflowFiles should remain nil")
 }
 
@@ -624,7 +624,7 @@ func TestPopulateDispatchWorkflowFilesFindsLockFile(t *testing.T) {
 		},
 	}
 
-	populateDispatchWorkflowFiles(data, markdownPath)
+	populateDispatchWorkflowFiles(new(workflowReadRecorder), data, markdownPath)
 
 	require.NotNil(t, data.SafeOutputs.DispatchWorkflow.WorkflowFiles, "WorkflowFiles should be populated")
 	assert.Equal(t, ".lock.yml", data.SafeOutputs.DispatchWorkflow.WorkflowFiles["deploy"],

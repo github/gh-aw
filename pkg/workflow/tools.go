@@ -49,41 +49,32 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	if data.RunsOn == "" {
 		data.RunsOn = "runs-on: ubuntu-latest"
 	}
-	data.ParsedTools = data.effectiveTools()
-	if err := data.ParsedTools.ParseError(); err != nil {
+	data.Tools = data.effectiveTools()
+	if err := data.Tools.ParseError(); err != nil {
 		return err
 	}
-	data.ParsedTools.applyDefaults(data.SafeOutputs, isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network))
-	if data.ExplicitlyDisabledTools == nil {
-		data.ExplicitlyDisabledTools = make(map[string]struct{})
-	}
-	maps.Copy(data.ExplicitlyDisabledTools, data.ParsedTools.disabled)
-	if needsGitCommands(data.SafeOutputs) {
-		delete(data.ExplicitlyDisabledTools, "bash")
-	}
-	_, bashDisabled := data.ExplicitlyDisabledTools["bash"]
-	data.BashDisabled = bashDisabled || data.ParsedTools.bashRefused()
-	data.Tools = data.ParsedTools.ToMap()
+	data.Tools.applyDefaults(data.SafeOutputs, isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network))
 
 	applyDefaultPermissions(data)
 	return nil
 }
 
 func (data *WorkflowData) effectiveTools() *Tools {
-	if data.ParsedTools != nil {
-		return data.ParsedTools
+	if data != nil && data.Tools != nil {
+		return data.Tools
 	}
-	return NewTools(data.Tools)
+	return &Tools{}
 }
 
 // engineVisibleTools returns the permission inputs, including explicit refusals.
 // CLI-mounted tools still need grants; converters remove their native MCP entries
 // only after the wrappers have been created.
 func (data *WorkflowData) engineVisibleTools() map[string]any {
-	tools := data.effectiveTools().ToMap()
-	if len(tools) == 0 {
-		return nil
-	}
+	return data.effectiveTools().engineVisibleTools(isWorkQueueEnabled(data))
+}
+
+func (config *ToolsConfig) engineVisibleTools(workQueueEnabled bool) map[string]any {
+	tools := config.ToMap()
 	for name, value := range tools {
 		switch name {
 		case "bash", "edit", "web-fetch", "web-search", "playwright":
@@ -93,15 +84,19 @@ func (data *WorkflowData) engineVisibleTools() map[string]any {
 				continue
 			}
 		case "work-queue":
-			if isWorkQueueEnabled(data) {
-				continue
-			}
+			// The enabled work queue is projected from its feature slice below.
 		default:
 			if isMCPServerConfig(value) {
 				continue
 			}
 		}
 		delete(tools, name)
+	}
+	if workQueueEnabled {
+		tools["work-queue"] = true
+	}
+	if len(tools) == 0 {
+		return nil
 	}
 	return tools
 }
@@ -466,6 +461,15 @@ func (t *ToolsConfig) applyDefaults(outputs *SafeOutputsConfig, sandbox bool) {
 		t.Edit = &EditToolConfig{explicitTrue: sandbox}
 	}
 	t.applyBashDefaults(sandbox, git)
+	if t.explicitlyDisabledTools == nil {
+		t.explicitlyDisabledTools = make(map[string]struct{}, len(t.disabled))
+	}
+	maps.Copy(t.explicitlyDisabledTools, t.disabled)
+	if git {
+		delete(t.explicitlyDisabledTools, "bash")
+	}
+	_, bashDisabled := t.explicitlyDisabledTools["bash"]
+	t.bashDisabled = bashDisabled || t.bashRefused()
 }
 
 func (g *GitHubToolConfig) ensureIssueRead() {

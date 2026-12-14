@@ -44,8 +44,6 @@ network:
     - python
     - node
 
-features:
-  gh-aw-detection: true
 safe-outputs:
   upload-artifact:
     max-uploads: 3

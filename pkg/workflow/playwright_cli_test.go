@@ -13,11 +13,11 @@ import (
 
 func TestGeneratePlaywrightCLIInstallSteps_DefaultVersionUsesCooldown(t *testing.T) {
 	steps := generatePlaywrightCLIInstallSteps(&WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"playwright": map[string]any{
 				"mode": "cli",
 			},
-		},
+		}),
 	})
 
 	require.Len(t, steps, 3, "expected npm, browser, and skills install steps")
@@ -40,7 +40,7 @@ func TestGeneratePlaywrightCLIInstallSteps_DefaultVersionUsesCooldown(t *testing
 
 func TestGeneratePlaywrightCLIInstallSteps_ModeOmitted(t *testing.T) {
 	steps := generatePlaywrightCLIInstallSteps(&WorkflowData{
-		Tools: map[string]any{"playwright": nil},
+		Tools: NewTools(map[string]any{"playwright": nil}),
 	})
 
 	require.Len(t, steps, 3)
@@ -49,9 +49,9 @@ func TestGeneratePlaywrightCLIInstallSteps_ModeOmitted(t *testing.T) {
 
 func TestGeneratePlaywrightCLIInstallSteps_SelectedBrowsers(t *testing.T) {
 	steps := generatePlaywrightCLIInstallSteps(&WorkflowData{
-		Tools: map[string]any{"playwright": map[string]any{
+		Tools: NewTools(map[string]any{"playwright": map[string]any{
 			"browsers": []any{"chrome", "Firefox", "webkit", "chrome-for-testing", "chrome"},
-		}},
+		}}),
 	})
 
 	assert.Contains(t, strings.Join(steps[1], "\n"), `install_playwright_browsers.sh" chromium firefox webkit`)
