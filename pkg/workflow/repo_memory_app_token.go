@@ -5,12 +5,12 @@ import (
 	"strings"
 )
 
-func (memory RepoMemoryEntry) githubApp(level PermissionLevel) *GitHubAppConfig {
-	if level == PermissionRead && memory.GitHubAppRead != nil {
-		return memory.GitHubAppRead
+func repoMemoryGitHubApp(memory RepoMemoryEntry, level PermissionLevel) *GitHubAppConfig {
+	if level == PermissionRead {
+		return memory.GitHubAppForRead()
 	}
-	if level == PermissionWrite && memory.GitHubAppWrite != nil {
-		return memory.GitHubAppWrite
+	if level == PermissionWrite {
+		return memory.GitHubAppForWrite()
 	}
 	return memory.GitHubApp
 }
@@ -30,7 +30,7 @@ func repoMemoryAppTargetStepID(memory RepoMemoryEntry, level PermissionLevel) st
 }
 
 func repoMemoryAppTargetCondition(memory RepoMemoryEntry, level PermissionLevel) string {
-	if memory.githubApp(level) == nil || !strings.Contains(memory.TargetRepo, "${{") {
+	if repoMemoryGitHubApp(memory, level) == nil || !strings.Contains(memory.TargetRepo, "${{") {
 		return ""
 	}
 	return fmt.Sprintf("steps.%s.outcome == 'success'", repoMemoryAppTargetStepID(memory, level))
@@ -51,16 +51,16 @@ func repoMemoryTargetRepo(memory RepoMemoryEntry, level PermissionLevel) string 
 	return target
 }
 
-// repoMemoryAppToken requires memory.githubApp(level) to be non-nil.
+// repoMemoryAppToken requires repoMemoryGitHubApp(memory, level) to be non-nil.
 func repoMemoryAppToken(memory RepoMemoryEntry, level PermissionLevel) string {
-	if memory.githubApp(level).IgnoreIfMissing {
+	if repoMemoryGitHubApp(memory, level).IgnoreIfMissing {
 		return fmt.Sprintf("${{ steps.%s.outputs.token || github.token }}", repoMemoryAppTokenStepID(memory, level))
 	}
 	return fmt.Sprintf("${{ steps.%s.outputs.token }}", repoMemoryAppTokenStepID(memory, level))
 }
 
 func (c *Compiler) buildRepoMemoryAppTokenMintStep(memory RepoMemoryEntry, level PermissionLevel, jobName string, conditions ...string) []string {
-	app := *memory.githubApp(level)
+	app := *repoMemoryGitHubApp(memory, level)
 	// Repo-memory never inherits additional app permissions.
 	app.Permissions = nil
 	if strings.TrimSpace(app.AppID) == "" {
@@ -93,7 +93,7 @@ func (c *Compiler) buildRepoMemoryAppTokenMintStep(memory RepoMemoryEntry, level
 
 func buildRepoMemoryAppTargetStep(memory RepoMemoryEntry, level PermissionLevel, conditions []string) []string {
 	allowedRepos := []string{"${{ github.repository }}"}
-	app := memory.githubApp(level)
+	app := repoMemoryGitHubApp(memory, level)
 	owner := app.Owner
 	if owner == "" {
 		owner = "${{ github.repository_owner }}"

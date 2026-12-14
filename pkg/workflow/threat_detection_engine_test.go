@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
-
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -429,9 +429,9 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "legacy pi detection normalizes provider-scoped model for copilot fallback",
 			data: &WorkflowData{
-				AI:       "pi",
-				Features: map[string]any{"gh-aw-detection": false},
-				Model:    "copilot/gpt-5.4",
+				AI:     "pi",
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
+				Model:  "copilot/gpt-5.4",
 				EngineConfig: &EngineConfig{
 					ID: "pi",
 				},

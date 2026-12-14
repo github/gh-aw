@@ -18,7 +18,6 @@ type WorkflowData struct {
 	WorkflowID                     string            // workflow identifier derived from markdown filename (basename without extension)
 	TrialMode                      bool              // whether the workflow is running in trial mode
 	TrialLogicalRepo               string            // target repository slug for trial mode (owner/repo)
-	UseSamples                     bool              // whether the agentic step should be replaced by a deterministic samples replay driver (hidden feature)
 	FrontmatterName                string            // name field from frontmatter (for code scanning alert driver default)
 	FrontmatterEmoji               string            // emoji field from frontmatter (for display in footers and UI)
 	FrontmatterYAML                string            // raw frontmatter YAML content (rendered as comment in lock file for reference)
@@ -30,7 +29,6 @@ type WorkflowData struct {
 	RawMarkdown                    string            // raw markdown body before include expansion, used for frontmatter hash computation without re-reading the file
 	Description                    string            // optional description rendered as comment in lock file
 	Intent                         string            // optional intent (durable outcome the workflow exists to achieve) rendered as comment in lock file
-	Docs                           string            // optional human-facing documentation URL preserved in lock metadata
 	Source                         string            // optional source field (owner/repo@ref/path) rendered as comment in lock file
 	Redirect                       string            // optional redirect field describing a moved workflow location
 	TrackerID                      string            // optional tracker identifier for created assets (min 8 chars, alphanumeric + hyphens/underscores)
@@ -74,7 +72,6 @@ type WorkflowData struct {
 	Services                       string // services setting for the main job
 	Tools                          map[string]any
 	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)
-	LedgerConfig                   *LedgerToolConfig   // Standalone Git-backed ledger configuration
 	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries
 	BashDisabled                   bool                // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
 	MarkdownContent                string
@@ -92,7 +89,6 @@ type WorkflowData struct {
 	AgentImportSpec                string                          // Original import specification for agent file (e.g., "owner/repo/path@ref")
 	RepositoryImports              []string                        // Repository-only imports (format: "owner/repo@ref") for .github folder merging
 	Slices                         FeatureSlices                   // resolved per-feature slice configurations
-	TopLevelGitHubApp              *GitHubAppConfig                // top-level github-app fallback for all nested github-app token minting operations
 	Jobs                           map[string]any                  // custom job configurations with dependencies
 	AgentJobNeeds                  []string                        // resolved direct dependencies of the agent job
 	Cache                          string                          // cache configuration
@@ -101,14 +97,9 @@ type WorkflowData struct {
 	SafeOutputsInputEnvVars        map[string]string               // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
 	LabelNames                     []string                        // label names that must match for pull_request_target labeled events (on.labels)
 	IssueStatusFilter              *IssueStatusFilterConfig        // captured issues.status_changed transition filters
-	CacheMemoryConfig              *CacheMemoryConfig              // parsed cache-memory configuration
-	DriveMemoryConfig              *DriveMemoryConfig              // parsed drive-memory configuration
-	CommentMemoryConfig            *CommentMemoryConfig            // parsed tools.comment-memory configuration
-	RepoMemoryConfig               *RepoMemoryConfig               // parsed repo-memory configuration
 	Runtimes                       map[string]any                  // runtime version overrides from frontmatter
 	ToolsTimeout                   string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ToolsStartupTimeout            string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
-	Features                       map[string]any                  // feature flags and configuration options from frontmatter (supports bool and string values)
 	DockerImages                   []string                        // container images collected at compile time (pinned refs when pins are cached)
 	DockerImagePins                []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
 	StrictMode                     bool                            // strict mode for action pinning
@@ -119,7 +110,6 @@ type WorkflowData struct {
 	ResolvedMCPServers             map[string]any                  // fully merged mcp-servers from main workflow and all imports (for mcp inspect)
 	ActionMode                     ActionMode                      // action mode for workflow compilation (dev, release, script)
 	HasExplicitGitHubTool          bool                            // true if tools.github was explicitly configured in frontmatter
-	InlinedImports                 bool                            // if true, inline all imports at compile time (from inlined-imports frontmatter field)
 	stringSource                   bool                            // true when parsed via ParseWorkflowString so compile applies inline prompts and offline release behavior without mutating shared Compiler state
 	parseActionResolutionFailures  []GHAWManifestResolutionFailure // immutable parse-time action pin failures recorded while pinning authored steps; never mutated during compile
 	IsPullRequestTarget            bool                            // true when the workflow's on: triggers contain pull_request_target (but NOT pull_request)

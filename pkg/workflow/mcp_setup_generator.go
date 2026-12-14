@@ -234,7 +234,7 @@ func collectMCPTools(workflowData *WorkflowData) []string {
 	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		mcpTools = append(mcpTools, "safe-outputs")
 	}
-	if workflowData.RepoMemoryConfig.ledgerEntry() != nil {
+	if workflowData.Slices.Memory.Repo.LedgerEntry() != nil {
 		mcpTools = append(mcpTools, "ledger")
 	}
 	if workflowData.Slices.MCPScripts.Enabled() {

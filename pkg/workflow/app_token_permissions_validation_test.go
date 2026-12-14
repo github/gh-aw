@@ -66,6 +66,17 @@ func TestAppTokenPermissionsAtCompileTime(t *testing.T) {
 					t.Fatalf("expected compiled lock file: %v", err)
 				}
 			}
+			if tc.name == "non-strict unscoped" {
+				data, err := compiler.ParseWorkflowFile(path)
+				if err != nil {
+					t.Fatalf("parse non-strict workflow: %v", err)
+				}
+				compiler.SetStrictMode(true)
+				_, err = compiler.CompileToYAML(data, path)
+				if err == nil || !strings.Contains(err.Error(), "strict mode: actions/create-github-app-token") {
+					t.Fatalf("expected compile-time override to reject the unscoped token, got %v", err)
+				}
+			}
 		})
 	}
 }

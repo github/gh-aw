@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 func TestCollectExplicitlyDisabledTools(t *testing.T) {
@@ -269,7 +270,7 @@ func TestCopilotSDKExplicitEditDisableOverridesDriveMemory(t *testing.T) {
 		Tools:                   map[string]any{"edit": false},
 		ParsedTools:             NewTools(map[string]any{"edit": false}),
 		ExplicitlyDisabledTools: map[string]struct{}{"edit": {}},
-		DriveMemoryConfig:       &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}},
+		Slices:                  FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}}},
 	}
 	toolArgs := NewCopilotEngine().computeCopilotToolArguments(workflowData.Tools, nil, nil, workflowData)
 	if len(toolArgs) != 0 {

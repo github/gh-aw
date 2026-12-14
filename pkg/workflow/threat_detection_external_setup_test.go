@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	yamlparser "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -39,7 +40,7 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 	require.NoError(t, c.engineRegistry.Register(engine))
 	td := &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: id}, Model: "copilot/gpt-5.2"}
 	data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", Version: "unrelated"},
-		Features: map[string]any{"gh-aw-detection": true}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: td},
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: td},
 		Jobs: map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
 		enginePrerequisites: map[string]parser.EnginePrerequisites{id: {
 			Runtimes: map[string]any{"node": map[string]any{"version": "${{ needs.RUNTIME.outputs.node }}"}},

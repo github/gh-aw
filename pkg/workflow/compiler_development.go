@@ -54,7 +54,7 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		}
 		result.ParsedTools = &tools
 	}
-	applyDryRunMemory(&result)
+	result.Slices.Memory = result.Slices.Memory.DryRun()
 	return &result
 }
 

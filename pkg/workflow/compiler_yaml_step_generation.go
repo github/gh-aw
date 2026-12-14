@@ -23,14 +23,10 @@ const scriptModeActionsSourcePathTemplate = "${{ runner.temp }}/gh-aw-actions-so
 func (c *Compiler) generateCheckoutActionsFolder(data *WorkflowData) []string {
 	compilerYamlStepGenerationLog.Printf("Generating checkout actions folder step: actionMode=%s, version=%s", c.actionMode, c.version)
 	// Check if action-tag is specified - if so, we're using remote actions
-	if data != nil && data.Features != nil {
-		if actionTagVal, exists := data.Features["action-tag"]; exists {
-			if actionTagStr, ok := actionTagVal.(string); ok && actionTagStr != "" {
-				// action-tag is set, use remote actions - no checkout needed
-				compilerYamlStepGenerationLog.Printf("Skipping checkout actions folder: action-tag=%s requests remote actions", actionTagStr)
-				return nil
-			}
-		}
+	if actionTagStr := getActionTagFromFeatures(data); actionTagStr != "" {
+		// action-tag is set, use remote actions - no checkout needed
+		compilerYamlStepGenerationLog.Printf("Skipping checkout actions folder: action-tag=%s requests remote actions", actionTagStr)
+		return nil
 	}
 
 	// Derive a clean git ref from the compiler's version string.

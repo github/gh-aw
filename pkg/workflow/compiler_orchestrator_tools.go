@@ -15,7 +15,6 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 var orchestratorToolsLog = logger.New("workflow:compiler_orchestrator_tools")
@@ -90,7 +89,7 @@ func (c *Compiler) resolveToolsAndConfig(result *parser.FrontmatterResult, markd
 // - Markdown content expansion
 // - Workflow name extraction
 func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cleanPath string, markdownDir string,
-	agenticEngine CodingAgentEngine, engineSetting string, importsResult *parser.ImportsResult) (*toolsProcessingResult, error) {
+	agenticEngine CodingAgentEngine, engineSetting string, importsResult *parser.ImportsResult, inlinedImports bool) (*toolsProcessingResult, error) {
 	orchestratorToolsLog.Printf("Processing tools and markdown")
 	workflowLog.Print("Processing tools and includes...")
 
@@ -110,7 +109,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 		return nil, err
 	}
 
-	markdownData, err := c.resolveMarkdownArtifacts(config.effectiveMarkdown, markdownDir, cleanPath, result, parsedFrontmatter, importsResult, config.toolsData.includedToolFiles)
+	markdownData, err := c.resolveMarkdownArtifacts(config.effectiveMarkdown, markdownDir, cleanPath, result, parsedFrontmatter, importsResult, config.toolsData.includedToolFiles, inlinedImports)
 	if err != nil {
 		return nil, err
 	}
@@ -518,6 +517,7 @@ func (c *Compiler) resolveMarkdownArtifacts(
 	parsedFrontmatter *FrontmatterConfig,
 	importsResult *parser.ImportsResult,
 	includedToolFiles []string,
+	inlinedImports bool,
 ) (*markdownArtifacts, error) {
 	markdownContent, includedMarkdownFiles, err := parser.ExpandIncludesWithManifest(effectiveMarkdown, markdownDir, false, c.getSharedImportCache())
 	if err != nil {
@@ -525,11 +525,7 @@ func (c *Compiler) resolveMarkdownArtifacts(
 	}
 	mainWorkflowMarkdown := markdownContent
 	promptMarkdown := ""
-	inlinedPolicy, err := workflowpolicy.Decode(workflowpolicy.Section{InlinedImports: result.Frontmatter["inlined-imports"]})
-	if err != nil {
-		return nil, err
-	}
-	if c.inlinePrompt || inlinedPolicy.InlinedImports {
+	if c.inlinePrompt || inlinedImports {
 		var promptIncludedFiles []string
 		promptMarkdown, promptIncludedFiles, err = parser.ExpandIncludesWithManifest(result.Markdown, markdownDir, false, c.getSharedImportCache())
 		if err != nil {

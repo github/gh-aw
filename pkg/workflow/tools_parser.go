@@ -171,7 +171,7 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 		if err != nil {
 			tools.ledgerParseErr = err
 		} else {
-			tools.Ledger = ledgerToolConfigFromSlice(ledger)
+			tools.Ledger = ledger
 		}
 	}
 	if val, exists := toolsMap["timeout"]; exists {

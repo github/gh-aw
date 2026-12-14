@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestCLIVersionInAwInfo(t *testing.T) {
@@ -445,8 +446,8 @@ func TestFeaturesInAwInfo(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:     "Test Workflow",
-				Features: tt.features,
+				Name:   "Test Workflow",
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
 
 			var yaml strings.Builder

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -187,8 +188,8 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 func TestEngineCooldownInheritedByLegacyCrossEngineDetection(t *testing.T) {
 	days := 7
 	data := &WorkflowData{
-		AI:       "pi",
-		Features: map[string]any{"gh-aw-detection": false},
+		AI:     "pi",
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 		EngineConfig: &EngineConfig{
 			ID:          "pi",
 			LLMProvider: LLMProviderGitHub,

@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -22,9 +23,9 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 			data := &WorkflowData{
 				AI:          "codex",
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-				Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
 				Slices: FeatureSlices{
-					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+					Network:        NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
 					Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 						Runtime: AgentRuntimeCloudHypervisor,
 						Images: map[string]string{
@@ -62,25 +63,36 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		AI:             "codex",
-		RawFrontmatter: map[string]any{"docker-image-pull-policy": "never"},
-		SafeOutputs:    &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-		Features:       map[string]any{string(constants.GHAWDetectionFeatureFlag): true},
-		Slices:         FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
+		AI:          "codex",
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{
+				DockerImagePullPolicy: workflowpolicy.DockerImagePullPolicyNever,
+				Features:              map[string]any{string(constants.GHAWDetectionFeatureFlag): true},
+			},
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+		},
+	}
+	detectionData := buildThreatDetectionWorkflowData(data, "codex")
+	if detectionData.RawFrontmatter != nil {
+		t.Fatalf("threat detection must propagate pull policy via workflow policy slice without synthetic RawFrontmatter, got %#v", detectionData.RawFrontmatter)
+	}
+	if detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy != workflowpolicy.DockerImagePullPolicyNever {
+		t.Fatalf("detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy = %q, want %q", detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy, workflowpolicy.DockerImagePullPolicyNever)
 	}
 	steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
 		t.Fatalf("detection download step missing local-only policy: %s", steps)
 	}
-	data.Features[string(constants.GHAWDetectionFeatureFlag)] = false
+	data.Slices.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = false
 	steps = strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
 		t.Fatalf("inline detection download step missing local-only policy: %s", steps)
 	}
 
-	data.RawFrontmatter["docker-image-pull-policy"] = "always"
+	data.Slices.WorkflowPolicy.DockerImagePullPolicy = workflowpolicy.DockerImagePullPolicyAlways
 	for _, featureEnabled := range []bool{true, false} {
-		data.Features[string(constants.GHAWDetectionFeatureFlag)] = featureEnabled
+		data.Slices.WorkflowPolicy.Features[string(constants.GHAWDetectionFeatureFlag)] = featureEnabled
 		steps = strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
 		if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: always") {
 			t.Fatalf("detection download step missing explicit pull policy with feature enabled=%v: %s", featureEnabled, steps)
@@ -119,14 +131,14 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
-			Features: map[string]any{
-				string(constants.GHAWDetectionFeatureFlag): true,
-			},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Type: SandboxTypeAWF,
+			Slices: FeatureSlices{
+				WorkflowPolicy: workflowpolicy.Resolved{
+					Features: map[string]any{
+						string(constants.GHAWDetectionFeatureFlag): true,
+					},
 				},
-			}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+			},
 		}
 
 		steps := compiler.buildDetectionJobSteps(data)
@@ -146,14 +158,14 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
-			Features: map[string]any{
-				string(constants.GHAWDetectionFeatureFlag): false,
-			},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Type: SandboxTypeAWF,
+			Slices: FeatureSlices{
+				WorkflowPolicy: workflowpolicy.Resolved{
+					Features: map[string]any{
+						string(constants.GHAWDetectionFeatureFlag): false,
+					},
 				},
-			}},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+			},
 		}
 
 		steps := compiler.buildDetectionJobSteps(data)
@@ -369,12 +381,10 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
-			Features: map[string]any{},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Type: SandboxTypeAWF,
-				},
-			}},
+			Slices: FeatureSlices{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}},
+				Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+			},
 		}
 
 		steps := compiler.buildPullAWFContainersStep(data)

@@ -10,17 +10,19 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestCommentMemoryWorkflowConcurrencyNoCancellation(t *testing.T) {
 	for _, command := range []bool{false, true} {
 		data := &WorkflowData{
-			On:                  "on:\n  pull_request:",
-			CommentMemoryConfig: &CommentMemoryConfig{},
+			On: "on:\n  pull_request:",
 			Slices: FeatureSlices{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 				},
+				Memory: memory.Config{Comment: &CommentMemoryConfig{}},
 			},
 		}
 		config := GenerateConcurrencyConfig(data, command)
@@ -262,8 +264,8 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 					Commands: commands.Config{
 						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 					},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"group-concurrency-queue": false}},
 				},
-				Features: map[string]any{"group-concurrency-queue": false},
 			},
 			isAliasTrigger: true,
 			expected: `concurrency:
@@ -467,9 +469,9 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 			name: "top-level concurrency can disable queue max feature",
 			workflowData: &WorkflowData{
 				On: "on:\n  schedule:\n    - cron: '0 0 * * *'",
-				Features: map[string]any{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"group-concurrency-queue": false,
-				},
+				}}},
 			},
 			isAliasTrigger: false,
 			expected: `concurrency:
@@ -724,9 +726,9 @@ func TestGenerateJobConcurrencyConfig(t *testing.T) {
 			workflowData: &WorkflowData{
 				On:           "on:\n  schedule:\n    - cron: '0 0 * * *'",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				Features: map[string]any{
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"group-concurrency-queue": false,
-				},
+				}}},
 			},
 			expected: `concurrency:
   group: "gh-aw-copilot-${{ github.workflow }}"`,

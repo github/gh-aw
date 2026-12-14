@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -214,16 +216,14 @@ func TestNewGHAWManifest(t *testing.T) {
 
 func TestCollectMemoryValidationScripts(t *testing.T) {
 	data := &WorkflowData{
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 			{ID: "repo", Validation: &MemoryValidationConfig{Script: "repo validation"}},
-		}},
-		CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
+		}}, Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
 			{ID: "cache", Validation: &MemoryValidationConfig{Script: "cache validation"}},
 			{ID: "unvalidated"},
-		}},
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
+		}}, Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
 			{ID: "drive", Validation: &MemoryValidationConfig{Script: "drive validation"}},
-		}},
+		}}}},
 	}
 
 	scripts := collectMemoryValidationScripts(data)
@@ -287,7 +287,7 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 
 func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
 	servers := collectMCPServersForManifest(&WorkflowData{
-		UseSamples: true,
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{UseSamples: true}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 			NoOp:         &NoOpConfig{},

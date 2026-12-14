@@ -62,8 +62,6 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 		},
 		Tools:             map[string]any{"github": true},
 		ParsedTools:       &Tools{GitHub: &GitHubToolConfig{}},
-		CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default"}}},
 		SafeOutputs:       &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
 		Cache:             "cache:\n  key: example\n  path: example\n",
 		RunName:           workQueueWorkerRunName,
@@ -88,8 +86,6 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
 	assert.True(t, result.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.True(t, result.Slices.Memory.Drive.Drives[0].RestoreOnly)
-	assert.True(t, result.CacheMemoryConfig.Caches[0].RestoreOnly)
-	assert.True(t, result.DriveMemoryConfig.Drives[0].RestoreOnly)
 	var steps strings.Builder
 	generateCacheMemorySteps(&steps, result)
 	generateCacheSteps(&steps, result, false)
@@ -107,8 +103,6 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, isWorkQueueEnabled(data))
 	assert.False(t, data.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.False(t, data.Slices.Memory.Drive.Drives[0].RestoreOnly)
-	assert.False(t, data.CacheMemoryConfig.Caches[0].RestoreOnly)
-	assert.False(t, data.DriveMemoryConfig.Drives[0].RestoreOnly)
 	assert.Nil(t, data.SafeOutputs.Staged)
 	compiler.SetDryRun(false)
 	assert.Same(t, data, compiler.dryRunWorkflowData(data))
@@ -254,9 +248,13 @@ func TestDryRunExperimentCacheKeepsArtifacts(t *testing.T) {
 func TestDryRunMemoryStepsWithAndWithoutDetection(t *testing.T) {
 	for _, detection := range []bool{false, true} {
 		data := &WorkflowData{
-			CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
-			DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default", DriveName: "memory"}}},
-			SafeOutputs:       &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: !detection}},
+			Slices: FeatureSlices{
+				Memory: memory.Config{
+					Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
+					Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default", DriveName: "memory"}}},
+				},
+			},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: !detection}},
 		}
 		var normal strings.Builder
 		generateCacheMemorySteps(&normal, data)
