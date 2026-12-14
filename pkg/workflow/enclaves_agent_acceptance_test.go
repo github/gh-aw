@@ -21,7 +21,7 @@ func cloudHypervisorAgentAcceptanceData() *WorkflowData {
 	data.WorkflowID = cloudHypervisorAgentAcceptanceWorkflowID
 	data.If = cloudHypervisorAgentAcceptanceCondition
 	data.Slices.Enclaves.WorkflowDispatchOnly = true
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	data.NetworkPermissions.Firewall.Version = cloudHypervisorAgentAcceptanceAWFVersion
 	enclave := data.Slices.Enclaves.Entries[0]
 	enclave.Agent = &AgentEnclaveConfig{
@@ -140,9 +140,9 @@ func TestValidateCloudHypervisorAgentAcceptance(t *testing.T) {
 		}, "scoped executor bearer handoff"},
 		{"Docker enclave", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Runtime = "docker" }, "cannot be mixed"},
 		{"implicit enclave runtime", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Runtime = "" }, "cannot be mixed"},
-		{"DinD", func(d *WorkflowData) { d.SandboxConfig.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
-		{"Docker override", func(d *WorkflowData) { d.SandboxConfig.Agent.Args = []string{"--container-runtime=docker"} }, "requires --container-runtime cloud-hypervisor"},
-		{"disabled proxy", func(d *WorkflowData) { d.SandboxConfig.Agent.Args = []string{"--no-enable-api-proxy"} }, "requires the API proxy"},
+		{"DinD", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
+		{"Docker override", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Args = []string{"--container-runtime=docker"} }, "requires --container-runtime cloud-hypervisor"},
+		{"disabled proxy", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Args = []string{"--no-enable-api-proxy"} }, "requires the API proxy"},
 		{"missing route", func(d *WorkflowData) {
 			d.EngineConfig = &EngineConfig{ID: "copilot", Env: map[string]string{"COPILOT_GITHUB_TOKEN": ""}}
 		}, "configured Copilot API proxy provider route"},

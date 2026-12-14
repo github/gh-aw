@@ -151,7 +151,7 @@ func TestBYOKProviderHostEffectiveEnvironments(t *testing.T) {
 			data := &WorkflowData{
 				AI:                 tt.engine,
 				EngineConfig:       &EngineConfig{ID: tt.engine, Env: map[string]string{"COPILOT_PROVIDER_BASE_URL": tt.engineURL}},
-				SandboxConfig:      &SandboxConfig{Agent: agent},
+				Slices:             FeatureSlices{Sandbox: SandboxConfig{Agent: agent}},
 				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}
 			if tt.detector != nil {

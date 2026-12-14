@@ -289,37 +289,6 @@ func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
 	}
 }
 
-func TestAppendThreatDetectionRWMount(t *testing.T) {
-	threatDetectionMount := constants.ThreatDetectionDir + ":" + constants.ThreatDetectionDir + ":rw"
-
-	t.Run("appends missing mount without clobbering existing mounts", func(t *testing.T) {
-		existingMounts := []string{
-			"/tmp/existing:/tmp/existing:ro",
-			"/tmp/other:/tmp/other:rw",
-		}
-
-		got := appendThreatDetectionRWMount(append([]string(nil), existingMounts...))
-
-		want := append(append([]string(nil), existingMounts...), threatDetectionMount)
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("expected mounts %v, got %v", want, got)
-		}
-	})
-
-	t.Run("does not duplicate existing threat-detection mount", func(t *testing.T) {
-		existingMounts := []string{
-			"/tmp/existing:/tmp/existing:ro",
-			threatDetectionMount,
-		}
-
-		got := appendThreatDetectionRWMount(append([]string(nil), existingMounts...))
-
-		if !reflect.DeepEqual(got, existingMounts) {
-			t.Fatalf("expected mounts %v, got %v", existingMounts, got)
-		}
-	})
-}
-
 func TestThreatDetectionNetworkIsolation(t *testing.T) {
 	compiler := NewCompiler()
 	require.NoError(t, compiler.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","provider-env-mode":"universal-llm-consumer"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture","network":{"defaults":["browsing.example"],"provider-domains":{"copilot":"api.githubcopilot.com","openai":"api.openai.com"}}}}`))

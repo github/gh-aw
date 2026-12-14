@@ -95,7 +95,7 @@ func TestCodexNativeConfigStructuralOverrides(t *testing.T) {
 func TestCodexWebFetchNativeConfigDefaults(t *testing.T) {
 	data := &WorkflowData{
 		Tools:               map[string]any{"web-fetch": nil},
-		SandboxConfig:       &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		Slices:              FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		ToolsTimeout:        "90",
 		ToolsStartupTimeout: "180",
 		EngineConfig:        &EngineConfig{ID: "codex", Config: "[mcp_servers.web-fetch]\ntool_timeout_sec = 240\n"},
@@ -499,9 +499,9 @@ func TestCodexExecutionEnvKeepsValidatedCodexHomeAfterOverrides(t *testing.T) {
 			ID:  "codex",
 			Env: map[string]string{"CODEX_HOME": "/tmp/outside-codex"},
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Env: map[string]string{"CODEX_HOME": constants.TmpGhAwDir + "/agent-codex"}},
-		},
+		}},
 	}
 
 	env := NewCodexEngine().buildCodexExecutionEnv(data, false, false, "MODEL")

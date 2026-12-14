@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
@@ -1197,10 +1198,10 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	detectionData.Tools = cliTools()
 	// Mirrors the evals WorkflowData built in buildEvalsEngineSteps.
 	evalsData := &WorkflowData{
-		AI:            "claude",
-		IsEvalsRun:    true,
-		Tools:         cliTools(),
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+		AI:         "claude",
+		IsEvalsRun: true,
+		Tools:      cliTools(),
+		Slices:     FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
 	}
 
 	for _, tt := range []struct {
@@ -1215,7 +1216,7 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 				t.Fatal("detection and evals runs must not attach sidecars to the isolated topology")
 			}
 
-			_, domain, _, _, _ := resolveMCPGatewayValues(tt.data, &MCPGatewayRuntimeConfig{})
+			_, domain, _, _, _ := resolveMCPGatewayValues(tt.data, &sandbox.MCPConfig{})
 			if domain != "host.docker.internal" {
 				t.Errorf("MCP gateway domain = %q, want %q", domain, "host.docker.internal")
 			}
@@ -1238,7 +1239,7 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
           GITHUB_GRAPHQL_URL: ${{ env.GITHUB_GRAPHQL_URL }}
           GITHUB_COPILOT_BASE_URL: ${{ env.GITHUB_COPILOT_BASE_URL }}
           CLI_PROXY_POLICY: '{"allow-only":{"repos":"${{ steps.determine-automatic-lockdown.outputs.repos }}","min-integrity":"${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"}}'
-          CLI_PROXY_IMAGE: '` + resolveProxyContainerImage(tt.data.SandboxConfig.MCP, tt.data) + `'
+          CLI_PROXY_IMAGE: '` + resolveProxyContainerImage(tt.data.Slices.Sandbox.MCP, tt.data) + `'
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
 `

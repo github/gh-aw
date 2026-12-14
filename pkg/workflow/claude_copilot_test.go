@@ -169,9 +169,9 @@ func TestClaudeCopilotRequiresSandbox(t *testing.T) {
 	data := &WorkflowData{
 		Model:        "copilot/claude-haiku-4.5",
 		EngineConfig: &EngineConfig{ID: "claude"},
-		Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}}},
-		SandboxConfig: &SandboxConfig{
-			Agent: &AgentSandboxConfig{Disabled: true},
+		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		},
 	}
 	require.ErrorContains(t, validateSandboxConfig(data), "requires the agent sandbox")
@@ -183,11 +183,11 @@ func TestCopilotRequiresSandboxForLegacyEngine(t *testing.T) {
 	for _, engine := range []string{"claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:     engine,
-				Model:  "copilot/claude-haiku-4.5",
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}}},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{Disabled: true},
+				AI:    engine,
+				Model: "copilot/claude-haiku-4.5",
+				Slices: FeatureSlices{
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 				},
 			}
 			require.ErrorContains(t, validateSandboxConfig(data), "requires the agent sandbox")

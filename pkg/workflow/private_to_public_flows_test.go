@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -99,9 +100,9 @@ func TestBuildMCPGatewayConfigPrivateToPublicFlows(t *testing.T) {
 						PrivateToPublicFlows: tt.privateToPublicFlows,
 					},
 				},
-				SandboxConfig: &SandboxConfig{
-					MCP: &MCPGatewayRuntimeConfig{},
-				},
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
+					MCP: &sandbox.MCPConfig{},
+				}},
 			}
 
 			cfg := buildMCPGatewayConfig(wd)

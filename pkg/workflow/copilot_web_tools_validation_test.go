@@ -61,9 +61,8 @@ func TestWebFetchMCPDisabled(t *testing.T) {
 
 func TestGeminiWebFetchProxyEnvironment(t *testing.T) {
 	data := &WorkflowData{
-		Tools:         map[string]any{"web-fetch": nil},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
-		Slices:        FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"http_proxy"}}},
+		Tools:  map[string]any{"web-fetch": nil},
+		Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"http_proxy"}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 	}
 	allowed := NewGeminiEngine().geminiShellEnvironment(data)
 	require.NotContains(t, allowed, "HTTP_PROXY")

@@ -171,7 +171,7 @@ func TestModelRoutingNativeLegacyAllowlistKeepsProviderPrefix(t *testing.T) {
 				data.NetworkPermissions.Firewall.Version = "v0.28.32"
 			}},
 			{name: "digest-only api-proxy image", setup: func(data *WorkflowData) {
-				data.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
+				data.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
 					awfImageRoleAPIProxy: "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:" + strings.Repeat("a", 64),
 				}}}
 			}},

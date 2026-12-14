@@ -133,7 +133,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 
 	// MCP Gateway version
 	mcpGatewayVersion := ""
-	if data.SandboxConfig != nil && data.SandboxConfig.MCP != nil {
+	if data.Slices.Sandbox.MCP != nil {
 		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
 	} else if enclaveDynamicRepositoryPolicyEnabled(data) {
 		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
@@ -148,8 +148,8 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	// Sandbox agent runtime (e.g., "cloud-hypervisor"), stored in aw_info.json
 	// for observability and used by the logs/audit --runtime filter.
 	agentRuntime := ""
-	if data.SandboxConfig != nil && data.SandboxConfig.Agent != nil {
-		agentRuntime = string(data.SandboxConfig.Agent.Runtime)
+	if data.Slices.Sandbox.Agent != nil {
+		agentRuntime = string(data.Slices.Sandbox.Agent.Runtime)
 	}
 
 	compilerYamlStepLifecycleLog.Printf("Generating aw_info step: engine=%s, modelConfigured=%t, version=%s, firewallEnabled=%t, staged=%s, agentRuntime=%s", engineID, modelConfigured, version, firewallEnabled, stagedValue, agentRuntime)

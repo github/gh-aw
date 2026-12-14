@@ -136,10 +136,10 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 		{"base query", func(d *WorkflowData) { d.EngineConfig.Env["ANTHROPIC_BASE_URL"] += "?x=y" }, "no query or fragment"},
 		{"base fragment", func(d *WorkflowData) { d.EngineConfig.Env["ANTHROPIC_BASE_URL"] += "#" }, "no query or fragment"},
 		{"agent host override", func(d *WorkflowData) {
-			d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{"AWF_AUTH_DATABRICKS_HOST": "https://other.example.com"}}}
+			d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{"AWF_AUTH_DATABRICKS_HOST": "https://other.example.com"}}}
 		}, "sandbox.agent.env.AWF_AUTH_DATABRICKS_HOST"},
 		{"agent base override", func(d *WorkflowData) {
-			d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{"ANTHROPIC_BASE_URL": "https://other.example.com"}}}
+			d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{"ANTHROPIC_BASE_URL": "https://other.example.com"}}}
 		}, "sandbox.agent.env.ANTHROPIC_BASE_URL"},
 		{"api target override", func(d *WorkflowData) {
 			d.NetworkPermissions.Firewall.Args = []string{"--anthropic-api-target=other.example.com"}
@@ -149,7 +149,7 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 		{"image registry flag", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Args = []string{"--image-registry=example.com"} }, "--image-registry"},
 		{"old firewall", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Version = "v0.29.20" }, "v0.29.21"},
 		{"old proxy", func(d *WorkflowData) {
-			d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
+			d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
 				awfImageRoleAPIProxy: "ghcr.io/example/proxy:v0.29.20@sha256:" + strings.Repeat("a", 64),
 			}}}
 		}, "API proxy image"},
@@ -190,9 +190,9 @@ func TestTargetAuthScheme(t *testing.T) {
 			data := &WorkflowData{
 				EngineConfig:       &EngineConfig{ID: "claude"},
 				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Targets: map[string]*AgentAPIProxyTargetConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Targets: map[string]*AgentAPIProxyTargetConfig{
 					provider: {AuthHeader: "Authorization", AuthScheme: "Bearer"},
-				}}},
+				}}}},
 			}
 			require.NoError(t, validateTargetAuthSchemes(data))
 			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", WorkflowData: data})
@@ -213,7 +213,7 @@ func TestTargetAuthScheme(t *testing.T) {
 				require.NoError(t, validateTargetAuthSchemes(data), selector)
 			}
 			data.NetworkPermissions.Firewall.Args = nil
-			data.SandboxConfig.Agent.Images = map[string]string{
+			data.Slices.Sandbox.Agent.Images = map[string]string{
 				awfImageRoleAPIProxy: "ghcr.io/example/proxy:v0.29.20@sha256:" + strings.Repeat("a", 64),
 			}
 			require.ErrorContains(t, validateTargetAuthSchemes(data), "API proxy image")
@@ -431,7 +431,7 @@ func TestDatabricksOIDCRequiresDeclaredAuth(t *testing.T) {
 			case "engine":
 				data.EngineConfig.Env["AWF_AUTH_PROVIDER"] = tt.value
 			case "agent":
-				data.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{"AWF_AUTH_PROVIDER": tt.value}}}
+				data.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{"AWF_AUTH_PROVIDER": tt.value}}}
 			case "global":
 				data.Env = "env:\n  AWF_AUTH_PROVIDER: " + tt.value + "\n"
 			}

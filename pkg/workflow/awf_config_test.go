@@ -203,13 +203,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Type:     SandboxTypeAWF,
 						Platform: "ghes",
 						Disabled: true,
 					},
-				},
+				}},
 			},
 		}
 
@@ -245,7 +245,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Runtime: AgentRuntimeCloudHypervisor,
 						Config: &SandboxRuntimeConfig{
@@ -254,7 +254,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 							},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -271,7 +271,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Version: "v0.28.4"},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Runtime: AgentRuntimeCloudHypervisor,
 						Config: &SandboxRuntimeConfig{
@@ -280,7 +280,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 							},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -297,7 +297,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 					NetworkPermissions: &NetworkPermissions{
 						Firewall: &FirewallConfig{Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
 					},
-					SandboxConfig: &SandboxConfig{
+					Slices: FeatureSlices{Sandbox: SandboxConfig{
 						Agent: &AgentSandboxConfig{
 							Runtime: runtime,
 							Config: &SandboxRuntimeConfig{
@@ -306,7 +306,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 								},
 							},
 						},
-					},
+					}},
 				},
 			}
 
@@ -324,14 +324,14 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Runtime: AgentRuntimeCloudHypervisor,
 						Config: &SandboxRuntimeConfig{
 							Filesystem: &SRTFilesystemConfig{AllowWrite: []string{}},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -347,7 +347,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Version: string(constants.AWFFilesystemAllowWriteMinVersion)},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Runtime: AgentRuntimeCloudHypervisor,
 						Config: &SandboxRuntimeConfig{
@@ -356,7 +356,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 							},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -380,11 +380,11 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Type: SandboxTypeAWF,
 					},
-				},
+				}},
 			},
 		}
 
@@ -761,9 +761,9 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{TokenSteering: &disabled},
-				},
+				}},
 			},
 		}
 
@@ -798,7 +798,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 						NetworkPermissions: &NetworkPermissions{
 							Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
 						},
-						SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{TokenSteering: tt.override}},
+						Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{TokenSteering: tt.override}}},
 					},
 				}
 
@@ -1031,13 +1031,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"openai": {AuthHeader: "api-key"},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -1057,13 +1057,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"anthropic": {AuthHeader: "api-key"},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -1088,13 +1088,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"openai": {AuthHeader: "api-key"},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -1135,7 +1135,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"copilot": {
@@ -1146,7 +1146,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 							},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -1167,7 +1167,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"copilot": {
@@ -1177,7 +1177,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 							},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -1197,7 +1197,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"copilot": {
@@ -1205,7 +1205,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 							},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -1224,7 +1224,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"copilot": {
@@ -1232,7 +1232,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 							},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -1255,7 +1255,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"copilot": {
@@ -1266,7 +1266,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 							},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -1286,7 +1286,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"copilot": {
@@ -1296,7 +1296,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 							},
 						},
 					},
-				},
+				}},
 			},
 		}
 
@@ -1335,12 +1335,12 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Type:     SandboxTypeAWF,
 						Platform: "ghes",
 					},
-				},
+				}},
 			},
 		}
 
@@ -1358,11 +1358,11 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Type: SandboxTypeAWF,
 					},
-				},
+				}},
 			},
 		}
 
@@ -1372,7 +1372,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 	})
 
 	t.Run("model-fallback is emitted when enabled is explicitly set to false", func(t *testing.T) {
-		disabled := TemplatableBool("false")
+		disabled := "false"
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
@@ -1380,11 +1380,11 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						ModelFallback: &disabled,
 					},
-				},
+				}},
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
@@ -1398,7 +1398,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 	})
 
 	t.Run("model-fallback is emitted when enabled is explicitly set to true", func(t *testing.T) {
-		enabled := TemplatableBool("true")
+		enabled := "true"
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
@@ -1406,11 +1406,11 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						ModelFallback: &enabled,
 					},
-				},
+				}},
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
@@ -1424,7 +1424,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 	})
 
 	t.Run("model-fallback supports GitHub Actions expressions", func(t *testing.T) {
-		expr := TemplatableBool("${{ inputs.model-fallback }}")
+		expr := "${{ inputs.model-fallback }}"
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
@@ -1432,11 +1432,11 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						ModelFallback: &expr,
 					},
-				},
+				}},
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
@@ -1535,7 +1535,7 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 	})
 
 	t.Run("explicit model-fallback overrides the custom API target default", func(t *testing.T) {
-		enabled := TemplatableBool("true")
+		enabled := "true"
 		config := AWFCommandConfig{
 			EngineName:     "claude",
 			AllowedDomains: "github.com,openrouter.ai",
@@ -1546,11 +1546,11 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 						"ANTHROPIC_BASE_URL": "https://openrouter.ai/api/v1",
 					},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						ModelFallback: &enabled,
 					},
-				},
+				}},
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
@@ -1803,11 +1803,11 @@ func TestBuildAWFConfigJSON_APIProxyCACert(t *testing.T) {
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "claude"},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						CACert: "/etc/ssl/certs/internal-ca.pem",
 					},
-				},
+				}},
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyCACertMinVersion)},
 				},
@@ -1829,11 +1829,11 @@ func TestBuildAWFConfigJSON_APIProxyCACert(t *testing.T) {
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "claude"},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						CACert: "/etc/ssl/certs/internal-ca.pem",
 					},
-				},
+				}},
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.9"},
 				},
@@ -2159,14 +2159,14 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 				EngineName:     "copilot",
 				AllowedDomains: "github.com",
 				WorkflowData: func() *WorkflowData {
-					disabled := TemplatableBool("false")
+					disabled := "false"
 					return &WorkflowData{
 						EngineConfig: &EngineConfig{ID: "copilot"},
-						SandboxConfig: &SandboxConfig{
+						Slices: FeatureSlices{Sandbox: SandboxConfig{
 							Agent: &AgentSandboxConfig{
 								ModelFallback: &disabled,
 							},
-						},
+						}},
 						NetworkPermissions: &NetworkPermissions{
 							Firewall: &FirewallConfig{Enabled: true},
 						},
@@ -2180,14 +2180,14 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 				EngineName:     "copilot",
 				AllowedDomains: "github.com",
 				WorkflowData: func() *WorkflowData {
-					expr := TemplatableBool("${{ inputs.model-fallback }}")
+					expr := "${{ inputs.model-fallback }}"
 					return &WorkflowData{
 						EngineConfig: &EngineConfig{ID: "copilot"},
-						SandboxConfig: &SandboxConfig{
+						Slices: FeatureSlices{Sandbox: SandboxConfig{
 							Agent: &AgentSandboxConfig{
 								ModelFallback: &expr,
 							},
-						},
+						}},
 						NetworkPermissions: &NetworkPermissions{
 							Firewall: &FirewallConfig{Enabled: true},
 						},
@@ -2205,7 +2205,7 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 					NetworkPermissions: &NetworkPermissions{
 						Firewall: &FirewallConfig{Enabled: true},
 					},
-					SandboxConfig: &SandboxConfig{
+					Slices: FeatureSlices{Sandbox: SandboxConfig{
 						Agent: &AgentSandboxConfig{
 							Targets: map[string]*AgentAPIProxyTargetConfig{
 								"copilot": {
@@ -2220,7 +2220,7 @@ func TestBuildAWFConfigJSON_SchemaCompliance(t *testing.T) {
 								},
 							},
 						},
-					},
+					}},
 				},
 			},
 		},
@@ -2566,12 +2566,12 @@ func TestBuildAWFCommand_EmbedsPlatformConfig(t *testing.T) {
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Type:     SandboxTypeAWF,
 					Platform: "ghes",
 				},
-			},
+			}},
 		},
 	}
 

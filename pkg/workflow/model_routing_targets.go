@@ -137,7 +137,7 @@ func modelRoutingCustomNativeTarget(data *WorkflowData, provider LLMProvider) (s
 			return "engine.env." + target.baseURLEnv, baseURL
 		}
 	}
-	if data.SandboxConfig != nil && data.SandboxConfig.Agent != nil && data.SandboxConfig.Agent.Targets[string(provider)] != nil {
+	if data.Slices.Sandbox.Agent != nil && data.Slices.Sandbox.Agent.Targets[string(provider)] != nil {
 		return "sandbox.agent.targets." + string(provider), ""
 	}
 	// engine.auth for another cloud (Azure OpenAI or GCP) routes inference to that

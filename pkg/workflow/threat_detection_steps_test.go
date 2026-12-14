@@ -54,7 +54,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 	data := &WorkflowData{
 		AI:                 "copilot",
 		NetworkPermissions: &NetworkPermissions{Allowed: []string{"registry.npmjs.org"}},
-		SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}},
+		Slices:             FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}}},
 		SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
 	}
 	job := strings.Join(c.buildDetectionJobSteps(data), "")

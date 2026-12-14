@@ -370,6 +370,53 @@ func TestWithDefaultsAndImmutableWritePaths(t *testing.T) {
 		extended := base.WithAllowWritePaths("/tmp/gh-aw/cache-memory")
 		assert.Nil(t, extended.Agent.Config)
 	})
+
+	t.Run("WithAgentMounts appends unique mounts without mutating original", func(t *testing.T) {
+		base := sandbox.Config{
+			Agent: &sandbox.AgentConfig{
+				Type:   sandbox.TypeAWF,
+				Mounts: []string{"/a:/a:ro"},
+			},
+		}
+		extended := base.WithAgentMounts("/b:/b:rw", "/a:/a:ro", "", "/c:/c:ro")
+		assert.Equal(t, []string{"/a:/a:ro", "/b:/b:rw", "/c:/c:ro"}, extended.Agent.Mounts)
+		assert.Equal(t, []string{"/a:/a:ro"}, base.Agent.Mounts, "WithAgentMounts must not mutate original config")
+
+		fromZero := (sandbox.Config{}).WithAgentMounts("/x:/x:ro")
+		require.NotNil(t, fromZero.Agent)
+		assert.Equal(t, []string{"/x:/x:ro"}, fromZero.Agent.Mounts)
+	})
+
+	t.Run("WithMCPDefaults populates missing defaults and extra mounts without mutating original", func(t *testing.T) {
+		base := sandbox.Config{
+			MCP: &sandbox.MCPConfig{
+				Version: "v1.2.3",
+				Mounts:  []string{"/custom:/custom:ro"},
+			},
+		}
+		defaults := sandbox.MCPConfig{
+			Container:  "ghcr.io/github/gh-aw-mcpg",
+			Version:    "v0.0.1",
+			Port:       8080,
+			Mounts:     []string{"/opt:/opt:ro"},
+			PayloadDir: "/tmp/gh-aw/mcp-payloads",
+		}
+		extended := base.WithMCPDefaults(defaults, "/safe:/safe:rw", "/custom:/custom:ro")
+		require.NotNil(t, extended.MCP)
+		assert.Equal(t, "ghcr.io/github/gh-aw-mcpg", extended.MCP.Container)
+		assert.Equal(t, "v1.2.3", extended.MCP.Version, "existing version must be preserved")
+		assert.Equal(t, 8080, extended.MCP.Port)
+		assert.Equal(t, "/tmp/gh-aw/mcp-payloads", extended.MCP.PayloadDir)
+		assert.Equal(t, []string{"/custom:/custom:ro", "/safe:/safe:rw"}, extended.MCP.Mounts)
+		assert.Empty(t, base.MCP.Container, "WithMCPDefaults must not mutate original config")
+		assert.Equal(t, []string{"/custom:/custom:ro"}, base.MCP.Mounts, "WithMCPDefaults must not mutate original mounts")
+
+		seeded := (sandbox.Config{}).WithMCPDefaults(defaults)
+		require.NotNil(t, seeded.MCP)
+		assert.Equal(t, []string{"/opt:/opt:ro"}, seeded.MCP.Mounts)
+		seeded.MCP.Mounts[0] = "/mutated:/mutated:ro"
+		assert.Equal(t, []string{"/opt:/opt:ro"}, defaults.Mounts, "WithMCPDefaults must clone default mounts")
+	})
 }
 
 func TestValidationAndStrictModeRules(t *testing.T) {

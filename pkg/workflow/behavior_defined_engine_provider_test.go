@@ -33,7 +33,7 @@ func TestBehaviorDefinedEngine_CopilotClientKey(t *testing.T) {
 					require.NoError(t, err)
 					data := &WorkflowData{
 						Name: "test", Model: model, EngineConfig: &EngineConfig{},
-						SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: disabled}},
+						Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: disabled}}},
 					}
 					firewallEnabled := engine.behaviorDefinedFirewallEnabled(data)
 					backend := engine.resolveBackend(data)
@@ -70,7 +70,7 @@ func TestBehaviorDefinedEngine_CopilotAWFStartupEnvironment(t *testing.T) {
 			dir := t.TempDir()
 			data := &WorkflowData{
 				Name: "test", Model: "copilot/gpt-5", EngineConfig: &EngineConfig{},
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: "fake_awf"}},
+				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: "fake_awf"}}},
 			}
 			if useCopilotRequests {
 				data.Permissions = "copilot-requests: write"

@@ -382,7 +382,7 @@ func appendGenericMCPTools(allowedTools []string, toolName string, mcpConfig map
 }
 
 func appendSandboxWritableTools(allowedTools []string, sandboxConfig *SandboxConfig) []string {
-	if sandboxConfig == nil {
+	if sandboxConfig == nil || !sandboxConfig.Configured() {
 		return allowedTools
 	}
 	writablePaths := []string{defaultClaudeTmpWritePath}

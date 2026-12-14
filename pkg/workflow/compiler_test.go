@@ -324,11 +324,9 @@ func TestCompileWorkflowData_RejectsDisabledSandboxInStrictMode(t *testing.T) {
 		RawFrontmatter: map[string]any{
 			"strict": true,
 		},
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-			"dangerously-disable-sandbox-agent": true,
-		}}},
-		SandboxConfig: &SandboxConfig{
-			Agent: &AgentSandboxConfig{Disabled: true},
+		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		},
 	}
 

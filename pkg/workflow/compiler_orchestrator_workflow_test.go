@@ -127,7 +127,7 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 	assert.NotNil(t, workflowData.EngineConfig)
 	assert.NotNil(t, workflowData.ParsedTools)
 	assert.NotNil(t, workflowData.NetworkPermissions)
-	assert.NotNil(t, workflowData.SandboxConfig)
+	assert.True(t, workflowData.Slices.Sandbox.Configured())
 	assert.Equal(t, "300", workflowData.ToolsTimeout)
 	assert.Equal(t, "60", workflowData.ToolsStartupTimeout)
 	assert.True(t, workflowData.NeedsTextOutput)
@@ -2279,7 +2279,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	assert.NotNil(t, workflowData.Runtimes)
 	assert.NotNil(t, workflowData.EngineConfig)
 	assert.NotNil(t, workflowData.NetworkPermissions)
-	assert.NotNil(t, workflowData.SandboxConfig)
+	assert.True(t, workflowData.Slices.Sandbox.Configured())
 	assert.Equal(t, []string{"/imported1"}, workflowData.ImportedFiles)
 	assert.NotNil(t, workflowData.ImportInputs)
 }

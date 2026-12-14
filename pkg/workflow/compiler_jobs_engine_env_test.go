@@ -272,13 +272,13 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 				AI:           "copilot",
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Jobs:         tt.jobs,
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Targets: map[string]*AgentAPIProxyTargetConfig{
 							"copilot": {SessionId: tt.sessionID},
 						},
 					},
-				},
+				}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: detectionConfig,
 					Jobs:            map[string]*SafeJobConfig{"create-issue": {}},

@@ -38,8 +38,8 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 				DockerImagePullPolicy: workflowpolicy.DockerImagePullPolicyNever,
 				Features:              map[string]any{string(constants.GHAWDetectionFeatureFlag): true},
 			},
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 		},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 	}
 	detectionData := buildThreatDetectionWorkflowData(data, "codex")
 	if detectionData.RawFrontmatter != nil {
@@ -105,11 +105,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 						string(constants.GHAWDetectionFeatureFlag): true,
 					},
 				},
-			},
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Type: SandboxTypeAWF,
-				},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 			},
 		}
 
@@ -136,11 +132,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 						string(constants.GHAWDetectionFeatureFlag): false,
 					},
 				},
-			},
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Type: SandboxTypeAWF,
-				},
+				Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 			},
 		}
 
@@ -336,11 +328,11 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
 			},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Type: SandboxTypeAWF,
 				},
-			},
+			}},
 		}
 
 		steps := compiler.buildPullAWFContainersStep(data)
@@ -357,11 +349,9 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}}},
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Type: SandboxTypeAWF,
-				},
+			Slices: FeatureSlices{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}},
+				Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 			},
 		}
 
@@ -427,14 +417,17 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{AI: "claude", SandboxConfig: tt.sandbox, SafeOutputs: tt.safe}
+			data := &WorkflowData{AI: "claude", SafeOutputs: tt.safe}
+			if tt.sandbox != nil {
+				data.Slices.Sandbox = *tt.sandbox
+			}
 			originalCACert := extractAPIProxyCACert(data)
 			detectionData := buildThreatDetectionWorkflowData(data, tt.detectionEngine)
 			engineName := tt.detectionEngine
 			if engineName == "" {
 				engineName = "claude"
 			}
-			if got := detectionData.SandboxConfig.Agent.CACert; got != tt.want {
+			if got := detectionData.Slices.Sandbox.Agent.CACert; got != tt.want {
 				t.Fatalf("detection CA certificate = %q, want %q", got, tt.want)
 			}
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
@@ -458,7 +451,7 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 			if tt.want == "" && strings.Contains(configJSON, `"caCert"`) {
 				t.Error("apiProxy.caCert must be omitted when not configured")
 			}
-			detectionData.SandboxConfig.Agent.CACert = "/tmp/changed.pem"
+			detectionData.Slices.Sandbox.Agent.CACert = "/tmp/changed.pem"
 			if extractAPIProxyCACert(data) != originalCACert {
 				t.Error("detection sandbox must not mutate the agent sandbox")
 			}
@@ -487,9 +480,9 @@ func TestBuildThreatDetectionAWFConfigTargets(t *testing.T) {
 			}
 			data := &WorkflowData{
 				AI: "copilot",
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Targets: agentTargets},
-				},
+				}},
 			}
 
 			detectionData := buildThreatDetectionWorkflowData(data, tt.detectionEngine)
@@ -534,8 +527,8 @@ func TestBuildThreatDetectionAWFConfigTargets(t *testing.T) {
 				t.Errorf("sessionId = %q, want agent-session", target.SessionID)
 			}
 
-			detectionData.SandboxConfig.Agent.Targets["copilot"].ExtraHeaders["x-gateway-id"] = "changed"
-			detectionData.SandboxConfig.Agent.Targets["copilot"].ExtraBodyFields["provider"] = "changed"
+			detectionData.Slices.Sandbox.Agent.Targets["copilot"].ExtraHeaders["x-gateway-id"] = "changed"
+			detectionData.Slices.Sandbox.Agent.Targets["copilot"].ExtraBodyFields["provider"] = "changed"
 			if agentTargets["copilot"].ExtraHeaders["x-gateway-id"] != "my-id" ||
 				agentTargets["copilot"].ExtraBodyFields["provider"] != "anthropic" {
 				t.Error("detection targets must not mutate the agent targets")
@@ -549,9 +542,9 @@ func TestDetectionExecutionStepsCACert(t *testing.T) {
 	for _, engine := range []string{"claude", "codex", "copilot"} {
 		for _, override := range []string{"", "/tmp/detection-ca.pem"} {
 			data := &WorkflowData{
-				AI:            engine,
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}},
-				SafeOutputs:   &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{CACert: override}},
+				AI:          engine,
+				Slices:      FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}}},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{CACert: override}},
 			}
 			want := "/tmp/agent-ca.pem"
 			if override != "" {
@@ -576,8 +569,8 @@ func TestDetectionExecutionStepsCACert(t *testing.T) {
 
 	t.Run("different detection engine does not inherit", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:            "claude",
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}},
+			AI:     "claude",
+			Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 				EngineConfig: &EngineConfig{ID: "copilot"},
 			}},
@@ -602,7 +595,7 @@ func TestDetectionExecutionStepsCACert(t *testing.T) {
 				ID:        "claude",
 				APITarget: "private-upstream.example.com",
 			},
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}},
+			Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 				DisableCACert: true,
 				EngineConfig: &EngineConfig{
@@ -639,20 +632,20 @@ func TestBuildThreatDetectionWorkflowDataPropagatesImageOverrides(t *testing.T) 
 	}
 	data := &WorkflowData{
 		AI: "copilot",
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Type:   SandboxTypeAWF,
 				Images: images,
 			},
-		},
+		}},
 		ContainerPinMappings: containerPins,
 	}
 
 	detectionData := buildThreatDetectionWorkflowData(data, "")
 
 	for role, image := range images {
-		if detectionData.SandboxConfig.Agent.Images[role] != image {
-			t.Errorf("detection image %q = %q, want %q", role, detectionData.SandboxConfig.Agent.Images[role], image)
+		if detectionData.Slices.Sandbox.Agent.Images[role] != image {
+			t.Errorf("detection image %q = %q, want %q", role, detectionData.Slices.Sandbox.Agent.Images[role], image)
 		}
 	}
 	for source, target := range containerPins {
@@ -661,7 +654,7 @@ func TestBuildThreatDetectionWorkflowDataPropagatesImageOverrides(t *testing.T) 
 		}
 	}
 
-	detectionData.SandboxConfig.Agent.Images[awfImageRoleSquid] = "changed"
+	detectionData.Slices.Sandbox.Agent.Images[awfImageRoleSquid] = "changed"
 	detectionData.ContainerPinMappings["ghcr.io/github/gh-aw-firewall/squid:v1"] = "changed"
 	if images[awfImageRoleSquid] == "changed" {
 		t.Error("detection image overrides must not alias the parent map")
@@ -721,7 +714,7 @@ func TestBuildPullAWFContainersStepUsesSandboxAgentImages(t *testing.T) {
 	mirrorRegistry := "mirror.example.com/awf/"
 	data := &WorkflowData{
 		AI: "copilot",
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Type: SandboxTypeAWF,
 				Images: map[string]string{
@@ -730,7 +723,7 @@ func TestBuildPullAWFContainersStepUsesSandboxAgentImages(t *testing.T) {
 					awfImageRoleAPIProxy: mirrorRegistry + "api-proxy:v1@sha256:" + strings.Repeat("c", 64),
 				},
 			},
-		},
+		}},
 	}
 
 	steps := strings.Join(compiler.buildPullAWFContainersStep(data), "")
@@ -749,12 +742,12 @@ func TestBuildPullAWFContainersStepUsesContainerPinMappings(t *testing.T) {
 	target := "mirror.example.com/awf/squid:1.2.3@sha256:" + strings.Repeat("a", 64)
 	data := &WorkflowData{
 		AI: "copilot",
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Type:    SandboxTypeAWF,
 				Version: "v1.2.3",
 			},
-		},
+		}},
 		ContainerPinMappings: map[string]string{
 			source: target,
 		},

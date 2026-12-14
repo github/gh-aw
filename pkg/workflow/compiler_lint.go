@@ -127,8 +127,8 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		}
 	}
 	var resolvedAgentSandbox *bool
-	if data.SandboxConfig != nil {
-		enabled := isSandboxEnabled(data.SandboxConfig, data.NetworkPermissions)
+	if data.Slices.Sandbox.Configured() {
+		enabled := isSandboxEnabled(&data.Slices.Sandbox, data.NetworkPermissions)
 		resolvedAgentSandbox = &enabled
 	}
 	input := workflowlint.Input{

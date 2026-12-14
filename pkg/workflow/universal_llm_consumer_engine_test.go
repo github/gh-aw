@@ -175,9 +175,9 @@ func TestUniversalLLMConsumerEngine_ProviderURLsFollowNetworkTopology(t *testing
 			engine.ApplyUniversalProviderEnv(env, &WorkflowData{
 				Model:        tc.model,
 				EngineConfig: &EngineConfig{},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{ID: "awf", Runtime: tc.runtime},
-				},
+				}},
 			}, true)
 
 			assert.Contains(t, env, "GH_AW_LLM_PROVIDER")

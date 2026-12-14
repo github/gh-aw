@@ -54,7 +54,7 @@ func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 	for _, arcDind := range []bool{false, true} {
 		t.Run(map[bool]string{false: "standard", true: "arc-dind"}[arcDind], func(t *testing.T) {
-			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}
+			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}}
 			if arcDind {
 				data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
 			}

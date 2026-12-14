@@ -426,7 +426,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			timeout: "timeout-minutes: 60",
 			mutate: func(d *WorkflowData) {
 				d.NetworkPermissions = nil
-				d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}
+				d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}
 			},
 			wantBudget:      "60",
 			wantAgentTO:     0,
@@ -456,7 +456,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			timeout: "timeout-minutes: 60",
 			mutate: func(d *WorkflowData) {
 				d.NetworkPermissions = &NetworkPermissions{Firewall: awfLegacy}
-				d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}
+				d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}
 			},
 			wantBudget:      "60",
 			wantAgentTO:     60,

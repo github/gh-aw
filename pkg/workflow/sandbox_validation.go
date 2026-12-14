@@ -43,11 +43,11 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 		return nil
 	}
 
-	if workflowData.SandboxConfig == nil {
+	if !workflowData.Slices.Sandbox.Configured() {
 		return nil // No sandbox config is valid
 	}
 
-	sandboxConfig := workflowData.SandboxConfig
+	sandboxConfig := &workflowData.Slices.Sandbox
 	if err := validateHostGitHubTokenConfig(workflowData); err != nil {
 		return err
 	}
