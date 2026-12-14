@@ -99,7 +99,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		steps = append(steps, c.buildDetectionEngineExecutionStep(data)...)
 	}
 
-	logData := newDetectionBase(data, "", actionPinServices{})
+	logData := newDetectionBase(data, "", c.detectorPinNotices())
 	logData.codexDetectorAWFSandbox = usingExternalDetector && useCodexDetectorAWFSandbox(data, c.getExternalThreatDetectionEngineID(data))
 	steps = append(steps, c.buildCopyDetectionFirewallLogsStep(logData)...)
 	if len(data.SafeOutputs.ThreatDetection.PostSteps) > 0 {

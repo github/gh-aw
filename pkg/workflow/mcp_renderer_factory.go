@@ -106,7 +106,7 @@ func renderDefaultJSONMCPConfig(
 		configPath:   configPath,
 		actionPins:   pins,
 		renderCustom: func(builder *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
-			return renderCustomMCPConfigWrapperWithContext(builder, toolName, toolConfig, isLast, workflowData)
+			return renderCustomMCPConfigWrapperWithContext(builder, toolName, toolConfig, isLast, workflowData, pins)
 		},
 	})
 }

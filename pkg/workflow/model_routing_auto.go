@@ -172,7 +172,7 @@ func (c *Compiler) reportAutoModelRouting(data *WorkflowData, markdownPath strin
 		return
 	}
 	message := FormatAutoModelRoutingWarning(data.Slices.ModelPolicy.AutoRouting)
-	c.diagnostics = append(c.diagnostics, CompilerDiagnostic{
+	c.recordDiagnostic(CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",
 		Message: message,
