@@ -86,7 +86,7 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 			},
 		}, "./actions/setup")
 
-		assert.Contains(t, permissions, "pull-requests: read")
+		assert.Contains(t, permissions.RenderToYAML(), "pull-requests: read")
 	})
 
 	t.Run("non-centralized command keeps permissions empty", func(t *testing.T) {
@@ -137,10 +137,10 @@ func TestBuildPreActivationPermissions(t *testing.T) {
 
 		require.NotEmpty(t, steps)
 		assert.Contains(t, stepsStr, "Checkout actions folder")
-		assert.Contains(t, permissions, "actions: read")
-		assert.Contains(t, permissions, "contents: read")
-		assert.Contains(t, permissions, "issues: write")
-		assert.Contains(t, permissions, "pull-requests: read")
+		assert.Contains(t, permissions.RenderToYAML(), "actions: read")
+		assert.Contains(t, permissions.RenderToYAML(), "contents: read")
+		assert.Contains(t, permissions.RenderToYAML(), "issues: write")
+		assert.Contains(t, permissions.RenderToYAML(), "pull-requests: read")
 	})
 }
 

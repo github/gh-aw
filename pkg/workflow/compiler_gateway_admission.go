@@ -61,7 +61,7 @@ func (c *Compiler) addGatewayAdmissionJob(data *WorkflowData) error {
 		DisplayName:    "Verify gateway workflow version",
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Needs:          []string{gatewayProvenanceJobName},
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		TimeoutMinutes: 5,
 		Steps:          steps,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-admission.outputs.verified }}"},

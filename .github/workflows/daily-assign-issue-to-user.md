@@ -37,7 +37,6 @@ imports:
   - shared/reporting.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: assignment-made
     question: Did the agent assign one or more unassigned issues to a user, or correctly call noop when no unassigned issues were found?

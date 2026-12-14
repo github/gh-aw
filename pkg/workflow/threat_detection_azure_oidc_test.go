@@ -80,10 +80,10 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, job)
 			if tt.envOnly {
-				assert.NotContains(t, job.Permissions, "id-token: write")
+				assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token: write")
 				return
 			}
-			assert.Contains(t, job.Permissions, "id-token: write")
+			assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 			steps := strings.Join(job.Steps, "")
 			assert.Contains(t, steps, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 			assert.Contains(t, steps, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_URL")

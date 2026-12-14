@@ -227,7 +227,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 		}
 
 		if !inputsFromFrontmatter {
-			actionYAML = c.fetchActionYAMLFromCacheOrRemote(actionName, config, metadataRef, fetchRef, resolvedRef)
+			actionYAML = c.fetchActionYAMLFromCacheOrRemote(actionName, config, metadataRef, fetchRef, exactMapped)
 		}
 	}
 
@@ -249,6 +249,15 @@ func mappedActionMetadataRef(ref *actionRef, data *WorkflowData) (*actionRef, bo
 	}
 	target, mapped := data.ActionPinMappings[actionpins.FormatCacheKey(ref.Repo, ref.Ref)]
 	if !mapped {
+		// A GHES compatibility override is not the requested tag's SHA.
+		// Cache its metadata by commit, not under the original tag.
+		if data.GHES {
+			if pin, ok := actionpins.ResolveGHESActionPin(ref.Repo); ok {
+				override := *ref
+				override.Ref = extractSHAFromPinnedRef(pin)
+				return &override, false, nil
+			}
+		}
 		return ref, false, nil
 	}
 	metadataRef, err := parseActionUsesField(target)
@@ -266,17 +275,28 @@ func applyResolvedActionYAML(config *SafeOutputActionConfig, resolvedRef string,
 	}
 }
 
-func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef, resolvedRef string) *actionYAMLFile {
-	if c != nil && c.actionCache != nil {
-		if cachedInputs, ok := c.actionCache.GetInputs(metadataRef.Repo, metadataRef.Ref); ok {
-			safeOutputActionsLog.Printf("Using cached inputs for %q (%s@%s)", actionName, metadataRef.Repo, metadataRef.Ref)
-			config.Inputs = cachedInputs
+func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef string, exactMapped bool) *actionYAMLFile {
+	actionPath := metadataRef.Repo
+	metadataVersion := metadataRef.Ref
+	if metadataRef.Subdir != "" {
+		actionPath += "/" + metadataRef.Subdir
+		// Unmapped nested metadata follows the resolved base commit, not a nested tag pin.
+		if !exactMapped {
+			metadataVersion = fetchRef
 		}
-		if cachedDesc, ok := c.actionCache.GetActionDescription(metadataRef.Repo, metadataRef.Ref); ok {
-			config.ActionDescription = cachedDesc
+	}
+	key := formatActionCacheKey(actionPath, metadataVersion)
+	if c != nil && c.actionCache != nil {
+		if entry, ok := c.actionCache.getEntry(key); ok && (!gitutil.IsValidFullSHA(fetchRef) || entry.SHA == fetchRef) {
+			safeOutputActionsLog.Printf("Using cached metadata for %q (%s)", actionName, key)
+			config.Inputs = entry.Inputs
+			config.ActionDescription = entry.ActionDescription
 		}
 	}
 	if config.Inputs != nil {
+		if c != nil && c.actionResolver != nil {
+			c.actionResolver.MarkCacheKeyAsUsed(key)
+		}
 		return nil
 	}
 
@@ -284,21 +304,11 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 	if err != nil {
 		safeOutputActionsLog.Printf("Warning: failed to fetch action.yml for %q (%s): %v", actionName, config.Uses, err)
 	}
-	if actionYAML == nil || c == nil || c.actionCache == nil {
-		return actionYAML
+	if actionYAML != nil && c != nil && c.actionCache != nil && gitutil.IsValidFullSHA(fetchRef) {
+		if c.actionCache.setActionMetadata(actionPath, metadataVersion, fetchRef, actionYAML) && c.actionResolver != nil {
+			c.actionResolver.MarkCacheKeyAsUsed(key)
+		}
 	}
-
-	seedSHA := fetchRef
-	if !gitutil.IsValidFullSHA(seedSHA) {
-		seedSHA = extractSHAFromPinnedRef(resolvedRef)
-	}
-	if gitutil.IsValidFullSHA(seedSHA) {
-		c.actionCache.Set(metadataRef.Repo, metadataRef.Ref, seedSHA)
-	}
-	if actionYAML.Inputs != nil {
-		c.actionCache.SetInputs(metadataRef.Repo, metadataRef.Ref, actionYAML.Inputs)
-	}
-	c.actionCache.SetActionDescription(metadataRef.Repo, metadataRef.Ref, actionYAML.Description)
 	return actionYAML
 }
 

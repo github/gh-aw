@@ -27,8 +27,8 @@ func generateCacheMemorySteps(builder *strings.Builder, data *WorkflowData) {
 
 	// Extract GitHub guard policy for integrity-aware cache key generation.
 	var githubConfig *GitHubToolConfig
-	if data.ParsedTools != nil {
-		githubConfig = data.ParsedTools.GitHub
+	if data.Tools != nil {
+		githubConfig = data.Tools.GitHub
 	}
 	integrityLevel := cacheIntegrityLevel(githubConfig)
 	for i, cache := range data.Slices.Memory.Cache.Caches {
@@ -514,8 +514,8 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 
 		// Generate cache key using integrity-aware format (matches generateCacheMemorySteps)
 		var githubConfig *GitHubToolConfig
-		if data.ParsedTools != nil {
-			githubConfig = data.ParsedTools.GitHub
+		if data.Tools != nil {
+			githubConfig = data.Tools.GitHub
 		}
 		cacheKey := computeIntegrityCacheKey(cache, githubConfig)
 
@@ -585,7 +585,6 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 		// In dev mode (local action path), also need contents: read to checkout the actions folder
 		perms.Set(PermissionContents, PermissionRead)
 	}
-	permissions := perms.RenderToYAML()
 
 	// Set GH_AW_WORKFLOW_ID_SANITIZED so cache keys match those used in the agent job
 	var jobEnv map[string]string
@@ -600,7 +599,7 @@ func (c *Compiler) buildUpdateCacheMemoryJob(data *WorkflowData, threatDetection
 		DisplayName: "", // No display name - job ID is sufficient
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		If:          jobCondition,
-		Permissions: permissions,
+		Permissions: perms,
 		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 		Env:         jobEnv,
 		Steps:       steps,

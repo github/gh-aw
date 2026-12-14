@@ -38,8 +38,8 @@ func confluenceNodeCommand(t *testing.T, file string, payload any) []byte {
 func TestConfluenceBundledNodeCompilation(t *testing.T) {
 	compiler, data, path, err := confluencePublicWorkflow(t, confluencePublicImport, confluencePublicSelections)
 	require.NoError(t, err)
-	require.NotContains(t, data.Tools, "connector-confluence")
-	tool := data.Tools["confluence"].(map[string]any)
+	require.NotContains(t, data.Tools.ToMap(), "connector-confluence")
+	tool := data.Tools.ToMap()["confluence"].(map[string]any)
 	require.Equal(t, "node", tool["entrypoint"])
 	require.Equal(t, []string{"get-page"}, data.Connectors.Resolved["confluence"].Agent.ToolNames())
 	require.Contains(t, fmt.Sprint(tool["entrypointArgs"]), "/actions/connector_runtime.cjs serve")

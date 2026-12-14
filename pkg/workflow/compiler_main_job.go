@@ -51,10 +51,14 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
-	if err := c.generateMainJobSteps(&stepBuilder, data); err != nil {
+	var checkoutStarts []stepFragmentPosition
+	if err := c.generateMainJobSteps(&stepBuilder, data, &checkoutStarts); err != nil {
 		return nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
+		for i := range checkoutStarts {
+			checkoutStarts[i].fragment = len(steps)
+		}
 		steps = append(steps, stepsContent)
 	}
 
@@ -65,10 +69,10 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 	if err != nil {
 		return nil, err
 	}
+	layout := standardPermissions
 	if usesTokenBrokerGitHubTool(data) {
-		perms := NewPermissionsParser(permissions).ToPermissions()
-		perms.Set(PermissionIdToken, PermissionWrite)
-		permissions = perms.RenderToYAML()
+		permissions.Set(PermissionIdToken, PermissionWrite)
+		layout = wideAgentPermissions
 		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
 	}
 
@@ -93,11 +97,13 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 		Environment:              c.indentYAMLLines(data.Environment, "    "),
 		Container:                c.indentYAMLLines(data.Container, "    "),
 		Services:                 c.indentYAMLLines(data.Services, "    "),
-		Permissions:              c.indentYAMLLines(permissions, "    "),
+		Permissions:              permissions,
+		permissionLayout:         layout,
 		CacheMode:                cacheMode,
 		Concurrency:              c.indentYAMLLines(agentConcurrency, "    "),
 		Env:                      env,
 		Steps:                    steps,
+		checkoutStepStarts:       checkoutStarts,
 		Needs:                    depends,
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data),

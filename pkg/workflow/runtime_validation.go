@@ -191,12 +191,13 @@ func validateBlockScalarExpressionSizes(lines []string, maxSize int) error {
 //
 //nolint:largefunc // Preserve the existing daemon-availability and validation flow.
 func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
-	if workflowData.Tools == nil {
+	tools := workflowData.Tools.mcpConnectionTools()
+	if len(tools) == 0 {
 		runtimeValidationLog.Print("No tools configured, skipping container validation")
 		return nil
 	}
 
-	runtimeValidationLog.Printf("Validating container images for %d tools", len(workflowData.Tools))
+	runtimeValidationLog.Printf("Validating container images for %d tools", len(tools))
 
 	// Snapshot daemon availability before iterating so we can detect a
 	// mid-loop transition (available → unavailable) and emit exactly one
@@ -204,7 +205,7 @@ func (c *Compiler) validateContainerImages(workflowData *WorkflowData) error {
 	daemonWasAvailable := isDockerDaemonRunning()
 
 	var errors []string
-	for toolName, toolConfig := range workflowData.Tools {
+	for toolName, toolConfig := range tools {
 		if config, ok := toolConfig.(map[string]any); ok {
 			// Get the MCP configuration to extract container info
 			mcpConfig, err := getMCPConfig(config, toolName)

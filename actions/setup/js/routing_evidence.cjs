@@ -6,10 +6,13 @@ const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { attributeRequest, hasModelFallback, resolveDeclaredSubAgentModels, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS, isProtectedFirewallPath, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
 const { isRecord } = require("./routing_history_contract.cjs");
+const { detectionVerdict } = require("./routing_observation.cjs");
 const { isAdaptiveRoutingReceiptType, normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 
 const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
 const CLASSIFIER_PURPOSE = "routing_classification";
+const DETECTION_RESULT_PATH = "usage/detection/detection_result.json";
+const FALLBACK_DETECTION_RESULT_PATH = "threat-detection/detection_result.json";
 const OUTCOMES = new Set(["success", "failure", "skip"]);
 const SKIP_REASONS = new Set(["cancelled", "infrastructure", "rate_limited", "pair_mismatch", "unknown_evidence"]);
 const PROTECTED_ROUTING_FILES = [...PROTECTED_RECEIPT_PATHS, ...PROTECTED_MODEL_ROUTING_LOG_PATHS, ...PROTECTED_TOKEN_USAGE_PATHS];
@@ -74,6 +77,22 @@ function servedPrimaryEvidence(routes, usage, subAgentModels) {
     }
   }
   return { actualPair, servedSelected };
+}
+
+/**
+ * Whether trusted detection results in the session confirm a threat finding.
+ * Mirrors unified_session.cjs: only the sanitized conclusion file carries a trusted reason.
+ * @param {unknown[]} events
+ */
+function hasConfirmedThreat(events) {
+  const results = events.flatMap(event => {
+    if (!isRecord(event) || event.type !== "detection.result" || !isRecord(event.data)) return [];
+    const { component, phase, path } = event.provenance ?? {};
+    if (component !== "detection" || phase !== "detection") return [];
+    if (path !== DETECTION_RESULT_PATH && path !== FALLBACK_DETECTION_RESULT_PATH) return [];
+    return [path === DETECTION_RESULT_PATH ? event.data : { ...event.data, reason: undefined }];
+  });
+  return detectionVerdict(results) === "threat";
 }
 
 /** @param {unknown[]} events */
@@ -175,8 +194,10 @@ function sessionEvidence(events, subAgentModels, warn) {
   const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, effectiveSubAgentModels);
   const { cost, selectedConflict } = runCost(usage, routes, routing);
   const answers = routingJudgeAnswers(events);
-  // Keep the failure verdict when the judge has already excused it as environmental.
-  if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES")) {
+  const threatDetected = hasConfirmedThreat(events);
+  // Keep the failure verdict when the judge has already excused it as environmental,
+  // unless threat detection confirmed a threat (never excusable by the environment judge).
+  if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES" && !threatDetected)) {
     observation = { outcome: "skip", reason: "unknown_evidence" };
   }
   const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
@@ -197,6 +218,7 @@ function sessionEvidence(events, subAgentModels, warn) {
     ...(receipt && servedSelected && !selectedConflict ? { servedSelected: true } : {}),
     ...(receipt ? { receipt } : {}),
     ...(preSelectionFailure ? { preSelectionFailure: true } : {}),
+    ...(threatDetected ? { threatDetected: true } : {}),
     ...(selectionSource ? { selectionSource } : {}),
     ...(fallbackReason ? { fallbackReason } : {}),
     ...(fallbackTier ? { fallbackTier } : {}),

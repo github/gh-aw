@@ -61,8 +61,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 				AdaptiveRouting: true,
 			},
 		},
-		Tools:             map[string]any{"github": true},
-		ParsedTools:       &Tools{GitHub: &GitHubToolConfig{}},
+		Tools:             &Tools{GitHub: &GitHubToolConfig{}},
 		SafeOutputs:       &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
 		Cache:             "cache:\n  key: example\n  path: example\n",
 		RunName:           workQueueWorkerRunName,
@@ -83,7 +82,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.Empty(t, result.RunName)
 	assert.Equal(t, workQueueWorkerRunName, data.RunName)
 	assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
-	assert.True(t, result.ParsedTools.GitHub.ReadOnly)
+	assert.True(t, result.Tools.GitHub.ReadOnly)
 	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
 	assert.True(t, result.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.True(t, result.Slices.Memory.Drive.Drives[0].RestoreOnly)
@@ -212,8 +211,8 @@ func TestDevelopmentConclusion(t *testing.T) {
 			for _, removed := range []string{"Log detection run", "Report failed jobs", "Update reaction comment with completion status", "complete_steering_issue.cjs"} {
 				assert.NotContains(t, steps, removed)
 			}
-			assert.NotContains(t, job.Permissions, "issues: write")
-			assert.NotContains(t, job.Permissions, "pull-requests: write")
+			assert.NotContains(t, job.Permissions.RenderToYAML(), "issues: write")
+			assert.NotContains(t, job.Permissions.RenderToYAML(), "pull-requests: write")
 			assert.Contains(t, job.If, "always()")
 			assert.True(t, data.Slices.ActivationFeedback.StatusComment.Started())
 			assert.Equal(t, policy, data.SafeOutputs.ReportFailureAsIssue.String())

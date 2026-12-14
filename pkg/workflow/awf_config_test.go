@@ -2958,11 +2958,11 @@ func TestBuildAWFCommand_WritesAgentCLIStartTimestamp(t *testing.T) {
 func TestBuildAWFTopologyAttachList(t *testing.T) {
 	t.Run("includes only MCP gateway when cli proxy is not needed", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{
 					"toolsets": []string{"repos"},
 				},
-			},
+			}),
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			}},
@@ -2974,12 +2974,12 @@ func TestBuildAWFTopologyAttachList(t *testing.T) {
 
 	t.Run("includes CLI proxy when gh-proxy mode is enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{
 					"mode":     "gh-proxy",
 					"toolsets": []string{"repos"},
 				},
-			},
+			}),
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
 			}},

@@ -126,7 +126,7 @@ func (c *Compiler) buildCodeScanningUploadJob(data *WorkflowData) (*Job, error) 
 		If:             jobCondition,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		TimeoutMinutes: 10,
 		Steps:          steps,
 		Needs:          []string{string(constants.ActivationJobName), string(constants.SafeOutputsJobName)},

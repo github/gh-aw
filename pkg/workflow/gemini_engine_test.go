@@ -30,9 +30,8 @@ func TestGeminiEngine(t *testing.T) {
 
 	t.Run("required secrets", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:        "test",
-			ParsedTools: &ToolsConfig{},
-			Tools:       map[string]any{},
+			Name:  "test",
+			Tools: NewTools(map[string]any{}),
 		}
 		secrets := engine.GetRequiredSecretNames(workflowData)
 		assert.Contains(t, secrets, "GEMINI_API_KEY", "Should require GEMINI_API_KEY")
@@ -41,11 +40,8 @@ func TestGeminiEngine(t *testing.T) {
 	t.Run("required secrets with MCP servers", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test",
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
-			},
-			Tools: map[string]any{
-				"github": map[string]any{},
 			},
 		}
 		secrets := engine.GetRequiredSecretNames(workflowData)
@@ -215,11 +211,8 @@ func TestGeminiEngineExecution(t *testing.T) {
 	t.Run("with MCP servers", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
-			},
-			Tools: map[string]any{
-				"github": map[string]any{},
 			},
 		}
 
@@ -517,7 +510,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 	t.Run("step sets context.includeDirectories to /tmp/", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:  "test-workflow",
-			Tools: map[string]any{},
+			Tools: NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(workflowData)
 		content := strings.Join(step, "\n")
@@ -532,7 +525,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 	t.Run("step includes merge logic for existing settings.json", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:  "test-workflow",
-			Tools: map[string]any{},
+			Tools: NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(workflowData)
 		content := strings.Join(step, "\n")
@@ -545,9 +538,9 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 	t.Run("step includes tools.core with bash mapping", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"bash": []any{"grep", "git"},
-			},
+			}),
 		}
 		step := engine.generateGeminiSettingsStep(workflowData)
 		content := strings.Join(step, "\n")
@@ -560,9 +553,9 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 	t.Run("step includes tools.core with edit mapping", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"edit": map[string]any{},
-			},
+			}),
 		}
 		step := engine.generateGeminiSettingsStep(workflowData)
 		content := strings.Join(step, "\n")
@@ -574,7 +567,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 	t.Run("GH_AW_GEMINI_BASE_CONFIG env var is single-quoted for valid YAML", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:  "test-workflow",
-			Tools: map[string]any{},
+			Tools: NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(workflowData)
 		content := strings.Join(step, "\n")
@@ -586,9 +579,9 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 	t.Run("step includes web_fetch in tools.core when web-fetch tool is specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"web-fetch": nil,
-			},
+			}),
 		}
 		step := engine.generateGeminiSettingsStep(workflowData)
 		content := strings.Join(step, "\n")
@@ -599,7 +592,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 	t.Run("step does not include web_fetch in tools.core when web-fetch tool is not specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:  "test-workflow",
-			Tools: map[string]any{},
+			Tools: NewTools(map[string]any{}),
 		}
 		step := engine.generateGeminiSettingsStep(workflowData)
 		content := strings.Join(step, "\n")
@@ -610,7 +603,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 	t.Run("step includes mounted mcp cli commands in restricted bash allowlist", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"bash":       []any{"echo"},
 				"cli-proxy":  true,
 				"playwright": true,
@@ -618,7 +611,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 					"command": "npx",
 					"args":    []any{"-y", "@acme/mcp-server"},
 				},
-			},
+			}),
 			SafeOutputs: &SafeOutputsConfig{
 				NoOp: &NoOpConfig{},
 			},
@@ -638,9 +631,8 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	makeVertexWIFData := func(project, location string) *WorkflowData {
 		return &WorkflowData{
-			Name:        "test-vertex-wif",
-			ParsedTools: &ToolsConfig{},
-			Tools:       map[string]any{},
+			Name:  "test-vertex-wif",
+			Tools: NewTools(map[string]any{}),
 			EngineConfig: &EngineConfig{
 				ID: "gemini",
 				Auth: &EngineAuthConfig{
@@ -700,9 +692,8 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	t.Run("GEMINI_API_KEY still required without Vertex WIF", func(t *testing.T) {
 		wd := &WorkflowData{
-			Name:        "test",
-			ParsedTools: &ToolsConfig{},
-			Tools:       map[string]any{},
+			Name:  "test",
+			Tools: NewTools(map[string]any{}),
 		}
 		secrets := engine.GetRequiredSecretNames(wd)
 		assert.Contains(t, secrets, "GEMINI_API_KEY", "Should require GEMINI_API_KEY without WIF")

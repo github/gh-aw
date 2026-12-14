@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/scanfindings"
 )
 
 var logTypes = logger.New("workflow:compiler_types")
@@ -18,9 +19,10 @@ type FileCreationTracker interface {
 
 // CompilerDiagnostic is a warning or error produced during compilation.
 type CompilerDiagnostic struct {
-	Path    string `json:"path,omitempty"`
-	Level   string `json:"level"`
-	Message string `json:"message"`
+	Path     string                     `json:"path,omitempty"`
+	Level    string                     `json:"level"`
+	Message  string                     `json:"message"`
+	Severity scanfindings.SeverityLevel `json:"severity,omitempty"`
 }
 
 // EngineReleaseMetadataWarning describes an engine release whose cooldown
@@ -66,13 +68,12 @@ type Compiler struct {
 	actionTag                string                   // Override action SHA or tag for actions/setup (when set, overrides actionMode to release)
 	actionsRepo              string                   // Override the external actions repository (default: github/gh-aw-actions)
 	jobManager               *JobManager              // Manages jobs and dependencies
-	prCheckoutLintBlock      string                   // Compiler-owned checkout/authentication steps eligible for the artipacked exception
-	agentCheckoutLintBlocks  []string                 // Exact compiler-emitted agent checkout blocks, not authored steps
 	engineRegistry           *EngineRegistry          // Registry of available agentic engines
 	engineCatalog            *EngineCatalog           // Catalog of engine definitions backed by the registry
 	fileTracker              FileCreationTracker      // Optional file tracker for tracking created files
 	warningCount             int                      // Number of warnings encountered during compilation
 	experimentalWarnings     int                      // Experimental-feature notices, also included in warningCount
+	lowSeverityWarnings      int                      // Advisory compiler diagnostics, also included in warningCount
 	stepOrderTracker         *StepOrderTracker        // Tracks step ordering for validation
 	actionCache              *ActionCache             // Shared cache for action pin resolutions across all workflows
 	actionResolver           *ActionResolver          // Shared resolver for action pins across all workflows
@@ -99,7 +100,7 @@ type Compiler struct {
 	ghesCompatFromCLI        bool                     // If true, GHES compat was requested via --ghes CLI flag (takes precedence over aw.json)
 	ghesArtifactCompat       bool                     // If true, emit GHES-compatible v3 pins for artifact actions
 	ghesCompatConfigured     bool                     // True once GHES compatibility has been resolved from CLI/config
-	ownerTypeCache           map[string]string        // Cached GitHub owner type ("User"/"Organization"/"") keyed by owner login; not goroutine-safe (Compiler is used sequentially)
+	ownerTypeCache           *ownerTypeCache          // Shared across compilers in a batch
 	tipsShown                map[string]bool          // Tracks tip messages already emitted across workflows in this compiler instance
 	copilotTipNeeded         bool                     // Tracks whether batch output should include the copilot-requests enable tip
 	defaultRoutingCount      int                      // Counts workflows given the implicit model-routing default in batch mode
@@ -150,11 +151,6 @@ type compileState struct {
 	parsedToolsets          []string      // cached result of ParseGitHubToolsets for the GitHub tool
 	allowedDomainsData      *WorkflowData // workflow data the cached allowed-domains string belongs to; nil until computed
 	allowedDomains          string        // cached agent firewall policy; sanitization-only domains must not be stored here
-	parsedPermissionsRaw    string        // data.Permissions value cached in parsedPermissions
-	parsedPermissions       *Permissions  // cached parsed Permissions for the current compile
-	permissionScopeNamesRaw string        // data.Permissions value cached in permissionScopeNamesErr
-	permissionScopeNamesErr error         // cached result of ValidatePermissionScopeNames for the current compile
-	permissionScopeNamesSet bool          // true once permissionScopeNamesErr has been computed for permissionScopeNamesRaw
 }
 
 func (s *compileState) clearEmitScratch() {
@@ -162,14 +158,6 @@ func (s *compileState) clearEmitScratch() {
 	s.durableExecutionPlan = nil
 	s.deferredPromptExpressions = nil
 	s.mainWorkflowPromptPath = ""
-}
-
-func (s *compileState) clearPermissionsCache() {
-	s.parsedPermissionsRaw = ""
-	s.parsedPermissions = nil
-	s.permissionScopeNamesRaw = ""
-	s.permissionScopeNamesErr = nil
-	s.permissionScopeNamesSet = false
 }
 
 type allowedDomain struct {

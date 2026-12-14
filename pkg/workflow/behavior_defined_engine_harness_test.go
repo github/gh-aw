@@ -237,7 +237,7 @@ func TestBehaviorDefinedEngineHarnessValidatesAuthSecret(t *testing.T) {
 	require.NoError(t, err)
 
 	step := strings.Join(engine.GetSecretValidationStep(&WorkflowData{
-		Tools: map[string]any{"github": map[string]any{}},
+		Tools: NewTools(map[string]any{"github": map[string]any{}}),
 	}), "\n")
 	assert.Contains(t, step, "Validate TESTHARNESS_API_KEY secret")
 	assert.Contains(t, step, "TESTHARNESS_API_KEY: ${{ secrets.TESTHARNESS_API_KEY }}")
@@ -388,7 +388,7 @@ func TestBehaviorDefinedEngineConfigFileDisablesSC2016(t *testing.T) {
 func TestBehaviorDefinedEngineRenderMCPConfig(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:  "test",
-		Tools: map[string]any{"safe-outputs": map[string]any{}},
+		Tools: NewTools(map[string]any{"safe-outputs": map[string]any{}}),
 	}
 
 	t.Run("uses default config path when mcp behavior is absent", func(t *testing.T) {
@@ -396,7 +396,7 @@ func TestBehaviorDefinedEngineRenderMCPConfig(t *testing.T) {
 		require.NoError(t, err)
 
 		var sb strings.Builder
-		require.NoError(t, engine.RenderMCPConfig(&sb, workflowData.Tools, []string{"safe-outputs"}, workflowData))
+		require.NoError(t, engine.RenderMCPConfig(&sb, workflowData.Tools.ToMap(), []string{"safe-outputs"}, workflowData))
 		assert.Contains(t, sb.String(), "start_mcp_gateway.cjs", "gateway startup command must be emitted")
 	})
 
@@ -407,7 +407,7 @@ func TestBehaviorDefinedEngineRenderMCPConfig(t *testing.T) {
 		require.NoError(t, err)
 
 		var sb strings.Builder
-		require.NoError(t, engine.RenderMCPConfig(&sb, workflowData.Tools, []string{"safe-outputs"}, workflowData))
+		require.NoError(t, engine.RenderMCPConfig(&sb, workflowData.Tools.ToMap(), []string{"safe-outputs"}, workflowData))
 		assert.Contains(t, sb.String(), "start_mcp_gateway.cjs", "gateway startup command must be emitted")
 	})
 }

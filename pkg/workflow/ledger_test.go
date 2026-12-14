@@ -127,9 +127,9 @@ func TestCommentBackedLedgerConfiguration(t *testing.T) {
 	job, err := compiler.buildPushLedgerChangesJob(data, false)
 	require.NoError(t, err)
 	require.Equal(t, "always() && needs.safe_outputs.result == 'success'", job.If)
-	require.Contains(t, job.Permissions, "contents: read")
-	require.Contains(t, job.Permissions, "issues: write")
-	require.NotContains(t, job.Permissions, "contents: write")
+	require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
+	require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
+	require.NotContains(t, job.Permissions.RenderToYAML(), "contents: write")
 	require.Contains(t, job.Concurrency, "'42'")
 	require.Contains(t, job.Concurrency, "queue: max")
 	require.Contains(t, strings.Join(job.Steps, ""), "Write comment-memory configuration")
@@ -293,8 +293,8 @@ func TestMixedLedgerStoragePreservesGitCompactionAndPermissions(t *testing.T) {
 	compiler := NewCompiler()
 	job, err := compiler.buildPushLedgerChangesJob(data, false)
 	require.NoError(t, err)
-	require.Contains(t, job.Permissions, "contents: write")
-	require.Contains(t, job.Permissions, "issues: write")
+	require.Contains(t, job.Permissions.RenderToYAML(), "contents: write")
+	require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	var projection strings.Builder
 	require.NoError(t, compiler.generateLedgerProjectionStep(&projection, data))
 	for _, step := range []string{projection.String(), strings.Join(job.Steps, "")} {

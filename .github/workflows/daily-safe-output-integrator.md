@@ -84,7 +84,6 @@ evals:
     question: Was a PR created with new test workflows and compilation tests for missing safe-output types, or was noop used when coverage was complete?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

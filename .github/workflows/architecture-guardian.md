@@ -136,8 +136,6 @@ steps:
 
       FILE_COUNT=$(echo "$CHANGED_FILES" | wc -l | tr -d ' ')
       echo "✅ Pre-computed metrics for $FILE_COUNT file(s) → /tmp/gh-aw/agent/arch-metrics.json"
-features:
-  gh-aw-detection: true
 evals:
   - id: violations-analyzed
     question: Did the workflow analyze changed Go or JavaScript files from the last 24 hours for architecture violations, or correctly conclude there were none? Return UNKNOWN when the output records a skip-if-decision no-op before agent execution.

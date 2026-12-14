@@ -2,10 +2,11 @@ package workflow
 
 import "github.com/github/gh-aw/pkg/stringutil"
 
-// A binding keeps the concrete field and its decoder paired. StructField remains
-// a metadata key for legacy callers, never a reflective lookup for these rows.
+// A binding keeps the concrete field and its decoder paired.
 type safeOutputBinding struct {
+	enabled         func(*SafeOutputsConfig) bool
 	base            func(*SafeOutputsConfig) *BaseSafeOutputConfig
+	authorization   func(*SafeOutputsConfig) **SafeOutputAuthorization
 	decode          func(*Compiler, *SafeOutputsConfig, map[string]any)
 	validate        func(*SafeOutputsConfig) error
 	managerOptional bool
@@ -22,9 +23,13 @@ type safeOutputBinding struct {
 type staticSafeOutput[T any] struct {
 	key, fieldName  string
 	aliases         []string
+	builtin         bool
+	omitFromKeys    bool
 	field           func(*SafeOutputsConfig) **T
 	base            func(*T) *BaseSafeOutputConfig
+	authorization   func(*T) **SafeOutputAuthorization
 	parse           func(*Compiler, map[string]any) *T
+	implicit        func(*SafeOutputsConfig) *T
 	beforeMax       func(*T) error
 	managerOptional bool
 	runtimeOnly     bool
@@ -43,13 +48,31 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 		runtimeOnly:     s.runtimeOnly,
 		outputs:         s.outputs,
 		promptFile:      s.promptFile,
+		enabled: func(cfg *SafeOutputsConfig) bool {
+			return cfg != nil && *s.field(cfg) != nil
+		},
 		base: func(cfg *SafeOutputsConfig) *BaseSafeOutputConfig {
-			if cfg == nil || *s.field(cfg) == nil {
+			if s.base == nil || cfg == nil || *s.field(cfg) == nil {
 				return nil
 			}
 			return s.base(*s.field(cfg))
 		},
+		authorization: func(cfg *SafeOutputsConfig) **SafeOutputAuthorization {
+			if cfg == nil || *s.field(cfg) == nil {
+				return nil
+			}
+			v := *s.field(cfg)
+			// Repository dispatch owns authorization on the parent but limits and staging on each tool.
+			if s.authorization != nil {
+				return s.authorization(v)
+			}
+			return &s.base(v).Authorization
+		},
 		decode: func(c *Compiler, cfg *SafeOutputsConfig, raw map[string]any) {
+			if _, authored := raw[s.key]; !authored && s.implicit != nil {
+				*s.field(cfg) = s.implicit(cfg)
+				return
+			}
 			*s.field(cfg) = s.parse(c, raw)
 		},
 		validate: func(cfg *SafeOutputsConfig) error {
@@ -61,6 +84,9 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 				if err := s.beforeMax(v); err != nil {
 					return err
 				}
+			}
+			if s.base == nil {
+				return nil
 			}
 			return checkMaxField(toolName, s.base(v).Max)
 		},
@@ -98,26 +124,24 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 			return nil
 		}
 	}
-	return safeOutputHandlerDescriptor{
+	handler := safeOutputHandlerDescriptor{
 		Key: s.key, Aliases: s.aliases, StructField: s.fieldName, ToolName: toolName,
-		NewConfig: func() any { return new(T) },
-		typed:     binding,
-		PermissionBuilder: func(cfg *SafeOutputsConfig) *Permissions {
+		Builtin: s.builtin, typed: binding,
+	}
+	if !s.builtin && !s.omitFromKeys {
+		handler.NewConfig = func() any { return new(T) }
+	}
+	// Only handlers with their own permission builder support per-handler App tokens.
+	if s.permissions != nil {
+		handler.PermissionBuilder = func(cfg *SafeOutputsConfig) *Permissions {
 			if cfg == nil || *s.field(cfg) == nil {
 				return nil
 			}
 			v := *s.field(cfg)
 			return s.permissions(v, isHandlerStaged(templatableBoolIsTrue(cfg.Staged), s.base(v).Staged))
-		},
+		}
 	}
-}
-
-// Consumers order the same rows differently. Keep their historical sequences
-// explicit where legacy handlers still interleave with the migrated families.
-func (c *Compiler) decodeTypedSafeOutputs(cfg *SafeOutputsConfig, raw map[string]any, handlers ...safeOutputHandlerDescriptor) {
-	for _, handler := range handlers {
-		handler.typed.decode(c, cfg, raw)
-	}
+	return handler
 }
 
 func (c *BaseSafeOutputConfig) safeOutputBase() *BaseSafeOutputConfig { return c }

@@ -240,7 +240,7 @@ func (e *CopilotEngine) getExecutionSteps(workflowData *WorkflowData, logFile st
 // buildCopilotArgs builds the Copilot CLI argument list based on workflow configuration.
 func (e *CopilotEngine) buildCopilotArgs(workflowData *WorkflowData) ([]string, []string) {
 	sandboxEnabled := isFirewallEnabled(workflowData)
-	isDetectionJob := isDetectionRun(workflowData)
+	isDetectionJob := workflowRunPhase(workflowData) == runPhaseDetection
 	copilotArgs := e.buildCopilotBaseArgs(sandboxEnabled)
 
 	copilotArgs = append(copilotArgs, "--disable-builtin-mcps")
@@ -340,14 +340,14 @@ func buildCopilotMkdirCommands(copilotArgs []string) string {
 }
 
 func getCopilotModelEnvVar(workflowData *WorkflowData) string {
-	if workflowRunPhase(workflowData) == runPhaseEvals {
+	switch workflowRunPhase(workflowData) {
+	case runPhaseEvals:
 		return constants.EnvVarModelEvalsCopilot
-	}
-	isDetectionJob := isDetectionRun(workflowData)
-	if isDetectionJob {
+	case runPhaseDetection:
 		return constants.EnvVarModelDetectionCopilot
+	default:
+		return constants.EnvVarModelAgentCopilot
 	}
-	return constants.EnvVarModelAgentCopilot
 }
 
 func getCopilotTimeoutValue(workflowData *WorkflowData) string {
@@ -504,7 +504,7 @@ func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *WorkflowData, p
 	}
 	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, copilotTarget)
@@ -659,21 +659,18 @@ func (e *CopilotEngine) addCopilotWorkflowStepEnv(env map[string]string, workflo
 }
 
 func (e *CopilotEngine) addCopilotGitHubToolEnv(env map[string]string, workflowData *WorkflowData) {
-	if !hasGitHubTool(workflowData.ParsedTools) {
+	github := workflowData.effectiveTools().GitHub
+	if github == nil {
 		return
 	}
-	var githubToolConfig map[string]any
-	if config, ok := workflowData.Tools["github"].(map[string]any); ok {
-		githubToolConfig = config
-	}
-	customGitHubToken := getGitHubToken(githubToolConfig)
+	customGitHubToken := github.GitHubToken
 	if usesTokenBrokerGitHubTool(workflowData) {
 		env["GITHUB_MCP_SERVER_TOKEN"] = "${{ steps.github-mcp-app-token.outputs.token }}"
 		return
 	}
-	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil && workflowData.ParsedTools.GitHub.GitHubApp != nil {
+	if github.GitHubApp != nil {
 		tokenExpression := "${{ steps.github-mcp-app-token.outputs.token }}"
-		if workflowData.ParsedTools.GitHub.GitHubApp.ShouldIgnoreMissingKey() {
+		if github.GitHubApp.ShouldIgnoreMissingKey() {
 			tokenExpression = combineTokenExpressions(tokenExpression, resolveGitHubToken(customGitHubToken))
 		}
 		env["GITHUB_MCP_SERVER_TOKEN"] = tokenExpression
@@ -692,7 +689,7 @@ func (e *CopilotEngine) addCopilotModelEnv(env map[string]string, workflowData *
 	if modelConfigured {
 		if containsExpression(workflowData.Model) {
 			fallbackModel := constants.CopilotBYOKDefaultModel
-			if isDetectionRun(workflowData) {
+			if workflowRunPhase(workflowData) == runPhaseDetection {
 				catalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
 				fallbackModel = compilerenv.ResolveDefaultDetectionModel(builtinDetectionModel(e, catalogDisabled))
 			}
@@ -717,7 +714,7 @@ func (e *CopilotEngine) addCopilotFinalStepEnv(env map[string]string, workflowDa
 	env[constants.CopilotCLIIntegrationIDEnvVar] = constants.CopilotCLIIntegrationIDValue
 	env["GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS"] = strconv.FormatBool(dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
 	// Add HTTP MCP header secrets to env for passthrough
-	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools) {
+	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
 		if _, exists := env[varName]; !exists {
 			env[varName] = secretExpr
 		}
@@ -764,9 +761,7 @@ func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *WorkflowData, co
 	// This is a security measure to prevent exposing unnecessary secrets to the AWF container
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
-	if enclavesEnabled(workflowData) {
-		filteredEnv["MCP_GATEWAY_API_KEY"] = "${{ steps.start-mcp-gateway.outputs.gateway-api-key }}"
-	}
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
 	// fallback expression that is always allowed when cli-proxy is enabled)
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)

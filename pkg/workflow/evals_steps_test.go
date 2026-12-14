@@ -43,9 +43,8 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 		ID: "claude", HarnessScript: "custom.cjs", HarnessMaxRetries: "7",
 		Env: map[string]string{"AGENT_AUTH": "${{ secrets.AGENT_AUTH }}"},
 	}
-	data.ParsedTools = &Tools{GitHub: &GitHubToolConfig{GitHubToken: "${{ secrets.WORKFLOW_AUTH }}"}}
-	data.Tools = map[string]any{"github": map[string]any{}}
-	data.ResolvedMCPServers = map[string]any{"private-server": map[string]any{"command": "custom-mcp"}}
+	data.Tools = &Tools{GitHub: &GitHubToolConfig{GitHubToken: "${{ secrets.WORKFLOW_AUTH }}"}}
+	data.Tools.resolvedMCPServers = map[string]*MCPServerConfig{"private-server": {Command: "custom-mcp"}}
 	data.Slices.Network.Allowed = []string{"agent.example.com"}
 	data.Slices.Sandbox.Agent = &AgentSandboxConfig{Mounts: []string{"/agent:/agent:ro"}}
 	data.Slices.Budgets.MaxTurns = "12"
@@ -53,7 +52,7 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 	data.Slices.Observability.Endpoints = []observability.ResolvedEndpoint{{URL: "https://telemetry.example.com"}}
 	data.Slices.Observability.WorkloadIdentity = &observability.WorkloadIdentity{Provider: "azure", Audience: "agent-only"}
 	data.Environment = "production"
-	data.Permissions = "permissions:\n  issues: write"
+	data.Permissions = NewPermissionsIssuesWrite()
 
 	run := newMainEngineRun(data)
 	assert.Contains(t, run.Tools, "github")
@@ -212,17 +211,17 @@ func TestEvalsDecisionsSecretRedaction(t *testing.T) {
 
 func TestEvalsDecisionsPermissions(t *testing.T) {
 	data := evalsTestData()
-	data.Permissions = "permissions:\n  contents: read\n  copilot-requests: write"
+	data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite})
 	compiler := NewCompiler()
 	decisionsData := compiler.buildEvalsDecisionData(data)
 	permissions := compiler.buildEvalsJobPermissions(data, decisionsData)
-	assert.Contains(t, permissions, "copilot-requests: write")
+	assert.Contains(t, permissions.RenderToYAML(), "copilot-requests: write")
 	assert.Contains(t, strings.Join(evalsDecisionSteps(compiler, data), ""), "GH_AW_DECISIONS_API_KEY: ${{ github.token }}")
 	data.Slices.Evals.Model = "openai/gpt-6-luna"
 	permissions = compiler.buildEvalsJobPermissions(data, compiler.buildEvalsDecisionData(data))
-	assert.NotContains(t, permissions, "copilot-requests")
-	assert.Contains(t, permissions, "contents: read")
-	assert.NotContains(t, permissions, "id-token")
+	assert.NotContains(t, permissions.RenderToYAML(), "copilot-requests")
+	assert.Contains(t, permissions.RenderToYAML(), "contents: read")
+	assert.NotContains(t, permissions.RenderToYAML(), "id-token")
 }
 
 func compileClaudeEvalsWorkflow(t *testing.T, engineYAML string) (string, string) {

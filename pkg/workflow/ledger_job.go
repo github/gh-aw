@@ -90,7 +90,7 @@ func (c *Compiler) ledgerPersistenceStagedEnv(data *WorkflowData) []string {
 	return nil
 }
 
-func ledgerPersistencePolicy(data *WorkflowData) (string, string) {
+func ledgerPersistencePolicy(data *WorkflowData) (*Permissions, string) {
 	permissions := NewPermissionsContentsWrite()
 	concurrency := ""
 	if data.Slices.Memory.Ledger.HasCommentStorage() {
@@ -117,5 +117,5 @@ func ledgerPersistencePolicy(data *WorkflowData) (string, string) {
 			concurrency += "\n      queue: max"
 		}
 	}
-	return permissions.RenderToYAML(), concurrency
+	return permissions, concurrency
 }

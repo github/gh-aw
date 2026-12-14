@@ -67,13 +67,13 @@ func (e *GeminiEngine) GetRequiredSecretNames(workflowData *WorkflowData) []stri
 	secrets = append(secrets, collectCommonMCPSecrets(workflowData)...)
 
 	// Add GitHub token for GitHub MCP server if present
-	if hasGitHubTool(workflowData.ParsedTools) {
+	if hasGitHubTool(workflowData.Tools) {
 		geminiLog.Print("Adding GITHUB_MCP_SERVER_TOKEN secret")
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools)
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
@@ -265,7 +265,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
 				&workflowData.Slices.Network,
-				workflowData.Tools,
+				workflowData.engineVisibleTools(),
 				workflowData.Slices.Runtimes.Merged,
 			)
 		}
@@ -430,6 +430,7 @@ touch %s
 	// Filter environment variables for security
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 
 	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
 	// fallback expression that is always allowed when cli-proxy is enabled)

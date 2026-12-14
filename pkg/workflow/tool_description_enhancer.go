@@ -12,29 +12,6 @@ var toolDescriptionEnhancerLog = logger.New("workflow:tool_description_enhancer"
 
 type toolConstraintBuilder func(*SafeOutputsConfig) []string
 
-var toolConstraintBuilders = map[string]toolConstraintBuilder{
-	"create_agent_session": func(safeOutputs *SafeOutputsConfig) []string {
-		return createAgentSessionConstraints(safeOutputs.CreateAgentSessions)
-	},
-	"create_code_scanning_alert": func(safeOutputs *SafeOutputsConfig) []string {
-		return createCodeScanningAlertConstraints(safeOutputs.CreateCodeScanningAlerts)
-	},
-	"create_check_run": func(safeOutputs *SafeOutputsConfig) []string {
-		return createCheckRunConstraints(safeOutputs.CreateCheckRun)
-	},
-	"upload_asset": func(safeOutputs *SafeOutputsConfig) []string { return uploadAssetConstraints(safeOutputs.UploadAssets) },
-	"update_release": func(safeOutputs *SafeOutputsConfig) []string {
-		return updateReleaseConstraints(safeOutputs.UpdateRelease)
-	},
-	"report_missing_tool": func(safeOutputs *SafeOutputsConfig) []string { return missingToolConstraints(safeOutputs.MissingTool) },
-	"update_project": func(safeOutputs *SafeOutputsConfig) []string {
-		return updateProjectConstraints(safeOutputs.UpdateProjects)
-	},
-	"create_project_status_update": func(safeOutputs *SafeOutputsConfig) []string {
-		return createProjectStatusUpdateConstraints(safeOutputs.CreateProjectStatusUpdates)
-	},
-}
-
 // formatStringList formats a slice of strings with proper quoting for readability
 // Example: ["bug", "feature request", "docs"] -> ["bug" "feature request" "docs"]
 func formatStringList(items []string) string {
@@ -116,11 +93,11 @@ func enhanceToolDescription(toolName, baseDescription string, safeOutputs *SafeO
 }
 
 func buildToolDescriptionConstraints(toolName string, safeOutputs *SafeOutputsConfig) []string {
-	builder, ok := toolConstraintBuilders[toolName]
-	if !ok {
+	handler, ok := lookupSafeOutputTool(toolName)
+	if !ok || handler.typed.constraints == nil {
 		return nil
 	}
-	return builder(safeOutputs)
+	return handler.typed.constraints(safeOutputs)
 }
 
 func createIssueConstraints(config *CreateIssuesConfig) []string {

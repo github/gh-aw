@@ -86,7 +86,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 	})
 
 	// 3. Playwright instructions (if playwright tool is enabled)
-	if hasPlaywrightTool(data.ParsedTools) {
+	if hasPlaywrightTool(data.Tools) {
 		unifiedPromptLog.Print("Adding playwright section")
 		sections = append(sections, PromptSection{
 			Content: playwrightPromptFile,
@@ -97,7 +97,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 		// This reinforces the secure loopback/proxy topology and takes precedence
 		// over generic Playwright CLI skill guidance such as runtime npm installs
 		// or navigation to arbitrary example domains.
-		if isPlaywrightCLIMode(data.Tools) && isFirewallEnabled(data) {
+		if isFirewallEnabled(data) {
 			unifiedPromptLog.Print("Adding playwright AWF policy section")
 			sections = append(sections, PromptSection{
 				Content: playwrightAWFPromptFile,
@@ -189,7 +189,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 		})
 	}
 	// 9. GitHub context (if GitHub tool is enabled)
-	if hasGitHubTool(data.ParsedTools) {
+	if hasGitHubTool(data.Tools) {
 		unifiedPromptLog.Print("Adding GitHub context section")
 
 		// Build the combined prompt text: base github context + optional checkout list.
@@ -250,12 +250,12 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 			Content: cliProxyFile,
 			IsFile:  true,
 		})
-	} else if hasGitHubTool(data.ParsedTools) && githubCLIOnly {
+	} else if hasGitHubTool(data.Tools) && githubCLIOnly {
 		sections = append(sections, PromptSection{
 			Content: githubMCPCLIToolsPromptFile,
 			IsFile:  true,
 		})
-	} else if hasGitHubTool(data.ParsedTools) {
+	} else if hasGitHubTool(data.Tools) {
 		// GitHub MCP tool-use guidance: clarifies that the MCP server is read-only and
 		// directs the model to use it for GitHub reads. When safe-outputs is also enabled,
 		// the guidance explicitly separates reads (GitHub MCP) from writes (safeoutputs) so
@@ -274,7 +274,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 	// 11. PR context (if comment-related triggers and checkout is needed)
 	hasCommentTriggers := c.hasCommentRelatedTriggers(data)
 	needsCheckout := c.shouldAddCheckoutStep(data)
-	hasContentsRead := c.cachedPermissions(data).HasContentsReadAccess()
+	hasContentsRead := data.Permissions.HasContentsReadAccess()
 
 	if hasCommentTriggers && needsCheckout && hasContentsRead {
 		unifiedPromptLog.Print("Adding PR context section with condition")
@@ -544,8 +544,11 @@ func sharedToolBudget(family string, names []string, max *string) string {
 	return fmt.Sprintf("%s [%s](max:%s total)", family, strings.Join(names, ", "), maxValue)
 }
 
-func appendTypedTools(tools []string, cfg *SafeOutputsConfig, handlers ...safeOutputHandlerDescriptor) []string {
-	for _, h := range handlers {
+func appendStaticSafeOutputTools(tools []string, cfg *SafeOutputsConfig, diagnostics bool) []string {
+	for _, h := range safeOutputsPromptOrder {
+		if h.promptOrder == 0 || h.Builtin != diagnostics {
+			continue
+		}
 		if base := h.typed.base(cfg); base != nil {
 			tools = append(tools, toolWithMaxBudget(h.ToolName, base.Max))
 		}
@@ -582,58 +585,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	// Build compact list of enabled tool names, annotated with max budget when > 1.
 	var tools []string
 	var sharedBudgets []string
-	if safeOutputs.CreateSecurityAdvisory != nil {
-		tools = append(tools, toolWithMaxBudget("create_security_advisory", safeOutputs.CreateSecurityAdvisory.Max))
-	}
-	if safeOutputs.AddSecurityAdvisoryComment != nil {
-		tools = append(tools, toolWithMaxBudget("add_security_advisory_comment", safeOutputs.AddSecurityAdvisoryComment.Max))
-	}
-	tools = appendTypedTools(tools, safeOutputs,
-		addCommentHandler, createIssueHandler, createIssueArtifactHandler, closeIssueHandler,
-		updateIssueHandler, createDiscussionHandler, updateDiscussionHandler, closeDiscussionHandler,
-	)
-	if safeOutputs.CreateAgentSessions != nil {
-		tools = append(tools, toolWithMaxBudget("create_agent_session", safeOutputs.CreateAgentSessions.Max))
-	}
-	tools = appendTypedTools(tools, safeOutputs,
-		createPullRequestHandler, closePullRequestHandler, updatePullRequestHandler, markReadyHandler,
-		approveRunHandler, dismissPullRequestReviewHandler, createPullRequestReviewCommentHandler,
-		submitPullRequestReviewHandler, replyToPullRequestReviewCommentHandler,
-		resolvePullRequestReviewThreadHandler, addLabelsHandler, removeLabelsHandler,
-		replaceLabelHandler, addReviewerHandler, assignMilestoneHandler, assignToAgentHandler,
-		assignToUserHandler, unassignFromUserHandler, pushToPullRequestBranchHandler,
-	)
-	if safeOutputs.CreateCodeScanningAlerts != nil {
-		tools = append(tools, toolWithMaxBudget("create_code_scanning_alert", safeOutputs.CreateCodeScanningAlerts.Max))
-	}
-	if safeOutputs.AutofixCodeScanningAlert != nil {
-		tools = append(tools, toolWithMaxBudget("autofix_code_scanning_alert", safeOutputs.AutofixCodeScanningAlert.Max))
-	}
-	if safeOutputs.CreateCheckRun != nil {
-		tools = append(tools, toolWithMaxBudget("create_check_run", safeOutputs.CreateCheckRun.Max))
-	}
-	if safeOutputs.UploadAssets != nil {
-		tools = append(tools, toolWithMaxBudget("upload_asset", safeOutputs.UploadAssets.Max))
-	}
-	if safeOutputs.UploadCodeCoverage != nil {
-		tools = append(tools, toolWithMaxBudget("upload_code_coverage", safeOutputs.UploadCodeCoverage.Max))
-	}
-	if safeOutputs.UpdateRelease != nil {
-		tools = append(tools, toolWithMaxBudget("update_release", safeOutputs.UpdateRelease.Max))
-	}
-	if safeOutputs.UpdateProjects != nil {
-		tools = append(tools, toolWithMaxBudget("update_project", safeOutputs.UpdateProjects.Max))
-	}
-	if safeOutputs.CreateProjects != nil {
-		tools = append(tools, toolWithMaxBudget("create_project", safeOutputs.CreateProjects.Max))
-	}
-	if safeOutputs.CreateProjectStatusUpdates != nil {
-		tools = append(tools, toolWithMaxBudget("create_project_status_update", safeOutputs.CreateProjectStatusUpdates.Max))
-	}
-	tools = appendTypedTools(tools, safeOutputs,
-		linkSubIssueHandler, hideCommentHandler, setIssueStatusHandler, setIssueTypeHandler,
-		setIssueFieldHandler,
-	)
+	tools = appendStaticSafeOutputTools(tools, safeOutputs, false)
 	if safeOutputs.DispatchWorkflow != nil {
 		if len(safeOutputs.DispatchWorkflow.Workflows) == 0 {
 			tools = append(tools, toolWithMaxBudget("dispatch_workflow", safeOutputs.DispatchWorkflow.Max))
@@ -667,23 +619,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 			sharedBudgets = append(sharedBudgets, sharedToolBudget("call-workflow", workflowTools, safeOutputs.CallWorkflow.Max))
 		}
 	}
-	if safeOutputs.MissingTool != nil {
-		tools = append(tools, toolWithMaxBudget("report_missing_tool", safeOutputs.MissingTool.Max))
-	}
-	if safeOutputs.MissingData != nil {
-		tools = append(tools, toolWithMaxBudget("report_missing_data", safeOutputs.MissingData.Max))
-	}
-	if safeOutputs.ReportIncomplete != nil {
-		tools = append(tools, toolWithMaxBudget("report_incomplete", safeOutputs.ReportIncomplete.Max))
-	}
-	if safeOutputs.RequestContinuation != nil {
-		tools = append(tools, toolWithMaxBudget("request_continuation", safeOutputs.RequestContinuation.Max))
-	}
-	// noop is always included: it is auto-injected by extractSafeOutputsConfig and
-	// must always appear in the tools list so agents can signal no-op completion.
-	if safeOutputs.NoOp != nil {
-		tools = append(tools, toolWithMaxBudget("noop", safeOutputs.NoOp.Max))
-	}
+	tools = appendStaticSafeOutputTools(tools, safeOutputs, true)
 
 	tools = append(tools, collectLedgerSafeOutputToolNames(ledgerConfig)...)
 

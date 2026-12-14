@@ -109,8 +109,8 @@ func (c *Compiler) generateDriveMemoryRestoreLines(data *WorkflowData) []string 
 
 func driveMemoryRestoreOnlyData(data *WorkflowData) *WorkflowData {
 	return &WorkflowData{
-		Slices:      FeatureSlices{Memory: memory.Config{Drive: data.Slices.Memory.Drive}.DryRun()},
-		ParsedTools: data.ParsedTools,
+		Slices: FeatureSlices{Memory: memory.Config{Drive: data.Slices.Memory.Drive}.DryRun()},
+		Tools:  data.Tools,
 	}
 }
 
@@ -139,8 +139,8 @@ func generateCacheMemoryRestoreLines(data *WorkflowData) []string {
 	lines = append(lines, "      # restore-memory: cache-memory (read-only restore)\n")
 
 	var githubConfig *GitHubToolConfig
-	if data.ParsedTools != nil {
-		githubConfig = data.ParsedTools.GitHub
+	if data.Tools != nil {
+		githubConfig = data.Tools.GitHub
 	}
 
 	for i, cache := range data.Slices.Memory.Cache.Caches {

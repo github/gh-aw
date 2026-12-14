@@ -26,8 +26,6 @@ func SortPermissionScopes(s []PermissionScope) {
 }
 
 // HasContentsReadAccess returns true if the permissions allow reading the repository contents.
-// This is equivalent to PermissionsParser.HasContentsReadAccess but operates directly on the
-// parsed Permissions struct to avoid redundant YAML parsing when cached permissions are available.
 func (p *Permissions) HasContentsReadAccess() bool {
 	if p == nil {
 		return false
@@ -91,38 +89,6 @@ func (p *Permissions) HasAnyWriteScope() bool {
 	return false
 }
 
-// cachedPermissions returns the parsed *Permissions for data.Permissions,
-// memoized on per-compile state for the duration of a compile.
-// Callers that mutate the returned *Permissions must call Clone() first.
-func (c *Compiler) cachedPermissions(data *WorkflowData) *Permissions {
-	if data == nil {
-		return NewPermissions()
-	}
-	if c.compileState.parsedPermissions != nil && c.compileState.parsedPermissionsRaw == data.Permissions {
-		return c.compileState.parsedPermissions
-	}
-	parsed := NewPermissionsParser(data.Permissions).ToPermissions()
-	c.compileState.parsedPermissionsRaw = data.Permissions
-	c.compileState.parsedPermissions = parsed
-	return parsed
-}
-
-// cachedPermissionScopeNamesErr returns the result of ValidatePermissionScopeNames(data.Permissions),
-// memoized on per-compile state for the duration of a compile.
-func (c *Compiler) cachedPermissionScopeNamesErr(data *WorkflowData) error {
-	if data == nil {
-		return nil
-	}
-	if c.compileState.permissionScopeNamesSet && c.compileState.permissionScopeNamesRaw == data.Permissions {
-		return c.compileState.permissionScopeNamesErr
-	}
-	err := ValidatePermissionScopeNames(data.Permissions)
-	c.compileState.permissionScopeNamesRaw = data.Permissions
-	c.compileState.permissionScopeNamesErr = err
-	c.compileState.permissionScopeNamesSet = true
-	return err
-}
-
 // hasCopilotRequestsWritePermission returns true when workflow permissions include
 // copilot-requests: write. This controls whether engines should use ${{ github.token }}
 // for Copilot authentication instead of requiring COPILOT_GITHUB_TOKEN.
@@ -130,11 +96,7 @@ func hasCopilotRequestsWritePermission(workflowData *WorkflowData) bool {
 	if workflowData == nil {
 		return false
 	}
-	perms := NewPermissionsParser(workflowData.Permissions).ToPermissions()
-	if perms == nil {
-		return false
-	}
-	return perms.HasCopilotRequestsWrite()
+	return workflowData.Permissions.HasCopilotRequestsWrite()
 }
 
 // HasCopilotRequestsWriteFromFrontmatter returns true when the frontmatter permissions map
@@ -151,67 +113,6 @@ func HasCopilotRequestsWriteFromFrontmatter(frontmatter map[string]any) bool {
 		return false
 	}
 	return NewPermissionsParserFromValue(permissionsValue).ToPermissions().HasCopilotRequestsWrite()
-}
-
-// filterJobLevelPermissions takes a raw permissions YAML string (as stored in WorkflowData.Permissions)
-// and returns a version suitable for use in a GitHub Actions job-level permissions block.
-//
-// GitHub App-only permission scopes (e.g., members, administration) are not
-// valid GitHub Actions workflow permissions and cause a parse error when GitHub Actions tries to
-// queue the workflow. Those scopes must only appear as permission-* inputs when minting GitHub App
-// installation access tokens via actions/create-github-app-token, not in the job-level block.
-//
-// RenderToYAML already skips App-only scopes; this function converts the raw YAML string through
-// the Permissions struct so that filtering is applied before job-level rendering.
-// The returned string uses 2-space indentation so that the caller's subsequent
-// indentYAMLLines("    ") call adds 4 spaces, producing the correct 6-space job-level
-// indentation in the final YAML (matching the renderJob format).
-//
-// If cachedPerms is provided and non-nil, the YAML parsing step is skipped and cachedPerms is used
-// directly, avoiding the overhead of re-parsing the YAML string on every call.
-//
-// If the input YAML is malformed or contains only App-only scopes, an empty string is returned
-// so the caller omits the permissions block entirely rather than emitting invalid YAML.
-func filterJobLevelPermissions(rawPermissionsYAML string, cachedPerms ...*Permissions) string {
-	if rawPermissionsYAML == "" {
-		return ""
-	}
-
-	var filtered *Permissions
-	if len(cachedPerms) > 0 && cachedPerms[0] != nil {
-		filtered = cachedPerms[0]
-	} else {
-		filtered = NewPermissionsParser(rawPermissionsYAML).ToPermissions()
-	}
-	rendered := filtered.RenderToYAML()
-	if rendered == "" {
-		// If the raw permissions YAML was an explicit empty block (permissions: {}), preserve
-		// it at the job level. Without this check, "permissions: {}" would be silently dropped,
-		// leaving the job without any permissions block and causing it to inherit the workflow-
-		// level permissions instead of having its own explicit empty block.
-		if strings.TrimSpace(rawPermissionsYAML) == "permissions: {}" {
-			return "permissions: {}"
-		}
-		return ""
-	}
-
-	// RenderToYAML hard-codes 6-space indentation for permission values so that shorthand
-	// callers that embed the output directly into a job block get the right alignment:
-	//   permissions:        ← first line, 4 spaces added by renderJob's fmt.Fprintf
-	//         contents: read  ← 6 spaces from RenderToYAML → total 10 would be wrong
-	// Here we normalise back to 2-space indentation. The caller will then run
-	// indentYAMLLines("    "), adding 4 spaces to lines 1+, yielding 6 spaces total.
-	const renderYAMLIndent = 6 // spaces used by RenderToYAML for permission value lines
-	const targetIndent = 2     // spaces we want here so indentYAMLLines("    ") gives 6
-	prefix := strings.Repeat(" ", renderYAMLIndent)
-	replacement := strings.Repeat(" ", targetIndent)
-	lines := strings.Split(rendered, "\n")
-	for i := 1; i < len(lines); i++ {
-		if strings.HasPrefix(lines[i], prefix) {
-			lines[i] = replacement + lines[i][renderYAMLIndent:]
-		}
-	}
-	return strings.Join(lines, "\n")
 }
 
 // fillMissingScopes expands a permission level without overwriting explicit entries.
@@ -282,6 +183,9 @@ func (p *Permissions) GetExplicit(scope PermissionScope) (PermissionLevel, bool)
 
 // Get gets the permission level for a specific scope
 func (p *Permissions) Get(scope PermissionScope) (PermissionLevel, bool) {
+	if p == nil {
+		return "", false
+	}
 	if p.shorthand != "" {
 		// Shorthand permissions apply to all scopes
 		switch p.shorthand {
@@ -413,139 +317,124 @@ func (p *Permissions) Merge(other *Permissions) {
 	p.mergePermissionMaps(other.permissions)
 }
 
-// RenderToYAML renders the Permissions to GitHub Actions YAML format
-func (p *Permissions) RenderToYAML() string {
+func (p *Permissions) isExplicitEmpty() bool {
+	return p != nil && p.explicitEmpty && len(p.permissions) == 0
+}
+
+func (p *Permissions) hasJobPermissions() bool {
 	if p == nil {
-		return ""
+		return false
 	}
-	if permissionsOpsLog.Enabled() {
-		permissionsOpsLog.Printf("Rendering permissions to YAML: shorthand=%s, hasAll=%t, perms_count=%d", p.shorthand, p.hasAll, len(p.permissions))
+	if p.shorthand != "" || p.hasAll || p.explicitEmpty {
+		return true
 	}
+	for scope := range p.permissions {
+		if isJobScope(scope) {
+			return true
+		}
+	}
+	return false
+}
 
-	if p.shorthand != "" {
-		return "permissions: " + p.shorthand
-	}
+// Metadata is implicit, and App-only scopes belong to token minting, not GITHUB_TOKEN.
+func isJobScope(scope PermissionScope) bool {
+	return scope != PermissionMetadata && !IsGitHubAppOnlyScope(scope)
+}
 
-	// Collect all permissions to render
+// forJob gives the job its own mutable grants without changing the workflow.
+func (p *Permissions) forJob() *Permissions {
+	job := p.Clone()
+	if job.hasAll {
+		job.permissions = p.jobScopes()
+		job.hasAll = false
+		job.allLevel = ""
+	}
+	maps.DeleteFunc(job.permissions, func(scope PermissionScope, _ PermissionLevel) bool {
+		return !isJobScope(scope)
+	})
+	return job
+}
+
+func (p *Permissions) jobScopes() map[PermissionScope]PermissionLevel {
+	if !p.hasAll {
+		return p.permissions
+	}
 	allPerms := make(map[PermissionScope]PermissionLevel)
 
-	if p.hasAll {
-		// Expand all: read/write to individual permissions
-		for _, scope := range GetAllPermissionScopes() {
-			// Skip id-token when expanding all: read since id-token doesn't support read level
-			if scope == PermissionIdToken && p.allLevel == PermissionRead {
-				continue
-			}
-			// Skip discussions when expanding all: read unless explicitly set
-			// This prevents issues in GitHub Enterprise where discussions might not be available
-			// Discussions permission should be added explicitly or via safe-outputs that need it
-			if scope == PermissionDiscussions && p.allLevel == PermissionRead {
-				// Only include if explicitly set in permissions map
-				if _, explicitlySet := p.permissions[PermissionDiscussions]; !explicitlySet {
-					continue
-				}
-			}
-			allPerms[scope] = p.allLevel
+	for _, scope := range GetAllPermissionScopes() {
+		// id-token has no read level and discussions may be unavailable on Enterprise.
+		if p.allLevel == PermissionRead && (scope == PermissionIdToken || scope == PermissionDiscussions) {
+			continue
 		}
+		allPerms[scope] = p.allLevel
 	}
 
 	// Override with explicit permissions
 	maps.Copy(allPerms, p.permissions)
+	return allPerms
+}
 
-	if len(allPerms) == 0 {
-		// If explicitEmpty is true, render "permissions: {}"
-		if p.explicitEmpty {
-			return "permissions: {}"
-		}
+// Two builders historically used nonstandard layouts in checked-in lock files.
+type permissionLayout uint8
+
+const (
+	standardPermissions permissionLayout = iota
+	contentsFirstPermissions
+	wideAgentPermissions
+)
+
+// RenderToYAML renders the Permissions to GitHub Actions YAML format.
+func (p *Permissions) RenderToYAML() string {
+	return p.renderToYAML(standardPermissions)
+}
+
+func (p *Permissions) renderToYAML(layout permissionLayout) string {
+	if p == nil {
 		return ""
 	}
+	if p.shorthand != "" {
+		return "permissions: " + p.shorthand
+	}
 
-	// Sort scopes for consistent output
-	var scopes []string
+	allPerms := p.jobScopes()
+	var scopes []PermissionScope
 	for scope := range allPerms {
-		scopes = append(scopes, string(scope))
+		if isJobScope(scope) {
+			scopes = append(scopes, scope)
+		}
 	}
 	slices.Sort(scopes)
-
-	var lines []string
-	lines = append(lines, "permissions:")
-	hasRenderable := false
-	for _, scopeStr := range scopes {
-		scope := PermissionScope(scopeStr)
-		level := allPerms[scope]
-
-		// Skip GitHub App-only permissions - they are not valid GitHub Actions workflow permissions
-		// and cannot be set on the GITHUB_TOKEN. They are handled separately when minting
-		// GitHub App installation access tokens.
-		if IsGitHubAppOnlyScope(scope) {
-			continue
-		}
-
-		// Skip metadata - it's a built-in permission that is always available with read access
-		if scope == PermissionMetadata {
-			continue
-		}
-
-		hasRenderable = true
-		// Add 2 spaces for proper indentation under permissions:
-		// When rendered in a job, the job renderer adds 4 spaces to the first line only,
-		// so we need to pre-indent continuation lines with 4 additional spaces
-		// to get 6 total spaces (4 from job + 2 for being under permissions)
-		lines = append(lines, fmt.Sprintf("      %s: %s", scope, level))
-	}
-
-	// If everything was skipped (all App-only or metadata), return as if empty
-	if !hasRenderable {
+	if len(scopes) == 0 {
 		if p.explicitEmpty {
 			return "permissions: {}"
 		}
 		return ""
 	}
-
+	if layout == contentsFirstPermissions {
+		if i := slices.Index(scopes, PermissionContents); i > 0 {
+			copy(scopes[1:i+1], scopes[:i])
+			scopes[0] = PermissionContents
+		}
+	}
+	indent := "      "
+	if layout == wideAgentPermissions {
+		indent = "          "
+	}
+	lines := []string{"permissions:"}
+	for _, scope := range scopes {
+		lines = append(lines, fmt.Sprintf("%s%s: %s", indent, scope, allPerms[scope]))
+	}
 	return strings.Join(lines, "\n")
 }
 
-// mergeInferredIntoPermissionsYAML merges a map of inferred permissions into an existing
-// permissions YAML string and returns the updated YAML string (2-space indented, suitable
-// for filterJobLevelPermissions / indentYAMLLines callers).
-//
-// Rules:
-//   - GitHub App-only scopes are skipped (they are not valid job-level permissions).
-//   - An inferred scope is added only when not already declared by the user.
-//   - An inferred scope at PermissionNone is always ignored.
-//
-// If permissionsYAML is empty the function returns an empty string unchanged, because
-// adding a new explicit block to a job that currently inherits workflow-level permissions
-// would unintentionally restrict those permissions.
-func mergeInferredIntoPermissionsYAML(permissionsYAML string, inferred map[PermissionScope]PermissionLevel) string {
-	if permissionsYAML == "" {
-		// No existing permissions block: adding one would unintentionally narrow the
-		// workflow-level permissions that the job currently inherits.
-		return permissionsYAML
+// Do not introduce a block on a job that inherits permissions.
+func (p *Permissions) mergeInferred(inferred map[PermissionScope]PermissionLevel) {
+	if !p.hasJobPermissions() {
+		return
 	}
-	if len(inferred) == 0 {
-		return permissionsYAML
-	}
-
-	parsedPerms := NewPermissionsParser(permissionsYAML).ToPermissions()
-
-	changed := false
 	for scope, level := range inferred {
-		if IsGitHubAppOnlyScope(scope) {
-			continue
-		}
-		if level == PermissionNone {
-			continue
-		}
-		if _, exists := parsedPerms.Get(scope); !exists {
-			parsedPerms.Set(scope, level)
-			changed = true
+		if _, exists := p.Get(scope); !exists && !IsGitHubAppOnlyScope(scope) && level != PermissionNone {
+			p.Set(scope, level)
 		}
 	}
-
-	if !changed {
-		return permissionsYAML
-	}
-
-	return filterJobLevelPermissions(parsedPerms.RenderToYAML())
 }

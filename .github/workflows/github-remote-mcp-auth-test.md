@@ -215,7 +215,6 @@ jobs:
           echo "Raw GitHub remote MCP handshake succeeded with $tool_count tools available."
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # GitHub Remote MCP Authentication Test

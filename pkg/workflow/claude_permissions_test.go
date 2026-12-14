@@ -12,7 +12,7 @@ import (
 
 func TestClaudeRestrictivePermissions(t *testing.T) {
 	data := &WorkflowData{
-		Tools:       map[string]any{"bash": false, "edit": false, "web-fetch": false, "web-search": false},
+		Tools:       NewTools(map[string]any{"bash": false, "edit": false, "web-fetch": false, "web-search": false}),
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
 	step := strings.Join(NewClaudeEngine().GetExecutionSteps(data, "/tmp/log")[0], "\n")
@@ -25,7 +25,7 @@ func TestClaudeRestrictivePermissions(t *testing.T) {
 
 func TestClaudeWebFetchOnlyAllowedTools(t *testing.T) {
 	data := &WorkflowData{
-		Tools:        map[string]any{"web-fetch": nil},
+		Tools:        NewTools(map[string]any{"web-fetch": nil}),
 		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderAnthropic},
 	}
@@ -37,11 +37,11 @@ func TestClaudeWebFetchOnlyAllowedTools(t *testing.T) {
 
 func TestClaudeScopedMemoryPermissions(t *testing.T) {
 	data := &WorkflowData{
-		Tools:  map[string]any{"edit": false, "cache-memory": true},
+		Tools:  NewTools(map[string]any{"edit": false, "cache-memory": true}),
 		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: ""}}}}},
 	}
 
-	allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(data.Tools, nil, data.Slices.Memory.Cache, nil, nil, nil, false)
+	allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(data.Tools.ToMap(), nil, data.Slices.Memory.Cache, nil, nil, nil, false)
 	assert.Contains(t, allowed, "Edit(//tmp/gh-aw/cache-memory/**)")
 	assert.NotContains(t, allowed, "Write(")
 	assert.NotContains(t, allowed, "MultiEdit(")
@@ -83,7 +83,7 @@ func TestClaudeMemoryOnlyWorkflowDeniesOtherEditorsWithPermissionOverrides(t *te
 	for _, mode := range []string{"dontAsk", "acceptEdits", "bypassPermissions"} {
 		t.Run(mode, func(t *testing.T) {
 			data := &WorkflowData{
-				Tools:        map[string]any{"edit": false, "cache-memory": true},
+				Tools:        NewTools(map[string]any{"edit": false, "cache-memory": true}),
 				EngineConfig: &EngineConfig{PermissionMode: mode},
 				Slices:       FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
 			}

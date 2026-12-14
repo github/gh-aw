@@ -41,27 +41,13 @@ type safeOutputsHandlerOutputsAndActionState struct {
 // hasHandlerManagerTypes reports whether the workflow configures any safe-output type that is
 // processed by the consolidated handler manager step (as opposed to a dedicated job/step).
 func hasHandlerManagerTypes(data *WorkflowData) bool {
-	for _, handler := range typedSafeOutputHandlers {
-		if !handler.typed.managerOptional && handler.typed.base(data.SafeOutputs) != nil {
+	for _, handler := range safeOutputHandlers {
+		if !handler.typed.managerOptional && handler.typed.enabled(data.SafeOutputs) {
 			return true
 		}
 	}
 	return isWorkQueueParticipant(data) ||
-		data.SafeOutputs.CreateSecurityAdvisory != nil ||
-		data.SafeOutputs.AddSecurityAdvisoryComment != nil ||
-		data.SafeOutputs.CreateProjectStatusUpdates != nil ||
-		data.SafeOutputs.UpdateRelease != nil ||
-		data.SafeOutputs.DispatchWorkflow != nil ||
-		data.SafeOutputs.CallWorkflow != nil ||
-		data.SafeOutputs.CreateCodeScanningAlerts != nil ||
-		data.SafeOutputs.AutofixCodeScanningAlert != nil ||
-		data.SafeOutputs.CreateCheckRun != nil ||
-		data.SafeOutputs.MissingTool != nil ||
-		data.SafeOutputs.MissingData != nil ||
 		isRoutedRequestContinuation(data.SafeOutputs) || // Process Safe Outputs is the only route consumer
-		data.SafeOutputs.CreateAgentSessions != nil || // create_agent_session is now handled by the handler manager
-		data.SafeOutputs.UploadArtifact != nil || // upload_artifact is handled inline in the handler loop
-		data.SafeOutputs.UploadCodeCoverage != nil || // upload_code_coverage is handled inline in the handler loop
 		len(data.SafeOutputs.Scripts) > 0 || // Custom scripts run in the handler loop
 		len(data.SafeOutputs.Actions) > 0 || // Custom actions need handler to export their payloads
 		(data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled())
@@ -208,30 +194,18 @@ func addConditionalHandlerManagerOutputs(data *WorkflowData, outputs map[string]
 	if workQueueRequiresAssignment(data) {
 		outputs["work_queue_outcome"] = "${{ steps.work_queue_finish.outputs.work_queue_outcome }}"
 	}
-	if data.SafeOutputs.CreateAgentSessions != nil {
-		consolidatedSafeOutputsJobLog.Print("Exposing create_agent_session outputs from handler manager")
-		outputs["create_agent_session_session_number"] = "${{ steps.process_safe_outputs.outputs.session_number }}"
-		outputs["create_agent_session_session_url"] = "${{ steps.process_safe_outputs.outputs.session_url }}"
-	}
 	if data.SafeOutputs.UploadArtifact != nil {
-		consolidatedSafeOutputsJobLog.Print("Exposing upload_artifact outputs from handler manager")
-		outputs["upload_artifact_count"] = "${{ steps.process_safe_outputs.outputs.upload_artifact_count }}"
 		for i := range data.SafeOutputs.UploadArtifact.MaxUploads {
 			outputs[fmt.Sprintf("upload_artifact_slot_%d_tmp_id", i)] = fmt.Sprintf("${{ steps.process_safe_outputs.outputs.slot_%d_tmp_id }}", i)
 		}
 	}
-	if data.SafeOutputs.UploadCodeCoverage != nil {
-		consolidatedSafeOutputsJobLog.Print("Exposing upload_code_coverage outputs from handler manager")
-		outputs["upload_code_coverage_file"] = "${{ steps.process_safe_outputs.outputs.upload_code_coverage_file }}"
-		outputs["upload_code_coverage_language"] = "${{ steps.process_safe_outputs.outputs.upload_code_coverage_language }}"
-		outputs["upload_code_coverage_label"] = "${{ steps.process_safe_outputs.outputs.upload_code_coverage_label }}"
-	}
+
 }
 
 func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]string) {
 
-	for _, h := range typedSafeOutputHandlers {
-		if h.typed.outputs == nil || h.typed.base(data.SafeOutputs) == nil {
+	for _, h := range safeOutputHandlers {
+		if h.typed.outputs == nil || !h.typed.enabled(data.SafeOutputs) {
 			continue
 		}
 		for name, source := range h.typed.outputs {
@@ -242,12 +216,8 @@ func addNamedSafeOutputHandlerOutputs(data *WorkflowData, outputs map[string]str
 		outputs["activation_comment_links"] = "${{ steps.process_safe_outputs.outputs.activation_comment_links }}"
 	}
 
-	if data.SafeOutputs.CallWorkflow != nil {
-		outputs["call_workflow_name"] = "${{ steps.process_safe_outputs.outputs.call_workflow_name }}"
-		outputs["call_workflow_payload"] = "${{ steps.process_safe_outputs.outputs.call_workflow_payload }}"
-		if data.SafeOutputs.AuthorizationRequirements["call_workflow"] != nil {
-			outputs["call_workflow_record_index"] = "${{ steps.process_safe_outputs.outputs.call_workflow_record_index }}"
-		}
+	if data.SafeOutputs.CallWorkflow != nil && data.SafeOutputs.AuthorizationRequirements["call_workflow"] != nil {
+		outputs["call_workflow_record_index"] = "${{ steps.process_safe_outputs.outputs.call_workflow_record_index }}"
 	}
 }
 

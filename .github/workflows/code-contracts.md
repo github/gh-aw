@@ -39,9 +39,6 @@ max-turns: 50
 max-daily-ai-credits: 10000
 timeout-minutes: 20
 tracker-id: code-contracts
-features:
-  gh-aw-detection: true
-
 imports:
   - shared/otlp.md
   - shared/reporting.md
@@ -421,10 +418,10 @@ Read `/tmp/gh-aw/agent/slice.json`.
 
 Reason from first principles rather than checking off a narrow bug list. Focus on places where callers, siblings, or cross-layer consumers silently disagree or depend on unstated assumptions:
 
-1. **Single Authority for Domain Rules:** When a rule, default, schema, or transformation is needed in multiple places, does it have one authoritative owner? Where two paths interpret the same input or state, do they actually agree on edge cases?
-2. **Explicit Contracts & Honest Error Handling:** Can a caller use this code safely from its types and signatures alone without remembering hidden preconditions, ordering rules, or undocumented defaults? Are failures or invalid inputs silently masked into plausible defaults?
-3. **Boundary & Representation Integrity:** Does this slice respect clear module boundaries (clean typed representations where meaning is relied on, safe ownership of mutable state across calls), or do callers and producers make conflicting assumptions about shape, lifecycle, or ownership?
-4. **Safety Net:** Are hot, behavior-critical contracts actually exercised by tests, or could a broken assumption or past regression pass CI silently?
+- **Single Authority for Domain Rules:** When a rule, default, schema, or transformation is needed in multiple places, does it have one authoritative owner? Where two paths interpret the same input or state, do they actually agree on edge cases?
+- **Explicit Contracts & Honest Error Handling:** Can a caller use this code safely from its types and signatures alone without remembering hidden preconditions, ordering rules, or undocumented defaults? Are failures or invalid inputs silently masked into plausible defaults?
+- **Boundary & Representation Integrity:** Does this slice respect clear module boundaries (clean typed representations where meaning is relied on, safe ownership of mutable state across calls), or do callers and producers make conflicting assumptions about shape, lifecycle, or ownership?
+- **Safety Net:** Are hot, behavior-critical contracts actually exercised by tests, or could a broken assumption or past regression pass CI silently?
 
 Always check the legitimate exceptions before flagging anything: intentionally independent policies across separate domains, deliberate top-level degraded-mode handlers, open-ended pass-through metadata, and local mutation confined to one owner.
 
@@ -434,11 +431,12 @@ Always check the legitimate exceptions before flagging anything: intentionally i
 
 Pick only your **single highest-impact finding** supported by at least one traced caller/consumer or test and a **concrete consequence** (real bug, silent drift, cross-module change amplification, or unguarded hot invariant — never size, churn, or nesting alone).
 
-Every issue MUST include:
-- The **Principle** (1–4) and a 2-sentence plain-English summary of the contract defect and its concrete consequence.
-- **Concrete evidence:** at least 2 repository-relative `file:line` references (including at least one traced caller/consumer or conflicting site) plus at least 1 observable signal (a concrete input where two paths disagree, cross-directory co-change, multi-writer state, or a missing contract test).
+Write for a maintainer who does not have the files open: name the design principle(s) plainly (never by number) and avoid brittle line numbers. Every issue MUST include:
+- **Named design principle(s) & summary:** name the relevant principle(s) (for example, `Boundary & Representation Integrity`) followed by a 2-sentence plain-English summary of the contract defect and its concrete consequence.
+- **Concrete example:** a short before/after scenario showing a real input, config, or state, what happens today across the disagreeing paths, and what should happen instead.
+- **Where & supporting evidence:** name the affected components or repository-relative file paths (without line numbers) for at least 2 verified sites (including a traced caller/consumer or conflicting site), plus the observable signal and current test coverage status.
 - **Why exceptions do not apply** (1 sentence).
-- **Proposed single owner / boundary & smallest 1-PR first step** (including whether tests currently cover the area, and what native unit test would keep it fixed) so a maintainer can approve and assign it directly.
+- **Proposed single owner / boundary & smallest 1-PR first step** (including what native unit test would keep it fixed) so a maintainer can approve and assign it directly.
 - A visible footer line at the bottom: plain text `Code-contracts family:` followed by the family in a single inline code span.
 
 ### Strictly Banned Outputs (Emit `noop` Instead)

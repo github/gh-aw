@@ -161,6 +161,12 @@ func (c *Compiler) validatePromptTmpPaths(workflowData *WorkflowData, markdownPa
 // and applies any action-mode override specified via the "action-mode" feature flag.
 func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPath string) error {
 	features := workflowData.Slices.WorkflowPolicy.Features
+	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
+		config := workflowData.SafeOutputs.ThreatDetection.EngineConfig
+		if config != nil && (config.Features != nil || config.featuresError != nil) {
+			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection.engine.features is not supported; configure engine.features on the main engine", nil)
+		}
+	}
 	if c.dryRun {
 		if err := validateDryRunFeatures(features); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
@@ -170,6 +176,22 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 	workflowLog.Printf("Validating feature flags")
 	if err := validateFeatures(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
+	}
+	if message := codexDaybreakBlueAWFVersionWarning(workflowData); message != "" {
+		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.IncrementWarningCount()
+	}
+
+	for feature := range features {
+		if strings.EqualFold(feature, string(constants.GHAWDetectionFeatureFlag)) {
+			if c.batchMode {
+				c.featureUsage[DetectionFlagDeprecationWarning]++
+			} else {
+				fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
+			}
+			c.recordLowSeverityWarning(markdownPath, DetectionFlagDeprecationWarning)
+			break
+		}
 	}
 
 	// Check for action-mode feature flag override
@@ -187,6 +209,45 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 	}
 
 	return nil
+}
+
+func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
+	if workflowData == nil ||
+		workflowData.EngineConfig == nil ||
+		workflowData.EngineConfig.ID != "codex" ||
+		!codexDaybreakBlueEnabled(workflowData) ||
+		!isFirewallEnabled(workflowData) ||
+		NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderOpenAI ||
+		codexOIDCAuthMode(workflowData) != "" {
+		return ""
+	}
+
+	firewallVersion := string(constants.DefaultFirewallVersion)
+	if config := getFirewallConfig(workflowData); config != nil && config.Version != "" {
+		firewallVersion = config.Version
+	}
+	if isUnsupportedDaybreakBlueVersion(firewallVersion) {
+		return "engine.features.codex-daybreak-blue is enabled, but AWF " +
+			string(constants.AWFCodexDaybreakBlueUnsupportedThroughVersion) +
+			" and older do not support the Daybreak Blue proxy opt-in; requests will omit Daybreak Blue. " +
+			"Upgrade sandbox.agent.version or network.firewall.version to a release that includes the proxy transform."
+	}
+
+	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
+		if image, ok := agentConfig.Images[awfImageRoleAPIProxy]; ok {
+			if tag, found := imageReferenceTag(image); found && isUnsupportedDaybreakBlueVersion(tag) {
+				return "engine.features.codex-daybreak-blue is enabled, but the API proxy image tag " +
+					tag + " does not support the Daybreak Blue opt-in; requests will omit Daybreak Blue. " +
+					"Use an API proxy image from a release that includes the proxy transform."
+			}
+		}
+	}
+	return ""
+}
+
+func isUnsupportedDaybreakBlueVersion(version string) bool {
+	return isFullSemanticVersion(version) &&
+		semverutil.Compare(version, string(constants.AWFCodexDaybreakBlueUnsupportedThroughVersion)) <= 0
 }
 
 // validateToolConfiguration validates safe-outputs settings, on.needs and safe-job
@@ -444,13 +505,13 @@ func (c *Compiler) validateCachedConcurrencyGroupExpr(workflowData *WorkflowData
 }
 
 func (c *Compiler) cachedParsedGitHubToolsets(workflowData *WorkflowData) []string {
-	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
 	if c != nil && c.compileState.parsedToolsetsData == workflowData {
 		return c.compileState.parsedToolsets
 	}
-	parsed := ParseGitHubToolsets(workflowData.ParsedTools.GitHub.GetToolsets())
+	parsed := ParseGitHubToolsets(workflowData.Tools.GitHub.GetToolsets())
 	if c != nil {
 		c.compileState.parsedToolsetsData = workflowData
 		c.compileState.parsedToolsets = parsed
@@ -481,7 +542,7 @@ func (c *Compiler) emitPiThreatDetectionAuthWarning(workflowData *WorkflowData, 
 }
 
 func (c *Compiler) shouldEmitPiThreatDetectionAuthWarning(workflowData *WorkflowData) bool {
-	if workflowData == nil || c.cachedPermissions(workflowData).HasCopilotRequestsWrite() ||
+	if workflowData == nil || workflowData.Permissions.HasCopilotRequestsWrite() ||
 		!IsDetectionJobEnabled(workflowData.SafeOutputs) {
 		return false
 	}
@@ -739,20 +800,20 @@ func hasContinualExperiment(configs map[string]*ExperimentConfig) bool {
 
 func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData, markdownPath string, workflowPermissions *Permissions) error {
 	workflowLog.Printf("Validating GitHub tools against enabled toolsets")
-	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil {
-		allowedTools := workflowData.ParsedTools.GitHub.Allowed.ToStringSlice()
+	if workflowData.Tools != nil && workflowData.Tools.GitHub != nil {
+		allowedTools := workflowData.Tools.GitHub.Allowed.ToStringSlice()
 		enabledToolsets := c.cachedParsedGitHubToolsets(workflowData)
 		if err := ValidateGitHubToolsAgainstToolsets(allowedTools, enabledToolsets); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
-		originalToolsets := workflowData.ParsedTools.GitHub.Toolset.ToStringSlice()
+		originalToolsets := workflowData.Tools.GitHub.Toolset.ToStringSlice()
 		if slices.Contains(originalToolsets, "projects") {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("The 'projects' toolset requires additional authentication."))
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("See: https://github.github.com/gh-aw/reference/auth-projects/"))
 		}
 	}
 	workflowLog.Printf("Validating permissions for agentic-workflows tool")
-	if _, hasAgenticWorkflows := workflowData.Tools["agentic-workflows"]; hasAgenticWorkflows {
+	if workflowData.Tools.HasTool("agentic-workflows") {
 		actionsLevel, hasActions := workflowPermissions.Get(PermissionActions)
 		if !hasActions || actionsLevel == PermissionNone {
 			message := "ERROR: Missing required permission for agentic-workflows tool:\n"

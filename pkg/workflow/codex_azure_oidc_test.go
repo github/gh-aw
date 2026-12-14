@@ -35,8 +35,7 @@ func TestCodexAzureOIDCAuthentication(t *testing.T) {
 			data := &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: tt.provider, Auth: tt.auth},
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: tt.firewall}}},
-				Tools:        map[string]any{"github": map[string]any{}},
-				ParsedTools:  &ToolsConfig{GitHub: &GitHubToolConfig{}},
+				Tools:        &ToolsConfig{GitHub: &GitHubToolConfig{}},
 			}
 			engine := NewCodexEngine()
 			secrets := engine.GetRequiredSecretNames(data)

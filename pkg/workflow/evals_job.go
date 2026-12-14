@@ -125,7 +125,7 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 	return append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 }
 
-func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) string {
+func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) *Permissions {
 	perms := NewPermissionsContentsRead()
 	if input.apiKey == decisionsGitHubToken {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
@@ -133,7 +133,7 @@ func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsI
 	if input.apiKey == tokenBrokerCopilotRequestOutput || hasOTLPGitHubOIDCAuth(data) {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
-	return perms.RenderToYAML()
+	return perms
 }
 
 // buildPushEvalsStateJob creates a job that downloads the evals artifact and commits it to a
@@ -198,7 +198,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 		Name:        pushEvalsStateJobName,
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		If:          RenderCondition(jobCondition),
-		Permissions: "permissions:\n      contents: write",
+		Permissions: NewPermissionsContentsWrite(),
 		Needs:       needs,
 		Steps:       steps,
 	}

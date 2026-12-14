@@ -218,5 +218,6 @@ type Permissions struct {
 	permissions   map[PermissionScope]PermissionLevel
 	hasAll        bool
 	allLevel      PermissionLevel
-	explicitEmpty bool // When true, renders "permissions: {}" even if no permissions are set
+	explicitEmpty bool  // When true, renders "permissions: {}" even if no permissions are set
+	scopeErr      error // Preserve authored typos for validation without granting unknown scopes.
 }

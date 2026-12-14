@@ -163,7 +163,7 @@ func TestPiEngineToolPolicyAndRPC(t *testing.T) {
 		Slices: FeatureSlices{
 			Budgets: budgets.Config{MaxToolCalls: "20"},
 		},
-		Tools: map[string]any{"bash": []any{"echo"}, "edit": false},
+		Tools: NewTools(map[string]any{"bash": []any{"echo"}, "edit": false}),
 	}
 	require.NoError(t, validateMaxToolCallsConfig(data.EngineConfig, data.Slices.Budgets, NewPiEngine()))
 	steps := NewPiEngine().GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
@@ -178,14 +178,13 @@ func TestPiEngineToolPolicyAllowsMountedCLIs(t *testing.T) {
 	tools := map[string]any{"bash": []any{"echo"}}
 	data := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "pi"},
-		Tools:        tools,
-		ParsedTools:  NewTools(tools),
+		Tools:        NewTools(tools),
 		SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
 	policy := piToolPolicyJSON(data)
 	assert.Contains(t, policy, `"safeoutputs:*"`)
-	assert.Equal(t, []string{"echo"}, data.ParsedTools.Bash.AllowedCommands, "the workflow allowlist must not be mutated")
+	assert.Equal(t, []string{"echo"}, data.Tools.Bash.AllowedCommands, "the workflow allowlist must not be mutated")
 
-	data.ParsedTools.Bash.AllowedCommands = []string{"*"}
+	data.Tools.Bash.AllowedCommands = []string{"*"}
 	assert.NotContains(t, piToolPolicyJSON(data), "safeoutputs:*", "unrestricted bash needs no mounted CLI entries")
 }

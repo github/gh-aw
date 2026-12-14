@@ -1438,8 +1438,9 @@ func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {
 					safeOutputs := SafeOutputsConfigFromKeys([]string{handler.key})
 					descriptor, ok := getSafeOutputHandlerByKey(handler.key)
 					require.True(t, ok)
-					field, ok := safeOutputPointerFieldValue(safeOutputs, descriptor.StructField)
-					require.True(t, ok)
+					field := reflect.ValueOf(safeOutputs).Elem().FieldByName(descriptor.StructField)
+					require.True(t, field.IsValid())
+					require.False(t, field.IsNil())
 					if globalStaged {
 						safeOutputs.Staged = templatableBoolPtr("true")
 					} else {
@@ -1465,7 +1466,7 @@ func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {
 					}
 					permissions := ComputePermissionsForSafeOutputs(safeOutputs)
 					assert.Equal(t, expected, permissions.permissions)
-					appPermissions := computeSafeOutputHandlerPermissions(safeOutputs, descriptor)
+					appPermissions := descriptor.PermissionBuilder(safeOutputs)
 					if len(expected) == 0 {
 						assert.Nil(t, appPermissions)
 					} else {
@@ -1511,7 +1512,7 @@ func TestComputePermissionsForSafeOutputs_StagedAddCommentDiscussionOnly(t *test
 		assert.Empty(t, ComputePermissionsForSafeOutputs(safeOutputs).permissions)
 		handler, ok := getSafeOutputHandlerByKey("add-comment")
 		require.True(t, ok)
-		assert.Nil(t, computeSafeOutputHandlerPermissions(safeOutputs, handler))
+		assert.Nil(t, handler.PermissionBuilder(safeOutputs))
 	}
 }
 

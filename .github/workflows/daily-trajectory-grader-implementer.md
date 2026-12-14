@@ -128,7 +128,6 @@ safe-outputs:
 
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: correct-catalog-selection
     question: For a proposed grader PR, is the selected ID the first eligible Not started entry in tier-first catalog order? Return UNKNOWN when no PR is proposed or eligibility evidence is unavailable.

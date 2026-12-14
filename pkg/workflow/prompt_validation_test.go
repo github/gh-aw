@@ -117,8 +117,7 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 				tools := map[string]any{"github": github, "cli-proxy": tc.cliProxy}
 				data := &WorkflowData{
 					EngineConfig: &EngineConfig{ID: tc.engine},
-					Tools:        tools,
-					ParsedTools:  NewTools(tools),
+					Tools:        NewTools(tools),
 				}
 				if tc.capabilities != nil {
 					data.engineDefinition = &EngineDefinition{
@@ -202,7 +201,7 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 						assert.NotContains(t, finalPrompt, "reserve `report_incomplete`")
 					}
 				}
-				assert.Equal(t, map[string]any{"mode": tc.mode, "min-integrity": "approved"}, data.Tools["github"],
+				assert.Equal(t, map[string]any{"mode": tc.mode, "min-integrity": "approved", "read-only": true}, data.Tools.ToMap()["github"],
 					"prompt selection must preserve GitHub policy")
 			})
 		}
@@ -224,8 +223,7 @@ func TestPromptToolGuidanceRequiresEnabledTools(t *testing.T) {
 			tools := map[string]any{"edit": true, "bash": []any{"*"}}
 			data := &WorkflowData{
 				EngineConfig: &EngineConfig{ID: tc.engine},
-				Tools:        tools,
-				ParsedTools:  NewTools(tools),
+				Tools:        NewTools(tools),
 				SafeOutputs:  tc.safeOutputs,
 			}
 			var files []string

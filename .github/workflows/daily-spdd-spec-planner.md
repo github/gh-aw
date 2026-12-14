@@ -87,7 +87,6 @@ evals:
     question: Did the agent report a prioritized plan with actionable specification work items?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

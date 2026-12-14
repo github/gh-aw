@@ -21,7 +21,6 @@ sandbox:
     memory: 4g
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 timeout-minutes: 45
 tools:
   work-queue:

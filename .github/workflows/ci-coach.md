@@ -65,7 +65,6 @@ experiments:
     issue: 32335
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: repair-or-optimization-path
     question: Did the workflow check validation-status first and then follow the correct repair or optimization path for this run?

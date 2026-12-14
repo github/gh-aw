@@ -46,7 +46,7 @@ func (c *Compiler) ensureDriveMemoryJobPermissions(data *WorkflowData) {
 		if !hasCheckout {
 			continue
 		}
-		perms := NewPermissionsParser(job.Permissions).ToPermissions()
+		perms := job.ensurePermissions()
 		perms.Set(PermissionContents, PermissionRead)
 		perms.Set(PermissionIdToken, PermissionWrite)
 		if hasCommit {
@@ -54,7 +54,6 @@ func (c *Compiler) ensureDriveMemoryJobPermissions(data *WorkflowData) {
 		} else {
 			perms.Set(PermissionDrives, PermissionRead)
 		}
-		job.Permissions = perms.RenderToYAML()
 	}
 }
 
@@ -460,9 +459,7 @@ func (c *Compiler) ensureDurableArtifactJobPermissions(data *WorkflowData) {
 	for _, job := range c.jobManager.GetAllJobs() {
 		for _, step := range job.Steps {
 			if strings.Contains(step, "id: durable_checkpoint") {
-				perms := NewPermissionsParser(job.Permissions).ToPermissions()
-				perms.Set(PermissionActions, PermissionRead)
-				job.Permissions = perms.RenderToYAML()
+				job.ensurePermissions().Set(PermissionActions, PermissionRead)
 				break
 			}
 		}
@@ -480,12 +477,10 @@ func (c *Compiler) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
 		if !jobStepsMintOTLPOIDCToken(job) {
 			continue
 		}
-		perms := NewPermissionsParser(job.Permissions).ToPermissions()
-		if level, exists := perms.Get(PermissionIdToken); exists && level == PermissionWrite {
+		if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionWrite {
 			continue
 		}
-		perms.Set(PermissionIdToken, PermissionWrite)
-		job.Permissions = perms.RenderToYAML()
+		job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 		compilerJobsLog.Printf("Granted id-token: write to job %s for OTLP OIDC token mint", job.Name)
 	}
 }

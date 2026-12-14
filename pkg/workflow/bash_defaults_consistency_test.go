@@ -96,9 +96,8 @@ func TestBashDefaultsConsistency(t *testing.T) {
 			cacheMemoryConfig, _ := testDecodeCacheMemory(claudeTools)
 
 			workflowData := &WorkflowData{
-				Tools:       copilotTools,
 				SafeOutputs: tt.safeOutputs,
-				ParsedTools: NewTools(copilotTools),
+				Tools:       NewTools(copilotTools),
 			}
 
 			// Get results from both engines

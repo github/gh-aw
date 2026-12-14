@@ -8,20 +8,6 @@ import (
 // ========================================
 // Safe Output State Inspection
 // ========================================
-//
-// safeOutputFieldMapping maps SafeOutputsConfig struct field names to their tool names.
-// This map is used by imports, prompt generation, and other metadata operations.
-var safeOutputFieldMapping = buildSafeOutputFieldMapping()
-
-func hasTypedSafeOutputEnabled(config *SafeOutputsConfig) bool {
-	for _, handler := range typedSafeOutputHandlers {
-		if handler.typed.base(config) != nil {
-			return true
-		}
-	}
-	return false
-}
-
 func defaultReportIncompleteCreateIssue(config *SafeOutputsConfig) string {
 	withoutConnectors := *config
 	withoutConnectors.Scripts = maps.Clone(config.Scripts)
@@ -40,21 +26,15 @@ func defaultReportIncompleteCreateIssue(config *SafeOutputsConfig) string {
 
 // hasAnySafeOutputEnabled reports whether any safe output field is non-nil.
 func hasAnySafeOutputEnabled(safeOutputs *SafeOutputsConfig) bool {
-	if safeOutputs == nil {
-		return false
-	}
-
-	return safeOutputs.MissingTool != nil ||
-		safeOutputs.MissingData != nil ||
-		safeOutputs.ReportIncomplete != nil ||
-		safeOutputs.RequestContinuation != nil ||
-		safeOutputs.NoOp != nil ||
-		hasNonBuiltinSafeOutputsEnabled(safeOutputs)
+	return hasEnabledSafeOutput(safeOutputs, true)
 }
 
-// The builtin types (noop, missing-data, missing-tool) are excluded from this check
-// because they are always auto-enabled and do not represent a meaningful output action.
+// Advisory diagnostics do not count as actions, but routed continuations do.
 func hasNonBuiltinSafeOutputsEnabled(safeOutputs *SafeOutputsConfig) bool {
+	return hasEnabledSafeOutput(safeOutputs, false)
+}
+
+func hasEnabledSafeOutput(safeOutputs *SafeOutputsConfig, includeBuiltin bool) bool {
 	if safeOutputs == nil {
 		return false
 	}
@@ -64,25 +44,12 @@ func hasNonBuiltinSafeOutputsEnabled(safeOutputs *SafeOutputsConfig) bool {
 		return true
 	}
 
-	// Direct nil checks for non-builtin pointer fields.
-	return hasTypedSafeOutputEnabled(safeOutputs) ||
-		safeOutputs.CreateSecurityAdvisory != nil ||
-		safeOutputs.AddSecurityAdvisoryComment != nil ||
-		safeOutputs.CreateAgentSessions != nil ||
-		safeOutputs.CreateCodeScanningAlerts != nil ||
-		safeOutputs.AutofixCodeScanningAlert != nil ||
-		safeOutputs.CreateCheckRun != nil ||
-		safeOutputs.UploadAssets != nil ||
-		safeOutputs.UploadArtifact != nil ||
-		safeOutputs.UploadCodeCoverage != nil ||
-		safeOutputs.UpdateRelease != nil ||
-		safeOutputs.UpdateProjects != nil ||
-		safeOutputs.CreateProjects != nil ||
-		safeOutputs.CreateProjectStatusUpdates != nil ||
-		safeOutputs.DispatchWorkflow != nil ||
-		safeOutputs.DispatchRepository != nil ||
-		safeOutputs.CallWorkflow != nil ||
-		isRoutedRequestContinuation(safeOutputs) // a routed continuation hands off work
+	for _, handler := range safeOutputHandlers {
+		if handler.typed.enabled(safeOutputs) && (includeBuiltin || !safeOutputHandlerBuiltin(safeOutputs, handler)) {
+			return true
+		}
+	}
+	return false
 }
 
 // HasSafeOutputsEnabled checks if any safe-outputs are enabled

@@ -329,7 +329,7 @@ func TestGeminiEngineWithAgentFromImports(t *testing.T) {
 			ID: "gemini",
 		},
 		AgentFile: ".github/agents/test-agent.md",
-		Tools:     map[string]any{},
+		Tools:     NewTools(map[string]any{}),
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
@@ -378,7 +378,7 @@ func TestGeminiEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: agentSandbox,
 		}},
-		Tools: map[string]any{},
+		Tools: NewTools(map[string]any{}),
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
@@ -570,7 +570,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 				ID: "copilot",
 			},
 			AgentFile:   "/path/to/agent.md",
-			Permissions: "permissions:\n  contents: read\n",
+			Permissions: NewPermissionsContentsRead(),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
@@ -586,7 +586,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 				ID: "copilot",
 			},
 			AgentFile:   "/path/to/agent.md",
-			Permissions: "permissions:\n  issues: read\n",
+			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
@@ -604,7 +604,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			Permissions: "permissions:\n  issues: read\n",
+			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)

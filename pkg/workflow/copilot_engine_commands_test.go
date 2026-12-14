@@ -15,11 +15,7 @@ func TestCopilotEngineExecutionStepsWithToolArguments(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
-			"bash": []any{"echo", "git status"},
-			"edit": nil,
-		},
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo", "git status"},
 			"edit": nil,
 		}),
@@ -105,9 +101,8 @@ func TestCopilotEngineEditToolAddsAllowAllPaths(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:        "test-workflow",
-				Tools:       tt.tools,
-				ParsedTools: NewTools(tt.tools), // Populate ParsedTools from Tools map
+				Name:  "test-workflow",
+				Tools: NewTools(tt.tools),
 			}
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
 
@@ -151,9 +146,9 @@ func TestCopilotEngineShellEscaping(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"git add:*", "git commit:*"},
-		},
+		}),
 	}
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
 
@@ -197,9 +192,9 @@ func TestCopilotEnginePromptFilePath(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"git status"},
-		},
+		}),
 	}
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
 
@@ -238,11 +233,11 @@ func TestCopilotEngineGitHubToolsShellEscaping(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"allowed": []any{"add_issue_comment", "issue_read"},
 			},
-		},
+		}),
 	}
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
 
@@ -287,63 +282,57 @@ func TestCopilotEngineNoAskUser(t *testing.T) {
 	tests := []struct {
 		name         string
 		engineConfig *EngineConfig
-		safeOutputs  *SafeOutputsConfig
+		detection    bool
 		expectNoAsk  bool
 		description  string
 	}{
 		{
 			name:         "default version emits --no-ask-user for agent job",
 			engineConfig: nil,
-			safeOutputs:  &SafeOutputsConfig{},
 			expectNoAsk:  true,
 			description:  "default version is >= 1.0.19",
 		},
 		{
 			name:         "latest version emits --no-ask-user for agent job",
 			engineConfig: &EngineConfig{Version: "latest"},
-			safeOutputs:  &SafeOutputsConfig{},
 			expectNoAsk:  true,
 			description:  "latest always supports --no-ask-user",
 		},
 		{
 			name:         "version 1.0.19 emits --no-ask-user",
 			engineConfig: &EngineConfig{Version: "1.0.19"},
-			safeOutputs:  &SafeOutputsConfig{},
 			expectNoAsk:  true,
 			description:  "1.0.19 is the minimum supported version",
 		},
 		{
 			name:         "version 1.0.20 emits --no-ask-user",
 			engineConfig: &EngineConfig{Version: "1.0.20"},
-			safeOutputs:  &SafeOutputsConfig{},
 			expectNoAsk:  true,
 			description:  "1.0.20 > 1.0.19",
 		},
 		{
 			name:         "version 1.0.18 does not emit --no-ask-user",
 			engineConfig: &EngineConfig{Version: "1.0.18"},
-			safeOutputs:  &SafeOutputsConfig{},
 			expectNoAsk:  false,
 			description:  "1.0.18 < 1.0.19",
 		},
 		{
 			name:         "version 1.0.0 does not emit --no-ask-user",
 			engineConfig: &EngineConfig{Version: "1.0.0"},
-			safeOutputs:  &SafeOutputsConfig{},
 			expectNoAsk:  false,
 			description:  "1.0.0 < 1.0.19",
 		},
 		{
 			name:         "detection job emits --no-ask-user with default version",
 			engineConfig: nil,
-			safeOutputs:  nil, // nil SafeOutputs = detection job
+			detection:    true,
 			expectNoAsk:  true,
 			description:  "--no-ask-user is emitted for both agent and detection jobs",
 		},
 		{
 			name:         "detection job with old version does not emit --no-ask-user",
 			engineConfig: &EngineConfig{Version: "1.0.18"},
-			safeOutputs:  nil,
+			detection:    true,
 			expectNoAsk:  false,
 			description:  "detection job with old version still respects version gate",
 		},
@@ -352,9 +341,9 @@ func TestCopilotEngineNoAskUser(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:         "test-workflow",
-				EngineConfig: tt.engineConfig,
-				SafeOutputs:  tt.safeOutputs,
+				Name:           "test-workflow",
+				EngineConfig:   tt.engineConfig,
+				IsDetectionRun: tt.detection,
 			}
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")

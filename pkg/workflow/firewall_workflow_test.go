@@ -29,9 +29,9 @@ func TestFirewallWorkflowNetworkConfiguration(t *testing.T) {
 			Allowed:  []string{"claude"},
 			Firewall: &FirewallConfig{Enabled: true},
 		}},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"web-fetch": nil,
-		},
+		}),
 	}
 
 	t.Run("example.com is not in default allowed domains", func(t *testing.T) {

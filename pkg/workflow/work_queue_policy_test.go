@@ -159,9 +159,9 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 		permissions, err := compiler.buildMainJobPermissions(role)
 		require.NoError(t, err)
 		if role == worker {
-			require.Contains(t, permissions, "actions: read")
+			require.Contains(t, permissions.RenderToYAML(), "actions: read")
 		} else {
-			require.NotContains(t, permissions, "actions: read")
+			require.NotContains(t, permissions.RenderToYAML(), "actions: read")
 		}
 	}
 }
@@ -229,9 +229,9 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.NotContains(t, step, "work_queue_dispatch_credential")
 	require.Equal(t, 1, strings.Count(step, "setupGlobals(core, github, context, exec, io, getOctokit, process.env.GH_AW_GITHUB_TOKEN_SOURCE);"))
 
-	setup, err := compiler.buildSafeOutputsSetupAndDownloadSteps(data, "")
-	require.NoError(t, err)
-	require.NotContains(t, strings.Join(setup, ""), "work_queue_finish")
+	setup := &Job{}
+	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(setup, data, ""))
+	require.NotContains(t, strings.Join(setup.Steps, ""), "work_queue_finish")
 	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "worker.md")
 	require.NoError(t, err)
 	all := strings.Join(handler, "")
@@ -387,7 +387,7 @@ func TestWorkQueueFalseRejectedBySliceDecoder(t *testing.T) {
 	require.ErrorContains(t, err, "tools.work-queue: scheduling cannot be disabled")
 }
 
-func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingToolsMap(t *testing.T) {
+func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "claude-observer.md")
 	source := "---\non: workflow_dispatch\nengine: claude\ntools:\n  work-queue: true\n---\nInspect queue.\n"
@@ -400,12 +400,13 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingToolsMap(t *t
 
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Equal(t, true, data.Tools["work-queue"])
+	require.True(t, isWorkQueueEnabled(data))
+	require.NotContains(t, data.Tools.ToMap(), "work-queue")
 
 	compiler.SetDryRun(true)
 	dryData := compiler.dryRunWorkflowData(data)
 	require.False(t, isWorkQueueEnabled(dryData))
-	require.Equal(t, true, dryData.Tools["work-queue"], "dry-run must suppress via slice rather than mutating Tools[\"work-queue\"]")
+	require.True(t, isWorkQueueEnabled(data), "dry-run must not mutate the source queue")
 	require.NotContains(t, dryData.gatewaySetupServers().names, "work-queue")
 
 	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(dryData, "/tmp/claude.log")

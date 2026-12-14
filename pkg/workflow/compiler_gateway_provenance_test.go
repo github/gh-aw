@@ -254,7 +254,7 @@ func TestGatewayProvenanceSetupDoesNotMintConfiguredCredentials(t *testing.T) {
 			require.True(t, exists)
 			assert.NotContains(t, strings.Join(gate.Steps, ""), "mint-otlp-oidc-token")
 			assert.NotContains(t, strings.Join(gate.Steps, ""), "https://example.com/collector")
-			assert.NotContains(t, gate.Permissions, "id-token")
+			assert.NotContains(t, gate.Permissions.RenderToYAML(), "id-token")
 			if mode.IsScript() {
 				assert.Contains(t, strings.Join(gate.Steps, ""), "if: always()\n        run: |\n          bash \"${GH_AW_ACTIONS_SOURCE_DIR}/actions/setup/clean.sh\"")
 			} else {

@@ -28,7 +28,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			Tools:        make(map[string]any),
+			Tools:        NewTools(make(map[string]any)),
 			SafeOutputs:  nil,
 		}
 
@@ -131,7 +131,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				ID:            "copilot",
 				HarnessScript: "custom_copilot_harness.cjs",
 			},
-			Tools: make(map[string]any),
+			Tools: NewTools(make(map[string]any)),
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
@@ -160,7 +160,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				ID:      "copilot",
 				Command: `bash -lc 'echo custom command'`,
 			},
-			Tools: make(map[string]any),
+			Tools: NewTools(make(map[string]any)),
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")

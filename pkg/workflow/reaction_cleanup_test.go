@@ -65,8 +65,8 @@ func TestReactionCleanupConclusion(t *testing.T) {
 	require.NotNil(t, job)
 	// Cleanup must run even if the agent was skipped or a safe output posted a comment.
 	assert.Contains(t, job.If, "|| always() && needs.activation.outputs.reaction_id != ''")
-	assert.Contains(t, job.Permissions, "issues: write")
-	assert.NotContains(t, job.Permissions, "discussions: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "discussions: write")
 	steps := strings.Join(job.Steps, "")
 	assert.Contains(t, steps, "github-token: ${{ secrets.GITHUB_TOKEN }}")
 	assert.NotContains(t, steps, "Update reaction comment")

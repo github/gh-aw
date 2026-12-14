@@ -15,7 +15,7 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 
 	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
 	workflowData.Triggers.scheduleSources = slices.Clone(c.scheduleSources)
-	workflowData.Permissions = c.extractPermissions(frontmatter)
+	workflowData.Permissions = extractPermissions(frontmatter)
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {
 		workflowData.Concurrency = c.extractConcurrencySection(frontmatter)

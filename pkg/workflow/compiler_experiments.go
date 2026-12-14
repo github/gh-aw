@@ -415,7 +415,7 @@ func (c *Compiler) buildPushExperimentsStateJob(data *WorkflowData) (*Job, error
 		Name:        pushExperimentsStateJobName,
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		If:          pushExperimentsStateJobCondition(),
-		Permissions: "permissions:\n      contents: write",
+		Permissions: NewPermissionsContentsWrite(),
 		Needs:       []string{string(constants.ActivationJobName)},
 		Steps:       c.buildPushExperimentsStateSteps(data),
 	}, nil

@@ -98,8 +98,8 @@ func TestWorkQueueCustomAdapterDeclarationAndPreparationIsolation(t *testing.T) 
 	require.Equal(t, []string{"work_queue_prepare_custom_0"}, names)
 	require.Len(t, compiler.jobManager.jobs, 1)
 	job := compiler.jobManager.jobs[names[0]]
-	require.Contains(t, job.Permissions, "contents: read")
-	require.NotContains(t, job.Permissions, "write")
+	require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
+	require.NotContains(t, job.Permissions.RenderToYAML(), "write")
 	require.Equal(t, `""`, job.Env["PRIVATE_TOKEN"])
 	require.Equal(t, `""`, job.Env["GITHUB_TOKEN"])
 	require.Empty(t, job.Strategy)
@@ -171,7 +171,7 @@ func TestWorkQueueDeclaredRESTAdapterRequiresCompleteIndependentVerifier(t *test
 	first := strings.Join(compiler.jobManager.jobs[names[0]].Steps, "")
 	require.Contains(t, first, "github_rest")
 	require.Contains(t, first, "receipt_id")
-	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions, "write")
+	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
 	delete(adapter.Verifier.Fields, "head_sha")
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "every REST effect field")
 	adapter.Verifier.Fields["head_sha"] = "head_sha"
@@ -209,7 +209,7 @@ func TestWorkQueueDeclaredGitTreeAdapterAndPermissions(t *testing.T) {
 	names, err := compiler.buildWorkQueuePreparedAdapterJobs(data, false)
 	require.NoError(t, err)
 	require.Len(t, names, 1)
-	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions, "write")
+	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
 	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "git_tree")
 	adapter := config.ClaimAdapters["code"]
 	adapter.GitTree.BaseRevision = "main"
@@ -267,7 +267,7 @@ func TestWorkQueueDeclaredGraphQLAdapterRequiresCompleteNativeVerifier(t *testin
 	require.NoError(t, err)
 	require.Len(t, names, 1)
 	require.Contains(t, strings.Join(compiler.jobManager.jobs[names[0]].Steps, ""), "github_graphql")
-	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions, "write")
+	require.NotContains(t, compiler.jobManager.jobs[names[0]].Permissions.RenderToYAML(), "write")
 	delete(adapter.GraphQL.Fields, "body")
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "every GraphQL effect field")
 	adapter.GraphQL.Fields["body"] = "body"
@@ -329,7 +329,7 @@ func TestWorkQueueActionAdapterIsPreparedAndHasNoCredentialedFallback(t *testing
 	job := compiler.jobManager.jobs[names[0]]
 	require.Contains(t, strings.Join(job.Steps, ""), "actions/github-script@")
 	require.Contains(t, strings.Join(job.Steps, ""), "GH_AW_CLAIM_OUTPUT")
-	require.NotContains(t, job.Permissions, "write")
+	require.NotContains(t, job.Permissions.RenderToYAML(), "write")
 	state := safeOutputsHandlerOutputsAndActionState{outputs: make(map[string]string)}
 	require.NoError(t, compiler.appendCustomActionSteps(data, "", &state))
 	require.Empty(t, state.steps)

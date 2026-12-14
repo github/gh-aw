@@ -152,7 +152,7 @@ func TestRequestContinuationDispatchTarget(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{RequestContinuation: c.parseRequestContinuationConfig(map[string]any{"request-continuation": map[string]any{"route": "dispatch", "workflow": "summarize", "max-depth": 2}})}}
 	require.NoError(t, c.validateRequestContinuationRoute(data, source))
-	require.Equal(t, map[string]any{"max": 1, "route": "dispatch", "max_depth": 2, "workflow": "summarize", "workflow_file": "summarize.lock.yml", "aw_context": true}, diagnosticHandlerRegistry["request_continuation"](data.SafeOutputs))
+	require.Equal(t, map[string]any{"max": 1, "route": "dispatch", "max_depth": 2, "workflow": "summarize", "workflow_file": "summarize.lock.yml", "aw_context": true}, runtimeSafeOutputBuilder("request_continuation")(data.SafeOutputs))
 }
 
 func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
@@ -171,11 +171,11 @@ func TestRequestContinuationRouteRuntimeConfig(t *testing.T) {
 	queue := routed(map[string]any{"route": "workqueue", "max-depth": 3})
 	require.False(t, safeOutputHandlerBuiltin(queue, descriptor))
 	require.True(t, hasNonBuiltinSafeOutputsEnabled(queue))
-	require.Equal(t, map[string]any{"max": 1, "route": "workqueue", "max_depth": 3}, diagnosticHandlerRegistry["request_continuation"](queue))
+	require.Equal(t, map[string]any{"max": 1, "route": "workqueue", "max_depth": 3}, runtimeSafeOutputBuilder("request_continuation")(queue))
 	require.Nil(t, computeRequestContinuationRoutePermissions(queue, false))
 
 	issue := routed(map[string]any{"route": "issue"})
-	require.Equal(t, map[string]any{"max": 1, "route": "issue", "max_depth": 1}, diagnosticHandlerRegistry["request_continuation"](issue))
+	require.Equal(t, map[string]any{"max": 1, "route": "issue", "max_depth": 1}, runtimeSafeOutputBuilder("request_continuation")(issue))
 	level, exists := ComputePermissionsForSafeOutputs(issue).Get(PermissionIssues)
 	require.True(t, exists)
 	require.Equal(t, PermissionWrite, level)

@@ -52,8 +52,7 @@ func TestConformanceTransportsWithoutGitHubMCP(t *testing.T) {
 	source.Tools["work-queue"] = map[string]any{"worker": true, "require-assignment": true}
 	source.Tools["cli-proxy"] = true
 	data := &WorkflowData{
-		Tools:       source.Tools,
-		ParsedTools: NewTools(source.Tools),
+		Tools: NewTools(source.Tools),
 		Slices: FeatureSlices{
 			WorkQueue: mustDecodeWorkQueueTest(t, source.Tools["work-queue"]),
 			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{

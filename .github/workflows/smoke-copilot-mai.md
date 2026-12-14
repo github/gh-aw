@@ -58,8 +58,6 @@ safe-outputs:
     hide-older-comments: true
     max: 1
 timeout-minutes: 10
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

@@ -98,9 +98,8 @@ func TestCopilotEngineExecutionSteps(t *testing.T) {
 		t.Errorf("Expected --disable-builtin-mcps flag in command, got:\n%s", stepContent)
 	}
 
-	// Test that --no-ask-user IS present for detection jobs (SafeOutputs == nil)
 	if !strings.Contains(stepContent, "--no-ask-user") {
-		t.Errorf("Expected --no-ask-user to be present for detection jobs, got:\n%s", stepContent)
+		t.Errorf("Expected --no-ask-user to be present for the agent, got:\n%s", stepContent)
 	}
 
 	// Test that mkdir commands are present for --add-dir directories
@@ -122,9 +121,9 @@ func TestCopilotEngineExecutionStepsWithNativeWebFetchOmitsPermission(t *testing
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"web-fetch": nil,
-		},
+		}),
 	}
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
@@ -144,9 +143,9 @@ func TestCopilotEngineExecutionStepsWithNativeWebSearchOmitsPermission(t *testin
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"web-search": nil,
-		},
+		}),
 	}
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
@@ -167,10 +166,10 @@ func TestCopilotEngineExecutionStepsWithSDKWebFetchAndWildcardBashScopesTools(t 
 	workflowData := &WorkflowData{
 		Name:         "test-workflow",
 		EngineConfig: &EngineConfig{CopilotSDK: true},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash":      []any{"*"},
 			"web-fetch": nil,
-		},
+		}),
 	}
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
@@ -295,7 +294,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 							"GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS": strconv.FormatBool(!setting.want),
 						},
 					},
-					Tools: map[string]any{"bash": []any{"*"}},
+					Tools: NewTools(map[string]any{"bash": []any{"*"}}),
 				}
 				if mode.firewall {
 					data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}

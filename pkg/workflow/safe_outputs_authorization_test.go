@@ -69,10 +69,10 @@ func TestSafeOutputAuthorizationWorkflowLaunchBoundary(t *testing.T) {
 		require.Equal(t, `"${{ needs.safe_outputs.outputs.call_workflow_record_index }}"`, gate.Env["GH_AW_AUTHORIZATION_SOURCE_RECORD_INDEX"])
 		if staged {
 			require.Equal(t, "staged", config.AuthorizationCoverage["call_workflow:launch:worker"])
-			require.NotContains(t, gate.Permissions, "id-token:")
+			require.NotContains(t, gate.Permissions.RenderToYAML(), "id-token:")
 		} else {
 			require.Equal(t, "workflow", config.AuthorizationCoverage["call_workflow:launch:worker"])
-			require.Contains(t, gate.Permissions, "id-token: write")
+			require.Contains(t, gate.Permissions.RenderToYAML(), "id-token: write")
 		}
 	}
 }
@@ -246,7 +246,7 @@ func TestSafeOutputAuthorizationSharedWorkflowImports(t *testing.T) {
 				require.NoError(t, err)
 				job, exists := compiler.jobManager.GetJob(tool)
 				require.True(t, exists)
-				require.Contains(t, job.Permissions, "id-token: write")
+				require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 				require.Contains(t, strings.Join(job.Steps, ""), "safe_output_authorization_gate.cjs")
 			} else {
 				require.Contains(t, ComputePermissionsForSafeOutputs(data.SafeOutputs).RenderToYAML(), "id-token: write")
@@ -282,7 +282,7 @@ func TestSafeOutputAuthorizationStagingAndExecutorOIDC(t *testing.T) {
 	require.NotContains(t, ComputePermissionsForSafeOutputs(config).RenderToYAML(), "id-token:")
 	job, err := NewCompiler().buildUploadCodeCoverageJob(&WorkflowData{SafeOutputs: config}, "agent")
 	require.NoError(t, err)
-	require.Contains(t, job.Permissions, "id-token: write")
+	require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 	steps := strings.Join(job.Steps, "")
 	require.Contains(t, steps, "safe_output_authorization_gate.cjs")
 	require.Contains(t, steps, "steps.authorize_upload_code_coverage.outputs.authorized == 'true'")
@@ -344,7 +344,7 @@ func TestSafeOutputAuthorizationNamedRepositoryDispatch(t *testing.T) {
 		},
 	})
 	require.Equal(t, "local", config.AuthorizationRequirements["notify"].Source)
-	target := map[string]any{"dispatch_repository": workflowHandlerRegistry["dispatch_repository"](config)}
+	target := map[string]any{"dispatch_repository": runtimeSafeOutputBuilder("dispatch_repository")(config)}
 	addSafeOutputAuthorizationRuntimeConfig(target, config)
 	tool := target["dispatch_repository"].(map[string]any)["tools"].(map[string]any)["notify"].(map[string]any)
 	require.Equal(t, config.AuthorizationRequirements["notify"], tool["authorization"])
@@ -420,9 +420,9 @@ func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 		require.Less(t, strings.Index(steps, "id: authorize_notify"), strings.Index(steps, "name: Author setup"))
 		require.Equal(t, 2, strings.Count(steps, "steps.authorize_notify.outputs.authorized == 'true'"))
 		if staged {
-			require.NotContains(t, job.Permissions, "id-token:")
+			require.NotContains(t, job.Permissions.RenderToYAML(), "id-token:")
 		} else {
-			require.Contains(t, job.Permissions, "id-token: write")
+			require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 		}
 	}
 	c := NewCompiler()
@@ -462,7 +462,7 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 			require.NoError(t, err)
 			job, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
 			require.NoError(t, err)
-			require.Contains(t, job.Permissions, "id-token: write")
+			require.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 			steps := strings.Join(job.Steps, "")
 			require.Contains(t, steps, `custom:prepare_claim_adapter`)
 			require.Contains(t, steps, "GH_AW_AUTHORIZATION_CLAIM_HANDLE: ${{ steps.claim_adapter_context.outputs.claim_handle }}")
@@ -471,7 +471,7 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 			config.Staged = &staged
 			stagedJob, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
 			require.NoError(t, err)
-			require.NotContains(t, stagedJob.Permissions, "id-token:")
+			require.NotContains(t, stagedJob.Permissions.RenderToYAML(), "id-token:")
 			require.Equal(t, `"true"`, stagedJob.Env["GH_AW_SAFE_OUTPUTS_STAGED"])
 			config.Staged = nil
 			switch kind {
@@ -484,7 +484,7 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 			}
 			localStagedJob, err := NewCompiler().buildWorkQueuePreparedAdapterJob(data, "custom", configuration, false)
 			require.NoError(t, err)
-			require.NotContains(t, localStagedJob.Permissions, "id-token:")
+			require.NotContains(t, localStagedJob.Permissions.RenderToYAML(), "id-token:")
 			require.Equal(t, `"true"`, localStagedJob.Env["GH_AW_CLAIM_ADAPTER_STAGED"])
 		})
 	}

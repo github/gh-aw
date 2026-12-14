@@ -87,7 +87,7 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 	return c.jobManager.AddJob(&Job{
 		Name:           workQueueScheduleJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		Steps:          steps,
 		TimeoutMinutes: 5,
 	})

@@ -182,7 +182,7 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 					t.Fatalf("block rules = %v, want %v", blocked, tt.blocked)
 				}
 			}
-			assertGitHubTransportReachability(t, allowed, blocked)
+			require.Empty(t, allowed, "bundled Copilot inference uses the API proxy without direct egress")
 		})
 	}
 }
@@ -327,12 +327,12 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 						return firewallDomainRules(t, command, "allowDomains")
 					}
 					baseline := rules()
-					if engine == "codex" && name == "inline" {
-						require.Empty(t, baseline, "legacy Codex must not gain transport domains")
+					if engine == "codex" {
+						require.ElementsMatch(t, CodexDefaultDomains, baseline)
 					}
 					grants := []string{"copilot-vendor", "codex-vendor", "cursor-vendor", "node", "api.githubcopilot.com", "https://api.openai.com", "*.anthropic.com", "registry.npmjs.org", "router.example.com", "unrelated.example.com"}
 					data.Slices.Network = NetworkPermissions{Allowed: grants, Blocked: []string{"blocked.example.com"}}
-					data.Tools = map[string]any{"playwright": map[string]any{}}
+					data.Tools = NewTools(map[string]any{"playwright": map[string]any{}})
 					data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24"}}
 					data.EngineConfig.APITarget = "router.example.com"
 					data.EngineConfig.Env = map[string]string{"OPENAI_BASE_URL": "https://router.example.com/v1", "ANTHROPIC_BASE_URL": "https://router.example.com/v1", "COPILOT_PROVIDER_BASE_URL": "https://router.example.com/v1"}

@@ -181,7 +181,6 @@ evals:
     question: Did the agent report the simulator results and any systematic safe-output issues it found?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # Daily Safe Outputs Git Simulator

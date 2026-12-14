@@ -33,14 +33,14 @@ func (c *Compiler) validateDryRunEffects(data *WorkflowData) error {
 	if len(data.Slices.ActivationHooks.Steps) > 0 {
 		unsupported = append(unsupported, "on.steps")
 	}
-	if len(data.ResolvedMCPServers) > 0 || (data.ParsedTools != nil && len(data.ParsedTools.Custom) > 0) {
+	if tools := data.Tools; tools != nil && (len(tools.resolvedMCPServers) > 0 || len(tools.Custom) > 0) {
 		unsupported = append(unsupported, "custom MCP servers")
 	}
 	if data.Slices.MCPScripts.Enabled() {
 		unsupported = append(unsupported, "mcp-scripts")
 	}
 	unsupported = append(unsupported, dryRunResolvedOutputEffects(data)...)
-	permissions := NewPermissionsParser(data.Permissions).ToPermissions()
+	permissions := data.Permissions
 	if usesConnectorInferenceOIDC(data) {
 		unsupported = append(unsupported, "connector inference using Azure OIDC")
 	}
@@ -178,7 +178,7 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 	*job = Job{
 		Name: job.Name, DisplayName: job.DisplayName, Needs: needs, Outputs: outputs,
 		If: "${{ !always() }}", RunsOn: runsOn,
-		Permissions: "permissions: {}",
+		Permissions: NewPermissionsEmpty(),
 		Steps:       []string{"      - name: Custom job disabled in dry-run\n        run: echo 'Custom job disabled in dry-run'\n"},
 	}
 }

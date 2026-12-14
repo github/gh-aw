@@ -62,7 +62,6 @@ evals:
     question: Did the agent create a pull request for required updates, or report that no changes were needed?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

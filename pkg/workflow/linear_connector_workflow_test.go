@@ -127,7 +127,7 @@ func TestLinearConnectorWorkflowIndependentSelections(t *testing.T) {
 			require.NoError(t, err)
 			if test.name == "omitted" {
 				require.Empty(t, data.Connectors.Resolved)
-				require.NotContains(t, data.Tools, "linear")
+				require.NotContains(t, data.Tools.ToMap(), "linear")
 				return
 			}
 			config := data.Connectors.Resolved["linear"]

@@ -27,7 +27,6 @@ permissions:
   copilot-requests: write
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 
 network:
   allowed: [defaults, go, node]

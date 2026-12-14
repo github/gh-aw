@@ -143,7 +143,7 @@ func TestActivationStepsAddOAuthTokenCheckStep(t *testing.T) {
 
 	t.Run("omits COPILOT_GITHUB_TOKEN when copilot-requests write permission is set", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			Permissions: "permissions:\n  copilot-requests: write\n",
+			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 		})
 
 		compiler.addActivationOAuthTokenCheckStep(ctx)
@@ -191,7 +191,7 @@ func TestActivationStepsAddRepositoryAndOutputSteps(t *testing.T) {
 		t.Cleanup(func() { isReleaseBuild = originalIsRelease })
 
 		compiler := newActivationStepsTestCompiler("v1.2.3")
-		ctx := newActivationBuildContext(&WorkflowData{Permissions: "contents: read"}, false, "", "test.lock.yml")
+		ctx := newActivationBuildContext(&WorkflowData{Permissions: NewPermissionsContentsRead()}, false, "", "test.lock.yml")
 
 		err := compiler.addActivationRepositoryAndOutputSteps(ctx)
 
@@ -224,7 +224,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 	compiler := newActivationStepsTestCompiler("")
 
 	t.Run("adds checkout and save-base steps", func(t *testing.T) {
-		ctx := newActivationStepsTestContext(&WorkflowData{Permissions: "contents: read"})
+		ctx := newActivationStepsTestContext(&WorkflowData{Permissions: NewPermissionsContentsRead()})
 
 		compiler.addActivationCheckoutAndBaseRestoreStep(ctx)
 
@@ -425,7 +425,7 @@ func TestActivationBlockedVersionIssuePermissions(t *testing.T) {
 		permissions, err := compiler.buildActivationPermissions(ctx)
 
 		require.NoError(t, err)
-		assert.Contains(t, permissions, "issues: write")
+		assert.Contains(t, permissions.RenderToYAML(), "issues: write")
 	})
 
 	t.Run("omits issues write when failure issue reporting is disabled", func(t *testing.T) {
@@ -437,7 +437,7 @@ func TestActivationBlockedVersionIssuePermissions(t *testing.T) {
 		permissions, err := compiler.buildActivationPermissions(ctx)
 
 		require.NoError(t, err)
-		assert.NotContains(t, permissions, "issues: write")
+		assert.NotContains(t, permissions.RenderToYAML(), "issues: write")
 	})
 
 	t.Run("omits issues write when on.report-blocked-version is false", func(t *testing.T) {
@@ -453,7 +453,7 @@ func TestActivationBlockedVersionIssuePermissions(t *testing.T) {
 		permissions, err := compiler.buildActivationPermissions(ctx)
 
 		require.NoError(t, err)
-		assert.NotContains(t, permissions, "issues: write")
+		assert.NotContains(t, permissions.RenderToYAML(), "issues: write")
 	})
 }
 

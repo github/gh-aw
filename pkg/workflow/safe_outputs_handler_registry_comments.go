@@ -69,12 +69,15 @@ var hideCommentHandler = staticSafeOutput[HideCommentConfig]{
 	},
 }.descriptor()
 
-var commentHandlerRegistry = map[string]handlerBuilder{
-	"add_security_advisory_comment": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.AddSecurityAdvisoryComment == nil {
-			return nil
-		}
-		c := cfg.AddSecurityAdvisoryComment
+var addSecurityAdvisoryCommentHandler = staticSafeOutput[AddSecurityAdvisoryCommentConfig]{
+	key: "add-security-advisory-comment", fieldName: "AddSecurityAdvisoryComment",
+	field: func(cfg *SafeOutputsConfig) **AddSecurityAdvisoryCommentConfig {
+		return &cfg.AddSecurityAdvisoryComment
+	},
+	base:        (*AddSecurityAdvisoryCommentConfig).safeOutputBase,
+	parse:       (*Compiler).parseAddSecurityAdvisoryCommentConfig,
+	permissions: fixedPermissions[AddSecurityAdvisoryCommentConfig](advisoryWritePermissions),
+	build: func(cfg *SafeOutputsConfig, c *AddSecurityAdvisoryCommentConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddDefault("inputs", map[string]any{
@@ -85,4 +88,4 @@ var commentHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-}
+}.descriptor()

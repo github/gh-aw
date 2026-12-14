@@ -95,6 +95,7 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 		Environment:                c.buildActivationEnvironment(ctx),
 		Env:                        env,
 		Steps:                      ctx.steps,
+		stepSlots:                  []jobStepSlot{ctx.runInfoSlot},
 		Outputs:                    ctx.outputs,
 		Needs:                      ctx.activationNeeds,
 	}, nil
