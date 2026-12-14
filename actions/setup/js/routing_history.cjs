@@ -16,16 +16,12 @@
  */
 
 const { ERR_VALIDATION } = require("./error_codes.cjs");
-const { STATE_FILE, STATE_VERSION, hasRetiredUnexplainedUnverified } = require("./routing_history_contract.cjs");
+const { STATE_FILE, STATE_VERSION, UNEXPLAINED_WINDOW, hasRetiredUnexplainedUnverified, isValidUnexplainedWindow } = require("./routing_history_contract.cjs");
 const { isSavedConclusion } = require("./routing_save_guard.cjs");
 
 const DAY_SECONDS = 86400;
 const MEMORY_RUNS = 50;
 const MEMORY_SECONDS = 60 * DAY_SECONDS;
-const UNEXPLAINED_WINDOW = 10;
-// v3 branches written before the window shrank hold up to 50 entries; readers still accept them,
-// evaluate only the newest UNEXPLAINED_WINDOW, and the next save trims them.
-const UNEXPLAINED_WINDOW_READ_LIMIT = 50;
 const PRIOR_WINS = 4.5;
 const PRIOR_LOSSES = 0.5;
 const CAP = 0.999;
@@ -380,23 +376,6 @@ function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
   const runSet = new Set(runs);
   const charged = [...win.charged].filter(n => runSet.has(n)).sort((a, b) => a - b);
   return { runs, charged };
-}
-
-/**
- * Whether a persisted `unexplained_window` is well formed: strictly ascending run numbers above
- * `resetAfterRun`, at most UNEXPLAINED_WINDOW_READ_LIMIT entries, every charge inside `runs`, and
- * no retired `unverified` key.
- * @param {any} win
- * @param {number} resetAfterRun
- * @returns {boolean}
- */
-function isValidUnexplainedWindow(win, resetAfterRun) {
-  const validAscUnique = (/** @type {unknown} */ list) => Array.isArray(list) && list.length <= UNEXPLAINED_WINDOW_READ_LIMIT && list.every((n, i) => Number.isSafeInteger(n) && n > 0 && n > resetAfterRun && (i === 0 || n > list[i - 1]));
-  if (!Number.isSafeInteger(resetAfterRun) || resetAfterRun < 0) return false;
-  if (win === null || typeof win !== "object" || Array.isArray(win) || hasRetiredUnexplainedUnverified(win)) return false;
-  if (!validAscUnique(win.runs) || !validAscUnique(win.charged)) return false;
-  const runSet = new Set(win.runs);
-  return win.charged.every((/** @type {number} */ n) => runSet.has(n));
 }
 
 /**

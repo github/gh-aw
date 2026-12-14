@@ -16,6 +16,7 @@ const sessionEvidence = (events, subAgentModels) => extractSessionEvidence(event
 const BRANCH = "memory/adaptive-routing/triage";
 const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;
 const PAIR = "github-copilot/model-a@high";
+const MALFORMED_CHARGE_WINDOW = { runs: "bad", charged: [99, 100] };
 
 let root;
 let summaryDir;
@@ -34,12 +35,13 @@ afterEach(() => {
 });
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const bareGit = (dir, ...args) => git(dir, "--git-dir", dir, ...args);
 
 function bareRemote() {
   const dir = fs.mkdtempSync(path.join(root, "remote-"));
   execFileSync("git", ["init", "--quiet", "--bare", dir]);
-  git(dir, "config", "user.name", "remote");
-  git(dir, "config", "user.email", "remote@example.com");
+  bareGit(dir, "config", "user.name", "remote");
+  bareGit(dir, "config", "user.email", "remote@example.com");
   return dir;
 }
 
@@ -47,7 +49,7 @@ const remoteHead = remote =>
   execFileSync("git", ["ls-remote", remote, `refs/heads/${BRANCH}`], { encoding: "utf8" })
     .trim()
     .split(/\s+/)[0] || "";
-const remoteFile = (remote, file) => git(remote, "show", `${BRANCH}:${file}`);
+const remoteFile = (remote, file) => bareGit(remote, "show", `${BRANCH}:${file}`);
 const remoteState = remote => JSON.parse(remoteFile(remote, "state.json"));
 const remoteRuns = remote =>
   remoteFile(remote, "runs.jsonl")
@@ -108,10 +110,10 @@ function fakeGitHub(remote, { runs = [], jobs = {}, attempts = {}, listWorkflowR
         },
       },
       git: {
-        createCommit: async ({ message, tree, parents }) => ({ data: { sha: git(remote, "commit-tree", tree, "-m", message, ...parents.flatMap(parent => ["-p", parent])), verification: { verified: true } } }),
+        createCommit: async ({ message, tree, parents }) => ({ data: { sha: bareGit(remote, "commit-tree", tree, "-m", message, ...parents.flatMap(parent => ["-p", parent])), verification: { verified: true } } }),
         createRef: async ({ ref, sha }) => {
           try {
-            git(remote, "update-ref", ref, sha, "0".repeat(40));
+            bareGit(remote, "update-ref", ref, sha, "0".repeat(40));
           } catch {
             throw Object.assign(new Error("Reference already exists"), { status: 422 });
           }
@@ -520,7 +522,7 @@ describe("push_routing_history saves", () => {
     expect(state.scopes["copilot/cost/shared"].seq).toBe(1);
     expect(state.scopes["copilot/cost/shared"].pairs[PAIR].history).toEqual([[1, expect.any(String), true, 2, 2, [100, 900, 0, 50, null]]]);
     // The branch starts from its own root commit, not from the repository's history.
-    expect(git(remote, "rev-list", "--count", BRANCH)).toBe("2");
+    expect(bareGit(remote, "rev-list", "--count", BRANCH)).toBe("2");
   });
 
   it("sets reconciled_through = runNumber on first write with 0 listWorkflowRuns and 0 getContent calls, even on an established workflow", async () => {
@@ -2694,26 +2696,35 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(remoteRuns(remote)).toEqual([oldV2Run]);
   });
 
-  it("fails closed on a persisted state carrying retired unexplained_window.unverified without mutating the branch", async () => {
+  it.each([
+    {
+      label: "retired unexplained_window.unverified",
+      window: { runs: [98, 99, 100], charged: [99], unverified: [97] },
+      error: /retired unexplained_window\.unverified; invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/,
+    },
+    {
+      label: "a malformed charge window",
+      window: MALFORMED_CHARGE_WINDOW,
+      error: /invalid unexplained_window; invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/,
+    },
+  ])("rejects $label on initial read without mutating the branch", async ({ window, error }) => {
     const remote = bareRemote();
-    const retiredState = {
+    const invalidState = {
       ...emptyState("triage"),
       generation: { hash: GENERATION, since_run: 1 },
       last_run: 100,
       reconciled_through: 100,
       unresolved_runs: [],
       unexplained: 2,
-      unexplained_window: { runs: [98, 99, 100], charged: [99], unverified: [97] },
+      unexplained_window: window,
     };
-    seedHistory(remote, retiredState, []);
+    seedHistory(remote, invalidState, []);
     const headBefore = remoteHead(remote);
-    const push = vi.fn();
-    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(
-      /retired unexplained_window\.unverified; invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/
-    );
+    const push = vi.fn(signedPush(remote));
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(error);
     expect(push).not.toHaveBeenCalled();
     expect(remoteHead(remote)).toBe(headBefore);
-    expect(remoteState(remote)).toEqual(retiredState);
+    expect(remoteState(remote)).toEqual(invalidState);
   });
 
   it.each([
@@ -2733,10 +2744,20 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(remoteState(remote)).toEqual(badState);
   });
 
-  it("rejects v2 history during push-conflict retry without overwriting it", async () => {
+  it.each([
+    {
+      label: "v2 history",
+      state: { v: 2, workflow: "triage", scopes: {} },
+      error: "unsupported routing history version 2 (expected v3) for triage; inspect the routing history branch or update gh aw",
+    },
+    {
+      label: "a malformed charge window",
+      state: { ...emptyState("triage"), generation: { hash: GENERATION, since_run: 1 }, last_run: 100, unexplained: 2, unexplained_window: MALFORMED_CHARGE_WINDOW },
+      error: "invalid unexplained_window; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state",
+    },
+  ])("rejects $label during push-conflict retry without overwriting it", async ({ state, error }) => {
     const remote = bareRemote();
-    const v2State = { v: 2, workflow: "triage", scopes: {} };
-    const oldV2Run = {
+    const previousRun = {
       run: "9100",
       number: 100,
       attempt: 1,
@@ -2751,28 +2772,28 @@ describe("routing history writer parity between full agent artifact and fallback
       counted: true,
       note: null,
     };
-    let v2Head = "";
-    const conflictPush = vi.fn().mockImplementationOnce(async () => {
-      const dir = fs.mkdtempSync(path.join(root, "v2-race-"));
+    let conflictingHead = "";
+    const conflictPush = vi.fn(signedPush(remote)).mockImplementationOnce(async () => {
+      const dir = fs.mkdtempSync(path.join(root, "invalid-state-race-"));
       execFileSync("git", ["clone", "--quiet", "--branch", BRANCH, remote, dir]);
       git(dir, "config", "user.name", "seed");
       git(dir, "config", "user.email", "seed@example.com");
-      fs.writeFileSync(path.join(dir, "state.json"), `${JSON.stringify(v2State)}\n`);
-      fs.writeFileSync(path.join(dir, "runs.jsonl"), `${JSON.stringify(oldV2Run)}\n`);
+      fs.writeFileSync(path.join(dir, "state.json"), `${JSON.stringify(state)}\n`);
+      fs.writeFileSync(path.join(dir, "runs.jsonl"), `${JSON.stringify(previousRun)}\n`);
       git(dir, "add", "--", "state.json", "runs.jsonl");
-      git(dir, "commit", "-m", "Land v2 history");
+      git(dir, "commit", "-m", "Land invalid history");
       git(dir, "push", "--quiet", remote, `HEAD:refs/heads/${BRANCH}`);
-      v2Head = remoteHead(remote);
+      conflictingHead = remoteHead(remote);
       throw new Error("422 Reference cannot be updated (push conflict)");
     });
     global.core.setFailed.mockClear();
     await save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push: conflictPush });
     expect(conflictPush).toHaveBeenCalledTimes(1);
-    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; inspect the routing history branch or update gh aw"));
+    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining(error));
     expect(global.core.setFailed.mock.calls[0][0]).not.toContain("gh aw routing reset");
-    expect(remoteHead(remote)).toBe(v2Head);
-    expect(remoteState(remote)).toEqual(v2State);
-    expect(remoteRuns(remote)).toEqual([oldV2Run]);
+    expect(remoteHead(remote)).toBe(conflictingHead);
+    expect(remoteState(remote)).toEqual(state);
+    expect(remoteRuns(remote)).toEqual([previousRun]);
   });
 
   it("rechecks last_ok after a push-conflict retry before persisting an incumbent promotion", async () => {
