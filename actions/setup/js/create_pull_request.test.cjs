@@ -88,6 +88,24 @@ afterEach(() => {
   cleanupCanonicalTransports();
 });
 
+it("reuses only a pull request from the exact head fork after a duplicate response", async () => {
+  const { createOrUpdatePullRequest } = require("./create_or_update_pull_request.cjs");
+  const makePR = (number, fullName) => ({ number, head: { ref: "reusable", repo: { full_name: fullName } }, base: { ref: "main" } });
+  const create = vi.fn().mockRejectedValue(Object.assign(new Error("A pull request already exists for fork:reusable."), { status: 422 }));
+  const list = vi.fn().mockResolvedValue({ data: [makePR(5, "fork/other-repo"), makePR(7, "fork/head-repo")] });
+  await expect(
+    createOrUpdatePullRequest({
+      githubClient: { rest: { pulls: { create, list } } },
+      repoParts: { owner: "upstream", repo: "repo" },
+      branchName: "fork:reusable",
+      headRepo: "fork/head-repo",
+      baseBranch: "main",
+      reuseExisting: true,
+    })
+  ).resolves.toMatchObject({ data: { number: 7 }, reused: true });
+  expect(list).toHaveBeenCalledExactlyOnceWith({ owner: "upstream", repo: "repo", state: "open", head: "fork:reusable", base: "main" });
+});
+
 describe("create_pull_request - draft policy enforcement", () => {
   let tempDir;
   let originalEnv;
@@ -1622,9 +1640,16 @@ index 0000000..abc1234
     expect(fallbackIssueBody).not.toContain("Resolves test-owner/test-repo#58");
   });
 
-  it("should create the PR when the initial push fails once with a transient workflows-scope timeout and succeeds on retry (no bundle)", async () => {
+  it.each([false, true])("retries a transient workflows-scope timeout in the patch path (recreate-ref: %s)", async recreateRef => {
     vi.useFakeTimers();
     try {
+      const oldHead = "a".repeat(40);
+      if (recreateRef) {
+        const getOutput = global.exec.getExecOutput.getMockImplementation();
+        global.exec.getExecOutput.mockImplementation((cmd, args, options) =>
+          args[0] === "ls-remote" && args[1] === "--heads" ? Promise.resolve({ exitCode: 0, stdout: `${oldHead}\t${args[3]}\n`, stderr: "" }) : getOutput(cmd, args, options)
+        );
+      }
       const patchPath = canonicalPatchPath("autoloop/perf-comparison");
       fs.writeFileSync(
         patchPath,
@@ -1648,12 +1673,16 @@ index 0000000..abc1234
       pushSignedSpy.mockRejectedValueOnce(new Error("Unable to determine if workflow can be created or updated due to timeout; `workflows` scope may be required.")).mockResolvedValueOnce("new-head-sha");
 
       const { main } = require("./create_pull_request.cjs");
-      const handler = await main({ base_branch: "main", preserve_branch_name: true });
+      const handler = await main({ base_branch: "main", preserve_branch_name: true, recreate_ref: recreateRef });
       const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", branch: "autoloop/perf-comparison" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).not.toBe(true);
       expect(pushSignedSpy).toHaveBeenCalledTimes(2);
+      if (recreateRef) {
+        expect(pushSignedSpy.mock.calls.map(([options]) => options.expectedRemoteHead)).toEqual([oldHead, oldHead]);
+        expect(global.exec.getExecOutput.mock.calls.filter(([, args]) => args[0] === "ls-remote" && args[1] === "--heads")).toHaveLength(1);
+      }
       expect(global.github.rest.pulls.create).toHaveBeenCalled();
       expect(global.github.rest.issues.create).not.toHaveBeenCalled();
     } finally {
@@ -3645,7 +3674,7 @@ describe("create_pull_request - patch apply fallback to original base commit", (
     // Write the same patch content at every canonical path consumed by tests in
     // this describe, so the handler (which re-derives the path from
     // message.branch) finds it.
-    for (const branch of ["test-branch", "preserve-me", "chaos/preserve-me", "some-branch"]) {
+    for (const branch of ["test-branch", "preserve-me", "some-branch"]) {
       fs.writeFileSync(canonicalPatchPath(branch), PATCH_CONTENT, "utf8");
     }
 
@@ -4039,45 +4068,50 @@ describe("create_pull_request - patch apply fallback to original base commit", (
     expect(global.core.warning).toHaveBeenCalledWith("No base_commit embedded in patch - fallback not possible");
   });
 
-  it("should reuse existing remote branch when preserve-branch-name and recreate-ref are true (force-delete then recreate)", async () => {
-    // Simulate the remote branch existing (ls-remote returns content)
-    let renameCalled = false;
+  it.each(["new PR", "open PR", "signed replay refused"])("guards the replacement of an existing branch (%s)", async outcome => {
+    const oldHead = "a".repeat(40);
     global.exec = {
-      exec: vi.fn().mockImplementation((cmd, args) => {
-        const cmdStr = `${cmd} ${(args || []).join(" ")}`;
-        if (cmdStr.includes("git branch -m")) {
-          renameCalled = true;
-        }
-        return Promise.resolve(0);
-      }),
+      exec: vi.fn().mockResolvedValue(0),
       getExecOutput: vi.fn().mockImplementation((cmd, args) => {
         const cmdStr = `${cmd} ${(args || []).join(" ")}`;
         if (cmdStr.includes("ls-remote --heads origin")) {
-          return Promise.resolve({ exitCode: 0, stdout: "abc123\trefs/heads/preserve-me\n", stderr: "" });
+          return Promise.resolve({ exitCode: 0, stdout: `${oldHead}\trefs/heads/preserve-me\n`, stderr: "" });
         }
         return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
       }),
     };
-
-    const { main } = require("./create_pull_request.cjs");
-    const handler = await main({ preserve_branch_name: true, recreate_ref: true });
-
-    const result = await handler({ title: "Test PR", body: "Test body", branch: "preserve-me", base_commit: MOCK_BASE_COMMIT_SHA }, {});
-
-    expect(result.success).toBe(true);
-    // Should have called deleteRef to force-delete the existing remote branch
-    expect(global.github.rest.git.deleteRef).toHaveBeenCalledWith({
-      owner: "test-owner",
-      repo: "test-repo",
-      ref: "heads/preserve-me",
+    if (outcome === "open PR") {
+      global.github.rest.pulls.create.mockRejectedValue(Object.assign(new Error("A pull request already exists for test-owner:preserve-me."), { status: 422 }));
+      global.github.rest.pulls.list = vi.fn().mockResolvedValue({
+        data: [{ number: 7, html_url: "https://github.com/test-owner/test-repo/pull/7", head: { ref: "preserve-me", repo: { full_name: "test-owner/test-repo" } }, base: { ref: "main" } }],
+      });
+    }
+    const push = vi.spyOn(require("./push_signed_commits.cjs"), "pushSignedCommits").mockImplementation(async () => {
+      if (outcome === "signed replay refused") throw new Error(outcome);
+      return "b".repeat(40);
     });
-    // Should NOT have renamed the local branch (preserve-branch-name keeps the name)
-    expect(renameCalled).toBe(false);
-    // Should NOT have warned about appending random suffix
-    const warningCalls = global.core.warning.mock.calls.map(call => String(call[0]));
-    expect(warningCalls.some(msg => msg.includes("appending random suffix"))).toBe(false);
-    // Should have warned about reusing the branch
-    expect(warningCalls.some(msg => msg.includes("reusing it") && msg.includes("recreate-ref"))).toBe(true);
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ preserve_branch_name: true, recreate_ref: true, fallback_as_issue: false });
+      const result = await handler({ title: "Test PR", body: "Test body", branch: "preserve-me", base_commit: MOCK_BASE_COMMIT_SHA }, {});
+
+      expect(push).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ branch: "preserve-me", expectedRemoteHead: oldHead }));
+      expect(global.github.rest.git.deleteRef).not.toHaveBeenCalled();
+      expect(global.exec.exec.mock.calls.some(([cmd, args]) => cmd === "git" && args[0] === "branch" && args[1] === "-m")).toBe(false);
+      if (outcome === "signed replay refused") {
+        expect(result).toMatchObject({ success: false, error_type: "push_failed", error: expect.stringContaining(outcome) });
+        expect(global.github.rest.pulls.create).not.toHaveBeenCalled();
+      } else {
+        expect(result.success).toBe(true);
+        expect(global.github.rest.pulls.create).toHaveBeenCalledWith(expect.objectContaining({ head: "preserve-me" }));
+        if (outcome === "open PR") {
+          expect(result.number).toBe(7);
+          expect(global.github.rest.pulls.list).toHaveBeenCalledExactlyOnceWith({ owner: "test-owner", repo: "test-repo", state: "open", head: "test-owner:preserve-me", base: "main" });
+        }
+      }
+    } finally {
+      push.mockRestore();
+    }
   });
 
   it("should fall back when preserve-branch-name is true but recreate-ref is false and remote branch exists", async () => {
@@ -4105,85 +4139,6 @@ describe("create_pull_request - patch apply fallback to original base commit", (
     expect(global.github.rest.git.deleteRef).not.toHaveBeenCalled();
   });
 
-  it("should fall back to issue when deleteRef fails for recreate-ref reuse", async () => {
-    global.exec = {
-      exec: vi.fn().mockResolvedValue(0),
-      getExecOutput: vi.fn().mockImplementation((cmd, args) => {
-        const cmdStr = `${cmd} ${(args || []).join(" ")}`;
-        if (cmdStr.includes("ls-remote --heads origin")) {
-          return Promise.resolve({ exitCode: 0, stdout: "abc123\trefs/heads/preserve-me\n", stderr: "" });
-        }
-        return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
-      }),
-    };
-    // Simulate deleteRef failing with a non-recoverable error
-    global.github.rest.git.deleteRef = vi.fn().mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
-
-    const { main } = require("./create_pull_request.cjs");
-    const handler = await main({ preserve_branch_name: true, recreate_ref: true, fallback_as_issue: false });
-
-    const result = await handler({ title: "Test PR", body: "Test body", branch: "preserve-me", base_commit: MOCK_BASE_COMMIT_SHA }, {});
-
-    expect(result.success).toBe(false);
-    expect(result.error_type).toBe("push_failed");
-    expect(result.error).toContain('Failed to delete existing remote branch "preserve-me"');
-  });
-
-  it("should rename with random suffix when deleteRef is blocked by branch protection rules (recreate-ref fallback)", async () => {
-    /** @type {any} */
-    let capturedRenamedBranch = null;
-    global.exec = {
-      exec: vi.fn().mockImplementation((cmd, args) => {
-        const cmdStr = `${cmd} ${(args || []).join(" ")}`;
-        // Capture the new branch name from: git branch -m <old> <new>
-        const renameMatch = cmdStr.match(/git branch -m \S+ (\S+)/);
-        if (renameMatch) {
-          capturedRenamedBranch = renameMatch[1];
-        }
-        return Promise.resolve(0);
-      }),
-      getExecOutput: vi.fn().mockImplementation((cmd, args) => {
-        const cmdStr = `${cmd} ${(args || []).join(" ")}`;
-        if (cmdStr.includes("ls-remote --heads origin")) {
-          return Promise.resolve({ exitCode: 0, stdout: "abc123\trefs/heads/chaos/preserve-me\n", stderr: "" });
-        }
-        return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
-      }),
-    };
-    // Simulate the 422 "Repository rule violations found / Cannot delete this branch" error
-    // that occurs when chaos/* branches are protected by a ruleset that blocks deletion.
-    const ruleViolationError = Object.assign(new Error("Repository rule violations found\n\nCannot delete this branch\n\n - https://docs.github.com/rest/git/refs#delete-a-reference"), { status: 422 });
-    global.github.rest.git.deleteRef = vi.fn().mockRejectedValue(ruleViolationError);
-
-    const pushSignedCommitsModule = require("./push_signed_commits.cjs");
-    const pushSignedSpy = vi.spyOn(pushSignedCommitsModule, "pushSignedCommits").mockResolvedValue("bundle-tip");
-
-    const { main } = require("./create_pull_request.cjs");
-    const handler = await main({ preserve_branch_name: true, recreate_ref: true });
-
-    const result = await handler({ title: "Test PR", body: "Test body", branch: "chaos/preserve-me", base_commit: MOCK_BASE_COMMIT_SHA }, {});
-
-    expect(result.success).toBe(true);
-    // Should have attempted to delete the ref
-    expect(global.github.rest.git.deleteRef).toHaveBeenCalledWith({
-      owner: "test-owner",
-      repo: "test-repo",
-      ref: "heads/chaos/preserve-me",
-    });
-    // Should have fallen back to rename with suffix
-    expect(capturedRenamedBranch).not.toBeNull();
-    expect(capturedRenamedBranch).toMatch(/^chaos\/preserve-me-[0-9a-f]{8}$/);
-    const warningCalls = global.core.warning.mock.calls.map(call => String(call[0]));
-    expect(warningCalls.some(msg => msg.includes("cannot be deleted due to branch protection rules"))).toBe(true);
-    expect(warningCalls.some(msg => msg.includes("appending random suffix"))).toBe(true);
-    // The renamed branch must be used for the push and PR creation, not the original protected name
-    expect(pushSignedSpy).toHaveBeenCalledWith(expect.objectContaining({ branch: capturedRenamedBranch }));
-    expect(global.github.rest.pulls.create).toHaveBeenCalledWith(expect.objectContaining({ head: capturedRenamedBranch }));
-    expect(global.github.rest.pulls.create).not.toHaveBeenCalledWith(expect.objectContaining({ head: "chaos/preserve-me" }));
-
-    pushSignedSpy.mockRestore();
-  });
-
   it("should append random suffix when preserve-branch-name is false and remote branch already exists", async () => {
     let renameCalled = false;
     global.exec = {
@@ -4197,7 +4152,7 @@ describe("create_pull_request - patch apply fallback to original base commit", (
       getExecOutput: vi.fn().mockImplementation((cmd, args) => {
         const cmdStr = `${cmd} ${(args || []).join(" ")}`;
         if (cmdStr.includes("ls-remote --heads origin")) {
-          return Promise.resolve({ exitCode: 0, stdout: "abc123\trefs/heads/some-branch\n", stderr: "" });
+          return Promise.resolve({ exitCode: 0, stdout: `${"a".repeat(40)}\t${args[3]}\n`, stderr: "" });
         }
         return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
       }),

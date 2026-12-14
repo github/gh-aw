@@ -334,6 +334,105 @@ describe("push_signed_commits integration tests", () => {
     vi.unstubAllEnvs();
   });
 
+  describe("replacing an existing PR branch", () => {
+    const branch = "reusable-pr";
+    const ref = `refs/heads/${branch}`;
+    let oldHead;
+    let githubClient;
+
+    beforeEach(() => {
+      execGit(["checkout", "-b", branch], { cwd: workDir });
+      execGit(["commit", "--allow-empty", "-m", "Previous PR"], { cwd: workDir });
+      oldHead = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+      execGit(["push", "origin", branch], { cwd: workDir });
+      execGit(["reset", "--hard", "origin/main"], { cwd: workDir });
+      fs.writeFileSync(path.join(workDir, "change.txt"), "replacement\n");
+      execGit(["add", "change.txt"], { cwd: workDir });
+      execGit(["commit", "-m", "Replacement change"], { cwd: workDir });
+      execGit(["commit", "--allow-empty", "-m", "Second commit"], { cwd: workDir });
+      global.exec = makeRealExec(workDir);
+      githubClient = makeMockGithubClient();
+      githubClient.rest.repos = { get: vi.fn().mockResolvedValue({ data: { default_branch: "main", node_id: "R_test" } }) };
+    });
+
+    const remoteHead = () => execGit(["rev-parse", ref], { cwd: bareDir }).stdout.trim();
+    const pushReplacement = options => pushSignedCommits({ githubClient, owner: "test-owner", repo: "test-repo", branch, baseRef: "origin/main", cwd: workDir, expectedRemoteHead: oldHead, ...options });
+
+    it.each(["graphql", "rest"])("replays on a temporary branch using %s and promotes only the finished tip", async initialCommit => {
+      const signedTip = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+      execGit(["fetch", workDir, "HEAD"], { cwd: bareDir });
+      githubClient.graphql.mockImplementation(async (query, { input }) => {
+        if (query.includes("mutation($input: UpdateRefsInput!")) {
+          const [{ name, beforeOid, afterOid }] = input.refUpdates;
+          if (afterOid === "0".repeat(40)) {
+            expect(remoteHead()).toBe(signedTip);
+            expect(name).toBe(githubClient.rest.git.createRef.mock.calls[0][0].ref);
+            expect(beforeOid).toBe(signedTip);
+            return { updateRefs: { clientMutationId: null } };
+          }
+          expect(remoteHead()).toBe(oldHead);
+          expect(input).toEqual({ repositoryId: "R_test", refUpdates: [{ name: ref, beforeOid: oldHead, afterOid: signedTip, force: true }] });
+          execGit(["update-ref", name, afterOid, beforeOid], { cwd: bareDir });
+          return { updateRefs: { clientMutationId: null } };
+        }
+        expect(remoteHead()).toBe(oldHead);
+        expect(input.branch.branchName).toMatch(/^gh-aw-recreate-/);
+        return { createCommitOnBranch: { commit: { oid: signedTip } } };
+      });
+
+      await expect(pushReplacement({ initialCommit })).resolves.toBe(signedTip);
+      expect(remoteHead()).toBe(signedTip);
+      const tempRef = githubClient.rest.git.createRef.mock.calls[0][0].ref;
+      expect(tempRef).toMatch(/^refs\/heads\/gh-aw-recreate-/);
+      expect(githubClient.graphql).toHaveBeenCalledTimes(initialCommit === "graphql" ? 4 : 3);
+    });
+
+    it("leaves the old ref intact when policy validation refuses the replay", async () => {
+      await expect(pushReplacement({ validationConfig: { allowed_files: ["README.md"] } })).rejects.toThrow("refusing unsigned push");
+      expect(remoteHead()).toBe(oldHead);
+      expect(githubClient.rest.git.createRef).not.toHaveBeenCalled();
+      expect(githubClient.graphql).not.toHaveBeenCalled();
+    });
+
+    it.each(["replay", "promotion"])("keeps the existing branch when signed %s fails", async phase => {
+      githubClient.graphql.mockResolvedValueOnce({ createCommitOnBranch: { commit: { oid: "c".repeat(40) } } });
+      if (phase === "promotion") githubClient.graphql.mockResolvedValueOnce({ createCommitOnBranch: { commit: { oid: "d".repeat(40) } } });
+      githubClient.graphql.mockRejectedValueOnce(new Error("repository refused the update"));
+
+      await expect(pushReplacement({})).rejects.toThrow("repository refused the update");
+      expect(remoteHead()).toBe(oldHead);
+      expect(githubClient.graphql).toHaveBeenCalledTimes(phase === "replay" ? 3 : 4);
+      expect(githubClient.graphql).toHaveBeenLastCalledWith(expect.stringContaining("updateRefs"), {
+        input: { repositoryId: "R_test", refUpdates: [{ name: expect.stringMatching(/^refs\/heads\/gh-aw-recreate-/), beforeOid: (phase === "replay" ? "c" : "d").repeat(40), afterOid: "0".repeat(40), force: true }] },
+      });
+    });
+
+    it("replaces diverged history using a lease when signing is disabled", async () => {
+      const newHead = execGit(["rev-parse", "HEAD"], { cwd: workDir }).stdout.trim();
+      await expect(pushReplacement({ signedCommits: false })).resolves.toBe(newHead);
+      expect(remoteHead()).toBe(newHead);
+    });
+
+    it("refuses an unsigned replacement after the remote head moves", async () => {
+      const newRemoteHead = execGit(["rev-parse", "main"], { cwd: bareDir }).stdout.trim();
+      execGit(["update-ref", ref, newRemoteHead], { cwd: bareDir });
+      await expect(pushReplacement({ signedCommits: false })).rejects.toThrow("stale info");
+      expect(remoteHead()).toBe(newRemoteHead);
+    });
+
+    it("keeps the existing branch when the remote refuses an unsigned replacement", async () => {
+      execGit(["config", "receive.denyNonFastForwards", "true"], { cwd: bareDir });
+      await expect(pushReplacement({ signedCommits: false })).rejects.toThrow("denying non-fast-forward");
+      expect(remoteHead()).toBe(oldHead);
+    });
+
+    it("does not allow force-updating the default branch", async () => {
+      githubClient.rest.repos.get.mockResolvedValue({ data: { default_branch: branch, node_id: "R_test" } });
+      await expect(pushReplacement({ signedCommits: false })).rejects.toThrow("default branch");
+      expect(remoteHead()).toBe(oldHead);
+    });
+  });
+
   // ──────────────────────────────────────────────────────
   // Happy path – GraphQL succeeds
   // ──────────────────────────────────────────────────────

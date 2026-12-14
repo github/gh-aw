@@ -618,45 +618,27 @@ function enforcePullRequestLimits(patchContent, maxFiles = MAX_FILES) {
 }
 
 /**
- * Check whether the remote branch already exists and, if so, either reuse it
- * (when preserve-branch-name and recreate-ref are enabled, by force-deleting
- * the remote ref so the subsequent push recreates it from the local HEAD) or rename
- * the local branch by appending a random hex suffix.
- *
- * The "force-delete then recreate" semantic is gated behind `recreate-ref`
- * because the existing remote branch may have diverged from the local HEAD
- * (e.g. a long-lived branch whose previous PR was merged and is now behind
- * the base branch). Deleting the ref first lets `pushSignedCommits` recreate
- * the branch at the local commit's parent OID and replay only the local
- * commits via the GraphQL `createCommitOnBranch` mutation, which is what
- * users intend by enabling `recreate-ref` on a reusable branch.
- *
- * When `preserve-branch-name: true` but `recreate-ref: false` (default),
- * an existing remote branch results in an error so the caller falls back to
- * the configured fallback (e.g. opening an issue) rather than silently
- * destroying the remote ref.
+ * Resolve a branch collision without modifying the remote ref. An explicitly
+ * reusable branch is pinned to its observed head for the subsequent push.
  *
  * @param {string} branchName - Current local branch name.
  * @param {boolean} preserveBranchName - Whether preserve-branch-name is enabled.
  * @param {object} [options] - Additional options.
  * @param {boolean} [options.recreateRef] - Whether recreate-ref is enabled.
  *   Only meaningful when preserveBranchName is true.
- * @param {any} [options.githubClient] - Authenticated Octokit client used to delete the
- *   existing remote ref when recreate-ref is enabled.
- * @param {string} [options.owner] - Repository owner for the deleteRef call.
- * @param {string} [options.repo] - Repository name for the deleteRef call.
  * @param {string} [options.remoteTarget] - Remote name or URL used for remote branch existence checks.
  * @param {string} [options.remoteToken] - Optional token used for authenticated remote branch checks.
  * @param {string} [options.cwd] - Optional working directory for git operations; scopes git config overrides to the correct checkout.
  * @param {() => void} [options.assertTransportUnchanged]
- * @returns {Promise<string>} The (possibly renamed) branch name to use going forward.
+ * @returns {Promise<{branch: string, expectedRemoteHead?: string}>}
  */
 async function handleRemoteBranchCollision(branchName, preserveBranchName, options = {}) {
   const cwd = options.cwd;
-  let remoteBranchExists = false;
+  const ref = `refs/heads/${branchName}`;
+  let remoteHead;
   try {
     const remoteTarget = options.remoteTarget || "origin";
-    const checkRemoteBranch = async () => exec.getExecOutput("git", ["ls-remote", "--heads", remoteTarget, branchName], cwd ? { cwd } : {});
+    const checkRemoteBranch = async () => exec.getExecOutput("git", ["ls-remote", "--heads", remoteTarget, ref], cwd ? { cwd } : {});
     let checkResult;
     if (options.remoteToken) {
       checkResult = await withGitHubHostToken(options.remoteToken, checkRemoteBranch, cwd);
@@ -664,70 +646,27 @@ async function handleRemoteBranchCollision(branchName, preserveBranchName, optio
       checkResult = await checkRemoteBranch();
     }
     options.assertTransportUnchanged?.();
-    const { stdout } = checkResult;
-    if (stdout.trim()) {
-      remoteBranchExists = true;
-    }
+    remoteHead = checkResult.stdout
+      .trim()
+      .split("\n")
+      .map(line => line.split("\t"))
+      .find(([, name]) => name === ref)?.[0];
   } catch (checkError) {
     options.assertTransportUnchanged?.();
+    if (preserveBranchName && options.recreateRef) throw checkError;
     core.info(`Remote branch check failed (non-fatal): ${getErrorMessage(checkError)}`);
   }
 
-  if (!remoteBranchExists) {
-    return branchName;
+  if (!remoteHead) {
+    return { branch: branchName };
   }
 
   if (preserveBranchName) {
-    const { recreateRef, githubClient, owner, repo } = options;
-    if (!recreateRef) {
-      // preserve-branch-name asked us to keep the exact branch name, but
-      // recreate-ref is not enabled, so we cannot silently destroy the
-      // existing remote ref. Surface an error so the caller falls back to the
-      // configured fallback (e.g. opening an issue).
-      throw new Error(
-        `Remote branch "${branchName}" already exists and preserve-branch-name is enabled. ` + `Set recreate-ref: true to force-delete and recreate the remote ref, or disable ` + `preserve-branch-name to allow renaming the branch.`
-      );
+    if (!options.recreateRef) {
+      throw new Error(`Remote branch "${branchName}" already exists and preserve-branch-name is enabled. ` + `Set recreate-ref: true to replace the remote ref, or disable preserve-branch-name to allow renaming the branch.`);
     }
-    // Reuse the existing branch by deleting the remote ref so the subsequent
-    // push recreates it from the local HEAD (force-push semantics). This is the
-    // intended behavior when recreate-ref is enabled for long-lived
-    // reusable branches whose previous PR was merged.
-    if (!githubClient || !owner || !repo) {
-      throw new Error(
-        `Remote branch "${branchName}" already exists and recreate-ref is enabled, ` +
-          `but no GitHub client was provided to delete the existing remote ref. This is an ` +
-          `internal error: the caller must pass githubClient, owner, and repo to reuse the branch.`
-      );
-    }
-    core.warning(`Remote branch ${branchName} already exists - reusing it (recreate-ref enabled, force-deleting remote ref)`);
-    let deleteBlocked = false;
-    try {
-      options.assertTransportUnchanged?.();
-      await githubClient.rest.git.deleteRef({ owner, repo, ref: `heads/${branchName}` });
-      core.info(`Deleted remote branch ${branchName} to reuse it`);
-    } catch (deleteError) {
-      options.assertTransportUnchanged?.();
-      /** @type {any} */
-      const err = deleteError;
-      const status = err && typeof err === "object" ? err.status : undefined;
-      const message = err && typeof err === "object" ? String(err.message || "") : "";
-      // 422 "Reference does not exist" can happen if the branch was deleted concurrently;
-      // treat that as success and continue.
-      if (status === 422 && /Reference does not exist/i.test(message)) {
-        core.info(`Remote branch ${branchName} was already deleted concurrently; continuing`);
-      } else if (status === 422 && (/Cannot delete this branch/i.test(message) || /Repository rule violations/i.test(message))) {
-        // A branch protection rule (e.g. a ruleset that blocks deletion) prevented
-        // the delete. Fall back gracefully by appending a random suffix to the branch
-        // name rather than failing hard, so a PR can still be created.
-        core.warning(`Remote branch "${branchName}" cannot be deleted due to branch protection rules (recreate-ref blocked). ` + `Falling back to rename with random suffix.`);
-        deleteBlocked = true;
-      } else {
-        throw new Error(`Failed to delete existing remote branch "${branchName}" for reuse with recreate-ref: ${message || getErrorMessage(err)}`, { cause: err });
-      }
-    }
-    if (!deleteBlocked) {
-      return branchName;
-    }
+    core.warning(`Remote branch ${branchName} already exists - reusing it (recreate-ref enabled)`);
+    return { branch: branchName, expectedRemoteHead: remoteHead };
   }
 
   core.warning(`Remote branch ${branchName} already exists - appending random suffix`);
@@ -737,7 +676,7 @@ async function handleRemoteBranchCollision(branchName, preserveBranchName, optio
   // Rename local branch
   await exec.exec("git", ["branch", "-m", oldBranch, renamedBranch], cwd ? { cwd } : {});
   core.info(`Renamed branch to ${renamedBranch}`);
-  return renamedBranch;
+  return { branch: renamedBranch };
 }
 
 /**
@@ -1904,6 +1843,40 @@ async function main(config = {}) {
         return { success: false, error };
       }
 
+      /** @type {{branch: string, expectedRemoteHead?: string} | undefined} */
+      let pushTarget;
+      const runBranchPush = async () => {
+        transport.assertUnchanged();
+        const cwd = process.cwd();
+        // Keep the original lease through transient retries and bundle rewrites.
+        pushTarget ??= await handleRemoteBranchCollision(branchName, preserveBranchName, {
+          assertTransportUnchanged: transport.assertUnchanged,
+          recreateRef,
+          remoteTarget: pushRemoteUrl || "origin",
+          remoteToken: headGitHubToken,
+          cwd,
+        });
+        branchName = pushTarget.branch;
+        transport.assertUnchanged();
+        return pushSignedCommits({
+          assertTransportUnchanged: transport.assertUnchanged,
+          githubClient: pushGithubClient,
+          owner: pushRepoParts.owner,
+          repo: pushRepoParts.repo,
+          branch: branchName,
+          expectedRemoteHead: pushTarget.expectedRemoteHead,
+          baseRef: `origin/${baseBranch}`,
+          cwd,
+          pushRemoteUrl,
+          pushToken: headGitHubToken,
+          signedCommits,
+          initialCommit: config.initial_commit,
+          resolvedTemporaryIds,
+          currentRepo: itemRepo,
+          validationConfig: config,
+        });
+      };
+
       // Create a new branch using git CLI, ensuring it's based on the correct base branch
 
       // First, fetch the base branch specifically (since we use shallow checkout)
@@ -1949,41 +1922,11 @@ async function main(config = {}) {
         // fallback issue can include a compare URL.  Genuine push failures are handled in
         // the catch block below.
         {
-          const forkCwd = process.cwd();
-          const runBundlePush = async () => {
-            trace("push");
-            transport.assertUnchanged();
-            branchName = await handleRemoteBranchCollision(branchName, preserveBranchName, {
-              assertTransportUnchanged: transport.assertUnchanged,
-              recreateRef,
-              githubClient: pushGithubClient,
-              owner: pushRepoParts.owner,
-              repo: pushRepoParts.repo,
-              remoteTarget: pushRemoteUrl || "origin",
-              remoteToken: headGitHubToken,
-              cwd: forkCwd,
-            });
-
-            transport.assertUnchanged();
-            return pushSignedCommits({
-              assertTransportUnchanged: transport.assertUnchanged,
-              githubClient: pushGithubClient,
-              owner: pushRepoParts.owner,
-              repo: pushRepoParts.repo,
-              branch: branchName,
-              baseRef: `origin/${baseBranch}`,
-              cwd: forkCwd,
-              pushRemoteUrl,
-              pushToken: headGitHubToken,
-              signedCommits,
-              initialCommit: config.initial_commit,
-              resolvedTemporaryIds,
-              currentRepo: itemRepo,
-              validationConfig: config,
-            });
-          };
           try {
-            pushedCommitSha = await withTransientPushRetry(runBundlePush);
+            pushedCommitSha = await withTransientPushRetry(() => {
+              trace("push");
+              return runBranchPush();
+            });
             core.info("Changes pushed to branch (from bundle)");
 
             // Count new commits on PR branch relative to base
@@ -2009,26 +1952,7 @@ async function main(config = {}) {
                 await rewriteBundleBranchAsSingleCommit(baseBranch, exec, bundleFilePath, {
                   excludedFiles: getExcludedFiles(config),
                 });
-                const runRetryPush = async () => {
-                  transport.assertUnchanged();
-                  return pushSignedCommits({
-                    assertTransportUnchanged: transport.assertUnchanged,
-                    githubClient: pushGithubClient,
-                    owner: pushRepoParts.owner,
-                    repo: pushRepoParts.repo,
-                    branch: branchName,
-                    baseRef: `origin/${baseBranch}`,
-                    cwd: forkCwd,
-                    pushRemoteUrl,
-                    pushToken: headGitHubToken,
-                    signedCommits,
-                    initialCommit: config.initial_commit,
-                    resolvedTemporaryIds,
-                    currentRepo: itemRepo,
-                    validationConfig: config,
-                  });
-                };
-                pushedCommitSha = await runRetryPush();
+                pushedCommitSha = await runBranchPush();
                 core.info("Changes pushed to branch after bundle rewrite retry");
 
                 try {
@@ -2358,40 +2282,8 @@ async function main(config = {}) {
           // fallback issue can include a compare URL.  Genuine push failures are handled in
           // the catch block below.
           {
-            const forkCwd = process.cwd();
-            const runPatchPush = async () => {
-              transport.assertUnchanged();
-              branchName = await handleRemoteBranchCollision(branchName, preserveBranchName, {
-                assertTransportUnchanged: transport.assertUnchanged,
-                recreateRef,
-                githubClient: pushGithubClient,
-                owner: pushRepoParts.owner,
-                repo: pushRepoParts.repo,
-                remoteTarget: pushRemoteUrl || "origin",
-                remoteToken: headGitHubToken,
-                cwd: forkCwd,
-              });
-
-              transport.assertUnchanged();
-              return pushSignedCommits({
-                assertTransportUnchanged: transport.assertUnchanged,
-                githubClient: pushGithubClient,
-                owner: pushRepoParts.owner,
-                repo: pushRepoParts.repo,
-                branch: branchName,
-                baseRef: `origin/${baseBranch}`,
-                cwd: forkCwd,
-                pushRemoteUrl,
-                pushToken: headGitHubToken,
-                signedCommits,
-                initialCommit: config.initial_commit,
-                resolvedTemporaryIds,
-                currentRepo: itemRepo,
-                validationConfig: config,
-              });
-            };
             try {
-              pushedCommitSha = await withTransientPushRetry(runPatchPush);
+              pushedCommitSha = await withTransientPushRetry(runBranchPush);
               core.info("Changes pushed to branch");
 
               // Count new commits on PR branch relative to base, used to restrict
@@ -2535,39 +2427,7 @@ async function main(config = {}) {
               await exec.exec("git", ["commit", "--allow-empty", "-m", "Initialize"]);
               core.info("Created empty commit");
 
-              const forkCwd = process.cwd();
-              const runEmptyPush = async () => {
-                transport.assertUnchanged();
-                branchName = await handleRemoteBranchCollision(branchName, preserveBranchName, {
-                  assertTransportUnchanged: transport.assertUnchanged,
-                  recreateRef,
-                  githubClient: pushGithubClient,
-                  owner: pushRepoParts.owner,
-                  repo: pushRepoParts.repo,
-                  remoteTarget: pushRemoteUrl || "origin",
-                  remoteToken: headGitHubToken,
-                  cwd: forkCwd,
-                });
-
-                transport.assertUnchanged();
-                return pushSignedCommits({
-                  assertTransportUnchanged: transport.assertUnchanged,
-                  githubClient: pushGithubClient,
-                  owner: pushRepoParts.owner,
-                  repo: pushRepoParts.repo,
-                  branch: branchName,
-                  baseRef: `origin/${baseBranch}`,
-                  cwd: forkCwd,
-                  pushRemoteUrl,
-                  pushToken: headGitHubToken,
-                  signedCommits,
-                  initialCommit: config.initial_commit,
-                  resolvedTemporaryIds,
-                  currentRepo: itemRepo,
-                  validationConfig: config,
-                });
-              };
-              pushedCommitSha = await runEmptyPush();
+              pushedCommitSha = await runBranchPush();
               core.info("Empty branch pushed successfully");
 
               // Count new commits (will be 1 from the Initialize commit)
@@ -2793,7 +2653,7 @@ async function main(config = {}) {
           throw new Error(`Pull request body exceeds GitHub's maximum length of ${MAX_GITHUB_BODY_LENGTH} characters`);
         }
         transport.assertUnchanged();
-        const { data: pullRequest } = await createOrUpdatePullRequest({
+        const { data: pullRequest, reused } = await createOrUpdatePullRequest({
           assertTransportUnchanged: transport.assertUnchanged,
           githubClient,
           repoParts,
@@ -2803,9 +2663,10 @@ async function main(config = {}) {
           headRepo: pushRepo.toLowerCase() === itemRepo.toLowerCase() ? undefined : pushRepo,
           baseBranch,
           draft,
+          reuseExisting: pushTarget?.expectedRemoteHead !== undefined,
         });
 
-        core.info(`Created pull request #${pullRequest.number}: ${pullRequest.html_url}`);
+        core.info(`${reused ? "Reused" : "Created"} pull request #${pullRequest.number}: ${pullRequest.html_url}`);
 
         // Record this pull request so later messages in the same run can stack on top of it.
         // Both the agent-provided branch name and the effective (prefixed/salted) name are keys.
