@@ -397,7 +397,7 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 	if maxAICreditsExportLine != "" {
 		configFileSetup = maxAICreditsExportLine + "\n" + configFileSetup
 	}
-	if hasAutoRoutedInlineSubAgentsWithCache(config.Run, config.actionPins.effectiveCache()) && !hasExplicitRoutedInlineSubAgents(config.Run) {
+	if !hasExplicitRoutedInlineSubAgents(config.Run) && len(implicitRoutedInlineSubAgentsWithCache(config.Run, config.actionPins.effectiveCache())) > 0 {
 		configFileSetup += "\n" + fmt.Sprintf(`if [ ! -f "%s" ]; then
   ( %s "${RUNNER_TEMP}/gh-aw/actions/stage_routing_subagents.cjs" --drop-unstaged-auto "%s" ) || exit $?
 fi`, awfRoutingSubagentsRuntimePathExpr, nodeRuntimeResolutionCommand, awfConfigRuntimePathExpr)

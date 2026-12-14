@@ -133,6 +133,10 @@ func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, orig
 			continue
 		}
 		renderedSteps.WriteString(renderWindowsPOSIXRunStep(step, jobEnvironmentVariables))
+		if strings.Contains(step, "\n          GH_AW_ROUTING_SUBAGENTS_AUTO: ") {
+			// The host stager publishes admitted role/alias pairs via GITHUB_ENV.
+			jobEnvironmentVariables = append(slices.Clone(jobEnvironmentVariables), "GH_AW_ROUTED_SIZE_ALIASES")
+		}
 	}
 	if !trackOrigins {
 		renderedOrigins = nil

@@ -1241,6 +1241,41 @@ describe("AWF POST /select-model tier selector core", () => {
     }
   });
 
+  it.each([
+    ["small", "economy"],
+    ["medium", "balanced"],
+    ["large", "robust"],
+  ])("routes staged %s by role even during a router outage", async (configuredModel, objective) => {
+    const { selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
+    const env = { AWF_REFLECT_ENABLED: "1", GH_AW_ROUTED_SIZE_ALIASES: `helper=${configuredModel}` };
+    const reflectData = { model_selector: { endpoint: "/select-model", method: "POST", router_backed: true } };
+    const bodies = [];
+    const options = {
+      engine: "codex",
+      role: "helper",
+      provider: "openai",
+      configuredModel,
+      env,
+      reflectData,
+      fetchImpl: async (_url, init) => {
+        bodies.push(JSON.parse(init.body));
+        return { ok: true, status: 200, json: async () => ({ status: "selected", provider: "openai", wire_model: "gpt-5.4", endpoint: "/responses", selection_source: "tier_fallback" }) };
+      },
+    };
+    for (const override of [
+      { role: "unstaged" },
+      { configuredModel: `${configuredModel}?effort=low` },
+      { env: { ...env, GH_AW_MODEL_ROUTING_DISABLED: "1" } },
+      { reflectData: { model_selector: { endpoint: "/select-model", method: "POST" } } },
+      { enabled: false },
+    ]) {
+      expect(await selectSubagentModelFromAWF({ ...options, ...override })).toEqual({ status: "skipped" });
+    }
+    const result = await selectSubagentModelFromAWF(options);
+    expect(result.status).toBe("selected");
+    expect(bodies).toEqual([expect.objectContaining({ objective, role: "helper", provider: "openai" })]);
+  });
+
   it("selectSubagentModelFromAWF unifies unshadowed auto with router objective+role when router_backed is active and respects model-routing opt-out", async () => {
     const { selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-subagent-auto-router-"));

@@ -216,7 +216,7 @@ type gatewayServers struct {
 func (workflowData *WorkflowData) gatewaySetupServers() gatewayServers {
 	tools := workflowData.effectiveTools().ToMap()
 	var mcpTools []string
-	if workflowData.Slices.LSP.MCPEnabled() {
+	if workflowData.effectiveTools().LSP.MCPEnabled() {
 		mcpTools = append(mcpTools, lspMCPServerName)
 	}
 	for toolName, toolValue := range tools {

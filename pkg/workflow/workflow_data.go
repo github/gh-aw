@@ -160,6 +160,7 @@ func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 		AllowActionRefs:   d.AllowActionRefs,
 		GHES:              d.GHES,
 		Warnings:          warnings,
+		EmitWarning:       pins.emitWarning,
 		Mappings:          d.ActionPinMappings,
 		SourceVersions:    d.ActionPinSourceVersions,
 		ContainerMappings: d.ContainerPinMappings,

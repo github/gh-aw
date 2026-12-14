@@ -88,7 +88,7 @@ func TestHTTPMCPServerLocalhostRewritingWithFirewall(t *testing.T) {
 		}
 
 		var yaml strings.Builder
-		err := renderCustomMCPConfigWrapperWithContext(&yaml, "gh-aw", toolConfig, true, workflowData)
+		err := renderCustomMCPConfigWrapperWithContext(&yaml, "gh-aw", toolConfig, true, workflowData, actionPinServices{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -118,7 +118,7 @@ func TestHTTPMCPServerLocalhostRewritingWithFirewall(t *testing.T) {
 		}
 
 		var yaml strings.Builder
-		err := renderCustomMCPConfigWrapperWithContext(&yaml, "gh-aw", toolConfig, true, workflowData)
+		err := renderCustomMCPConfigWrapperWithContext(&yaml, "gh-aw", toolConfig, true, workflowData, actionPinServices{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -137,7 +137,7 @@ func TestHTTPMCPServerLocalhostRewritingWithFirewall(t *testing.T) {
 		}
 
 		var yaml strings.Builder
-		err := renderCustomMCPConfigWrapperWithContext(&yaml, "api-server", toolConfig, true, workflowData)
+		err := renderCustomMCPConfigWrapperWithContext(&yaml, "api-server", toolConfig, true, workflowData, actionPinServices{})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
