@@ -141,7 +141,7 @@ func TestCollectPackagesFromWorkflow_MCPConfig(t *testing.T) {
 			expected: []string{},
 		},
 		{
-			name: "String-format MCP tool",
+			name: "Ignores non-object MCP server declaration",
 			tools: map[string]any{
 				"server1": "npx -y axios",
 			},
@@ -152,7 +152,7 @@ func TestCollectPackagesFromWorkflow_MCPConfig(t *testing.T) {
 				}
 				return []string{}
 			},
-			expected: []string{"axios"},
+			expected: []string{},
 		},
 		{
 			name: "Empty tool command",

@@ -408,17 +408,6 @@ func collectPackagesFromWorkflow(
 						}
 					}
 				}
-			} else if cmdStr, ok := toolConfig.(string); ok {
-				// Handle string-format MCP tool (e.g., "npx -y package")
-				// Use the extractor function to parse the command string
-				pkgs := extractor(cmdStr)
-				for _, pkg := range pkgs {
-					if !setutil.Contains(seen, pkg) {
-						packages = append(packages, pkg)
-						seen[pkg] = struct {
-						}{}
-					}
-				}
 			}
 		}
 	}
