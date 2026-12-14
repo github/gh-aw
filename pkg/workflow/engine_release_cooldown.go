@@ -197,21 +197,30 @@ func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSourc
 		c.engineReleaseCache = cache
 	}
 	key := target.endpoint + "@" + target.version
-	for {
-		result, err, _ := cache.inflight.Do(key, func() (any, error) {
-			return cache.load(c, target, key)
+	ctx := c.requestContext()
+	// A canceled caller may reuse its Compiler before the fetch unwinds.
+	lookup := &Compiler{ctx: ctx, engineReleaseClient: c.engineReleaseClient, engineReleaseNow: c.engineReleaseNow}
+	for ctx.Err() == nil {
+		pending := cache.inflight.DoChan(key, func() (any, error) {
+			return cache.load(lookup, target, key)
 		})
-		// The process-wide cache may serve independent compilations. Only
-		// retry if another compiler's cancellation prevented a cache fill.
-		if err != nil && (c.ctx == nil || c.ctx.Err() == nil) {
-			continue
+		select {
+		case <-ctx.Done():
+			return engineReleaseMetadata{err: ctx.Err()}
+		case result := <-pending:
+			// Only a canceled leader leaves the cache unfilled. Other
+			// failures are cached in the metadata like successful lookups.
+			if result.Err != nil {
+				continue
+			}
+			metadata, ok := result.Val.(engineReleaseMetadata)
+			if !ok {
+				return engineReleaseMetadata{err: fmt.Errorf("unexpected release metadata for %s: %T", key, result.Val)}
+			}
+			return metadata
 		}
-		metadata, ok := result.(engineReleaseMetadata)
-		if !ok {
-			return engineReleaseMetadata{err: fmt.Errorf("unexpected release metadata for %s: %T", key, result)}
-		}
-		return metadata
 	}
+	return engineReleaseMetadata{err: ctx.Err()}
 }
 
 func (cache *engineReleaseCache) load(c *Compiler, target engineReleaseTarget, key string) (engineReleaseMetadata, error) {
@@ -228,8 +237,8 @@ func (cache *engineReleaseCache) load(c *Compiler, target engineReleaseTarget, k
 	if metadata.err == nil && (metadata.published.IsZero() || metadata.published.After(now)) {
 		metadata.err = errors.New("missing or future release publication timestamp")
 	}
-	if c.ctx != nil && c.ctx.Err() != nil {
-		return metadata, c.ctx.Err()
+	if err := c.ctx.Err(); err != nil {
+		return metadata, err
 	}
 	cache.Lock()
 	defer cache.Unlock()

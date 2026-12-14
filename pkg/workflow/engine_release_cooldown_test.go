@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -127,34 +126,42 @@ func TestEngineReleaseCooldownMetadata(t *testing.T) {
 	}
 }
 
-func TestEngineReleaseCooldownConcurrentChecks(t *testing.T) {
+func TestEngineReleaseCooldownCacheDoesNotSerializeLookups(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cache := &engineReleaseCache{}
 		release := make(chan struct{})
-		var calls atomic.Int32
-		client := &http.Client{Transport: engineReleaseRoundTripper(func(*http.Request) (*http.Response, error) {
-			calls.Add(1)
+		var first, second atomic.Int32
+		client := &http.Client{Transport: engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
+			if strings.HasSuffix(req.URL.Path, "/v1.2.4") {
+				second.Add(1)
+				return engineReleaseResponse(`{"tag_name":"v1.2.4","published_at":"2026-01-09T00:00:00Z"}`, http.StatusOK), nil
+			}
+			first.Add(1)
 			<-release
 			return engineReleaseResponse(`{"tag_name":"v1.2.3","published_at":"2026-01-09T00:00:00Z"}`, http.StatusOK), nil
 		})}
-		for range 8 {
+		check := func(version string) {
 			c := NewCompiler()
 			c.engineReleaseCache = cache
 			c.engineReleaseClient = client
 			c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC) }
-			go func() {
-				data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{Version: "1.2.3"}}
-				assert.ErrorContains(t, c.validateEngineReleaseCooldown(data, "workflow.md"), "3-day cooldown")
-			}()
+			data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{Version: version}}
+			assert.ErrorContains(t, c.validateEngineReleaseCooldown(data, "workflow.md"), "3-day cooldown")
+		}
+		for range 8 {
+			go check("1.2.3")
 		}
 		synctest.Wait()
+		go check("1.2.4")
+		synctest.Wait()
+		assert.Equal(t, int32(1), second.Load(), "unrelated release waited for the first request")
 		close(release)
 		synctest.Wait()
-		assert.Equal(t, int32(1), calls.Load())
+		assert.Equal(t, int32(1), first.Load(), "concurrent checks must share a single fetch")
 	})
 }
 
-func TestEngineReleaseCooldownCanceledLeader(t *testing.T) {
+func TestEngineReleaseCooldownIndependentCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cache := &engineReleaseCache{}
 		target := engineReleaseTarget{version: "1.2.3", endpoint: "https://api.github.com/releases/tags/v1.2.3"}
@@ -166,6 +173,20 @@ func TestEngineReleaseCooldownCanceledLeader(t *testing.T) {
 		})}
 		go leader.engineReleaseMetadata(target, false)
 		synctest.Wait()
+		waitCtx, stopWaiting := context.WithCancel(t.Context())
+		waiter := &Compiler{ctx: waitCtx, engineReleaseCache: cache}
+		waited := make(chan error, 1)
+		go func() { waited <- waiter.engineReleaseMetadata(target, false).err }()
+		synctest.Wait()
+		stopWaiting()
+		synctest.Wait()
+		select {
+		case err := <-waited:
+			assert.ErrorIs(t, err, context.Canceled)
+		default:
+			t.Error("canceled waiter is still blocked on the leader")
+		}
+
 		follower := &Compiler{engineReleaseCache: cache}
 		follower.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(*http.Request) (*http.Response, error) {
 			return engineReleaseResponse(`{"tag_name":"v1.2.3","published_at":"1999-01-01T00:00:00Z"}`, http.StatusOK), nil
@@ -178,54 +199,6 @@ func TestEngineReleaseCooldownCanceledLeader(t *testing.T) {
 		synctest.Wait()
 		cancel()
 	})
-}
-
-func TestEngineReleaseCooldownCacheDoesNotSerializeLookups(t *testing.T) {
-	c := NewCompiler()
-	c.engineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
-	firstStarted := make(chan struct{})
-	releaseFirst := make(chan struct{})
-	secondStarted := make(chan struct{})
-	c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(request *http.Request) (*http.Response, error) {
-		if strings.HasSuffix(request.URL.Path, "/v1.2.3") {
-			close(firstStarted)
-			<-releaseFirst
-		} else {
-			close(secondStarted)
-		}
-		body, _ := json.Marshal(map[string]any{
-			"tag_name":     "v" + strings.TrimPrefix(request.URL.Path[strings.LastIndex(request.URL.Path, "/")+1:], "v"),
-			"published_at": "2020-01-01T00:00:00Z",
-		})
-		return engineReleaseResponse(string(body), http.StatusOK), nil
-	})}
-	target := func(version string) engineReleaseTarget {
-		return engineReleaseTarget{
-			version:  version,
-			endpoint: "https://api.github.com/repos/github/copilot-cli/releases/tags/v" + version,
-		}
-	}
-
-	var lookups sync.WaitGroup
-	lookups.Add(2)
-	go func() {
-		defer lookups.Done()
-		c.engineReleaseMetadata(target("1.2.3"), false)
-	}()
-	<-firstStarted
-	go func() {
-		defer lookups.Done()
-		c.engineReleaseMetadata(target("1.2.4"), false)
-	}()
-	select {
-	case <-secondStarted:
-	case <-time.After(5 * time.Second):
-		close(releaseFirst)
-		lookups.Wait()
-		t.Fatal("an unrelated metadata lookup waited for the first network request")
-	}
-	close(releaseFirst)
-	lookups.Wait()
 }
 
 func TestEngineReleaseCooldownCachePolicyAndExpiry(t *testing.T) {
