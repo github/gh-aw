@@ -3,96 +3,12 @@
 package workflow
 
 import (
-	"reflect"
 	"testing"
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// ========================================
-// hasSafeOutputType new switch cases
-// ========================================
-
-// TestHasSafeOutputTypeNewKeys validates that all previously-supported hasSafeOutputType switch keys
-// are represented by the canonical safe output descriptor table.
-func TestHasSafeOutputTypeNewKeys(t *testing.T) {
-	legacySwitchKeys := []string{
-		"create-issue",
-		"create-discussion",
-		"close-discussion",
-		"close-issue",
-		"close-pull-request",
-		"add-comment",
-		"create-pull-request",
-		"create-pull-request-review-comment",
-		"submit-pull-request-review",
-		"reply-to-pull-request-review-comment",
-		"resolve-pull-request-review-thread",
-		"create-code-scanning-alert",
-		"add-labels",
-		"remove-labels",
-		"add-reviewer",
-		"assign-milestone",
-		"assign-to-agent",
-		"update-issue",
-		"update-pull-request",
-		"merge-pull-request",
-		"push-to-pull-request-branch",
-		"upload-asset",
-		"upload-artifact",
-		"update-release",
-		"create-agent-session",
-		"create-agent-task",
-		"update-project",
-		"update-discussion",
-		"mark-pull-request-as-ready-for-review",
-		"autofix-code-scanning-alert",
-		"assign-to-user",
-		"unassign-from-user",
-		"create-project",
-		"create-project-status-update",
-		"link-sub-issue",
-		"hide-comment",
-		"set-issue-type",
-		"set-issue-field",
-		"dispatch-workflow",
-		"call-workflow",
-		"missing-data",
-		"missing-tool",
-		"noop",
-		"report-incomplete",
-	}
-
-	for _, key := range legacySwitchKeys {
-		t.Run(key, func(t *testing.T) {
-			handler, ok := getSafeOutputHandlerByKey(key)
-			require.True(t, ok, "descriptor table must include hasSafeOutputType key %q", key)
-
-			cfg := &SafeOutputsConfig{}
-			field := reflect.ValueOf(cfg).Elem().FieldByName(handler.StructField)
-			require.True(t, field.IsValid(), "descriptor references unknown field %q", handler.StructField)
-			require.Equal(t, reflect.Pointer, field.Kind(), "descriptor field %q must be a pointer", handler.StructField)
-			var configValue any
-			if handler.NewConfig != nil {
-				configValue = handler.NewConfig()
-				constructorType := reflect.ValueOf(configValue).Type()
-				require.True(t, constructorType.AssignableTo(field.Type()),
-					"descriptor constructor for key %q returns %v, expected assignable to %v", key, constructorType, field.Type())
-			} else {
-				configValue = reflect.New(field.Type().Elem()).Interface()
-			}
-			require.True(t, setSafeOutputField(cfg, handler.StructField, configValue),
-				"failed to set field %q for key %q from descriptor constructor", handler.StructField, key)
-			assert.Equal(t, configValue, field.Interface(),
-				"field %q should hold the descriptor constructor value for key %q", handler.StructField, key)
-
-			assert.True(t, hasSafeOutputType(cfg, key), "hasSafeOutputType should return true for key %q when field is set", key)
-			assert.False(t, hasSafeOutputType(&SafeOutputsConfig{}, key), "hasSafeOutputType should return false for key %q when field is nil", key)
-		})
-	}
-}
 
 func TestHasSafeOutputTypeThreatDetectionPolicy(t *testing.T) {
 	assert.True(t, hasSafeOutputType(&SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}, "threat-detection"))

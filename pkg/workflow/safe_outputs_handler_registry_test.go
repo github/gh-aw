@@ -59,6 +59,22 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 		cfg := NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{key: raw}})
 		parsed := reflect.ValueOf(cfg).Elem().FieldByIndex(field.Index)
 		require.False(t, parsed.IsNil(), key)
+		builder := runtimeSafeOutputBuilder(h.ToolName)
+		require.NotNil(t, builder, key)
+		empty := &SafeOutputsConfig{}
+		require.Nil(t, builder(empty), key)
+		for _, authoredKey := range append([]string{key}, h.Aliases...) {
+			require.False(t, hasSafeOutputType(empty, authoredKey), authoredKey)
+			require.True(t, hasSafeOutputType(cfg, authoredKey), authoredKey)
+		}
+		if key != "dispatch-repository" {
+			value := reflect.New(field.Type.Elem()).Interface()
+			if h.NewConfig != nil {
+				value = h.NewConfig()
+			}
+			require.True(t, h.typed.set(empty, value), key)
+			require.NotNil(t, builder(empty), key)
+		}
 		_, enabled := computeEnabledToolNames(&WorkflowData{SafeOutputs: cfg})[h.ToolName]
 		require.Equal(t, !dynamic && key != "merge-pull-request", enabled, key)
 		// Default diagnostics would otherwise start the manager on their own.
@@ -71,7 +87,7 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 			wantManager = false
 		}
 		require.Equal(t, wantManager, hasHandlerManagerTypes(&WorkflowData{SafeOutputs: only}), key)
-		require.NotNil(t, h.typed.build(cfg), key)
+		require.NotNil(t, builder(cfg), key)
 		if key == "dispatch-repository" {
 			require.Nil(t, h.typed.base(cfg))
 			continue
@@ -111,6 +127,11 @@ func TestTypedSafeOutputDispatchAndReportAliases(t *testing.T) {
 		"event_type": "notify", "max": 2,
 	}}}, dispatchRepositoryHandler.typed.build(cfg))
 	require.Contains(t, buildSafeOutputsSections(cfg, nil, nil)[0].Content, "notify(max:2), report_missing_data(max:3)")
+}
+
+func TestTypedSafeOutputAgentTaskAlias(t *testing.T) {
+	cfg := &SafeOutputsConfig{CreateAgentSessions: &CreateAgentSessionConfig{}}
+	require.True(t, hasSafeOutputType(cfg, "create-agent-task"))
 }
 
 func TestTypedSafeOutputReviewAlias(t *testing.T) {
@@ -184,79 +205,12 @@ func TestPullRequestInitialCommitConfig(t *testing.T) {
 	}
 }
 
-func TestHandlerRegistryBuilders(t *testing.T) {
-	tests := []struct {
-		name string
-		cfg  *SafeOutputsConfig
-	}{
-		{name: "create_issue", cfg: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}}},
-		{name: "close_issue", cfg: &SafeOutputsConfig{CloseIssues: &CloseIssuesConfig{}}},
-		{name: "update_issue", cfg: &SafeOutputsConfig{UpdateIssues: &UpdateIssuesConfig{}}},
-		{name: "link_sub_issue", cfg: &SafeOutputsConfig{LinkSubIssue: &LinkSubIssueConfig{}}},
-		{name: "set_issue_type", cfg: &SafeOutputsConfig{SetIssueType: &SetIssueTypeConfig{}}},
-		{name: "set_issue_status", cfg: &SafeOutputsConfig{SetIssueStatus: &SetIssueStatusConfig{}}},
-		{name: "set_issue_field", cfg: &SafeOutputsConfig{SetIssueField: &SetIssueFieldConfig{}}},
-		{name: "add_labels", cfg: &SafeOutputsConfig{AddLabels: &AddLabelsConfig{}}},
-		{name: "remove_labels", cfg: &SafeOutputsConfig{RemoveLabels: &RemoveLabelsConfig{}}},
-		{name: "replace_label", cfg: &SafeOutputsConfig{ReplaceLabel: &ReplaceLabelConfig{}}},
-		{name: "assign_milestone", cfg: &SafeOutputsConfig{AssignMilestone: &AssignMilestoneConfig{}}},
-		{name: "create_issue_artifact", cfg: &SafeOutputsConfig{CreateIssueArtifact: &CreateIssueArtifactConfig{}}},
-		{name: "create_discussion", cfg: &SafeOutputsConfig{CreateDiscussions: &CreateDiscussionsConfig{}}},
-		{name: "close_discussion", cfg: &SafeOutputsConfig{CloseDiscussions: &CloseDiscussionsConfig{}}},
-		{name: "update_discussion", cfg: &SafeOutputsConfig{UpdateDiscussions: &UpdateDiscussionsConfig{}}},
-		{name: "create_pull_request", cfg: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}},
-		{name: "push_to_pull_request_branch", cfg: &SafeOutputsConfig{PushToPullRequestBranch: &PushToPullRequestBranchConfig{}}},
-		{name: "update_pull_request", cfg: &SafeOutputsConfig{UpdatePullRequests: &UpdatePullRequestsConfig{}}},
-		{name: "merge_pull_request", cfg: &SafeOutputsConfig{MergePullRequest: &MergePullRequestConfig{}}},
-		{name: "close_pull_request", cfg: &SafeOutputsConfig{ClosePullRequests: &ClosePullRequestsConfig{}}},
-		{name: "mark_pull_request_as_ready_for_review", cfg: &SafeOutputsConfig{MarkPullRequestAsReadyForReview: &MarkPullRequestAsReadyForReviewConfig{}}},
-		{name: "add_reviewer", cfg: &SafeOutputsConfig{AddReviewer: &AddReviewerConfig{}}},
-		{name: "dismiss_pull_request_review", cfg: &SafeOutputsConfig{DismissPullRequestReview: &DismissPullRequestReviewConfig{}}},
-		{name: "submit_pull_request_review", cfg: &SafeOutputsConfig{SubmitPullRequestReview: &SubmitPullRequestReviewConfig{}}},
-		{name: "resolve_pull_request_review_thread", cfg: &SafeOutputsConfig{ResolvePullRequestReviewThread: &ResolvePullRequestReviewThreadConfig{}}},
-		{name: "create_pull_request_review_comment", cfg: &SafeOutputsConfig{CreatePullRequestReviewComments: &CreatePullRequestReviewCommentsConfig{}}},
-		{name: "reply_to_pull_request_review_comment", cfg: &SafeOutputsConfig{ReplyToPullRequestReviewComment: &ReplyToPullRequestReviewCommentConfig{}}},
-		{name: "approve_workflow_run", cfg: &SafeOutputsConfig{ApproveWorkflowRun: &ApproveWorkflowRunConfig{}}},
-		{name: "create_code_scanning_alert", cfg: &SafeOutputsConfig{CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{}}},
-		{name: "create_check_run", cfg: &SafeOutputsConfig{CreateCheckRun: &CreateCheckRunConfig{}}},
-		{name: "dispatch_workflow", cfg: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{}}},
-		{name: "dispatch_repository", cfg: &SafeOutputsConfig{DispatchRepository: &DispatchRepositoryConfig{Tools: map[string]*DispatchRepositoryToolConfig{"dispatch": {}}}}},
-		{name: "call_workflow", cfg: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{}}},
-		{name: "autofix_code_scanning_alert", cfg: &SafeOutputsConfig{AutofixCodeScanningAlert: &AutofixCodeScanningAlertConfig{}}},
-		{name: "upload_code_coverage", cfg: &SafeOutputsConfig{UploadCodeCoverage: &UploadCodeCoverageConfig{}}},
-		{name: "upload_asset", cfg: &SafeOutputsConfig{UploadAssets: &UploadAssetsConfig{}}},
-		{name: "upload_artifact", cfg: &SafeOutputsConfig{UploadArtifact: &UploadArtifactConfig{}}},
-		{name: "create_project", cfg: &SafeOutputsConfig{CreateProjects: &CreateProjectsConfig{}}},
-		{name: "update_project", cfg: &SafeOutputsConfig{UpdateProjects: &UpdateProjectConfig{}}},
-		{name: "create_project_status_update", cfg: &SafeOutputsConfig{CreateProjectStatusUpdates: &CreateProjectStatusUpdateConfig{}}},
-		{name: "assign_to_agent", cfg: &SafeOutputsConfig{AssignToAgent: &AssignToAgentConfig{}}},
-		{name: "assign_to_user", cfg: &SafeOutputsConfig{AssignToUser: &AssignToUserConfig{}}},
-		{name: "unassign_from_user", cfg: &SafeOutputsConfig{UnassignFromUser: &UnassignFromUserConfig{}}},
-		{name: "create_agent_session", cfg: &SafeOutputsConfig{CreateAgentSessions: &CreateAgentSessionConfig{}}},
-		{name: "add_comment", cfg: &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}},
-		{name: "hide_comment", cfg: &SafeOutputsConfig{HideComment: &HideCommentConfig{}}},
-		{name: "update_release", cfg: &SafeOutputsConfig{UpdateRelease: &UpdateReleaseConfig{}}},
-		{name: "report_missing_tool", cfg: &SafeOutputsConfig{MissingTool: &MissingToolConfig{}}},
-		{name: "report_missing_data", cfg: &SafeOutputsConfig{MissingData: &MissingDataConfig{}}},
-		{name: "noop", cfg: &SafeOutputsConfig{NoOp: &NoOpConfig{}}},
-		{name: "report_incomplete", cfg: &SafeOutputsConfig{ReportIncomplete: &ReportIncompleteConfig{}}},
-		{name: "create_report_incomplete_issue", cfg: &SafeOutputsConfig{ReportIncomplete: &ReportIncompleteConfig{CreateIssue: strPtr("true")}}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			builder := runtimeSafeOutputBuilder(tt.name)
-			if builder == nil {
-				t.Fatalf("handler %q not found", tt.name)
-			}
-			if got := builder(&SafeOutputsConfig{}); got != nil {
-				t.Fatalf("disabled handler returned %v, want nil", got)
-			}
-			if got := builder(tt.cfg); got == nil {
-				t.Fatal("enabled handler returned nil config")
-			}
-		})
-	}
+func TestReportIncompleteIssueRuntimeBuilder(t *testing.T) {
+	builder := runtimeSafeOutputBuilder("create_report_incomplete_issue")
+	require.NotNil(t, builder)
+	require.Nil(t, builder(&SafeOutputsConfig{}))
+	cfg := &SafeOutputsConfig{ReportIncomplete: &ReportIncompleteConfig{CreateIssue: strPtr("true")}}
+	require.NotNil(t, builder(cfg))
 }
 
 func TestAssignToAgentHandlerIncludesRequiredLabels(t *testing.T) {
