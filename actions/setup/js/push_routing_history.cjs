@@ -24,7 +24,7 @@ const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
 const { pushSignedCommits } = require("./push_signed_commits.cjs");
 const { sessionEvidence } = require("./routing_evidence.cjs");
-const { BOUNDS, applyRun, emptyState, receiptBound, trimRuns } = require("./routing_history.cjs");
+const { BOUNDS, applyRun, emptyState, isValidUnexplainedWindow, receiptBound, trimRuns } = require("./routing_history.cjs");
 const {
   RUNS_FILE,
   STATE_FILE,
@@ -175,6 +175,9 @@ function readHistory(workspaceDir, workflow) {
   }
   if (hasRetiredUnexplainedUnverified(parsed.unexplained_window)) {
     throw new Error(`${ERR_VALIDATION}: retired unexplained_window.unverified; ${routingStateReadGuidance(parsed.v, workflow)}`);
+  }
+  if (parsed.unexplained_window !== undefined && !isValidUnexplainedWindow(parsed.unexplained_window, parsed.reset_after_run)) {
+    throw new Error(`${ERR_VALIDATION}: invalid unexplained_window; ${routingStateReadGuidance(parsed.v, workflow)}`);
   }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
   return { state: raw, runs };
