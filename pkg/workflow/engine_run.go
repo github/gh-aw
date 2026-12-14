@@ -210,6 +210,12 @@ func (run *EngineRun) detectionSetupData(data *WorkflowData, pins actionPinServi
 func (run *EngineRun) detectionRenderData(data *WorkflowData, pins actionPinServices) *WorkflowData {
 	d := run.detectionSetupData(data, pins)
 	if run.detectorPath == bundledDetection {
+		// Gemini's detector-only env historically included the two installation
+		// bindings when computing the execution allowlist. Use the prepared env
+		// rather than relying on installation mutating the authored overrides.
+		if run.EngineID == "gemini" && run.detectorConfig.Env != nil && len(getEngineEnvOverrides(data)) == 0 {
+			d.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(d)
+		}
 		// Bundled execution keeps the sandbox version but not legacy firewall arguments.
 		d.Slices.Network.Firewall = nil
 		d.codexDetectorAWFSandbox = run.codexDetectorAWFSandbox

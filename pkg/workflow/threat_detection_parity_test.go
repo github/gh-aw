@@ -96,6 +96,11 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	step := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
 	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["GH_AW_GEMINI_BASE_CONFIG","GH_AW_GEMINI_PROXY_URL"],"enabled":true}`)
 	require.Len(t, overrides, 1, "generated Gemini settings must stay out of the authored detector environment")
+
+	data.EngineConfig = &EngineConfig{ID: "gemini", Env: map[string]string{"LANG": "C"}}
+	c.buildInstallDetectionEngineForExternalDetectorStep(data)
+	step = strings.Join(c.buildExternalDetectorExecutionStep(data), "")
+	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
 }
 
 func TestBundledDetectionOverrideMatrix(t *testing.T) {
