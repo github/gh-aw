@@ -61,12 +61,12 @@ func TestDryRunMutationLogging(t *testing.T) {
 					AdaptiveRouting: true,
 				},
 			},
-			Env:               "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
-			EnvSources:        map[string]string{"OTEL_SERVICE_NAME": "private-source-canary"},
-			ParsedFrontmatter: &FrontmatterConfig{Metadata: map[string]string{"key": "private-config-canary"}},
-			EngineConfig:      &EngineConfig{},
-			Tools:             &Tools{GitHub: &GitHubToolConfig{ReadOnly: false}},
-			SafeOutputs:       &SafeOutputsConfig{NoOp: &NoOpConfig{}},
+			Env:          "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
+			EnvSources:   map[string]string{"OTEL_SERVICE_NAME": "private-source-canary"},
+			Labels:       []string{"private-config-canary"},
+			EngineConfig: &EngineConfig{},
+			Tools:        &Tools{GitHub: &GitHubToolConfig{ReadOnly: false}},
+			SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		}
 		compiler := NewCompiler()
 		compiler.SetDryRun(true)

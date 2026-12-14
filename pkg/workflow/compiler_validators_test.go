@@ -697,9 +697,6 @@ func TestValidateToolConfiguration(t *testing.T) {
 
 			compiler := NewCompiler()
 			parsedPermissions := NewPermissionsParser(tt.permissions).ToPermissions()
-			if tt.workflowData.ParsedFrontmatter == nil {
-				tt.workflowData.ParsedFrontmatter = &FrontmatterConfig{}
-			}
 
 			err := compiler.validateToolConfiguration(tt.workflowData, markdownPath, parsedPermissions)
 			if tt.shouldError {
@@ -981,8 +978,7 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	compiler.SetStrictMode(false)
 
 	workflowData := &WorkflowData{
-		Name:              "Test",
-		ParsedFrontmatter: &FrontmatterConfig{},
+		Name: "Test",
 		Slices: FeatureSlices{
 			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
 			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
