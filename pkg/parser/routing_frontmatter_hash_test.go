@@ -37,10 +37,11 @@ func computeRoutingHashes(t *testing.T, files map[string]string) (frontmatterHas
 		importedDocs = importsRes.RoutingHashImports
 	}
 
-	frontmatterHash, err = ComputeFrontmatterHashFromParsedContent(fmText, body, parsed, dir, NewImportCache(dir), DefaultFileReader)
+	inlined := parseBoolFromFrontmatter(parsed, "inlined-imports")
+	frontmatterHash, err = ComputeFrontmatterHashFromParsedContent(fmText, body, inlined, dir, NewImportCache(dir), DefaultFileReader)
 	require.NoError(t, err)
 
-	routingHash, err = ComputeRoutingFrontmatterHash(fmText, body, parsed, importedFiles, importedDocs, dir, NewImportCache(dir), DefaultFileReader)
+	routingHash, err = ComputeRoutingFrontmatterHash(fmText, body, inlined, importedFiles, importedDocs, dir, NewImportCache(dir), DefaultFileReader)
 	require.NoError(t, err)
 
 	return frontmatterHash, routingHash
@@ -261,7 +262,7 @@ func TestComputeRoutingFrontmatterHashHandlesImportsAndUnresolvedAliases(t *test
 	})
 
 	t.Run("unclosed imported frontmatter cannot disappear from the hash", func(t *testing.T) {
-		_, err := ComputeRoutingFrontmatterHash("", "", nil, []string{"broken.md"},
+		_, err := ComputeRoutingFrontmatterHash("", "", false, []string{"broken.md"},
 			[]RoutingHashImport{{Path: "broken.md", Document: "---\nmodel-routing:\n  allowed-models: [gpt-5.6-luna]"}},
 			t.TempDir(), nil, DefaultFileReader)
 		require.ErrorContains(t, err, `extracting routing hash frontmatter from import "broken.md"`)

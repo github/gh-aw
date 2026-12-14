@@ -186,8 +186,12 @@ func (c *Compiler) validateSecretsSerializationExpressions(workflowData *Workflo
 		effectiveStrict,
 	)
 
+	frontmatter, err := workflowData.authoredFrontmatter()
+	if err != nil {
+		return err
+	}
 	allFound := findSecretsSerializationExpressions(workflowData.MarkdownContent)
-	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(workflowData.RawFrontmatter)...)
+	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(frontmatter)...)
 	allFound = append(allFound, runsOnSecretsSerializationExpressions(workflowData)...)
 	allFound = append(allFound, observabilitySecretsSerializationExpressions(workflowData)...)
 

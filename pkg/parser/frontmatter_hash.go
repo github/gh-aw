@@ -119,12 +119,10 @@ func marshalSortedValue(v any, valueDescription string) string {
 // workflow data, avoiding a redundant file read when content has already been loaded.
 // frontmatterText is the raw text between the --- delimiters (e.g. WorkflowData.FrontmatterYAML).
 // markdownBody is the raw markdown body before include expansion (e.g. WorkflowData.RawMarkdown).
-// parsedFrontmatter is used to detect the inlined-imports flag.
+// inlinedImports selects the full body instead of just runtime expressions.
 // baseDir is the directory containing the workflow file, used for resolving imports.
-func ComputeFrontmatterHashFromParsedContent(frontmatterText, markdownBody string, parsedFrontmatter map[string]any, baseDir string, cache *ImportCache, fileReader FileReader) (string, error) {
+func ComputeFrontmatterHashFromParsedContent(frontmatterText, markdownBody string, inlinedImports bool, baseDir string, cache *ImportCache, fileReader FileReader) (string, error) {
 	frontmatterHashLog.Printf("Computing hash from parsed content (baseDir=%s)", baseDir)
-
-	inlinedImports := parseBoolFromFrontmatter(parsedFrontmatter, "inlined-imports")
 
 	var relevantExpressions []string
 	var fullBody string
@@ -204,20 +202,7 @@ func computeFrontmatterHashFromContent(content string, parsedFrontmatter map[str
 	}
 	frontmatterHashLog.Printf("Hash strategy: inlined_imports=%v, markdown_size=%d bytes", inlinedImports, len(markdown))
 
-	// When inlined-imports is enabled, the entire markdown body is compiled into the lock
-	// file, so any change to the body must invalidate the hash. Include the full body text.
-	// Otherwise, only extract the relevant template expressions (env./vars. references).
-	var relevantExpressions []string
-	var fullBody string
-	if inlinedImports {
-		fullBody = normalizeFrontmatterText(markdown)
-	} else {
-		relevantExpressions = extractRelevantTemplateExpressions(markdown)
-		relevantExpressions = mergeSortedUniqueStrings(relevantExpressions, collectRuntimeImportTemplateExpressions(frontmatterText, markdown, baseDir, fileReader))
-	}
-
-	// Compute hash using text-based approach with custom file reader
-	return computeFrontmatterHashTextBasedWithReader(frontmatterText, fullBody, baseDir, cache, relevantExpressions, fileReader)
+	return ComputeFrontmatterHashFromParsedContent(frontmatterText, markdown, inlinedImports, baseDir, cache, fileReader)
 }
 
 func inlinedImportsFromUnresolvedFrontmatter(source string) (bool, error) {

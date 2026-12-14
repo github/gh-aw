@@ -25,7 +25,7 @@ type RoutingHashImport struct {
 // compiler-resolved import graph (both frontmatter and prompt bodies).
 func ComputeRoutingFrontmatterHash(
 	frontmatterText, markdownBody string,
-	parsedFrontmatter map[string]any,
+	inlinedImports bool,
 	importedFiles []string,
 	importedDocs []RoutingHashImport,
 	baseDir string,
@@ -78,7 +78,7 @@ func ComputeRoutingFrontmatterHash(
 		canonical["imported-documents"] = normalizedDocs
 	}
 
-	if parseBoolFromFrontmatter(parsedFrontmatter, "inlined-imports") {
+	if inlinedImports {
 		if fullBody := normalizeFrontmatterText(markdownBody); fullBody != "" {
 			canonical["body-text"] = fullBody
 		}

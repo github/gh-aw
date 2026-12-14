@@ -442,7 +442,11 @@ func validateRunScriptExpressions(workflow map[string]any, checkShellEvaluation 
 // Validate authored/imported steps separately from compiler-owned shell scripts,
 // whose runtime script paths and traps cannot be classified as authored evaluators.
 func validateAuthoredShellCodeEvaluation(data *WorkflowData) error {
-	runBlocks := extractRunBlocks(data.RawFrontmatter)
+	frontmatter, err := data.authoredFrontmatter()
+	if err != nil {
+		return err
+	}
+	runBlocks := extractRunBlocks(frontmatter)
 	runBlocks = append(runBlocks, extractRunBlocks(data.Jobs)...)
 	for _, step := range data.Slices.ActivationHooks.Steps {
 		runBlocks = append(runBlocks, extractRunBlocks(step)...)
