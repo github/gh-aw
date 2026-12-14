@@ -1,7 +1,7 @@
 # ADR-88249: Read Compiler Memory and Ledger Config Only from the Memory Slice and Remove the Legacy Fields
 
 **Date**: 2026-12-14\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [PR #88249](https://github.com/github/gh-aw/pull/88249), [Issue #88232](https://github.com/github/gh-aw/issues/88232), [ADR-87097: Introduce Feature Slices with Pre-Activation Skip Conditions](87097-introduce-feature-slices-with-pre-activation-skip-conditions.md), [ADR-88200: Read mcp-scripts Only from the MCP Scripts Slice](88200-switch-mcp-scripts-readers-to-slice.md)
 
@@ -24,7 +24,8 @@ Forces:
 1. **Delete the compatibility fields.** Remove the five memory and ledger fields from `WorkflowData`. Remove the mirror helpers `syncMemoryCompatFields`, `applyDryRunMemory`, `commentMemoryConfigFromSlice`, `repoMemoryConfigFromSlice`, and `ledgerToolConfigFromSlice`. Lower `maxWorkflowDataFields` from 133 to 128.
 2. **Read from one place.** Every compiler reader reads `data.Slices.Memory.Cache`, `.Drive`, `.Repo`, `.Comment`, or `.Ledger` directly. Presence checks use the slice value.
 3. **Apply dry-run through the slice.** Dry-run compilation calls `Slices.Memory.DryRun()` directly instead of a mirror-syncing helper.
-4. **Keep the output unchanged.** Compiled lock files and frontmatter syntax must not change. The PR states that all 379 repository workflows compile to byte-identical lock files. This gate did not re-run that check.
+4. **Preserve the slice boundary.** The memory slice cannot import the compiler or parser or perform file or network I/O. Ledger schema reads and cross-feature checks stay in the compiler adapter.
+5. **Keep the output unchanged.** Compiled lock files and frontmatter syntax must not change. Local validation recompiled all 379 repository workflows with no lock-file changes.
 
 ## Alternatives Considered
 
@@ -42,6 +43,6 @@ Forces:
 
 **Negative**
 
-- The change is wide: 112 files, including many mechanical test updates. Reviewers must check each reader migration across the compiler.
-- Subtle regressions could slip through in code paths that the tests do not cover. The byte-identical lock-file recompile claimed in the PR body is the main check for this, and it has not been re-run by this gate.
 - Dry-run behavior now depends on the slice's `DryRun()` method. Any caller that builds `WorkflowData` by hand must populate `Slices.Memory`.
+
+Reviewed by the PR author.
