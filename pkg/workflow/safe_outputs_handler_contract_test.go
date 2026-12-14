@@ -15,6 +15,7 @@ func TestSafeOutputsHandlerConfigContract(t *testing.T) {
 on: workflow_dispatch
 engine: copilot
 safe-outputs:
+  report-incomplete: false
   create-issue:
     max: 3
     title-prefix: "[triage]"

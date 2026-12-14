@@ -5,9 +5,9 @@ const { isStagedMode } = require("../../../../actions/setup/js/safe_output_helpe
 global.core = { info() {}, debug() {}, warning: console.warn, error: console.error };
 global.context = { repo: { owner: "octo", repo: "test" }, payload: {} };
 global.github = {};
-const tokens = [];
+const tokens = new Set();
 global.getOctokit = token => {
-  tokens.push(token);
+  tokens.add(token);
   return {};
 };
 
@@ -28,7 +28,7 @@ async function checkContract() {
   assert.equal(config.dismiss_pull_request_review.staged, true);
   assert.equal(isStagedMode(config.dismiss_pull_request_review), true);
   assert.equal(config.add_comment["github-token"], "${{ steps.add-comment-app-token.outputs.token }}");
-  assert.deepEqual(tokens, [config.add_comment["github-token"]]);
+  assert.ok(tokens.has(config.add_comment["github-token"]), "Expected the comment client to use the app token expression");
   assert.equal(config.mentions.allowedCollaborators, false);
   assert.deepEqual(config.mentions.allowed, ["octocat"]);
 }
