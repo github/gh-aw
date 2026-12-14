@@ -32,8 +32,14 @@ reuse a failed destination or substitute an unreviewed JAR or checksum.
 ## Establish the model
 
 - Read the model README, `.tla` module, `.cfg` configuration, and evidence matrix.
+- Treat `.cfg` as specification input, not just a runner argument. Compare its
+  bounds, behavior specification, and selected checks with the requirements and
+  module definitions. See **Author and review a TLC configuration** below.
 - State finite constants, invariants, fairness assumptions, and temporal
-  properties.
+  properties. Report each required property omitted from the configuration as
+  unchecked, even when TLC succeeds.
+- Require a rationale for changed bounds, removed checks, and
+  `CHECK_DEADLOCK FALSE`; explain the resulting coverage and deadlock limitations.
 
 ## Run bounded checks
 
@@ -56,6 +62,54 @@ tool, and unfinished exploration. A partial search is never a pass.
   regenerate model-derived evidence using the repository's supported commands.
 
 <!-- instruction-prefix-end -->
+
+## Author and review a TLC configuration
+
+The module defines behavior and properties; the TLC `.cfg` binds constants and
+selects the behavior and checks for a finite run. For example, save these files
+as `Counter.tla` and `Counter.cfg` in the same directory:
+
+```tla
+---------------------------- MODULE Counter ----------------------------
+EXTENDS Naturals
+CONSTANT Limit
+VARIABLE x
+Init == x = 0
+Advance == /\ x < Limit
+           /\ x' = x + 1
+Next == Advance \/ (x = Limit /\ UNCHANGED x)
+Spec == Init /\ [][Next]_x /\ WF_x(Advance)
+TypeOK == x \in 0..Limit
+EventuallyDone == <> (x = Limit)
+========================================================================
+```
+
+```cfg
+CONSTANTS Limit = 2
+SPECIFICATION Spec
+INVARIANT TypeOK
+PROPERTY EventuallyDone
+```
+
+Run the pair with the pinned runtime and the direct TLC command below, replacing
+both model paths with these files. TLC checks `TypeOK` and `EventuallyDone` for
+the bound `Limit = 2`. `Spec` includes weak fairness for `Advance`: an action
+that remains continuously enabled must eventually occur. Without that fairness,
+infinite stuttering can invalidate the progress property.
+
+Alternatively, a configuration can select `INIT Init` and `NEXT Next` instead
+of `SPECIFICATION Spec`. `INIT`/`NEXT` alone do not add fairness; use a
+`SPECIFICATION` that includes the required fairness when checking progress.
+Choose one behavior-selection form for a run and review the assumptions it
+includes.
+
+To see why selection matters, copy the configuration, remove only
+`PROPERTY EventuallyDone`, and run TLC with that copy. TLC can still succeed,
+but it has not checked `EventuallyDone`, even though the operator remains in the
+module. Compare the configured checks against the requirements or evidence
+matrix and mark `EventuallyDone` **unchecked** for that run; do not infer it
+from the exit status or from the module definition. Record the modified
+configuration hash and the removed-check rationale alongside the result.
 
 ## Run direct TLC checks
 
