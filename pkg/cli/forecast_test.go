@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,13 +37,20 @@ func TestExtractWorkflowIDFromName(t *testing.T) {
 
 func TestExtractEngineNames(t *testing.T) {
 	t.Parallel()
-	cfg := &workflow.FrontmatterConfig{
-		Engine: map[string]any{
+	assert.Equal(t, []string{"claude", "codex", "copilot"}, extractEngineNames(map[string]any{
+		"engine": map[string]any{
 			"id":       "copilot",
 			"fallback": []any{"claude", map[string]any{"id": "codex"}},
 		},
-	}
-	assert.Equal(t, []string{"claude", "codex", "copilot"}, extractEngineNames(cfg))
+	}))
+	assert.Equal(t, []string{"copilot"}, extractEngineNames(map[string]any{"engine": "copilot"}))
+	assert.Equal(t, []string{"codex"}, extractEngineNames(map[string]any{
+		"engine": map[string]any{"runtime": map[string]any{"id": "codex"}},
+	}))
+	assert.Equal(t, []string{"pi"}, extractEngineNames(map[string]any{
+		"engine": map[string]any{"pi": map[string]any{"model": "gpt-5"}},
+	}))
+	assert.Nil(t, extractEngineNames(map[string]any{"name": "no-engine"}))
 }
 
 // ── RunForecast validation ────────────────────────────────────────────────────

@@ -371,9 +371,9 @@ engine: claude
 	err = state.extractImportFields(content, item, true)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file without inputs")
 
-	// Verify engine was extracted from the cached frontmatter
-	assert.NotEmpty(t, state.acc.engines, "engines should be populated from cached builtin file")
-	assert.Contains(t, state.acc.engines[0], "claude", "engine should be 'claude' from the builtin file")
+	// Verify engine was preserved on the ordered frontmatter from the cached builtin file
+	require.Len(t, state.acc.frontmatters, 1, "frontmatters should be populated from cached builtin file")
+	assert.Equal(t, "claude", state.acc.frontmatters[0].Frontmatter["engine"], "engine should be 'claude' from the builtin file")
 }
 
 // TestExtractAllImportFields_BuiltinWithInputsBypassesCache verifies that builtin files
@@ -407,9 +407,9 @@ engine: copilot
 	err = state.extractImportFields(content, item, true)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file with inputs")
 
-	// Verify engine was still extracted (from direct parse, not cache)
-	assert.NotEmpty(t, state.acc.engines, "engines should be populated even when bypassing cache")
-	assert.Contains(t, state.acc.engines[0], "copilot", "engine should be 'copilot' from the builtin file")
+	// Verify engine was still preserved on the ordered frontmatter (from direct parse, not cache)
+	require.Len(t, state.acc.frontmatters, 1, "frontmatters should be populated even when bypassing cache")
+	assert.Equal(t, "copilot", state.acc.frontmatters[0].Frontmatter["engine"], "engine should be 'copilot' from the builtin file")
 }
 
 func TestValidateImportInputType_Number(t *testing.T) {

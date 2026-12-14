@@ -1224,3 +1224,152 @@ engine: codex
 	assert.NotNil(t, result.agenticEngine)
 	assert.Equal(t, "codex", result.engineSetting)
 }
+
+func TestSetupEngineAndImports_CombinedBFSImportFoldAndMCPTimeouts(t *testing.T) {
+	t.Run("preference-only engine.model in earlier import beats top-level model in later import", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "engine-bfs-pref-first")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "first.md"), []byte(`---
+engine:
+  model: gpt-5-mini
+  mcp:
+    tool-timeout: 2m
+---
+`), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "second.md"), []byte(`---
+model: claude-sonnet-4
+engine:
+  mcp:
+    tool-timeout: 5m
+    session-timeout: 2h
+---
+`), 0600))
+
+		mainContent := `---
+on: workflow_dispatch
+engine: copilot
+imports:
+  - first.md
+  - second.md
+---
+# Main
+`
+		mainFile := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainFile, []byte(mainContent), 0600))
+
+		fm, err := parser.ExtractFrontmatterFromContent(mainContent)
+		require.NoError(t, err)
+		result, err := NewCompiler().setupEngineAndImports(fm, mainFile, []byte(mainContent), tmpDir)
+		require.NoError(t, err)
+		assert.Equal(t, "gpt-5-mini", result.model)
+		assert.True(t, result.modelChoiceDeclared)
+		require.NotNil(t, result.engineConfig)
+		assert.Equal(t, "2m", result.engineConfig.MCPToolTimeout)
+		assert.Equal(t, "2h", result.engineConfig.MCPSessionTimeout)
+	})
+
+	t.Run("top-level model beats preference-only engine.model in same import and main MCP timeout overrides", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "engine-bfs-top-first")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "shared.md"), []byte(`---
+model: claude-sonnet-4
+engine:
+  model: gpt-5-mini
+  mcp:
+    tool-timeout: 2m
+    session-timeout: 2h
+---
+`), 0600))
+
+		mainContent := `---
+on: workflow_dispatch
+engine:
+  id: copilot
+  mcp:
+    tool-timeout: 45s
+imports:
+  - shared.md
+---
+# Main
+`
+		mainFile := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainFile, []byte(mainContent), 0600))
+
+		fm, err := parser.ExtractFrontmatterFromContent(mainContent)
+		require.NoError(t, err)
+		result, err := NewCompiler().setupEngineAndImports(fm, mainFile, []byte(mainContent), tmpDir)
+		require.NoError(t, err)
+		assert.Equal(t, "claude-sonnet-4", result.model)
+		assert.True(t, result.modelChoiceDeclared)
+		require.NotNil(t, result.engineConfig)
+		assert.Equal(t, "45s", result.engineConfig.MCPToolTimeout)
+		assert.Equal(t, "2h", result.engineConfig.MCPSessionTimeout)
+	})
+
+	t.Run("opt-out-only model-routing false import declares choice without selecting an engine", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "engine-bfs-opt-out")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "opt-out.md"), []byte(`---
+model-routing: false
+---
+`), 0600))
+
+		mainContent := `---
+on: workflow_dispatch
+engine: copilot
+imports:
+  - opt-out.md
+---
+# Main
+`
+		mainFile := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainFile, []byte(mainContent), 0600))
+
+		fm, err := parser.ExtractFrontmatterFromContent(mainContent)
+		require.NoError(t, err)
+		result, err := NewCompiler().resolveWorkflowEngine(fm, mainFile, []byte(mainContent), tmpDir, nil)
+		require.NoError(t, err)
+		assert.Empty(t, result.model)
+		assert.True(t, result.modelChoiceDeclared)
+		require.NotNil(t, result.engineConfig)
+		assert.True(t, result.engineConfig.ModelRoutingDisabled)
+		assert.Nil(t, result.engineConfig.ModelRouting)
+	})
+
+	t.Run("engine.models reflects main authored models without adopting builtin definition models", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "engine-authored-models")
+		mainContent := `---
+on: workflow_dispatch
+engine:
+  id: copilot
+  models:
+    default: large
+    supported:
+      - gpt-5.4
+---
+# Main
+`
+		mainFile := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainFile, []byte(mainContent), 0600))
+
+		fm, err := parser.ExtractFrontmatterFromContent(mainContent)
+		require.NoError(t, err)
+		result, err := NewCompiler().setupEngineAndImports(fm, mainFile, []byte(mainContent), tmpDir)
+		require.NoError(t, err)
+		require.NotNil(t, result.engineConfig)
+		assert.Equal(t, ModelSelection{Default: "large", Supported: []string{"gpt-5.4"}}, result.engineConfig.Models)
+
+		agyContent := `---
+on: workflow_dispatch
+engine: agy
+---
+# Agy
+`
+		agyFile := filepath.Join(tmpDir, "agy.md")
+		require.NoError(t, os.WriteFile(agyFile, []byte(agyContent), 0600))
+		agyFM, err := parser.ExtractFrontmatterFromContent(agyContent)
+		require.NoError(t, err)
+		agyResult, err := NewCompiler().setupEngineAndImports(agyFM, agyFile, []byte(agyContent), tmpDir)
+		require.NoError(t, err)
+		require.NotNil(t, agyResult.engineConfig)
+		assert.Empty(t, agyResult.engineConfig.Models.Default)
+		assert.Empty(t, agyResult.engineConfig.Models.Supported)
+	})
+}

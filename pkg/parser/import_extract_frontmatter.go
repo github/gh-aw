@@ -42,14 +42,13 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 	imported.Sequence = acc.nextImportSequence()
 	acc.frontmatters = append(acc.frontmatters, imported)
 
-	// Phase 3: Extract engine configuration (id, runtime, mcp timeouts, model preference).
+	// Phase 3: Validate legacy model-routing warnings and capture declarative engine prerequisites.
 	if warning := LegacyModelRoutingWarning(fm); warning != "" {
 		if disabled, ok := fm["model-routing"].(bool); ok && !disabled {
 			return fmt.Errorf("import %q: use top-level model-routing: false or nested engine.model-routing, not both", item.importPath)
 		}
 		acc.warnings = append(acc.warnings, fmt.Sprintf("import %q: %s", item.importPath, warning))
 	}
-	acc.extractEngineConfig(fm, item.fullPath)
 	if err := acc.extractDetectionPrerequisites(fm); err != nil {
 		return fmt.Errorf("import %q: %w", item.importPath, err)
 	}

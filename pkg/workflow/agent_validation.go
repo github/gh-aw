@@ -235,12 +235,16 @@ func validateMaxToolCallsConfig(engineConfig *EngineConfig, engine CodingAgentEn
 // (behavior-defined engines using the universal-llm-consumer secret strategy)
 // declare a provider-qualified engine.model.
 func (c *Compiler) validateUniversalLLMConsumerModel(frontmatter map[string]any, engine CodingAgentEngine) error {
+	_, engineConfig, model := c.ExtractEngineConfig(frontmatter)
+	return c.validateUniversalLLMConsumerModelConfig(engineConfig, model, engine)
+}
+
+func (c *Compiler) validateUniversalLLMConsumerModelConfig(engineConfig *EngineConfig, model string, engine CodingAgentEngine) error {
 	behaviorEngine, ok := engine.(*BehaviorDefinedEngine)
 	if !ok || !behaviorEngine.usesUniversalLLMConsumer() {
 		return nil
 	}
 
-	_, engineConfig, model := c.ExtractEngineConfig(frontmatter)
 	if engineConfig == nil || strings.TrimSpace(model) == "" {
 		return fmt.Errorf("engine.model is required for engine '%s' and must use provider/model format (for example: copilot/gpt-5, anthropic/claude-sonnet-4, openai/gpt-4.1)", engine.GetID())
 	}

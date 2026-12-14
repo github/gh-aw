@@ -46,7 +46,7 @@ func (c *Compiler) validateEngineBeforeSchema(
 	result *parser.FrontmatterResult,
 	frontmatterForValidation map[string]any,
 ) error {
-	engineValue, ok := frontmatterForValidation["engine"].(string)
+	engineValue, ok := decodeStringEngineName(frontmatterForValidation)
 	// Keep the empty-string default-engine behavior, but let whitespace-only values
 	// fall through to getAgenticEngine so they surface as invalid engine typos.
 	if !ok || engineValue == "" {

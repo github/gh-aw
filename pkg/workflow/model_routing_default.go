@@ -174,11 +174,8 @@ func generateModelRoutingDecisionStep(data *WorkflowData) string {
 // imports choose a model or routing: a top-level or engine model (including
 // aliases, auto, expressions, and empty values), engine.model-routing (including
 // false), fallback models, or a recognized engine.env model override.
-func declaresModelOrRoutingChoice(frontmatter map[string]any, model string, engineSpecs []string, mergedEngineModel string, importedModelChoice bool, modelPolicy modelpolicy.Resolved) bool {
-	if model != "" || mergedEngineModel != "" || importedModelChoice || modelPolicy.DeclaresMainModelOrRoutingChoice() {
-		return true
-	}
-	if engineObj, ok := frontmatter["engine"].(map[string]any); ok && engineObjectDeclaresModelChoice(engineObj) {
+func declaresModelOrRoutingChoice(mainDeclaresChoice bool, model string, engineSpecs []string, mergedEngineModel string, importedModelChoice bool, modelPolicy modelpolicy.Resolved) bool {
+	if mainDeclaresChoice || model != "" || mergedEngineModel != "" || importedModelChoice || modelPolicy.DeclaresMainModelOrRoutingChoice() {
 		return true
 	}
 	for _, spec := range engineSpecs {
@@ -188,32 +185,6 @@ func declaresModelOrRoutingChoice(frontmatter map[string]any, model string, engi
 		}
 		if engineObj, ok := engine.(map[string]any); ok && engineObjectDeclaresModelChoice(engineObj) {
 			return true
-		}
-	}
-	return false
-}
-
-// normalizedEngineObject returns the engine options of an engine object,
-// unwrapping the `engine.pi` form the same way engine extraction does.
-func normalizedEngineObject(engineObj map[string]any) map[string]any {
-	if pi, ok := engineObj["pi"].(map[string]any); ok {
-		return pi
-	}
-	return engineObj
-}
-
-func engineObjectDeclaresModelChoice(engineObj map[string]any) bool {
-	engineObj = normalizedEngineObject(engineObj)
-	for _, key := range []string{"model", "model-routing", "fallback-models"} {
-		if _, ok := engineObj[key]; ok {
-			return true
-		}
-	}
-	if env, ok := engineObj["env"].(map[string]any); ok {
-		for key := range env {
-			if isModelRoutingOverrideEnvKey(key) {
-				return true
-			}
 		}
 	}
 	return false

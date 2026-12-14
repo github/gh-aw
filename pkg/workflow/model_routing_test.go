@@ -1293,7 +1293,8 @@ func TestRecompileDefaultModelRouting_EligibleLocksOnly(t *testing.T) {
 		require.NoError(t, mainPolicy.Validate())
 		resolvedPolicy, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
 		require.NoError(t, err)
-		explicitChoice := declaresModelOrRoutingChoice(result.Frontmatter, "", nil, "", false, resolvedPolicy)
+		mainEngine := NewCompiler().decodeMainEngine(result.Frontmatter, mainPolicy.Model, decodeTopLevelBudgetsCompat(result.Frontmatter))
+		explicitChoice := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, "", nil, "", false, resolvedPolicy)
 		guarded := strings.Contains(lock, "id: "+modelRoutingDecisionStepID)
 		// The dynamic decision step resolves a model expression the workflow declares.
 		if guarded && strings.Contains(lock, "GH_AW_MODEL_SELECTOR:") {
@@ -1412,7 +1413,7 @@ func TestCompileDefaultModelRouting_PiOptOutBeatsImportedRouting(t *testing.T) {
 	})
 	requireNoDefaultRouting(t, compiled)
 	require.True(t, compiled.data.EngineConfig.ModelRoutingDisabled)
-	require.True(t, mainEngineDisablesModelRouting(map[string]any{"engine": map[string]any{"pi": map[string]any{"model-routing": false}}}))
+	require.True(t, engineObjectDisablesModelRouting(map[string]any{"pi": map[string]any{"model-routing": false}}))
 }
 
 // TestCompileDefaultModelRouting_NoticeOncePerCompiledWorkflow emits the notice

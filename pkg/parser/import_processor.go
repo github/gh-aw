@@ -63,31 +63,26 @@ type EnginePrerequisites struct {
 
 // ImportsResult holds the result of processing imports from frontmatter
 type ImportsResult struct {
-	EnginePrerequisites           map[string]EnginePrerequisites
-	Connectors                    []ConnectorImport
-	MergedEngines                 []string               // Merged engine configurations from all imports
-	MergedMarkdown                string                 // Only contains imports WITH inputs (for compile-time substitution)
-	ImportPaths                   []string               // List of import file paths for runtime-import macro generation (replaces MergedMarkdown)
-	PromptImports                 []PromptImportEntry    // Ordered import prompt contributions (runtime-import and inlined markdown interleaved)
-	MergedSteps                   string                 // Merged steps configuration from all imports (excluding copilot-setup-steps)
-	CopilotSetupSteps             string                 // Steps from copilot-setup-steps.yml (inserted at start)
-	MergedPreSteps                string                 // Merged pre-steps configuration from all imports (prepended in order)
-	MergedPreAgentSteps           string                 // Merged pre-agent-steps configuration from all imports (prepended in order)
-	MergedPostSteps               string                 // Merged post-steps configuration from all imports (appended in order)
-	ActionPinSourceVersions       map[string]string      // Inline labels for imported SHA-pinned action references
-	MergedEngineMCPToolTimeout    string                 // First engine.mcp.tool-timeout found across all imports (Go duration string, e.g. "10m")
-	MergedEngineMCPSessionTimeout string                 // First engine.mcp.session-timeout found across all imports (Go duration string, e.g. "4h")
-	MergedEngineModel             string                 // First engine.model found in imports that have no engine.id (model preference without engine selection)
-	EngineModelChoiceDeclared     bool                   // An import declares a top-level model, or a preference-only engine object declares model, model-routing, or fallback-models (including empty values)
-	ImportedFiles                 []string               // List of imported file paths (for manifest)
-	Frontmatters                  []ImportedFrontmatter  // Ordered imported workflow frontmatters after defaults and with: substitution (BFS extraction order)
-	YAMLWorkflowImports           []ImportedYAMLWorkflow // Ordered imported .yml/.yaml workflow payloads (shared BFS encounter order with Frontmatters)
-	MetadataDocuments             map[string]string      // Raw selected Markdown imports, keyed by compiler-resolved path
-	AgentFile                     string                 // Path to custom agent file (if imported)
-	SubAgentModels                []SubAgentModel        // models declared by imported inline agents and agent files
-	SubAgents                     []InlineSubAgent       // imported inline definitions for engine-specific validation
-	AgentImportSpec               string                 // Original import specification for agent file (e.g., "owner/repo/path@ref")
-	RepositoryImports             []string               // List of repository imports (format: "owner/repo@ref") for .github folder merging
+	EnginePrerequisites     map[string]EnginePrerequisites
+	Connectors              []ConnectorImport
+	MergedMarkdown          string                 // Only contains imports WITH inputs (for compile-time substitution)
+	ImportPaths             []string               // List of import file paths for runtime-import macro generation (replaces MergedMarkdown)
+	PromptImports           []PromptImportEntry    // Ordered import prompt contributions (runtime-import and inlined markdown interleaved)
+	MergedSteps             string                 // Merged steps configuration from all imports (excluding copilot-setup-steps)
+	CopilotSetupSteps       string                 // Steps from copilot-setup-steps.yml (inserted at start)
+	MergedPreSteps          string                 // Merged pre-steps configuration from all imports (prepended in order)
+	MergedPreAgentSteps     string                 // Merged pre-agent-steps configuration from all imports (prepended in order)
+	MergedPostSteps         string                 // Merged post-steps configuration from all imports (appended in order)
+	ActionPinSourceVersions map[string]string      // Inline labels for imported SHA-pinned action references
+	ImportedFiles           []string               // List of imported file paths (for manifest)
+	Frontmatters            []ImportedFrontmatter  // Ordered imported workflow frontmatters after defaults and with: substitution (BFS extraction order)
+	YAMLWorkflowImports     []ImportedYAMLWorkflow // Ordered imported .yml/.yaml workflow payloads (shared BFS encounter order with Frontmatters)
+	MetadataDocuments       map[string]string      // Raw selected Markdown imports, keyed by compiler-resolved path
+	AgentFile               string                 // Path to custom agent file (if imported)
+	SubAgentModels          []SubAgentModel        // models declared by imported inline agents and agent files
+	SubAgents               []InlineSubAgent       // imported inline definitions for engine-specific validation
+	AgentImportSpec         string                 // Original import specification for agent file (e.g., "owner/repo/path@ref")
+	RepositoryImports       []string               // List of repository imports (format: "owner/repo@ref") for .github folder merging
 	// RoutingHashImports contains Markdown imports in compiler traversal order.
 	RoutingHashImports []RoutingHashImport
 	// ImportInputs uses map[string]any because input values can be different types (string, number, boolean).
