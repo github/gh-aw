@@ -13,19 +13,21 @@ import (
 // EngineRun describes one engine invocation. Detection must construct its own
 // run rather than inheriting the main agent's tools, mounts or retry policy.
 type EngineRun struct {
-	phase        string
-	detectorPath detectionPath
-	EngineID     string
-	Model        string
-	ModelPolicy  modelpolicy.Resolved
-	PromptPath   string
-	Network      NetworkPermissions
-	Sandbox      SandboxConfig
-	Budgets      budgets.Config
-	EngineConfig
+	phase                          string
+	detectorPath                   detectionPath
+	EngineID                       string
+	Model                          string
+	ModelPolicy                    modelpolicy.Resolved
+	PromptPath                     string
+	Network                        NetworkPermissions
+	Sandbox                        SandboxConfig
+	Budgets                        budgets.Config
+	HarnessMaxRetries              string
+	Env                            map[string]string
 	Tools                          []string
 	MCPServers                     []string
 	SkipQuestions                  []string
+	detectorConfig                 *EngineConfig
 	codexDetectorAWFSandbox        bool
 	hostPublishesDetectorCandidate bool
 }
@@ -42,11 +44,11 @@ func newMainEngineRun(data *WorkflowData) EngineRun {
 		Budgets:       data.Slices.Budgets,
 		Tools:         data.ParsedTools.GetToolNames(),
 		MCPServers:    slices.Sorted(maps.Keys(data.ResolvedMCPServers)),
+		Env:           maps.Clone(getEngineEnvOverrides(data)),
 		SkipQuestions: slices.Clone(data.Slices.SkipIfDecision.Questions),
 	}
 	if data.EngineConfig != nil {
 		run.HarnessMaxRetries = data.EngineConfig.HarnessMaxRetries
-		run.Env = maps.Clone(data.EngineConfig.Env)
 	}
 	return run
 }
@@ -54,9 +56,7 @@ func newMainEngineRun(data *WorkflowData) EngineRun {
 type detectionPath int
 
 const (
-	detectionJobSetup detectionPath = iota
-	bundledSetup
-	inlineDetection
+	inlineDetection detectionPath = iota
 	bundledDetection
 )
 
@@ -83,7 +83,7 @@ func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentE
 		return run
 	}
 
-	c.resolveDetectorVersion(data, &run.EngineConfig)
+	c.resolveDetectorVersion(data, run.detectorConfig)
 	run.PromptPath = constants.ThreatDetectionInputDir
 	run.ModelPolicy.DefaultPricing = data.Slices.ModelPolicy.DefaultPricing
 	run.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, id)
@@ -97,7 +97,7 @@ func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentE
 	return run
 }
 
-func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins actionPinServices) EngineRun {
+func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) EngineRun {
 	agent := &AgentSandboxConfig{
 		Type:            SandboxTypeAWF,
 		ChecksumsSHA256: getAWFChecksumsSHA256(data),
@@ -106,11 +106,10 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	}
 	delete(agent.Images, awfImageRoleRouter)
 	run := EngineRun{
-		phase:        runPhaseDetection,
-		detectorPath: path,
-		EngineID:     id,
-		Sandbox:      SandboxConfig{Agent: agent},
-		Network:      NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
+		phase:    runPhaseDetection,
+		EngineID: id,
+		Sandbox:  SandboxConfig{Agent: agent},
+		Network:  NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
 	}
 	if fw := run.Network.Firewall; fw != nil {
 		agent.Version = fw.Version
@@ -126,21 +125,25 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	} else {
 		run.ModelPolicy.Aliases = MergeImportedModelAliases(nil, nil)
 	}
-	if path == detectionJobSetup {
-		return run
-	}
+	return run
+}
 
-	run.EngineConfig = *resolveExternalDetectorEngineConfig(data, id)
-	run.Env = mergeThreatDetectionEngineEnv(data, id, maps.Clone(run.Env))
+func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins actionPinServices) EngineRun {
+	run := newDetectionBase(data, id, pins)
+	run.detectorPath = path
+	config := resolveExternalDetectorEngineConfig(data, id)
+	run.detectorConfig = config
+	run.Env = mergeThreatDetectionEngineEnv(data, id, maps.Clone(config.Env))
+	run.HarnessMaxRetries = config.HarnessMaxRetries
 	if run.HarnessMaxRetries == "" {
 		run.HarnessMaxRetries = "0"
 	}
 	run.Budgets = buildDetectionBudgets(data)
 	run.Tools = []string{"bash"}
 	if path == inlineDetection {
-		resetDetectionEngineTaskSettings(&run.EngineConfig)
-		if run.APITarget == "" && data.EngineConfig != nil && ResolveEngineID(data) == id {
-			run.APITarget = data.EngineConfig.APITarget
+		resetDetectionEngineTaskSettings(config)
+		if config.APITarget == "" && data.EngineConfig != nil && ResolveEngineID(data) == id {
+			config.APITarget = data.EngineConfig.APITarget
 		}
 		return run
 	}
@@ -148,8 +151,8 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	if id == "gemini" {
 		run.Tools = append(run.Tools, "edit")
 	}
-	if run.deprecatedMaxTurns != "" {
-		run.Budgets.MaxTurns = run.deprecatedMaxTurns
+	if config.deprecatedMaxTurns != "" {
+		run.Budgets.MaxTurns = config.deprecatedMaxTurns
 	}
 	applyDetectorProxyLimit(data, &run.Budgets, id)
 	return run
@@ -157,7 +160,7 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 
 // The shared engine and AWF renderers still require WorkflowData. Start empty
 // and project only the run's policy plus the job context those renderers need.
-func (run *EngineRun) detectionRenderData(data *WorkflowData, pins actionPinServices) *WorkflowData {
+func (run *EngineRun) detectionSetupData(data *WorkflowData, pins actionPinServices) *WorkflowData {
 	d := &WorkflowData{
 		AI:                   run.EngineID,
 		IsDetectionRun:       run.phase == runPhaseDetection,
@@ -183,21 +186,30 @@ func (run *EngineRun) detectionRenderData(data *WorkflowData, pins actionPinServ
 	if len(d.Slices.Sandbox.Agent.Images) == 0 {
 		d.Slices.Sandbox.Agent.Images = buildThreatDetectionContainerImagesWithPins(d, pins)
 	}
-	if run.detectorPath == detectionJobSetup {
+	if run.detectorConfig == nil {
 		return d
 	}
-	config := run.EngineConfig
+	config := *run.detectorConfig
+	config.Env = run.Env
+	config.HarnessMaxRetries = run.HarnessMaxRetries
 	d.EngineConfig = &config
 	d.Tools = make(map[string]any, len(run.Tools))
 	for _, tool := range run.Tools {
-		d.Tools[tool] = map[string]any{}
-	}
-	d.Tools["bash"] = []any{"*"}
-	if run.detectorPath == bundledDetection || run.detectorPath == bundledSetup {
-		configureBundledDetector(data, d)
-		if run.detectorPath == bundledSetup {
-			return d
+		if tool == "bash" {
+			d.Tools[tool] = []any{"*"}
+		} else {
+			d.Tools[tool] = map[string]any{}
 		}
+	}
+	if run.detectorPath == bundledDetection {
+		configureBundledDetector(data, d)
+	}
+	return d
+}
+
+func (run *EngineRun) detectionRenderData(data *WorkflowData, pins actionPinServices) *WorkflowData {
+	d := run.detectionSetupData(data, pins)
+	if run.detectorPath == bundledDetection {
 		// Bundled execution keeps the sandbox version but not legacy firewall arguments.
 		d.Slices.Network.Firewall = nil
 		d.codexDetectorAWFSandbox = run.codexDetectorAWFSandbox

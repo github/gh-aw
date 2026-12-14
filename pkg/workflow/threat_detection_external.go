@@ -123,8 +123,8 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	if engineID == "" {
 		engineID = "claude"
 	}
-	run := newDetectorSetup(data, engineID, detectionJobSetup, pins)
-	return run.detectionRenderData(data, pins)
+	run := newDetectionBase(data, engineID, pins)
+	return run.detectionSetupData(data, pins)
 }
 
 func cloneAgentAPITargets(data *WorkflowData) map[string]*AgentAPIProxyTargetConfig {

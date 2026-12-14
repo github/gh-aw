@@ -163,8 +163,8 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 
 func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID string, pins actionPinServices) *WorkflowData {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
-	run := newDetectorSetup(data, engineID, bundledSetup, pins)
-	return run.detectionRenderData(data, pins)
+	run := newDetectorSetup(data, engineID, bundledDetection, pins)
+	return run.detectionSetupData(data, pins)
 }
 
 func configureBundledDetector(data, d *WorkflowData) {
