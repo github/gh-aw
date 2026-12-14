@@ -4,10 +4,12 @@ package workflow
 
 import (
 	"crypto/sha256"
+	"flag"
 	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,21 +38,18 @@ engine:
 // Review intentional compiler changes before refreshing with:
 // go test ./pkg/workflow -run '^TestCompilerHostContract$' -update
 func TestCompilerHostContract(t *testing.T) {
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(key, "GH_AW_") || strings.HasPrefix(key, "GITHUB_") {
-			t.Setenv(key, "")
+	// Debug loggers read the environment at package init, before t.Setenv can
+	// prevent timed debug messages from interleaving with compiler diagnostics.
+	if os.Getenv("GH_AW_TEST_HOST_CONTRACT") != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$", "-update="+flag.Lookup("update").Value.String())
+		cmd.Env = []string{
+			"GH_AW_TEST_HOST_CONTRACT=1", "GH_HOST=github.com", "GH_AW_DEFAULT_UTC=+00:00",
+			"NO_COLOR=1", "PATH=", "HOME=.", "TZ=UTC", "TMPDIR=" + t.TempDir(),
 		}
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", out)
+		return
 	}
-	t.Setenv("GH_HOST", "github.com")
-	t.Setenv("NO_COLOR", "1")
-	t.Setenv("GH_AW_DEFAULT_UTC", "+00:00")
-	t.Setenv("PATH", "")
-	t.Setenv("HOME", ".")
-	defer SetVersion(GetVersion())
-	SetVersion("dev")
-	defer SetIsRelease(IsRelease())
-	SetIsRelease(false)
 
 	transport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = transport })
@@ -111,15 +110,19 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 
 	var output string
 	var err error
+	c := newHostContractCompiler(host, path)
 	stderr := testutil.CaptureStderr(t, func() {
-		output, err = compileContractHost(host, path, source)
+		output, err = compileContractHost(c, host, path, source)
 	})
-	fmt.Fprintf(baseline, "stderr: %q\n", stderr)
+	fmt.Fprintf(baseline, "stderr: %q\n", filepath.ToSlash(stderr))
+	for _, d := range c.GetDiagnostics() {
+		fmt.Fprintf(baseline, "diagnostic: %s %s %q\n", filepath.ToSlash(d.Path), d.Level, d.Message)
+	}
 	if name == "invalid" {
 		require.Error(t, err)
 		require.Empty(t, output)
 		require.ErrorContains(t, err, "Found 2 dispatch-workflow errors:")
-		fmt.Fprintf(baseline, "error: %q\n", err.Error())
+		fmt.Fprintf(baseline, "error: %q\n", filepath.ToSlash(err.Error()))
 	} else {
 		require.NoError(t, err, "%s", stderr)
 		if host == "file" {
@@ -140,7 +143,7 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 	require.Equal(t, want, hostContractTree(t))
 }
 
-func compileContractHost(host, path, source string) (string, error) {
+func newHostContractCompiler(host, path string) *Compiler {
 	var c *Compiler
 	if host == "verification" {
 		c = NewAuthorizationVerificationCompiler(".")
@@ -156,6 +159,10 @@ func compileContractHost(host, path, source string) (string, error) {
 	c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 	c.engineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
 	c.SetRepositorySlug("example/project")
+	return c
+}
+
+func compileContractHost(c *Compiler, host, path, source string) (string, error) {
 	switch host {
 	case "file":
 		return "", c.CompileWorkflow(path)
