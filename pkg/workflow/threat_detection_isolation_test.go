@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -894,6 +895,35 @@ Analyze outputs.
 				if tc.wantCandidateCopy {
 					require.Contains(t, execStep, hostInstall)
 					require.Contains(t, execStep, candidateCopy)
+					t.Run("sandbox does not launch without the catalog", func(t *testing.T) {
+						bash, err := exec.LookPath("bash")
+						if err != nil {
+							t.Skip("bash is required to run the compiled sandbox command")
+						}
+						const homeExport = `export CODEX_HOME=`
+						_, afterHomeExport, found := strings.Cut(execStep, homeExport)
+						require.True(t, found)
+						setup, _, found := strings.Cut(afterHomeExport, `"${RUNNER_TEMP}/gh-aw/threat-detection-runtime/node"`)
+						require.True(t, found)
+						run := func() ([]byte, error) {
+							cmd := exec.Command(bash, "-c", homeExport+setup+`cat "$CODEX_HOME/models.json"; printf 'detector launched'`)
+							cmd.Env = append(os.Environ(), "RUNNER_TEMP="+tmpDir, "RUNNER_TOOL_CACHE="+tmpDir)
+							return cmd.CombinedOutput()
+						}
+						stageDir := filepath.Join(tmpDir, "gh-aw", "mcp-config")
+						require.NoError(t, os.MkdirAll(stageDir, 0o700))
+						require.NoError(t, os.WriteFile(filepath.Join(stageDir, "config.toml"), nil, 0o600))
+
+						output, err := run()
+						require.ErrorAs(t, err, new(*exec.ExitError))
+						require.NotContains(t, string(output), "detector launched")
+
+						const catalog = `{"models":[]}`
+						require.NoError(t, os.WriteFile(filepath.Join(stageDir, "models.json"), []byte(catalog), 0o600))
+						output, err = run()
+						require.NoError(t, err, "%s", output)
+						require.Equal(t, catalog+"detector launched", string(output))
+					})
 				} else {
 					require.NotContains(t, execStep, hostInstall)
 					require.NotContains(t, execStep, candidateCopy)
