@@ -188,6 +188,18 @@ describe("stageRoutingSubagents", () => {
     });
   });
 
+  it("passes only admitted, successfully staged size bindings to launch", () => {
+    const root = makeTempDir("stage-routing-sizes-");
+    const githubEnv = path.join(root, "env");
+    writeAgentFile(path.join(root, "helper.agent.md"), "---\nname: reviewer\nmodel: medium\n---\nReview.");
+    writeAgentFile(path.join(root, "shadowed.agent.md"), "---\nmodel: large\n---\nCheck.");
+    writeAgentFile(path.join(root, "large.agent.md"), `---\nmodel: small\n---\n${"x".repeat(1_048_576)}`);
+    writeAgentFile(path.join(root, "explicit.agent.md"), "---\nmodel: router\n---\nCheck.");
+    const staged = stageRoutingSubagents({ srcDir: root, outputFile: path.join(root, "out.json"), provider: "copilot", autoStems: ["helper", "large"], githubEnv });
+    expect(Object.keys(staged)).toEqual(["explicit", "reviewer"]);
+    expect(fs.readFileSync(githubEnv, "utf8")).toBe("GH_AW_ROUTED_SIZE_ALIASES=reviewer=medium\n");
+  });
+
   it("prioritizes explicit router roles and caps auto roles by filename stem", () => {
     const root = makeTempDir("stage-routing-cap-");
     const srcDir = path.join(root, "src");

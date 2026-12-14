@@ -27,6 +27,44 @@ var modelRouterValueLog = logger.New("workflow:model_router_value")
 // routerModelGoal is the routing goal every router value uses.
 const routerModelGoal = "cost"
 
+func sizeAliasMode(data *EngineRun, model string) string {
+	if data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled || len(data.EngineConfig.FallbackModels) > 0 ||
+		data.Slices.ModelPolicy.HasCustomAlias(model) || enclavesEnabled(data) {
+		return ""
+	}
+	switch model {
+	case "small":
+		return "economy"
+	case "medium":
+		return "balanced"
+	case "large":
+		return "robust"
+	default:
+		return ""
+	}
+}
+
+func (c *Compiler) applySizeAliasRouting(data *WorkflowData) {
+	run := engineSettings(data)
+	mode := sizeAliasMode(run, data.Model)
+	if mode == "" || isModelRoutingEnabled(run) {
+		return
+	}
+	// Size aliases share the sidecar's provider and version gates, not auto's
+	// GitHub-only restriction. Validate the tentative main choice separately.
+	if _, err := subagentRoutingWorkflowEligibility(run, data.EngineConfig.ID, nil); err != nil {
+		return
+	}
+	authored := data.Model
+	data.Model = ""
+	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, requested: "router/" + mode}
+	if reason := modelRoutingValidationFailure(c, data, conciseValidationReason); reason != "" {
+		data.Model = authored
+		data.EngineConfig.ModelRouting = nil
+		modelRouterValueLog.Printf("Preserving size alias %q: %s", authored, reason)
+	}
+}
+
 // routerModelValues maps each router value to its model-routing mode, in documentation order.
 var routerModelValues = []struct {
 	value string

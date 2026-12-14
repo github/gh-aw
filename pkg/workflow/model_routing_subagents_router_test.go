@@ -12,6 +12,59 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSizeAliasRouting(t *testing.T) {
+	const child = "\n## agent: `helper`\n---\ndescription: Helps\nmodel: %s\n---\nReview the diff.\n"
+	for _, tc := range []struct{ engine, alias, mode, provider string }{
+		{"copilot", "small", "economy", "copilot"},
+		{"\n  id: copilot\n  copilot-sdk: true", "medium", "balanced", "copilot"},
+		{"claude", "large", "robust", "anthropic"},
+		{"codex", "medium", "balanced", "openai"},
+		{"pi", "small", "economy", "copilot"},
+	} {
+		t.Run(tc.engine, func(t *testing.T) {
+			source := routerValueBase + "engine: " + tc.engine + "\nmodel: " + tc.alias + "\n---\nMain.\n" + fmt.Sprintf(child, tc.alias)
+			compiled := compileDefaultRoutingSource(t, source)
+			objective, _ := routedObjective(t, compiled)
+			require.Equal(t, tc.mode, objective["mode"])
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "`+tc.provider+`"`)
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "helper"`)
+		})
+	}
+
+	for name, config := range map[string]string{
+		"opt-out":                    "engine: copilot\nmodel-routing: false\n",
+		"shadowed even if identical": "engine: copilot\nmodels:\n  small: [mini]\n",
+		"old pin":                    "engine: copilot\nsandbox:\n  agent:\n    id: awf\n    version: v0.29.24\n",
+		"no catalogue":               "engine:\n  id: copilot\n  model-catalog: false\n",
+		"fallback chain":             "engine:\n  id: copilot\n  fallback-models: [gpt-5.4]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			compiled := compileDefaultRoutingSource(t, routerValueBase+config+"model: small\n---\nMain.\n"+fmt.Sprintf(child, "small"))
+			requireNoDefaultRouting(t, compiled)
+			require.Equal(t, "small", compiled.data.Model)
+			require.NotContains(t, compiled.lock, "GH_AW_ROUTING_SUBAGENTS_FILE")
+		})
+	}
+
+	t.Run("explicit child does not override opt-out", func(t *testing.T) {
+		source := routerValueBase + "engine: copilot\nmodel-routing: false\nmodel: gpt-5.4\n---\nMain.\n" + fmt.Sprintf(child, "small") +
+			"\n## agent: `other`\n---\nmodel: router/economy\n---\nCheck.\n"
+		compiled := compileDefaultRoutingSource(t, source)
+		require.NoError(t, compiled.err)
+		require.Contains(t, compiled.lock, "subagentsFile")
+		require.NotContains(t, compiled.lock, "GH_AW_ROUTING_SUBAGENTS_AUTO")
+	})
+
+	t.Run("only direct bare unshadowed sizes", func(t *testing.T) {
+		source := routerValueBase + "engine: copilot\nmodels:\n  auto: [mini]\n  custom: [small]\nmodel: large?effort=high\n---\nMain.\n" + fmt.Sprintf(child, "medium") +
+			"\n## agent: `custom`\n---\nmodel: custom\n---\nCheck.\n\n## agent: `fixed`\n---\nmodel: small?effort=low\n---\nCheck.\n"
+		compiled := compileDefaultRoutingSource(t, source)
+		require.NoError(t, compiled.err)
+		require.Equal(t, "large?effort=high", compiled.data.Model)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "helper"`)
+	})
+}
+
 func TestInlineSubAgentRouterValues_CompiledEngines(t *testing.T) {
 	tests := []struct {
 		name           string

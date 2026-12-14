@@ -224,7 +224,7 @@ func TestResolve_AliasPrecedence(t *testing.T) {
 		resolved, err := Resolve(Config{}, nil, ResolveOptions{BuiltinAliases: builtins})
 		require.NoError(t, err)
 		assert.Equal(t, builtins, resolved.Aliases)
-		assert.False(t, resolved.HasCustomAutoAlias())
+		assert.False(t, resolved.HasCustomAlias("auto"))
 	})
 
 	t.Run("builtin then first import wins then main wins", func(t *testing.T) {
@@ -246,7 +246,7 @@ func TestResolve_AliasPrecedence(t *testing.T) {
 		assert.Equal(t, []string{"copilot/imp1-team"}, resolved.Aliases["team"])
 		assert.Equal(t, []string{"copilot/imp2-extra"}, resolved.Aliases["extra"])
 		assert.Equal(t, []string{"copilot/builtin-sonnet"}, resolved.Aliases["sonnet"])
-		assert.True(t, resolved.HasCustomAutoAlias())
+		assert.True(t, resolved.HasCustomAlias("auto"))
 		// Builtin map must not be mutated.
 		assert.Equal(t, []string{"copilot/builtin-opus"}, builtins["opus"])
 	})

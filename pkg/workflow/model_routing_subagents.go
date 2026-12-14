@@ -1,7 +1,7 @@
 // This file implements compiler-side eligibility, provider resolution, and AWF
 // router-sidecar wiring for routed inline sub-agents: explicit router values
 // (`router`, `router/economy`, `router/balanced`, `router/robust`) and
-// unshadowed `auto` (including matching `<provider>/auto` and `auto?effort=...`)
+// unshadowed size aliases or `auto` (including matching `<provider>/auto` and `auto?effort=...`)
 // on eligible workflows without `model-routing: false`.
 
 package workflow
@@ -129,17 +129,11 @@ func isDirectAutoAliasUnshadowed(mappings map[string][]string) bool {
 	return slices.Equal(entries, getBuiltinOnlyAliasMap()["auto"])
 }
 
-// autoRoutedInlineSubAgents returns inline sub-agents declaring unshadowed
-// `auto` (including matching `<provider>/auto` and `auto?effort=...`) that are
-// eligible for host-staged router classification. Opted-out (`model-routing:
-// false`), shadowed `models.auto`, or ineligible workflows/roles roll back
-// cleanly by returning nil without error.
-func autoRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) []inlineSubAgentRoutingInfo {
+// implicitRoutedInlineSubAgentsWithCache admits automatic and size-alias
+// prompts for staging. Explicit router roles always have priority.
+func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) []inlineSubAgentRoutingInfo {
 	data := engineSettings(input)
 	if data == nil || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled {
-		return nil
-	}
-	if !isDirectAutoAliasUnshadowed(data.Slices.ModelPolicy.Aliases) {
 		return nil
 	}
 	agents := inlineSubAgentRoutingMetadata(data)
@@ -162,7 +156,7 @@ func autoRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) [
 	if remaining <= 0 {
 		return nil
 	}
-	// If auto sub-agents are what would activate the router sidecar, verify the
+	// If implicit sub-agents are what would activate the router sidecar, verify the
 	// synthesized image manifest first so legacy image selectors (--image-registry,
 	// ssl-bump, unpinned AWF versions) roll back cleanly instead of failing compile.
 	if !isModelRoutingEnabled(data) && explicitCount == 0 {
@@ -175,31 +169,28 @@ func autoRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) [
 	slices.SortFunc(agents, func(a, b inlineSubAgentRoutingInfo) int {
 		return strings.Compare(a.name, b.name)
 	})
-	var autoRouted []inlineSubAgentRoutingInfo
+	autoEnabled := isDirectAutoAliasUnshadowed(data.Slices.ModelPolicy.Aliases)
+	var admitted []inlineSubAgentRoutingInfo
 	for _, agent := range agents {
-		if len(autoRouted) >= remaining {
+		if len(admitted) >= remaining {
 			break
 		}
-		if !isMatchingAutoSubagentModel(agent.model, provider) {
+		if !(autoEnabled && isMatchingAutoSubagentModel(agent.model, provider)) && sizeAliasMode(data, agent.model) == "" {
 			continue
 		}
 		if !isValidRoutedSubAgentRole(agent.role) || roleCounts[agent.role] > 1 || !hasRoutedSubAgentPrompt(agent, data.EngineConfig.ID) {
 			continue
 		}
-		autoRouted = append(autoRouted, agent)
+		admitted = append(admitted, agent)
 	}
-	return autoRouted
-}
-
-func hasAutoRoutedInlineSubAgentsWithCache(data *EngineRun, cache *ActionCache) bool {
-	return len(autoRoutedInlineSubAgentsWithCache(data, cache)) > 0
+	return admitted
 }
 
 // hasRoutedInlineSubAgentsWithCache reports whether any inline sub-agent is staged for
-// router-backed selection (explicit router values or eligible unshadowed auto).
+// router-backed selection (explicit router values or eligible implicit aliases).
 func hasRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) bool {
 	data := engineSettings(input)
-	return hasExplicitRoutedInlineSubAgents(data) || hasAutoRoutedInlineSubAgentsWithCache(data, cache)
+	return hasExplicitRoutedInlineSubAgents(data) || len(implicitRoutedInlineSubAgentsWithCache(data, cache)) > 0
 }
 
 func routedInlineSubAgentRoles(data *WorkflowData) map[string]string {
@@ -208,6 +199,9 @@ func routedInlineSubAgentRoles(data *WorkflowData) map[string]string {
 
 func routedInlineSubAgentRolesWithCache(data *WorkflowData, cache *ActionCache) map[string]string {
 	roles := make(map[string]string)
+	for _, agent := range implicitRoutedInlineSubAgentsWithCache(data, cache) {
+		roles[agent.name] = agent.role
+	}
 	autoProvider := ""
 	if data.EngineConfig != nil && !data.EngineConfig.ModelRoutingDisabled &&
 		isDirectAutoAliasUnshadowed(data.Slices.ModelPolicy.Aliases) && hasAWFRouterSidecarWithCache(data, cache) {
