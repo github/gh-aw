@@ -7,12 +7,7 @@ import (
 
 var skillsFrontmatterLog = logger.New("workflow:skills_frontmatter")
 
-// SkillReference is a compatibility alias for skills.Reference until 02p
-// switches downstream compiler readers directly onto the skills slice.
-type SkillReference = skills.Reference
-
-// parsedSkillRefSpec is a compatibility projection of skills.ParsedSpec used by
-// plugin helpers and skills readers until 01z and 02p migrate them.
+// parsedSkillRefSpec is the compatibility view used by plugin installation.
 type parsedSkillRefSpec struct {
 	trimmed      string
 	repoPath     string
