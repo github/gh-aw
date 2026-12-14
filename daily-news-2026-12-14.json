@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-14",
+  "latest_release": "v1.4.12",
+  "also_released_today": "v1.4.11",
+  "theme": "compiler feature-slice migration plus Cloud Hypervisor KVM groundwork",
+  "human_open_issues": ["88366", "88240"],
+  "human_open_prs": ["88327", "88374", "88313", "87345"]
+}
