@@ -82,6 +82,13 @@ func piConfiguredModelEndpoint(data *EngineRun) string {
 	}
 }
 
+func copilotSDKRoutingEndpoint(data *EngineRun) string {
+	if data != nil && isCopilotSDKMode(data) && data.EngineConfig != nil && data.EngineConfig.LLMProvider == LLMProviderAnthropic {
+		return "/v1/messages"
+	}
+	return ""
+}
+
 // modelRoutingEngineEndpointsForWorkflow returns the static AWF routing endpoints
 // from data/model_routing_engines.json narrowed by workflow configuration (shared
 // across routed and non-routed launches).
@@ -91,13 +98,8 @@ func modelRoutingEngineEndpointsForWorkflow(engineName string, data *EngineRun) 
 	if !ok {
 		return nil
 	}
-	switch normalized {
-	case "copilot":
-		if data != nil && isCopilotSDKMode(data) && data.EngineConfig != nil && data.EngineConfig.LLMProvider == LLMProviderAnthropic {
-			return []string{"/v1/messages"}
-		}
-	case "pi":
-		if ep := piConfiguredModelEndpoint(data); ep != "" {
+	if endpoint := builtinEnginePolicies[normalized].routing.configuredEndpoint; endpoint != nil {
+		if ep := endpoint(data); ep != "" {
 			return []string{ep}
 		}
 	}

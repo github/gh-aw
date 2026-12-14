@@ -8,7 +8,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 var codexEngineLog = logger.New("workflow:codex_engine")
@@ -46,16 +45,17 @@ func NewCodexEngine() *CodexEngine {
 			experimental:     false,
 			ghSkillAgentName: "codex",
 			capabilities: EngineCapabilities{
-				ToolsAllowlist:   true,
-				MCP:              true,
-				WebFetchFallback: true,
-				GitHubCLIProxy:   true,
-				MaxTurns:         true,  // AWF max-turns is supported for Codex runs
-				MaxContinuations: false, // Codex does not support --max-autopilot-continues-style continuation mode
-				WebSearch:        true,  // Codex has built-in web-search support
-				NativeAgentFile:  false, // Codex does not support agent file natively; the compiler prepends the agent file content to prompt.txt
-				BashDisable:      true,  // Codex can fully refuse shell execution via `-c features.shell_tool=false`, though it cannot enforce a per-command allowlist
-				Plugins:          true,  // Codex CLI loads Agent Plugins through a generated local marketplace and "codex plugin add"
+				ToolsAllowlist:           true,
+				MCP:                      true,
+				MCPBootstrapWithFirewall: true,
+				WebFetchFallback:         true,
+				GitHubCLIProxy:           true,
+				MaxTurns:                 true,  // AWF max-turns is supported for Codex runs
+				MaxContinuations:         false, // Codex does not support --max-autopilot-continues-style continuation mode
+				WebSearch:                true,  // Codex has built-in web-search support
+				NativeAgentFile:          false, // Codex does not support agent file natively; the compiler prepends the agent file content to prompt.txt
+				BashDisable:              true,  // Codex can fully refuse shell execution via `-c features.shell_tool=false`, though it cannot enforce a per-command allowlist
+				Plugins:                  true,  // Codex CLI loads Agent Plugins through a generated local marketplace and "codex plugin add"
 			},
 			dedicatedLLMGatewayPort: constants.CodexLLMGatewayPort,
 		},
@@ -78,6 +78,13 @@ func (e *CodexEngine) GetModelEnvVarName() string {
 // engine.provider (or engine.model-provider) override always takes precedence.
 func (e *CodexEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderOpenAI)
+}
+
+func configureCodexDetection(run *EngineRun, _ *WorkflowData) {
+	if run.EngineConfig.LLMProvider == "" &&
+		(isOpenAIWIFWithAWF(run) || isAzureOIDCWithAWF(run) || NewCodexEngine().ResolveLLMProvider(run) != LLMProviderGitHub) {
+		run.EngineConfig.LLMProvider = LLMProviderOpenAI
+	}
 }
 
 func codexDaybreakBlueEnabled(input engineInput) bool {
@@ -582,7 +589,7 @@ func applyCodexModelEnv(env map[string]string, workflowData *EngineRun, modelCon
 	}
 	if modelConfigured {
 		if containsExpression(workflowData.Model) {
-			env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpressionEmptyFallback(modelEnvVar, compilerenv.DefaultModelCodex)
+			env[constants.EnvVarModelFallback] = builtinEnginePolicies["codex"].modelFallbackExpression(modelEnvVar)
 		}
 		model := codexModelID(workflowData.Model)
 		codexEngineLog.Printf("Setting %s env var for model: %s", modelEnvVar, model)
@@ -590,7 +597,7 @@ func applyCodexModelEnv(env map[string]string, workflowData *EngineRun, modelCon
 		guardImplicitRoutingModelEnv(env, workflowData, modelEnvVar)
 		return
 	}
-	env[modelEnvVar] = compilerenv.BuildModelOverrideExpressionEmptyFallback(modelEnvVar, compilerenv.DefaultModelCodex)
+	env[modelEnvVar] = builtinEnginePolicies["codex"].modelFallbackExpression(modelEnvVar)
 	guardImplicitRoutingModelEnv(env, workflowData, constants.EnvVarModelAgentCodex)
 }
 

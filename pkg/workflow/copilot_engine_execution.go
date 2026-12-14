@@ -684,24 +684,26 @@ func (e *CopilotEngine) addCopilotModelEnv(env map[string]string, workflowData *
 	if isModelRoutingUnconditional(workflowData) {
 		return
 	}
+	policy := builtinEnginePolicies["copilot"]
 	// Set the model environment variable.
 	// The model is always passed via the native COPILOT_MODEL env var, which the Copilot CLI reads directly.
 	// When model is not configured, map the GitHub org variable to COPILOT_MODEL so users can set a default.
 	if modelConfigured {
 		if containsExpression(workflowData.Model) {
-			fallbackModel := constants.CopilotBYOKDefaultModel
 			if workflowRunPhase(workflowData) == runPhaseDetection {
 				catalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
-				fallbackModel = compilerenv.ResolveDefaultDetectionModel(builtinDetectionModel(e, catalogDisabled))
+				fallback := compilerenv.ResolveDefaultDetectionModel(builtinDetectionModel(e, catalogDisabled))
+				env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpression(modelEnvVar, policy.defaultVar, fallback)
+			} else {
+				env[constants.EnvVarModelFallback] = policy.modelFallbackExpression(modelEnvVar)
 			}
-			env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpression(modelEnvVar, compilerenv.DefaultModelCopilot, fallbackModel)
 		}
 		copilotExecLog.Printf("Setting %s env var for model: %s", constants.CopilotCLIModelEnvVar, workflowData.Model)
 		env[constants.CopilotCLIModelEnvVar] = workflowData.Model
 		guardImplicitRoutingModelEnv(env, workflowData, constants.CopilotCLIModelEnvVar)
 		return
 	}
-	env[constants.CopilotCLIModelEnvVar] = compilerenv.BuildModelOverrideExpression(modelEnvVar, compilerenv.DefaultModelCopilot, constants.CopilotBYOKDefaultModel)
+	env[constants.CopilotCLIModelEnvVar] = policy.modelFallbackExpression(modelEnvVar)
 	guardImplicitRoutingModelEnv(env, workflowData, constants.CopilotCLIModelEnvVar)
 }
 

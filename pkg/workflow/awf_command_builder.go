@@ -196,18 +196,8 @@ func validateAWFCommandConfig(config AWFCommandConfig) error {
 }
 
 func usesBuiltInEngineHarness(engineName, engineCommand string) bool {
-	switch engineName {
-	case "claude":
-		return strings.Contains(engineCommand, "claude_harness.cjs")
-	case "codex":
-		return strings.Contains(engineCommand, "codex_harness.cjs")
-	case "copilot":
-		return strings.Contains(engineCommand, "copilot_harness.cjs")
-	case "gemini", "pi":
-		return strings.Contains(engineCommand, "shell_harness.cjs")
-	default:
-		return false
-	}
+	harness := builtinEnginePolicies[engineName].harness
+	return harness != "" && strings.Contains(engineCommand, harness)
 }
 
 func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDind bool, arcDindDockerHostProbe string) (string, string) {

@@ -116,6 +116,15 @@ type EngineCapabilities struct {
 	// MCP reports whether the engine supports MCP servers directly.
 	MCP bool
 
+	// MCPBootstrapWithFirewall requires proxy configuration even without servers.
+	MCPBootstrapWithFirewall bool
+
+	// MCPGatewayTopologyHost keeps the isolated gateway hostname instead of localhost.
+	MCPGatewayTopologyHost bool
+
+	// RemoteGitHubTokenAlias exposes the remote MCP token under the CLI's legacy name.
+	RemoteGitHubTokenAlias bool
+
 	// GitHubCLIProxy includes GitHub in explicit tools.cli-proxy mounts.
 	GitHubCLIProxy bool
 

@@ -8,7 +8,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 var compilerYamlLookupsLog = logger.New("workflow:compiler_yaml_lookups")
@@ -108,49 +107,13 @@ func getDefaultCopilotCLIVersion(config *EngineConfig) string {
 // Returns "agent" for other known engines whose model is dynamically determined by the AI provider,
 // or empty string for custom/unknown engines.
 func getDefaultAgentModel(engineID string) string {
-	switch engineID {
-	case string(constants.CopilotEngine):
-		return constants.CopilotBYOKDefaultModel
-	case string(constants.ClaudeEngine), string(constants.GeminiEngine), string(constants.PiEngine):
-		return constants.AgentDefaultModel
-	case string(constants.CodexEngine):
-		return constants.CodexDefaultModel
-	case string(constants.AgyEngine):
-		return constants.AgyDefaultModel
-	default:
-		return ""
-	}
+	return builtinEnginePolicies[engineID].displayModel
 }
 
 // getDefaultModelOverrideVar returns the enterprise override variable used for the engine's
 // default model fallback when the GH_AW_MODEL_AGENT/DETECTION_* variable is unset.
 func getDefaultModelOverrideVar(engineID string) string {
-	switch engineID {
-	case string(constants.CopilotEngine):
-		return compilerenv.DefaultModelCopilot
-	case string(constants.ClaudeEngine):
-		return compilerenv.DefaultModelClaude
-	case string(constants.CodexEngine):
-		return compilerenv.DefaultModelCodex
-	default:
-		return ""
-	}
-}
-
-// mainAgentModelFallbackExpression returns the GH_AW_MODEL_FALLBACK expression the
-// engine's main-agent step uses when the configured model is an expression that
-// resolves empty, or "" for engines without model variables.
-func mainAgentModelFallbackExpression(engineID string) string {
-	switch engineID {
-	case string(constants.CopilotEngine):
-		return compilerenv.BuildModelOverrideExpression(constants.EnvVarModelAgentCopilot, compilerenv.DefaultModelCopilot, constants.CopilotBYOKDefaultModel)
-	case string(constants.ClaudeEngine):
-		return compilerenv.BuildModelOverrideExpression(constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
-	case string(constants.CodexEngine):
-		return compilerenv.BuildModelOverrideExpressionEmptyFallback(constants.EnvVarModelAgentCodex, compilerenv.DefaultModelCodex)
-	default:
-		return ""
-	}
+	return builtinEnginePolicies[engineID].defaultVar
 }
 
 // versionToGitRef converts a compiler version string to a valid git ref for use
