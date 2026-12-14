@@ -54,7 +54,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 	if strings.Contains(runtimeImportValidationSeed, "{{#runtime-import") || strings.Contains(runtimeImportValidationSeed, "{{#import") {
 		workflowLog.Printf("Validating runtime-import files")
 		workspaceDir := resolveWorkspaceRoot(markdownPath)
-		subAgentWarnings, err := validateRuntimeImportFiles(runtimeImportValidationSeed, workspaceDir)
+		subAgentWarnings, err := validateRuntimeImportFiles(&c.workflowReads, runtimeImportValidationSeed, workspaceDir)
 		// Emit best-effort sub-agent frontmatter warnings through the normal warning path
 		// so they are counted and consistently formatted with all other warnings.
 		for _, w := range subAgentWarnings {

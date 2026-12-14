@@ -315,10 +315,10 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 
 		hash, err := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, hashSettings, baseDir, cache, parser.DefaultFileReader)
+				return parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, hashSettings, baseDir, cache, c.workflowReads.readHashFile)
 			},
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, hashSettings, cache, parser.DefaultFileReader)
+				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, hashSettings, cache, c.workflowReads.readHashFile)
 			},
 		)
 		if err != nil {
@@ -348,7 +348,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 				data.routingHashImports,
 				baseDir,
 				cache,
-				parser.DefaultFileReader,
+				c.workflowReads.readHashFile,
 			)
 			if rErr != nil {
 				return "", nil, nil, fmt.Errorf("workflow YAML generation requires a stable routing generation hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, rErr)
@@ -361,7 +361,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		// by the frontmatter hash. This enables stale-check: full detection.
 		bHash, bErr := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, parser.DefaultFileReader)
+				return parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, c.workflowReads.readHashFile)
 			},
 			func() (string, error) {
 				return parser.ComputeBodyHashFromFile(markdownPath)

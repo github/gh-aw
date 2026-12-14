@@ -200,7 +200,7 @@ func TestPopulateCallWorkflowFiles_ResolvesPaths(t *testing.T) {
 		},
 	}
 
-	populateCallWorkflowFiles(data, markdownPath)
+	populateCallWorkflowFiles(new(workflowReadRecorder), data, markdownPath)
 
 	assert.Equal(t, "./.github/workflows/worker-a.lock.yml", data.SafeOutputs.CallWorkflow.WorkflowFiles["worker-a"], "Should use .lock.yml for worker-a")
 	assert.Equal(t, "./.github/workflows/worker-b.yml", data.SafeOutputs.CallWorkflow.WorkflowFiles["worker-b"], "Should use .yml for worker-b")

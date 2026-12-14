@@ -60,19 +60,19 @@ func TestResolveWorkQueueWorkerSource(t *testing.T) {
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "generated.lock.yml"), nil, 0o600))
 
-	sourcePath, err := resolveWorkQueueWorkerSource("worker", markdownPath)
+	sourcePath, err := resolveWorkQueueWorkerSource(new(workflowReadRecorder), "worker", markdownPath)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join(dir, "worker.md"), sourcePath)
 
-	sourcePath, err = resolveWorkQueueWorkerSource("ordinary", markdownPath)
+	sourcePath, err = resolveWorkQueueWorkerSource(new(workflowReadRecorder), "ordinary", markdownPath)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join(dir, "ordinary.md"), sourcePath)
 
-	sourcePath, err = resolveWorkQueueWorkerSource("generated", markdownPath)
+	sourcePath, err = resolveWorkQueueWorkerSource(new(workflowReadRecorder), "generated", markdownPath)
 	require.ErrorIs(t, err, errNotCompilerManagedWorkQueueTarget)
 	require.Empty(t, sourcePath)
 
-	sourcePath, err = resolveWorkQueueWorkerSource("../outside", markdownPath)
+	sourcePath, err = resolveWorkQueueWorkerSource(new(workflowReadRecorder), "../outside", markdownPath)
 	require.ErrorContains(t, err, "path traversal not allowed")
 	require.Empty(t, sourcePath)
 }
@@ -92,6 +92,7 @@ func TestWorkQueueDispatchTargetsMustBeCompilerManagedWorkers(t *testing.T) {
 	}
 	compiler := NewCompiler()
 	require.NoError(t, compiler.validateWorkQueueTargets(dispatcher("worker"), markdownPath))
+	require.True(t, compiler.ReadOtherWorkflow())
 	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("ordinary"), markdownPath),
 		"work-queue: approved target \"ordinary\" must declare tools.work-queue.worker: true; ordinary delegated workflows have no Claim-scoped delivery adapter")
 	require.EqualError(t, compiler.validateWorkQueueTargets(dispatcher("../outside"), markdownPath),
@@ -421,7 +422,7 @@ func TestWorkQueueWorkerDiscoveryWithSplitImportedBackoff(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "worker.md"), []byte(workerSource), 0o600))
 
 	dispatcherPath := filepath.Join(dir, "dispatcher.md")
-	workers, err := discoverWorkQueueWorkers(dispatcherPath, false)
+	workers, err := discoverWorkQueueWorkers(new(workflowReadRecorder), dispatcherPath, false)
 	require.NoError(t, err)
 	require.Equal(t, []string{"worker"}, workers)
 

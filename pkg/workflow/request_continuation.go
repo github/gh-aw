@@ -230,7 +230,7 @@ func (c *Compiler) validateRequestContinuationRoute(data *WorkflowData, markdown
 		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			return errors.New("safe-outputs.request-continuation.route: dispatch is not supported for workflow_call workflows; the follow-up must be dispatched by the repository that owns the target")
 		}
-		file, awContext, err := resolveRequestContinuationDispatchTarget(config.Workflow, markdownPath, c.getSharedImportCache())
+		file, awContext, err := resolveRequestContinuationDispatchTarget(&c.workflowReads, config.Workflow, markdownPath, c.getSharedImportCache())
 		if err != nil {
 			return err
 		}
@@ -249,7 +249,7 @@ func (c *Compiler) validateRequestContinuationRoute(data *WorkflowData, markdown
 // resolveRequestContinuationDispatchTarget resolves one local workflow ID with the
 // dispatch-workflow resolution order (.lock.yml, plain YAML, same-batch Markdown) and
 // checks it can be called with exactly gh_aw_continuation (plus compiler-filled aw_context).
-func resolveRequestContinuationDispatchTarget(name, markdownPath string, caches ...*parser.ImportCache) (string, bool, error) {
+func resolveRequestContinuationDispatchTarget(reads *workflowReadRecorder, name, markdownPath string, caches ...*parser.ImportCache) (string, bool, error) {
 	field := "safe-outputs.request-continuation.workflow"
 	if name == "" || !requestContinuationWorkflowIDPattern.MatchString(name) || strings.Contains(name, "..") {
 		return "", false, fmt.Errorf("%s: must be one literal workflow ID in this repository", field)
@@ -257,7 +257,7 @@ func resolveRequestContinuationDispatchTarget(name, markdownPath string, caches 
 	if name == getCurrentWorkflowName(markdownPath) || name == GetWorkflowIDFromPath(markdownPath) {
 		return "", false, fmt.Errorf("%s: %q is this workflow; a continuation must dispatch a different workflow", field, name)
 	}
-	target, err := findWorkflowFile(name, markdownPath)
+	target, err := findWorkflowFile(reads, name, markdownPath)
 	if err != nil {
 		return "", false, fmt.Errorf("%s: %w", field, err)
 	}
@@ -401,6 +401,7 @@ func validateRequestContinuationReceiverInputs(inputs map[string]any) error {
 // workQueueWorkerContinuationRoute returns the effective request-continuation route of
 // a worker source, resolving imported and included safe outputs as worker compilation does.
 func (c *Compiler) workQueueWorkerContinuationRoute(mdPath string) (string, error) {
+	c.workflowReads.read = true
 	content, err := os.ReadFile(mdPath) // #nosec G304 -- discovered in the compiled workflow's own directory
 	if err != nil {
 		return "", err
