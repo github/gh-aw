@@ -4,7 +4,7 @@
 //
 // This file validates steps used in the agent job, including:
 //   - Main frontmatter steps (under the 'steps' key)
-//   - Imported steps merged from shared workflows (MergedSteps)
+//   - Imported steps from shared Markdown workflows (ImportsResult.Frontmatters)
 //
 // # Checkout Credential Validation
 //
@@ -14,7 +14,7 @@
 //   - In strict mode: raises a compilation error
 //   - In non-strict mode: emits a warning
 //
-// Only the agent job is checked (frontmatter 'steps' and imported MergedSteps).
+// Only the agent job is checked (frontmatter 'steps' and imported Markdown 'steps').
 // Custom jobs defined under 'jobs:' are not affected by this validation.
 //
 // For general validation, see validation.go.
@@ -28,11 +28,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/goccy/go-yaml"
-
 	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/parser"
 )
 
 var importedStepsValidationLog = logger.New("workflow:imported_steps_validation")
@@ -52,40 +51,34 @@ func (c *Compiler) validateImportedStepsNoAgenticSecrets(engineConfig *EngineCon
 //
 // This validates steps from:
 //   - The main frontmatter 'steps' section (agent job steps)
-//   - Imported steps merged from shared workflows (MergedSteps)
+//   - Imported steps from shared Markdown workflows (ImportsResult.Frontmatters)
 //
 // In strict mode this returns an error; in non-strict mode it emits a warning.
 // Only applies to the agent job. Custom jobs under 'jobs:' are not checked.
-func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any, mergedSteps string) error {
+func (c *Compiler) validateCheckoutPersistCredentials(frontmatter map[string]any, importsResult *parser.ImportsResult) error {
 	importedStepsValidationLog.Printf("Validating checkout persist-credentials in agent job steps (strict=%v)", c.strictMode)
 
 	var offendingStepNames []string
-
-	// Check main frontmatter steps (agent job steps defined in the main workflow)
-	if stepsValue, exists := frontmatter["steps"]; exists {
-		if steps, ok := stepsValue.([]any); ok {
-			for _, step := range steps {
-				if stepMap, ok := step.(map[string]any); ok {
-					if checkoutMissingPersistCredentialsFalse(stepMap) {
-						offendingStepNames = append(offendingStepNames, stepDisplayName(stepMap))
-					}
+	checkSteps := func(raw any) {
+		steps, ok := raw.([]any)
+		if !ok {
+			return
+		}
+		for _, step := range steps {
+			if stepMap, ok := step.(map[string]any); ok {
+				if checkoutMissingPersistCredentialsFalse(stepMap) {
+					offendingStepNames = append(offendingStepNames, stepDisplayName(stepMap))
 				}
 			}
 		}
 	}
 
-	// Check imported steps merged from shared workflow files
-	if mergedSteps != "" {
-		var importedSteps []any
-		if err := yaml.Unmarshal([]byte(mergedSteps), &importedSteps); err == nil {
-			for _, step := range importedSteps {
-				if stepMap, ok := step.(map[string]any); ok {
-					if checkoutMissingPersistCredentialsFalse(stepMap) {
-						offendingStepNames = append(offendingStepNames, stepDisplayName(stepMap))
-					}
-				}
-			}
-		}
+	// Check main frontmatter steps (agent job steps defined in the main workflow)
+	checkSteps(frontmatter["steps"])
+
+	// Check imported steps from shared workflow files in dependency order
+	for _, imported := range importsResult.FrontmattersInDependencyOrder() {
+		checkSteps(imported.Frontmatter["steps"])
 	}
 
 	if len(offendingStepNames) == 0 {

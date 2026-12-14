@@ -9,6 +9,9 @@
 package parser
 
 import (
+	"cmp"
+	"slices"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/types"
 )
@@ -41,6 +44,9 @@ type ImportedFrontmatter struct {
 	// Sequence records the shared breadth-first encounter order across Markdown
 	// and YAML workflow imports.
 	Sequence int
+	// DependencyOrder records the 1-based topological (dependency-first) order
+	// of this Markdown import so step sections preserve setup/teardown order.
+	DependencyOrder int
 }
 
 // ImportedYAMLWorkflow holds one imported GitHub Actions .yml/.yaml workflow's
@@ -69,11 +75,6 @@ type ImportsResult struct {
 	MergedMarkdown                string                 // Only contains imports WITH inputs (for compile-time substitution)
 	ImportPaths                   []string               // List of import file paths for runtime-import macro generation (replaces MergedMarkdown)
 	PromptImports                 []PromptImportEntry    // Ordered import prompt contributions (runtime-import and inlined markdown interleaved)
-	MergedSteps                   string                 // Merged steps configuration from all imports (excluding copilot-setup-steps)
-	CopilotSetupSteps             string                 // Steps from copilot-setup-steps.yml (inserted at start)
-	MergedPreSteps                string                 // Merged pre-steps configuration from all imports (prepended in order)
-	MergedPreAgentSteps           string                 // Merged pre-agent-steps configuration from all imports (prepended in order)
-	MergedPostSteps               string                 // Merged post-steps configuration from all imports (appended in order)
 	ActionPinSourceVersions       map[string]string      // Inline labels for imported SHA-pinned action references
 	MergedEngineMCPToolTimeout    string                 // First engine.mcp.tool-timeout found across all imports (Go duration string, e.g. "10m")
 	MergedEngineMCPSessionTimeout string                 // First engine.mcp.session-timeout found across all imports (Go duration string, e.g. "4h")
@@ -99,6 +100,20 @@ type ImportsResult struct {
 	// (e.g. unknown frontmatter fields in inline sub-agent blocks). Callers should surface
 	// these to the user but must not treat them as compilation failures.
 	Warnings []string
+}
+
+// FrontmattersInDependencyOrder returns imported Markdown frontmatters sorted
+// so dependencies precede the files that import them. When DependencyOrder is
+// unset (all zero, as in minimal unit tests), entries keep their slice order.
+func (r *ImportsResult) FrontmattersInDependencyOrder() []ImportedFrontmatter {
+	if r == nil || len(r.Frontmatters) == 0 {
+		return nil
+	}
+	ordered := slices.Clone(r.Frontmatters)
+	slices.SortStableFunc(ordered, func(a, b ImportedFrontmatter) int {
+		return cmp.Compare(a.DependencyOrder, b.DependencyOrder)
+	})
+	return ordered
 }
 
 // ImportInputDefinition defines an input parameter for a shared workflow import.

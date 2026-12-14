@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-func (state *importBFSState) extractImportFields(content []byte, item importQueueItem, includeOrderedSteps bool) error {
+func (state *importBFSState) extractImportFields(content []byte, item importQueueItem) error {
 	acc := state.acc
 	parserLog.Printf("Extracting all import fields: path=%s, section=%s, inputs=%d, content_size=%d bytes", item.fullPath, item.sectionName, len(item.inputs), len(content))
 
@@ -54,16 +54,9 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 		return fmt.Errorf("import %q: %w", item.importPath, err)
 	}
 
-	// Phase 4: Extract scalar and builder-based configuration fields.
-
-	// Phase 5: Extract pre-steps in BFS order and validate imported env conflicts.
-	acc.appendYAMLBuilderField(fm, "pre-steps", &acc.preStepsBuilder)
+	// Phase 4: Validate imported env conflicts.
 	if err := validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath); err != nil {
 		return err
-	}
-
-	if includeOrderedSteps {
-		acc.extractOrderedStepFields(fm)
 	}
 
 	return nil
