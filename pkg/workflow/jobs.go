@@ -75,6 +75,9 @@ type Job struct {
 	actionsCondition           bool
 	experimentsBrokerReporter  bool
 	stepSlots                  []jobStepSlot
+	checkoutStepStarts         []stepFragmentPosition
+	checkoutOrigins            []int // Source line of each owned step; zero for other steps.
+	emittedCheckoutOrigins     []int
 	// Actions contributes trailing typed steps, and typed conditions,
 	// environment values, and output bindings. It is lowered after all job
 	// augmentation so output references can derive dependencies centrally.
@@ -114,6 +117,11 @@ func (job *Job) insertLegacySteps(at int, steps []string) {
 	for i := range job.stepSlots {
 		if job.stepSlots[i].before >= at {
 			job.stepSlots[i].before += len(steps)
+		}
+	}
+	for i, start := range job.checkoutStepStarts {
+		if at <= start.fragment {
+			job.checkoutStepStarts[i].fragment += len(steps)
 		}
 	}
 }
@@ -264,11 +272,14 @@ func (jm *JobManager) WriteJobsYAML(b *strings.Builder) {
 	// jobOrder is kept sorted alphabetically by AddJob
 	for _, jobName := range jm.jobOrder {
 		job := jm.jobs[jobName]
+		job.emittedCheckoutOrigins = job.checkoutOrigins
 		if strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" &&
 			(job.Name != string(constants.ReportExperimentsJobName) || job.experimentsBrokerReporter) {
 			var jobYAML strings.Builder
 			jm.renderJobTo(&jobYAML, job)
-			b.WriteString(renderStepForRunner(jobYAML.String(), job.RunsOn, job.Name))
+			rendered, origins := renderStepForRunnerWithOrigins(jobYAML.String(), job.RunsOn, job.Name, job.checkoutOrigins)
+			job.emittedCheckoutOrigins = origins
+			b.WriteString(rendered)
 			continue
 		}
 		jm.renderJobTo(b, job)

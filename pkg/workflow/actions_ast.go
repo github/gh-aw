@@ -173,21 +173,29 @@ func indexJobSteps(job *actions.Job, legacy []string, slots []jobStepSlot) error
 
 // Parse only the syntax of a segment; decoding it would lose shared anchors.
 func countLegacySteps(legacy []string) (int, error) {
+	sequence, err := parseLegacyStepSequence(legacy)
+	if err != nil || sequence == nil {
+		return 0, err
+	}
+	return len(sequence.Values), nil
+}
+
+func parseLegacyStepSequence(legacy []string) (*ast.SequenceNode, error) {
 	if len(legacy) == 0 {
-		return 0, nil
+		return nil, nil
 	}
 	source, err := yamlparser.ParseBytes([]byte(strings.Join(legacy, "")), 0)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	if len(source.Docs) == 0 || source.Docs[0].Body == nil {
-		return 0, nil
+		return nil, nil
 	}
 	sequence, ok := source.Docs[0].Body.(*ast.SequenceNode)
 	if !ok {
-		return 0, errors.New("expected a sequence of complete legacy steps")
+		return nil, errors.New("expected a sequence of complete legacy steps")
 	}
-	return len(sequence.Values), nil
+	return sequence, nil
 }
 
 func copyEnclosingJobSettings(job *actions.Job, original *Job, typed *actions.Job) {
@@ -268,6 +276,7 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 	}
 	job.Steps = slices.Clone(job.Steps)
 	job.stepSlots = slices.Clone(job.stepSlots)
+	job.checkoutStepStarts = slices.Clone(job.checkoutStepStarts)
 	for i, slot := range job.stepSlots {
 		if err := job.lowerStepSlot(slot, resolved); err != nil {
 			return err

@@ -691,7 +691,7 @@ func TestGenerateMainJobSteps(t *testing.T) {
 			data := tt.setupData()
 			var yaml strings.Builder
 
-			err := compiler.generateMainJobSteps(&yaml, data)
+			err := compiler.generateMainJobSteps(&yaml, data, nil)
 
 			if tt.shouldError {
 				require.Error(t, err, "expected error but got none")
@@ -730,7 +730,7 @@ func TestGenerateMainJobStepsWithDevMode(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode")
 	result := yaml.String()
@@ -765,7 +765,7 @@ func TestGenerateMainJobStepsArcDindRedirectsToolCacheToRunnerTemp(t *testing.T)
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -808,7 +808,7 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -858,7 +858,7 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -905,7 +905,7 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -938,7 +938,7 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -965,7 +965,7 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -1006,7 +1006,7 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err)
 
 	result := yaml.String()
@@ -1043,7 +1043,7 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error in dev mode with gh-aw runtime")
 
 	result := yaml.String()
@@ -1072,7 +1072,7 @@ func TestGenerateMainJobStepsStepOrdering(t *testing.T) {
 	}
 
 	var yaml strings.Builder
-	err := compiler.generateMainJobSteps(&yaml, data)
+	err := compiler.generateMainJobSteps(&yaml, data, nil)
 
 	// Should not error - step ordering should be valid
 	require.NoError(t, err, "step ordering validation should pass")
@@ -1252,7 +1252,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data)
+		err := compiler.generateMainJobSteps(&yaml, data, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1272,7 +1272,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data)
+		err := compiler.generateMainJobSteps(&yaml, data, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1287,7 +1287,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		data := makeData(nil)
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data)
+		err := compiler.generateMainJobSteps(&yaml, data, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1304,7 +1304,7 @@ func TestGenerateMainJobStepsRestoreActionsFolder(t *testing.T) {
 		})
 
 		var yaml strings.Builder
-		err := compiler.generateMainJobSteps(&yaml, data)
+		err := compiler.generateMainJobSteps(&yaml, data, nil)
 		require.NoError(t, err, "generateMainJobSteps should not error")
 
 		result := yaml.String()
@@ -1343,7 +1343,7 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 	}
 
 	var buf strings.Builder
-	err := compiler.generateMainJobSteps(&buf, data)
+	err := compiler.generateMainJobSteps(&buf, data, nil)
 	require.NoError(t, err, "generateMainJobSteps should not error")
 
 	result := buf.String()
