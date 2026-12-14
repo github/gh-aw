@@ -79,7 +79,8 @@ func TestResolveDetectionJobTimeoutValue(t *testing.T) {
 			},
 		}
 		assert.Equal(t, "25", resolveDetectionJobTimeoutValue(data))
-		assert.Equal(t, "25", resolveStepTimeoutValue(testRun(runPhaseDetection, &WorkflowData{Jobs: data.Jobs})))
+		run := newDetectionBase(data, "copilot", actionPinServices{})
+		assert.Equal(t, "25", resolveStepTimeoutValue(run))
 	})
 }
 
