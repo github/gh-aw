@@ -1,7 +1,8 @@
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -10,7 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 )
 
-var metricsLog = logger.New("workflow:metrics")
+var metricsLog = logger.New("agentlogs:metrics")
 
 // ToolCallInfo represents statistics for a single tool
 type ToolCallInfo struct {
@@ -75,7 +76,7 @@ func ExtractJSONMetrics(line string, verbose bool) LogMetrics {
 	}
 
 	// Extract token usage from various possible fields and structures
-	if tokens := ExtractJSONTokenUsage(jsonData); tokens > 0 {
+	if tokens := extractJSONTokenUsage(jsonData); tokens > 0 {
 		metrics.TokenUsage = tokens
 	}
 
@@ -87,8 +88,8 @@ func ExtractJSONMetrics(line string, verbose bool) LogMetrics {
 	return metrics
 }
 
-// ExtractJSONTokenUsage extracts token usage from JSON data
-func ExtractJSONTokenUsage(data map[string]any) int {
+// extractJSONTokenUsage extracts token usage from JSON data
+func extractJSONTokenUsage(data map[string]any) int {
 	// Prefer explicit input+output sums at the top-level
 	inputTop := typeutil.ConvertToInt(data["input_tokens"])
 	outputTop := typeutil.ConvertToInt(data["output_tokens"])
@@ -201,8 +202,8 @@ func ExtractJSONCost(data map[string]any) float64 {
 	return 0
 }
 
-// FinalizeToolMetricsOptions holds the options for FinalizeToolMetrics
-type FinalizeToolMetricsOptions struct {
+// finalizeToolMetricsOptions holds the options for finalizeToolMetrics
+type finalizeToolMetricsOptions struct {
 	Metrics         *LogMetrics
 	ToolCallMap     map[string]*ToolCallInfo
 	CurrentSequence []string
@@ -210,10 +211,10 @@ type FinalizeToolMetricsOptions struct {
 	TokenUsage      int
 }
 
-// FinalizeToolMetrics completes the metric collection process by finalizing sequences,
+// finalizeToolMetrics completes the metric collection process by finalizing sequences,
 // converting tool call maps to sorted slices, and optionally counting errors using patterns.
-// This function is called by engine-specific ParseLogMetrics implementations to avoid code duplication.
-func FinalizeToolMetrics(opts FinalizeToolMetricsOptions) {
+// This function is called by engine-specific decoder implementations to avoid code duplication.
+func finalizeToolMetrics(opts finalizeToolMetricsOptions) {
 	// Add final sequence if any
 	if len(opts.CurrentSequence) > 0 {
 		opts.Metrics.ToolSequences = append(opts.Metrics.ToolSequences, opts.CurrentSequence)
@@ -239,15 +240,15 @@ func FinalizeToolMetrics(opts FinalizeToolMetricsOptions) {
 		}
 	})
 
-	metricsLog.Printf("FinalizeToolMetrics: turns=%d, tokenUsage=%d, toolCalls=%d, sequences=%d",
+	metricsLog.Printf("finalizeToolMetrics: turns=%d, tokenUsage=%d, toolCalls=%d, sequences=%d",
 		opts.Metrics.Turns, opts.Metrics.TokenUsage, len(opts.Metrics.ToolCalls), len(opts.Metrics.ToolSequences))
 }
 
-// FinalizeToolCallsAndSequence completes the tool call and sequence finalization.
+// finalizeToolCallsAndSequence completes the tool call and sequence finalization.
 // Use this function when the engine extracts token usage and turns from structured result entries,
 // rather than accumulating them during line-by-line log parsing. This is a lighter version of
-// FinalizeToolMetrics for engines that do not need to finalize token usage and turns here.
-func FinalizeToolCallsAndSequence(
+// finalizeToolMetrics for engines that do not need to finalize token usage and turns here.
+func finalizeToolCallsAndSequence(
 	metrics *LogMetrics,
 	toolCallMap map[string]*ToolCallInfo,
 	currentSequence []string,
@@ -274,5 +275,29 @@ func FinalizeToolCallsAndSequence(
 		}
 	})
 
-	metricsLog.Printf("FinalizeToolCallsAndSequence: toolCalls=%d, sequences=%d", len(metrics.ToolCalls), len(metrics.ToolSequences))
+	metricsLog.Printf("finalizeToolCallsAndSequence: toolCalls=%d, sequences=%d", len(metrics.ToolCalls), len(metrics.ToolSequences))
+}
+
+// PrettifyToolName removes "mcp__" prefix and formats tool names nicely
+func PrettifyToolName(toolName string) string {
+	// Handle MCP tools: "mcp__github__search_issues" -> "github_search_issues"
+	// Avoid colons and leave underscores as-is
+	if withoutPrefix, hasPrefix := strings.CutPrefix(toolName, "mcp__"); hasPrefix {
+		parts := strings.Split(toolName, "__")
+		if len(parts) >= 3 {
+			provider := parts[1]
+			method := strings.Join(parts[2:], "_")
+			return fmt.Sprintf("%s_%s", provider, method)
+		}
+		// If format is unexpected, just remove the mcp__ prefix
+		return withoutPrefix
+	}
+
+	// Handle bash specially - keep as "bash"
+	if strings.EqualFold(toolName, "bash") {
+		return "bash"
+	}
+
+	// Return other tool names as-is
+	return toolName
 }

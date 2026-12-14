@@ -1,4 +1,4 @@
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"

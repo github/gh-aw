@@ -196,30 +196,6 @@ func normalizeHeredocDelimiters(content string) string {
 	return heredocDelimiterRE.ReplaceAllString(content, "GH_AW_${1}_NORM_EOF")
 }
 
-// PrettifyToolName removes "mcp__" prefix and formats tool names nicely
-func PrettifyToolName(toolName string) string {
-	// Handle MCP tools: "mcp__github__search_issues" -> "github_search_issues"
-	// Avoid colons and leave underscores as-is
-	if withoutPrefix, hasPrefix := strings.CutPrefix(toolName, "mcp__"); hasPrefix {
-		parts := strings.Split(toolName, "__")
-		if len(parts) >= 3 {
-			provider := parts[1]
-			method := strings.Join(parts[2:], "_")
-			return fmt.Sprintf("%s_%s", provider, method)
-		}
-		// If format is unexpected, just remove the mcp__ prefix
-		return withoutPrefix
-	}
-
-	// Handle bash specially - keep as "bash"
-	if strings.EqualFold(toolName, "bash") {
-		return "bash"
-	}
-
-	// Return other tool names as-is
-	return toolName
-}
-
 // SanitizeWorkflowIDForCacheKey sanitizes a workflow ID for use in cache keys.
 // It removes all hyphens and converts to lowercase to create a filesystem-safe identifier.
 // Example: "Smoke-Copilot" -> "smokecopilot"

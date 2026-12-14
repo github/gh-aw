@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"strings"
@@ -205,8 +205,7 @@ func TestCopilotParseWireRequestResponses(t *testing.T) {
 }
 2026-01-01T00:00:00.005Z [DEBUG] Workflow completed`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	// Verify turns and token counts
 	if metrics.Turns != 2 {
@@ -292,8 +291,7 @@ func TestCopilotInfoLinesDoNotBreakToolParsing(t *testing.T) {
 2026-01-01T00:00:00.002Z [INFO] --- End of group ---
 2026-01-01T00:00:00.003Z [DEBUG] Workflow completed`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	if len(metrics.ToolCalls) == 0 {
 		t.Fatal("Expected tool calls to be extracted despite [INFO] line; got 0")
@@ -364,8 +362,7 @@ func TestCopilotWireRequestBeforeDataBlock(t *testing.T) {
 }
 2026-01-01T00:00:00.004Z [DEBUG] Workflow completed`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	var bashInfo *ToolCallInfo
 	for i := range metrics.ToolCalls {

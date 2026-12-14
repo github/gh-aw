@@ -1,10 +1,9 @@
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -115,25 +114,25 @@ func isTimestampedDebugLine(line string, marker string) bool {
 	return strings.HasPrefix(rest, marker)
 }
 
-var copilotLogsLog = logger.New("workflow:copilot_logs")
+var copilotLogsLog = logger.New("agentlogs:copilot_logs")
 
-// SessionEntry represents a single entry in a Copilot session JSONL file
-type SessionEntry struct {
+// sessionEntry represents a single entry in a Copilot session JSONL file
+type sessionEntry struct {
 	Type     string          `json:"type"`
 	Subtype  string          `json:"subtype,omitempty"`
-	Message  *SessionMessage `json:"message,omitempty"`
-	Usage    *SessionUsage   `json:"usage,omitempty"`
+	Message  *sessionMessage `json:"message,omitempty"`
+	Usage    *sessionUsage   `json:"usage,omitempty"`
 	NumTurns int             `json:"num_turns,omitempty"`
 	RawData  map[string]any  `json:"-"`
 }
 
-// SessionMessage represents the message field in session entries
-type SessionMessage struct {
-	Content []SessionContent `json:"content"`
+// sessionMessage represents the message field in session entries
+type sessionMessage struct {
+	Content []sessionContent `json:"content"`
 }
 
-// SessionContent represents content items in messages
-type SessionContent struct {
+// sessionContent represents content items in messages
+type sessionContent struct {
 	Type      string         `json:"type"`
 	Text      string         `json:"text,omitempty"`
 	ID        string         `json:"id,omitempty"`
@@ -143,15 +142,15 @@ type SessionContent struct {
 	Content   string         `json:"content,omitempty"`
 }
 
-// SessionUsage represents token usage in a session result entry
-type SessionUsage struct {
+// sessionUsage represents token usage in a session result entry
+type sessionUsage struct {
 	InputTokens  int `json:"input_tokens"`
 	OutputTokens int `json:"output_tokens"`
 }
 
 // parseSessionJSONL attempts to parse the log content as JSONL session format
 // Returns true if successful, false if the format is not recognized
-func (e *CopilotEngine) parseSessionJSONL(logContent string, verbose bool) (LogMetrics, bool) {
+func parseSessionJSONL(logContent string, verbose bool) (LogMetrics, bool) {
 	parser := newCopilotSessionJSONLParser(verbose)
 	for line := range strings.SplitSeq(logContent, "\n") {
 		parser.processLine(line)
@@ -184,7 +183,7 @@ func (p *copilotSessionJSONLParser) processLine(line string) {
 	if trimmedLine == "" || !strings.HasPrefix(trimmedLine, "{") {
 		return
 	}
-	var entry SessionEntry
+	var entry sessionEntry
 	if err := json.Unmarshal([]byte(trimmedLine), &entry); err != nil {
 		return
 	}
@@ -203,7 +202,7 @@ func (p *copilotSessionJSONLParser) processLine(line string) {
 	}
 }
 
-func (p *copilotSessionJSONLParser) handleAssistantEntry(entry SessionEntry) {
+func (p *copilotSessionJSONLParser) handleAssistantEntry(entry sessionEntry) {
 	p.assistantMessageCount++
 	if entry.Message == nil {
 		return
@@ -244,7 +243,7 @@ func copilotSessionInputSize(input map[string]any) int {
 	return len(inputJSON)
 }
 
-func (p *copilotSessionJSONLParser) handleUserEntry(entry SessionEntry) {
+func (p *copilotSessionJSONLParser) handleUserEntry(entry sessionEntry) {
 	if entry.Message == nil {
 		return
 	}
@@ -270,7 +269,7 @@ func (p *copilotSessionJSONLParser) handleUserEntry(entry SessionEntry) {
 	}
 }
 
-func (p *copilotSessionJSONLParser) handleResultEntry(entry SessionEntry) {
+func (p *copilotSessionJSONLParser) handleResultEntry(entry sessionEntry) {
 	if entry.Usage == nil {
 		return
 	}
@@ -292,7 +291,7 @@ func (p *copilotSessionJSONLParser) finalize() (LogMetrics, bool) {
 	}
 	copilotLogsLog.Printf("Session JSONL parsing complete: totalTokenUsage=%d, turns=%d, toolCalls=%d",
 		p.totalTokenUsage, p.turns, len(p.toolCallMap))
-	FinalizeToolMetrics(FinalizeToolMetricsOptions{
+	finalizeToolMetrics(finalizeToolMetricsOptions{
 		Metrics:         &p.metrics,
 		ToolCallMap:     p.toolCallMap,
 		CurrentSequence: p.currentSequence,
@@ -302,7 +301,7 @@ func (p *copilotSessionJSONLParser) finalize() (LogMetrics, bool) {
 	return p.metrics, true
 }
 
-// ParseLogMetrics implements engine-specific log parsing for Copilot CLI.
+// parseCopilot implements engine-specific log parsing for Copilot CLI.
 //
 // Parsing Strategy:
 // 1. First attempts to parse as JSONL session format (from ~/.copilot/session-state/*.jsonl)
@@ -324,9 +323,9 @@ func (p *copilotSessionJSONLParser) finalize() (LogMetrics, bool) {
 // preceded by a [DEBUG] Wire request: block containing the full conversation
 // history, including function_call_output items for completed tool calls.
 // These blocks are parsed to extract tool output sizes and a response preview.
-func (e *CopilotEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
+func parseCopilot(logContent string, verbose bool) LogMetrics {
 	// Try parsing as JSONL session format first
-	if metrics, success := e.parseSessionJSONL(logContent, verbose); success {
+	if metrics, success := parseSessionJSONL(logContent, verbose); success {
 		copilotLogsLog.Printf("Successfully parsed session JSONL format")
 		return metrics
 	}
@@ -334,7 +333,7 @@ func (e *CopilotEngine) ParseLogMetrics(logContent string, verbose bool) LogMetr
 	// Fall back to debug log format parsing
 	copilotLogsLog.Printf("JSONL parsing failed or no entries found, falling back to debug log format")
 
-	state := newCopilotDebugLogParseState(e, verbose)
+	state := newCopilotDebugLogParseState(verbose)
 	for line := range strings.SplitSeq(logContent, "\n") {
 		state.processLine(line)
 	}
@@ -342,7 +341,6 @@ func (e *CopilotEngine) ParseLogMetrics(logContent string, verbose bool) LogMetr
 }
 
 type copilotDebugLogParseState struct {
-	engine           *CopilotEngine
 	metrics          LogMetrics
 	verbose          bool
 	totalTokenUsage  int
@@ -355,9 +353,8 @@ type copilotDebugLogParseState struct {
 	currentWireLines []string
 }
 
-func newCopilotDebugLogParseState(engine *CopilotEngine, verbose bool) *copilotDebugLogParseState {
+func newCopilotDebugLogParseState(verbose bool) *copilotDebugLogParseState {
 	return &copilotDebugLogParseState{
-		engine:      engine,
 		verbose:     verbose,
 		toolCallMap: make(map[string]*ToolCallInfo),
 	}
@@ -444,7 +441,7 @@ func (s *copilotDebugLogParseState) collectWireBlockLine(line string) {
 }
 
 func (s *copilotDebugLogParseState) collectToolCallLine(line string) {
-	if toolName := s.engine.parseCopilotToolCallsWithSequence(line, s.toolCallMap); toolName != "" {
+	if toolName := parseCopilotToolCallsWithSequence(line, s.toolCallMap); toolName != "" {
 		s.currentSequence = append(s.currentSequence, toolName)
 	}
 }
@@ -466,14 +463,14 @@ func (s *copilotDebugLogParseState) flushDataBlock() {
 	if jsonMetrics.EstimatedCost > 0 {
 		s.metrics.EstimatedCost += jsonMetrics.EstimatedCost
 	}
-	s.engine.extractToolCallSizes(jsonStr, s.toolCallMap, s.verbose)
+	extractToolCallSizes(jsonStr, s.toolCallMap, s.verbose)
 	s.inDataBlock = false
 	s.currentJSONLines = nil
 }
 
 func (s *copilotDebugLogParseState) flushWireBlock() {
 	if len(s.currentWireLines) > 0 {
-		s.engine.extractWireRequestOutputs(strings.Join(s.currentWireLines, "\n"), s.toolCallMap, s.verbose)
+		extractWireRequestOutputs(strings.Join(s.currentWireLines, "\n"), s.toolCallMap, s.verbose)
 	}
 	s.inWireBlock = false
 	s.currentWireLines = nil
@@ -487,7 +484,7 @@ func (s *copilotDebugLogParseState) finalize() LogMetrics {
 		s.flushWireBlock()
 	}
 	copilotLogsLog.Printf("Finalized metrics: totalTokenUsage=%d, turns=%d, toolCalls=%d", s.totalTokenUsage, s.turns, len(s.toolCallMap))
-	FinalizeToolMetrics(FinalizeToolMetricsOptions{
+	finalizeToolMetrics(finalizeToolMetricsOptions{
 		Metrics:         &s.metrics,
 		ToolCallMap:     s.toolCallMap,
 		CurrentSequence: s.currentSequence,
@@ -500,7 +497,7 @@ func (s *copilotDebugLogParseState) finalize() LogMetrics {
 // extractToolCallSizes extracts tool call input sizes from Copilot JSON responses.
 // It sanitizes the JSON block first to handle trailing non-JSON log lines (e.g.
 // [INFO] lines that are appended after the closing brace in the wireApi=responses format).
-func (e *CopilotEngine) extractToolCallSizes(jsonStr string, toolCallMap map[string]*ToolCallInfo, verbose bool) {
+func extractToolCallSizes(jsonStr string, toolCallMap map[string]*ToolCallInfo, verbose bool) {
 	clean := sanitizeJSONBlock(jsonStr)
 	if clean == "" {
 		if verbose {
@@ -523,7 +520,7 @@ func (e *CopilotEngine) extractToolCallSizes(jsonStr string, toolCallMap map[str
 			if choiceMap, ok := choice.(map[string]any); ok {
 				if message, ok := choiceMap["message"].(map[string]any); ok {
 					if toolCalls, ok := message["tool_calls"].([]any); ok {
-						e.processToolCalls(toolCalls, toolCallMap, verbose)
+						processToolCalls(toolCalls, toolCallMap, verbose)
 					}
 				}
 			}
@@ -533,13 +530,13 @@ func (e *CopilotEngine) extractToolCallSizes(jsonStr string, toolCallMap map[str
 	// Also check for tool_calls directly in the message (alternative format)
 	if message, ok := data["message"].(map[string]any); ok {
 		if toolCalls, ok := message["tool_calls"].([]any); ok {
-			e.processToolCalls(toolCalls, toolCallMap, verbose)
+			processToolCalls(toolCalls, toolCallMap, verbose)
 		}
 	}
 }
 
 // processToolCalls processes tool_calls array and updates tool call map with sizes
-func (e *CopilotEngine) processToolCalls(toolCalls []any, toolCallMap map[string]*ToolCallInfo, verbose bool) {
+func processToolCalls(toolCalls []any, toolCallMap map[string]*ToolCallInfo, verbose bool) {
 	for _, toolCall := range toolCalls {
 		if tcMap, ok := toolCall.(map[string]any); ok {
 			// Extract function information
@@ -596,7 +593,7 @@ func isWireOutputStub(toolInfo *ToolCallInfo) bool {
 // "input" array. Completed tool calls appear as consecutive function_call / function_call_output
 // pairs, letting us extract both the tool name (from function_call.name) and the tool
 // response (from function_call_output.output) in a single pass.
-func (e *CopilotEngine) extractWireRequestOutputs(jsonStr string, toolCallMap map[string]*ToolCallInfo, verbose bool) {
+func extractWireRequestOutputs(jsonStr string, toolCallMap map[string]*ToolCallInfo, verbose bool) {
 	inputs, ok := parseWireRequestInputs(jsonStr, verbose)
 	if !ok {
 		return
@@ -682,7 +679,7 @@ func recordWireRequestOutput(toolCallMap map[string]*ToolCallInfo, toolName, out
 
 // parseCopilotToolCallsWithSequence extracts tool call information from Copilot CLI log lines and returns tool name.
 // It also updates toolCallMap with the tool execution count for statistics tracking.
-func (e *CopilotEngine) parseCopilotToolCallsWithSequence(line string, toolCallMap map[string]*ToolCallInfo) string {
+func parseCopilotToolCallsWithSequence(line string, toolCallMap map[string]*ToolCallInfo) string {
 	// Look for "Executing tool:" pattern in Copilot logs
 	if strings.Contains(line, "Executing tool:") {
 		// Extract tool name from "Executing tool: <name>" format
@@ -708,22 +705,4 @@ func (e *CopilotEngine) parseCopilotToolCallsWithSequence(line string, toolCallM
 	}
 
 	return ""
-}
-
-// GetLogParserScriptId returns the JavaScript script name for parsing Copilot logs
-func (e *CopilotEngine) GetLogParserScriptId() string {
-	return "parse_copilot_log"
-}
-
-// GetErrorDetectionScriptId returns the JavaScript script name for detecting agent errors
-// from the agent stdio log. The script runs on the host runner after the AWF container exits,
-// allowing it to write GITHUB_OUTPUT values that are not accessible inside the container.
-func (e *CopilotEngine) GetErrorDetectionScriptId() string {
-	return "detect_agent_errors"
-}
-
-// GetLogFileForParsing returns the log directory for Copilot CLI logs
-// Copilot writes detailed debug logs to /tmp/gh-aw/sandbox/agent/logs/
-func (e *CopilotEngine) GetLogFileForParsing() string {
-	return constants.TmpSandboxAgentLogsDir
 }

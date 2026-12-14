@@ -1,4 +1,4 @@
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"
@@ -16,7 +16,6 @@ type codexJSONLogMetrics struct {
 }
 
 type codexJSONMetricsState struct {
-	engine         *CodexEngine
 	parsed         codexJSONLogMetrics
 	tools          map[string]*ToolCallInfo
 	items          map[string]string
@@ -38,16 +37,16 @@ var codexJSONUsageAliases = map[string]string{
 // parseCodexJSONLMetrics accepts native --json records and canonical session
 // snapshots. Result projections replace accounting fields rather than adding a
 // second copy of the native turn usage.
-func (e *CodexEngine) parseCodexJSONLMetrics(content string) codexJSONLogMetrics {
+func parseCodexJSONLMetrics(content string) codexJSONLogMetrics {
 	state := codexJSONMetricsState{
-		engine: e, tools: make(map[string]*ToolCallInfo), items: make(map[string]string),
+		tools: make(map[string]*ToolCallInfo), items: make(map[string]string),
 		completedTurns: make(map[string]struct{}), usage: make(map[string]any),
 	}
 	for index, record := range codexJSONRecords(content) {
 		state.observeRecord(index, record)
 	}
 	state.parsed.metrics.Turns = state.turns
-	FinalizeToolCallsAndSequence(&state.parsed.metrics, state.tools, state.sequence)
+	finalizeToolCallsAndSequence(&state.parsed.metrics, state.tools, state.sequence)
 	return state.parsed
 }
 
@@ -258,7 +257,7 @@ func (state *codexJSONMetricsState) updateToolObservation(info *ToolCallInfo, da
 		if text, ok := output.(string); ok {
 			size = len(text)
 		} else if encoded, err := json.Marshal(output); err == nil {
-			size = state.engine.extractOutputSizeFromJSON(string(encoded))
+			size = extractOutputSizeFromJSON(string(encoded))
 		} else {
 			codexLogsLog.Printf("Could not encode Codex tool output: %v", err)
 		}

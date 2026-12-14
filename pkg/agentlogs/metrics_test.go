@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"
@@ -254,9 +254,9 @@ func TestExtractJSONTokenUsage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := ExtractJSONTokenUsage(tt.data)
+			result := extractJSONTokenUsage(tt.data)
 			if result != tt.expected {
-				t.Errorf("ExtractJSONTokenUsage(%+v) = %d, want %d", tt.data, result, tt.expected)
+				t.Errorf("extractJSONTokenUsage(%+v) = %d, want %d", tt.data, result, tt.expected)
 			}
 		})
 	}
@@ -690,7 +690,7 @@ func TestFinalizeToolMetrics(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			metrics := tt.initialMetrics
 
-			FinalizeToolMetrics(FinalizeToolMetricsOptions{
+			finalizeToolMetrics(finalizeToolMetricsOptions{
 				Metrics:         &metrics,
 				ToolCallMap:     tt.toolCallMap,
 				CurrentSequence: tt.currentSequence,
@@ -785,7 +785,7 @@ func TestFinalizeToolCallsAndSequence(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			metrics := tt.initialMetrics
 
-			FinalizeToolCallsAndSequence(&metrics, tt.toolCallMap, tt.currentSequence)
+			finalizeToolCallsAndSequence(&metrics, tt.toolCallMap, tt.currentSequence)
 
 			if len(metrics.ToolCalls) != tt.expectedToolLen {
 				t.Errorf("Expected %d tool calls, got %d", tt.expectedToolLen, len(metrics.ToolCalls))

@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"testing"
@@ -17,8 +17,7 @@ func TestCopilotSessionJSONLParsing(t *testing.T) {
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool_456","content":"Issue created: #123"}]}}
 {"type":"result","usage":{"input_tokens":150,"output_tokens":50},"num_turns":2}`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	// Verify token usage (input + output)
 	expectedTokens := 200 // 150 input + 50 output
@@ -73,8 +72,7 @@ func TestCopilotSessionJSONLWithDebugLogs(t *testing.T) {
 [DEBUG] Workflow completed
 {"type":"result","usage":{"input_tokens":100,"output_tokens":25},"num_turns":1}`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	// Verify token usage
 	expectedTokens := 125 // 100 input + 25 output
@@ -105,8 +103,7 @@ func TestCopilotSessionJSONLMultipleTurns(t *testing.T) {
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool_3","content":"content"}]}}
 {"type":"result","usage":{"input_tokens":300,"output_tokens":120},"num_turns":3}`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	// Verify token usage
 	expectedTokens := 420 // 300 input + 120 output
@@ -165,8 +162,7 @@ func TestCopilotSessionJSONLFallbackToDebugLog(t *testing.T) {
 2025-09-26T11:13:12.575Z [DEBUG]   }
 2025-09-26T11:13:12.575Z [DEBUG] }`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	// Should successfully parse using debug log fallback
 	expectedTokens := 120
@@ -190,8 +186,7 @@ func TestCopilotSessionJSONLToolSizes(t *testing.T) {
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool_2","content":"This is a much longer output with significantly more content"}]}}
 {"type":"result","usage":{"input_tokens":200,"output_tokens":80},"num_turns":2}`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	// Find Bash tool
 	var bashTool *ToolCallInfo
@@ -230,8 +225,7 @@ func TestCopilotSessionJSONLMissingNumTurns(t *testing.T) {
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"tool_2","content":"contents"}]}}
 {"type":"result","usage":{"input_tokens":500,"output_tokens":50}}`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	// Tokens should still be extracted
 	if metrics.TokenUsage != 550 {
@@ -259,8 +253,7 @@ func TestCopilotSessionJSONLZeroNumTurns(t *testing.T) {
 {"type":"assistant","message":{"content":[{"type":"text","text":"Task complete."}]}}
 {"type":"result","usage":{"input_tokens":300,"output_tokens":30},"num_turns":0}`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	// Turns should fall back to assistant message count (2 assistant entries)
 	if metrics.Turns != 2 {

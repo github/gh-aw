@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 // TestAuditDataJSONIncludesInputSizes verifies that JSON output includes input sizes
@@ -29,7 +28,7 @@ func TestAuditDataJSONIncludesInputSizes(t *testing.T) {
 	}
 
 	metrics := LogMetrics{
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{
 				Name:          "github_issue_read",
 				CallCount:     2,

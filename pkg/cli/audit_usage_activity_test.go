@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +71,7 @@ func TestAuditLedgerActivityFromUsageSummary(t *testing.T) {
 	}, processed.Ledger.Compaction)
 	require.Equal(t, 3, *buildAuditRunSummary(run, processed, results).Ledger.TransactionsAdded)
 
-	data := buildAuditData(context.Background(), processed, workflow.LogMetrics{}, nil)
+	data := buildAuditData(context.Background(), processed, LogMetrics{}, nil)
 	raw, err := json.Marshal(data)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"transactions_added":3`)
