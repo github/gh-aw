@@ -13,7 +13,7 @@ func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
 	return workflowData != nil && workflowData.Slices.Enclaves.HasCloudHypervisor()
 }
 
-const selfHostedEnclaveRequirement = "Cloud Hypervisor enclaves require a GitHub-hosted Ubuntu x86_64 KVM runner or a dedicated self-hosted runner with a verified AWF release newer than v0.29.29 that supports self-hosted enclaves. Omit sandbox.agent.command and pin sandbox.agent.version."
+const selfHostedEnclaveRequirement = "use a GitHub-hosted Ubuntu x86_64 KVM runner or a dedicated self-hosted runner with a verified AWF release newer than v0.29.29 that supports self-hosted Cloud Hypervisor enclaves; omit sandbox.agent.command and pin sandbox.agent.version"
 
 // AWF through v0.29.29 rejects enclaves on its self-hosted profile. For newer
 // pins, require AWF itself to accept the profile rather than assuming support.
