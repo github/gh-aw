@@ -1,6 +1,6 @@
 # Make action pin resolution safe for concurrent compilation
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88623](https://github.com/github/gh-aw/pull/88623)
@@ -19,7 +19,7 @@ Constraints:
 
 - This change does not parallelize the compile command and does not change CLI behavior.
 - The `actions-lock.json` format and orphan-pruning rules do not change.
-- The PR reports that all 381 repository workflows recompile without lock file changes. This ADR does not independently verify that claim.
+- The sequential compiler must continue to recompile the repository workflows without lock-file drift.
 
 ## Decision
 
@@ -47,8 +47,8 @@ Positive:
 Negative:
 
 - The cache now has two views. Any new implicit lookup must go through `pinEntriesLocked`. A lookup that reads `Entries` directly sees live data and becomes order-dependent again.
-- Callers must call `FreezePinView()` at the start of each batch. Without that call, implicit selection stays live. The frozen view is not cleared at the end of a batch, so it persists until the next call.
+- The worker follow-up will call `FreezePinView()` before each parallel batch. The sequential compiler does not call it, so implicit selection stays live there. On a cache with a frozen view, that view persists until the next freeze.
 - The exported maps remain writable, so the single-owner rule depends on documentation and review rather than on the type system.
 - The `lookup` field is a test seam in a production struct.
 
-*Drafted by the Design Decision Gate. Review and complete before merging.*
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
