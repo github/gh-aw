@@ -5,7 +5,7 @@ sidebar:
   order: 820
 ---
 
-Staged mode lets you run a workflow and preview the built-in [safe outputs](/gh-aw/reference/safe-outputs/) it would create — issues, comments, pull requests, and more — without applying those writes. Staged built-in operations are replaced with a detailed 🎭 preview in the GitHub Actions step summary.
+Staged mode lets you run a workflow and preview the built-in [safe outputs](/gh-aw/reference/safe-outputs/) it would create — issues, comments, pull requests, and more — without applying those writes. Staged built-in operations are replaced with a preview in the GitHub Actions step summary. Most previews show targets and metadata, not message bodies.
 
 Use it to review proposed safe outputs before enabling their production writes.
 Staging is not a sandbox: custom jobs, scripts, external MCP servers, custom
@@ -57,33 +57,22 @@ or `--dry-run`.
 
 ## What the Preview Looks Like
 
-The step summary contains a preview for each output type, with every heading marked 🎭:
+Most staged safe outputs get a standard entry in the step summary, in the same layout as a live result. The entry shows the target and any title, labels, or temporary ID that are available. It does not show message bodies, such as an issue body or comment text, because step summaries can expose secrets. A few types use a dedicated preview with more detail: `create-agent-session` shows the task description, and `create-security-advisory` shows its request as JSON with secrets redacted.
+
+For a staged `add-comment`, the entry shows the target, not the comment text:
 
 ```markdown
-## 🎭 Staged Mode: Issue Creation Preview
+<details>
+<summary>✅ Add Comment - Success (Message 1)</summary>
 
-The following 2 issue(s) would be performed if staged mode was disabled:
+### Add Comment
 
-### Operation 1: Add caching layer to database queries
+**Target:** [owner/repo#42](https://github.com/owner/repo/issues/42)
 
-**Type**: create-issue
-**Title**: Add caching layer to database queries
-**Body**:
-Performance profiling shows repeated queries to the users table …
-
-**Additional Fields**:
-- Labels: performance, database
-- Assignees: octocat
-
-### Operation 2: Update connection pool settings
-
-…
-
----
-**Preview Summary**: 2 operations previewed. No GitHub resources were created.
+</details>
 ```
 
-The preview includes every populated field.
+To review the proposed comment, download the `agent` artifact and open `agent_output.json`. See [Artifacts](/gh-aw/reference/artifacts/). Staged entries use the same status labels as live results, so `Success` in a staged run does not mean a write happened.
 
 ## Supported Output Types
 
@@ -91,24 +80,24 @@ All built-in safe output types support staged mode:
 
 | Output type | What the preview shows |
 |---|---|
-| [`create-issue`](/gh-aw/reference/safe-outputs/#issue-creation-create-issue) | Title, body, labels, assignees |
+| [`create-issue`](/gh-aw/reference/safe-outputs/#issue-creation-create-issue) | Title, labels, assignees |
 | [`update-issue`](/gh-aw/reference/safe-outputs/#issue-updates-update-issue) | Target issue, updated fields |
-| [`close-issue`](/gh-aw/reference/safe-outputs/#close-issue-close-issue) | Target issue, closing comment |
-| [`add-comment`](/gh-aw/reference/safe-outputs/#comment-creation-add-comment) | Target issue/PR/discussion, comment body |
+| [`close-issue`](/gh-aw/reference/safe-outputs/#close-issue-close-issue) | Target issue |
+| [`add-comment`](/gh-aw/reference/safe-outputs/#comment-creation-add-comment) | Target issue/PR/discussion |
 | [`add-labels`](/gh-aw/reference/safe-outputs/#add-labels-add-labels) | Target item, labels to add |
 | [`remove-labels`](/gh-aw/reference/safe-outputs/#remove-labels-remove-labels) | Target item, labels to remove |
-| [`create-discussion`](/gh-aw/reference/safe-outputs/#discussion-creation-create-discussion) | Title, body, category |
+| [`create-discussion`](/gh-aw/reference/safe-outputs/#discussion-creation-create-discussion) | Title, category |
 | [`update-discussion`](/gh-aw/reference/safe-outputs/#discussion-updates-update-discussion) | Target discussion, updated fields |
-| [`close-discussion`](/gh-aw/reference/safe-outputs/#close-discussion-close-discussion) | Target discussion, closing comment |
-| [`create-pull-request`](/gh-aw/reference/safe-outputs-pull-requests/#pull-request-creation-create-pull-request) | Title, body, branch, diff |
+| [`close-discussion`](/gh-aw/reference/safe-outputs/#close-discussion-close-discussion) | Target discussion |
+| [`create-pull-request`](/gh-aw/reference/safe-outputs-pull-requests/#pull-request-creation-create-pull-request) | Title, branch, diff |
 | [`update-pull-request`](/gh-aw/reference/safe-outputs/#pull-request-updates-update-pull-request) | Target PR, updated fields |
 | [`close-pull-request`](/gh-aw/reference/safe-outputs/#close-pull-request-close-pull-request) | Target PR |
-| [`create-pull-request-review-comment`](/gh-aw/reference/safe-outputs/#pr-review-comments-create-pull-request-review-comment) | File, line, comment body |
+| [`create-pull-request-review-comment`](/gh-aw/reference/safe-outputs/#pr-review-comments-create-pull-request-review-comment) | File, line |
 | [`push-to-pull-request-branch`](/gh-aw/reference/safe-outputs-pull-requests/#push-to-pr-branch-push-to-pull-request-branch) | Branch, patch summary |
 | [`create-project`](/gh-aw/reference/safe-outputs/#project-creation-create-project) | Project title, description |
 | [`update-project`](/gh-aw/reference/safe-outputs/#project-board-updates-update-project) | Target project, project items and fields to update |
-| [`create-project-status-update`](/gh-aw/reference/safe-outputs/#project-status-updates-create-project-status-update) | Status, body |
-| [`update-release`](/gh-aw/reference/safe-outputs/#release-updates-update-release) | Target release, updated body |
+| [`create-project-status-update`](/gh-aw/reference/safe-outputs/#project-status-updates-create-project-status-update) | Status |
+| [`update-release`](/gh-aw/reference/safe-outputs/#release-updates-update-release) | Target release |
 | [`upload-asset`](/gh-aw/reference/safe-outputs/#asset-uploads-upload-asset) | File names and sizes |
 | [`dispatch-workflow`](/gh-aw/reference/safe-outputs/#workflow-dispatch-dispatch-workflow) | Target workflow, inputs |
 | [`assign-to-agent`](/gh-aw/reference/safe-outputs/#assign-to-agent-assign-to-agent) | Target issue/PR |
