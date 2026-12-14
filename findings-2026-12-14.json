@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-14",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/specs/unified-agent-session-specification.md (first ~150 lines of ~3500 reviewed)",
+      "docs/src/content/docs/blog/2026-11-12-connectors.md"
+    ],
+    "cli": ["gh aw compile (cmd/gh-aw/main.go, help output)"],
+    "messages": [".github/workflows/scooby-doo-dispatcher.md", ".github/workflows/scooby-doo-worker.md"],
+    "validation": ["pkg/workflow/samples_validation.go"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "2026-11-12-connectors.md: clear problem framing, small YAML excerpt, explicit experimental status and prerequisites",
+    "scooby-doo-dispatcher.md: run-failure includes {status}; final-answer contract is explicit about staged intent vs assigned",
+    "samples_validation.go: errors carry yaml key and sample index (safe-outputs.<key>.samples[N])"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "pkg/workflow/samples_validation.go",
+      "priority": "high",
+      "issue": "line 243 unknown-tool error exposes internal path and gives no remedy; line 287 wraps raw jsonschema error that carries inmem:// schema URL; lines 257-265 internal wording. Keep substring 'no MCP tool schema found' (samples_validation_test.go:534) and 'samples[0]' / 'safe-outputs.add-labels.samples[0]' substrings"
+    },
+    {
+      "file": ".github/workflows/scooby-doo-worker.md",
+      "priority": "medium",
+      "issue": "run-started (line 71) copied from dispatcher: says sniffing out Scooby Snacks but worker assigns one issue; run-success (line 72 region) claims handed to Copilot on skip path"
+    }
+  ],
+  "other_observations": [
+    "compile help: --dry-run flag text (line 74 of help output) is ~110 words in one line; already tracked in improvements.json",
+    "compile help line 17 'Unlike gh aw upgrade' sentence placement; already tracked",
+    "Unified Agent Session Spec is ~3500 lines; only front matter/intro sampled, no defects noted there"
+  ],
+  "caveats": "Spec sample was too large to read fully; judged on first 150 lines. Did not run go tests to capture the actual wrapped jsonschema error text; inferred from pkg/parser/schema_errors_test.go:289."
+}

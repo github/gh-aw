@@ -1,6 +1,18 @@
 {
-  "last_updated": "2026-12-12",
+  "last_updated": "2026-12-14",
   "pending_tasks": [
+    {
+      "file": "pkg/workflow/samples_validation.go",
+      "created": "2026-12-14",
+      "status": "pending",
+      "issue": "NOT YET FILED (create_issue was denied in the 2026-12-14 run). Line 287 wraps raw jsonschema error with inmem:// URL and no remedy; line 243 names internal safe_outputs_tools.json path with no remedy; lines 257-265 internal wording. Keep substrings: no MCP tool schema found, samples[0], safe-outputs.add-labels.samples[0]. Run make fmt"
+    },
+    {
+      "file": ".github/workflows/scooby-doo-worker.md",
+      "created": "2026-12-14",
+      "status": "pending",
+      "issue": "NOT YET FILED (see above). run-started (line 71) copied from dispatcher says sniffing out Scooby Snacks but worker assigns one issue; run-success claims hand-off even on the skip/noop path. Recompile after editing (derived lock). Shared noop-path root cause is in notify_comment_error.cjs"
+    },
     {
       "file": "cmd/gh-aw/main.go",
       "created": "2026-12-12",
