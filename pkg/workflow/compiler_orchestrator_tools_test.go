@@ -48,6 +48,33 @@ func TestCompileExcludedEnvWithFrontmatterShorthands(t *testing.T) {
 	}
 }
 
+func TestToolCapabilitiesUseDecodedMainEngine(t *testing.T) {
+	compiler := NewCompiler()
+	dir := t.TempDir()
+	source := &parser.FrontmatterResult{Frontmatter: map[string]any{}}
+	setup := &engineSetupResult{
+		agenticEngine: NewCodexEngine(),
+		importsResult: &parser.ImportsResult{},
+		engineConfig:  &EngineConfig{MaxContinuations: 2, Bare: true},
+	}
+
+	// Imported defaults are not requests from the main workflow.
+	_, err := compiler.resolveToolsConfiguration(source, "", dir, setup)
+	require.NoError(t, err)
+	assert.Zero(t, compiler.GetWarningCount())
+
+	setup.mainEngine.config = &EngineConfig{Bare: true}
+	stderr := testutil.CaptureStderr(t, func() {
+		_, err = compiler.resolveToolsConfiguration(source, "", dir, setup)
+	})
+	require.NoError(t, err)
+	assert.Contains(t, stderr, "does not support bare mode")
+
+	setup.mainEngine.config = &EngineConfig{MaxContinuations: 2}
+	_, err = compiler.resolveToolsConfiguration(source, "", dir, setup)
+	require.ErrorContains(t, err, "max-continuations")
+}
+
 // TestProcessToolsAndMarkdown_BasicTools tests basic tools processing
 func TestProcessToolsAndMarkdown_BasicTools(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "tools-basic")
@@ -85,9 +112,7 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -144,9 +169,7 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -191,9 +214,7 @@ mcp-servers:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -238,9 +259,7 @@ runtimes:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -283,9 +302,7 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -328,9 +345,7 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -373,9 +388,7 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -417,9 +430,7 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -475,9 +486,7 @@ engine: copilot
 				frontmatterResult,
 				testFile,
 				tmpDir,
-				agenticEngine,
-				"copilot",
-				importsResult,
+				&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 				false,
 			)
 
@@ -532,9 +541,7 @@ func TestProcessToolsAndMarkdown_TextOutputDetection(t *testing.T) {
 				frontmatterResult,
 				testFile,
 				tmpDir,
-				agenticEngine,
-				"copilot",
-				importsResult,
+				&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 				false,
 			)
 
@@ -579,9 +586,7 @@ safe-outputs:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -621,9 +626,7 @@ tracker-id: TEST-123
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -665,9 +668,7 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"codex",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -708,9 +709,7 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"codex",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -750,9 +749,7 @@ engine: copilot
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 
@@ -828,9 +825,7 @@ mcp-servers:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
 		false,
 	)
 	require.NoError(t, err)

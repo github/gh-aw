@@ -130,9 +130,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		ctx.frontmatter,
 		ctx.cleanPath,
 		ctx.markdownDir,
-		engineSetup.agenticEngine,
-		engineSetup.engineSetting,
-		engineSetup.importsResult,
+		engineSetup,
 		workflowPolicy.InlinedImports,
 	)
 	if err != nil {

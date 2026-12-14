@@ -251,6 +251,6 @@ func TestUnsupportedSandboxedRunStepsRejectedBeforeExtraction(t *testing.T) {
 	}}}
 	compiler := NewCompiler()
 	compiler.SetSkipValidation(true)
-	_, err := compiler.resolveToolsAndConfig(&parser.FrontmatterResult{Frontmatter: raw}, "", nil, "", &parser.ImportsResult{})
+	_, err := compiler.resolveToolsAndConfig(&parser.FrontmatterResult{Frontmatter: raw}, "", &engineSetupResult{importsResult: &parser.ImportsResult{}})
 	require.ErrorContains(t, err, "safe-outputs.jobs.test.steps[0]")
 }

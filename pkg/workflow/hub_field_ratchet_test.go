@@ -9,11 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Hub struct root field-count caps. Migrations should only hold or lower these
-// values as fields move into standalone feature slices under
-// pkg/workflow/feature/<name>/. Separate constants with blank lines to avoid
-// gofmt rebase conflicts when parallel migration PRs tighten different caps.
-
+// Keep the upper bounds tight when removing fields (ADR-87484).
 const maxWorkflowDataFields = 105
 
 const maxFrontmatterConfigFields = 20
@@ -43,7 +39,7 @@ func TestHubStructFieldCountRatchet(t *testing.T) {
 				t,
 				got,
 				tc.maxFields,
-				"%s has %d root fields (cap %d): put new features in a standalone feature slice under pkg/workflow/feature/<name>/ (see DEVGUIDE.md) instead of adding flattened fields to shared hub structs, and lower this cap as migrations delete fields",
+				"%s has %d root fields (cap %d): keep optional settings in pkg/workflow/feature/<name>/ and core settings in their owning subsystem (see DEVGUIDE.md). Lower the cap when removing fields.",
 				tc.name,
 				got,
 				tc.maxFields,
