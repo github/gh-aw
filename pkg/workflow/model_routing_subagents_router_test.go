@@ -46,6 +46,22 @@ func TestSizeAliasRouting(t *testing.T) {
 		})
 	}
 
+	t.Run("Pi default alias cannot change the size provider", func(t *testing.T) {
+		source := routerValueBase + "engine: pi\nmodel: small\nmodels:\n  \"\": [openai/gpt-5.4]\n---\nMain.\n" + fmt.Sprintf(child, "medium")
+		compiled := compileDefaultRoutingSource(t, source)
+		routedObjective(t, compiled)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "copilot"`)
+		require.NotContains(t, compiled.lock, "secrets.OPENAI_API_KEY")
+	})
+
+	t.Run("same-engine detection inherits the original size only", func(t *testing.T) {
+		compiled := compileDefaultRoutingSource(t, routerValueBase+"engine: copilot\nmodel: large\n---\nReport.\n")
+		objective, _ := routedObjective(t, compiled)
+		require.Equal(t, "robust", objective["mode"])
+		require.Equal(t, "large", resolveThreatDetectionModel(compiled.data, "copilot", nil))
+		require.Empty(t, inheritedDetectionModel(compiled.data, "claude"))
+	})
+
 	t.Run("explicit child does not override opt-out", func(t *testing.T) {
 		source := routerValueBase + "engine: copilot\nmodel-routing: false\nmodel: gpt-5.4\n---\nMain.\n" + fmt.Sprintf(child, "small") +
 			"\n## agent: `other`\n---\nmodel: router/economy\n---\nCheck.\n"
@@ -563,6 +579,7 @@ func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 
 	t.Run("17 shuffled auto sub-agents admit first 16 by filename stem matching host stager", func(t *testing.T) {
 		var blocks strings.Builder
+		blocks.WriteString("\n## agent: `a-first`\n---\nmodel: small\n---\nDo not displace auto roles.\n")
 		for i := 16; i >= 0; i-- {
 			fmt.Fprintf(&blocks, "\n## agent: `agent-%02d`\n---\nname: role-%02d\nmodel: auto\n---\nWork %d.\n", i, i, i)
 		}

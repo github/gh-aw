@@ -62,7 +62,7 @@ func (c *Compiler) applySizeAliasRouting(data *WorkflowData) {
 	}
 	authored := data.Model
 	data.Model = ""
-	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, requested: "router/" + mode}
+	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: routerModelGoal, Mode: mode, requested: "router/" + mode, sizeAlias: authored}
 	if reason := modelRoutingValidationFailure(c, data, conciseValidationReason); reason != "" {
 		data.Model = authored
 		data.EngineConfig.ModelRouting = nil

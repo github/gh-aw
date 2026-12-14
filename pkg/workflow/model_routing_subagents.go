@@ -164,9 +164,16 @@ func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCach
 			return nil
 		}
 	}
-	// Sort by filename stem (agent.name) to match stage_routing_subagents.cjs
-	// deterministically under the 16-role cap.
+	// Preserve auto's existing slots before admitting size aliases. Within
+	// each group use the same filename order as stage_routing_subagents.cjs.
 	slices.SortFunc(agents, func(a, b inlineSubAgentRoutingInfo) int {
+		aSize, bSize := sizeAliasMode(a.model) != "", sizeAliasMode(b.model) != ""
+		if aSize != bSize {
+			if aSize {
+				return 1
+			}
+			return -1
+		}
 		return strings.Compare(a.name, b.name)
 	})
 	autoEnabled := isDirectAutoAliasUnshadowed(data.Slices.ModelPolicy.Aliases)

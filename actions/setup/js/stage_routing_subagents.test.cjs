@@ -206,6 +206,7 @@ describe("stageRoutingSubagents", () => {
     fs.mkdirSync(srcDir, { recursive: true });
 
     const autoContent = "---\nmodel: auto\n---\nAuto task.\n";
+    writeAgentFile(path.join(srcDir, "a-1.agent.md"), "---\nmodel: small\n---\nSize task.\n");
     const routerContent = "---\nmodel: router/economy\n---\nRouter task.\n";
     prepareMarkdownFixtures(autoContent);
     prepareMarkdownFixtures(routerContent);
@@ -226,11 +227,12 @@ describe("stageRoutingSubagents", () => {
       outputFile,
       provider: "openai",
       engineId: "codex",
-      autoStems: [...autoStems, "helper-2", "helper"],
+      autoStems: [...autoStems, "helper-2", "helper", "a-1"],
     });
 
     expect(Object.keys(staged)).toHaveLength(16);
     expect(staged["z-explicit"]).toBeDefined();
+    expect(staged["a-1"]).toBeUndefined();
     expect(staged.helper).toBeDefined();
     expect(staged["helper-2"]).toBeUndefined();
     expect(staged["a-experiment"]).toBeUndefined();

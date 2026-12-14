@@ -395,6 +395,9 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	}
 	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
+	if engineID == detectionEngineID && data.Model == "" && isModelRoutingEnabled(data) {
+		return data.EngineConfig.ModelRouting.sizeAlias
+	}
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.
 	if engineID != detectionEngineID && len(data.Slices.ModelPolicy.Aliases[data.Model]) > 0 {
 		return ""
