@@ -266,10 +266,12 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 	}
 
 	images := collectDockerImagesWithPins(map[string]any{}, detectionData, c.actionMode, pins)
+	mergeDetectionDockerInventory(data, detectionData)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
 		return nil
 	}
+
 	threatLog.Printf("Pre-pulling %d AWF container image(s) for detection job", len(images))
 
 	var b strings.Builder
@@ -287,6 +289,11 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 		}
 	}
 	return steps
+}
+
+func mergeDetectionDockerInventory(data, detectionData *WorkflowData) {
+	data.DockerImages = mergeDockerImages(data.DockerImages, detectionData.DockerImages)
+	data.DockerImagePins = mergeDockerImagePins(data.DockerImagePins, detectionData.DockerImagePins)
 }
 
 // getThreatDetectionEngineID returns the effective engine ID for the detection job.

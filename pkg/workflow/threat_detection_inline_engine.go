@@ -154,6 +154,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	if engine.GetID() == "codex" {
 		var mcpSetup strings.Builder
 		if err := c.generateMCPSetup(&mcpSetup, threatDetectionData.Tools, engine, threatDetectionData); err == nil {
+			mergeDetectionDockerInventory(data, threatDetectionData)
 			for line := range strings.SplitSeq(mcpSetup.String(), "\n") {
 				if line != "" {
 					steps = append(steps, line+"\n")
