@@ -17,20 +17,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { BOUNDS, averages, counts, editScope, emptyState, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
-const {
-  STATE_FILE,
-  isRecord,
-  routingHistoryBranch,
-  routingScope,
-  isConcreteLevel,
-  readRoutingIdentity,
-  hasRoutingStateEnvelope,
-  hasValidGenerationFence,
-  hasValidScopeRecords,
-  hasRetiredUnexplainedUnverified,
-  routingStateReadGuidance,
-} = require("./routing_history_contract.cjs");
+const { averages, counts, editScope, emptyState, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
+const { STATE_FILE, isRecord, routingHistoryBranch, routingScope, isConcreteLevel, readRoutingIdentity, hasRetiredUnexplainedUnverified, persistedStateValidationError, routingStateReadGuidance } = require("./routing_history_contract.cjs");
 const {
   LIST_PER_PAGE,
   checkRoutingSaveCoverage,
@@ -372,30 +360,6 @@ function readPrepareConfig(env) {
 }
 
 /**
- * Validate top-level v3 state.json envelope written by push_routing_history.
- * @param {unknown} parsed
- * @param {string} workflow
- */
-function isValidPersistedState(parsed, workflow) {
-  if (!hasRoutingStateEnvelope(parsed, workflow)) return false;
-  if (!Number.isSafeInteger(parsed.reset_after_run) || parsed.reset_after_run < 0) return false;
-  if (!Number.isSafeInteger(parsed.last_run) || parsed.last_run < 0) return false;
-  if (!Number.isSafeInteger(parsed.unexplained) || parsed.unexplained < 0) return false;
-  if (parsed.unexplained_window !== undefined) {
-    const win = parsed.unexplained_window;
-    const reset = parsed.reset_after_run;
-    const maxWindow = BOUNDS.unexplained_window;
-    const validAscUnique = (/** @type {unknown} */ list, /** @type {number} */ minExclusive) =>
-      Array.isArray(list) && list.length <= maxWindow && list.every((n, i) => Number.isSafeInteger(n) && n > 0 && n > minExclusive && (i === 0 || n > list[i - 1]));
-    if (!isRecord(win) || hasRetiredUnexplainedUnverified(win) || !validAscUnique(win.runs, reset) || !validAscUnique(win.charged, reset)) return false;
-    const runSet = new Set(win.runs);
-    if (!win.charged.every(n => runSet.has(n))) return false;
-    if (win.charged.length > parsed.unexplained) return false;
-  }
-  return hasValidGenerationFence(parsed.generation) && hasValidScopeRecords(parsed.scopes);
-}
-
-/**
  * Read `state.json` from `memory/adaptive-routing/<workflow>` in one Contents API call.
  * Pass `ifNoneMatchSha` to revalidate after listing (HTTP 304 returns `{ status: "unchanged" }`).
  * @param {{ githubClient: any, owner: string, repo: string, branch: string, workflow: string, ifNoneMatchSha?: string }} options
@@ -412,7 +376,7 @@ async function readStateFromBranch({ githubClient, owner, repo, branch, workflow
     }
     const parsed = JSON.parse(Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
     const sha = typeof data.sha === "string" && data.sha ? data.sha : "present";
-    if (!isValidPersistedState(parsed, workflow)) {
+    if (persistedStateValidationError(parsed, workflow)) {
       const detail = routingStateReadGuidance(isRecord(parsed) ? parsed.v : undefined, workflow);
       return { status: "unreadable", state: null, sha: "unreadable", readMs, error: detail };
     }
@@ -808,7 +772,6 @@ module.exports = {
   buildSummary,
   computeTurns,
   fetchRunsForPrepare,
-  isValidPersistedState,
   main,
   readPrepareConfig,
   readStateFromBranch,

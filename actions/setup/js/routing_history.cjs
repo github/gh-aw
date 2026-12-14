@@ -16,13 +16,12 @@
  */
 
 const { ERR_VALIDATION } = require("./error_codes.cjs");
-const { STATE_FILE, STATE_VERSION, hasRetiredUnexplainedUnverified } = require("./routing_history_contract.cjs");
+const { STATE_FILE, STATE_VERSION, UNEXPLAINED_WINDOW, hasRetiredUnexplainedUnverified } = require("./routing_history_contract.cjs");
 const { isSavedConclusion } = require("./routing_save_guard.cjs");
 
 const DAY_SECONDS = 86400;
 const MEMORY_RUNS = 50;
 const MEMORY_SECONDS = 60 * DAY_SECONDS;
-const UNEXPLAINED_WINDOW = 50;
 const PRIOR_WINS = 4.5;
 const PRIOR_LOSSES = 0.5;
 const CAP = 0.999;

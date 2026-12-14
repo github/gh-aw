@@ -8,7 +8,8 @@ const turnVectors = req("./fixtures/routing-history/aw3-turns.json");
 const overlapVectors = req("./fixtures/routing-history/overlap-timelines.json");
 const reducerVectors = req("./fixtures/routing-history/aw2-reducer.json");
 const { emptyState, applyRun, trimRuns } = req("./routing_history.cjs");
-const { buildSummary, computeTurns, fetchRunsForPrepare, isValidPersistedState, main, readPrepareConfig, readStateFromBranch, resolveSafeSummaryFile } = req("./prepare_routing_history.cjs");
+const { buildSummary, computeTurns, fetchRunsForPrepare, main, readPrepareConfig, readStateFromBranch, resolveSafeSummaryFile } = req("./prepare_routing_history.cjs");
+const { persistedStateValidationError } = req("./routing_history_contract.cjs");
 
 const GEN_A = "a".repeat(64) + ":" + "b".repeat(64);
 const GEN_B = "c".repeat(64) + ":" + "d".repeat(64);
@@ -1490,20 +1491,20 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         unverified: [53],
       },
     };
-    expect(isValidPersistedState(valid, "triage")).toBe(true);
-    expect(isValidPersistedState({ ...valid, unexplained_window: undefined }, "triage")).toBe(true);
-    expect(isValidPersistedState({ ...valid, unexplained: 2 }, "triage")).toBe(true);
-    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: "bad", charged: [] } }, "triage")).toBe(false);
+    expect(persistedStateValidationError(valid, "triage")).toBeNull();
+    expect(persistedStateValidationError({ ...valid, unexplained_window: undefined }, "triage")).toBeNull();
+    expect(persistedStateValidationError({ ...valid, unexplained: 2 }, "triage")).toBeNull();
+    expect(persistedStateValidationError({ ...valid, last_run: 100, unexplained: 2, unexplained_window: { runs: "bad", charged: [99, 100] } }, "triage")).not.toBeNull();
     // Tally mismatch: charged has 2 runs while unexplained claims 0.
-    expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: [10, 11], charged: [10, 11] } }, "triage")).toBe(false);
+    expect(persistedStateValidationError({ ...valid, unexplained: 0, unexplained_window: { runs: [10, 11], charged: [10, 11] } }, "triage")).not.toBeNull();
     // Retired unexplained_window.unverified key fails closed (non-empty, empty, or null).
-    expect(isValidPersistedState(retiredUnverified, "triage")).toBe(false);
-    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: [] } }, "triage")).toBe(false);
-    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: null } }, "triage")).toBe(false);
+    expect(persistedStateValidationError(retiredUnverified, "triage")).not.toBeNull();
+    expect(persistedStateValidationError({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: [] } }, "triage")).not.toBeNull();
+    expect(persistedStateValidationError({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: null } }, "triage")).not.toBeNull();
     // Charged entry not in runs.
-    expect(isValidPersistedState({ ...valid, unexplained: 1, unexplained_window: { runs: [10], charged: [11] } }, "triage")).toBe(false);
+    expect(persistedStateValidationError({ ...valid, unexplained: 1, unexplained_window: { runs: [10], charged: [11] } }, "triage")).not.toBeNull();
     // Exceeds 50-run window bound.
-    expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: Array.from({ length: 51 }, (_, i) => 1 + i), charged: [] } }, "triage")).toBe(false);
+    expect(persistedStateValidationError({ ...valid, unexplained: 0, unexplained_window: { runs: Array.from({ length: 51 }, (_, i) => 1 + i), charged: [] } }, "triage")).not.toBeNull();
 
     const resumed = buildSummary({
       state: valid,
