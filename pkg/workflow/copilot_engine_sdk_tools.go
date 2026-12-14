@@ -111,7 +111,7 @@ func isCopilotBashToolEnabled(tools map[string]any) bool {
 }
 
 func hasCopilotSDKMCPTools(workflowData *EngineRun, tools map[string]any) bool {
-	if HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.Slices.MCPScripts.Enabled() || usesWebFetchMCPForEngine(NewCopilotEngine(), workflowData) {
+	if workflowData.safeOutputsEnabled || workflowData.Slices.MCPScripts.Enabled() || usesWebFetchMCPForEngine(NewCopilotEngine(), workflowData) {
 		return true
 	}
 	if workflowData.Slices.LSP.MCPEnabled() {

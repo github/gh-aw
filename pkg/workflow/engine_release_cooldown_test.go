@@ -461,7 +461,7 @@ func TestEngineReleaseCooldownResolvedTargets(t *testing.T) {
 	c := NewCompiler()
 	for _, id := range []string{"copilot-experimental", "codex-experimental"} {
 		data := &WorkflowData{EngineConfig: &EngineConfig{ID: id}}
-		target, supported := c.engineReleaseTarget(data)
+		target, supported := c.engineReleaseTarget(data.EngineConfig, data.engineDefinition)
 		require.True(t, supported)
 		engine, err := c.engineRegistry.GetEngineByPrefix(id)
 		require.NoError(t, err)
@@ -473,7 +473,7 @@ func TestEngineReleaseCooldownResolvedTargets(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 	require.NoError(t, c.engineRegistry.Register(engine))
-	target, supported := c.engineReleaseTarget(&WorkflowData{EngineConfig: &EngineConfig{ID: "crush", Version: def.Version}, engineDefinition: def})
+	target, supported := c.engineReleaseTarget(&EngineConfig{ID: "crush", Version: def.Version}, def)
 	require.True(t, supported, "built-in behavior top-level version must not be overwritten by an empty installation.version")
 	assert.Equal(t, "0.98.1", target.version)
 	assert.Equal(t, "@charmland/crush", target.packageName)
@@ -484,18 +484,14 @@ func TestEngineReleaseCooldownResolvedTargets(t *testing.T) {
 	prefixEngine, err := NewBehaviorDefinedEngine(prefixDef)
 	require.NoError(t, err)
 	require.NoError(t, c.engineRegistry.Register(prefixEngine))
-	target, supported = c.engineReleaseTarget(&WorkflowData{
-		EngineConfig: &EngineConfig{ID: "prefix-engine-experimental"},
-	})
+	target, supported = c.engineReleaseTarget(&EngineConfig{ID: "prefix-engine-experimental"}, nil)
 	require.True(t, supported)
 	assert.Equal(t, "1.2.3", target.version)
 	assert.Equal(t, "@example/prefix-engine", target.packageName)
 
 	alias := &EngineDefinition{ID: "copilot-catalog-alias", RuntimeID: "copilot"}
 	c.engineCatalog.Register(alias)
-	target, supported = c.engineReleaseTarget(&WorkflowData{
-		EngineConfig: &EngineConfig{ID: alias.ID},
-	})
+	target, supported = c.engineReleaseTarget(&EngineConfig{ID: alias.ID}, nil)
 	require.True(t, supported)
 	assert.Equal(t, string(constants.DefaultCopilotVersion), target.version)
 	assert.Empty(t, target.packageName)

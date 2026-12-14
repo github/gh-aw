@@ -45,9 +45,9 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 			require.NoError(t, err)
 			for _, secret := range fallbackProviderSecretNames(data) {
 				require.Contains(t, env, secret)
-				require.Contains(t, engine.GetRequiredSecretNames(data), secret)
+				require.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), secret)
 				require.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), secret)
-				require.Contains(t, FilterEnvForSecrets(env, engine.GetRequiredSecretNames(data)), secret)
+				require.Contains(t, FilterEnvForSecrets(env, engine.GetRequiredSecretNames(NewMainEngineRun(data))), secret)
 			}
 			steps := buildFallbackProviderValidationSteps(data)
 			require.Len(t, steps, len(fallbackModelProviders(data))-1)

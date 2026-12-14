@@ -6,7 +6,6 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -16,25 +15,23 @@ var dependabotEnginesLog = logger.New("workflow:dependabot_engines")
 // general npx validation surface. Existing command dependencies retain precedence.
 func (c *Compiler) extractEnginePackages(data *WorkflowData, ecosystem string) []string {
 	var packages []string
-	c.forEachManifestEngine(data, func(engine *EngineRun) {
-		packages = append(packages, c.extractMainEnginePackages(engine, ecosystem)...)
+	c.forEachManifestEngine(data, func(config *EngineConfig, def *EngineDefinition) {
+		packages = append(packages, c.extractMainEnginePackages(config, def, ecosystem)...)
 	})
 	return packages
 }
 
-func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineRun)) {
+func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineConfig, *EngineDefinition)) {
 	if data == nil {
 		return
 	}
-	visit(data.engineSettings())
+	if data.EngineConfig != nil {
+		visit(data.EngineConfig, data.engineDefinition)
+	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := c.manifestDetectionEngineID(data)
 		dependabotEnginesLog.Printf("Including detection engine for manifest: engineID=%s", engineID)
-		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			visit(bundledDetectorSetup(data, engineID))
-		} else {
-			visit(newDetectorSetup(data, engineID, inlineDetection, c.pinServices()))
-		}
+		visit(bundledDetectorConfig(data, engineID), nil)
 	}
 }
 
@@ -53,13 +50,10 @@ func (c *Compiler) manifestDetectionEngineID(data *WorkflowData) string {
 	return resolver.getThreatDetectionEngineID(data)
 }
 
-func (c *Compiler) resolveManifestEngine(input engineInput) (string, *EngineDefinition) {
-	data := engineSettings(input)
-	engineID := ResolveEngineID(data)
+func (c *Compiler) resolveManifestEngine(engineID string, def *EngineDefinition) (string, *EngineDefinition) {
 	if engineID == "" {
 		return "", nil
 	}
-	def := data.engineDefinition
 	if def == nil {
 		def = c.engineCatalog.Get(engineID)
 	}
@@ -73,18 +67,18 @@ func (c *Compiler) resolveManifestEngine(input engineInput) (string, *EngineDefi
 	return runtimeID, def
 }
 
-func (c *Compiler) extractMainEnginePackages(data *EngineRun, ecosystem string) []string {
-	runtimeID, def := c.resolveManifestEngine(data)
+func (c *Compiler) extractMainEnginePackages(config *EngineConfig, def *EngineDefinition, ecosystem string) []string {
+	runtimeID, def := c.resolveManifestEngine(config.ID, def)
 	var packages []string
-	if data.EngineConfig == nil || data.EngineConfig.Command == "" {
+	if config.Command == "" {
 		install := c.engineInstallationForManifest(def, runtimeID)
-		if pkg := enginePackageForManifest(install, data.EngineConfig, ecosystem); pkg != "" {
+		if pkg := enginePackageForManifest(install, config, ecosystem); pkg != "" {
 			packages = append(packages, pkg)
 		}
 	}
 	// The frozen npm projects are inventoried separately, not re-resolved here.
 	if runtimeID == "copilot" && ecosystem != "npm" {
-		packages = append(packages, extractCopilotSDKPackages(data, ecosystem)...)
+		packages = append(packages, extractCopilotSDKPackages(config, ecosystem)...)
 	}
 	return packages
 }
@@ -101,7 +95,7 @@ func (c *Compiler) engineInstallationForManifest(def *EngineDefinition, runtimeI
 	}
 	return &EngineInstallationDefinition{
 		PackageManager: "npm", PackageName: name,
-		Version: getVersionForSetup(&EngineRun{EngineConfig: &EngineConfig{ID: runtimeID}}, c.engineRegistry),
+		Version: engineInstallVersion(runtimeID, nil, c.engineRegistry),
 	}
 }
 
@@ -130,7 +124,7 @@ func enginePackageForManifest(install *EngineInstallationDefinition, config *Eng
 	return install.PackageName + separator + version
 }
 
-func extractCopilotSDKPackages(data engineInput, ecosystem string) []string {
+func extractCopilotSDKPackages(data *EngineConfig, ecosystem string) []string {
 	// Reuse SDK installation selection (including inline/language drivers).
 	// engine.version controls the CLI, not the independently pinned SDK.
 	spec := selectCopilotSDKInstallSpec(data)

@@ -10,8 +10,15 @@ import (
 // resolveEngineCooldownDays applies the compiler-managed engine installation policy.
 func resolveEngineCooldownDays(input engineInput) int {
 	data := engineSettings(input)
-	if data != nil && data.EngineConfig != nil && data.EngineConfig.Cooldown != nil {
-		return *data.EngineConfig.Cooldown
+	if data == nil {
+		return npmDefaultCooldownDays
+	}
+	return engineCooldownDays(data.EngineConfig)
+}
+
+func engineCooldownDays(config *EngineConfig) int {
+	if config != nil && config.Cooldown != nil {
+		return *config.Cooldown
 	}
 	return npmDefaultCooldownDays
 }

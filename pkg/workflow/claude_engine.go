@@ -57,13 +57,11 @@ func (e *ClaudeEngine) GetModelEnvVarName() string {
 
 // ResolveLLMProvider returns the effective provider for Claude inference.
 // A copilot/ model selects GitHub inference unless the provider is explicitly overridden.
-func (e *ClaudeEngine) ResolveLLMProvider(input engineInput) LLMProvider {
-	workflowData := engineSettings(input)
+func (e *ClaudeEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderAnthropic)
 }
 
-func (e *ClaudeEngine) UsesWebFetchFallback(input engineInput) bool {
-	data := engineSettings(input)
+func (e *ClaudeEngine) UsesWebFetchFallback(data *EngineRun) bool {
 	return e.ResolveLLMProvider(data) == LLMProviderGitHub || isFirewallEnabled(data)
 }
 
@@ -79,8 +77,7 @@ func (e *ClaudeEngine) GetAPMTarget() string {
 // GetRequiredSecretNames returns the list of secrets required by the Claude engine.
 // When Anthropic WIF (github-oidc + provider=anthropic) is configured, no static API key
 // is needed and only common MCP secrets are returned.
-func (e *ClaudeEngine) GetRequiredSecretNames(input engineInput) []string {
-	workflowData := engineSettings(input)
+func (e *ClaudeEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	provider := e.ResolveLLMProvider(workflowData)
 	if claudeSkipsStaticSecret(provider, workflowData) {
 		return append(collectCommonMCPSecrets(workflowData), fallbackProviderSecretNames(workflowData)...)
@@ -296,7 +293,7 @@ func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *EngineRun, logFile strin
 	// Note: we use --allowed-tools (not the simpler --tools from v2.0.31+) because it provides
 	// fine-grained control: Bash(git:*), MCP tool prefixes, path-specific tools, etc.
 	toolsWithMountedCLIs := withMountedCLIShellCommandsInRestrictedBash(workflowData)
-	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(toolsWithMountedCLIs, workflowData.SafeOutputs, workflowData.Slices.Memory.Cache, workflowData.Slices.Memory.Drive, &workflowData.Slices.MCPScripts, &workflowData.Slices.Sandbox, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
+	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(toolsWithMountedCLIs, workflowData.safeOutputsConfigured, workflowData.Slices.Memory.Cache, workflowData.Slices.Memory.Drive, &workflowData.Slices.MCPScripts, &workflowData.Slices.Sandbox, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
 	if workflowData.Slices.LSP.MCPEnabled() {
 		for _, name := range lspMCPTools(workflowData) {
 			if allowedTools != "" {

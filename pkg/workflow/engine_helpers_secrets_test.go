@@ -134,7 +134,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 			ParsedTools: &ToolsConfig{},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include COPILOT_GITHUB_TOKEN plus the three BYOK provider secret keys
 		// (COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, COPILOT_PROVIDER_BEARER_TOKEN)
@@ -156,7 +156,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include COPILOT_GITHUB_TOKEN, MCP_GATEWAY_AGENT_ID, and GITHUB_MCP_SERVER_TOKEN
 		assert.Contains(t, secrets, "COPILOT_GITHUB_TOKEN")
@@ -182,7 +182,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		assert.Contains(t, secrets, "COPILOT_GITHUB_TOKEN")
 		assert.NotContains(t, secrets, "API_TOKEN")
@@ -198,7 +198,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 		assert.Contains(t, secrets, "CODEX_API_KEY")
 		assert.Contains(t, secrets, "OPENAI_API_KEY")
 		assert.NotContains(t, secrets, "COPILOT_GITHUB_TOKEN")
@@ -215,7 +215,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 			ParsedTools: &ToolsConfig{},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should only include ANTHROPIC_API_KEY
 		require.Len(t, secrets, 1)
@@ -232,7 +232,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include ANTHROPIC_API_KEY and MCP_GATEWAY_AGENT_ID
 		assert.Contains(t, secrets, "ANTHROPIC_API_KEY")
@@ -251,7 +251,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		assert.NotContains(t, secrets, "ANTHROPIC_API_KEY")
 	})
@@ -272,7 +272,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		assert.NotContains(t, secrets, "ANTHROPIC_API_KEY")
 		assert.Contains(t, secrets, "MCP_GATEWAY_AGENT_ID")
@@ -287,7 +287,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 			},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 		assert.Contains(t, secrets, "COPILOT_GITHUB_TOKEN")
 		assert.NotContains(t, secrets, "ANTHROPIC_API_KEY")
 	})
@@ -303,7 +303,7 @@ func TestGetRequiredSecretNames_Codex(t *testing.T) {
 			ParsedTools: &ToolsConfig{},
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include CODEX_API_KEY and OPENAI_API_KEY
 		require.Len(t, secrets, 2)
@@ -322,7 +322,7 @@ func TestGetRequiredSecretNames_Codex(t *testing.T) {
 			}),
 		}
 
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 
 		// Should include Codex secrets and MCP_GATEWAY_AGENT_ID
 		assert.Contains(t, secrets, "CODEX_API_KEY")

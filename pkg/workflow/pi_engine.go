@@ -65,8 +65,7 @@ func (e *PiEngine) GetModelEnvVarName() string {
 
 // ResolveLLMProvider returns the effective provider for Pi inference.
 // Default is github, overridable via engine.model-provider.
-func (e *PiEngine) ResolveLLMProvider(input engineInput) LLMProvider {
-	workflowData := engineSettings(input)
+func (e *PiEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProvider(workflowData, LLMProvider(piReflectProviderName(resolvePiBackend(workflowData))))
 }
 
@@ -169,8 +168,7 @@ func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend Un
 // When the model uses provider/model format the provider-specific secret is required
 // (e.g. ANTHROPIC_API_KEY for "anthropic/..."); otherwise Pi routes through the
 // Copilot LLM gateway and reuses COPILOT_GITHUB_TOKEN.
-func (e *PiEngine) GetRequiredSecretNames(input engineInput) []string {
-	workflowData := engineSettings(input)
+func (e *PiEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	piLog.Print("Collecting required secrets for Pi engine")
 	profile := piProviderProfile(workflowData)
 	secrets := append([]string{}, profile.coreSecretNames...)

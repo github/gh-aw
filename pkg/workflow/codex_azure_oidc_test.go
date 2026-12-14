@@ -39,7 +39,7 @@ func TestCodexAzureOIDCAuthentication(t *testing.T) {
 				ParsedTools:  &ToolsConfig{GitHub: &GitHubToolConfig{}},
 			}
 			engine := NewCodexEngine()
-			secrets := engine.GetRequiredSecretNames(data)
+			secrets := engine.GetRequiredSecretNames(NewMainEngineRun(data))
 			assert.Contains(t, secrets, "MCP_GATEWAY_AGENT_ID")
 			config, err := engine.buildNativeConfig(NewMainEngineRun(data), nil)
 			require.NoError(t, err)

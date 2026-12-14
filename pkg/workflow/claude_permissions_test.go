@@ -41,7 +41,7 @@ func TestClaudeScopedMemoryPermissions(t *testing.T) {
 		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: ""}}}}},
 	}
 
-	allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(data.Tools, nil, data.Slices.Memory.Cache, nil, nil, nil, false)
+	allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(data.Tools, false, data.Slices.Memory.Cache, nil, nil, nil, false)
 	assert.Contains(t, allowed, "Edit(//tmp/gh-aw/cache-memory/**)")
 	assert.NotContains(t, allowed, "Write(")
 	assert.NotContains(t, allowed, "MultiEdit(")

@@ -62,8 +62,7 @@ func NewCodexEngine() *CodexEngine {
 	}
 }
 
-func (e *CodexEngine) UsesWebFetchFallback(input engineInput) bool {
-	data := engineSettings(input)
+func (e *CodexEngine) UsesWebFetchFallback(data *EngineRun) bool {
 	return isFirewallEnabled(data)
 }
 
@@ -77,8 +76,7 @@ func (e *CodexEngine) GetModelEnvVarName() string {
 // ResolveLLMProvider returns the effective provider for Codex inference.
 // A copilot/ model prefix selects GitHub-hosted inference. An explicit
 // engine.provider (or engine.model-provider) override always takes precedence.
-func (e *CodexEngine) ResolveLLMProvider(input engineInput) LLMProvider {
-	workflowData := engineSettings(input)
+func (e *CodexEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderOpenAI)
 }
 
@@ -121,8 +119,7 @@ func codexModelID(model string) string {
 
 // GetRequiredSecretNames returns the list of secrets required by the Codex engine
 // and any common MCP secrets.
-func (e *CodexEngine) GetRequiredSecretNames(input engineInput) []string {
-	workflowData := engineSettings(input)
+func (e *CodexEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	var secrets []string
 	provider := e.ResolveLLMProvider(workflowData)
 	if !codexSkipsStaticSecret(provider, workflowData) {

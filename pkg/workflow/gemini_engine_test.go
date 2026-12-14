@@ -34,7 +34,7 @@ func TestGeminiEngine(t *testing.T) {
 			ParsedTools: &ToolsConfig{},
 			Tools:       map[string]any{},
 		}
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 		assert.Contains(t, secrets, "GEMINI_API_KEY", "Should require GEMINI_API_KEY")
 	})
 
@@ -48,7 +48,7 @@ func TestGeminiEngine(t *testing.T) {
 				"github": map[string]any{},
 			},
 		}
-		secrets := engine.GetRequiredSecretNames(workflowData)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 		assert.Contains(t, secrets, "GEMINI_API_KEY", "Should require GEMINI_API_KEY")
 		assert.Contains(t, secrets, "MCP_GATEWAY_AGENT_ID", "Should require MCP_GATEWAY_AGENT_ID when MCP servers present")
 		assert.Contains(t, secrets, "GITHUB_MCP_SERVER_TOKEN", "Should require GITHUB_MCP_SERVER_TOKEN for GitHub tool")
@@ -696,7 +696,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	t.Run("GEMINI_API_KEY not required when Vertex WIF is configured", func(t *testing.T) {
 		wd := makeVertexWIFData("my-project", "us-central1")
-		secrets := engine.GetRequiredSecretNames(wd)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(wd))
 		assert.NotContains(t, secrets, "GEMINI_API_KEY", "Should not require GEMINI_API_KEY with Vertex WIF")
 	})
 
@@ -706,7 +706,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 			ParsedTools: &ToolsConfig{},
 			Tools:       map[string]any{},
 		}
-		secrets := engine.GetRequiredSecretNames(wd)
+		secrets := engine.GetRequiredSecretNames(NewMainEngineRun(wd))
 		assert.Contains(t, secrets, "GEMINI_API_KEY", "Should require GEMINI_API_KEY without WIF")
 	})
 

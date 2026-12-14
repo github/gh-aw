@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -54,14 +53,11 @@ func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPa
 	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		id := c.getThreatDetectionEngineID(data)
-		detector := newDetectorSetup(data, id, inlineDetection, c.pinServices())
-		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			detector = bundledDetectorSetup(data, id)
-		}
+		var def *EngineDefinition
 		if ResolveEngineID(data) == id {
-			detector.engineDefinition = data.engineDefinition
+			def = data.engineDefinition
 		}
-		if err := c.validateRunReleaseCooldown(detector, markdownPath, data.stringSource); err != nil {
+		if err := c.validateReleaseCooldown(bundledDetectorConfig(data, id), def, markdownPath, data.stringSource); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -75,10 +71,8 @@ type engineReleaseTarget struct {
 	endpoint    string
 }
 
-func (c *Compiler) engineReleaseTarget(input engineInput) (engineReleaseTarget, bool) {
-	data := engineSettings(input)
-	id := ResolveEngineID(data)
-	def := data.engineDefinition
+func (c *Compiler) engineReleaseTarget(config *EngineConfig, def *EngineDefinition) (engineReleaseTarget, bool) {
+	id := config.ID
 	if def == nil && c.engineCatalog != nil {
 		def = c.engineCatalog.Get(id)
 	}
@@ -92,7 +86,6 @@ func (c *Compiler) engineReleaseTarget(input engineInput) (engineReleaseTarget, 
 	} else if resolved, err := c.engineRegistry.GetEngineByPrefix(id); err == nil {
 		engine = resolved
 	}
-	version := getVersionForSetup(data, c.engineRegistry)
 	if engine != nil {
 		runtimeID = engine.GetID()
 		if def == nil {
@@ -103,14 +96,8 @@ func (c *Compiler) engineReleaseTarget(input engineInput) (engineReleaseTarget, 
 				def = c.engineCatalog.Get(runtimeID)
 			}
 		}
-		installationData := data
-		if data.EngineConfig == nil {
-			copy := *data
-			copy.EngineConfig = &EngineConfig{ID: id}
-			installationData = &copy
-		}
-		version = getInstallationVersion(installationData, engine, c.engineRegistry)
 	}
+	version := engineInstallVersion(runtimeID, config, c.engineRegistry)
 	packageName := ""
 	if def != nil && def.Behaviors != nil {
 		install := def.Behaviors.Installation
@@ -120,9 +107,6 @@ func (c *Compiler) engineReleaseTarget(input engineInput) (engineReleaseTarget, 
 		packageName = install.PackageName
 		if version == "" {
 			version = install.Version
-		}
-		if data.EngineConfig != nil && data.EngineConfig.Version != "" {
-			version = data.EngineConfig.Version
 		}
 	} else if runtimeID != "copilot" {
 		packageName = builtinEngineNpmPackage(runtimeID)
@@ -148,14 +132,18 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if data == nil {
 		return nil
 	}
-	return c.validateRunReleaseCooldown(data.engineSettings(), markdownPath, data.stringSource)
+	return c.validateReleaseCooldown(data.EngineConfig, data.engineDefinition, markdownPath, data.stringSource)
 }
-func (c *Compiler) validateRunReleaseCooldown(data *EngineRun, markdownPath string, offline bool) error {
-	days := resolveEngineCooldownDays(data)
-	if days == 0 || (data.EngineConfig != nil && data.EngineConfig.Command != "") {
+
+func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefinition, markdownPath string, offline bool) error {
+	if config == nil || config.Command != "" {
 		return nil
 	}
-	target, supported := c.engineReleaseTarget(data)
+	days := engineCooldownDays(config)
+	if days == 0 {
+		return nil
+	}
+	target, supported := c.engineReleaseTarget(config, def)
 	if !supported {
 		return nil
 	}

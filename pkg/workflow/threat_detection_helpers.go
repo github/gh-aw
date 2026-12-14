@@ -160,6 +160,16 @@ func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins acti
 	return run
 }
 
+func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
+	config := resolveExternalDetectorEngineConfig(data, id)
+	// Bundled detection installs the standard CLI even when the main agent runs a custom command.
+	if (config.ID == "copilot" || config.ID == "gemini") && config.Command != "" {
+		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", config.ID)
+		config.Command = ""
+	}
+	return config
+}
+
 func configureBundledDetector(data *WorkflowData, d *EngineRun) {
 	engineID := ResolveEngineID(d)
 	// Preserve explicit policy only for bundled detection, alongside the shared
@@ -169,12 +179,6 @@ func configureBundledDetector(data *WorkflowData, d *EngineRun) {
 		sameThreatDetectionEngine(data, engineID) && data.EngineConfig.Auth != nil {
 		auth := *data.EngineConfig.Auth
 		d.EngineConfig.Auth = &auth
-	}
-	// Keep the standard CLI for detection, even if the primary agent
-	// runs a custom command.
-	if (engineID == "copilot" || engineID == "gemini") && d.EngineConfig.Command != "" {
-		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", engineID)
-		d.EngineConfig.Command = ""
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
 		d.Model = data.SafeOutputs.ThreatDetection.Model

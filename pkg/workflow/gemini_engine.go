@@ -40,8 +40,7 @@ func NewGeminiEngine() *GeminiEngine {
 	}
 }
 
-func (e *GeminiEngine) UsesWebFetchFallback(input engineInput) bool {
-	data := engineSettings(input)
+func (e *GeminiEngine) UsesWebFetchFallback(data *EngineRun) bool {
 	return isFirewallEnabled(data)
 }
 
@@ -56,8 +55,7 @@ func (e *GeminiEngine) GetModelEnvVarName() string {
 // HTTP MCP header secrets, and mcp-scripts secrets.
 // When Google/Vertex WIF (github-oidc + provider=google) is configured, no static API key
 // is needed and only common MCP secrets are returned.
-func (e *GeminiEngine) GetRequiredSecretNames(input engineInput) []string {
-	workflowData := engineSettings(input)
+func (e *GeminiEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	geminiLog.Print("Collecting required secrets for Gemini engine")
 
 	var secrets []string

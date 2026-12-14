@@ -20,18 +20,20 @@ var gitDescribeSHAPattern = regexp.MustCompile(`-\d+-g([0-9a-f]+)$`)
 // It mirrors getInstallationVersion but derives the engine ID from data fields (not from a
 // CodingAgentEngine object), allowing it to be called in contexts where the engine object
 // is not available (e.g. compiler_yaml_step_generation.go).
-func getVersionForSetup(input engineInput, registry *EngineRegistry) string {
-	data := engineSettings(input)
-	if data == nil {
+func getVersionForSetup(data *WorkflowData, registry *EngineRegistry) string {
+	if data == nil || data.EngineConfig == nil {
 		return ""
 	}
-	if data.EngineConfig != nil && data.EngineConfig.Version != "" {
-		return data.EngineConfig.Version
+	return engineInstallVersion(data.EngineConfig.ID, data.EngineConfig, registry)
+}
+
+func engineInstallVersion(engineID string, config *EngineConfig, registry *EngineRegistry) string {
+	if config != nil && config.Version != "" {
+		return config.Version
 	}
-	engineID := ResolveEngineID(data)
 	switch engineID {
 	case string(constants.CopilotEngine):
-		return getDefaultCopilotCLIVersion(data)
+		return getDefaultCopilotCLIVersion(config)
 	case string(constants.ClaudeEngine):
 		return string(constants.DefaultClaudeCodeVersion)
 	case string(constants.CodexEngine):
@@ -89,43 +91,12 @@ func getAWFVersionForSetup(input engineInput) string {
 
 // getInstallationVersion returns the version that will be installed for the given engine.
 // This matches the logic in BuildStandardNpmEngineInstallSteps.
-func getInstallationVersion(input engineInput, engine CodingAgentEngine, registry *EngineRegistry) string {
-	data := engineSettings(input)
-	engineID := engine.GetID()
-	compilerYamlLookupsLog.Printf("Getting installation version for engine: %s", engineID)
-
-	// If version is specified in engine config, use it
-	if data.EngineConfig != nil && data.EngineConfig.Version != "" {
-		compilerYamlLookupsLog.Printf("Using engine config version: %s", data.EngineConfig.Version)
-		return data.EngineConfig.Version
-	}
-
-	// Otherwise, use the default version for the engine
-	switch engineID {
-	case string(constants.CopilotEngine):
-		return getDefaultCopilotCLIVersion(data)
-	case string(constants.ClaudeEngine):
-		return string(constants.DefaultClaudeCodeVersion)
-	case string(constants.CodexEngine):
-		return string(constants.DefaultCodexVersion)
-	case string(constants.GeminiEngine):
-		return string(constants.DefaultGeminiVersion)
-	case string(constants.PiEngine):
-		return string(constants.DefaultPiVersion)
-	case string(constants.AgyEngine):
-		return string(constants.DefaultAgyVersion)
-	default:
-		if version := behaviorEngineDefaultVersion(engineID, registry); version != "" {
-			return version
-		}
-		// Custom or unknown engines don't have a default version
-		compilerYamlLookupsLog.Printf("No default version for custom engine: %s", engineID)
-		return ""
-	}
+func getInstallationVersion(data *WorkflowData, engine CodingAgentEngine, registry *EngineRegistry) string {
+	return engineInstallVersion(engine.GetID(), data.EngineConfig, registry)
 }
 
-func getDefaultCopilotCLIVersion(data engineInput) string {
-	if usesDefaultCopilotSDKNPM(data) {
+func getDefaultCopilotCLIVersion(config *EngineConfig) string {
+	if usesDefaultCopilotSDKNPM(config) {
 		return string(constants.DefaultCopilotSDKNPMCLIVersion)
 	}
 	return string(constants.DefaultCopilotVersion)
@@ -233,7 +204,7 @@ func (c *Compiler) collectEngineVersionsForMetadata(data *WorkflowData) map[stri
 		mainEngineID = string(constants.DefaultEngine)
 	}
 	if mainEngineID == string(constants.CopilotEngine) {
-		versions[mainEngineID] = getDefaultCopilotCLIVersion(data)
+		versions[mainEngineID] = getDefaultCopilotCLIVersion(data.EngineConfig)
 	}
 	activeEngineIDs := map[string]struct{}{mainEngineID: {}}
 
@@ -248,7 +219,7 @@ func (c *Compiler) collectEngineVersionsForMetadata(data *WorkflowData) map[stri
 		// When both jobs use Copilot, keep the main default unless the detector pins a version.
 		if detectionEngineID == string(constants.CopilotEngine) && detectionEngineID != mainEngineID &&
 			isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			detectionData := bundledDetectorSetup(data, detectionEngineID)
+			detectionData := bundledDetectorConfig(data, detectionEngineID)
 			versions[detectionEngineID] = getDefaultCopilotCLIVersion(detectionData)
 		}
 		applyMetadataEngineVersionOverrides(versions, detectionConfig, detectionEngineID)
@@ -289,7 +260,7 @@ func applyMetadataEngineVersionOverrides(versions map[string]string, engineConfi
 
 func (c *Compiler) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID string) string {
 	if mainEngineID == string(constants.CopilotEngine) && data.EngineConfig != nil && data.EngineConfig.CopilotSDK {
-		return copilotSDKInstallVersion(data)
+		return copilotSDKInstallVersion(data.EngineConfig)
 	}
 
 	// Inline detection resets CopilotSDK and does not install it.
@@ -301,19 +272,18 @@ func (c *Compiler) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID
 	if detectionEngineID != string(constants.CopilotEngine) {
 		return ""
 	}
-	detectionData := bundledDetectorSetup(data, detectionEngineID)
-	if detectionData.EngineConfig.CopilotSDK {
+	detectionData := bundledDetectorConfig(data, detectionEngineID)
+	if detectionData.CopilotSDK {
 		return copilotSDKInstallVersion(detectionData)
 	}
 	return ""
 }
 
-func copilotSDKInstallVersion(input engineInput) string {
-	data := engineSettings(input)
-	if selectDefaultCopilotSDKInstallSpec(data).npm == nil {
+func copilotSDKInstallVersion(config *EngineConfig) string {
+	if selectDefaultCopilotSDKInstallSpec(config).npm == nil {
 		return string(constants.DefaultCopilotSDKVersion)
 	}
-	if pin := data.EngineConfig.CopilotSDKPin; pin != nil && pin.valid() {
+	if pin := config.CopilotSDKPin; pin != nil && pin.valid() {
 		return pin.Version
 	}
 	return string(constants.DefaultCopilotSDKNPMVersion)

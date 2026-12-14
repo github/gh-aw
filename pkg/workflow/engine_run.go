@@ -42,12 +42,14 @@ type EngineRun struct {
 	ToolsStartupTimeout            string
 	SubAgents                      []parser.InlineSubAgent
 	Connectors                     ConnectorState
-	SafeOutputs                    *SafeOutputsConfig
+	safeOutputsConfigured          bool
+	safeOutputsEnabled             bool
+	stageSafeOutputArtifacts       bool
 	safeOutputEnv                  map[string]string
-	Permissions                    *Permissions
-	Triggers                       TriggerSummary
+	copilotRequestsWrite           bool
+	workflowCallNetworkAllowed     bool
 	TimeoutMinutes                 string
-	Jobs                           map[string]any
+	agentJobCapMinutes             int
 	RunsOn                         string
 	Container                      string
 	ServicePortExpressions         string
@@ -118,9 +120,11 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		Tools: data.Tools, ParsedTools: data.ParsedTools, ExplicitlyDisabledTools: data.ExplicitlyDisabledTools,
 		BashDisabled: data.BashDisabled, webFetchFallback: data.webFetchFallback,
 		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,
-		SubAgents: data.SubAgents, Connectors: data.Connectors, SafeOutputs: data.SafeOutputs,
-		Permissions: data.Permissions, Triggers: data.Triggers, TimeoutMinutes: data.TimeoutMinutes,
-		Jobs: data.Jobs, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
+		SubAgents: data.SubAgents, Connectors: data.Connectors,
+		safeOutputsEnabled:         HasSafeOutputsEnabled(data.SafeOutputs),
+		copilotRequestsWrite:       data.Permissions.HasCopilotRequestsWrite(),
+		workflowCallNetworkAllowed: s.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
+		TimeoutMinutes:             data.TimeoutMinutes, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
 		ValidateAWFConfig: data.ValidateAWFConfig, ActionPinMappings: data.ActionPinMappings, ContainerPinMappings: data.ContainerPinMappings,
 		StrictMode: data.StrictMode, AllowActionRefs: data.AllowActionRefs, GHES: data.GHES,
 		ActionPinPrefixes: data.ActionPinPrefixes, ActionPinSourceVersions: data.ActionPinSourceVersions,
@@ -152,6 +156,7 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 	}
 	run.Tools = data.engineVisibleTools()
 	run.ParsedTools = data.effectiveTools()
+	run.agentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
 	if pins.allowedDomains != nil {
 		if domains, ok := pins.allowedDomains(data); ok {
 			run.allowedDomains = &domains
@@ -163,6 +168,8 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 	run.otlpEnabled = isOTLPEnabled(data)
 	run.promptIsolation = systemPromptIsolation(data)
 	if data.SafeOutputs != nil {
+		run.safeOutputsConfigured = true
+		run.stageSafeOutputArtifacts = usesSafeOutputsArtifactStaging(data.SafeOutputs)
 		run.safeOutputEnv = map[string]string{}
 		applySafeOutputEnvToMap(run.safeOutputEnv, data)
 	}
@@ -258,9 +265,10 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	}
 	delete(agent.Images, awfImageRoleRouter)
 	run := &EngineRun{
-		phase:        runPhaseDetection,
-		EngineConfig: &EngineConfig{ID: id},
-		Jobs:         data.Jobs, Permissions: data.Permissions, TimeoutMinutes: "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
+		phase:                runPhaseDetection,
+		EngineConfig:         &EngineConfig{ID: id},
+		copilotRequestsWrite: data.Permissions.HasCopilotRequestsWrite(),
+		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
 		ContainerPinMappings: maps.Clone(data.ContainerPinMappings), admissionOutputs: admissionBudgetOutputsEnabled(data),
 		Slices: engineRunSlices{
 			Sandbox:     SandboxConfig{Agent: agent},
@@ -294,7 +302,12 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 
 func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins actionPinServices) *EngineRun {
 	run := newDetectionBase(data, id, pins)
-	config := resolveExternalDetectorEngineConfig(data, id)
+	var config *EngineConfig
+	if path == bundledDetection {
+		config = bundledDetectorConfig(data, id)
+	} else {
+		config = resolveExternalDetectorEngineConfig(data, id)
+	}
 	run.EngineConfig = config
 	config.Env = mergeThreatDetectionEngineEnv(data, id, config.Env)
 	if config.HarnessMaxRetries == "" {

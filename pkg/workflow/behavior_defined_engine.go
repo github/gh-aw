@@ -122,8 +122,7 @@ func (e *BehaviorDefinedEngine) GetModelEnvVarName() string {
 	return behavior.Execution.ModelEnvVarName
 }
 
-func (e *BehaviorDefinedEngine) GetRequiredSecretNames(input engineInput) []string {
-	workflowData := engineSettings(input)
+func (e *BehaviorDefinedEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	var backend UniversalLLMBackend
 	if e.usesUniversalLLMConsumer() {
 		backend = e.resolveBackend(workflowData)

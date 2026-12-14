@@ -150,7 +150,7 @@ func getMCPCLIServerNames(input engineInput) []string { //nolint:largefunc // Ex
 	// mcpscripts as shell commands inside the AWF/Copilot chroot without requiring
 	// cli-proxy: true. The PATH setup in GetMCPCLIPathSetup ensures the bin directory
 	// is reachable inside the sandbox.
-	if HasSafeOutputsEnabled(data.SafeOutputs) && !slices.Contains(servers, constants.SafeOutputsMCPServerID.String()) {
+	if data.safeOutputsEnabled && !slices.Contains(servers, constants.SafeOutputsMCPServerID.String()) {
 		servers = append(servers, constants.SafeOutputsMCPServerID.String())
 	}
 	if data.Slices.MCPScripts.Enabled() && !slices.Contains(servers, constants.MCPScriptsMCPServerID.String()) {

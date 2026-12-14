@@ -75,7 +75,7 @@ func fallbackModelProviders(input engineInput) []LLMProvider {
 		return nil
 	}
 	resolver, ok := engine.(interface {
-		ResolveLLMProvider(engineInput) LLMProvider
+		ResolveLLMProvider(*EngineRun) LLMProvider
 	})
 	var primary LLMProvider
 	if data.EngineConfig.ID == "gemini" {

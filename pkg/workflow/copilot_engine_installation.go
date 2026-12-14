@@ -135,7 +135,7 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actio
 			copilotInstallLog.Printf("Using engine.version for Copilot CLI installation: %s", copilotVersion)
 		}
 	}
-	if copilotVersion == "" && checksumsSHA256 == "" && usesDefaultCopilotSDKNPM(workflowData) {
+	if copilotVersion == "" && checksumsSHA256 == "" && usesDefaultCopilotSDKNPM(workflowData.EngineConfig) {
 		copilotVersion = string(constants.DefaultCopilotSDKNPMCLIVersion)
 		checksumsSHA256 = constants.DefaultCopilotSDKNPMCLIChecksumsSHA256
 	}
@@ -180,7 +180,7 @@ func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDri
 }
 
 func buildCopilotSDKInstallStep(workflowData *EngineRun) GitHubActionStep {
-	spec := selectCopilotSDKInstallSpec(workflowData)
+	spec := selectCopilotSDKInstallSpec(workflowData.EngineConfig)
 	if spec.stepName == "" {
 		return nil
 	}
@@ -188,22 +188,20 @@ func buildCopilotSDKInstallStep(workflowData *EngineRun) GitHubActionStep {
 	return specToInstallStep(spec)
 }
 
-func usesDefaultCopilotSDKNPM(input engineInput) bool {
-	data := engineSettings(input)
-	if data.EngineConfig == nil || data.EngineConfig.Command != "" {
+func usesDefaultCopilotSDKNPM(config *EngineConfig) bool {
+	if config == nil || config.Command != "" {
 		return false
 	}
-	project := selectCopilotSDKInstallSpec(data).npm
+	project := selectCopilotSDKInstallSpec(config).npm
 	return project != nil && (project.version == "" || project.version == string(constants.DefaultCopilotSDKNPMVersion))
 }
 
-func selectCopilotSDKInstallSpec(input engineInput) copilotSDKInstallSpec {
-	workflowData := engineSettings(input)
-	if workflowData == nil || workflowData.EngineConfig == nil || !workflowData.EngineConfig.CopilotSDK {
+func selectCopilotSDKInstallSpec(config *EngineConfig) copilotSDKInstallSpec {
+	if config == nil || !config.CopilotSDK {
 		return copilotSDKInstallSpec{}
 	}
-	spec := selectDefaultCopilotSDKInstallSpec(workflowData)
-	if pin := workflowData.EngineConfig.CopilotSDKPin; pin != nil && spec.npm != nil {
+	spec := selectDefaultCopilotSDKInstallSpec(config)
+	if pin := config.CopilotSDKPin; pin != nil && spec.npm != nil {
 		if !pin.valid() {
 			return copilotSDKInstallSpec{
 				stepName: spec.stepName,
@@ -215,17 +213,16 @@ func selectCopilotSDKInstallSpec(input engineInput) copilotSDKInstallSpec {
 	return spec
 }
 
-func selectDefaultCopilotSDKInstallSpec(input engineInput) copilotSDKInstallSpec {
-	workflowData := engineSettings(input)
-	if inlineRuntimeID := copilotSDKInlineDriverRuntimeID(workflowData); inlineRuntimeID != "" {
+func selectDefaultCopilotSDKInstallSpec(config *EngineConfig) copilotSDKInstallSpec {
+	if inlineRuntimeID := copilotSDKInlineDriverRuntimeID(config); inlineRuntimeID != "" {
 		return getInlineCopilotSDKInstallSpec(inlineRuntimeID)
 	}
 	// When a custom SDK driver is configured without a custom engine command, use the driver's
 	// file extension to determine which language SDK to install. This ensures the correct SDK
 	// package manager command is generated (e.g., pip for .py drivers, ruby/gem for .rb drivers).
-	command := workflowData.EngineConfig.Command
-	if command == "" && workflowData.EngineConfig.Driver != "" {
-		command = sdkDriverInstallCommand(workflowData.EngineConfig.Driver)
+	command := config.Command
+	if command == "" && config.Driver != "" {
+		command = sdkDriverInstallCommand(config.Driver)
 	}
 	return getCopilotSDKInstallSpec(command)
 }

@@ -71,8 +71,7 @@ func (e *CopilotEngine) GetModelEnvVarName() string {
 
 // ResolveLLMProvider returns the effective provider for Copilot inference.
 // Default is github, overridable via engine.model-provider.
-func (e *CopilotEngine) ResolveLLMProvider(input engineInput) LLMProvider {
-	workflowData := engineSettings(input)
+func (e *CopilotEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderGitHub)
 }
 
@@ -80,8 +79,7 @@ func (e *CopilotEngine) ResolveLLMProvider(input engineInput) LLMProvider {
 // This includes COPILOT_GITHUB_TOKEN and optionally MCP_GATEWAY_AGENT_ID.
 // It also includes COPILOT_PROVIDER_* env var keys that may carry secrets when BYOK mode
 // is configured — allowing them to pass through strict-mode validation and the secret filter.
-func (e *CopilotEngine) GetRequiredSecretNames(input engineInput) []string {
-	workflowData := engineSettings(input)
+func (e *CopilotEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	copilotLog.Print("Collecting required secrets for Copilot engine")
 	provider := e.ResolveLLMProvider(workflowData)
 	secrets := append([]string{}, llmProviderSecretNames(provider)...)

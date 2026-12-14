@@ -85,7 +85,7 @@ func TestNeutralToolsWithoutSafeOutputs(t *testing.T) {
 
 	// Extract cache-memory config
 	cacheMemoryConfig, _ := testDecodeCacheMemory(neutralTools)
-	result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(neutralTools, nil, cacheMemoryConfig, nil, nil, nil, false)
+	result := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(neutralTools, false, cacheMemoryConfig, nil, nil, nil, false)
 
 	// Should include converted neutral tools
 	expectedTools := []string{

@@ -104,10 +104,14 @@ func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
 		mcpGatewayConfigLog.Print("Setting default gateway payloadDir")
 	}
 
-	workflowData.Slices.Sandbox = sandboxWithGatewayDefaults(workflowData.engineSettings())
+	var extraMounts []string
+	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadAssets != nil {
+		extraMounts = []string{safeOutputsMount}
+	}
+	workflowData.Slices.Sandbox = sandboxWithGatewayDefaults(workflowData.engineSettings(), extraMounts...)
 }
 
-func sandboxWithGatewayDefaults(workflowData *EngineRun) SandboxConfig {
+func sandboxWithGatewayDefaults(workflowData *EngineRun, extraMounts ...string) SandboxConfig {
 	defaults := sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   defaultMCPGatewayVersionForWorkflow(workflowData),
@@ -119,13 +123,6 @@ func sandboxWithGatewayDefaults(workflowData *EngineRun) SandboxConfig {
 			safeOutputsMount,
 		},
 		PayloadDir: constants.DefaultMCPGatewayPayloadDir,
-	}
-
-	// Ensure safeoutputs mount is present whenever upload assets is configured,
-	// even when users provide custom mounts.
-	var extraMounts []string
-	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadAssets != nil {
-		extraMounts = []string{safeOutputsMount}
 	}
 
 	return workflowData.Slices.Sandbox.WithMCPDefaults(defaults, extraMounts...)

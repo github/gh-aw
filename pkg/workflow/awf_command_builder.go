@@ -252,7 +252,7 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 	if config.Run != nil && config.Run.hostPublishesDetectorCandidate {
 		expandableArgs += ` --mount "` + detectorCandidateDir + `:` + detectorCandidateDir + `:rw"`
 	}
-	if !isCloudHypervisor && !isNVXRuntime(config.Run) && config.Run != nil && usesSafeOutputsArtifactStaging(config.Run.SafeOutputs) {
+	if !isCloudHypervisor && !isNVXRuntime(config.Run) && config.Run != nil && config.Run.stageSafeOutputArtifacts {
 		stagingDir := SafeOutputsUploadArtifactsDir
 		expandableArgs += fmt.Sprintf(` --mount "%s:%s:rw"`, stagingDir, stagingDir)
 		awfHelpersLog.Print("Added read-write mount for upload_artifact staging directory")

@@ -94,10 +94,7 @@ func (p *Permissions) HasAnyWriteScope() bool {
 // for Copilot authentication instead of requiring COPILOT_GITHUB_TOKEN.
 func hasCopilotRequestsWritePermission(input engineInput) bool {
 	workflowData := engineSettings(input)
-	if workflowData == nil {
-		return false
-	}
-	return workflowData.Permissions.HasCopilotRequestsWrite()
+	return workflowData != nil && workflowData.copilotRequestsWrite
 }
 
 // HasCopilotRequestsWriteFromFrontmatter returns true when the frontmatter permissions map

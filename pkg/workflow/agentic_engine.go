@@ -189,7 +189,7 @@ type CapabilityProvider interface {
 
 	// UsesWebFetchFallback reports whether the engine needs the MCP fallback for this
 	// workflow configuration, independently of whether tools.web-fetch is enabled.
-	UsesWebFetchFallback(data engineInput) bool
+	UsesWebFetchFallback(data *EngineRun) bool
 }
 
 // HostedWebCapabilities describes hosted-web support that can depend on the
@@ -305,7 +305,7 @@ type SecurityProvider interface {
 	// GetRequiredSecretNames returns the list of secret names that this engine needs for execution
 	// This includes engine-specific auth tokens and the MCP gateway agent ID when MCP servers are present
 	// Returns: slice of secret names (e.g., ["COPILOT_GITHUB_TOKEN", "MCP_GATEWAY_AGENT_ID"])
-	GetRequiredSecretNames(workflowData engineInput) []string
+	GetRequiredSecretNames(workflowData *EngineRun) []string
 
 	// GetSupportedEnvVarKeys returns the list of engine.env variable names that this engine
 	// explicitly supports as documented in the AWF specification. These keys are allowed to carry
@@ -332,7 +332,7 @@ type ModelEnvVarProvider interface {
 type InferenceProviderResolver interface {
 	// ResolveLLMProvider returns the effective provider for the workflow
 	// (for example "github", "anthropic", or "openai").
-	ResolveLLMProvider(workflowData engineInput) LLMProvider
+	ResolveLLMProvider(workflowData *EngineRun) LLMProvider
 }
 
 // LLMProviderResolver is kept as a backward-compatible alias.
@@ -460,7 +460,7 @@ func (e *BaseEngine) GetCapabilities() EngineCapabilities {
 	return e.capabilities
 }
 
-func (e *BaseEngine) UsesWebFetchFallback(_ engineInput) bool {
+func (e *BaseEngine) UsesWebFetchFallback(_ *EngineRun) bool {
 	return e.capabilities.WebFetchFallback
 }
 
@@ -499,7 +499,7 @@ func (e *BaseEngine) GetLogFileForParsing() string {
 
 // GetRequiredSecretNames returns an empty list by default
 // Engines must override this to specify their required secrets
-func (e *BaseEngine) GetRequiredSecretNames(_ engineInput) []string {
+func (e *BaseEngine) GetRequiredSecretNames(_ *EngineRun) []string {
 	return []string{}
 }
 
@@ -899,11 +899,6 @@ func resolveStepTimeoutValue(input engineInput) string {
 	defaultValue := strconv.Itoa(int(constants.DefaultAgenticWorkflowTimeout / time.Minute))
 	if workflowData == nil {
 		return defaultValue
-	}
-	// The detection step is the only step of the detection job, so it shares that
-	// job's budget instead of the top-level agentic step timeout.
-	if workflowRunPhase(workflowData) == runPhaseDetection {
-		return resolveDetectionJobTimeoutValue(workflowData)
 	}
 	if raw := strings.TrimSpace(workflowData.TimeoutMinutes); raw != "" {
 		if after, ok := strings.CutPrefix(raw, "timeout-minutes:"); ok {

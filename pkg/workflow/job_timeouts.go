@@ -100,10 +100,7 @@ func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
 
 func agentStepHeadroomCapMinutes(data *EngineRun) int {
 	capMinutes := minPositive(agentRunnerMaxTimeoutMinutes(data), githubActionsMaxStepTimeoutMinutes)
-	if explicitJobCap, ok := builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName)); ok {
-		capMinutes = minPositive(capMinutes, explicitJobCap)
-	}
-	return capMinutes
+	return minPositive(capMinutes, data.agentJobCapMinutes)
 }
 
 // agentRunnerMaxTimeoutMinutes returns the known GitHub Actions job timeout cap
@@ -180,8 +177,7 @@ func addHeadroomWithinCap(base, headroom, cap int) int {
 // the generated detection job and on its agentic execution step:
 //  1. jobs.detection.timeout-minutes
 //  2. constants.DefaultDetectionJobTimeout (10 minutes)
-func resolveDetectionJobTimeoutValue(input engineInput) string {
-	data := engineSettings(input)
+func resolveDetectionJobTimeoutValue(data *WorkflowData) string {
 	if override, ok := builtinJobTimeoutOverride(data, string(constants.DetectionJobName)); ok {
 		return override
 	}
@@ -190,8 +186,7 @@ func resolveDetectionJobTimeoutValue(input engineInput) string {
 
 // builtinJobTimeoutOverride returns the jobs.<name>.timeout-minutes value
 // configured in frontmatter, if any.
-func builtinJobTimeoutOverride(input engineInput, jobName string) (string, bool) {
-	data := engineSettings(input)
+func builtinJobTimeoutOverride(data *WorkflowData, jobName string) (string, bool) {
 	minutes, ok := builtinJobTimeoutOverrideMinutes(data, jobName)
 	if !ok {
 		return "", false
@@ -199,7 +194,7 @@ func builtinJobTimeoutOverride(input engineInput, jobName string) (string, bool)
 	return strconv.Itoa(minutes), true
 }
 
-func builtinJobTimeoutOverrideMinutes(data *EngineRun, jobName string) (int, bool) {
+func builtinJobTimeoutOverrideMinutes(data *WorkflowData, jobName string) (int, bool) {
 	if data == nil {
 		return 0, false
 	}

@@ -39,7 +39,7 @@ func TestClaudeCopilotProviderResolution(t *testing.T) {
 		}, LLMProviderGitHub},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.provider, engine.ResolveLLMProvider(test.data))
+			assert.Equal(t, test.provider, engine.ResolveLLMProvider(NewMainEngineRun(test.data)))
 		})
 	}
 }
@@ -59,11 +59,11 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 			assert.NotContains(t, env, "ANTHROPIC_API_KEY")
 			if permission == "" {
 				assert.Equal(t, "${{ secrets.COPILOT_GITHUB_TOKEN }}", env["COPILOT_GITHUB_TOKEN"])
-				assert.Contains(t, engine.GetRequiredSecretNames(data), "COPILOT_GITHUB_TOKEN")
+				assert.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), "COPILOT_GITHUB_TOKEN")
 				assert.NotEmpty(t, engine.GetSecretValidationStep(data))
 			} else {
 				assert.Equal(t, "${{ github.token }}", env["COPILOT_GITHUB_TOKEN"])
-				assert.NotContains(t, engine.GetRequiredSecretNames(data), "COPILOT_GITHUB_TOKEN")
+				assert.NotContains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), "COPILOT_GITHUB_TOKEN")
 				assert.Empty(t, engine.GetSecretValidationStep(data))
 			}
 			step := strings.Join(engine.GetExecutionSteps(NewMainEngineRun(data), "test.log")[0], "\n")

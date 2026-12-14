@@ -400,13 +400,13 @@ func TestPiEngine_GetExecutionSteps_DefaultWithoutGateway(t *testing.T) {
 
 func TestPiEngine_ResolveLLMProvider_DefaultGitHub(t *testing.T) {
 	engine := NewPiEngine()
-	assert.Equal(t, LLMProviderGitHub, engine.ResolveLLMProvider(&WorkflowData{EngineConfig: &EngineConfig{ID: "pi"}}))
+	assert.Equal(t, LLMProviderGitHub, engine.ResolveLLMProvider(NewMainEngineRun(&WorkflowData{EngineConfig: &EngineConfig{ID: "pi"}})))
 }
 
 func TestPiEngine_GetRequiredSecretNames(t *testing.T) {
 	engine := NewPiEngine()
 	workflowData := &WorkflowData{Name: "test-workflow"}
-	secrets := engine.GetRequiredSecretNames(workflowData)
+	secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 	assert.Contains(t, secrets, "COPILOT_GITHUB_TOKEN", "Required secrets should include COPILOT_GITHUB_TOKEN")
 	assert.NotContains(t, secrets, "PI_API_KEY", "Required secrets should not include PI_API_KEY")
 }
@@ -418,7 +418,7 @@ func TestPiEngine_GetRequiredSecretNames_CopilotProvider(t *testing.T) {
 		Model:        "copilot/claude-sonnet-4-20250514",
 		EngineConfig: &EngineConfig{ID: "pi"},
 	}
-	secrets := engine.GetRequiredSecretNames(workflowData)
+	secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 	assert.Contains(t, secrets, "COPILOT_GITHUB_TOKEN", "copilot/ prefix should require COPILOT_GITHUB_TOKEN")
 }
 
@@ -429,7 +429,7 @@ func TestPiEngine_GetRequiredSecretNames_AnthropicProvider(t *testing.T) {
 		Model:        "anthropic/claude-sonnet-4-20250514",
 		EngineConfig: &EngineConfig{ID: "pi"},
 	}
-	secrets := engine.GetRequiredSecretNames(workflowData)
+	secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 	assert.Contains(t, secrets, "ANTHROPIC_API_KEY", "anthropic/ prefix should require ANTHROPIC_API_KEY")
 	assert.NotContains(t, secrets, "COPILOT_GITHUB_TOKEN", "anthropic/ prefix should not require COPILOT_GITHUB_TOKEN")
 }
@@ -441,7 +441,7 @@ func TestPiEngine_GetRequiredSecretNames_CodexProvider(t *testing.T) {
 		Model:        "codex/gpt-4o",
 		EngineConfig: &EngineConfig{ID: "pi"},
 	}
-	secrets := engine.GetRequiredSecretNames(workflowData)
+	secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 	assert.Contains(t, secrets, "CODEX_API_KEY", "codex/ prefix should require CODEX_API_KEY")
 	assert.Contains(t, secrets, "OPENAI_API_KEY", "codex/ prefix should also require OPENAI_API_KEY (from Codex backend profile)")
 }
@@ -461,8 +461,8 @@ func TestPiEngineAzureOIDCUsesKeylessOpenAIGateway(t *testing.T) {
 
 	engine := NewPiEngine()
 	assert.True(t, isPiAzureOIDC(NewMainEngineRun(data)))
-	assert.NotContains(t, engine.GetRequiredSecretNames(data), "CODEX_API_KEY")
-	assert.NotContains(t, engine.GetRequiredSecretNames(data), "OPENAI_API_KEY")
+	assert.NotContains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), "CODEX_API_KEY")
+	assert.NotContains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), "OPENAI_API_KEY")
 
 	profile := piProviderProfile(data)
 	env := engine.buildPiExecutionEnv(NewMainEngineRun(data), profile, resolvePiBackend(data), true, true, true)
@@ -489,7 +489,7 @@ func TestPiEngine_GetRequiredSecretNames_NoPrefix(t *testing.T) {
 		Model:        "claude-sonnet-4-20250514",
 		EngineConfig: &EngineConfig{ID: "pi"},
 	}
-	secrets := engine.GetRequiredSecretNames(workflowData)
+	secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 	assert.Contains(t, secrets, "COPILOT_GITHUB_TOKEN", "bare model (no prefix) should default to COPILOT_GITHUB_TOKEN")
 }
 

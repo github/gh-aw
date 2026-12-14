@@ -19,7 +19,7 @@ import (
 func TestCodexEngine_ResolveLLMProvider_DefaultOpenAI(t *testing.T) {
 	engine := NewCodexEngine()
 
-	asserted := engine.ResolveLLMProvider(&WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}})
+	asserted := engine.ResolveLLMProvider(NewMainEngineRun(&WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}))
 	if asserted != LLMProviderOpenAI {
 		t.Fatalf("expected default model-provider to be openai, got %q", asserted)
 	}
@@ -175,7 +175,7 @@ func TestCodexEngine_ResolveLLMProviderFromModel(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if actual := engine.ResolveLLMProvider(tt.data); actual != tt.expected {
+			if actual := engine.ResolveLLMProvider(NewMainEngineRun(tt.data)); actual != tt.expected {
 				t.Fatalf("expected provider %q, got %q", tt.expected, actual)
 			}
 		})
@@ -232,7 +232,7 @@ func TestCodexEngineCopilotModelUsesGitHubInference(t *testing.T) {
 		t.Errorf("GitHub inference must not use OpenAI credentials, got:\n%s", stepContent)
 	}
 
-	secrets := engine.GetRequiredSecretNames(workflowData)
+	secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData))
 	if len(secrets) != 1 || secrets[0] != "COPILOT_GITHUB_TOKEN" {
 		t.Fatalf("expected only COPILOT_GITHUB_TOKEN, got %v", secrets)
 	}
@@ -258,7 +258,7 @@ func TestCodexEngineCopilotModelUsesGitHubActionsToken(t *testing.T) {
 	if !strings.Contains(stepContent, `export CODEX_API_KEY="$`+constants.CopilotBYOKDummyAPIKeyEnvVar+`"`) {
 		t.Errorf("expected Codex to use the BYOK sentinel, got:\n%s", stepContent)
 	}
-	if secrets := engine.GetRequiredSecretNames(workflowData); len(secrets) != 0 {
+	if secrets := engine.GetRequiredSecretNames(NewMainEngineRun(workflowData)); len(secrets) != 0 {
 		t.Fatalf("expected no inference secret with copilot-requests permission, got %v", secrets)
 	}
 	if step := engine.GetSecretValidationStep(workflowData); len(step) != 0 {
@@ -1156,7 +1156,7 @@ func TestCodexEngineMCPScriptsSecrets(t *testing.T) {
 					t.Error("MCP script secret bindings must not reach the agent environment")
 				}
 			}
-			for _, secret := range engine.GetRequiredSecretNames(workflowData) {
+			for _, secret := range engine.GetRequiredSecretNames(NewMainEngineRun(workflowData)) {
 				if secret == "API_KEY" || strings.HasPrefix(secret, "GH_AW_MCP_SCRIPTS_ENV_") {
 					t.Error("MCP script secrets must not be authorized for agent forwarding")
 				}

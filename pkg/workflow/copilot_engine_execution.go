@@ -175,7 +175,7 @@ func copilotSDKRuntimeID(workflowData *EngineRun) string {
 	if workflowData == nil || workflowData.EngineConfig == nil {
 		return "node"
 	}
-	if runtimeID := copilotSDKInlineDriverRuntimeID(workflowData); runtimeID != "" {
+	if runtimeID := copilotSDKInlineDriverRuntimeID(workflowData.EngineConfig); runtimeID != "" {
 		return runtimeID
 	}
 	command := workflowData.EngineConfig.Command

@@ -97,8 +97,8 @@ func TestPiEngineMCPExposureAcrossDrivers(t *testing.T) {
 func TestPiEngineNativeProvidersAndFederation(t *testing.T) {
 	engine := NewPiEngine()
 	google := &WorkflowData{Model: "google/gemini-2.5-pro", EngineConfig: &EngineConfig{ID: "pi"}}
-	assert.Contains(t, engine.GetRequiredSecretNames(google), "GEMINI_API_KEY")
-	assert.Equal(t, "google", engine.ResolveLLMProvider(google).String())
+	assert.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(google)), "GEMINI_API_KEY")
+	assert.Equal(t, "google", engine.ResolveLLMProvider(NewMainEngineRun(google)).String())
 	assert.Equal(t, "google", piConfiguredProvider(google))
 	domains, err := GetDefaultDomainsForEngine(constants.PiEngine, google.Model)
 	require.NoError(t, err)
@@ -133,7 +133,7 @@ func TestPiEngineNativeProvidersAndFederation(t *testing.T) {
 	}
 	google.EngineConfig.Auth = &EngineAuthConfig{Type: "github-oidc", Provider: "gcp"}
 	google.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
-	assert.NotContains(t, engine.GetRequiredSecretNames(google), "GEMINI_API_KEY")
+	assert.NotContains(t, engine.GetRequiredSecretNames(NewMainEngineRun(google)), "GEMINI_API_KEY")
 }
 
 func TestPiEngineSessionAndBareArguments(t *testing.T) {

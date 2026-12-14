@@ -179,7 +179,7 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 func TestDatabricksOIDCSecretsAndPermissions(t *testing.T) {
 	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "claude", Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "databricks"}}}
 	assert.True(t, claudeSkipsStaticSecret(LLMProviderAnthropic, data))
-	assert.NotContains(t, NewClaudeEngine().GetRequiredSecretNames(data), "ANTHROPIC_API_KEY")
+	assert.NotContains(t, NewClaudeEngine().GetRequiredSecretNames(NewMainEngineRun(data)), "ANTHROPIC_API_KEY")
 	assert.Empty(t, NewClaudeEngine().GetSecretValidationStep(data))
 	require.ErrorContains(t, validateOIDCPermissions(data, nil), "permissions.id-token: write")
 }

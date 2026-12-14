@@ -55,8 +55,7 @@ func (e *AgyEngine) GetSupportedEnvVarKeys() []string {
 	return []string{constants.GeminiAPIKey}
 }
 
-func (e *AgyEngine) GetRequiredSecretNames(input engineInput) []string {
-	workflowData := engineSettings(input)
+func (e *AgyEngine) GetRequiredSecretNames(workflowData *EngineRun) []string {
 	if workflowData == nil {
 		return []string{constants.GeminiAPIKey}
 	}
