@@ -353,6 +353,26 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
 	}
 }
 
+func TestBundledDetectorKeepsMainNodePinWhenImportOmitsVersion(t *testing.T) {
+	compiler := NewCompiler()
+	data := &WorkflowData{
+		AI:          "codex",
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Slices: FeatureSlices{Runtimes: runtimes.Resolve(
+			runtimes.Config{Entries: map[string]runtimes.Entry{"node": {Version: "22.13.0"}}},
+			[]runtimes.Config{{Entries: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}}},
+		)},
+	}
+	for name, build := range map[string]func(*WorkflowData) []string{
+		"inline":   compiler.buildDetectionEngineExecutionStep,
+		"external": compiler.buildInstallDetectionEngineForExternalDetectorStep,
+	} {
+		if !strings.Contains(strings.Join(build(data), ""), "node-version: '22.13.0'") {
+			t.Errorf("%s detector lost the main Node pin", name)
+		}
+	}
+}
+
 func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 	defaultStep := strings.Join(GenerateNodeJsSetupStep(), "\n")
 
