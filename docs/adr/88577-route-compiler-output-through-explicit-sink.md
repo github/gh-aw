@@ -1,6 +1,6 @@
 # Route compiled YAML and invalid-YAML diagnostics through an explicit output sink
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88577](https://github.com/github/gh-aw/pull/88577)
@@ -45,8 +45,8 @@ Positive:
 
 Negative:
 
-- `generateAndValidateYAML` and `compileWorkflowData` gain an `output` parameter, and about 20 test call sites change. Future callers must pass a sink explicitly.
+- `generateAndValidateYAML` and `compileWorkflowData` gain an `output` parameter. Future callers must pass a sink explicitly.
 - `CompileWorkflowDataWithResult` still chooses its sink from `noEmit`. A caller that uses it with `noEmit` unset can still write files, so the explicit guarantee covers only the string and verification entry points.
 - The file sink and the memory sink now have different `writeInvalid` behavior, so a future change to diagnostic output must be checked in both.
 
-*Drafted by the Design Decision Gate. Pending review by the PR author.*
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
