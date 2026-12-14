@@ -129,13 +129,20 @@ func TestAzureDatabricksInvalidReadsBeforeCredentials(t *testing.T) {
 
 func TestAzureDatabricksImportValuesRejectedAtCompile(t *testing.T) {
 	const host = "adb-1234567890123456.7.azuredatabricks.net"
+	const pattern = "does not match its import-schema pattern"
 	for _, test := range []struct{ host, space, want string }{
-		{"adb-1.example.com/x", "", "must be a named HTTPS origin"},
-		{"user@adb-1.example.com", "", "must be a named HTTPS origin"},
-		{"adb-1.example.com?x=1", "", "must be a named HTTPS origin"},
-		{"adb-1.example.com#x", "", "must be a named HTTPS origin"},
-		{host, "../x", "invalid exact tool name"},
-		{host, "a/b", "invalid exact tool name"},
+		{"adb-1.example.com/x", "", pattern},
+		{"user@adb-1.example.com", "", pattern},
+		{"adb-1.example.com?x=1", "", pattern},
+		{"adb-1.example.com#x", "", pattern},
+		{"evil.example.com", "", pattern},
+		{host + ":8443", "", pattern},
+		{"ADB-1234567890123456.7.azuredatabricks.net", "", pattern},
+		{"adb-1.7.azuredatabricks.net.evil.example.com", "", pattern},
+		{host, "../x", pattern},
+		{host, "a/b", pattern},
+		{host, "01F1F4E1BC531B09B5130C9849F28E86", pattern},
+		{host, "01f1f4e1bc531b09b5130c9849f28e8", pattern},
 	} {
 		t.Run(test.host+" "+test.space, func(t *testing.T) {
 			compiler, path := prepareConnectorScenario(t, databricksScenario(), false, func(consumer, _ map[string]any) {

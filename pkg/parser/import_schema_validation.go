@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"math/big"
+	"regexp"
 	"unicode/utf8"
 )
 
@@ -17,6 +18,7 @@ import (
 //   - no unknown parameters are provided (i.e., not declared in import-schema)
 //   - provided values match the declared type (string, number, integer, boolean, choice)
 //   - choice values are within the allowed options list
+//   - string values satisfy declared maxLength and pattern constraints
 //   - numeric values satisfy declared minimum and maximum bounds
 //
 // If the imported workflow has no 'import-schema', all provided 'with' values are
@@ -140,6 +142,19 @@ func validateImportInputType(name string, value any, declaredType string, paramD
 			}
 			if new(big.Rat).SetInt64(int64(utf8.RuneCountInString(text))).Cmp(bound) > 0 {
 				return fmt.Errorf("import '%s': 'with' input %q is too long. Expected at most %s Unicode characters. Example: use a shorter value", importPath, name, bound.RatString())
+			}
+		}
+		if raw, exists := paramDef["pattern"]; exists {
+			source, valid := raw.(string)
+			if !valid {
+				return fmt.Errorf("import '%s': import-schema %q pattern must be a string", importPath, name)
+			}
+			pattern, err := regexp.Compile(source)
+			if err != nil {
+				return fmt.Errorf("import '%s': import-schema %q pattern is not a valid regular expression: %w", importPath, name, err)
+			}
+			if !pattern.MatchString(text) {
+				return fmt.Errorf("import '%s': 'with' input %q does not match its import-schema pattern %q. Example: supply a value matching that pattern", importPath, name, source)
 			}
 		}
 	case "number":

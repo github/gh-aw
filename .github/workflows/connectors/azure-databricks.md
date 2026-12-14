@@ -115,10 +115,13 @@ import-schema:
   host:
     type: string
     required: true
+    maxLength: 253
+    pattern: '^adb-[0-9]+\.[0-9]+\.azuredatabricks\.net$'
     description: Approved Azure Databricks workspace hostname such as adb-1234567890123456.7.azuredatabricks.net, not a URL; fixed into every endpoint at compilation.
   genie-space:
     type: string
     default: genie-space-not-configured
+    pattern: '^[0-9a-f]{32}$'
     description: Exact Genie space ID (32 lowercase hex characters) fixed into the genie MCP URL and its native tool names. Leave the default when the genie registration is not selected.
   jobs:
     type: array
