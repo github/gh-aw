@@ -119,7 +119,7 @@ func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, orig
 			origin := origins[i] //nolint:uncheckedsliceindex // The lengths match above.
 			trackOrigins = origin == 0 || origin == line
 			renderedOrigins = append(renderedOrigins, origin)
-			line += strings.Count(step, "\n")
+			line += countCheckoutSourceLineBreaks(step)
 		}
 		step = rewriteWindowsSetupActionPath(step)
 		step = rewriteWindowsActionTempPath(step)

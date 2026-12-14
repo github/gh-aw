@@ -9,6 +9,11 @@ type stepFragmentPosition struct {
 	fragment, line int // Zero-based line within the fragment.
 }
 
+// goccy/go-yaml counts LF, CRLF, and bare CR as line breaks.
+func countCheckoutSourceLineBreaks(source string) int {
+	return strings.Count(source, "\n") + strings.Count(source, "\r") - strings.Count(source, "\r\n")
+}
+
 func (job *Job) appendOwnedCheckoutSteps(steps []string) {
 	for _, step := range steps {
 		if step != "" {
@@ -21,12 +26,12 @@ func (job *Job) appendOwnedCheckoutSteps(steps []string) {
 func writeOwnedCheckoutSteps(out *strings.Builder, steps []string, origins *[]stepFragmentPosition) {
 	line := 0
 	if origins != nil && len(steps) > 0 {
-		line = strings.Count(out.String(), "\n")
+		line = countCheckoutSourceLineBreaks(out.String())
 	}
 	for _, step := range steps {
 		if origins != nil && step != "" {
 			*origins = append(*origins, stepFragmentPosition{line: line})
-			line += strings.Count(step, "\n")
+			line += countCheckoutSourceLineBreaks(step)
 		}
 		out.WriteString(step)
 	}
@@ -50,7 +55,11 @@ func (job *Job) indexCheckoutOrigins() error {
 	fragmentLines := make([]int, 1, len(job.Steps)+1)
 	fragmentLines[0] = 1
 	for _, fragment := range job.Steps {
-		fragmentLines = append(fragmentLines, fragmentLines[len(fragmentLines)-1]+strings.Count(fragment, "\n"))
+		line := fragmentLines[len(fragmentLines)-1] + countCheckoutSourceLineBreaks(fragment)
+		if i := len(fragmentLines) - 2; i >= 0 && strings.HasSuffix(job.Steps[i], "\r") && strings.HasPrefix(fragment, "\n") { //nolint:uncheckedsliceindex // i is the preceding fragment.
+			line--
+		}
+		fragmentLines = append(fragmentLines, line)
 	}
 	ordinals := make(map[int]int, len(steps))
 	for i, step := range steps {

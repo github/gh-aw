@@ -105,7 +105,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 		t.Run(fmt.Sprintf("sparse=%t", sparse), func(t *testing.T) {
 			t.Parallel()
 			configs := []*CheckoutConfig{
-				{Path: "./control", CleanGitCredentials: true, GitHubToken: "${{ secrets.CONTROL_TOKEN }}"},
+				{Path: "./control", CleanGitCredentials: true, GitHubToken: "${{\r            secrets.CONTROL_TOKEN }}"},
 				{Repository: "example/one", Path: "./one", CleanGitCredentials: true, GitHubToken: "${{ secrets.ONE_TOKEN }}"},
 				{Repository: "example/two", Path: "./two", CleanGitCredentials: true, GitHubToken: "${{ secrets.TWO_TOKEN }}"},
 			}
@@ -121,8 +121,9 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			require.NoError(t, err)
 			block := generated.String()
 			for _, token := range []string{"CONTROL_TOKEN", "ONE_TOKEN", "TWO_TOKEN"} {
-				require.Contains(t, block, "token: ${{ secrets."+token+" }}")
+				require.Contains(t, block, "secrets."+token+" }}")
 			}
+			require.Contains(t, block, "\r            secrets.CONTROL_TOKEN")
 			require.Equal(t, 3, strings.Count(block, "persist-credentials: true"))
 			require.Equal(t, 3, strings.Count(block, "verify_git_credentials.sh"))
 			job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", Steps: []string{block}, checkoutStepStarts: origins}
