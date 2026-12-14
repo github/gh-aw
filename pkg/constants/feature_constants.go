@@ -33,6 +33,8 @@ const (
 	//	features:
 	//	  awf-diagnostic-logs: true
 	AwfDiagnosticLogsFeatureFlag FeatureFlag = "awf-diagnostic-logs"
+	// CodexDaybreakBlueFeatureFlag requests Daybreak Blue through AWF's OpenAI proxy.
+	CodexDaybreakBlueFeatureFlag FeatureFlag = "codex-daybreak-blue"
 	// ByokCopilotFeatureFlag is a deprecated legacy feature flag for Copilot BYOK mode.
 	// Deprecated: Copilot now enables BYOK behavior by default, so this flag has no effect.
 	//

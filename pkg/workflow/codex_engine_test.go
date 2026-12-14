@@ -24,6 +24,40 @@ func TestCodexEngine_ResolveLLMProvider_DefaultOpenAI(t *testing.T) {
 	}
 }
 
+func TestCodexDaybreakBlue(t *testing.T) {
+	t.Setenv("GH_AW_FEATURES", "")
+	engine := NewCodexEngine()
+	const program = "AWF_OPENAI_CYBER_ACCESS_PROGRAM"
+	data := &WorkflowData{
+		EngineConfig: &EngineConfig{ID: "codex"},
+		Slices: FeatureSlices{
+			Network:        NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}},
+		},
+	}
+	execution := func() string {
+		return strings.Join(engine.GetExecutionSteps(data, "test-log")[0], "\n")
+	}
+	assert.NotContains(t, execution(), program)
+	data.Slices.WorkflowPolicy.Features["codex-daybreak-blue"] = true
+	const trustedKey = "${{ secrets.OPENAI_TRUSTED_API_KEY }}"
+	data.EngineConfig.Env = map[string]string{"CODEX_API_KEY": trustedKey, "OPENAI_API_KEY": trustedKey}
+	step := execution()
+	assert.Contains(t, step, program+": daybreak_blue")
+	assert.Contains(t, step, "CODEX_API_KEY: "+trustedKey)
+	assert.Contains(t, step, "OPENAI_API_KEY: "+trustedKey)
+	assert.Contains(t, step, "--exclude-env CODEX_API_KEY")
+	assert.Contains(t, step, "--exclude-env OPENAI_API_KEY")
+	assert.NotContains(t, step, "daybreak=true")
+
+	data.EngineConfig.Env = nil
+	data.Slices.Network.Firewall.Enabled = false
+	assert.NotContains(t, execution(), program)
+	data.Slices.Network.Firewall.Enabled = true
+	data.EngineConfig.LLMProvider = LLMProviderGitHub
+	assert.NotContains(t, execution(), program)
+}
+
 func TestCodexEngine_ResolveLLMProviderFromModel(t *testing.T) {
 	engine := NewCodexEngine()
 

@@ -539,6 +539,10 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *WorkflowData, firewal
 	applyCodexModelEnv(env, workflowData, modelConfigured, modelEnvVar)
 	applyEngineCwdEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, codexEngineLog)
+	if firewallEnabled && provider == LLMProviderOpenAI && oidcAuth == "" && isFeatureEnabled(constants.CodexDaybreakBlueFeatureFlag, workflowData) {
+		// Codex's native daybreak option requires account state that stays outside the sandbox.
+		env["AWF_OPENAI_CYBER_ACCESS_PROGRAM"] = "daybreak_blue"
+	}
 	env["CODEX_HOME"] = codexHome(workflowData)
 	if oidcAuth != "" {
 		// Non-secret launch policy; the harness also verifies fresh AWF reflection.
