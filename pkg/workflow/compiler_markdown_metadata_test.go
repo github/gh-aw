@@ -228,7 +228,7 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 	job := &Job{
 		Name: "activation",
 		Steps: []string{
-			"      - id: setup\n        run: echo setup\n",
+			"      - name: Setup\n        id: setup\n        run: echo setup\n",
 			"      - id: generate_aw_info\n        name: Run info\n        env:\n",
 			"          ENGINE: copilot\n        run: echo info\n",
 		},
