@@ -102,6 +102,10 @@ func TestDependabotDetectionEngineDependencies(t *testing.T) {
 	assert.Equal(t, []NpmDependency{
 		{Name: "@earendil-works/pi-coding-agent", Version: "4.0.0"},
 	}, c.collectNpmDependencies([]*WorkflowData{data}))
+	data.EngineConfig.Command = "custom-pi"
+	assert.Equal(t, []NpmDependency{
+		{Name: "@earendil-works/pi-coding-agent", Version: "4.0.0"},
+	}, c.collectNpmDependencies([]*WorkflowData{data}), "the detector installs stock Pi")
 }
 
 func TestDependabotCompiledSDKDependencies(t *testing.T) {

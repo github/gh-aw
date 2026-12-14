@@ -15,7 +15,6 @@ func configurePiDetection(data *EngineRun, source *WorkflowData) {
 	if data.EngineConfig.LLMProvider == "" && ResolveEngineID(source) == "pi" && source.EngineConfig != nil {
 		data.EngineConfig.LLMProvider = source.EngineConfig.LLMProvider
 	}
-	data.EngineConfig.Command = ""
 	data.EngineConfig.Driver = ""
 	data.EngineConfig.Config = piDetectionModelConfig(data.EngineConfig.Config)
 	data.EngineConfig.Args = nil

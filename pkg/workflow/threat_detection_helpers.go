@@ -163,7 +163,7 @@ func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins acti
 func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
 	config := resolveExternalDetectorEngineConfig(data, id)
 	// Bundled detection installs the standard CLI even when the main agent runs a custom command.
-	if (config.ID == "copilot" || config.ID == "gemini") && config.Command != "" {
+	if (config.ID == "copilot" || config.ID == "gemini" || config.ID == "pi") && config.Command != "" {
 		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", config.ID)
 		config.Command = ""
 	}

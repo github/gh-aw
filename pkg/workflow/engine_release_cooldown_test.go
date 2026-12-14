@@ -498,6 +498,17 @@ func TestEngineReleaseCooldownResolvedTargets(t *testing.T) {
 }
 
 func TestEngineReleaseCooldownExternalCommand(t *testing.T) {
+	t.Run("custom Pi command still installs the detector CLI", func(t *testing.T) {
+		c := newCooldownTestCompiler()
+		c.engineReleaseNow = func() time.Time { return time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC) }
+		data := &WorkflowData{
+			EngineConfig: &EngineConfig{ID: "pi", Command: "custom-pi"},
+			SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		}
+		require.ErrorContains(t, c.validateEngineReleaseCooldowns(data, "workflow.md"), "safe-outputs.threat-detection")
+		assert.Equal(t, "custom-pi", data.EngineConfig.Command)
+	})
+
 	for _, external := range []bool{false, true} {
 		t.Run(strconv.FormatBool(external), func(t *testing.T) {
 			c := newCooldownTestCompiler()
