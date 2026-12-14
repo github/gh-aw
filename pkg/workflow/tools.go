@@ -84,10 +84,10 @@ func (data *WorkflowData) effectiveTools() *Tools {
 // CLI-mounted tools still need grants; converters remove their native MCP entries
 // only after the wrappers have been created.
 func (data *WorkflowData) engineVisibleTools() map[string]any {
-	if data.ParsedTools == nil && data.Tools == nil {
+	tools := data.effectiveTools().ToMap()
+	if len(tools) == 0 {
 		return nil
 	}
-	tools := data.effectiveTools().ToMap()
 	for name, value := range tools {
 		switch name {
 		case "bash", "edit", "web-fetch", "web-search", "playwright":

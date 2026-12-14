@@ -264,18 +264,7 @@ func isGitHubCLIModeEnabled(data *WorkflowData) bool {
 		return false
 	}
 	github := data.effectiveTools().GitHub
-	if github == nil || github.Mode == "" {
-		return false
-	}
-	switch GitHubMCPMode(strings.ToLower(strings.TrimSpace(string(github.Mode)))) {
-	case GitHubMCPModeGHProxy, GitHubMCPModeCLI:
-		return true
-	case GitHubMCPModeLocal, GitHubMCPModeRemote:
-		return false
-	default:
-		githubConfigLog.Printf("Unrecognized tools.github.mode value: %s, treating as MCP mode", github.Mode)
-	}
-	return false
+	return github != nil && isCLIProxyMode(string(github.Mode))
 }
 
 func isGitHubAppTokenForCLIProxy(data *WorkflowData) bool {
