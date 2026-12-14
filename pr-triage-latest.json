@@ -1,259 +1,45 @@
 {
   "repository": "github/gh-aw",
-  "generated_at": "2026-12-14T00:47:12Z",
-  "run_id": "49186965301",
+  "generated_at": "2026-12-14T06:41:59Z",
+  "run_id": "49228649304",
   "cooldown_hours": 1,
-  "eligible_total": 18,
-  "selected_candidates": [
-    {
-      "number": 87551,
-      "title": "[cracktro] Model routing: note that inline sub-agents accept router values",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 32,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87558,
-      "title": "[ca] chore: update Claude Code and Codex CLI pins",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 30,
-      "batch": "docs-chore-1"
-    },
-    {
-      "number": 87623,
-      "title": "Correct Copilot model-list artifact guidance",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 31,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87716,
-      "title": "Clarify run help and DeepSeek smoke-test messages",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 34,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87729,
-      "title": "Correct specification references and validation history",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 34,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87739,
-      "title": "[test-parallel] Parallelize independent connector tests",
-      "category": "test",
-      "risk": "low",
-      "priority": "medium",
-      "action": "auto_merge",
-      "score": 42,
-      "batch": "agent-tests-1"
-    },
-    {
-      "number": 87833,
-      "title": "[duplicate-code] Duplicate Code: Extract shared LibraryCalls helper for os-call library linters",
-      "category": "refactor",
-      "risk": "medium",
-      "priority": "medium",
-      "action": "batch_review",
-      "score": 48,
-      "batch": "agent-maintenance-1"
-    },
-    {
-      "number": 87862,
-      "title": "[docs] docs: unbloat experimental enclaves page",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 35,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87944,
-      "title": "[docs-diagram] Add Projects token paths diagram",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 35,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 87959,
-      "title": "[Safe Outputs Conformance] CFG-001/RCR-001: Fix stale conformance checker patterns",
-      "category": "bug",
-      "risk": "medium",
-      "priority": "medium",
-      "action": "batch_review",
-      "score": 52,
-      "batch": "agent-maintenance-1"
-    },
-    {
-      "number": 87998,
-      "title": "[instructions] Sync instruction files with release 1.4.8",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 29,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 88027,
-      "title": "Correct GHES CLI helper guidance",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 31,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 88055,
-      "title": "[spec-enforcer] Enforce specifications for gitutil, importinpututil, intent",
-      "category": "feature",
-      "risk": "low",
-      "priority": "medium",
-      "action": "auto_merge",
-      "score": 38,
-      "batch": "agent-maintenance-1"
-    },
-    {
-      "number": 88095,
-      "title": "[dead-code] chore: remove dead functions \u2014 1 functions removed",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 28,
-      "batch": "agent-maintenance-1"
-    },
-    {
-      "number": 88107,
-      "title": "Sync security and governance specifications",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 34,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 88121,
-      "title": "[testify-expert] Improve Test Quality: pkg/actionpins/actionpins_internal_test.go",
-      "category": "test",
-      "risk": "low",
-      "priority": "medium",
-      "action": "auto_merge",
-      "score": 42,
-      "batch": "agent-tests-1"
-    },
-    {
-      "number": 88186,
-      "title": "Fix artifact upload guidance for work-queue claims",
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 31,
-      "batch": "agent-docs-1"
-    },
-    {
-      "number": 88192,
-      "title": "[duplicate-code] Dedupe expression reference helpers into actionslanguageservice",
-      "category": "refactor",
-      "risk": "medium",
-      "priority": "medium",
-      "action": "batch_review",
-      "score": 46,
-      "batch": "agent-maintenance-1"
-    }
-  ],
-  "batches": [
-    {
-      "id": "agent-docs-1",
-      "numbers": [
-        87551,
-        87623,
-        87716,
-        87729,
-        87862,
-        87944,
-        87998,
-        88027,
-        88107,
-        88186
-      ],
-      "reason": "Documentation and content-fix batch with low blast radius and broad review value."
-    },
-    {
-      "id": "agent-maintenance-1",
-      "numbers": [
-        87833,
-        87959,
-        88055,
-        88095,
-        88192
-      ],
-      "reason": "Maintenance refactor and conformance fixes with targeted validation and comparable risk."
-    },
-    {
-      "id": "agent-tests-1",
-      "numbers": [
-        87739,
-        88121
-      ],
-      "reason": "Test-quality and validation-focused PRs with low risk and narrow scope."
-    },
-    {
-      "id": "docs-chore-1",
-      "numbers": [
-        87558
-      ],
-      "reason": "Doc and dependency maintenance updates grouped for review efficiency."
-    }
-  ],
+  "eligible_total": 0,
+  "selected_candidates": [],
+  "batches": [],
   "summary": {
-    "category_distribution": {
-      "bug": 1,
-      "chore": 2,
-      "docs": 10,
-      "feature": 1,
-      "refactor": 2,
-      "test": 2
+    "open_prs_total": 45,
+    "eligible_after_cooldown": 0,
+    "skipped_due_to_cooldown": 45,
+    "actions": {
+      "auto_merge": 0,
+      "fast_track": 0,
+      "batch_review": 0,
+      "defer": 0,
+      "close": 0
     },
-    "risk_distribution": {
-      "low": 15,
-      "medium": 3
+    "categories": {
+      "docs": 0,
+      "test": 0,
+      "formatting": 0,
+      "chore": 0,
+      "refactor": 0,
+      "bug": 0,
+      "feature": 0
     },
-    "priority_distribution": {
-      "low": 12,
-      "medium": 6
+    "risks": {
+      "low": 0,
+      "medium": 0,
+      "high": 0
     },
-    "action_distribution": {
-      "auto_merge": 15,
-      "batch_review": 3
+    "priorities": {
+      "low": 0,
+      "medium": 0,
+      "high": 0
     }
   },
   "notes": [
-    "Eligible PRs are bot-authored pulls older than the 1-hour cooldown.",
-    "All selected PRs have successful CI or no meaningful failing signal during triage."
+    "No open PRs were authored by app/github-copilot in the current repository snapshot.",
+    "The 1-hour cooldown prevented triage of recently opened or updated PRs.",
+    "No labels or comments were applied because there were no eligible PRs."
   ]
 }
