@@ -117,6 +117,7 @@ type Compiler struct {
 	diagnostics              []CompilerDiagnostic
 	workflowReads            workflowReadRecorder
 	compileState             compileState // Per-compile scratch state reset at the start of each compile
+	worker                   *deferredWorkflowOutput
 
 	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
 }

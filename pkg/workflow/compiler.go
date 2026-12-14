@@ -100,7 +100,10 @@ func (c *Compiler) resetForParse(markdownPath string) {
 // needed by compilation (such as custom engine registrations) and long-lived
 // compiler options/caches intact.
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
-	c.workflowReads = workflowReadRecorder{}
+	// A single-use worker must retain reads from the parse phase too.
+	if c.worker == nil {
+		c.workflowReads = workflowReadRecorder{}
+	}
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
 	policyOptions := c.workflowPolicyOptions()
@@ -498,9 +501,9 @@ func (out *memoryWorkflowOutput) writeLock(_ string, yamlContent string) (string
 
 func (*memoryWorkflowOutput) writeInvalid(_, _, _ string) {}
 
-type fileWorkflowOutput struct{}
+type fileWorkflowOutput struct{ changed bool }
 
-func (fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, error) {
+func (out *fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, error) {
 	workflowLog.Printf("Writing output to: %s", lockFile)
 	existing, err := os.ReadFile(lockFile)
 	if err == nil && normalizeHeredocDelimiters(string(existing)) == normalizeHeredocDelimiters(yamlContent) {
@@ -509,6 +512,7 @@ func (fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, error
 		if err := os.WriteFile(lockFile, []byte(yamlContent), constants.FilePermPublic); err != nil {
 			return "", formatCompilerError(lockFile, "error", fmt.Sprintf("failed to write lock file: %v", err), err)
 		}
+		out.changed = true
 		workflowLog.Print("Lock file written successfully")
 	}
 
@@ -535,15 +539,18 @@ func (fileWorkflowOutput) writeInvalid(lockFile, yamlContent, message string) {
 }
 
 func (c *Compiler) workflowOutput() workflowOutput {
+	if c.worker != nil {
+		return c.worker
+	}
 	if c.noEmit {
 		return &memoryWorkflowOutput{}
 	}
-	return fileWorkflowOutput{}
+	return &fileWorkflowOutput{}
 }
 
 func (c *Compiler) writeWorkflowOutput(output workflowOutput, lockFile, yamlContent, markdownPath string) error {
 	size, err := output.writeLock(lockFile, yamlContent)
-	if err != nil {
+	if err != nil || c.worker != nil {
 		return err
 	}
 	if c.noEmit {
@@ -830,7 +837,12 @@ func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath 
 		}); enforceErr != nil {
 			warningMsg := buildSafeUpdateWarningPrompt(enforceErr.Error())
 			c.AddSafeUpdateWarning(warningMsg)
-			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", enforceErr.Error()))
+			line := formatCompilerMessage(markdownPath, "warning", enforceErr.Error())
+			if c.worker != nil {
+				c.worker.replay = append(c.worker.replay, func(*Compiler) { fmt.Fprintln(os.Stderr, line) })
+			} else {
+				fmt.Fprintln(os.Stderr, line)
+			}
 			c.IncrementWarningCount()
 		}
 	}

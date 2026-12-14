@@ -250,7 +250,7 @@ func (c *Compiler) repositoryOwnerIsIndividualUser() bool {
 		return ownerType == "User"
 	}
 	workflowLog.Printf("Checking owner type for: %s", owner)
-	output, err := RunGH("Checking repository owner type...", "api", "/users/"+owner, "--jq", ".type")
+	output, err := c.runMetadataGH("Checking repository owner type...", "api", "/users/"+owner, "--jq", ".type")
 	if err != nil {
 		workflowLog.Printf("Could not determine owner type for %q: %v", owner, err)
 		cache.entries[owner] = ""

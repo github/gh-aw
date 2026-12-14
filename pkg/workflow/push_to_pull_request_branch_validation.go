@@ -12,8 +12,6 @@ import (
 
 var pushToPullRequestBranchValidationLog = logger.New("workflow:push_to_pull_request_branch_validation")
 
-var fetchRepositoryVisibility = getRepositoryVisibilityForSlug
-
 type repositoryVisibilityResponse struct {
 	Visibility string `json:"visibility"`
 	Private    *bool  `json:"private"`
@@ -39,11 +37,12 @@ func (c *Compiler) computeRepositoryVisibility() string {
 	}
 
 	pushToPullRequestBranchValidationLog.Printf("Checking repository visibility for: %s", slug)
-	visibility, err := fetchRepositoryVisibility(slug)
+	output, err := c.runMetadataGH("Checking repository visibility...", "api", "/repos/"+slug)
 	if err != nil {
 		pushToPullRequestBranchValidationLog.Printf("Could not determine repository visibility: %v", err)
 		return ""
 	}
+	visibility := parseRepositoryVisibility(output)
 	pushToPullRequestBranchValidationLog.Printf("Repository visibility: %s", visibility)
 	return visibility
 }
@@ -53,14 +52,6 @@ func (c *Compiler) computeIsPublicRepo() bool {
 	isPublic := visibility == "public"
 	pushToPullRequestBranchValidationLog.Printf("Repository visibility: %s (isPublic=%v)", visibility, isPublic)
 	return isPublic
-}
-
-func getRepositoryVisibilityForSlug(slug string) (string, error) {
-	output, err := RunGH("Checking repository visibility...", "api", "/repos/"+slug)
-	if err != nil {
-		return "", err
-	}
-	return parseRepositoryVisibility(output), nil
 }
 
 func parseRepositoryVisibility(output []byte) string {

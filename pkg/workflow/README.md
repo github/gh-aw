@@ -828,7 +828,11 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 
 ## Thread Safety
 
-`Compiler` instances are NOT safe for concurrent use. Create a new `Compiler` for each concurrent compilation. The `GetGlobalEngineRegistry()` singleton is initialized once at startup and is safe for concurrent reads thereafter.
+`Compiler` instances are NOT safe for concurrent use. Use a separate compiler for each concurrent compilation. The `GetGlobalEngineRegistry()` singleton is initialized once at startup and is safe for concurrent reads thereafter.
+
+For an ordered file batch, configure the parent, call `PrepareWorkerBatch()` once, then use `CloneForWorker()` for each file. Set its file context, parse and compile normally, and collect `WorkerOutcome()` even on failure. Leave the parent idle except for cloning until all workers finish. Injected callbacks must support concurrent calls.
+
+Merge accepted outcomes once in input order with `parent.MergeBatchState(outcome)`. This publishes pending output and returns whether a lock actually changed. Discarding an outcome drops its pending files, success message, batch notices and safe-update warnings. Other per-file stderr output is not buffered. The CLI does not yet dispatch workers.
 
 Constants (`MaxLockFileSize`) and action pin data are read-only after initialization and are safe for concurrent access.
 
