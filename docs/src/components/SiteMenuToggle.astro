@@ -22,7 +22,6 @@ const closeIcon = octicons.x.toSVG({ width: 20, height: 20, 'aria-hidden': 'true
 	class="site-menu-toggle hamburger-btn"
 	popovertarget={target}
 	aria-controls={target}
-	aria-expanded="false"
 	aria-label="Menu"
 >
 	<span class="site-menu-toggle-open" set:html={barsIcon} />
@@ -80,6 +79,9 @@ const closeIcon = octicons.x.toSVG({ width: 20, height: 20, 'aria-hidden': 'true
 			sheet.addEventListener('toggle', onToggle);
 			sheet.addEventListener('click', onSheetClick);
 			desktop.addEventListener('change', close);
+			const open = isOpen();
+			button.setAttribute('aria-expanded', String(open));
+			if (open) setPageInert(true);
 			cleanups.add(cleanup);
 		});
 	}
