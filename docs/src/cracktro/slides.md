@@ -1988,7 +1988,7 @@ ranked: 2026-12-06
 why: Focus: ~210 words across a six-layer stack, a credential flow and a code panel per scenario; four scenarios cycle without a Peak.
 fix: Boundary map with travelling packets: the key token travels secret→AWF proxy→provider and is stopped at the agent container; title 'Your key reaches the proxy, never the agent'.
 
-### MCP through the gateway {#mcp-through-the-gateway}
+### Every MCP call stops at the gateway first {#mcp-through-the-gateway}
 
 #### Notes
 
@@ -1996,20 +1996,31 @@ illustrative
 
 #### Summary
 
-Front matter declares MCP servers under tools, mcp-servers and safe-outputs; the sandboxed agent reaches them only through the MCP gateway on the host, which exposes only allowed tools, drops items below min-integrity, adds each server's secret outside the sandbox and logs every call for audit, while writes become safe-output proposals.
+The sandboxed agent's only MCP endpoint is the MCP gateway on the host, so every call stops there first and gets a verdict: an allowed tool passes with its server key added on the host, items below min-integrity are dropped before the agent sees them, and a write becomes a proposal that the safe-outputs job applies later; the gateway logs every call for gh aw audit.
 
 #### Keywords
 
-Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist, min-integrity, integrity filtering, safeoutputs, GitHub MCP server, toolsets, container, secrets, gh aw mcp inspect, gh aw audit, MCP tool usage, gateway log, show evidence
+Model Context Protocol, MCP gateway, MCP servers, mcp-servers, tools, allowed, tool allowlist, min-integrity, integrity filtering, safeoutputs, safe outputs, proposal, GitHub MCP server, secrets, gh aw mcp inspect, gh aw audit, gateway log, sorting gate, show evidence
 
 #### Captions
 
-- Let's talk tools. How does an agent in a workflow actually use MCP servers?
-- You declare them in front matter: the GitHub server, a containerized server with an allowed list, and safe outputs.
-- So does the agent connect to each of those servers directly?
-- No. It sees one endpoint, the MCP gateway on the host. The gateway exposes only allowed tools and filters low-integrity items.
-- And the keys for those servers, where do they live?
-- The gateway adds them outside the sandbox and logs every call for audit. Writes only become proposals for the safe-outputs job.
+- The agent wants three tools. Who decides what happens to each call?
+- The MCP gateway on the host. The agent has no other endpoint, and holds no server keys.
+- So the allowed search goes through, and the gateway adds the key on the way out.
+- The issue list comes back with 12 items. The gateway drops the 2 below approved, so the agent sees 10.
+- And the write? It doesn't happen. It becomes a proposal, and the safe-outputs job applies it later.
+- Every one of those calls lands in the gateway log that gh aw audit reads.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey, contrast
+techniques: flow-diagram, custom:sorting-gate
+composition: single
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
+continuity: one gateway bar, three verdict lanes; each step adds one verdict chip that stays, the write lane is the Peak, the log strip releases
 
 #### Rank
 

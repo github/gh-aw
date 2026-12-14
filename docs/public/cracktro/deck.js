@@ -4205,59 +4205,67 @@
   .byok-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { .byok-key, .byok-x, .byok-wall { transition: none; animation: none; } .byok-arw .call { animation: none; } }
 
-  /* --- MCP through the gateway --- */
-  .mgw { --a: #d2a8ff; --a2: #ab7df8; --ok: #79c0ff; --no: #ffa657; --lg: #d2a8ff; }
-  .mgw-ed, .mgw-sb, .mgw-gw, .mgw-srv, .mgw-log { opacity: 0; }
-  .active .mgw-ed { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
-  .active .mgw-sb { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .45s; }
-  .active .mgw-gw { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .active .mgw-srv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.75s + var(--i) * .1s); }
-  .active .mgw-log { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.1s; }
-  .mgw-ed { position: absolute; left: 110px; top: 300px; width: 680px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; }
-  .mgw-tab { display: flex; align-items: center; height: 48px; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 18px/1 var(--mono); color: #f0f6fc; }
-  .mgw-tab span { margin-left: auto; color: #656c76; font-size: 15px; letter-spacing: .1em; }
-  .mgw-code { padding: 12px 0 14px; font: 500 20px/30px var(--mono); }
-  .mgw-row { display: flex; white-space: pre; transition: background .3s; }
-  .mgw-row .no { width: 56px; padding-right: 20px; text-align: right; color: #656c76; flex: none; }
-  .mgw-row.hot { background: linear-gradient(90deg, #ab7df838, transparent 85%); }
-  .mgw-row.hot .no { color: var(--a); }
-  .mgw-sb { position: absolute; left: 850px; top: 440px; width: 240px; height: 320px; border-radius: 22px; border: 2px dashed #8b949e; background: #8b949e12; }
-  .mgw-sb > b { position: absolute; left: 20px; top: 16px; font: 600 16px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
-  .mgw-ag { position: absolute; left: 30px; top: 90px; width: 176px; height: 120px; border-radius: 20px; background: #0d1117; border: 3px solid var(--a); box-shadow: 0 0 40px -10px #ab7df855;
-    display: grid; place-items: center; text-align: center; }
-  .mgw-ag strong { display: block; font: 700 34px/1 var(--sans); color: #f0f6fc; }
-  .mgw-ag small { display: block; margin-top: 8px; font: 500 13px/1 var(--mono); color: #9198a1; letter-spacing: .04em; }
-  .mgw-sb > span { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font: 600 17px/1.5 var(--mono); color: #c9d1d9; }
-  .mgw-gw { position: absolute; left: 1140px; top: 300px; width: 290px; height: 560px; border-radius: 24px; border: 2px solid var(--a); background: #ab7df814; box-shadow: 0 0 60px -20px #ab7df855; }
-  .mgw-gw > b { display: block; padding: 22px 24px 6px; font: 600 18px/1 var(--mono); letter-spacing: .14em; color: var(--a); }
-  .mgw-gw > i { display: block; padding: 0 24px 14px; font: normal 500 15px/1.3 var(--mono); color: #9198a1; }
-  .mgw-ly { margin: 12px 16px 0; padding: 14px 16px; border-radius: 14px; border: 1.5px solid #3d444d; background: #0d1117d0; transition: border-color .3s, background .3s, box-shadow .3s; }
-  .mgw-ly b { display: block; font: 700 22px/1.1 var(--sans); color: #e6edf3; }
-  .mgw-ly span { display: block; margin-top: 6px; font: 500 14px/1.3 var(--mono); color: #9198a1; }
-  .mgw-ly.on { border-color: var(--a); background: #ab7df826; box-shadow: 0 0 26px -8px #ab7df855; }
-  .mgw-ly.on b { color: var(--a); }
-  .mgw-slot { position: absolute; left: 16px; right: 16px; top: 482px; height: 64px; border-radius: 14px; border: 1.5px dashed #ab7df880; display: grid; place-items: center;
-    font: 500 14px/1 var(--mono); letter-spacing: .12em; color: #9198a1; transition: color .25s; }
-  .mgw-slot.busy { color: transparent; }
-  .mgw-srv { position: absolute; left: 1590px; width: 240px; height: 150px; padding: 20px 22px; border-radius: 18px; border: 2px solid #3d444d; background: #161b22; transition: border-color .3s, box-shadow .3s; }
-  .mgw-srv i { display: block; font: normal 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
-  .mgw-srv b { display: block; margin-top: 12px; font: 700 30px/1 var(--mono); color: #f0f6fc; }
-  .mgw-srv span { display: block; margin-top: 12px; font: 500 16px/1.3 var(--mono); color: #c9d1d9; }
-  .mgw-srv.on { border-color: var(--a); box-shadow: 0 0 36px -8px #ab7df855; }
-  .mgw-srv.on b { color: var(--a); }
-  .mgw-pk { position: absolute; left: 0; top: 0; padding: 8px 16px; border-radius: 99px; background: var(--a); color: #0d1117; font: 700 18px/1 var(--mono); white-space: nowrap;
-    box-shadow: 0 0 24px -4px #ab7df855; opacity: 0; will-change: transform; }
-  .mgw-pk.res { background: #0d1117; color: var(--ok); border: 2px solid var(--ok); box-shadow: 0 0 24px -4px #79c0ff55; }
-  .mgw-pk.no { background: #0d1117; color: var(--no); border: 2px dashed var(--no); text-decoration: line-through; box-shadow: none; }
-  .mgw-pk em { position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%); font-style: normal; padding: 4px 10px; border-radius: 99px; border: 1.5px solid var(--a); background: #0d1117; color: var(--a); font-size: 14px; }
-  .mgw-log { position: absolute; left: 110px; top: 890px; width: 1710px; height: 126px; padding: 14px 24px; border-radius: 16px; border: 1px solid #3d444d; background: #0d1117e0; overflow: hidden; }
-  .mgw-log > b { display: block; font: 600 15px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
-  .mgw-ln { margin-top: 9px; font: 500 20px/1.2 var(--mono); color: #e6edf3; white-space: nowrap; animation: mgw-in .4s ease-out both; }
-  .mgw-ln u { display: inline-block; width: 34px; text-decoration: none; font-weight: 800; }
-  .mgw-ln.ok u { color: var(--ok); }
-  .mgw-ln.no u { color: var(--no); }
-  .mgw-ln.no { color: #c9d1d9; }
-  @keyframes mgw-in { from { opacity: 0; transform: translateY(10px); } }
+  /* --- MCP through the gateway: sorting gate with three verdict lanes --- */
+  .mgw { --a: light-dark(#8250df, #d2a8ff); --ok: light-dark(#0969da, #79c0ff); --no: light-dark(#bc4c00, #ffa657); --lg: #d2a8ff;
+    --fg: light-dark(#1f2328, #f0f6fc); --mu: light-dark(#59636e, #9198a1); --bg: light-dark(#ffffff, #0d1117); --ln: light-dark(#d1d9e0, #3d444d); }
+  .mgw .slide-head h2 { font-size: 76px; }
+  .mgw-ill { position: absolute; left: 110px; top: 262px; font: 500 17px/1 var(--mono); letter-spacing: .06em; color: var(--mu); }
+  .mgw-ill b { margin-right: 14px; padding: 4px 8px; border-radius: 6px; border: 1px solid currentColor; font-weight: 700; letter-spacing: .12em; }
+  .mgw-bd > svg, .mgw-sb, .mgw-gw, .mgw-cd, .mgw-log { opacity: 0; }
+  .active .mgw-bd > svg { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .5s; }
+  .active .mgw-sb { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
+  .active .mgw-gw { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .4s; }
+  .active .mgw-cd { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.6s + var(--i) * .1s); }
+  .active .mgw-log { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
+  .mgw-bd > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .mgw-bd .rt { fill: none; stroke: none; }
+  .mgw-bd .tr, .mgw-bd .ln { fill: none; stroke: var(--ln); stroke-width: 5; stroke-linecap: round; transition: stroke .4s, opacity .4s; }
+  .mgw-bd .ln.on.a { stroke: var(--ok); }
+  .mgw-bd .ln.on.b { stroke: var(--ok); }
+  .mgw-bd .ln.on.c { stroke: var(--a); stroke-dasharray: 12 9; }
+  .mgw-sb { position: absolute; left: 110px; top: 430px; width: 330px; height: 340px; border-radius: 22px; border: 3px dashed var(--ln); background: color-mix(in srgb, var(--fg) 4%, transparent); }
+  .mgw-sb > small { position: absolute; left: 22px; top: 20px; font: 600 15px/1 var(--mono); letter-spacing: .12em; color: var(--mu); }
+  .mgw-sb > span { position: absolute; left: 0; right: 0; bottom: 26px; text-align: center; font: 600 18px/1 var(--mono); color: var(--mu); }
+  .mgw-ag { position: absolute; left: 28px; top: 100px; width: 262px; height: 138px; padding: 20px 22px; border-radius: 16px; background: var(--bg); border: 3px solid var(--a); }
+  .mgw-ag b { display: block; font: 700 34px/1 var(--sans); color: var(--fg); }
+  .mgw-ag em { display: block; margin-top: 12px; font: normal 500 16px/1.25 var(--mono); color: var(--mu); }
+  .mgw-gw { position: absolute; left: 610px; top: 330px; width: 180px; height: 540px; border-radius: 22px; border: 3px solid var(--a); background: color-mix(in srgb, var(--a) 10%, var(--bg)); text-align: center; }
+  .mgw-gw > b { display: block; padding-top: 24px; font: 700 18px/1.25 var(--mono); letter-spacing: .12em; color: var(--a); }
+  .mgw-gw > small { display: block; margin-top: 8px; font: 500 15px/1 var(--mono); color: var(--mu); }
+  .mgw-try { position: absolute; left: 16px; right: 16px; top: 360px; height: 120px; border-radius: 14px; border: 2px dashed var(--ln); transition: border-color .4s; }
+  .mgw-try small { position: absolute; left: 0; right: 0; top: 14px; font: 600 14px/1 var(--mono); letter-spacing: .12em; color: var(--mu); }
+  .mgw-try.on { border-color: var(--no); }
+  .mgw-try.on small { color: var(--no); }
+  .mgw-cd { position: absolute; left: 1480px; width: 340px; height: 136px; padding: 16px 20px; border-radius: 16px; background: var(--bg); border: 2px solid var(--ln); transition: border-color .4s, box-shadow .4s, opacity .4s; }
+  .mgw-cd small { display: block; font: 600 15px/1 var(--mono); letter-spacing: .1em; color: var(--mu); }
+  .mgw-cd b { display: block; margin-top: 10px; font: 700 30px/1 var(--mono); color: var(--fg); }
+  .mgw-cd code { display: block; margin-top: 12px; font: 500 18px/1 var(--mono); color: var(--mu); white-space: nowrap; }
+  .mgw-cd.on { border-color: var(--c); box-shadow: 0 0 40px -12px var(--c); }
+  .mgw-ch { position: absolute; left: 980px; height: 40px; padding: 0 16px; display: flex; align-items: center; border-radius: 10px; border: 2px solid var(--c); background: var(--bg);
+    font: 600 20px/1 var(--mono); color: var(--c); white-space: nowrap; opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .4s, box-shadow .4s; }
+  .mgw-ch.on { opacity: 1; transform: none; }
+  .mgw-ch.no { border-style: dashed; }
+  .mgw.peak .mgw-ch.on:not(.pk), .mgw.peak .mgw-cd:not(.pk), .mgw.peak .ln:not(.c) { opacity: .3; }
+  .mgw.peak .mgw-ch.pk { box-shadow: 0 0 40px -8px var(--c); }
+  .mgw-pk { position: absolute; left: 0; top: 0; padding: 9px 16px; border-radius: 99px; background: var(--a); color: var(--bg); font: 700 19px/1 var(--mono); white-space: nowrap;
+    opacity: 0; will-change: transform; pointer-events: none; }
+  .mgw-pk.res { background: var(--bg); color: var(--ok); border: 2px solid var(--ok); }
+  .mgw-pk em { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); font: normal 700 15px/1 var(--mono); padding: 5px 10px; border-radius: 99px; border: 2px solid var(--a); background: var(--bg); color: var(--a); }
+  .mgw-dt { position: absolute; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--ok); opacity: 0; will-change: transform; pointer-events: none; }
+  .mgw-dt.lo { background: var(--bg); border: 2px dashed var(--no); }
+  .mgw-dn { position: absolute; left: 0; top: 0; font: 700 17px/1 var(--mono); color: var(--ok); white-space: nowrap; opacity: 0; pointer-events: none; }
+  .mgw-pr { position: absolute; left: 1120px; top: 806px; width: 350px; padding: 9px 14px; border-radius: 12px; border: 2px dashed var(--a); background: var(--bg); font: 700 18px/1.2 var(--mono); color: var(--a);
+    opacity: 0; transform: translateX(160px) scale(.6); transition: opacity .5s, transform .6s cubic-bezier(.2,1.3,.4,1); }
+  .mgw-pr small { display: block; margin-top: 4px; font: 500 14px/1.2 var(--mono); color: var(--mu); }
+  .mgw-pr.on { opacity: 1; transform: none; }
+  .mgw-log { position: absolute; left: 110px; top: 904px; width: 1710px; height: 100px; padding: 16px 24px; border-radius: 16px; border: 2px solid var(--ln); background: var(--bg); }
+  .mgw-log > small { display: block; font: 600 15px/1 var(--mono); letter-spacing: .12em; color: var(--mu); }
+  .mgw-log > div { display: flex; gap: 44px; margin-top: 16px; }
+  .mgw-le { font: 500 20px/1.2 var(--mono); color: var(--fg); white-space: nowrap; opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .4s; transition-delay: calc(var(--i) * .35s); }
+  .mgw-le u { text-decoration: none; font-weight: 800; color: var(--c); margin-right: 8px; }
+  .mgw-log.on .mgw-le { opacity: 1; transform: none; }
+  .mgw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { .mgw-ch, .mgw-pr, .mgw-le, .mgw-cd, .mgw-bd .ln { transition: none; } }
 
   /* --- connectors --- */
   .cn { --r: #79c0ff; --w: #ffa657; --lg: #79c0ff; }
@@ -17522,148 +17530,225 @@
     });
   }
 
-  // MCP through the gateway: front matter declares MCP servers; the sandboxed agent reaches them only through the MCP gateway, which exposes only allowed tools,
-  // drops items below min-integrity, injects each server's secret on the host and logs every call for gh aw audit; writes go to the safeoutputs server as proposals
+  // MCP through the gateway: a sorting gate. Three synthetic calls leave the sandboxed agent, stop at the MCP gateway on the host and get three verdicts:
+  // an allowed tool passes with its key added on the host, 2 of 12 items below min-integrity drop into the tray, and a write becomes a safe-output proposal (Peak)
   {
     resetIndex();
-    const K = "#79c0ff",
-      G = "#a5d6ff",
-      D = "#656c76";
-    const LINES = [
-      [["---", D]],
-      [["tools:", K]],
-      [["  github:", K]],
-      [
-        ["    toolsets: ", K],
-        ["[issues]", G],
-      ],
-      [
-        ["    min-integrity: ", K],
-        ["approved", G],
-      ],
-      [["mcp-servers:", K]],
-      [["  notion:", K]],
-      [
-        ["    container: ", K],
-        ["mcp/notion", G],
-      ],
-      [["    env:", K]],
-      [
-        ["      NOTION_TOKEN: ", K],
-        ["${{ secrets.NOTION_TOKEN }}", G],
-      ],
-      [
-        ["    allowed: ", K],
-        ["[search_pages]", G],
-      ],
-      [["safe-outputs:", K]],
-      [["  add-comment:", K]],
-      [["---", D]],
+    // lane routes in stage px: agent edge → gateway centre (x 700) → fan out → destination card edge
+    const LANE_Y = [420, 600, 780];
+    const route = y => (y === 600 ? "M400 600 H1470" : `M400 600 H800 C880 600 880 ${y} 960 ${y} H1470`);
+    const lane = y => (y === 600 ? "M700 600 H1470" : `M700 600 H800 C880 600 880 ${y} 960 ${y} H1470`);
+    const LANES = [
+      { c: "var(--ok)", k: "mcp-servers", n: "notion", rule: "allowed: [search_pages]", chip: "✓ allowed tool · key added on host", log: ["✓", "notion · search_pages → 3 pages"] },
+      { c: "var(--no)", k: "tools: github", n: "github", rule: "min-integrity: approved", chip: "✕ 2 of 12 dropped · below approved", log: ["✕", "github · list_issues → 10 of 12 (2 dropped)"], no: true },
+      { c: "var(--a)", k: "safe-outputs", n: "safeoutputs", rule: "add-comment", chip: "→ write becomes a proposal", log: ["→", "safeoutputs · add_comment → proposal"] },
     ];
-    const rows = LINES.map((parts, i) =>
-      h(
-        "div",
-        { class: "mgw-row" },
-        h("span", { class: "no" }, String(i + 1)),
-        h(
-          "span",
-          {},
-          parts.map(p => h("span", { style: { color: p[1] } }, p[0]))
-        )
-      )
-    );
-    const LAYERS = [
-      ["allowed tools", "only listed tools exist"],
-      ["integrity filter", "drops low-integrity data"],
-      ["secrets on host", "adds each server's key"],
-      ["every call logged", "read by gh aw audit"],
+    // screen-reader text per step; the picture carries the message on screen
+    const SAY = [
+      "The agent sits in the sandbox with one endpoint, the MCP gateway on the host, which routes to three servers.",
+      "search_pages is an allowed tool: the gateway adds the Notion key on the host and 3 pages come back.",
+      "list_issues returns 12 issues; the gateway drops the 2 below approved, so the agent sees 10.",
+      "add_comment is a write: the safeoutputs server records it as a proposal for the safe-outputs job to apply later.",
+      "The gateway logs every call, and gh aw audit reads that log after the run.",
     ];
-    const layers = LAYERS.map(([b, s]) => h("div", { class: "mgw-ly" }, h("b", {}, b), h("span", {}, s)));
-    const SERVERS = [
-      ["READ-ONLY", "github", "issues toolset"],
-      ["CONTAINER", "notion", "1 allowed tool"],
-      ["BUILT-IN", "safeoutputs", "writes → proposals"],
-    ];
-    const SY = [385, 590, 795];
-    const cards = SERVERS.map(([k, n, s], i) => h("div", { class: "mgw-srv", "--i": i, style: { top: `${SY[i] - 75}px` } }, h("i", {}, k), h("b", {}, n), h("span", {}, s)));
+    const svgBox = h("div");
+    svgBox.innerHTML =
+      '<svg width="1920" height="1080" viewBox="0 0 1920 1080" aria-hidden="true">' +
+      LANE_Y.map((y, i) => `<path data-cracktro-arrow="ignore" class="ln ${"abc"[i]}" d="${lane(y)}"/>`).join("") +
+      '<path data-cracktro-arrow="ignore" class="tr" d="M400 600 H700"/>' +
+      LANE_Y.map(y => `<path data-cracktro-arrow="ignore" class="rt" d="${route(y)}"/>`).join("") +
+      "</svg>";
+    const svg = svgBox.firstChild;
+    const lns = [...svg.querySelectorAll(".ln")];
+    const rts = [...svg.querySelectorAll(".rt")];
+    const cards = LANES.map((l, i) => h("div", { class: "mgw-cd", style: { top: `${LANE_Y[i] - 68}px`, "--i": i, "--c": l.c } }, h("small", {}, l.k), h("b", {}, l.n), h("code", {}, l.rule)));
+    const chips = LANES.map((l, i) => h("div", { class: "mgw-ch" + (l.no ? " no" : "") + (i === 2 ? " pk" : ""), style: { top: `${LANE_Y[i] - 58}px`, "--c": l.c } }, l.chip));
+    const logs = LANES.map((l, i) => h("div", { class: "mgw-le", style: { "--i": i, "--c": l.c } }, h("u", {}, l.log[0]), l.log[1]));
+    const logBox = h("div", { class: "mgw-log" }, h("small", {}, "GATEWAY LOG → gh aw audit"), h("div", {}, logs));
+    const tray = h("div", { class: "mgw-try" }, h("small", {}, "DROPPED"));
     const pkLabel = h("span");
     const pkKey = h("em", {}, "+ key");
-    const pk = h("div", { class: "mgw-pk" }, pkLabel);
-    const slot = h("div", { class: "mgw-slot" }, "EVERY CALL STOPS HERE");
-    const logLines = h("div");
-    // Each call: target server, request, response (and the response after the integrity filter), the front-matter rows it relies on and its log line.
-    const CALLS = [
-      { srv: 0, req: "list_issues", res: "12 issues", res2: "10 issues", rows: [2, 3, 4], log: "github · list_issues → 10 issues (2 below approved dropped)" },
-      { srv: 1, req: "search_pages", res: "3 pages", key: true, rows: [6, 7, 8, 9, 10], log: "notion · search_pages → 3 pages (key added by the gateway)" },
-      { srv: 1, req: "delete_page", block: true, rows: [10], log: "notion · delete_page → rejected: not in allowed" },
-      { srv: 2, req: "add_comment", res: "proposal", rows: [11, 12], log: "safeoutputs · add_comment → proposal for the safe-outputs job" },
+    const pk = h("div", { class: "mgw-pk", "aria-hidden": "true" }, pkLabel);
+    // 12 synthetic issues; two sit below approved
+    const LOW = [3, 10];
+    const dots = Array.from({ length: 12 }, (_, j) => h("div", { class: "mgw-dt" + (LOW.includes(j) ? " lo" : ""), "aria-hidden": "true" }));
+    const TRAY = [
+      [680, 776],
+      [720, 776],
     ];
-    const AX = 1000,
-      AY = 590,
-      GX = 1285,
-      GY = 814,
-      SX = 1510;
-    const DUR = c => (c.block ? 2400 : 4100);
-    const ease = u => u * u * (3 - 2 * u);
-    const lerp = (a, b, u) => a + (b - a) * ease(Math.max(0, Math.min(1, u)));
-    const stateOf = (c, e) => {
-      const sy = SY[c.srv];
-      const st = { x: AX, y: AY, op: 1, cls: "", label: c.req, key: false, ly: [], card: -1 };
-      st.y = GY;
-      if (e < 600) [st.x, st.y, st.op] = [lerp(AX, GX, e / 600), lerp(AY, GY, e / 600), Math.min(1, e / 200)];
-      else if (c.block) {
-        st.x = GX;
-        st.ly = [0];
-        if (e >= 1000) {
-          st.cls = "no";
-          st.y = GY + lerp(0, 50, (e - 1000) / 700);
-          st.op = Math.max(0, 1 - (e - 1000) / 700);
-          st.ly = [0, 3];
-        }
-      } else if (e < 1100) [st.x, st.ly, st.key] = [GX, c.key && e > 850 ? [0, 2] : [0], c.key && e > 850];
-      else if (e < 1600) [st.x, st.y, st.key] = [lerp(GX, SX, (e - 1100) / 500), lerp(GY, sy, (e - 1100) / 500), !!c.key];
-      else if (e < 2100) {
-        [st.x, st.y, st.card] = [SX, sy, c.srv];
-        if (e >= 1850) [st.cls, st.label] = ["res", c.res];
-        else st.key = !!c.key;
-      } else {
-        [st.cls, st.label] = ["res", c.res];
-        if (e < 2600) [st.x, st.y] = [lerp(SX, GX, (e - 2100) / 500), lerp(sy, GY, (e - 2100) / 500)];
-        else if (e < 3000) {
-          st.x = GX;
-          if (c.res2) [st.ly, st.label] = [[1], e >= 2800 ? c.res2 : c.res];
-        } else {
-          st.label = c.res2 || c.res;
-          [st.x, st.y] = [lerp(GX, AX, (e - 3000) / 600), lerp(GY, AY, (e - 3000) / 600)];
-          if (e >= 3600) [st.ly, st.op] = [[3], Math.max(0, 1 - (e - 3600) / 300)];
-        }
-      }
-      return st;
+    const dn = h("div", { class: "mgw-dn", "aria-hidden": "true" });
+    const prop = h("div", { class: "mgw-pr" }, "✎ proposal · add_comment", h("small", {}, "safe-outputs job applies it later"));
+    const say = h("div", { class: "mgw-sr", "aria-live": "polite" });
+    const board = h(
+      "div",
+      {
+        class: "mgw-bd",
+        role: "img",
+        "aria-label":
+          "Illustrative sorting gate. The sandboxed agent's only endpoint is the MCP gateway on the host. Three synthetic calls get three verdicts: notion search_pages is allowed and the gateway adds the key, returning 3 pages; github list_issues returns 12 issues and the gateway drops the 2 below min-integrity approved, so 10 reach the agent; safeoutputs add_comment becomes a proposal for the safe-outputs job. The gateway logs every call for gh aw audit.",
+      },
+      svg,
+      h("div", { class: "mgw-sb" }, h("small", {}, "SANDBOX"), h("div", { class: "mgw-ag" }, h("b", {}, "agent"), h("em", {}, "only endpoint: the gateway")), h("span", {}, "0 server keys")),
+      h("div", { class: "mgw-gw" }, h("b", {}, "MCP", h("br"), "GATEWAY"), h("small", {}, "on the host"), tray),
+      chips,
+      cards,
+      prop,
+      logBox,
+      dots,
+      dn,
+      pk
+    );
+    const el = h(
+      "section",
+      { class: "slide mgw" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "MCP gateway · tools · mcp-servers · safe-outputs"), h("h2", {}, letters("Every MCP call stops at the "), letters("gateway first", "l-grad"))),
+      h("div", { class: "mgw-ill" }, h("b", {}, "ILLUSTRATIVE"), "synthetic calls and counts"),
+      board,
+      say
+    );
+    const LAST = 3 + 1;
+    const DONE = 1e9;
+    const ease = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+    const span = (e, a, b) => ease((e - a) / (b - a));
+    let lens = null;
+    // point at fraction f of lane i's route; the gateway centre sits 300px along every route
+    const at = (i, f) => {
+      if (!lens) lens = rts.map(r => r.getTotalLength());
+      const p = rts[i].getPointAtLength(f * lens[i]);
+      return [p.x, p.y];
     };
-    let t0 = 0,
-      ci = 0,
-      cs = 0,
+    const gate = i => {
+      at(i, 0);
+      return 300 / lens[i];
+    };
+    const place = (node, [x, y], op) => {
+      node.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+      node.style.opacity = op;
+    };
+    const fx = (from, to, u) => from + (to - from) * u;
+    const packet = (label, cls, key) => {
+      pkLabel.textContent = label;
+      pk.className = "mgw-pk" + (cls ? " " + cls : "");
+      key ? pk.append(pkKey) : pkKey.remove();
+    };
+    let st = 0,
+      t0 = 0,
       fired = {},
-      prev = {};
-    const log = c => {
-      if (logLines.children.length >= 2) logLines.firstChild.remove();
-      logLines.append(h("div", { class: `mgw-ln ${c.block ? "no" : "ok"}` }, h("u", {}, c.block ? "✕" : "✓"), c.log));
+      settled = false,
+      silent = false;
+    const cue = (k, fn) => {
+      if (fired[k]) return;
+      fired[k] = 1;
+      if (!silent) fn();
     };
-    const apply = st => {
-      pk.style.transform = `translate(${st.x}px, ${st.y}px) translate(-50%, -50%)`;
-      pk.style.opacity = st.op;
-      if (prev.cls !== st.cls) pk.className = "mgw-pk" + (st.cls ? " " + st.cls : "");
-      if (prev.label !== st.label) pkLabel.textContent = st.label;
-      if (prev.key !== st.key) st.key ? pk.append(pkKey) : pkKey.remove();
-      const ly = st.ly.join();
-      if (prev.ly !== ly) layers.forEach((l, i) => l.classList.toggle("on", st.ly.includes(i)));
-      if (prev.card !== st.card) cards.forEach((c, i) => c.classList.toggle("on", i === st.card));
-      const busy = st.op > 0.1 && Math.abs(st.x - GX) < 160 && Math.abs(st.y - GY) < 40;
-      if (prev.busy !== busy) slot.classList.toggle("busy", busy);
-      prev = { cls: st.cls, label: st.label, key: st.key, ly, card: st.card, busy };
+    // walk a packet through timed legs [end ms, from, to, label, class, key]; null once the last leg ends
+    const legs = (i, e, plan) => {
+      let a = 0;
+      for (const [b, f0, f1, label, cls, key] of plan) {
+        if (e < b) {
+          packet(label, cls, key);
+          return at(i, fx(f0, f1, span(e, a, b)));
+        }
+        a = b;
+      }
+      return null;
     };
-    const hot = c => rows.forEach((r, i) => r.classList.toggle("hot", c.rows.includes(i)));
+    function paint(s, e) {
+      const g = [0, 1, 2].map(gate);
+      let pkAt = null;
+      let dotsAt = null;
+      let lowAt = 0;
+      let dnText = "";
+      // step 1: allowed call, key added on the host, 3 pages back
+      if (s === 1) {
+        pkAt = legs(0, e, [
+          [700, 0, g[0], "search_pages", "", false],
+          [880, g[0], g[0], "search_pages", "", false],
+          [1100, g[0], g[0], "search_pages", "", true],
+          [2000, g[0], 1, "search_pages", "", true],
+          [2300, 1, 1, "3 pages", "res", false],
+          [3200, 1, 0, "3 pages", "res", false],
+        ]);
+        if (e >= 880) cue("key", () => sfx.key(0.7));
+        if (e >= 2000) cue("srv", () => sfx.pop(0));
+      }
+      // step 2: 12 issues come back, 2 below approved fall into the tray, 10 reach the agent
+      if (s === 2) {
+        pkAt = legs(1, e, [
+          [700, 0, g[1], "list_issues", "", false],
+          [900, g[1], g[1], "list_issues", "", false],
+          [1600, g[1], 1, "list_issues", "", false],
+        ]);
+        if (e < 1600) dotsAt = null;
+        else if (e < 1900) dotsAt = at(1, 0.97);
+        else if (e < 2600) dotsAt = at(1, fx(0.97, g[1], span(e, 1900, 2600)));
+        else if (e < 3200) dotsAt = at(1, g[1]);
+        else if (e < 3900) dotsAt = at(1, fx(g[1], 0, span(e, 3200, 3900)));
+        lowAt = span(e, 2600, 3200);
+        dnText = e < 2900 ? "12 issues" : "10 issues";
+        if (e >= 1600) cue("srv", () => sfx.pop(2));
+        if (e >= 2600) cue("drop", () => sfx.step());
+      }
+      // step 3 (Peak): the write reaches safeoutputs and becomes a proposal
+      if (s === 3) {
+        pkAt = legs(2, e, [
+          [700, 0, g[2], "add_comment", "", false],
+          [900, g[2], g[2], "add_comment", "", false],
+          [1800, g[2], 1, "add_comment", "", false],
+        ]);
+        if (e >= 1800) cue("srv", () => sfx.pop(4));
+      }
+      if (s === LAST) cue("log", () => sfx.step());
+      if (pkAt) place(pk, pkAt, s === 1 && e >= 2950 ? Math.max(0, (3200 - e) / 250) : 1);
+      else pk.style.opacity = 0;
+      // the 12 issue dots: travel as a 6×2 group; the two low ones fall into the tray and stay there
+      const inTray = s > 2 || (s === 2 && e >= 3200);
+      dots.forEach((d, j) => {
+        const low = LOW.includes(j);
+        const k = LOW.indexOf(j);
+        if (low && (inTray || (s === 2 && e >= 2600))) {
+          const from = dotsAt || at(1, g[1]);
+          const src = [from[0] + ((j % 6) - 2.5) * 20, from[1] + (Math.floor(j / 6) - 0.5) * 20];
+          const u = inTray ? 1 : lowAt;
+          place(d, [fx(src[0], TRAY[k][0], u), fx(src[1], TRAY[k][1], u)], 1);
+        } else if (dotsAt) {
+          const op = s === 2 && e >= 3700 ? Math.max(0, (3900 - e) / 200) : 1;
+          place(d, [dotsAt[0] + ((j % 6) - 2.5) * 20, dotsAt[1] + (Math.floor(j / 6) - 0.5) * 20], op);
+        } else d.style.opacity = 0;
+      });
+      if (dotsAt) {
+        dn.textContent = dnText;
+        place(dn, [dotsAt[0], dotsAt[1] - 40], s === 2 && e >= 3700 ? Math.max(0, (3900 - e) / 200) : 1);
+      } else dn.style.opacity = 0;
+      tray.classList.toggle("on", inTray || (s === 2 && e >= 2600));
+      const chipOn = [s > 1 || (s === 1 && e >= 2000), s > 2 || (s === 2 && e >= 2900), s > 3 || (s === 3 && e >= 1800)];
+      chips.forEach((c, i) => c.classList.toggle("on", chipOn[i]));
+      cards.forEach((c, i) => c.classList.toggle("on", s === i + 1 && e >= [2000, 1600, 1800][i]));
+      lns.forEach((l, i) => l.classList.toggle("on", s > i + 1 || (s === i + 1 && e >= [1100, 900, 900][i])));
+      prop.classList.toggle("on", chipOn[2]);
+      el.classList.toggle("peak", s === 3 && e >= 1800);
+      logBox.classList.toggle("on", s === LAST);
+      el.dataset.step = s;
+      say.textContent = SAY[s];
+    }
+    // jump to the finished frame of step s without sound
+    const finish = s => {
+      st = s;
+      fired = {};
+      silent = true;
+      paint(st, DONE);
+      silent = false;
+      settled = true;
+    };
+    const start = s => {
+      st = s;
+      fired = {};
+      t0 = 0;
+      settled = false;
+      if (CracktroDeck.reducedMotion()) finish(s);
+    };
     slides.push({
+      id: "mcp-through-the-gateway",
       group: "engineering",
       evidence: {
         kind: "yaml",
@@ -17676,66 +17761,34 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L36-L42",
       },
       notes:
-        "What: An illustrative workflow declares three MCP servers in front matter: the built-in GitHub server with the issues toolset and min-integrity, a containerized Notion server with one allowed tool and its secret, and safe outputs, which reach the agent as the safeoutputs server. The calls, counts and log lines are synthetic.\nWhy: The agent never talks to an MCP server directly. It sees one endpoint, the MCP gateway on the host, which exposes only the allowed tools, drops items below the integrity level, adds each server's secret outside the sandbox and logs every call; writes only become proposals that a separate job applies.\nWhen: Add tools under tools: or mcp-servers:, keep custom servers read-only with an allowed list, check them with gh aw mcp inspect, and read MCP tool usage and failures after a run with gh aw audit.",
-      enter() {
-        t0 = ci = cs = 0;
-        fired = {};
-        prev = {};
-        logLines.replaceChildren();
-        pk.style.opacity = 0;
-        hot({ rows: [] });
-        layers.forEach(l => l.classList.remove("on"));
-        cards.forEach(c => c.classList.remove("on"));
+        "What: An illustrative sorting gate with synthetic calls and counts. The agent sits in the sandbox, and its only MCP endpoint is the MCP gateway on the host. Three calls get three verdicts. First, notion search_pages is an allowed tool, so the gateway adds the Notion key on the host and 3 pages come back. Second, github list_issues returns 12 issues; min-integrity approved drops the 2 below it, so the agent sees 10. Third, add_comment is a write: the safeoutputs server records it as a proposal, and the separate safe-outputs job applies it later. That is the point of the slide. A tool not listed under allowed is never exposed at all.\nWhy: The agent never talks to an MCP server directly and never holds a server key, so every call stops at the gateway first, where an allowed list, an integrity floor and safe outputs decide what passes. The gateway logs every call, and gh aw audit reads MCP tool usage from that log.\nWhen: Declare servers under tools, mcp-servers and safe-outputs, keep custom servers read-only with an allowed list, check them with gh aw mcp inspect, and read gh aw audit after a run.",
+      enter(dir) {
+        if (dir < 0) finish(LAST);
+        else start(0);
+      },
+      steps: () => [st, LAST],
+      onNext() {
+        if (st >= LAST) return false;
+        start(st + 1);
+        return true;
+      },
+      onPrev() {
+        if (st <= 0) return false;
+        finish(st - 1);
+        return true;
+      },
+      still() {
+        finish(LAST);
       },
       tick(t) {
-        if (!t0) t0 = t + 1400;
-        if (t < t0) return;
-        let c = CALLS[ci],
-          e = t - t0 - cs;
-        // after a long pause (hidden tab) skip to the current call instead of replaying every missed one
-        if (e > 3 * DUR(c)) {
-          cs = t - t0;
-          e = 0;
-          fired = {};
-        }
-        if (e >= DUR(c)) {
-          if (!fired.log) log(c);
-          cs += DUR(c);
-          ci = (ci + 1) % CALLS.length;
-          fired = {};
-          c = CALLS[ci];
-          e = t - t0 - cs;
-        }
-        if (!fired.start) {
-          fired.start = 1;
-          hot(c);
-          sfx.key(0.7);
-        }
-        if (!c.block && e >= 1600 && !fired.srv) {
-          fired.srv = 1;
-          sfx.pop(c.srv * 2);
-        }
-        if (c.block && e >= 1000 && !fired.no) {
-          fired.no = 1;
-          sfx.step();
-        }
-        if (e >= (c.block ? 1100 : 3600) && !fired.log) {
-          fired.log = 1;
-          log(c);
-        }
-        apply(stateOf(c, e));
+        if (settled) return;
+        if (!t0) t0 = t;
+        const e = t - t0;
+        // a long pause (hidden tab) or the end of the step paints the finished frame once and stops
+        paint(st, e);
+        if (e > 4200) settled = true;
       },
-      el: h(
-        "section",
-        { class: "slide mgw" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Model Context Protocol · every tool call through one gateway"), h("h2", {}, letters("MCP through the "), letters("gateway", "l-grad"))),
-        h("div", { class: "mgw-ed" }, h("div", { class: "mgw-tab" }, "triage.md", h("span", {}, "SYNTHETIC")), h("div", { class: "mgw-code" }, rows)),
-        h("div", { class: "mgw-sb" }, h("b", {}, "SANDBOX"), h("div", { class: "mgw-ag" }, h("div", {}, h("strong", {}, "agent"), h("small", {}, "ONE MCP ENDPOINT"))), h("span", {}, "0 secrets", h("br"), "no direct server access")),
-        h("div", { class: "mgw-gw" }, h("b", {}, "MCP GATEWAY"), h("i", {}, "on the host, outside the sandbox"), layers, slot),
-        cards,
-        pk,
-        h("div", { class: "mgw-log" }, h("b", {}, "GATEWAY LOG → GH AW AUDIT · MCP TOOL USAGE"), logLines)
-      ),
+      el,
     });
   }
 
