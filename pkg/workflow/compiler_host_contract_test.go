@@ -103,23 +103,37 @@ safe-outputs:
 func TestCompilerHostInvalidOutput(t *testing.T) {
 	body := strings.Repeat("x", MaxExpressionSize+1)
 	source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ninlined-imports: true\n---\n# Oversized\n\n" + body + "\n"
-	for _, host := range []string{"string", "verification", "file", "no-emit"} {
-		t.Run(host, func(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		host        string
+		existingYML bool
+	}{
+		{name: "string", host: "string"},
+		{name: "verification", host: "verification"},
+		{name: "file", host: "file"},
+		{name: "no-emit", host: "no-emit"},
+		{name: "no-emit preserves existing diagnostic", host: "no-emit", existingYML: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
 			const path = "oversized.md"
-			if host != "string" {
+			const diagnosticPath = "oversized.invalid.yml"
+			if tt.host != "string" {
 				require.NoError(t, os.WriteFile(path, []byte(source), constants.FilePermSensitive))
 			}
+			if tt.existingYML {
+				require.NoError(t, os.WriteFile(diagnosticPath, []byte("original diagnostic"), constants.FilePermSensitive))
+			}
 			want := hostContractTree(t)
-			c := newHostContractCompiler(t, host, path)
-			output, err := compileContractHost(c, host, path, source)
+			c := newHostContractCompiler(t, tt.host, path)
+			output, err := compileContractHost(c, tt.host, path, source)
 			require.ErrorContains(t, err, "expression size validation failed")
 			require.Empty(t, output)
-			if host == "file" {
-				raw, err := os.ReadFile("oversized.invalid.yml")
+			if tt.host == "file" {
+				raw, err := os.ReadFile(diagnosticPath)
 				require.NoError(t, err)
 				require.Contains(t, string(raw), body)
-				want["oversized.invalid.yml"] = string(raw)
+				want[diagnosticPath] = string(raw)
 			}
 			got := hostContractTree(t)
 			require.Len(t, got, len(want))

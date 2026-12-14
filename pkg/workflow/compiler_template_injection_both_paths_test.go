@@ -3,38 +3,12 @@
 package workflow
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestWorkflowOutput_NoEmitPreservesDiagnostics(t *testing.T) {
-	t.Parallel()
-	for _, existing := range []bool{false, true} {
-		t.Run(fmt.Sprintf("existing=%t", existing), func(t *testing.T) {
-			t.Parallel()
-			dir := t.TempDir()
-			path := filepath.Join(dir, "test.invalid.yml")
-			if existing {
-				require.NoError(t, os.WriteFile(path, []byte("original"), 0o644))
-			}
-			compiler := NewCompiler(WithNoEmit(true))
-			compiler.workflowOutput().writeInvalid(filepath.Join(dir, "test.lock.yml"), "invalid", "Invalid workflow YAML written to: ")
-			if existing {
-				content, err := os.ReadFile(path)
-				require.NoError(t, err)
-				assert.Equal(t, "original", string(content))
-			} else {
-				require.NoFileExists(t, path)
-			}
-		})
-	}
-}
 
 // TestValidateTemplateInjection_BothPaths tests that validateTemplateInjection detects
 // unsafe expressions in run: blocks consistently regardless of whether schema validation
