@@ -166,6 +166,7 @@ func TestEngineReleaseCooldownIndependentCancellation(t *testing.T) {
 		cache := &engineReleaseCache{}
 		target := engineReleaseTarget{version: "1.2.3", endpoint: "https://api.github.com/releases/tags/v1.2.3"}
 		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 		leader := &Compiler{ctx: ctx, engineReleaseCache: cache}
 		leader.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
 			<-req.Context().Done()
@@ -182,7 +183,7 @@ func TestEngineReleaseCooldownIndependentCancellation(t *testing.T) {
 		synctest.Wait()
 		select {
 		case err := <-waited:
-			assert.ErrorIs(t, err, context.Canceled)
+			require.ErrorIs(t, err, context.Canceled)
 		default:
 			t.Error("canceled waiter is still blocked on the leader")
 		}
