@@ -1257,7 +1257,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ],
   ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L30-L33"],
   ["Your key reaches the proxy, never the agent", "A real bring-your-own-key provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-aoai-apikey.md?plain=1#L26-L32"],
-  ["MCP through the gateway", "A real MCP server with an integrity floor", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L36-L42"],
+  ["Every MCP call stops at the gateway first", "A real MCP server with an integrity floor", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L36-L42"],
   ["Read the hits, not the files", "The documented indexing job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/qmd.md?plain=1#L69-L74"],
   ["Precision checkout", "A real sparse checkout", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L31-L35"],
   [
