@@ -80,6 +80,14 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 		require.Same(t, parsed.Elem().FieldByName("BaseSafeOutputConfig").Addr().Interface(), h.typed.base(cfg))
 		_, enabled := computeEnabledToolNames(&WorkflowData{SafeOutputs: cfg})[h.ToolName]
 		require.Equal(t, key != "merge-pull-request", enabled, key)
+		// Default diagnostics would otherwise start the manager on their own.
+		only := SafeOutputsConfigFromKeys([]string{key})
+		wantManager := true
+		switch key {
+		case "dismiss-pull-request-review", "add-reviewer", "assign-milestone", "assign-to-user", "unassign-from-user", "replace-label":
+			wantManager = false
+		}
+		require.Equal(t, wantManager, hasHandlerManagerTypes(&WorkflowData{SafeOutputs: only}), key)
 		sections := buildSafeOutputsSections(cfg, nil, nil)
 		require.NotEmpty(t, sections, key)
 		require.Equal(t, enabled, strings.Contains(sections[0].Content, toolWithMaxBudget(h.ToolName, h.typed.base(cfg).Max)), key)

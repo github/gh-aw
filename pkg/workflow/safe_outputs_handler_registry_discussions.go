@@ -1,7 +1,7 @@
 package workflow
 
 var createDiscussionHandler = staticSafeOutput[CreateDiscussionsConfig]{
-	key: "create-discussion", fieldName: "CreateDiscussions", toolName: "create_discussion",
+	key: "create-discussion", fieldName: "CreateDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **CreateDiscussionsConfig { return &cfg.CreateDiscussions },
 	base:        (*CreateDiscussionsConfig).safeOutputBase,
 	parse:       (*Compiler).parseCreateDiscussionsConfig,
@@ -9,12 +9,7 @@ var createDiscussionHandler = staticSafeOutput[CreateDiscussionsConfig]{
 	repoTarget: func(c *CreateDiscussionsConfig) *repoTargetConfig {
 		return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
 	},
-	permissions: func(_ *CreateDiscussionsConfig, staged bool) *Permissions {
-		if staged {
-			return stagedReads(PermissionDiscussions)
-		}
-		return NewPermissionsIssuesWriteDiscussionsWrite()
-	},
+	permissions: fixedPermissions[CreateDiscussionsConfig](NewPermissionsIssuesWriteDiscussionsWrite, PermissionDiscussions),
 	build: func(cfg *SafeOutputsConfig, c *CreateDiscussionsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -39,18 +34,13 @@ var createDiscussionHandler = staticSafeOutput[CreateDiscussionsConfig]{
 }.descriptor()
 
 var closeDiscussionHandler = staticSafeOutput[CloseDiscussionsConfig]{
-	key: "close-discussion", fieldName: "CloseDiscussions", toolName: "close_discussion",
+	key: "close-discussion", fieldName: "CloseDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **CloseDiscussionsConfig { return &cfg.CloseDiscussions },
 	base:        (*CloseDiscussionsConfig).safeOutputBase,
 	parse:       (*Compiler).parseCloseDiscussionsConfig,
 	constraints: closeDiscussionConstraints,
 	repoTarget:  (*CloseDiscussionsConfig).repoTarget,
-	permissions: func(_ *CloseDiscussionsConfig, staged bool) *Permissions {
-		if staged {
-			return stagedReads(PermissionDiscussions)
-		}
-		return NewPermissionsDiscussionsWrite()
-	},
+	permissions: fixedPermissions[CloseDiscussionsConfig](NewPermissionsDiscussionsWrite, PermissionDiscussions),
 	build: func(_ *SafeOutputsConfig, c *CloseDiscussionsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -67,18 +57,13 @@ var closeDiscussionHandler = staticSafeOutput[CloseDiscussionsConfig]{
 }.descriptor()
 
 var updateDiscussionHandler = staticSafeOutput[UpdateDiscussionsConfig]{
-	key: "update-discussion", fieldName: "UpdateDiscussions", toolName: "update_discussion",
+	key: "update-discussion", fieldName: "UpdateDiscussions",
 	field:       func(cfg *SafeOutputsConfig) **UpdateDiscussionsConfig { return &cfg.UpdateDiscussions },
 	base:        (*UpdateDiscussionsConfig).safeOutputBase,
 	parse:       (*Compiler).parseUpdateDiscussionsConfig,
 	constraints: updateDiscussionConstraints,
 	repoTarget:  (*UpdateDiscussionsConfig).repoTarget,
-	permissions: func(_ *UpdateDiscussionsConfig, staged bool) *Permissions {
-		if staged {
-			return nil
-		}
-		return NewPermissionsDiscussionsWrite()
-	},
+	permissions: fixedPermissions[UpdateDiscussionsConfig](NewPermissionsDiscussionsWrite),
 	build: func(cfg *SafeOutputsConfig, c *UpdateDiscussionsConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

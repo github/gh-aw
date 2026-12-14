@@ -11,8 +11,6 @@ import (
 //
 // safeOutputFieldMapping maps SafeOutputsConfig struct field names to their tool names.
 // This map is used by imports, prompt generation, and other metadata operations.
-// It is NOT used for existence checks — see hasAnySafeOutputEnabled and
-// hasNonBuiltinSafeOutputsEnabled for the performance-critical direct-field versions.
 var safeOutputFieldMapping = buildSafeOutputFieldMapping()
 
 func hasTypedSafeOutputEnabled(config *SafeOutputsConfig) bool {
@@ -41,51 +39,21 @@ func defaultReportIncompleteCreateIssue(config *SafeOutputsConfig) string {
 }
 
 // hasAnySafeOutputEnabled reports whether any safe output field is non-nil.
-// It uses direct struct-field nil checks instead of reflection for performance;
-// this function is called on every compilation and is on the hot path.
-//
-// NOTE: keep this function in sync with safeOutputFieldMapping above and
-// hasNonBuiltinSafeOutputsEnabled below when adding new safe output types.
 func hasAnySafeOutputEnabled(safeOutputs *SafeOutputsConfig) bool {
 	if safeOutputs == nil {
 		return false
 	}
 
-	// Check map fields separately
-	if len(safeOutputs.Jobs) > 0 || len(safeOutputs.Scripts) > 0 || len(safeOutputs.Actions) > 0 {
-		return true
-	}
-
-	// Direct nil checks — no reflection, no heap allocation.
-	return hasTypedSafeOutputEnabled(safeOutputs) ||
-		safeOutputs.CreateSecurityAdvisory != nil ||
-		safeOutputs.AddSecurityAdvisoryComment != nil ||
-		safeOutputs.CreateAgentSessions != nil ||
-		safeOutputs.CreateCodeScanningAlerts != nil ||
-		safeOutputs.AutofixCodeScanningAlert != nil ||
-		safeOutputs.CreateCheckRun != nil ||
-		safeOutputs.UploadAssets != nil ||
-		safeOutputs.UploadArtifact != nil ||
-		safeOutputs.UploadCodeCoverage != nil ||
-		safeOutputs.UpdateRelease != nil ||
-		safeOutputs.UpdateProjects != nil ||
-		safeOutputs.CreateProjects != nil ||
-		safeOutputs.CreateProjectStatusUpdates != nil ||
-		safeOutputs.DispatchWorkflow != nil ||
-		safeOutputs.DispatchRepository != nil ||
-		safeOutputs.CallWorkflow != nil ||
-		safeOutputs.MissingTool != nil ||
+	return safeOutputs.MissingTool != nil ||
 		safeOutputs.MissingData != nil ||
 		safeOutputs.ReportIncomplete != nil ||
 		safeOutputs.RequestContinuation != nil ||
-		safeOutputs.NoOp != nil
+		safeOutputs.NoOp != nil ||
+		hasNonBuiltinSafeOutputsEnabled(safeOutputs)
 }
 
 // The builtin types (noop, missing-data, missing-tool) are excluded from this check
 // because they are always auto-enabled and do not represent a meaningful output action.
-//
-// NOTE: keep this function in sync with safeOutputFieldMapping above and
-// hasAnySafeOutputEnabled above when adding new safe output types.
 func hasNonBuiltinSafeOutputsEnabled(safeOutputs *SafeOutputsConfig) bool {
 	if safeOutputs == nil {
 		return false

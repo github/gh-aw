@@ -1,7 +1,7 @@
 package workflow
 
 var addCommentHandler = staticSafeOutput[AddCommentsConfig]{
-	key: "add-comment", fieldName: "AddComments", toolName: "add_comment",
+	key: "add-comment", fieldName: "AddComments",
 	field:       func(cfg *SafeOutputsConfig) **AddCommentsConfig { return &cfg.AddComments },
 	base:        (*AddCommentsConfig).safeOutputBase,
 	parse:       (*Compiler).parseCommentsConfig,
@@ -40,7 +40,7 @@ var addCommentHandler = staticSafeOutput[AddCommentsConfig]{
 }.descriptor()
 
 var hideCommentHandler = staticSafeOutput[HideCommentConfig]{
-	key: "hide-comment", fieldName: "HideComment", toolName: "hide_comment",
+	key: "hide-comment", fieldName: "HideComment",
 	field:      func(cfg *SafeOutputsConfig) **HideCommentConfig { return &cfg.HideComment },
 	base:       (*HideCommentConfig).safeOutputBase,
 	parse:      (*Compiler).parseHideCommentConfig,

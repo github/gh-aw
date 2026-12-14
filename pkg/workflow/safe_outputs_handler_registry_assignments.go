@@ -1,7 +1,7 @@
 package workflow
 
 var assignToAgentHandler = staticSafeOutput[AssignToAgentConfig]{
-	key: "assign-to-agent", fieldName: "AssignToAgent", toolName: "assign_to_agent",
+	key: "assign-to-agent", fieldName: "AssignToAgent",
 	field: func(cfg *SafeOutputsConfig) **AssignToAgentConfig { return &cfg.AssignToAgent },
 	base:  (*AssignToAgentConfig).safeOutputBase,
 	parse: (*Compiler).parseAssignToAgentConfig,
@@ -43,19 +43,14 @@ var assignToAgentHandler = staticSafeOutput[AssignToAgentConfig]{
 }.descriptor()
 
 var assignToUserHandler = staticSafeOutput[AssignToUserConfig]{
-	key: "assign-to-user", fieldName: "AssignToUser", toolName: "assign_to_user",
+	key: "assign-to-user", fieldName: "AssignToUser",
 	field:           func(cfg *SafeOutputsConfig) **AssignToUserConfig { return &cfg.AssignToUser },
 	base:            (*AssignToUserConfig).safeOutputBase,
 	parse:           (*Compiler).parseAssignToUserConfig,
 	managerOptional: true,
 	outputs:         map[string]string{"assign_to_user_assigned": "assigned"},
 	repoTarget:      (*AssignToUserConfig).repoTarget,
-	permissions: func(c *AssignToUserConfig, staged bool) *Permissions {
-		if staged {
-			return stagedFilterReads(c.hasIssueFilters())
-		}
-		return NewPermissionsIssuesWrite()
-	},
+	permissions:     filteredPermissions(NewPermissionsIssuesWrite, (*AssignToUserConfig).hasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *AssignToUserConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
@@ -73,18 +68,13 @@ var assignToUserHandler = staticSafeOutput[AssignToUserConfig]{
 }.descriptor()
 
 var unassignFromUserHandler = staticSafeOutput[UnassignFromUserConfig]{
-	key: "unassign-from-user", fieldName: "UnassignFromUser", toolName: "unassign_from_user",
+	key: "unassign-from-user", fieldName: "UnassignFromUser",
 	field:           func(cfg *SafeOutputsConfig) **UnassignFromUserConfig { return &cfg.UnassignFromUser },
 	base:            (*UnassignFromUserConfig).safeOutputBase,
 	parse:           (*Compiler).parseUnassignFromUserConfig,
 	managerOptional: true,
 	repoTarget:      (*UnassignFromUserConfig).repoTarget,
-	permissions: func(c *UnassignFromUserConfig, staged bool) *Permissions {
-		if staged {
-			return stagedFilterReads(c.hasIssueFilters())
-		}
-		return NewPermissionsIssuesWrite()
-	},
+	permissions:     filteredPermissions(NewPermissionsIssuesWrite, (*UnassignFromUserConfig).hasIssueFilters),
 	build: func(_ *SafeOutputsConfig, c *UnassignFromUserConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).

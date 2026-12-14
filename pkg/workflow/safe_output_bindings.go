@@ -1,5 +1,7 @@
 package workflow
 
+import "github.com/github/gh-aw/pkg/stringutil"
+
 // A binding keeps the concrete field and its decoder paired. StructField remains
 // a metadata key for legacy callers, never a reflective lookup for these rows.
 type safeOutputBinding struct {
@@ -18,23 +20,24 @@ type safeOutputBinding struct {
 }
 
 type staticSafeOutput[T any] struct {
-	key, fieldName, toolName string
-	aliases                  []string
-	field                    func(*SafeOutputsConfig) **T
-	base                     func(*T) *BaseSafeOutputConfig
-	parse                    func(*Compiler, map[string]any) *T
-	beforeMax                func(*T) error
-	managerOptional          bool
-	runtimeOnly              bool
-	outputs                  map[string]string
-	promptFile               string
-	permissions              func(*T, bool) *Permissions
-	build                    func(*SafeOutputsConfig, *T) map[string]any
-	constraints              func(*T) []string
-	repoTarget               func(*T) *repoTargetConfig
+	key, fieldName  string
+	aliases         []string
+	field           func(*SafeOutputsConfig) **T
+	base            func(*T) *BaseSafeOutputConfig
+	parse           func(*Compiler, map[string]any) *T
+	beforeMax       func(*T) error
+	managerOptional bool
+	runtimeOnly     bool
+	outputs         map[string]string
+	promptFile      string
+	permissions     func(*T, bool) *Permissions
+	build           func(*SafeOutputsConfig, *T) map[string]any
+	constraints     func(*T) []string
+	repoTarget      func(*T) *repoTargetConfig
 }
 
 func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
+	toolName := stringutil.NormalizeSafeOutputIdentifier(s.key)
 	binding := &safeOutputBinding{
 		managerOptional: s.managerOptional,
 		runtimeOnly:     s.runtimeOnly,
@@ -59,7 +62,7 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 					return err
 				}
 			}
-			return checkMaxField(s.toolName, s.base(v).Max)
+			return checkMaxField(toolName, s.base(v).Max)
 		},
 		set: func(cfg *SafeOutputsConfig, value any) bool {
 			v, ok := value.(*T)
@@ -96,7 +99,7 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 		}
 	}
 	return safeOutputHandlerDescriptor{
-		Key: s.key, Aliases: s.aliases, StructField: s.fieldName, ToolName: s.toolName,
+		Key: s.key, Aliases: s.aliases, StructField: s.fieldName, ToolName: toolName,
 		NewConfig: func() any { return new(T) },
 		typed:     binding,
 		PermissionBuilder: func(cfg *SafeOutputsConfig) *Permissions {
@@ -128,6 +131,9 @@ func (c *SafeOutputFilterConfig) hasIssueFilters() bool {
 }
 
 func stagedReads(scopes ...PermissionScope) *Permissions {
+	if len(scopes) == 0 {
+		return nil
+	}
 	p := NewPermissions()
 	for _, scope := range scopes {
 		p.Set(scope, PermissionRead)
@@ -137,29 +143,38 @@ func stagedReads(scopes ...PermissionScope) *Permissions {
 
 func stagedFilterReads(filtered bool, scopes ...PermissionScope) *Permissions {
 	if filtered {
-		return stagedReads(append(scopes, PermissionIssues)...)
-	}
-	if len(scopes) == 0 {
-		return nil
+		scopes = append([]PermissionScope{PermissionIssues}, scopes...)
 	}
 	return stagedReads(scopes...)
+}
+
+func fixedPermissions[T any](write func() *Permissions, reads ...PermissionScope) func(*T, bool) *Permissions {
+	return func(_ *T, staged bool) *Permissions {
+		if staged {
+			return stagedReads(reads...)
+		}
+		return write()
+	}
+}
+
+func filteredPermissions[T any](write func() *Permissions, filtered func(*T) bool, reads ...PermissionScope) func(*T, bool) *Permissions {
+	return func(c *T, staged bool) *Permissions {
+		if staged {
+			return stagedFilterReads(filtered(c), reads...)
+		}
+		return write()
+	}
 }
 
 var markReadyHandler = staticSafeOutput[MarkPullRequestAsReadyForReviewConfig]{
 	key:       "mark-pull-request-as-ready-for-review",
 	fieldName: "MarkPullRequestAsReadyForReview",
-	toolName:  "mark_pull_request_as_ready_for_review",
 	field: func(cfg *SafeOutputsConfig) **MarkPullRequestAsReadyForReviewConfig {
 		return &cfg.MarkPullRequestAsReadyForReview
 	},
-	base:  func(c *MarkPullRequestAsReadyForReviewConfig) *BaseSafeOutputConfig { return &c.BaseSafeOutputConfig },
-	parse: (*Compiler).parseMarkPullRequestAsReadyForReviewConfig,
-	permissions: func(c *MarkPullRequestAsReadyForReviewConfig, staged bool) *Permissions {
-		if !staged {
-			return NewPermissionsPRWrite()
-		}
-		return stagedFilterReads(c.hasIssueFilters(), PermissionPullRequests)
-	},
+	base:        (*MarkPullRequestAsReadyForReviewConfig).safeOutputBase,
+	parse:       (*Compiler).parseMarkPullRequestAsReadyForReviewConfig,
+	permissions: filteredPermissions(NewPermissionsPRWrite, (*MarkPullRequestAsReadyForReviewConfig).hasIssueFilters, PermissionPullRequests),
 	constraints: markPullRequestAsReadyForReviewConstraints,
 	repoTarget:  (*MarkPullRequestAsReadyForReviewConfig).repoTarget,
 	build: func(_ *SafeOutputsConfig, c *MarkPullRequestAsReadyForReviewConfig) map[string]any {
@@ -179,7 +194,6 @@ var markReadyHandler = staticSafeOutput[MarkPullRequestAsReadyForReviewConfig]{
 var approveRunHandler = staticSafeOutput[ApproveWorkflowRunConfig]{
 	key:       "approve-workflow-run",
 	fieldName: "ApproveWorkflowRun",
-	toolName:  "approve_workflow_run",
 	field:     func(cfg *SafeOutputsConfig) **ApproveWorkflowRunConfig { return &cfg.ApproveWorkflowRun },
 	base:      func(c *ApproveWorkflowRunConfig) *BaseSafeOutputConfig { return &c.BaseSafeOutputConfig },
 	parse:     (*Compiler).parseApproveWorkflowRunConfig,
