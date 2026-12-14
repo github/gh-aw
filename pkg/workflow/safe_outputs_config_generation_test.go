@@ -244,16 +244,16 @@ func TestGenerateSafeOutputsConfigExcludesGitHubTokens(t *testing.T) {
 			assert.NotContains(t, parsed["comment_memory"], "github-token")
 			for _, handler := range []string{"add_comment", "create_issue"} {
 				assert.Contains(t, parsed, handler)
-				assert.Equal(t, token, handlerRegistry[handler](data.SafeOutputs)["github-token"],
+				assert.Equal(t, token, runtimeSafeOutputBuilder(handler)(data.SafeOutputs)["github-token"],
 					"generating agent config must not mutate handler credentials")
 			}
 			for _, handler := range []string{"create_pull_request", "push_to_pull_request_branch"} {
 				assert.Contains(t, parsed, handler)
-				assert.Equal(t, token, handlerRegistry[handler](data.SafeOutputs)["head-github-token"])
+				assert.Equal(t, token, runtimeSafeOutputBuilder(handler)(data.SafeOutputs)["head-github-token"])
 			}
 			tools := parsed["dispatch_repository"].(map[string]any)["tools"].(map[string]any)
 			assert.Equal(t, "ci", tools["trigger_ci"].(map[string]any)["event_type"])
-			handlerTools := handlerRegistry["dispatch_repository"](data.SafeOutputs)["tools"].(map[string]any)
+			handlerTools := runtimeSafeOutputBuilder("dispatch_repository")(data.SafeOutputs)["tools"].(map[string]any)
 			assert.Equal(t, token, handlerTools["trigger_ci"].(map[string]any)["github-token"])
 		})
 	}
