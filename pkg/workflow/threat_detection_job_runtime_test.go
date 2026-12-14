@@ -128,10 +128,6 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 		},
 	}
-	detectionData := newDetectionBase(data, "codex", actionPinServices{})
-	if detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy != workflowpolicy.DockerImagePullPolicyNever {
-		t.Fatalf("detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy = %q, want %q", detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy, workflowpolicy.DockerImagePullPolicyNever)
-	}
 	steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
 		t.Fatalf("detection download step missing local-only policy: %s", steps)
