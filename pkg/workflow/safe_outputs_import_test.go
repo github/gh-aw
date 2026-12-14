@@ -1234,8 +1234,8 @@ This workflow imports safe-jobs from a shared workflow.
 	assert.Equal(t, "My Custom Job", job.Name, "Job name should match")
 	assert.Equal(t, "runs-on: ubuntu-latest", job.RunsOn, "Job runs-on should match")
 	assert.Len(t, job.Steps, 1, "Job should have 1 step")
-	assert.Contains(t, job.Permissions.RenderToYAML(), "contents", "Job should have contents permission")
-	assert.Contains(t, job.Permissions.RenderToYAML(), "issues", "Job should have issues permission")
+	assert.Contains(t, job.Permissions, "contents", "Job should have contents permission")
+	assert.Contains(t, job.Permissions, "issues", "Job should have issues permission")
 }
 
 // TestSafeOutputsImportJobsWithMainWorkflowJobs tests importing jobs when main workflow also has jobs

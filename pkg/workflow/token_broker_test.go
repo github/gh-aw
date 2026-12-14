@@ -159,7 +159,7 @@ func TestTokenBrokerCompileOptIn(t *testing.T) {
 				if usesBroker {
 					assert.Equal(t, "write", job.Permissions["id-token"], name)
 				} else if name != "activation" && name != "conclusion" {
-					assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token", name)
+					assert.NotContains(t, job.Permissions, "id-token", name)
 				}
 			}
 			assert.Zero(t, consumers)
@@ -302,7 +302,7 @@ func TestTokenBrokerTaskOnly(t *testing.T) {
 					}
 				}
 				if name != "safe_outputs" && name != "activation" && name != "conclusion" {
-					assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token", name)
+					assert.NotContains(t, job.Permissions, "id-token", name)
 				}
 			}
 			assert.Equal(t, 1, consumers)
