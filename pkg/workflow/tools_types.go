@@ -268,7 +268,14 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 		result["web-search"] = nil
 	}
 	if t.Edit != nil {
-		result["edit"] = true
+		switch {
+		case t.Edit.explicitTrue:
+			result["edit"] = true
+		case t.Edit.object:
+			result["edit"] = map[string]any{}
+		default:
+			result["edit"] = nil
+		}
 	}
 	if t.Playwright != nil {
 		playwright := make(map[string]any)
@@ -632,7 +639,9 @@ type WebSearchToolConfig struct {
 
 // EditToolConfig represents the configuration for the edit tool
 type EditToolConfig struct {
-	// Currently an empty object or nil
+	// Pi embeds the enabled declaration verbatim (true, {}, or null).
+	explicitTrue bool
+	object       bool
 }
 
 // AgenticWorkflowsToolConfig represents the configuration for the agentic-workflows tool

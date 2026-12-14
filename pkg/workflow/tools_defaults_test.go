@@ -52,6 +52,23 @@ func TestEffectiveGitHubTools(t *testing.T) {
 	require.Equal(t, false, data.Tools["github"].(map[string]any)["read-only"])
 }
 
+func TestEffectiveEditPolicyPreservesPiJSON(t *testing.T) {
+	for _, tc := range []struct {
+		input any
+		want  string
+	}{
+		{nil, `{"edit":null}`},
+		{true, `{"edit":true}`},
+		{false, `{"edit":false}`},
+		{map[string]any{}, `{"edit":{}}`},
+	} {
+		tools := NewTools(map[string]any{"edit": tc.input})
+		tools.applyDefaults(nil, false)
+		data := &WorkflowData{ParsedTools: tools, Tools: tools.ToMap()}
+		require.Equal(t, tc.want, piToolPolicyJSON(data))
+	}
+}
+
 func TestEffectiveGitHubGuardSettings(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

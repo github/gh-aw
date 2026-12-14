@@ -448,7 +448,7 @@ func (t *ToolsConfig) applyDefaults(outputs *SafeOutputsConfig, sandbox bool) {
 	}
 	git := needsGitCommands(outputs)
 	if (sandbox || git) && t.Edit == nil && !t.isDisabled("edit") {
-		t.Edit = &EditToolConfig{}
+		t.Edit = &EditToolConfig{explicitTrue: sandbox}
 	}
 	t.applyBashDefaults(sandbox, git)
 }

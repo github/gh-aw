@@ -549,8 +549,8 @@ func parseEditTool(val any) *EditToolConfig {
 	if boolVal, ok := val.(bool); ok && !boolVal {
 		return nil
 	}
-	// edit is either nil or an empty object
-	return &EditToolConfig{}
+	_, object := val.(map[string]any)
+	return &EditToolConfig{explicitTrue: val == true, object: object}
 }
 
 // parseAgenticWorkflowsTool converts raw agentic-workflows tool configuration
