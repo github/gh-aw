@@ -152,6 +152,7 @@ type ghRunOptions struct {
 	noSpinner bool
 }
 
+// Workers share a terminal. Suppress only the spinner, not timing or stderr details.
 func (c *Compiler) runMetadataGH(message string, args ...string) ([]byte, error) {
 	if c.worker == nil {
 		return RunGH(message, args...)
@@ -159,6 +160,7 @@ func (c *Compiler) runMetadataGH(message string, args ...string) ([]byte, error)
 	return runGHCommand(c.requestContext(), message, ghRunOptions{noSpinner: true}, args...)
 }
 
+// runGHCommand reports the same operation and error with or without a spinner.
 func runGHCommand(ctx context.Context, spinnerMessage string, opts ghRunOptions, args ...string) (result []byte, resultErr error) {
 	var operation strings.Builder
 	operation.WriteString("GitHub CLI: ")

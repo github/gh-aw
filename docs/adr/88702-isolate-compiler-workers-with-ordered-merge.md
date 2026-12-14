@@ -46,13 +46,14 @@ Split batch compilation into three steps: prepare shared state on a parent compi
 
 **Positive**
 
-- Merged output matches a serial compile: warning counts, notices, diagnostics, and lock-file content are identical. The tests compare them against a serial run.
+- With a populated action cache, merged warning counts, notices, diagnostics, and lock-file content match a serial compile. The tests compare them against a serial run.
 - Once-per-batch warnings and tips print at most once. Discarded attempts leave no lock file, invalid file, success message, or buffered warning.
 - Only the parent writes lock files, and only during the ordered merge. Concurrent lock-file writes do not occur.
 - The reflection test makes a missing field classification fail the build instead of becoming a silent race.
 
 **Negative**
 
+- A newly resolved explicit pin is available immediately for exact references, but does not change implicit pins or advisory version inference until the next batch. This can differ from a cold serial run, but makes generated steps independent of which worker finishes first.
 - Every new `Compiler` field needs a classification, and some need worker-specific reset or replay logic. The reflection test enforces this, but it adds maintenance work.
 - Callbacks that clones inherit must be safe for concurrent use. The type system does not enforce this.
 - Per-file stderr output that is not buffered can interleave once workers run in parallel.

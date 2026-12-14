@@ -369,6 +369,44 @@ func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
 	require.Equal(t, got, testutil.CaptureStderr(t, func() { render(NewCompiler()) }))
 }
 
+func TestCompilerWorkerDetectorPinNotices(t *testing.T) {
+	parent := NewCompiler()
+	parent.GetSharedActionResolver().offline = true
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	source := defaultAWFImageForRole(awfImageRoleSquid, "0.1.0")
+	target := "mirror.example.com/squid@sha256:" + strings.Repeat("a", 64)
+	var accepted []WorkerOutcome
+	before := testutil.CaptureStderr(t, func() {
+		for _, engine := range []string{"copilot", "codex", "copilot"} {
+			w := parent.CloneForWorker()
+			data := &WorkflowData{
+				EngineConfig: &EngineConfig{ID: engine},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Version: "v0.1.0"},
+				}},
+				ContainerPinMappings: map[string]string{source: target},
+			}
+			require.NoError(t, w.validateBYOKProviderHostAllowlist(data, "test.md"))
+			require.NoError(t, w.validateWIFEngineAuth(data))
+			job, err := w.buildDetectionJob(data)
+			require.NoError(t, err)
+			require.NotNil(t, job)
+			accepted = append(accepted, w.WorkerOutcome())
+		}
+	})
+	require.NotContains(t, before, "Container pin mapping applied")
+	got := testutil.CaptureStderr(t, func() {
+		for _, outcome := range accepted[1:] { // discard the first attempt
+			_, err := parent.MergeBatchState(outcome)
+			require.NoError(t, err)
+		}
+	})
+	require.Equal(t, 1, strings.Count(got, "Container pin mapping applied"))
+	require.Contains(t, got, target)
+}
+
 func TestCompilerWorkerLockChange(t *testing.T) {
 	t.Chdir(t.TempDir())
 	parent := NewCompiler()
