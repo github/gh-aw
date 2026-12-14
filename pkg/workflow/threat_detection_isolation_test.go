@@ -906,7 +906,7 @@ Analyze outputs.
 						setup, _, found := strings.Cut(afterHomeExport, `"${RUNNER_TEMP}/gh-aw/threat-detection-runtime/node"`)
 						require.True(t, found)
 						run := func() ([]byte, error) {
-							cmd := exec.Command(bash, "-c", homeExport+setup+`cat "$CODEX_HOME/models.json"; printf 'detector launched'`)
+							cmd := exec.Command(bash, "-c", homeExport+setup+`cat "$CODEX_HOME/models.json"; printf '\ndetector launched'`)
 							cmd.Env = append(os.Environ(), "RUNNER_TEMP="+tmpDir, "RUNNER_TOOL_CACHE="+tmpDir)
 							return cmd.CombinedOutput()
 						}
@@ -922,7 +922,9 @@ Analyze outputs.
 						require.NoError(t, os.WriteFile(filepath.Join(stageDir, "models.json"), []byte(catalog), 0o600))
 						output, err = run()
 						require.NoError(t, err, "%s", output)
-						require.Equal(t, catalog+"detector launched", string(output))
+						gotCatalog, launched := strings.CutSuffix(string(output), "\ndetector launched")
+						require.True(t, launched, "%s", output)
+						require.JSONEq(t, catalog, gotCatalog)
 					})
 				} else {
 					require.NotContains(t, execStep, hostInstall)
