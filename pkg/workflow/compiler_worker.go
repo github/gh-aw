@@ -54,8 +54,8 @@ func (c *Compiler) CloneForWorker() *Compiler {
 }
 
 type deferredWorkflowOutput struct {
-	lockFile, yaml, invalidMessage string
-	replay                         []func(*Compiler)
+	lockFile, yaml string
+	replay         []func(*Compiler)
 }
 
 func (out *deferredWorkflowOutput) writeLock(lockFile, yaml string) (string, error) {
@@ -64,7 +64,10 @@ func (out *deferredWorkflowOutput) writeLock(lockFile, yaml string) (string, err
 }
 
 func (out *deferredWorkflowOutput) writeInvalid(lockFile, yaml, message string) {
-	out.lockFile, out.yaml, out.invalidMessage = lockFile, yaml, message
+	// A suppressed diagnostic can be followed by a successful lock write.
+	out.replay = append(out.replay, func(parent *Compiler) {
+		parent.workflowOutput().writeInvalid(lockFile, yaml, message)
+	})
 }
 
 // Queue only the values needed for replay, never the worker or its job graph.
@@ -145,10 +148,6 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 		return false, nil
 	}
 	host := c.workflowOutput()
-	if out.invalidMessage != "" {
-		host.writeInvalid(out.lockFile, out.yaml, out.invalidMessage)
-		return false, nil
-	}
 	err := c.writeWorkflowOutput(host, out.lockFile, out.yaml, result.markdownPath)
 	file, ok := host.(*fileWorkflowOutput)
 	return ok && file.changed, err

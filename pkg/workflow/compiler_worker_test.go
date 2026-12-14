@@ -247,6 +247,66 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 	}
 }
 
+func TestCompilerWorkerDiagnosticThenSuccess(t *testing.T) {
+	t.Chdir(t.TempDir())
+	parent := NewCompiler()
+	parent.PrepareWorkerBatch()
+	w := parent.CloneForWorker()
+	w.resetForParse("both.md")
+	out := w.workflowOutput()
+	// The host can receive diagnostic output before validation decides to continue.
+	before := testutil.CaptureStderr(t, func() {
+		out.writeInvalid("both.lock.yml", "diagnostic", "Diagnostic: ")
+		require.NoError(t, w.writeWorkflowOutput(out, "both.lock.yml", "success", "both.md"))
+	})
+	require.Empty(t, before)
+	require.NoFileExists(t, "both.invalid.yml")
+	require.NoFileExists(t, "both.lock.yml")
+	got := testutil.CaptureStderr(t, func() {
+		changed, err := parent.MergeBatchState(w.WorkerOutcome())
+		require.NoError(t, err)
+		require.True(t, changed)
+	})
+	require.Contains(t, got, "both.invalid.yml")
+	require.Contains(t, got, "both.md")
+	files := hostContractTree(t)
+	require.Equal(t, "diagnostic", files["both.invalid.yml"])
+	require.Equal(t, "success", files["both.lock.yml"])
+}
+
+func TestCompilerWorkerGatewayPinNotices(t *testing.T) {
+	const github = "ghcr.io/github/github-mcp-server:v1.0.0"
+	const custom = "example.com/custom:v1"
+	mirror := "registry.example.com/server@sha256:" + strings.Repeat("a", 64)
+	data := &WorkflowData{ContainerPinMappings: map[string]string{github: mirror, custom: mirror}}
+	parent := NewCompiler()
+	parent.PrepareWorkerBatch()
+	render := func(c *Compiler) {
+		pins := c.pinServices()
+		var output strings.Builder
+		r := buildMCPRendererFactory(data, "json", false, false, pins)(true)
+		r.RenderGitHubMCP(&output, map[string]any{"type": "local", "version": "v1.0.0"}, data)
+		require.NoError(t, renderCustomMCPConfigWrapperWithContext(&output, "custom", map[string]any{"container": custom}, true, data, pins))
+		require.Equal(t, 2, strings.Count(output.String(), mirror))
+	}
+	first, second := parent.CloneForWorker(), parent.CloneForWorker()
+	before := testutil.CaptureStderr(t, func() {
+		render(parent.CloneForWorker()) // discarded
+		resolveContainerImageWithPins(github, data, first.pinServices())
+		render(first)
+		render(second)
+	})
+	require.Empty(t, before)
+	got := testutil.CaptureStderr(t, func() {
+		_, err := parent.MergeBatchState(first.WorkerOutcome())
+		require.NoError(t, err)
+		_, err = parent.MergeBatchState(second.WorkerOutcome())
+		require.NoError(t, err)
+	})
+	require.Equal(t, 2, strings.Count(got, "Container pin mapping applied"))
+	require.Equal(t, got, testutil.CaptureStderr(t, func() { render(NewCompiler()) }))
+}
+
 func TestCompilerWorkerLockChange(t *testing.T) {
 	t.Chdir(t.TempDir())
 	parent := NewCompiler()

@@ -352,13 +352,15 @@ func resolveMCPGatewayContainerImageWithPins(image string, data *WorkflowData, p
 // the provided mappings map, preserving the replacement's digest.
 // When mappings is nil or the image is not present in the map, the original
 // image is returned unchanged.
-func resolveGatewayContainerFromMappings(image string, mappings map[string]string) string {
+func (pins actionPinServices) resolveGatewayContainerFromMappings(image string, mappings map[string]string) string {
 	if len(mappings) == 0 {
 		return image
 	}
-	// Build a minimal PinContext with no warning tracking (deduplication occurs
-	// during pre-download collection; here we only need the redirect).
 	ctx := &actionpins.PinContext{ContainerMappings: mappings}
+	// Preserve standalone rendering, but share worker notices with pre-download.
+	if pins.emitWarning != nil {
+		ctx.Warnings, ctx.EmitWarning = pins.warnings, pins.emitWarning
+	}
 	return actionpins.ApplyContainerPinMapping(image, ctx)
 }
 
