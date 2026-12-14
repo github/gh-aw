@@ -78,11 +78,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 		result["container"] = fc.Container
 	}
 
-	// Import and inclusion
-	if fc.Imports != nil {
-		result["imports"] = fc.Imports
-	}
-
 	// Metadata
 	if fc.Metadata != nil {
 		result["metadata"] = fc.Metadata

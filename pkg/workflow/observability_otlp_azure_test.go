@@ -211,7 +211,7 @@ func TestOTLPAzureRejectsImportedEndpoint(t *testing.T) {
 		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID},
 		"endpoint":          "https://dce.ingest.monitor.azure.com",
 	}}}
-	data := &WorkflowData{RawFrontmatter: frontmatter}
+	data := &WorkflowData{}
 	imports := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{{
 			Path: "shared/otlp.md",
@@ -229,7 +229,7 @@ func TestOTLPAzureRejectsImportedMetricsEndpoint(t *testing.T) {
 		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": testOTLPAzureTenantID, "azure-client-id": testOTLPAzureClientID},
 		"endpoint":          "https://main.ingest.monitor.azure.com",
 	}}}
-	data := &WorkflowData{RawFrontmatter: frontmatter}
+	data := &WorkflowData{}
 	imports := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{{
 			Path: "shared/otlp.md",

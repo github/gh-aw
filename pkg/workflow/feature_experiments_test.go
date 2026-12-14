@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestResolveExperimentsDoesNotMutateRawFrontmatter(t *testing.T) {
+func TestResolveExperimentsDoesNotMutateParserInput(t *testing.T) {
 	t.Parallel()
 
 	localExperiments := map[string]any{
@@ -65,8 +65,8 @@ func TestParseWorkflowExperimentsResolvesImportedBroker(t *testing.T) {
 	assert.Equal(t, experiments.StorageBroker, data.Slices.Experiments.Storage)
 	assert.Equal(t, "https://broker.example/assign", data.Slices.Experiments.BrokerURL)
 	assert.Equal(t, map[string][]string{"prompt_style": {"concise", "detailed"}}, data.Slices.Experiments.Variants())
-	assert.NotContains(t, data.RawFrontmatter["experiments"], "storage")
-	assert.NotContains(t, data.RawFrontmatter["experiments"], "broker-url")
+	assert.NotContains(t, data.SourceDocument.Frontmatter["experiments"], "storage")
+	assert.NotContains(t, data.SourceDocument.Frontmatter["experiments"], "broker-url")
 }
 
 func TestExperimentsLargeWholeFloatWeightPreservedInSpec(t *testing.T) {

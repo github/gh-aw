@@ -202,7 +202,7 @@ Run dry-run with imported expression budget.
 	assert.NotContains(t, string(lock), `GH_AW_MAX_AI_CREDITS: "25"`)
 }
 
-func TestBudgetsSlice_AwInfoReadsSliceWithoutRawFrontmatter(t *testing.T) {
+func TestBudgetsSlice_AwInfoReadsSlice(t *testing.T) {
 	tests := []struct {
 		name       string
 		dryRun     bool
@@ -222,7 +222,7 @@ func TestBudgetsSlice_AwInfoReadsSliceWithoutRawFrontmatter(t *testing.T) {
 			wantBudget: "",
 		},
 		{
-			name:       "dry-run expression budget uses slice without RawFrontmatter",
+			name:       "dry-run expression budget uses slice",
 			dryRun:     true,
 			limit:      budgets.CreditLimit{Expression: "${{ inputs.budget }}"},
 			wantBudget: "${{ inputs.budget }}",

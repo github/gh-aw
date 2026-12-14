@@ -98,8 +98,8 @@ func TestValidateCloudHypervisorAgentAcceptance(t *testing.T) {
 		{"fork condition", func(d *WorkflowData) { d.If = strings.ReplaceAll(d.If, "github/gh-aw-firewall", "octo/fork") }, "requires workflow"},
 		{"tag condition", func(d *WorkflowData) { d.If = strings.ReplaceAll(d.If, "'branch'", "'tag'") }, "requires workflow"},
 		{"not dispatch-only", func(d *WorkflowData) { d.Triggers.dispatchOnly = false }, "without other triggers"},
-		{"ignores raw frontmatter triggers", func(d *WorkflowData) {
-			d.RawFrontmatter = map[string]any{"on": "push"}
+		{"ignores authored triggers", func(d *WorkflowData) {
+			d.FrontmatterYAML = "on: push"
 		}, ""},
 		{"extra script", func(d *WorkflowData) {
 			d.Slices.Enclaves.Entries = append(d.Slices.Enclaves.Entries, &EnclaveConfig{Script: &ScriptEnclaveConfig{}, Runtime: "cloud-hypervisor", Repos: enclaveTestRepos()})

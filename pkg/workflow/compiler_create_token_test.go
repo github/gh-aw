@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -282,7 +283,7 @@ func TestCreateTokenPreservesExplicitAndJobScopedBindings(t *testing.T) {
 	}
 }
 
-func TestCreateTokenIgnoresRawFrontmatterSafeOutputs(t *testing.T) {
+func TestCreateTokenIgnoresAuthoredSafeOutputs(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = NewJobManager()
 	value := "${{ secrets.GH_AW_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}"
@@ -295,13 +296,13 @@ func TestCreateTokenIgnoresRawFrontmatterSafeOutputs(t *testing.T) {
 `, value)}}
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	require.NoError(t, compiler.wireCreateTokenJobs(&WorkflowData{
-		RawFrontmatter: map[string]any{
+		SourceDocument: &aw.Document{Frontmatter: map[string]any{
 			"safe-outputs": map[string]any{
 				"create-pull-request": map[string]any{
 					"github-token": value,
 				},
 			},
-		},
+		}},
 	}))
 	assert.Contains(t, strings.Join(job.Steps, ""), "steps.create-token.outputs.token")
 }

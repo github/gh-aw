@@ -35,7 +35,6 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 				Triggers:          summarizeTriggers(source),
 				Slices:            FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}},
 				ParsedFrontmatter: &FrontmatterConfig{},
-				RawFrontmatter:    map[string]any{"on": map[string]any{"roles": "all", "bots": []string{"trusted[bot]"}}},
 			}
 			data.Triggers.YAML = tc.on
 			compiler := NewCompiler()
@@ -46,7 +45,6 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal([]byte(result.Triggers.YAML), &compiled))
 			assert.Contains(t, compiled.On, "workflow_dispatch")
 			assert.Contains(t, result.Triggers.Names, "workflow_dispatch")
-			assert.Equal(t, data.RawFrontmatter, result.RawFrontmatter)
 			if tc.name == "existing-inputs" || tc.name == "reusable-inputs" {
 				assert.True(t, result.Triggers.dispatchInputs["note"].required)
 				assert.Contains(t, result.Triggers.YAML, "note:")
@@ -66,7 +64,6 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 			assert.Equal(t, tc.on, data.Triggers.YAML)
 			assert.Equal(t, tc.roles, data.Slices.TriggerAccess.Roles)
 			assert.Equal(t, []string{"trusted[bot]"}, data.Slices.TriggerAccess.Bots)
-			assert.Equal(t, "all", data.RawFrontmatter["on"].(map[string]any)["roles"])
 		})
 	}
 }

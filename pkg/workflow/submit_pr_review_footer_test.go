@@ -760,10 +760,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 
 	t.Run("GH_AW_HEAD_SHA not set when no frontmatter on field", func(t *testing.T) {
 		compiler := NewCompiler()
-		workflowData := &WorkflowData{
-			Name:           "Test",
-			RawFrontmatter: map[string]any{},
-		}
+		workflowData := &WorkflowData{Name: "Test"}
 		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		_, hasHeadSHA := envVars["GH_AW_HEAD_SHA"]
 		assert.False(t, hasHeadSHA, "GH_AW_HEAD_SHA should not be set when no on: field")
