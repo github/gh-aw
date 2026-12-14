@@ -1,6 +1,6 @@
 # Consolidate built-in engine policy into a compiler-owned table and cap new engine-ID branches
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88704](https://github.com/github/gh-aw/pull/88704)
@@ -13,7 +13,7 @@ Shared compiler phases branched on literal built-in engine IDs (`copilot`, `clau
 Constraints from the PR and its parent issue:
 
 - Provider-protocol specifics (Messages API, Responses API, Copilot BYOK routing) stay inside the engine implementations. Every engine difference must not become a synthetic interface method.
-- Imported engines that reuse or alias a built-in name must not inherit built-in policy by prefix or by name match. The PR's commit history ("Keep built-in detection and gateway policy for exact-ID imports") shows this was a real concern.
+- An exact-ID import can replace the workflow runtime without changing the protocol used by the bundled launcher. Keep built-in launcher policy for that exact ID, including Codex detection, Agy release validation, and MCP gating. Prefixed imported IDs remain independent.
 - Activation (`GH_AW_INFO_MODEL_FALLBACK`) and the executing harness must use the same model fallback expression, or the activation check validates a model the harness will not launch.
 - The Codex direct-tool detection behavior from PR #88673 must survive without bundled detection inheriting main-agent tool grants.
 
@@ -27,7 +27,7 @@ Add a compiler-owned policy table and a capability-backed lookup, and cap the re
 - `modelFallbackExpression` on the policy is the single source of the `GH_AW_MODEL_FALLBACK` expression. Activation and the main and detection execution paths all call it.
 - `builtinEngineCapabilities(id)` resolves gateway topology and token behavior through the exact engine ID. Three new capabilities carry this behavior: `MCPBootstrapWithFirewall` (Codex), `MCPGatewayTopologyHost` (Gemini), and `RemoteGitHubTokenAlias` (Copilot). Replaces the `engine.GetID() == "copilot"` and `== "gemini"` checks in `mcp_setup_gateway.go`, and the `codex` check in `mcp_setup_generator.go`.
 - Lookups use exact map keys only. No prefix matching and no alias resolution happen in the policy table.
-- `pkg/workflow/engine_id_ratchet_test.go` counts string-literal engine IDs in `==`, `!=`, and `case` expressions across non-engine compiler files and fails above a cap of 53. The cap was 132 before consolidation.
+- `pkg/workflow/engine_id_ratchet_test.go` counts string-literal engine IDs in `==`, `!=`, and `case` expressions across shared compiler files and fails above a cap of 53. The pre-consolidation count was 132.
 
 Provider-specific protocol code remains in the engine files (`claude_engine.go`, `codex_engine.go`, `copilot_engine*.go`, `gemini_engine.go`).
 
@@ -43,12 +43,14 @@ Provider-specific protocol code remains in the engine files (`claude_engine.go`,
 
 - Built-in engine facts for model variables, fallbacks, harness names, and detection behavior live in one table. Shared phases read the table instead of repeating switches.
 - Activation and execution share one fallback expression, so the model checked during activation matches the model the harness launches.
-- Exact-ID keys keep imported engines from inheriting Codex, Copilot, Gemini, or Pi policy by prefix or name.
+- Exact-ID keys keep prefixed imports independent and preserve built-in launcher behavior without granting detection the main agent's tools or egress.
 - The literal-ID count fell from 132 to a cap of 53, and any new branch above the cap fails the unit test with the site list.
 
 **Negative**
 
 - The table is keyed by string engine ID, so it is still a central registry. A new built-in engine that needs policy must be added to `builtinEnginePolicies`, as well as to its engine file.
-- The ratchet counts only string literals in comparisons and `case` clauses. Branches written with constants or map lookups are not counted, so the cap does not prove that all engine-specific logic moved.
+- The ratchet checks syntax, not policy semantics. It conservatively counts matching provider names and does not count indirect checks through constants or lookups.
 - The cap of 53 still permits up to 53 literal comparisons. It prevents growth but does not enforce the target shape.
 - Callback fields (`configure`, `configuredEndpoint`) add indirection, and reading a detection path now means following the table entry into a separate function.
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
