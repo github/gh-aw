@@ -103,8 +103,7 @@ func TestEngineFallbackModelsValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			err := validateEngineFallbackModels(&WorkflowData{
 				Model: tc.model, EngineConfig: &tc.config,
-				Slices:        FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: tc.disabled}},
+				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: tc.disabled}}},
 			})
 			if tc.want == "" {
 				require.NoError(t, err)

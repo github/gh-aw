@@ -95,7 +95,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		AgentFile:                 agentFile,
 		AgentImportSpec:           agentImportSpec,
 		RepositoryImports:         importsResult.RepositoryImports,
-		SandboxConfig:             sandboxConfigFromSlice(resolvedSandbox),
 		NeedsTextOutput:           toolsResult.needsTextOutput,
 		ToolsTimeout:              toolsResult.toolsTimeout,
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,

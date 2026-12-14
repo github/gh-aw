@@ -226,7 +226,7 @@ func TestValidateOpenAIWIFEngineAuth(t *testing.T) {
 				workflow.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{}
 			}
 			if tt.apiProxy != "" {
-				workflow.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
+				workflow.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
 					awfImageRoleAPIProxy: tt.apiProxy,
 				}}}
 			}
@@ -642,7 +642,7 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 					}
 					resolved := buildExternalDetectorWorkflowData(data, "codex")
 					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
-					require.Nil(t, data.SandboxConfig, "test must exercise aw.json redirects without an explicit image manifest")
+					require.False(t, data.Slices.Sandbox.Configured(), "test must exercise aw.json redirects without an explicit image manifest")
 				}
 				err := NewCompiler().validateThreatDetectionOpenAIWIFEngineAuth(data)
 				if tt.wantErr != "" {

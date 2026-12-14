@@ -38,7 +38,7 @@ func TestDefaultFirewallReleaseHasReviewedPin(t *testing.T) {
 
 func TestAWFInstallerDoesNotReceiveGitHubToken(t *testing.T) {
 	t.Parallel()
-	data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}}
+	data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}}}
 	steps := map[string]string{
 		"agent":    strings.Join(generateAWFInstallationStepForWorkflow("", data), "\n"),
 		"detector": strings.Join(NewCompiler().buildInstallAWFForExternalDetectorStep(data), ""),

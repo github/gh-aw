@@ -55,10 +55,9 @@ func TestNpmLockfileEvidence(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		AI:            "copilot",
-		Slices:        FeatureSlices{Network: NetworkPermissions{Allowed: []string{"registry.npmjs.org"}}},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}},
-		SafeOutputs:   &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
+		AI:          "copilot",
+		Slices:      FeatureSlices{Network: NetworkPermissions{Allowed: []string{"registry.npmjs.org"}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
 	}
 	job := strings.Join(c.buildDetectionJobSteps(data), "")
 	assert.Contains(t, job, "NPM_METADATA_ALLOWED: 'false'")

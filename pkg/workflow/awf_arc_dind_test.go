@@ -227,10 +227,9 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 			Name:            "Test",
 			AI:              "copilot",
 			MarkdownContent: "test",
-			Slices:          FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{ID: "awf"},
-			},
+			}},
 		},
 	}
 

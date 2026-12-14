@@ -334,7 +334,7 @@ func TestExpandSandboxedRunStepRejectsArcDind(t *testing.T) {
 func TestExpandSandboxedRunStepRejectsExpressionsInGeneratedEnv(t *testing.T) {
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
-	data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{"agent": "${{ vars.AGENT_IMAGE }}"}}}}
+	data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{"agent": "${{ vars.AGENT_IMAGE }}"}}}}}
 	_, err := expandSandboxedRunSteps(steps, "steps", data, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must not contain GitHub Actions expressions")

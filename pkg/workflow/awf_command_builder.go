@@ -955,9 +955,8 @@ func collectAllowedHostPorts(workflowData *WorkflowData, agentConfig *AgentSandb
 }
 
 func getMCPGatewayPort(workflowData *WorkflowData) int {
-	if workflowData != nil && workflowData.SandboxConfig != nil &&
-		workflowData.SandboxConfig.MCP != nil && workflowData.SandboxConfig.MCP.Port > 0 {
-		return workflowData.SandboxConfig.MCP.Port
+	if workflowData != nil && workflowData.Slices.Sandbox.MCP != nil && workflowData.Slices.Sandbox.MCP.Port > 0 {
+		return workflowData.Slices.Sandbox.MCP.Port
 	}
 	return int(DefaultMCPGatewayPort)
 }

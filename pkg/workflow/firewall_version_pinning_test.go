@@ -215,17 +215,17 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
-				},
-			}},
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Type:    SandboxTypeAWF,
-					Version: sandboxAgentVersion,
-				},
-			},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
+				}, Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Type:    SandboxTypeAWF,
+						Version: sandboxAgentVersion,
+					},
+				}},
 		}
 
 		steps := engine.GetInstallationSteps(workflowData)
@@ -305,13 +305,13 @@ func TestCustomEngineCommandFirewallInstallation(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					Command: "/usr/local/bin/custom-engine",
 				},
-
-				Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-						Version: firewallVersion,
-					},
-				}},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
+							Version: firewallVersion,
+						},
+					}, Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			})
 			stepStr := strings.Join(flattenSteps(steps), "\n")
 

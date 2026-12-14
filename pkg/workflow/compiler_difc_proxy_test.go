@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -345,7 +346,7 @@ func TestGitHubGuardPolicyRepositoryScopes(t *testing.T) {
 			require.NoError(t, err)
 			for name, policyJSON := range map[string]string{
 				"gateway":    string(gatewayJSON),
-				"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{SandboxConfig: &SandboxConfig{}}),
+				"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{}}}),
 				"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
 			} {
 				t.Run(name, func(t *testing.T) {
@@ -372,7 +373,7 @@ func TestGitHubGuardPolicyLegacyReposFailsClosed(t *testing.T) {
 		require.NoError(t, err)
 		for name, policyJSON := range map[string]string{
 			"gateway":    string(gatewayJSON),
-			"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{SandboxConfig: &SandboxConfig{}}),
+			"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{}}}),
 			"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -401,8 +402,8 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
 			},
-			CustomSteps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
-			SandboxConfig: &SandboxConfig{},
+			CustomSteps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Slices:      FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		c.generateStartDIFCProxyStep(&yaml, data)
 		assert.Empty(t, yaml.String(), "should not generate proxy step without guard policy")
@@ -414,7 +415,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
 			},
-			SandboxConfig: &SandboxConfig{},
+			Slices: FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		c.generateStartDIFCProxyStep(&yaml, data)
 		assert.Empty(t, yaml.String(), "should not generate proxy step without pre-agent GH_TOKEN steps")
@@ -428,8 +429,8 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 					"min-integrity": "approved",
 				},
 			},
-			CustomSteps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
-			SandboxConfig: &SandboxConfig{},
+			CustomSteps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Slices:      FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		ensureDefaultMCPGatewayConfig(data)
 		c.generateStartDIFCProxyStep(&yaml, data)
@@ -460,7 +461,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
 			},
-			SandboxConfig: &SandboxConfig{},
+			Slices: FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		c.generateStopDIFCProxyStep(&yaml, data)
 		assert.Empty(t, yaml.String(), "should not generate stop step when proxy not needed")
@@ -472,8 +473,8 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
 			},
-			CustomSteps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
-			SandboxConfig: &SandboxConfig{},
+			CustomSteps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Slices:      FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		c.generateStopDIFCProxyStep(&yaml, data)
 
@@ -1148,13 +1149,13 @@ func TestResolveProxyContainerImage(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		config   *MCPGatewayRuntimeConfig
+		config   *sandbox.MCPConfig
 		data     *WorkflowData
 		expected string
 	}{
 		{
 			name: "uses default version when version is empty",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: constants.DefaultMCPGatewayContainer,
 				Version:   "",
 			},
@@ -1162,19 +1163,19 @@ func TestResolveProxyContainerImage(t *testing.T) {
 		},
 		{
 			name: "uses effective workflow version when version is empty",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: constants.DefaultMCPGatewayContainer,
 			},
 			data: &WorkflowData{
-				SandboxConfig: &SandboxConfig{
-					MCP: &MCPGatewayRuntimeConfig{Version: "v1.2.3"},
-				},
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
+					MCP: &sandbox.MCPConfig{Version: "v1.2.3"},
+				}},
 			},
 			expected: constants.DefaultMCPGatewayContainer + ":v1.2.3",
 		},
 		{
 			name: "uses explicit version when set",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: constants.DefaultMCPGatewayContainer,
 				Version:   "v1.2.3",
 			},
@@ -1182,7 +1183,7 @@ func TestResolveProxyContainerImage(t *testing.T) {
 		},
 		{
 			name: "custom container with default version fallback",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: "ghcr.io/myorg/my-proxy",
 				Version:   "",
 			},
@@ -1190,7 +1191,7 @@ func TestResolveProxyContainerImage(t *testing.T) {
 		},
 		{
 			name: "custom container with explicit version",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: "ghcr.io/myorg/my-proxy",
 				Version:   "latest",
 			},
@@ -1227,12 +1228,12 @@ func TestProxyContainerImagePins(t *testing.T) {
 				Tools: map[string]any{
 					"github": map[string]any{"min-integrity": "approved"},
 				},
-				SandboxConfig: &SandboxConfig{
-					MCP: &MCPGatewayRuntimeConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
+					MCP: &sandbox.MCPConfig{
 						Container: constants.DefaultMCPGatewayContainer,
 						Version:   "v1.2.3",
 					},
-				},
+				}},
 			}
 			cache := &ActionCache{ContainerPins: make(map[string]ContainerPin)}
 			if tt.pinned {
@@ -1248,7 +1249,7 @@ func TestProxyContainerImagePins(t *testing.T) {
 			gatewayCommand := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 				engine:        NewCopilotEngine(),
 				workflowData:  data,
-				gatewayConfig: data.SandboxConfig.MCP,
+				gatewayConfig: data.Slices.Sandbox.MCP,
 				actionPins:    c.pinServices(),
 			})
 			assert.Contains(t, gatewayCommand, " "+tt.expected)

@@ -88,9 +88,9 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 
 	// Mock engine setup result
 	engineSetup := &engineSetupResult{
-		engineSetting: "copilot",
-		engineConfig:  &EngineConfig{ID: "copilot"},
-		networkSlice:  NetworkPermissions{Allowed: []string{"defaults"}},
+		engineSetting:      "copilot",
+		engineConfig:       &EngineConfig{ID: "copilot"},
+		networkPermissions: &NetworkPermissions{Allowed: []string{"defaults"}},
 		importsResult: &parser.ImportsResult{
 			ImportedFiles:   []string{"/imported/file"},
 			ImportInputs:    map[string]any{"test": map[string]any{"key": "value"}},
@@ -120,7 +120,7 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 	assert.NotNil(t, workflowData.EngineConfig)
 	assert.NotNil(t, workflowData.ParsedTools)
 	assert.Equal(t, []string{"defaults"}, workflowData.Slices.Network.Allowed)
-	assert.NotNil(t, workflowData.SandboxConfig)
+	assert.True(t, workflowData.Slices.Sandbox.Configured())
 	assert.Equal(t, "300", workflowData.ToolsTimeout)
 	assert.Equal(t, "60", workflowData.ToolsStartupTimeout)
 	assert.True(t, workflowData.NeedsTextOutput)
@@ -142,10 +142,10 @@ func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
 	}
 
 	engineSetup := &engineSetupResult{
-		engineSetting: "copilot",
-		engineConfig:  &EngineConfig{},
-		networkSlice:  NetworkPermissions{},
-		importsResult: &parser.ImportsResult{},
+		engineSetting:      "copilot",
+		engineConfig:       &EngineConfig{},
+		networkPermissions: &NetworkPermissions{},
+		importsResult:      &parser.ImportsResult{},
 	}
 
 	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult)
@@ -206,6 +206,8 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 	assert.Contains(t, workflowData.On, "push")
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.Contains(t, workflowData.Permissions, "contents")
+	assert.NotEmpty(t, workflowData.Network)
+	assert.Contains(t, workflowData.Network, "github.com")
 	assert.NotEmpty(t, workflowData.Concurrency)
 	assert.Contains(t, workflowData.Concurrency, "group")
 	assert.NotEmpty(t, workflowData.RunName)
@@ -239,6 +241,7 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	// All fields should be empty strings when not present
 	assert.Empty(t, workflowData.On)
 	assert.Empty(t, workflowData.Permissions)
+	assert.Empty(t, workflowData.Network)
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, workflowData.Env)
@@ -1671,7 +1674,7 @@ This tests phase execution order.
 	assert.NotEmpty(t, workflowData.MarkdownContent, "Markdown should be processed")
 	assert.NotEmpty(t, workflowData.AI, "Engine should be set")
 	assert.NotNil(t, workflowData.ParsedTools, "Tools should be initialized")
-	assert.NotEmpty(t, workflowData.Slices.Network.Allowed, "Network permissions should be set")
+	assert.NotNil(t, workflowData.Slices.Network, "Network permissions should be set")
 	assert.NotEmpty(t, workflowData.Permissions, "Permissions should be extracted")
 }
 
@@ -1813,6 +1816,7 @@ Test content with ${{ steps.sanitized.outputs.text }} usage.
 	// Verify data from engine setup phase
 	assert.Equal(t, "copilot", workflowData.AI)
 	assert.NotNil(t, workflowData.EngineConfig)
+	assert.Equal(t, []string{"defaults"}, workflowData.Slices.Network.Allowed)
 	assert.Contains(t, workflowData.Slices.Network.Allowed, "github.com")
 
 	// Verify data from tools processing phase
@@ -1939,7 +1943,7 @@ This workflow tests all sections.
 	assert.Equal(t, "copilot", workflowData.AI)
 	assert.NotEmpty(t, workflowData.On)
 	assert.NotEmpty(t, workflowData.Permissions)
-	assert.True(t, workflowData.Slices.Network.ExplicitlyDefined)
+	assert.NotEmpty(t, workflowData.Network)
 	assert.NotEmpty(t, workflowData.Concurrency)
 	assert.NotEmpty(t, workflowData.RunName)
 	assert.NotEmpty(t, workflowData.Env)
@@ -1956,7 +1960,7 @@ This workflow tests all sections.
 	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Roles)
 	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Bots)
 	assert.NotEmpty(t, workflowData.Jobs)
-	assert.NotEmpty(t, workflowData.Slices.Network.Allowed)
+	assert.Equal(t, []string{"defaults"}, workflowData.Slices.Network.Allowed)
 	assert.NotNil(t, workflowData.ParsedTools)
 }
 
@@ -2068,6 +2072,7 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 	assert.NotEmpty(t, workflowData.TimeoutMinutes)
 
 	// Verify missing sections are empty
+	assert.Empty(t, workflowData.Network)
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, workflowData.Env)
@@ -2238,9 +2243,9 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	}
 
 	engineSetup := &engineSetupResult{
-		engineSetting: "copilot",
-		engineConfig:  &EngineConfig{ID: "copilot"},
-		networkSlice:  NetworkPermissions{Allowed: []string{"defaults"}},
+		engineSetting:      "copilot",
+		engineConfig:       &EngineConfig{ID: "copilot"},
+		networkPermissions: &NetworkPermissions{Allowed: []string{"defaults"}},
 		importsResult: &parser.ImportsResult{
 			ImportedFiles: []string{"/imported1"},
 			ImportInputs:  map[string]any{"input1": "value1"},
@@ -2267,7 +2272,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	assert.NotNil(t, workflowData.Runtimes)
 	assert.NotNil(t, workflowData.EngineConfig)
 	assert.Equal(t, []string{"defaults"}, workflowData.Slices.Network.Allowed)
-	assert.NotNil(t, workflowData.SandboxConfig)
+	assert.True(t, workflowData.Slices.Sandbox.Configured())
 	assert.Equal(t, []string{"/imported1"}, workflowData.ImportedFiles)
 	assert.NotNil(t, workflowData.ImportInputs)
 }

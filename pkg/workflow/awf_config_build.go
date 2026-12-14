@@ -102,13 +102,11 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	// ── Filesystem section ───────────────────────────────────────────────────
 	if config.WorkflowData != nil && config.WorkflowData.codexDetectorAWFSandbox {
 		awfConfig.Filesystem = &AWFFilesystemConfig{AllowWrite: []string{detectorCandidateDir}}
-	} else if config.WorkflowData != nil &&
-		config.WorkflowData.SandboxConfig != nil &&
-		config.WorkflowData.SandboxConfig.Agent != nil &&
-		config.WorkflowData.SandboxConfig.Agent.Config != nil &&
-		config.WorkflowData.SandboxConfig.Agent.Config.Filesystem != nil &&
-		config.WorkflowData.SandboxConfig.Agent.Config.Filesystem.AllowWrite != nil {
-		allowWrite := config.WorkflowData.SandboxConfig.Agent.Config.Filesystem.AllowWrite
+	} else if agent := getAgentConfig(config.WorkflowData); agent != nil &&
+		agent.Config != nil &&
+		agent.Config.Filesystem != nil &&
+		agent.Config.Filesystem.AllowWrite != nil {
+		allowWrite := agent.Config.Filesystem.AllowWrite
 		if awfEmitsFilesystemAllowWrite(config.WorkflowData, firewallConfig) {
 			awfConfig.Filesystem = &AWFFilesystemConfig{AllowWrite: allowWrite}
 			awfConfigLog.Printf("Filesystem section: %d writable path(s)", len(allowWrite))
@@ -146,8 +144,8 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	// Newer AWF versions can steer using the hard credit cap and the time
 	// deadline even when the per-run credit budget is disabled.
 	enableTokenSteering := maxAICredits >= 0 || awfVersionAtLeast(firewallConfig, constants.AWFSteeringWithoutBudgetMinVersion)
-	if config.WorkflowData != nil && config.WorkflowData.SandboxConfig != nil && config.WorkflowData.SandboxConfig.Agent != nil && config.WorkflowData.SandboxConfig.Agent.TokenSteering != nil {
-		enableTokenSteering = *config.WorkflowData.SandboxConfig.Agent.TokenSteering
+	if agent := getAgentConfig(config.WorkflowData); agent != nil && agent.TokenSteering != nil {
+		enableTokenSteering = *agent.TokenSteering
 	}
 	if maxAICredits < 0 {
 		// Negative signals "disabled" — omit the budget from the AWF config.
@@ -604,46 +602,34 @@ func buildAWFTopologyAttachList(workflowData *WorkflowData) []string {
 // extractPlatformType returns sandbox.agent.platform only for enabled AWF sandbox
 // agents, or an empty string to let AWF fall back to its default platform logic.
 func extractPlatformType(workflowData *WorkflowData) string {
-	if workflowData == nil || workflowData.SandboxConfig == nil || workflowData.SandboxConfig.Agent == nil {
+	agent := getAgentConfig(workflowData)
+	if agent == nil || agent.Disabled || !isSupportedSandboxType(agent.EffectiveType()) {
 		return ""
 	}
-	if workflowData.SandboxConfig.Agent.Disabled {
-		return ""
-	}
-	if !isSupportedSandboxType(getAgentType(workflowData.SandboxConfig.Agent)) {
-		return ""
-	}
-	return workflowData.SandboxConfig.Agent.Platform
+	return agent.Platform
 }
 
 // extractAPIProxyCACert returns sandbox.agent.ca-cert, the host path to an
 // additional CA certificate for api-proxy upstream TLS verification, or an
 // empty string when unset.
 func extractAPIProxyCACert(workflowData *WorkflowData) string {
-	if workflowData == nil || workflowData.SandboxConfig == nil || workflowData.SandboxConfig.Agent == nil {
+	agent := getAgentConfig(workflowData)
+	if agent == nil {
 		return ""
 	}
-	return workflowData.SandboxConfig.Agent.CACert
+	return agent.CACert
 }
 
 // extractModelFallback returns an AWFModelFallbackConfig if the workflow has configured
 // sandbox.agent.model-fallback, or nil if the field is absent (letting AWF use its default).
 func extractModelFallback(workflowData *WorkflowData) *AWFModelFallbackConfig {
-	if workflowData == nil {
+	agent := getAgentConfig(workflowData)
+	if agent == nil || agent.ModelFallback == nil {
 		return nil
 	}
-	if workflowData.SandboxConfig == nil {
-		return nil
-	}
-	if workflowData.SandboxConfig.Agent == nil {
-		return nil
-	}
-	mf := workflowData.SandboxConfig.Agent.ModelFallback
-	if mf == nil {
-		return nil
-	}
+	enabled := TemplatableBool(*agent.ModelFallback)
 	return &AWFModelFallbackConfig{
-		Enabled: mf,
+		Enabled: &enabled,
 	}
 }
 

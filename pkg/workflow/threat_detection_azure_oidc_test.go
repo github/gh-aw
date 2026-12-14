@@ -53,7 +53,7 @@ func TestDetectionJobAzureOIDCAWFVersion(t *testing.T) {
 				},
 			}
 			if tt.sandboxVersion != "" {
-				data.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Version: tt.sandboxVersion}}
+				data.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Version: tt.sandboxVersion}}
 			}
 			if tt.inherited {
 				data.EngineConfig.Auth = auth

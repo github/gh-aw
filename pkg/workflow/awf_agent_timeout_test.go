@@ -100,10 +100,10 @@ func TestResolveAWFAgentTimeoutMinutesUsesEffectiveStepTimeout(t *testing.T) {
 			firewall := &FirewallConfig{Enabled: true, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}
 			data := &WorkflowData{
 				TimeoutMinutes: "timeout-minutes: 30",
-				Slices: FeatureSlices{Network: NetworkPermissions{
-					Firewall: firewall,
-				}},
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime}},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: firewall,
+					}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime}}},
 			}
 
 			assert.Equal(t, 30, resolveAWFAgentTimeoutMinutes(data, firewall))

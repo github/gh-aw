@@ -16,10 +16,7 @@ type FirewallConfig = network.FirewallConfig
 
 // isFirewallDisabledBySandboxAgent checks if the firewall is disabled via sandbox.agent: false
 func isFirewallDisabledBySandboxAgent(workflowData *WorkflowData) bool {
-	return workflowData != nil &&
-		workflowData.SandboxConfig != nil &&
-		workflowData.SandboxConfig.Agent != nil &&
-		workflowData.SandboxConfig.Agent.Disabled
+	return workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled()
 }
 
 // isFirewallEnabled checks if AWF firewall is enabled for the workflow
@@ -43,7 +40,7 @@ func isFirewallEnabled(workflowData *WorkflowData) bool {
 
 	// Check if sandbox is enabled (via sandbox.agent or legacy sandbox.type field)
 	// When sandbox is enabled, the firewall is implicitly enabled
-	if workflowData != nil && isSandboxEnabled(workflowData.SandboxConfig, &workflowData.Slices.Network) {
+	if workflowData != nil && isSandboxEnabled(&workflowData.Slices.Sandbox, &workflowData.Slices.Network) {
 		firewallLog.Print("Firewall implicitly enabled via sandbox configuration")
 		return true
 	}
@@ -101,11 +98,11 @@ func getFirewallConfig(workflowData *WorkflowData) *FirewallConfig {
 
 // getAgentConfig returns the agent sandbox configuration from sandbox config
 func getAgentConfig(workflowData *WorkflowData) *AgentSandboxConfig {
-	if workflowData == nil || workflowData.SandboxConfig == nil {
+	if workflowData == nil {
 		return nil
 	}
 
-	return workflowData.SandboxConfig.Agent
+	return workflowData.Slices.Sandbox.Agent
 }
 
 // isCloudHypervisorRuntime returns true when the agent should run inside a Cloud

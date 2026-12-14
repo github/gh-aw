@@ -260,10 +260,9 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 			Version: "1.3.1",
 			Env:     map[string]string{"CONFORMANCE_MARKER": "agy"},
 		},
-		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor},
-		},
+		}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
@@ -274,7 +273,7 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 	assert.Contains(t, content, "CONFORMANCE_MARKER: agy")
 
 	data.Slices.Network.Firewall.Enabled = false
-	data.SandboxConfig.Agent.Disabled = true
+	data.Slices.Sandbox.Agent.Disabled = true
 	steps = engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
 	content = strings.Join(steps[0], "\n")

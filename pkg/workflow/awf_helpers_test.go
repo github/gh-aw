@@ -276,13 +276,13 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 func TestExtractAPITargetAuthHeader(t *testing.T) {
 	makeWorkflowData := func(provider, authHeader string) *WorkflowData {
 		return &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Targets: map[string]*AgentAPIProxyTargetConfig{
 						provider: {AuthHeader: authHeader},
 					},
 				},
-			},
+			}},
 		}
 	}
 
@@ -303,11 +303,11 @@ func TestExtractAPITargetAuthHeader(t *testing.T) {
 
 	t.Run("returns empty string when provider is absent", func(t *testing.T) {
 		wd := &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Targets: map[string]*AgentAPIProxyTargetConfig{},
 				},
-			},
+			}},
 		}
 		assert.Empty(t, extractAPITargetAuthHeader(wd, "openai"))
 	})
@@ -318,9 +318,9 @@ func TestExtractAPITargetAuthHeader(t *testing.T) {
 
 	t.Run("returns empty string when targets is nil", func(t *testing.T) {
 		wd := &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{},
-			},
+			}},
 		}
 		assert.Empty(t, extractAPITargetAuthHeader(wd, "openai"))
 	})

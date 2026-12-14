@@ -286,23 +286,21 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Unexpected error resolving sandbox config: %v", err)
 		}
-		sandboxConfig := sandboxConfigFromSlice(sandboxSlice)
-		if sandboxConfig == nil || sandboxConfig.Agent == nil {
+		if sandboxSlice.Agent == nil {
 			t.Fatal("Expected sandbox.agent configuration to be extracted")
 		}
-		if !sandboxConfig.Agent.Disabled {
+		if !sandboxSlice.Agent.Disabled {
 			t.Fatal("Expected sandbox.agent to be explicitly disabled")
 		}
 
 		// Enable firewall by default (should not override explicit config)
-		networkPerms := enableFirewallByDefaultForCopilot(engineConfig.ID, decoded, sandboxConfig)
+		networkPerms := enableFirewallByDefaultForCopilot(engineConfig.ID, decoded, &sandboxSlice)
 
 		// Create workflow data
 		workflowData := &WorkflowData{
-			Name:          "test-workflow",
-			EngineConfig:  engineConfig,
-			Slices:        FeatureSlices{Network: networkPerms},
-			SandboxConfig: sandboxConfig,
+			Name:         "test-workflow",
+			EngineConfig: engineConfig,
+			Slices:       FeatureSlices{Sandbox: sandboxSlice, Network: networkPerms},
 		}
 
 		// Get installation steps
@@ -617,11 +615,11 @@ func TestIsAWFNetworkIsolationEnabled(t *testing.T) {
 
 	t.Run("returns false when agent is disabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Disabled: true,
 				},
-			},
+			}},
 		}
 		if isAWFNetworkIsolationEnabled(workflowData) {
 			t.Error("Expected false when agent is disabled")
@@ -630,9 +628,9 @@ func TestIsAWFNetworkIsolationEnabled(t *testing.T) {
 
 	t.Run("returns true when network isolation is enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{},
-			},
+			}},
 		}
 		if !isAWFNetworkIsolationEnabled(workflowData) {
 			t.Error("Expected true when network isolation is enabled")

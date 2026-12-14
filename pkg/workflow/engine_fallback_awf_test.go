@@ -57,7 +57,7 @@ func TestAWFNativeFallbackGates(t *testing.T) {
 				Slices:        FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tc.version}}},
 			}
 			if tc.image != "" {
-				data.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{awfImageRoleAPIProxy: tc.image + "@sha256:" + strings.Repeat("a", 64)}}}
+				data.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{awfImageRoleAPIProxy: tc.image + "@sha256:" + strings.Repeat("a", 64)}}}
 			}
 			require.Error(t, validateEngineFallbackModels(data))
 			env := map[string]string{}

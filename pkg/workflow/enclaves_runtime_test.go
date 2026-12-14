@@ -51,7 +51,7 @@ func TestValidateCloudHypervisorPrimaryEnclaveVersion(t *testing.T) {
 	for _, version := range []string{"", "v0.28.47", "v0.28.50", "v0.28.51", "v0.28.52", "latest", "main"} {
 		t.Run(version, func(t *testing.T) {
 			data := cloudHypervisorEnclaveWorkflowData(true, false)
-			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 			data.Slices.Network.Firewall.Version = version
 			err := validateEnclavesConfig(data)
 			supported := version == "v0.28.51" || version == "v0.28.52" || version == "latest"
@@ -117,45 +117,45 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 			data.RunsOn = "runs-on: self-hosted"
 		}, "GitHub-hosted"},
 		{"container job", func(data *WorkflowData) { data.Container = "container: ubuntu:24.04" }, "without container"},
-		{"primary sbx", func(data *WorkflowData) { data.SandboxConfig.Agent.Runtime = "sbx" }, "sandbox.agent.runtime: sbx"},
+		{"primary sbx", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Runtime = "sbx" }, "sandbox.agent.runtime: sbx"},
 		{"primary VM", func(data *WorkflowData) {
-			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 			data.Slices.Network.Firewall.Version = string(constants.AWFCloudHypervisorPrimaryEnclaveMinVersion)
 		}, ""},
 		{"primary VM with default enclave", func(data *WorkflowData) {
-			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 			data.Slices.Enclaves.Entries[0].Runtime = ""
 		}, "set runtime: cloud-hypervisor on every enclave entry"},
 		{"primary VM with Docker enclave", func(data *WorkflowData) {
-			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 			data.Slices.Enclaves.Entries[0].Runtime = "docker"
 		}, "set runtime: cloud-hypervisor on every enclave entry"},
-		{"primary NVX", func(data *WorkflowData) { data.SandboxConfig.Agent.Runtime = "nvx" }, "sandbox.agent.runtime: nvx"},
+		{"primary NVX", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Runtime = "nvx" }, "sandbox.agent.runtime: nvx"},
 		{"primary docker-sudo-iptables", func(data *WorkflowData) {
-			data.SandboxConfig.Agent.Runtime = AgentRuntimeDockerSudoIptables
+			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables
 		}, "sandbox.agent.runtime: docker-sudo-iptables"},
 		{"gh-proxy", func(data *WorkflowData) {
 			data.Tools["github"] = map[string]any{"mode": "gh-proxy"}
 		}, "tools.github.mode: gh-proxy"},
 		{"agent path prefix", func(data *WorkflowData) {
-			data.SandboxConfig.Agent.Args = []string{"--docker-host-path-prefix", "/shared"}
+			data.Slices.Sandbox.Agent.Args = []string{"--docker-host-path-prefix", "/shared"}
 		}, "--docker-host-path-prefix"},
 		{"firewall path prefix", func(data *WorkflowData) {
 			data.Slices.Network.Firewall.Args = []string{"--docker-host-path-prefix=/shared"}
 		}, "--docker-host-path-prefix"},
-		{"script DinD", func(data *WorkflowData) { data.SandboxConfig.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
+		{"script DinD", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
 		{"primary runtime argument", func(data *WorkflowData) {
-			data.SandboxConfig.Agent.Args = []string{"--container-runtime", "sbx"}
+			data.Slices.Sandbox.Agent.Args = []string{"--container-runtime", "sbx"}
 		}, "requires --container-runtime docker"},
 		{"primary firewall runtime argument", func(data *WorkflowData) {
 			data.Slices.Network.Firewall.Args = []string{"--container-runtime=nvx"}
 		}, "requires --container-runtime docker"},
 		{"primary VM gvisor argument", func(data *WorkflowData) {
-			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
-			data.SandboxConfig.Agent.Args = []string{"--container-runtime", "gvisor"}
+			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+			data.Slices.Sandbox.Agent.Args = []string{"--container-runtime", "gvisor"}
 		}, "requires --container-runtime cloud-hypervisor"},
 		{"primary VM custom firewall runtime argument", func(data *WorkflowData) {
-			data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 			data.Slices.Network.Firewall.Args = []string{"--container-runtime=custom-runtime"}
 		}, "requires --container-runtime cloud-hypervisor"},
 	}
@@ -178,23 +178,23 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 	})
 	t.Run("primary VM requires static script enclave", func(t *testing.T) {
 		data := cloudHypervisorEnclaveWorkflowData(false, true)
-		data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+		data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 		require.ErrorContains(t, validateEnclavesConfig(data), "use a static script enclave")
 	})
 	t.Run("primary VM rejects conflicting AWF container runtime", func(t *testing.T) {
 		data := cloudHypervisorEnclaveWorkflowData(true, false)
-		data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
-		data.SandboxConfig.Agent.Args = []string{"--container-runtime", "docker"}
+		data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+		data.Slices.Sandbox.Agent.Args = []string{"--container-runtime", "docker"}
 		require.ErrorContains(t, validateEnclavesConfig(data), "requires --container-runtime cloud-hypervisor")
 	})
 	t.Run("Docker primary rejects conflicting AWF container runtime", func(t *testing.T) {
 		data := cloudHypervisorEnclaveWorkflowData(true, false)
-		data.SandboxConfig.Agent.Args = []string{"--container-runtime=cloud-hypervisor"}
+		data.Slices.Sandbox.Agent.Args = []string{"--container-runtime=cloud-hypervisor"}
 		require.ErrorContains(t, validateEnclavesConfig(data), "requires --container-runtime docker")
 	})
 	t.Run("Docker remains supported", func(t *testing.T) {
 		data := enclaveWorkflowData(true, true, 30, 120)
-		data.SandboxConfig.Agent.Args = []string{"--enable-dind"}
+		data.Slices.Sandbox.Agent.Args = []string{"--enable-dind"}
 		require.NoError(t, validateEnclavesConfig(data))
 	})
 }
@@ -239,10 +239,10 @@ func TestValidateCloudHypervisorAgentEnclave(t *testing.T) {
 		}, ""},
 		{"missing model", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Agent.Model = "" }, "agent.model is required"},
 		{"blank model", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Agent.Model = " " }, "agent.model is required"},
-		{"DinD", func(data *WorkflowData) { data.SandboxConfig.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
+		{"DinD", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
 		{"firewall DinD", func(data *WorkflowData) { data.Slices.Network.Firewall.Args = []string{"--enable-dind=true"} }, "--enable-dind"},
-		{"disabled DinD", func(data *WorkflowData) { data.SandboxConfig.Agent.Args = []string{"--enable-dind=false"} }, ""},
-		{"disabled API proxy", func(data *WorkflowData) { data.SandboxConfig.Agent.Args = []string{"--no-enable-api-proxy"} }, "requires the API proxy"},
+		{"disabled DinD", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Args = []string{"--enable-dind=false"} }, ""},
+		{"disabled API proxy", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Args = []string{"--no-enable-api-proxy"} }, "requires the API proxy"},
 		{"unimplemented engine", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Agent.Engine = "codex" }, "not implemented"},
 		{"static GitHub tools", func(data *WorkflowData) {
 			data.Slices.Enclaves.Entries[0].Agent.Tools = &AgentEnclaveToolsConfig{GitHub: &AgentEnclaveGitHubToolConfig{Allowed: []string{"issue_read"}}}
@@ -268,7 +268,7 @@ func TestValidateCloudHypervisorAgentEnclave(t *testing.T) {
 			data.EngineConfig = &EngineConfig{ID: "copilot", Env: map[string]string{"COPILOT_GITHUB_TOKEN": ""}}
 		}, "configured Copilot API proxy provider route"},
 		{"blank sandbox credential override", func(data *WorkflowData) {
-			data.SandboxConfig.Agent.Env = map[string]string{"COPILOT_GITHUB_TOKEN": ""}
+			data.Slices.Sandbox.Agent.Env = map[string]string{"COPILOT_GITHUB_TOKEN": ""}
 		}, "configured Copilot API proxy provider route"},
 		{"BYOK route", func(data *WorkflowData) {
 			data.EngineConfig = &EngineConfig{ID: "copilot", Env: map[string]string{

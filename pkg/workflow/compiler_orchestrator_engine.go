@@ -677,7 +677,7 @@ func (c *Compiler) runPostEngineValidations(
 	agenticEngine CodingAgentEngine,
 	importsResult *parser.ImportsResult,
 ) (network.Config, sandbox.Config, error) {
-	sandboxConfig := sandboxConfigFromSlice(sandboxSlice)
+	sandboxConfig := &sandboxSlice
 	networkSlice = enableFirewallByDefaultForCopilot(engineSetting, networkSlice, sandboxConfig)
 	networkSlice = enableFirewallByDefaultForClaude(engineSetting, networkSlice, sandboxConfig)
 	networkSlice = enableFirewallByDefaultForPi(engineSetting, networkSlice, sandboxConfig)
@@ -688,7 +688,7 @@ func (c *Compiler) runPostEngineValidations(
 	if err := validateMaxToolCallsConfig(engineConfig, agenticEngine); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
-	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{SandboxConfig: sandboxConfig, Slices: FeatureSlices{Network: networkSlice}}); err != nil {
+	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Slices: FeatureSlices{Sandbox: sandboxSlice, Network: networkSlice}}); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
 	err := c.withEffectiveStrictMode(frontmatter, func() error {

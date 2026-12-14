@@ -221,17 +221,17 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 			name: "sandbox agent version overrides firewall version",
 			data: &WorkflowData{
 				Name: "my-workflow",
-				Slices: FeatureSlices{Network: NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
-				}},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						Type:    SandboxTypeAWF,
-						Version: "v9.9.9-awf",
-					},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
+						},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							Type:    SandboxTypeAWF,
+							Version: "v9.9.9-awf",
+						},
+					}},
 			},
 			expectedVersion: "v9.9.9-awf",
 		},

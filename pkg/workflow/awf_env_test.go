@@ -357,7 +357,7 @@ func TestComputeAWFExcludeEnvVarNamesDetectsSecretExpressionsAcrossSources(t *te
 				case "engine":
 					workflowData.EngineConfig = &EngineConfig{Env: map[string]string{envName: expression.value}}
 				case "agent":
-					workflowData.SandboxConfig = &SandboxConfig{
+					workflowData.Slices.Sandbox = SandboxConfig{
 						Agent: &AgentSandboxConfig{Env: map[string]string{envName: expression.value}},
 					}
 				case "mcp-scripts":

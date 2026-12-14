@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 func TestCLIVersionInAwInfo(t *testing.T) {
@@ -222,7 +223,7 @@ func TestAwfVersionInAwInfo(t *testing.T) {
 				}
 			}
 			if tt.agentVersion != "" {
-				workflowData.SandboxConfig = &SandboxConfig{
+				workflowData.Slices.Sandbox = SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Type:    SandboxTypeAWF,
 						Version: tt.agentVersion,
@@ -333,12 +334,12 @@ func TestAwmgVersionInAwInfo(t *testing.T) {
 			}
 			if tt.name == "Dynamic enclave without explicit MCP Gateway version" {
 				workflowData = dynamicEnclaveWorkflowData()
-				workflowData.SandboxConfig.MCP.Version = ""
+				workflowData.Slices.Sandbox.MCP.Version = ""
 			}
 
 			if tt.mcpGatewayVersion != "" {
-				workflowData.SandboxConfig = &SandboxConfig{
-					MCP: &MCPGatewayRuntimeConfig{
+				workflowData.Slices.Sandbox = SandboxConfig{
+					MCP: &sandbox.MCPConfig{
 						Version: tt.mcpGatewayVersion,
 					},
 				}
@@ -375,17 +376,17 @@ func TestAllVersionsInAwInfo(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		Slices: FeatureSlices{Network: NetworkPermissions{
-			Firewall: &FirewallConfig{
-				Enabled: true,
-				Version: "v0.5.0",
-			},
-		}},
-		SandboxConfig: &SandboxConfig{
-			MCP: &MCPGatewayRuntimeConfig{
-				Version: "v0.0.12",
-			},
-		},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{
+					Enabled: true,
+					Version: "v0.5.0",
+				},
+			}, Sandbox: SandboxConfig{
+				MCP: &sandbox.MCPConfig{
+					Version: "v0.0.12",
+				},
+			}},
 	}
 
 	var yaml strings.Builder

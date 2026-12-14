@@ -169,9 +169,9 @@ func TestClaudeCopilotRequiresSandbox(t *testing.T) {
 		Model:        "copilot/claude-haiku-4.5",
 		EngineConfig: &EngineConfig{ID: "claude"},
 		Features:     map[string]any{"dangerously-disable-sandbox-agent": true},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Disabled: true},
-		},
+		}},
 	}
 	require.ErrorContains(t, validateSandboxConfig(data), "requires the agent sandbox")
 	data.EngineConfig.LLMProvider = LLMProviderAnthropic
@@ -185,9 +185,9 @@ func TestCopilotRequiresSandboxForLegacyEngine(t *testing.T) {
 				AI:       engine,
 				Model:    "copilot/claude-haiku-4.5",
 				Features: map[string]any{"dangerously-disable-sandbox-agent": true},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Disabled: true},
-				},
+				}},
 			}
 			require.ErrorContains(t, validateSandboxConfig(data), "requires the agent sandbox")
 			data.EngineConfig = &EngineConfig{ID: engine, LLMProvider: LLMProviderAnthropic}

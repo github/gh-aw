@@ -355,15 +355,15 @@ func TestGeminiEngineFirewallIntegration(t *testing.T) {
 	t.Run("firewall enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			Slices: FeatureSlices{Network: NetworkPermissions{
-				Allowed: []string{"defaults"},
-				Firewall: &FirewallConfig{
-					Enabled: true,
-				},
-			}},
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{ID: "awf"},
-			},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Allowed: []string{"defaults"},
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
+				}, Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{ID: "awf"},
+				}},
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
