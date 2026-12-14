@@ -91,7 +91,7 @@ func resolveExecutionStepTimeoutValue(data *WorkflowData) string {
 // version does not accept agentTimeout, or the configured timeout is an
 // expression.
 func awfEnforcedAgentTimeoutMinutes(data *WorkflowData) int {
-	if data == nil || data.IsDetectionRun || data.UseSamples || !isFirewallEnabled(data) {
+	if data == nil || data.IsDetectionRun || data.Slices.WorkflowPolicy.UseSamples || !isFirewallEnabled(data) {
 		return 0
 	}
 	return resolveAWFAgentTimeoutMinutes(data, getFirewallConfig(data))

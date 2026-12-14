@@ -810,7 +810,13 @@ func processImportsFromFrontmatter(frontmatter map[string]any, baseDir string) (
 	if err != nil {
 		return nil, nil, err
 	}
-	return result.Frontmatters, result.MergedEngines, nil
+	var engines []string
+	for _, imported := range result.Frontmatters {
+		if engine, ok := imported.Frontmatter["engine"].(string); ok && engine != "" {
+			engines = append(engines, engine)
+		}
+	}
+	return result.Frontmatters, engines, nil
 }
 
 func TestTwoSegmentLocalImportWinsOverRepositoryImport(t *testing.T) {

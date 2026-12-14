@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,18 +27,18 @@ func TestValidateGitHubCLIProxyVersion(t *testing.T) {
 	}
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 
-	workflowData.NetworkPermissions = &NetworkPermissions{
+	workflowData.Slices.Network = NetworkPermissions{
 		Firewall: &FirewallConfig{Enabled: true},
 	}
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 
-	workflowData.NetworkPermissions.Firewall.Version = "v0.28.12"
+	workflowData.Slices.Network.Firewall.Version = "v0.28.12"
 	err := validateGitHubCLIProxyVersion(workflowData)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "tools.github.mode: gh-proxy requires AWF v0.28.13 or newer")
 	assert.Contains(t, err.Error(), "gh issue list or gh pr list")
 
-	workflowData.NetworkPermissions.Firewall.Version = "v0.28.13"
+	workflowData.Slices.Network.Firewall.Version = "v0.28.13"
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 }
 
@@ -184,7 +185,7 @@ func TestValidateFeatureConfig(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Features:        tt.features,
+				Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
 
 			err := compiler.validateFeatureConfig(workflowData, markdownPath)
@@ -244,7 +245,7 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("GH_AW_FEATURES", tt.envFeatures)
 			workflowData := &WorkflowData{
-				Features: tt.features,
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
 			assert.Equal(t, tt.expectedEnabled, isFeatureEnabled(constants.GHAWDetectionFeatureFlag, workflowData))
 
@@ -266,11 +267,11 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 func TestEmitGeneralToolWarningsCloudHypervisorDoesNotWarn(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Runtime: AgentRuntimeCloudHypervisor,
 			},
-		},
+		}},
 	}
 
 	oldStderr := os.Stderr
@@ -313,14 +314,14 @@ func TestEmitGeneralToolWarningsIgnoredFilesystemAllowWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Runtime: tt.runtime,
 						Config: &SandboxRuntimeConfig{
 							Filesystem: &SRTFilesystemConfig{AllowWrite: []string{"/tmp/gh-aw/agent"}},
 						},
 					},
-				},
+				}},
 			}
 
 			oldStderr := os.Stderr
@@ -511,12 +512,12 @@ func TestValidatePermissions(t *testing.T) {
 						},
 					},
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.25.2", // older than AWFExcludeEnvMinVersion (v0.25.3)
 					},
-				},
+				}},
 			},
 			shouldError:     true,
 			errorContains:   "mcp-servers.<name>.auth.type: github-oidc requires AWF v0.25.3 or newer",
@@ -538,12 +539,12 @@ func TestValidatePermissions(t *testing.T) {
 						},
 					},
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.25.3", // exactly AWFExcludeEnvMinVersion
 					},
-				},
+				}},
 			},
 			shouldError:     false,
 			wantPermissions: true,
@@ -879,7 +880,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.data.Features = map[string]any{"gh-aw-detection": false}
+			tt.data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
 			compiler := NewCompiler()
 			stderr := testutil.CaptureStderr(t, func() {
 				compiler.emitGeneralToolWarnings(tt.data, "test.md")
@@ -970,11 +971,9 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:              "Test",
 		ParsedFrontmatter: &FrontmatterConfig{},
-		Features: map[string]any{
-			"dangerously-disable-sandbox-agent": true,
-		},
-		SandboxConfig: &SandboxConfig{
-			Agent: &AgentSandboxConfig{Disabled: true},
+		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},

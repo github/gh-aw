@@ -6,6 +6,8 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -266,13 +268,16 @@ func TestValidateSecretsSerializationExpressions(t *testing.T) {
 				require.NoError(t, yaml.Unmarshal([]byte(tt.frontmatterYAML), &frontmatter))
 			}
 			maps.Copy(frontmatter, tt.rawFrontmatter)
+			policy, err := compiler.resolveWorkflowPolicy(frontmatter, nil)
+			require.NoError(t, err)
 			workflowData := &WorkflowData{
 				MarkdownContent: tt.markdownBody,
 				FrontmatterYAML: tt.frontmatterYAML,
-				RawFrontmatter:  frontmatter,
+				SourceDocument:  &aw.Document{Frontmatter: frontmatter},
+				Slices:          FeatureSlices{WorkflowPolicy: policy},
 			}
 
-			err := compiler.validateSecretsSerializationExpressions(workflowData)
+			err = compiler.validateSecretsSerializationExpressions(workflowData)
 
 			if tt.wantError {
 				require.Error(t, err, "expected an error but got none")
@@ -298,9 +303,9 @@ func TestValidateSecretsSerializationDecodedFrontmatter(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.strictMode = true
 	err := compiler.validateSecretsSerializationExpressions(&WorkflowData{
-		RawFrontmatter: map[string]any{
+		SourceDocument: &aw.Document{Frontmatter: map[string]any{
 			"env": map[string]any{"ALL_SECRETS": "${{ format('{0}', toJSON(secrets)) }}"},
-		},
+		}},
 	})
 	require.ErrorContains(t, err, "secrets serialization")
 }
@@ -331,7 +336,6 @@ func TestValidateSecretsSerializationViaValidateExpressions(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:            "Test",
 		MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}",
-		RawFrontmatter:  map[string]any{},
 	}
 
 	err := compiler.validateExpressions(workflowData, "/tmp/test.md")
@@ -347,7 +351,7 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 		workflowData := &WorkflowData{
 			Name:            "Test",
 			MarkdownContent: "Expose everything: ${{ toJSON(secrets) }}",
-			RawFrontmatter:  map[string]any{"strict": false},
+			Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
 		}
 
 		err := compiler.validateExpressions(workflowData, "/tmp/test.md")
@@ -362,7 +366,7 @@ func TestValidateSecretsSerializationNonStrictViaValidateExpressions(t *testing.
 		workflowData := &WorkflowData{
 			Name:            "Test",
 			MarkdownContent: "${{ github.event.constructor || toJSON(secrets) }}",
-			RawFrontmatter:  map[string]any{"strict": false},
+			Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
 		}
 
 		err := compiler.validateExpressions(workflowData, "/tmp/test.md")

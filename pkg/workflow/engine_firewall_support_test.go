@@ -518,11 +518,11 @@ func TestGenerateFirewallLogParsingStepFixesFirewallPermissions(t *testing.T) {
 func TestGenerateFirewallLogParsingStepNetworkIsolationOmitsSudo(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID: "awf",
 			},
-		},
+		}},
 	}
 	step := generateFirewallLogParsingStep("test-workflow", workflowData)
 	stepContent := strings.Join(step, "\n")
@@ -536,12 +536,12 @@ func TestGenerateFirewallLogParsingStepNetworkIsolationOmitsSudo(t *testing.T) {
 func TestGenerateFirewallLogParsingStepWithPrivilegedRuntime(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID:      "awf",
 				Runtime: AgentRuntimeCloudHypervisor,
 			},
-		},
+		}},
 	}
 	step := generateFirewallLogParsingStep("test-workflow", workflowData)
 	stepContent := strings.Join(step, "\n")
@@ -561,12 +561,12 @@ func TestGenerateFirewallLogParsingStepLegacySecurityOmitsRootless(t *testing.T)
 	// NetworkIsolation defaults to true.
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID:      "awf",
 				Runtime: AgentRuntimeDockerSudoIptables,
 			},
-		},
+		}},
 	}
 	step := generateFirewallLogParsingStep("test-workflow", workflowData)
 	stepContent := strings.Join(step, "\n")

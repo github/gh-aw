@@ -68,8 +68,10 @@ func TestValidateUpdateCheck(t *testing.T) {
 			compiler.gitRoot = t.TempDir()
 
 			initialWarnings := compiler.GetWarningCount()
-			data := &WorkflowData{}
-			err := compiler.resolveActivationChecks(tt.frontmatter, data)
+			policy, err := compiler.resolveWorkflowPolicy(tt.frontmatter, nil)
+			require.NoError(t, err)
+			data := &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: policy}}
+			err = compiler.resolveActivationChecks(tt.frontmatter, data)
 
 			if tt.wantErr {
 				require.Error(t, err, "Expected an error but got none")

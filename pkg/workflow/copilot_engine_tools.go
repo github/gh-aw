@@ -92,7 +92,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 				if cmdStr, ok := cmd.(string); ok {
 					if cmdStr == ":*" || cmdStr == "*" {
 						if isCopilotSDKMode(workflowData) ||
-							(workflowData != nil && hasNetworkRestrictions(workflowData.NetworkPermissions)) {
+							(workflowData != nil && hasNetworkRestrictions(&workflowData.Slices.Network)) {
 							hasUnrestrictedBash = true
 							break
 						}

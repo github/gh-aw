@@ -81,11 +81,11 @@ func TestClaudeEngineAWFImageTag(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewClaudeEngine()
@@ -117,11 +117,11 @@ func TestCodexEngineAWFImageTag(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "codex",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCodexEngine()

@@ -256,7 +256,7 @@ func TestHelperFunctions(t *testing.T) {
 		assert.False(t, isSandboxDisabled(workflowData))
 
 		// Test with agent disabled
-		workflowData.SandboxConfig = &SandboxConfig{
+		workflowData.Slices.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Disabled: true,
 			},
@@ -273,7 +273,7 @@ func TestHelperFunctions(t *testing.T) {
 		assert.False(t, isAgentSandboxDisabled(workflowData))
 
 		// Test enabled sandbox
-		workflowData.SandboxConfig = &SandboxConfig{
+		workflowData.Slices.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Type: SandboxTypeAWF,
 			},
@@ -281,7 +281,7 @@ func TestHelperFunctions(t *testing.T) {
 		assert.False(t, isAgentSandboxDisabled(workflowData))
 
 		// Test disabled agent sandbox
-		workflowData.SandboxConfig = &SandboxConfig{
+		workflowData.Slices.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Disabled: true,
 			},

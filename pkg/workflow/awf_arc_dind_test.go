@@ -68,12 +68,12 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: string(constants.AWFChrootConfigMinVersion),
 					},
-				},
+				}},
 			},
 		}
 
@@ -103,12 +103,12 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.27.0",
 					},
-				},
+				}},
 			},
 		}
 		command := BuildAWFCommand(config)
@@ -196,9 +196,9 @@ func TestBuildAWFArgs_ImageTagIncludesDigests(t *testing.T) {
 		AllowedDomains: "github.com",
 		WorkflowData: &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.DefaultFirewallVersion)},
-			},
+			}},
 		},
 	}
 
@@ -227,10 +227,9 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 			Name:            "Test",
 			AI:              "copilot",
 			MarkdownContent: "test",
-			Slices:          FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{ID: "awf"},
-			},
+			}},
 		},
 	}
 

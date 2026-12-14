@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -181,7 +183,8 @@ func TestNewGHAWManifest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := NewGHAWManifest(tt.secretNames, tt.actionRefs, tt.resolutionFailures, tt.containers, tt.redirect, tt.skillSpecs, nil, tt.onField)
+			hasPR, hasTarget := extractPullRequestEventPresenceFromOnField(tt.onField)
+			m := NewGHAWManifest(tt.secretNames, tt.actionRefs, tt.resolutionFailures, tt.containers, tt.redirect, tt.skillSpecs, nil, hasPR, hasTarget)
 			require.NotNil(t, m, "manifest should not be nil")
 			assert.Equal(t, tt.wantVersion, m.Version, "manifest version")
 			if tt.wantSecrets != nil {
@@ -214,16 +217,14 @@ func TestNewGHAWManifest(t *testing.T) {
 
 func TestCollectMemoryValidationScripts(t *testing.T) {
 	data := &WorkflowData{
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{
 			{ID: "repo", Validation: &MemoryValidationConfig{Script: "repo validation"}},
-		}},
-		CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
+		}}, Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{
 			{ID: "cache", Validation: &MemoryValidationConfig{Script: "cache validation"}},
 			{ID: "unvalidated"},
-		}},
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
+		}}, Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
 			{ID: "drive", Validation: &MemoryValidationConfig{Script: "drive validation"}},
-		}},
+		}}}},
 	}
 
 	scripts := collectMemoryValidationScripts(data)
@@ -287,7 +288,7 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 
 func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
 	servers := collectMCPServersForManifest(&WorkflowData{
-		UseSamples: true,
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{UseSamples: true}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 			NoOp:         &NoOpConfig{},
@@ -370,7 +371,7 @@ func TestNewGHAWManifestContainerDigest(t *testing.T) {
 			Image: "alpine:3.14", // no digest
 		},
 	}
-	m := NewGHAWManifest(nil, nil, nil, containers, "", nil, nil, nil)
+	m := NewGHAWManifest(nil, nil, nil, containers, "", nil, nil, false, false)
 	require.Len(t, m.Containers, 2, "should have two containers")
 
 	// Sorted: alpine before node
@@ -608,7 +609,7 @@ func TestNewGHAWManifestPlugins(t *testing.T) {
 		"octo-org/agent-plugin@" + strings.Repeat("a", 40),
 		"octo-org/agent-plugin@" + strings.Repeat("a", 40), // duplicate, deduplicated
 		"octo-org/other-plugin@" + strings.Repeat("b", 40),
-	}, nil)
+	}, false, false)
 	require.NotNil(t, m, "manifest should not be nil")
 	assert.Equal(t, []string{
 		"octo-org/agent-plugin@" + strings.Repeat("a", 40),
@@ -617,7 +618,7 @@ func TestNewGHAWManifestPlugins(t *testing.T) {
 }
 
 func TestNewGHAWManifestPluginsEmpty(t *testing.T) {
-	m := NewGHAWManifest(nil, nil, nil, nil, "", nil, nil, nil)
+	m := NewGHAWManifest(nil, nil, nil, nil, "", nil, nil, false, false)
 	require.NotNil(t, m, "manifest should not be nil")
 	assert.Nil(t, m.Plugins, "manifest plugins should be nil when no plugins are provided")
 }

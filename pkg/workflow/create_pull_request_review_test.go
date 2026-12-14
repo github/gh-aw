@@ -134,7 +134,7 @@ func TestCreatePullRequestReviewMintTargets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.app.AppID = "${{ vars.REVIEW_APP_ID }}"
 			tc.app.PrivateKey = "${{ secrets.REVIEW_APP_KEY }}"
-			data := &WorkflowData{On: tc.on, SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{
+			data := &WorkflowData{Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{
 				Review: &CreatePullRequestReviewConfig{GitHubApp: tc.app},
 			}}}
 			compiler := NewCompiler()

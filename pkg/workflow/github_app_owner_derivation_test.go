@@ -139,8 +139,8 @@ func TestWorkflowBuildersDeriveGitHubAppOwnerFromCheckoutRepository(t *testing.T
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name: "Test Workflow",
-		On:   `"on": "workflow_dispatch"`,
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: `"on": "workflow_dispatch"`},
 		Permissions: `"permissions":
   contents: read
   issues: read
@@ -227,8 +227,8 @@ func TestInferSingleCheckoutRepositoryForGitHubAppOwner(t *testing.T) {
 
 	t.Run("workflow_call defaults to activation target repository", func(t *testing.T) {
 		data := &WorkflowData{
-			On: `"on":
-  workflow_call: {}`,
+			Triggers: TriggerSummary{YAML: `"on":
+  workflow_call: {}`},
 			Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Path: "default"},
 			}}},
@@ -243,8 +243,8 @@ func TestWorkflowCallSafeOutputsAppTokenUsesRepositoryOwnerSource(t *testing.T) 
 
 	data := &WorkflowData{
 		Name: "workflow-call-safe-outputs",
-		On: `"on":
-  workflow_call: {}`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call: {}`},
 		Permissions: `"permissions":
   contents: read
   issues: read`,

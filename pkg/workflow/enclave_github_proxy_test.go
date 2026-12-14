@@ -125,7 +125,7 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	workflowData := dynamicEnclaveWorkflowData()
 	workflowData.Tools["github"] = false
 	workflowData.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	workflowData.SandboxConfig.MCP.Version = ""
+	workflowData.Slices.Sandbox.MCP.Version = ""
 	workflowData.TimeoutMinutes = "timeout-minutes: 20"
 	workflowData.Slices.Enclaves.Entries[0].Dynamic.Sensitivity = "internal"
 	workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
@@ -599,10 +599,10 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 
 func TestEnclaveGitHubMCPVersionGates(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
 
-	data.SandboxConfig.MCP.Version = "v0.4.14"
+	data.Slices.Sandbox.MCP.Version = "v0.4.14"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGEnclaveGitHubIssuesMinVersion))
@@ -610,13 +610,13 @@ func TestEnclaveGitHubMCPVersionGates(t *testing.T) {
 
 func TestDynamicEnclaveMCPVersionGatesAndDefaults(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
-	data.SandboxConfig.MCP.Version = ""
+	data.Slices.Sandbox.MCP.Version = ""
 	require.NoError(t, validateEnclavesConfig(data))
 	ensureDefaultMCPGatewayConfig(data)
-	assert.Equal(t, string(constants.DefaultMCPGatewayVersion), data.SandboxConfig.MCP.Version)
+	assert.Equal(t, string(constants.DefaultMCPGatewayVersion), data.Slices.Sandbox.MCP.Version)
 
 	data = dynamicEnclaveWorkflowData()
-	data.SandboxConfig.MCP.Version = "v0.4.18"
+	data.Slices.Sandbox.MCP.Version = "v0.4.18"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGDynamicRepositoryDelegationMinVersion))
@@ -625,16 +625,16 @@ func TestDynamicEnclaveMCPVersionGatesAndDefaults(t *testing.T) {
 
 func TestEnclaveGitHubToolsVersionGates(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
 
-	data.NetworkPermissions.Firewall.Version = "v0.28.19"
+	data.Slices.Network.Firewall.Version = "v0.28.19"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.AWFEnclaveAgentToolsMinVersion))
 
 	data = enclaveGitHubToolsWorkflowData()
-	data.SandboxConfig.MCP.Version = "v0.4.14"
+	data.Slices.Sandbox.MCP.Version = "v0.4.14"
 	err = validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGEnclaveAgentToolsMinVersion))

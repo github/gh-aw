@@ -13,32 +13,11 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func extractWorkflowStepByName(t *testing.T, workflowYAML, stepName string) string {
-	t.Helper()
-
-	marker := "- name: " + stepName
-	nameIdx := strings.Index(workflowYAML, marker)
-	if nameIdx == -1 {
-		t.Fatalf("Expected %q step in generated workflow", stepName)
-	}
-
-	lineStart := nameIdx
-	for lineStart > 0 && workflowYAML[lineStart-1] != '\n' {
-		lineStart--
-	}
-	indent := workflowYAML[lineStart:nameIdx]
-	stepSection := workflowYAML[lineStart:]
-	nextStepMarker := "\n" + indent + "- name:"
-	if next := strings.Index(stepSection[1:], nextStepMarker); next != -1 {
-		stepSection = stepSection[:next+1]
-	}
-	return stepSection
-}
 
 func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 	compiler := NewCompiler()
@@ -54,7 +33,7 @@ func TestUnifiedArtifactUploadRequiresProtectedParserSuccess(t *testing.T) {
 func TestAWFReflectArtifactRequiresVerifiedStaging(t *testing.T) {
 	for _, arcDind := range []bool{false, true} {
 		t.Run(map[bool]string{false: "standard", true: "arc-dind"}[arcDind], func(t *testing.T) {
-			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}
+			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}}}
 			if arcDind {
 				data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
 			}
@@ -1033,7 +1012,7 @@ Body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err)
-	require.True(t, data.AdaptiveRouting)
+	require.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
 	require.True(t, data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue)
 
 	lockYAML, err := compiler.CompileToYAML(data, testFile)
@@ -1068,13 +1047,17 @@ Body.
 	// Direct unit checks: adaptive opt-in emits fallback even when SafeOutputs is nil,
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
-	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{AdaptiveRouting: true}, "", false)
+	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{
+		Slices: FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true}},
+	}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
-		AdaptiveRouting: true,
-		Slices:          FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true},
+			Runner:      runner.Config{Topology: runner.TopologyArcDind},
+		},
 	}, "", false)
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/routing-refusal.json")
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/upstream-errors-fallback.jsonl")

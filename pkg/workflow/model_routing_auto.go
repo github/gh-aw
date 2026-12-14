@@ -28,54 +28,11 @@ var modelRoutingAutoLog = logger.New("workflow:model_routing_auto")
 // main-agent `model: auto` or `model: copilot/auto` value.
 type AutoModelRoutingOutcome = modelpolicy.AutoRoutingOutcome
 
-// CanPinEngineGitHubProviderLocally reports whether frontmatter declares an
-// explicit local engine ID (string form `engine: claude` or map form with
-// `engine.id`) so `engine.model-provider: github` can be added safely without
-// conflicting with an imported engine or violating the engine object schema.
-func CanPinEngineGitHubProviderLocally(frontmatter map[string]any) bool {
-	switch engineVal := frontmatter["engine"].(type) {
-	case string:
-		return strings.TrimSpace(engineVal) != ""
-	case map[string]any:
-		id, ok := engineVal["id"].(string)
-		return ok && strings.TrimSpace(id) != ""
-	default:
-		return false
-	}
-}
-
 // AuthoredAutoModelPath returns the YAML mapping path and value when frontmatter
 // statically authors `auto` or `copilot/auto` as its effective main-agent model
 // (following engine.pi.model > engine.model > top-level model precedence).
 func AuthoredAutoModelPath(frontmatter map[string]any) ([]string, string, bool) {
-	if engineObj, ok := frontmatter["engine"].(map[string]any); ok {
-		if piObj, ok := engineObj["pi"].(map[string]any); ok {
-			if raw, exists := piObj["model"]; exists {
-				if model, ok := raw.(string); ok && strings.TrimSpace(model) != "" {
-					if m, isAuto := isAuthoredAutoModelValue(model); isAuto {
-						return []string{"engine", "pi", "model"}, m, true
-					}
-					return nil, "", false
-				}
-			}
-		}
-		if raw, exists := engineObj["model"]; exists {
-			if model, ok := raw.(string); ok && strings.TrimSpace(model) != "" {
-				if m, isAuto := isAuthoredAutoModelValue(model); isAuto {
-					return []string{"engine", "model"}, m, true
-				}
-				return nil, "", false
-			}
-		}
-	}
-	if raw, exists := frontmatter["model"]; exists {
-		if model, ok := raw.(string); ok {
-			if m, isAuto := isAuthoredAutoModelValue(model); isAuto {
-				return []string{"model"}, m, true
-			}
-		}
-	}
-	return nil, "", false
+	return authoredAutoModelPath(frontmatter["engine"], modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
 }
 
 // isAuthoredAutoModelValue reports whether model is an exact bare `auto` or
@@ -101,20 +58,11 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 		modelRoutingAutoLog.Printf("Preserving custom models.auto alias in %s", filepath.Base(ctx.cleanPath))
 		return
 	}
-	// Read the unmutated authored frontmatter (ctx.document.Frontmatter) when
-	// available because built-in engine import injection can remove string-form
-	// `engine: claude`/`codex` from ctx.frontmatter.Frontmatter during setup.
-	authoredFM := ctx.frontmatter.Frontmatter
-	if ctx.document != nil && ctx.document.Frontmatter != nil {
-		authoredFM = ctx.document.Frontmatter
-	}
-	_, _, authoredLocally := AuthoredAutoModelPath(authoredFM)
-	fromImport := !authoredLocally
-	canPinLocalProvider := CanPinEngineGitHubProviderLocally(authoredFM)
+	fromImport := !ctx.engineSetup.mainEngine.authoredAutoModelLocally
+	canPinLocalProvider := ctx.engineSetup.mainEngine.canPinGitHubProviderLocally
 	if data.EngineConfig == nil {
 		outcome := modelpolicy.KeepAutoRoutingOutcome(authored, "", fromImport, "no engine configuration")
 		data.Slices.ModelPolicy.AutoRouting = outcome
-		data.AutoModelRouting = outcome
 		return
 	}
 	if data.EngineConfig.ModelRouting != nil {
@@ -125,13 +73,11 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 			AlreadyConfiguredRouting: true,
 		}
 		data.Slices.ModelPolicy.AutoRouting = outcome
-		data.AutoModelRouting = outcome
 		modelRoutingAutoLog.Printf("Model %q is overridden by existing model-routing config in %s", authored, filepath.Base(ctx.cleanPath))
 		return
 	}
 	outcome := c.resolveAutoModelRouting(data, authored, fromImport, canPinLocalProvider, filepath.Base(ctx.cleanPath))
 	data.Slices.ModelPolicy.AutoRouting = outcome
-	data.AutoModelRouting = outcome
 }
 
 func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, fromImport, canPinLocalProvider bool, workflowFile string) *AutoModelRoutingOutcome {
@@ -222,10 +168,10 @@ func autoModelThreatDetectionProviderChange(data *WorkflowData, authored string)
 // and rollback have settled. It runs only from the compilation path so
 // parse-only callers stay quiet, and remains a warning even in strict mode.
 func (c *Compiler) reportAutoModelRouting(data *WorkflowData, markdownPath string) {
-	if data == nil || data.AutoModelRouting == nil {
+	if data == nil || data.Slices.ModelPolicy.AutoRouting == nil {
 		return
 	}
-	message := FormatAutoModelRoutingWarning(data.AutoModelRouting)
+	message := FormatAutoModelRoutingWarning(data.Slices.ModelPolicy.AutoRouting)
 	c.diagnostics = append(c.diagnostics, CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",
@@ -336,5 +282,5 @@ func InspectAutoModelRouting(content, filePath string, readOnly ...bool) (*AutoM
 		}
 		return nil, err
 	}
-	return data.AutoModelRouting, nil
+	return data.Slices.ModelPolicy.AutoRouting, nil
 }

@@ -61,7 +61,7 @@ func isCopilotEditToolEnabled(tools map[string]any, workflowData *WorkflowData) 
 		}
 		return true
 	}
-	if workflowData != nil && workflowData.DriveMemoryConfig != nil && len(workflowData.DriveMemoryConfig.Drives) > 0 {
+	if workflowData != nil && workflowData.Slices.Memory.Drive != nil && len(workflowData.Slices.Memory.Drive.Drives) > 0 {
 		return true
 	}
 	if workflowData != nil && workflowData.ParsedTools != nil {
@@ -175,10 +175,7 @@ func buildCopilotSDKToolConfig(workflowData *WorkflowData, toolArgs []string) co
 	if workflowData == nil {
 		workflowData = &WorkflowData{}
 	}
-	maxToolCalls := ""
-	if workflowData.EngineConfig != nil {
-		maxToolCalls = workflowData.EngineConfig.MaxToolCalls
-	}
+	maxToolCalls := workflowData.Slices.Budgets.MaxToolCalls
 	dynamicWorkflows := dynamicWorkflowsEnabled(NewCopilotEngine(), workflowData.EngineConfig)
 	sdkToolArgs := append([]string(nil), toolArgs...)
 	if dynamicWorkflows {

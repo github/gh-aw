@@ -139,48 +139,6 @@ func (c *Compiler) validateEngineMCPToolTimeout(workflowData *WorkflowData) erro
 	return nil
 }
 
-// isModelOnlyEngineJSON reports whether engineJSON represents an engine object that
-// contains only preference settings (no 'id' or 'runtime' field). Such configs express
-// a preference (e.g., model size or MCP timeouts) without selecting a specific engine,
-// and must not be counted as engine specifications in conflict detection.
-// Only objects whose keys are exclusively from {"model", "mcp"} (with at least one)
-// are considered preference-only; other objects (including empty objects or objects
-// with unknown keys) fall through to normal validation.
-func isModelOnlyEngineJSON(engineJSON string) bool {
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(engineJSON), &obj); err != nil {
-		return false // Not a JSON object; let normal validation handle it
-	}
-	_, hasID := obj["id"]
-	_, hasRuntime := obj["runtime"]
-	if hasID || hasRuntime {
-		return false
-	}
-	// Require at least one known preference key; reject empty objects or unknown keys.
-	hasPreference := false
-	for k := range obj {
-		switch k {
-		case "model", "mcp":
-			hasPreference = true
-		default:
-			return false // Unknown key — not a preference-only object
-		}
-	}
-	return hasPreference
-}
-
-// isEngineDefinitionJSON reports whether engineJSON declares a shared engine definition
-// (an engine object carrying a 'behaviors' block). Such entries define an engine's
-// installation and execution rather than selecting the workflow's engine.
-func isEngineDefinitionJSON(engineJSON string) bool {
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(engineJSON), &obj); err != nil {
-		return false
-	}
-	_, hasBehaviors := obj["behaviors"]
-	return hasBehaviors
-}
-
 // validateSingleEngineSpecification validates that only one engine field exists across all files
 func (c *Compiler) validateSingleEngineSpecification(mainEngineSetting string, includedEnginesJSON []string) (string, error) { //nolint:largefunc // Preserve existing engine-import validation and error precedence.
 	var allEngines []string
@@ -208,14 +166,17 @@ func (c *Compiler) validateSingleEngineSpecification(mainEngineSetting string, i
 		if engineJSON == "" {
 			continue
 		}
-		if isModelOnlyEngineJSON(engineJSON) {
-			continue
-		}
-		if isEngineDefinitionJSON(engineJSON) {
-			if firstIncludedDefinition == "" {
-				firstIncludedDefinition = engineJSON
+		var obj map[string]any
+		if json.Unmarshal([]byte(engineJSON), &obj) == nil && obj != nil {
+			if isPreferenceOnlyEngineObject(obj) {
+				continue
 			}
-			continue
+			if _, hasBehaviors := obj["behaviors"]; hasBehaviors {
+				if firstIncludedDefinition == "" {
+					firstIncludedDefinition = engineJSON
+				}
+				continue
+			}
 		}
 		allEngines = append(allEngines, engineJSON)
 		if firstIncludedRealEngine == "" {

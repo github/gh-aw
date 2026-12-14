@@ -116,11 +116,11 @@ func TestLSPMCPCompilation(t *testing.T) {
 }
 
 func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{MCPRefactor: true}}, SandboxConfig: &SandboxConfig{
+	data := &WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{MCPRefactor: true}, Sandbox: SandboxConfig{
 		Agent: &AgentSandboxConfig{Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{
 			AllowWrite: []string{"/tmp"}, DenyWrite: []string{"**/protected.ts"},
 		}}},
-	}}
+	}}}
 	mount, err := lspMCPWorkspaceMount(data)
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}:/workspace:ro", mount)
@@ -183,7 +183,7 @@ func TestLSPMCPCloudHypervisorKeepsRefactorReadOnly(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, source+tt.policy+lsp)
 			require.NoError(t, compiled.err)
-			filesystem := compiled.data.SandboxConfig.Agent.Config.Filesystem
+			filesystem := compiled.data.Slices.Sandbox.Agent.Config.Filesystem
 			require.Contains(t, filesystem.AllowWrite, cloudHypervisorWorkspaceWritePath)
 			assert.Equal(t, tt.policy != "", slices.Contains(filesystem.DenyWrite, "/workspace/protected.ts"))
 			agent := extractJobSection(compiled.lock, "agent")

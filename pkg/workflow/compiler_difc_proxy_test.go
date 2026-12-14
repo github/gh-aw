@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -142,9 +145,9 @@ func TestHasDIFCProxyNeeded(t *testing.T) {
 						"allowed-repos": "all",
 					},
 				},
-				RepoMemoryConfig: &RepoMemoryConfig{
+				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
 					Memories: []RepoMemoryEntry{{ID: "memory"}},
-				},
+				}}},
 			},
 			expected: false,
 			desc:     "guard policy + repo-memory should NOT trigger proxy: repo-memory clones use direct git URLs, not GH_HOST",
@@ -207,9 +210,9 @@ func TestHasPreAgentStepsWithGHToken(t *testing.T) {
 		{
 			name: "repo-memory configured",
 			data: &WorkflowData{
-				RepoMemoryConfig: &RepoMemoryConfig{
+				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
 					Memories: []RepoMemoryEntry{{ID: "memory"}},
-				},
+				}}},
 			},
 			expected: false,
 			// repo-memory clone steps use direct "git clone https://x-access-token:${GH_TOKEN}@..."
@@ -218,7 +221,7 @@ func TestHasPreAgentStepsWithGHToken(t *testing.T) {
 		{
 			name: "repo-memory with empty memories (no clone steps generated)",
 			data: &WorkflowData{
-				RepoMemoryConfig: &RepoMemoryConfig{},
+				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{}}},
 			},
 			expected: false,
 		},
@@ -345,7 +348,7 @@ func TestGitHubGuardPolicyRepositoryScopes(t *testing.T) {
 			require.NoError(t, err)
 			for name, policyJSON := range map[string]string{
 				"gateway":    string(gatewayJSON),
-				"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{SandboxConfig: &SandboxConfig{}}),
+				"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{}}}),
 				"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
 			} {
 				t.Run(name, func(t *testing.T) {
@@ -372,7 +375,7 @@ func TestGitHubGuardPolicyLegacyReposFailsClosed(t *testing.T) {
 		require.NoError(t, err)
 		for name, policyJSON := range map[string]string{
 			"gateway":    string(gatewayJSON),
-			"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{SandboxConfig: &SandboxConfig{}}),
+			"CLI proxy":  buildCLIProxyPolicyJSON(config, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{}}}),
 			"DIFC proxy": getDIFCProxyPolicyJSON(config, nil, nil),
 		} {
 			t.Run(name, func(t *testing.T) {
@@ -401,8 +404,8 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
 			},
-			CustomSteps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
-			SandboxConfig: &SandboxConfig{},
+			CustomSteps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Slices:      FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		c.generateStartDIFCProxyStep(&yaml, data)
 		assert.Empty(t, yaml.String(), "should not generate proxy step without guard policy")
@@ -414,7 +417,7 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
 			},
-			SandboxConfig: &SandboxConfig{},
+			Slices: FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		c.generateStartDIFCProxyStep(&yaml, data)
 		assert.Empty(t, yaml.String(), "should not generate proxy step without pre-agent GH_TOKEN steps")
@@ -428,8 +431,8 @@ func TestGenerateStartDIFCProxyStep(t *testing.T) {
 					"min-integrity": "approved",
 				},
 			},
-			CustomSteps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
-			SandboxConfig: &SandboxConfig{},
+			CustomSteps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Slices:      FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		ensureDefaultMCPGatewayConfig(data)
 		c.generateStartDIFCProxyStep(&yaml, data)
@@ -460,7 +463,7 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"toolsets": []string{"default"}},
 			},
-			SandboxConfig: &SandboxConfig{},
+			Slices: FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		c.generateStopDIFCProxyStep(&yaml, data)
 		assert.Empty(t, yaml.String(), "should not generate stop step when proxy not needed")
@@ -472,8 +475,8 @@ func TestGenerateStopDIFCProxyStep(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"min-integrity": "approved"},
 			},
-			CustomSteps:   "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
-			SandboxConfig: &SandboxConfig{},
+			CustomSteps: "steps:\n  - name: Fetch\n    env:\n      GH_TOKEN: ${{ github.token }}\n    run: gh issue list",
+			Slices:      FeatureSlices{Sandbox: SandboxConfig{}},
 		}
 		c.generateStopDIFCProxyStep(&yaml, data)
 
@@ -1108,9 +1111,9 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 		IgnoreIfMissing: true,
 	}
 	data := &WorkflowData{
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 		Tools: map[string]any{
 			"github": map[string]any{"mode": "gh-proxy"},
 		},
@@ -1130,10 +1133,10 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 	assert.True(t, app.IgnoreIfMissing, "proxy-specific failure behavior must not mutate parsed configuration")
 
 	assert.False(t, isGitHubCLIModeEnabled(&WorkflowData{
-		Features: map[string]any{"cli-proxy": true},
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"cli-proxy": true}}},
 	}), "the removed features.cli-proxy flag must not enable GitHub CLI mode")
 
-	data.NetworkPermissions.Firewall.Enabled = false
+	data.Slices.Network.Firewall.Enabled = false
 	disabledSteps := (&Compiler{}).generateGitHubMCPAppTokenMintingSteps(data)
 	assert.Contains(t, strings.Join(disabledSteps, ""), "if: ${{", "skip fail-closed override when no CLI proxy starts")
 }
@@ -1148,13 +1151,13 @@ func TestResolveProxyContainerImage(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		config   *MCPGatewayRuntimeConfig
+		config   *sandbox.MCPConfig
 		data     *WorkflowData
 		expected string
 	}{
 		{
 			name: "uses default version when version is empty",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: constants.DefaultMCPGatewayContainer,
 				Version:   "",
 			},
@@ -1162,19 +1165,19 @@ func TestResolveProxyContainerImage(t *testing.T) {
 		},
 		{
 			name: "uses effective workflow version when version is empty",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: constants.DefaultMCPGatewayContainer,
 			},
 			data: &WorkflowData{
-				SandboxConfig: &SandboxConfig{
-					MCP: &MCPGatewayRuntimeConfig{Version: "v1.2.3"},
-				},
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
+					MCP: &sandbox.MCPConfig{Version: "v1.2.3"},
+				}},
 			},
 			expected: constants.DefaultMCPGatewayContainer + ":v1.2.3",
 		},
 		{
 			name: "uses explicit version when set",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: constants.DefaultMCPGatewayContainer,
 				Version:   "v1.2.3",
 			},
@@ -1182,7 +1185,7 @@ func TestResolveProxyContainerImage(t *testing.T) {
 		},
 		{
 			name: "custom container with default version fallback",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: "ghcr.io/myorg/my-proxy",
 				Version:   "",
 			},
@@ -1190,7 +1193,7 @@ func TestResolveProxyContainerImage(t *testing.T) {
 		},
 		{
 			name: "custom container with explicit version",
-			config: &MCPGatewayRuntimeConfig{
+			config: &sandbox.MCPConfig{
 				Container: "ghcr.io/myorg/my-proxy",
 				Version:   "latest",
 			},
@@ -1227,12 +1230,12 @@ func TestProxyContainerImagePins(t *testing.T) {
 				Tools: map[string]any{
 					"github": map[string]any{"min-integrity": "approved"},
 				},
-				SandboxConfig: &SandboxConfig{
-					MCP: &MCPGatewayRuntimeConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
+					MCP: &sandbox.MCPConfig{
 						Container: constants.DefaultMCPGatewayContainer,
 						Version:   "v1.2.3",
 					},
-				},
+				}},
 			}
 			cache := &ActionCache{ContainerPins: make(map[string]ContainerPin)}
 			if tt.pinned {
@@ -1248,7 +1251,7 @@ func TestProxyContainerImagePins(t *testing.T) {
 			gatewayCommand := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 				engine:        NewCopilotEngine(),
 				workflowData:  data,
-				gatewayConfig: data.SandboxConfig.MCP,
+				gatewayConfig: data.Slices.Sandbox.MCP,
 				actionPins:    c.pinServices(),
 			})
 			assert.Contains(t, gatewayCommand, " "+tt.expected)
@@ -1271,13 +1274,14 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "integrity-reactions enables cli proxy implicitly",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
 				},
-				Features: map[string]any{"integrity-reactions": true},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}},
+				},
 			},
 			expected: true,
 			desc:     "integrity-reactions should implicitly enable the CLI proxy",
@@ -1285,13 +1289,14 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "gh-proxy mode and integrity reactions enabled",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
 				},
-				Features: map[string]any{"integrity-reactions": true},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}},
+				},
 				Tools: map[string]any{
 					"github": map[string]any{"mode": "gh-proxy"},
 				},
@@ -1302,12 +1307,12 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "tools.github.mode local disables cli proxy",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
-				},
+				}},
 				Tools: map[string]any{
 					"github": map[string]any{
 						"mode": "local",
@@ -1320,12 +1325,12 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "tools.github.mode gh-proxy enables cli proxy without legacy feature",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
-				},
+				}},
 				Tools: map[string]any{
 					"github": map[string]any{
 						"mode": "gh-proxy",
@@ -1338,13 +1343,14 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "neither flag set",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
 				},
-				Features: map[string]any{},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}},
+				},
 			},
 			expected: false,
 			desc:     "no feature flags should not enable the CLI proxy",
@@ -1352,7 +1358,7 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "integrity-reactions without firewall",
 			data: &WorkflowData{
-				Features: map[string]any{"integrity-reactions": true},
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}}},
 			},
 			expected: false,
 			desc:     "integrity-reactions without firewall should not enable the CLI proxy",
@@ -1360,13 +1366,14 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "integrity-reactions with old AWF version",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.25.16",
 					},
 				},
-				Features: map[string]any{"integrity-reactions": true},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}},
+				},
 			},
 			expected: false,
 			desc:     "integrity-reactions with old AWF version should not enable the CLI proxy",

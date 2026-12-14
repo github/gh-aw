@@ -51,18 +51,19 @@ func validateDryRunFeatures(features map[string]any) error {
 
 // validateFeatures validates all feature flags in the workflow data
 func validateFeatures(data *WorkflowData) error {
-	if data == nil || data.Features == nil {
+	if data == nil || data.Slices.WorkflowPolicy.Features == nil {
 		featuresValidationLog.Print("No features to validate")
 		return nil
 	}
 
-	featuresValidationLog.Printf("Validating features: count=%d", len(data.Features))
+	features := data.Slices.WorkflowPolicy.Features
+	featuresValidationLog.Printf("Validating features: count=%d", len(features))
 	if err := validateSystemPromptMode(data); err != nil {
 		return err
 	}
 
 	// Validate action-tag if present
-	if actionTagVal, exists := data.Features["action-tag"]; exists {
+	if actionTagVal, exists := features["action-tag"]; exists {
 		featuresValidationLog.Print("Validating action-tag feature")
 		if err := validateActionTag(actionTagVal); err != nil {
 			featuresValidationLog.Printf("Action-tag validation failed: %v", err)

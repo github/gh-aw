@@ -96,6 +96,15 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 		expandableArgs = fmt.Sprintf("--config %q ", awfConfigRuntimePathExpr) + expandableArgs
 	}
 	modelsJSONPathExport := buildModelsJSONPathExportScript(isArcDind)
+	if canAttemptSelfHostedEnclaves(config.WorkflowData) {
+		// Enforce the profile even on AWF releases that skip auto-detection for enclaves.
+		modelsJSONPathExport += `
+awf_runner_args=()
+if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  awf_runner_args+=(--cloud-hypervisor-self-hosted)
+fi`
+		expandableArgs += ` "${awf_runner_args[@]}"`
+	}
 	engineCommand := rewriteEngineCommandForRuntime(config.EngineCommand, isArcDind)
 	if systemPromptMode(config.WorkflowData) != "" && systemPromptIsolation(config.WorkflowData) == "awf-docker-files" {
 		engineCommand = nodeRuntimeResolutionCommand + ` "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" verify-execution || exit $?; ` + engineCommand
@@ -499,6 +508,7 @@ func cloudHypervisorAllowWriteHostMkdirTarget(guestPath string) (hostPath string
 
 func buildMaxAICreditsExport(config AWFCommandConfig, awfConfigJSON string) (string, string) {
 	defaultMaxAICredits := strconv.FormatInt(constants.DefaultMaxAICredits, 10)
+	hasNumericBudget := false
 	if config.WorkflowData != nil {
 		switch {
 		case config.WorkflowData.IsEvalsRun:
@@ -506,14 +516,15 @@ func buildMaxAICreditsExport(config AWFCommandConfig, awfConfigJSON string) (str
 		case config.WorkflowData.IsDetectionRun:
 			defaultMaxAICredits = strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10)
 		}
-		if config.WorkflowData.EngineConfig != nil && config.WorkflowData.EngineConfig.MaxAICredits != 0 {
-			defaultMaxAICredits = strconv.FormatInt(config.WorkflowData.EngineConfig.MaxAICredits, 10)
+		if numeric := config.WorkflowData.Slices.Budgets.MaxAICredits.Numeric; numeric != 0 {
+			defaultMaxAICredits = strconv.FormatInt(numeric, 10)
+			hasNumericBudget = true
 		}
 	}
 	awfConfigJSON = injectMaxAICreditsExpression(awfConfigJSON, fmt.Sprintf("${%s}", awfMaxAICreditsVarName))
 	awfHelpersLog.Printf("Injected maxAiCredits local var reference into AWF config JSON")
 	assignment := fmt.Sprintf(`%s="${%s:-%s}"`, awfMaxAICreditsVarName, awfMaxAICreditsVarName, defaultMaxAICredits)
-	if config.WorkflowData != nil && config.WorkflowData.EngineConfig != nil && config.WorkflowData.EngineConfig.MaxAICredits != 0 {
+	if hasNumericBudget {
 		assignment = fmt.Sprintf(`%s="%s"`, awfMaxAICreditsVarName, defaultMaxAICredits)
 	}
 	requirePrimary := ""
@@ -955,9 +966,8 @@ func collectAllowedHostPorts(workflowData *WorkflowData, agentConfig *AgentSandb
 }
 
 func getMCPGatewayPort(workflowData *WorkflowData) int {
-	if workflowData != nil && workflowData.SandboxConfig != nil &&
-		workflowData.SandboxConfig.MCP != nil && workflowData.SandboxConfig.MCP.Port > 0 {
-		return workflowData.SandboxConfig.MCP.Port
+	if workflowData != nil && workflowData.Slices.Sandbox.MCP != nil && workflowData.Slices.Sandbox.MCP.Port > 0 {
+		return workflowData.Slices.Sandbox.MCP.Port
 	}
 	return int(DefaultMCPGatewayPort)
 }

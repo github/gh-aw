@@ -267,9 +267,9 @@ exec "$@"
 `), 0o755))
 
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables},
-		},
+		}},
 	}
 	awfCommand := strings.Replace(GetAWFCommandPrefix(workflowData), "/usr/local/bin/awf", fakeAWF, 1)
 	hostPath := strings.Join([]string{selectedRubyBin, commandBin, "/usr/bin", "/bin"}, ":")

@@ -201,7 +201,7 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 	if err := c.addSafeOutputCoreEnvVars(&steps, data); err != nil {
 		return nil, err
 	}
-	if data.LedgerConfig != nil && data.LedgerConfig.Enabled() {
+	if data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled() {
 		steps = append(steps, fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS: %s\n", ledgerTransactionsArtifactPath))
 	}
 	c.addSafeOutputTokenEnvVars(&steps, data)
@@ -266,8 +266,8 @@ func (c *Compiler) addAppTokenMintingSteps(data *WorkflowData) []string {
 			stepID,
 		)...)
 	}
-	if commentMemory := data.CommentMemoryConfig; commentMemory != nil && commentMemory.GitHubApp != nil &&
-		!isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), commentMemory.Staged) {
+	if commentMemory := data.Slices.Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
+		!templatableBoolIsTrue(data.SafeOutputs.Staged) && !commentMemory.IsStaged() {
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
 			commentMemory.GitHubApp,
@@ -313,7 +313,7 @@ func (c *Compiler) buildDispatchRepositoryAppTokenSteps(data *WorkflowData) []st
 
 	if mentions := data.SafeOutputs.Mentions; mentions != nil && mentions.GitHubApp != nil {
 		fallbackRepo := ""
-		if hasWorkflowCallTrigger(data.On) {
+		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			fallbackRepo = activationTargetRepoNameExpr
 		}
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(

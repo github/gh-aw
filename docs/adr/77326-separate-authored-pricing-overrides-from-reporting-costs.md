@@ -4,6 +4,8 @@
 **Status**: Draft
 **Deciders**: [TODO: verify] Workflow actor lpcox; implementation by copilot-swe-agent; reviewers not yet identified
 
+**Implementation update ([PR #88225](https://github.com/github/gh-aw/pull/88225)):** Before the reader migration, both legacy pricing fields already pointed to the same map of explicit `models.providers` overlays from the workflow and its imports. The compiler and external detection now read that authored-only map directly from the model policy slice. This replaces the two-field storage detail below, not the pricing authority decision: any future compiler-generated reporting defaults must stay separate from the map sent to AWF.
+
 ---
 
 ### Context

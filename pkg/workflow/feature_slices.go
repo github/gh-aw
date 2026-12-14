@@ -162,10 +162,6 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return err
 	}
 	ctx.workflowData.Slices.Evals = evalsCfg
-	// Populate the compatibility Features map during populateWorkflowBuildContext
-	// (matching the previous extractYAMLSections/mergeImportedWorkflowConfiguration
-	// lifecycle boundary, after validateWorkflowBuildContext).
-	ctx.workflowData.Features = ctx.workflowData.Slices.WorkflowPolicy.Features
 	mcpScriptsCfg, err := resolveImportedSectionValue(
 		ctx.frontmatter.Frontmatter,
 		ctx.engineSetup.importsResult,
@@ -191,23 +187,10 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return fmt.Errorf("invalid graders configuration: %w", err)
 	}
 	ctx.workflowData.Slices.Graders = gradersCfg
-	// Compatibility copy populated for downstream compiler builders until 02o
-	// switches readers directly onto workflowData.Slices.Graders.
-	cfg := gradersCfg
-	ctx.workflowData.Graders = &cfg
 	if err := c.resolvePlugins(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult, ctx.engineSetup.agenticEngine); err != nil {
 		return err
 	}
 	return nil
-}
-
-// resolveTriggerFeatures resolves trigger-dependent feature slices after
-// command trigger parsing establishes cross-feature facts.
-func (c *Compiler) resolveTriggerFeatures(
-	workflowData *WorkflowData,
-	hasCommandTrigger bool,
-) error {
-	return c.resolveActivationFeedback(workflowData, hasCommandTrigger)
 }
 
 // decodeSection looks up sectionKey in frontmatter (passing nil when

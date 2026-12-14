@@ -298,15 +298,15 @@ func (e *CopilotEngine) buildCopilotFeatureArgs(workflowData *WorkflowData, copi
 		copilotArgs = append(copilotArgs, "--deny-tool", "workflow")
 	}
 	// Add --add-dir for each configured memory backend.
-	if workflowData.CacheMemoryConfig != nil {
-		for _, cache := range workflowData.CacheMemoryConfig.Caches {
+	if workflowData.Slices.Memory.Cache != nil {
+		for _, cache := range workflowData.Slices.Memory.Cache.Caches {
 			cacheDir := cacheMemoryDirFor(cache.ID) + "/"
 			copilotArgs = append(copilotArgs, "--add-dir", cacheDir)
 		}
 	}
 	// Drive-memory is exposed through /tmp symlinks outside the repository workspace.
-	if workflowData.DriveMemoryConfig != nil {
-		for _, drive := range workflowData.DriveMemoryConfig.Drives {
+	if workflowData.Slices.Memory.Drive != nil {
+		for _, drive := range workflowData.Slices.Memory.Drive.Drives {
 			copilotArgs = append(copilotArgs, "--add-dir", driveMemoryDirFor(drive.ID)+"/")
 		}
 	}
@@ -504,7 +504,7 @@ func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *WorkflowData, p
 	}
 	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
 	}
 	for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, copilotTarget)
@@ -652,8 +652,8 @@ func (e *CopilotEngine) addCopilotWorkflowStepEnv(env map[string]string, workflo
 	applyEngineHarnessRetryEnv(env, workflowData)
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.CopilotSDK {
 		env[constants.EnvVarMaxToolDenials] = strconv.Itoa(constants.DefaultMaxToolDenials)
-		if workflowData.EngineConfig.MaxToolDenials != "" {
-			env[constants.EnvVarMaxToolDenials] = workflowData.EngineConfig.MaxToolDenials
+		if workflowData.Slices.Budgets.MaxToolDenials != "" {
+			env[constants.EnvVarMaxToolDenials] = workflowData.Slices.Budgets.MaxToolDenials
 		}
 	}
 }

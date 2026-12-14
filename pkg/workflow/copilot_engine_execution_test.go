@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -297,7 +298,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 					Tools: map[string]any{"bash": []any{"*"}},
 				}
 				if mode.firewall {
-					data.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+					data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 				}
 				engine := NewCopilotEngine()
 				args, _ := engine.buildCopilotArgs(data)
@@ -355,13 +356,13 @@ func TestCopilotEngineExecutionStepsAlwaysInjectsIntegrationIDAfterEnvMerges(t *
 				constants.CopilotCLIIntegrationIDEnvVar: "override-from-engine",
 			},
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Env: map[string]string{
 					constants.CopilotCLIIntegrationIDEnvVar: "override-from-agent",
 				},
 			},
-		},
+		}},
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
@@ -386,13 +387,13 @@ func TestCopilotEngineExecutionStepsWithCacheMemory(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		CacheMemoryConfig: &CacheMemoryConfig{
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 			Caches: []CacheMemoryEntry{
 				{ID: "default"},
 				{ID: "session"},
 				{ID: "logs"},
 			},
-		},
+		}}},
 	}
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
 

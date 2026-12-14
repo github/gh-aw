@@ -111,7 +111,7 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 				app.Repositories = []string{"*"}
 			}
 			data := &WorkflowData{
-				On:          "on:\n  workflow_call:\n",
+				Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
 				SafeOutputs: &SafeOutputsConfig{Mentions: &MentionsConfig{GitHubApp: app}},
 			}
 			compiler := NewCompiler()
@@ -636,10 +636,10 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed:  []string{"example.com", "*.trusted.com"},
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
@@ -672,9 +672,9 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"defaults"}, // Default network mode
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
@@ -701,7 +701,7 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: nil, // No network permissions
+			// No network permissions
 		}
 
 		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")
@@ -728,10 +728,10 @@ func TestClaudeEngineNetworkHookCleanup(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed:  []string{}, // Empty allowed list (deny-all)
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/th-aw/test.log")

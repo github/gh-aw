@@ -6,6 +6,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 var workflowBuilderLog = logger.New("workflow:workflow_builder")
@@ -18,6 +19,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	toolsResult *toolsProcessingResult,
 	engineSetup *engineSetupResult,
 	importsResult *parser.ImportsResult,
+	policy workflowpolicy.Resolved,
 ) (*WorkflowData, error) {
 	workflowBuilderLog.Print("Building initial workflow data")
 	_, subAgents, err := parser.ExtractInlineSubAgents(result.Markdown)
@@ -25,10 +27,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		return nil, err
 	}
 
-	policy, err := c.resolveWorkflowPolicy(result.Frontmatter, importsResult)
-	if err != nil {
-		return nil, err
-	}
 	runnerCfg, err := decodeSection(result.Frontmatter, runner.FieldName, runner.Decode)
 	if err != nil {
 		return nil, err
@@ -37,7 +35,8 @@ func (c *Compiler) buildInitialWorkflowData(
 	if err != nil {
 		return nil, err
 	}
-	workQueueCfg := captureWorkQueue(result.Frontmatter, toolsResult.tools)
+	triggers := summarizeTriggers(result.Frontmatter)
+	workQueueCfg := captureWorkQueue(result.Frontmatter, toolsResult.tools, triggers)
 
 	// When inlined-imports is true, agent file content is already inlined via ImportPaths → step 1b.
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
@@ -56,6 +55,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	resolvedSandbox := engineSetup.sandboxSlice.WithDefaults(sandboxEngineID)
 
 	workflowData := &WorkflowData{
+		Triggers:                  triggers,
 		Name:                      toolsResult.workflowName,
 		FrontmatterName:           parsedFrontmatter.Name,
 		FrontmatterEmoji:          parsedFrontmatter.Emoji,
@@ -66,7 +66,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		RawMarkdown:               result.Markdown,
 		Description:               parsedFrontmatter.Description,
 		Intent:                    parsedFrontmatter.Intent,
-		Docs:                      policy.Docs,
 		Source:                    parsedFrontmatter.Source,
 		Redirect:                  parsedFrontmatter.Redirect,
 		TrackerID:                 parsedFrontmatter.TrackerID,
@@ -83,8 +82,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		Tools:                     toolsResult.tools,
 		ExplicitlyDisabledTools:   toolsResult.explicitlyDisabledTools,
 		ParsedTools:               NewTools(toolsResult.tools),
-		Runtimes:                  runtimesMapFromEntries(toolsResult.runtimes.Merged),
-		RunInstallScripts:         toolsResult.runtimes.RunInstallScripts,
+		enginePrerequisites:       toolsResult.enginePrerequisites,
 		MarkdownContent:           toolsResult.markdownContent,
 		SubAgentModels:            append(toolsResult.subAgentModels, importsResult.SubAgentModels...),
 		SubAgents:                 append(subAgents, importsResult.SubAgents...),
@@ -95,14 +93,11 @@ func (c *Compiler) buildInitialWorkflowData(
 		AgentFile:                 agentFile,
 		AgentImportSpec:           agentImportSpec,
 		RepositoryImports:         importsResult.RepositoryImports,
-		NetworkPermissions:        engineSetup.networkPermissions,
-		SandboxConfig:             sandboxConfigFromSlice(resolvedSandbox),
 		NeedsTextOutput:           toolsResult.needsTextOutput,
 		ToolsTimeout:              toolsResult.toolsTimeout,
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
 		TrialMode:                 c.trialMode,
 		TrialLogicalRepo:          c.trialLogicalRepoSlug,
-		UseSamples:                policy.UseSamples,
 		StrictMode:                c.strictMode,
 		AllowActionRefs:           c.allowActionRefs,
 		ValidateAWFConfig:         !c.skipValidation,
@@ -111,11 +106,9 @@ func (c *Compiler) buildInitialWorkflowData(
 		ResolvedMCPServers:        toolsResult.resolvedMCPServers,
 		HasExplicitGitHubTool:     toolsResult.hasExplicitGitHubTool,
 		ActionMode:                c.actionMode,
-		InlinedImports:            policy.InlinedImports,
-		TopLevelGitHubApp:         policy.GitHubApp,
 		Slices: FeatureSlices{
 			WorkflowPolicy: policy,
-			Network:        networkSliceValue(engineSetup.networkPermissions),
+			Network:        engineSetup.networkSlice,
 			Sandbox:        resolvedSandbox,
 			Runner:         runnerCfg,
 			LSP:            toolsResult.lsp,
@@ -133,18 +126,9 @@ func (c *Compiler) buildInitialWorkflowData(
 		}
 	}
 
-	// Mark pull_request_target-only workflows so checkout resolution and
-	// ShouldGeneratePRCheckoutStep suppress PR head checkout regardless of
-	// checkout configuration.
-	onVal := result.Frontmatter["on"]
-	if frontmatterHasTrigger(onVal, "pull_request_target") && !frontmatterHasTrigger(onVal, "pull_request") {
-		workflowData.IsPullRequestTarget = true
-	}
-
 	if err := wrapModelPolicyError(engineSetup.modelPolicy.ValidatePolicy()); err != nil {
 		return nil, err
 	}
-	syncModelPolicyCompatFields(workflowData, engineSetup.modelPolicy)
 	c.emitModelPolicyWarnings(engineSetup.modelPolicy.Warnings)
 
 	return workflowData, nil

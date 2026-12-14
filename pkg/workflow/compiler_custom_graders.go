@@ -10,13 +10,13 @@ import (
 
 // Custom code runs downstream of conclusion, without its write credentials or environment.
 func (c *Compiler) buildCustomGradersJob(data *WorkflowData) (*Job, error) {
-	if len(data.Graders.CustomGraderIDs()) == 0 {
+	if len(data.Slices.Graders.CustomGraderIDs()) == 0 {
 		return nil, nil
 	}
 	if isWorkQueueParticipant(data) {
 		return nil, errors.New("custom graders require a published conclusion session and are not supported for work-queue participant workflows")
 	}
-	env, err := graderEnvironmentForJob(data.Graders, true)
+	env, err := graderEnvironmentForJob(&data.Slices.Graders, true)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize custom graders: %w", err)
 	}

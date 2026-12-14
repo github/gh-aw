@@ -8,7 +8,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 var universalLLMConsumerLog = logger.New("workflow:universal_llm_consumer_engine")
@@ -298,9 +297,9 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		allowedDomains := mustGetAllowedDomainsForEngineWithModel(
 			cfg.EngineConstant,
 			model,
-			workflowData.NetworkPermissions,
+			&workflowData.Slices.Network,
 			workflowData.Tools,
-			workflowData.Runtimes,
+			workflowData.Slices.Runtimes.Merged,
 		)
 
 		npmPathSetup := GetNpmBinPathSetup()
@@ -353,11 +352,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 	// Propagate W3C trace context so engine spans nest under the gh-aw.agent.setup span.
 	applyTraceContextEnvToMap(env)
 
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxTurns != "" {
-		env["GH_AW_MAX_TURNS"] = workflowData.EngineConfig.MaxTurns
-	} else {
-		env["GH_AW_MAX_TURNS"] = compilerenv.BuildDefaultMaxTurnsExpression()
-	}
+	applyEngineMaxTurnsEnv(env, workflowData)
 
 	// Model env var (only when explicitly configured and the engine supports it).
 	if modelConfigured && cfg.ModelEnvVarName != "" {

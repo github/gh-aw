@@ -10,7 +10,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 var piLog = logger.New("workflow:pi_engine")
@@ -93,8 +92,8 @@ func resolvePiBackend(workflowData *WorkflowData) UniversalLLMBackend {
 		}
 	}
 	model := workflowData.Model
-	if model == "" && len(workflowData.ModelMappings[""]) > 0 {
-		model = workflowData.ModelMappings[""][0]
+	if model == "" && len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 {
+		model = workflowData.Slices.ModelPolicy.Aliases[""][0]
 	}
 	if !strings.Contains(model, "/") {
 		// No provider prefix — default to Copilot (backward compatibility).
@@ -332,7 +331,7 @@ func (e *PiEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string)
 
 func (e *PiEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
 	modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
-	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.ModelMappings[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
+	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
 	if workflowData.Model == "" && !hasDeferredDefaultAlias {
 		withModel := *workflowData
 		// Preserve the per-compile allowed-domains cache hit across the model-only copy.
@@ -344,9 +343,9 @@ func (e *PiEngine) getExecutionSteps(workflowData *WorkflowData, logFile string,
 				return "", false
 			}
 		}
-		if len(workflowData.ModelMappings[""]) > 0 {
+		if len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 {
 			// On unsandboxed or model-catalog: false compatibility paths, keep the first authored default entry.
-			withModel.Model = workflowData.ModelMappings[""][0]
+			withModel.Model = workflowData.Slices.ModelPolicy.Aliases[""][0]
 		} else {
 			withModel.Model = "copilot/gpt-5.4"
 			if isFirewallEnabled(workflowData) && !modelCatalogDisabled {
@@ -463,7 +462,7 @@ func piModelIsAlias(workflowData *WorkflowData) bool {
 	if key == "" || strings.EqualFold(key, "auto") {
 		return false
 	}
-	_, ok := workflowData.ModelMappings[key]
+	_, ok := workflowData.Slices.ModelPolicy.Aliases[key]
 	return ok
 }
 
@@ -506,7 +505,7 @@ func piModelRequiresRuntimeResolution(workflowData *WorkflowData) bool {
 		return false
 	}
 	modelCatalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
-	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.ModelMappings[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
+	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
 	return hasDeferredDefaultAlias || piHasCLIModelFlag(workflowData) || piModelIsAlias(workflowData) || piModelIsAuto(workflowData) || hasExpressionMarker(workflowData.Model)
 }
 
@@ -678,7 +677,7 @@ func (e *PiEngine) piAllowedDomains(workflowData *WorkflowData, modelConfigured 
 		if modelConfigured {
 			model = workflowData.Model
 		}
-		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)
@@ -726,11 +725,7 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *WorkflowData, profile unive
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 	applyTraceContextEnvToMap(env)
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxTurns != "" {
-		env["GH_AW_MAX_TURNS"] = workflowData.EngineConfig.MaxTurns
-	} else {
-		env["GH_AW_MAX_TURNS"] = compilerenv.BuildDefaultMaxTurnsExpression()
-	}
+	applyEngineMaxTurnsEnv(env, workflowData)
 	applyEngineCwdEnv(env, workflowData)
 	applyHarnessRetryPolicyEnv(env, workflowData)
 	e.applyPiConfigEnv(env, workflowData)

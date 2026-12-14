@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -41,7 +43,7 @@ func TestAiderNetworkRequiresPackageEcosystemOptIn(t *testing.T) {
 	for _, test := range []struct {
 		name       string
 		allowed    []string
-		runtimes   map[string]any
+		runtimes   map[string]runtimes.Entry
 		wantPyPI   bool
 		wantOpenAI bool
 	}{
@@ -49,15 +51,17 @@ func TestAiderNetworkRequiresPackageEcosystemOptIn(t *testing.T) {
 		{name: "explicit network opt-in", allowed: []string{"python"}, wantPyPI: true},
 		{
 			name: "explicit runtime opt-in", allowed: []string{},
-			runtimes: map[string]any{"python": map[string]any{"version": "3.12"}}, wantPyPI: true,
+			runtimes: map[string]runtimes.Entry{"python": {Version: "3.12"}}, wantPyPI: true,
 		},
 		{name: "explicit provider domain opt-in", allowed: []string{"api.openai.com"}, wantOpenAI: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			domains := domainSet(t, engine.allowedDomains(&WorkflowData{
 				Model: "openai/gpt-5", EngineConfig: &EngineConfig{},
-				NetworkPermissions: &NetworkPermissions{Allowed: test.allowed},
-				Runtimes:           test.runtimes,
+				Slices: FeatureSlices{
+					Network:  NetworkPermissions{Allowed: test.allowed},
+					Runtimes: runtimes.Resolved{Merged: test.runtimes},
+				},
 			}))
 			if test.wantOpenAI {
 				assert.Contains(t, domains, "api.openai.com")
@@ -331,10 +335,10 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 
 	data := &WorkflowData{
-		Name:          "Aider Tier Selector",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "aider", Version: aiderDef.Version, ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		Name:         "Aider Tier Selector",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "aider", Version: aiderDef.Version, ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
 	aiderSteps := aiderEngine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	aiderExec := strings.Join(aiderSteps[len(aiderSteps)-1], "\n")
@@ -343,10 +347,10 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 
 	// Non-opted-in declarative engines remain unchanged.
 	otherData := &WorkflowData{
-		Name:          "Other Declarative",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "testharness", ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		Name:         "Other Declarative",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "testharness", ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
 	otherSteps := otherEngine.GetExecutionSteps(otherData, "/tmp/gh-aw/agent-stdio.log")
 	otherExec := strings.Join(otherSteps[len(otherSteps)-1], "\n")

@@ -229,16 +229,6 @@ func extractCopilotSetupSteps(workflow map[string]any) ([]any, error) {
 	return stepsSlice, nil
 }
 
-func marshalCopilotSetupStepsYAML(stepsSlice []any) (string, error) {
-	// Marshal steps array directly to YAML format (without "steps:" wrapper)
-	// This matches the format expected by the compiler which unmarshals into []any
-	stepsYAML, err := yaml.Marshal(stepsSlice)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal steps to YAML: %w", err)
-	}
-	return string(stepsYAML), nil
-}
-
 // stripCheckoutSteps removes any actions/checkout steps from the imported
 // copilot-setup-steps. The compiler generates its own secure checkout step
 // (with persist-credentials: false), so the imported checkout is redundant.

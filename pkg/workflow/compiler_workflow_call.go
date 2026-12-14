@@ -24,12 +24,6 @@ func hasWorkflowCallTrigger(onSection string) bool {
 	return strings.Contains(onSection, "workflow_call")
 }
 
-// hasWorkflowCallOrDispatchTrigger reports whether the workflow accepts aw_context
-// through either a reusable-workflow input or workflow_dispatch input.
-func hasWorkflowCallOrDispatchTrigger(onSection string) bool {
-	return onSectionHasAnyTrigger(onSection, "workflow_call", "workflow_dispatch")
-}
-
 // generateArtifactPrefixStep binds artifacts to the activation job's check run,
 // which is unique even when several callers supply identical inputs.
 func generateArtifactPrefixStep() []string {
@@ -46,7 +40,7 @@ func generateArtifactPrefixStep() []string {
 // prefix used within the activation job itself (references a step output).
 // Returns empty string for non-workflow_call workflows.
 func artifactPrefixExprForActivationJob(data *WorkflowData) string {
-	if !hasWorkflowCallTrigger(data.On) {
+	if !hasWorkflowCallTrigger(data.Triggers.YAML) {
 		return ""
 	}
 	return "${{ steps.artifact-prefix.outputs.prefix }}"
@@ -56,7 +50,7 @@ func artifactPrefixExprForActivationJob(data *WorkflowData) string {
 // prefix used in jobs that depend on the activation job (references an activation job output).
 // Returns empty string for non-workflow_call workflows.
 func artifactPrefixExprForDownstreamJob(data *WorkflowData) string {
-	if !hasWorkflowCallTrigger(data.On) {
+	if !hasWorkflowCallTrigger(data.Triggers.YAML) {
 		return ""
 	}
 	return "${{ needs.activation.outputs.artifact_prefix }}"
@@ -66,7 +60,7 @@ func artifactPrefixExprForDownstreamJob(data *WorkflowData) string {
 // jobs that only directly depend on the agent job (not the activation job).
 // Returns empty string for non-workflow_call workflows.
 func artifactPrefixExprForAgentDownstreamJob(data *WorkflowData) string {
-	if !hasWorkflowCallTrigger(data.On) {
+	if !hasWorkflowCallTrigger(data.Triggers.YAML) {
 		return ""
 	}
 	return "${{ needs.agent.outputs.artifact_prefix }}"

@@ -18,11 +18,7 @@ const workQueueScheduleJobName = string(constants.WorkQueueScheduleJobName)
 // isScheduledWorkQueueWorker reports whether a queue worker declares on.schedule.
 // Its scheduled runs submit Work for the worker instead of running the agent.
 func isScheduledWorkQueueWorker(data *WorkflowData) bool {
-	if !isWorkQueueWorker(data) {
-		return false
-	}
-	events, parsed := activationEventSet(data.On)
-	return parsed && setutil.Contains(events, "schedule")
+	return isWorkQueueWorker(data) && hasWorkQueueScheduleTrigger(data)
 }
 
 // workQueueSchedulePool returns the pool a scheduled worker run submits to:

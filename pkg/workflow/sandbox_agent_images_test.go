@@ -25,16 +25,16 @@ const (
 func newImagesWorkflowData(images map[string]string) *WorkflowData {
 	return &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "copilot"},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.4"},
-		},
-		SandboxConfig: &SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				Type:    SandboxTypeAWF,
-				Version: "v0.28.4",
-				Images:  images,
-			},
-		},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.4"},
+			}, Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Type:    SandboxTypeAWF,
+					Version: "v0.28.4",
+					Images:  images,
+				},
+			}},
 	}
 }
 
@@ -74,7 +74,7 @@ func TestExtractSandboxAgentImages(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	agentConfig := sandboxConfigFromSlice(cfg).Agent
+	agentConfig := cfg.Agent
 
 	require.NotNil(t, agentConfig)
 	assert.Equal(t, fullTestImageManifest(), agentConfig.Images)
@@ -172,18 +172,18 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "missing required role(s) buildTools")
 
-		data.SandboxConfig.Agent.Images[awfImageRoleBuildTools] = testPinnedSquid
+		data.Slices.Sandbox.Agent.Images[awfImageRoleBuildTools] = testPinnedSquid
 		assert.NoError(t, validateSandboxAgentImages(data))
 	})
 
 	t.Run("requires cliProxy when raw args enable the DIFC proxy", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.SandboxConfig.Agent.Args = []string{"--difc-proxy-host=awmg-mcpg:18443"}
+		data.Slices.Sandbox.Agent.Args = []string{"--difc-proxy-host=awmg-mcpg:18443"}
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), awfImageRoleCliProxy)
 
-		data.SandboxConfig.Agent.Images[awfImageRoleCliProxy] = testPinnedSquid
+		data.Slices.Sandbox.Agent.Images[awfImageRoleCliProxy] = testPinnedSquid
 		assert.NoError(t, validateSandboxAgentImages(data))
 	})
 
@@ -199,27 +199,27 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 		assert.Contains(t, err.Error(), awfImageRoleEnclaveAgent)
 		assert.Contains(t, err.Error(), awfImageRoleEnclaveMcpServer)
 
-		data.SandboxConfig.Agent.Images[awfImageRoleEnclaveScript] = testPinnedSquid
-		data.SandboxConfig.Agent.Images[awfImageRoleEnclaveAgent] = testPinnedAgent
-		data.SandboxConfig.Agent.Images[awfImageRoleEnclaveMcpServer] = testPinnedAPIProxy
+		data.Slices.Sandbox.Agent.Images[awfImageRoleEnclaveScript] = testPinnedSquid
+		data.Slices.Sandbox.Agent.Images[awfImageRoleEnclaveAgent] = testPinnedAgent
+		data.Slices.Sandbox.Agent.Images[awfImageRoleEnclaveMcpServer] = testPinnedAPIProxy
 		assert.NoError(t, validateSandboxAgentImages(data))
 	})
 
 	t.Run("requires dohProxy when DNS-over-HTTPS is enabled by raw args", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.SandboxConfig.Agent.Runtime = AgentRuntimeDockerSudoIptables
-		data.SandboxConfig.Agent.Args = []string{"--dns-over-https=https://dns.google/dns-query"}
+		data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables
+		data.Slices.Sandbox.Agent.Args = []string{"--dns-over-https=https://dns.google/dns-query"}
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), awfImageRoleDohProxy)
 
-		data.SandboxConfig.Agent.Images[awfImageRoleDohProxy] = testPinnedSquid
+		data.Slices.Sandbox.Agent.Images[awfImageRoleDohProxy] = testPinnedSquid
 		assert.NoError(t, validateSandboxAgentImages(data))
 	})
 
 	t.Run("does not require dohProxy when strict security disables DNS-over-HTTPS", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.SandboxConfig.Agent.Args = []string{"--dns-over-https=https://dns.google/dns-query"}
+		data.Slices.Sandbox.Agent.Args = []string{"--dns-over-https=https://dns.google/dns-query"}
 		assert.NoError(t, validateSandboxAgentImages(data))
 	})
 
@@ -230,20 +230,20 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 			"--dind-stage-engine-binary-target-path=/tmp/gh-aw/bin/copilot",
 		} {
 			data := newImagesWorkflowData(fullTestImageManifest())
-			data.NetworkPermissions.Firewall.Args = []string{arg}
+			data.Slices.Network.Firewall.Args = []string{arg}
 			err := validateSandboxAgentImages(data)
 			require.Error(t, err, arg)
 			assert.Contains(t, err.Error(), awfImageRoleDindStaging, arg)
 
-			data.SandboxConfig.Agent.Images[awfImageRoleDindStaging] = testPinnedAgent
+			data.Slices.Sandbox.Agent.Images[awfImageRoleDindStaging] = testPinnedAgent
 			assert.NoError(t, validateSandboxAgentImages(data), arg)
 		}
 	})
 
 	t.Run("requires AWF v0.28.4 or newer", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.SandboxConfig.Agent.Version = "v0.28.3"
-		data.NetworkPermissions.Firewall.Version = "v0.28.3"
+		data.Slices.Sandbox.Agent.Version = "v0.28.3"
+		data.Slices.Network.Firewall.Version = "v0.28.3"
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "requires AWF v0.28.4 or newer")
@@ -253,8 +253,8 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 		images := fullTestImageManifest()
 		images[awfImageRoleRouter] = testPinnedAgent
 		data := newImagesWorkflowData(images)
-		data.SandboxConfig.Agent.Version = "v0.28.21"
-		data.NetworkPermissions.Firewall.Version = "v0.28.21"
+		data.Slices.Sandbox.Agent.Version = "v0.28.21"
+		data.Slices.Network.Firewall.Version = "v0.28.21"
 		assert.NoError(t, validateSandboxAgentImages(data))
 	})
 
@@ -262,8 +262,8 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 		images := fullTestImageManifest()
 		images[awfImageRoleRouter] = testPinnedAgent
 		data := newImagesWorkflowData(images)
-		data.SandboxConfig.Agent.Version = "v0.28.20"
-		data.NetworkPermissions.Firewall.Version = "v0.28.20"
+		data.Slices.Sandbox.Agent.Version = "v0.28.20"
+		data.Slices.Network.Firewall.Version = "v0.28.20"
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "sandbox.agent.images.router requires AWF v0.28.21 or newer")
@@ -271,7 +271,7 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 
 	t.Run("rejects conflicting SSL bump", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.NetworkPermissions.Firewall.SSLBump = true
+		data.Slices.Network.Firewall.SSLBump = true
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cannot be combined with SSL bump")
@@ -279,7 +279,7 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 
 	t.Run("rejects conflicting legacy image arguments", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.SandboxConfig.Agent.Args = []string{"--image-tag=0.28.4"}
+		data.Slices.Sandbox.Agent.Args = []string{"--image-tag=0.28.4"}
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "--image-tag")

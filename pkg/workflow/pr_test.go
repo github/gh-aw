@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -105,9 +106,9 @@ func TestShouldGeneratePRCheckoutStep_CheckoutDisabled(t *testing.T) {
 
 	t.Run("returns false when IsPullRequestTarget is true even with contents read and explicit checkout", func(t *testing.T) {
 		data := &WorkflowData{
-			Permissions:         "contents: read",
-			Slices:              FeatureSlices{Checkout: checkoutslice.Resolved{Disabled: false}},
-			IsPullRequestTarget: true,
+			Permissions: "contents: read",
+			Slices:      FeatureSlices{Checkout: checkoutslice.Resolved{Disabled: false}},
+			Triggers:    TriggerSummary{hasPullRequestTarget: true},
 		}
 		result := ShouldGeneratePRCheckoutStep(data)
 		assert.False(t, result, "ShouldGeneratePRCheckoutStep() should return false for pull_request_target workflows to prevent refs/pull/<n>/head checkout")
@@ -441,7 +442,7 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 			afterPRCheckout bool
 		}{
 			{name: "default", data: &WorkflowData{Permissions: "contents: read"}, want: true, afterPRCheckout: true},
-			{name: "PR checkout with no activation checkout", data: &WorkflowData{Permissions: "contents: read", Features: map[string]any{"action-tag": "v1.0.0"}}, want: true, afterPRCheckout: true},
+			{name: "PR checkout with no activation checkout", data: &WorkflowData{Permissions: "contents: read", Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"action-tag": "v1.0.0"}}}}, want: true, afterPRCheckout: true},
 			{name: "PR checkout disabled", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}}}},
 			{name: "checkout disabled", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Disabled: true}}}},
 			{name: "opt-in with PR checkout disabled", data: &WorkflowData{EngineConfig: &EngineConfig{DynamicWorkflows: &enabled}, Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}}}, want: true},
@@ -659,7 +660,7 @@ func TestFrontmatterHasTrigger(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := frontmatterHasTrigger(tt.onVal, tt.trigger)
+			got := containsTrigger(tt.onVal, tt.trigger)
 			assert.Equal(t, tt.expected, got)
 		})
 	}

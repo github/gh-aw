@@ -256,8 +256,8 @@ func (e *CodexEngine) GetPostConfigPluginInstallationSteps(workflowData *Workflo
 	}
 	commandName := e.codexCommandName(workflowData)
 	var steps []GitHubActionStep
-	for index, plugin := range workflowData.Plugins {
-		parsed := parseSkillRefSpec(plugin)
+	for index, ref := range workflowData.Slices.Plugins.References {
+		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {
 			continue
 		}
@@ -476,7 +476,7 @@ mkdir -p "$CODEX_HOME/logs"
 func (e *CodexEngine) codexAllowedDomains(workflowData *WorkflowData, pins actionPinServices) string {
 	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)

@@ -8,6 +8,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,9 +41,16 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 							"ANTHROPIC_CUSTOM_HEADERS": "X-Provider: main-only",
 						},
 					},
-					ModelMappings: map[string][]string{
-						"sonnet":     {"main-only-model"},
-						"main-alias": {"main-only-model"},
+					Slices: FeatureSlices{
+						Network: NetworkPermissions{
+							Allowed: []string{"main-provider.example.com"},
+						},
+						ModelPolicy: modelpolicy.Resolved{
+							Aliases: map[string][]string{
+								"sonnet":     {"main-only-model"},
+								"main-alias": {"main-only-model"},
+							},
+						},
 					},
 					SafeOutputs: &SafeOutputsConfig{
 						ThreatDetection: &ThreatDetectionConfig{
@@ -52,9 +62,6 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 							},
 						},
 					},
-					NetworkPermissions: &NetworkPermissions{
-						Allowed: []string{"main-provider.example.com"},
-					},
 				}
 				originalEnv := maps.Clone(data.EngineConfig.Env)
 				detectionData := buildExternalDetectorWorkflowData(data, detectionEngine)
@@ -64,10 +71,10 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 				if detectionData.EngineConfig.APITarget != "" {
 					t.Fatal("main API target must not cross engine identities")
 				}
-				if strings.Contains(strings.Join(detectionData.ModelMappings["sonnet"], ","), "main-only-model") {
+				if strings.Contains(strings.Join(detectionData.Slices.ModelPolicy.Aliases["sonnet"], ","), "main-only-model") {
 					t.Fatal("main model alias must not cross engine identities")
 				}
-				if len(detectionData.ModelMappings["sonnet"]) == 0 {
+				if len(detectionData.Slices.ModelPolicy.Aliases["sonnet"]) == 0 {
 					t.Fatal("built-in detection aliases must remain available")
 				}
 				for name, build := range map[string]func(*WorkflowData) []string{
@@ -146,7 +153,7 @@ func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 			if got := compiler.getThreatDetectionEngineID(test.data); got != test.data.AI {
 				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, test.data.AI)
 			}
-			test.data.Features = map[string]any{"gh-aw-detection": false}
+			test.data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
 			if got := compiler.getThreatDetectionEngineID(test.data); got != test.expected {
 				t.Fatalf("legacy provider selection = %q, want %q", got, test.expected)
 			}
@@ -162,7 +169,7 @@ func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
 			ID:      "codex-experimental",
 			Version: "0.105.0",
 		},
-		Features: map[string]any{"gh-aw-detection": true},
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "codex-experimental"},
 		}},
@@ -203,9 +210,9 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 				"PI_CUSTOM_FLAG":  "main-only",
 			},
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Allowed: []string{"main-only-provider.example.com"},
-		},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "codex"}},
 		},
@@ -356,8 +363,12 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		data := &WorkflowData{
 			AI:    "copilot",
 			Model: "haiku",
-			ModelMappings: map[string][]string{
-				"haiku": {"copilot/claude-haiku-4.5"},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: map[string][]string{
+						"haiku": {"copilot/claude-haiku-4.5"},
+					},
+				},
 			},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
@@ -401,9 +412,13 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		data := &WorkflowData{
 			AI:    "copilot",
 			Model: "custom-model",
-			DefaultAiCreditsPricing: &AiCreditsPricingConfig{
-				Input:  3.0,
-				Output: 15.0,
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					DefaultPricing: &AiCreditsPricingConfig{
+						Input:  3.0,
+						Output: 15.0,
+					},
+				},
 			},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
@@ -426,9 +441,9 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		// After Pi->Copilot normalization, the model must be extracted from the
 		// "pi/model-name" form so the Copilot CLI receives a bare model ID.
 		data := &WorkflowData{
-			AI:       "copilot",
-			Model:    "copilot/gpt-5.4",
-			Features: map[string]any{"gh-aw-detection": false},
+			AI:     "copilot",
+			Model:  "copilot/gpt-5.4",
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					EngineConfig: &EngineConfig{
@@ -487,9 +502,9 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		// getThreatDetectionEngineID normalizes Pi → Copilot, so extractPiModelID must
 		// fire and strip the "pi/" prefix so the Copilot CLI receives a bare model ID.
 		data := &WorkflowData{
-			AI:       "pi",
-			Features: map[string]any{"gh-aw-detection": false},
-			Model:    "pi/claude-haiku-4.5",
+			AI:     "pi",
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
+			Model:  "pi/claude-haiku-4.5",
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -562,8 +577,8 @@ func TestBuildExternalDetectorWorkflowDataMaxAICreditsNotInheritedFromMainAgent(
 	// inheriting the agent budget.
 	data := &WorkflowData{
 		AI: "copilot",
-		EngineConfig: &EngineConfig{
-			MaxAICredits: 500, // explicit agent budget
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}}, // explicit agent budget
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
@@ -720,10 +735,10 @@ func TestBuildExternalDetectorWorkflowDataInheritsMaxTurnCacheMisses(t *testing.
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "copilot",
-		EngineConfig: &EngineConfig{
-			ID:                 "copilot",
-			MaxTurnCacheMisses: 500,
+		AI:           "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxTurnCacheMisses: 500},
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
@@ -734,4 +749,36 @@ func TestBuildExternalDetectorWorkflowDataInheritsMaxTurnCacheMisses(t *testing.
 	if !strings.Contains(allSteps, `maxCacheMisses\":500`) {
 		t.Fatalf("expected external detector steps to inherit maxCacheMisses 500, got:\n%s", allSteps)
 	}
+}
+
+func TestBuildExternalDetectorWorkflowDataPreservesExplicitEngineMaxTurns(t *testing.T) {
+	compiler := NewCompiler()
+	_, detectorEngineConfig, _ := compiler.ExtractEngineConfig(map[string]any{
+		"engine": map[string]any{
+			"id":        "claude",
+			"max-turns": 3,
+		},
+	})
+	data := &WorkflowData{
+		AI:           "claude",
+		EngineConfig: &EngineConfig{ID: "claude", deprecatedMaxTurns: "10"},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxTurns: "10"},
+		},
+		SafeOutputs: &SafeOutputsConfig{
+			ThreatDetection: &ThreatDetectionConfig{
+				EngineConfig: detectorEngineConfig,
+			},
+		},
+	}
+
+	allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+	require.Contains(t, allSteps, "GH_AW_MAX_TURNS: 3")
+	require.NotContains(t, allSteps, "GH_AW_MAX_TURNS: 10")
+
+	// Without an explicit threat-detection.engine.max-turns override, main max-turns must not leak.
+	data.SafeOutputs.ThreatDetection.EngineConfig = nil
+	inheritedSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+	require.NotContains(t, inheritedSteps, "GH_AW_MAX_TURNS: 10")
+	require.Contains(t, inheritedSteps, "vars."+compilerenv.DefaultMaxTurns)
 }

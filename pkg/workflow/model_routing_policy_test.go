@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,9 +25,13 @@ func routedPolicyWorkflowData(engine, awfVersion string, allowed, blocked, candi
 			LLMProvider:  LLMProviderGitHub,
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: candidates},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: awfVersion}},
-		ModelPolicyAllowed: allowed,
-		ModelPolicyBlocked: blocked,
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: awfVersion}},
+			ModelPolicy: modelpolicy.Resolved{
+				Allowed: allowed,
+				Blocked: blocked,
+			},
+		},
 	}
 }
 
@@ -302,9 +307,8 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 
 	t.Run("engine.model-catalog false omits apiProxy.models", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
-			ModelMappings:      BuiltinModelAliases(),
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			EngineConfig: &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, ModelPolicy: modelpolicy.Resolved{Aliases: BuiltinModelAliases()}},
 		}
 		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
 		require.NoError(t, err)
@@ -500,8 +504,8 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 		}
 		require.ErrorContains(t, validateModelRouting(routed, declarative), want, "tier selector alone must not enable task routing")
 		defaults := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			EngineConfig: &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
 		require.Equal(t, "unsupported engine", modelRoutingRuntimeIneligibility(defaults))
 	}
@@ -510,8 +514,8 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	nonRouted := func(version, imageTag string) *WorkflowData {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}}},
 		}
 		if imageTag != "" {
 			setRoutingCandidateModelsProxyImage(data, imageTag)
@@ -520,7 +524,7 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	}
 
 	digestOnly := nonRouted("v0.29.22", "0.29.22")
-	digestOnly.SandboxConfig.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	digestOnly.Slices.Sandbox.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 	routed02922 := routedPolicyWorkflowData("copilot", "v0.29.22", nil, nil, nil)
 	setRoutingCandidateModelsProxyImage(routed02922, "0.29.22")
@@ -529,8 +533,8 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	setRoutingCandidateModelsProxyImage(routedLatestFirewall, "0.29.22")
 
 	routedMissingPin := &WorkflowData{
-		EngineConfig:       &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "auto"}},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.99"}},
+		EngineConfig: &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "auto"}},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.99"}}},
 	}
 
 	for _, tc := range []struct {

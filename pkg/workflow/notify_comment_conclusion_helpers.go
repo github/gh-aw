@@ -74,7 +74,7 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 		// Reaction cleanup uses the activation credential, not the safe-output App.
 		permissions := conclusionSafeOutputAppPermissions(data)
 		var appTokenFallbackRepo string
-		if hasWorkflowCallTrigger(data.On) {
+		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			appTokenFallbackRepo = activationTargetRepoNameExpr
 		}
 		steps = append(steps, c.buildGitHubAppTokenMintStepForRepository(
@@ -429,8 +429,8 @@ func (c *Compiler) buildAgentFailureCoreVars(data *WorkflowData, mainJobName str
 	if c.hasEvalsJob(data) {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_EVALS_AIC: ${{ needs.%s.outputs.aic }}\n", constants.EvalsJobName))
 	}
-	if data.EngineConfig != nil && data.EngineConfig.MaxAICredits != 0 {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_MAX_AI_CREDITS: %q\n", strconv.FormatInt(data.EngineConfig.MaxAICredits, 10)))
+	if numeric := data.Slices.Budgets.MaxAICredits.Numeric; numeric != 0 {
+		envVars = append(envVars, fmt.Sprintf("          GH_AW_MAX_AI_CREDITS: %q\n", strconv.FormatInt(numeric, 10)))
 	} else {
 		expr := compilerenv.BuildDefaultMaxAICreditsExpression(strconv.FormatInt(constants.DefaultMaxAICredits, 10))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_MAX_AI_CREDITS: %s\n", expr))
@@ -503,9 +503,7 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) []string {
 	if data.Slices.ActivationChecks.StaleCheckEnabled() {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_STALE_LOCK_FILE_FAILED: ${{ needs.%s.outputs.stale_lock_file_failed }}\n", constants.ActivationJobName))
 	}
-	// SkillReferences holds structured skill refs (with github-token/github-app); Skills holds raw
-	// skill specs from simple frontmatter. Both result in activation-job skill install steps.
-	if len(data.SkillReferences) > 0 || len(data.Skills) > 0 {
+	if data.Slices.Skills.Enabled() {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_SKILL_INSTALL_FAILURE_COUNT: ${{ needs.%s.outputs.skill_install_failure_count || '0' }}\n", constants.ActivationJobName))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_SKILL_INSTALL_ERRORS: ${{ needs.%s.outputs.skill_install_errors || '' }}\n", constants.ActivationJobName))
 	}
@@ -525,11 +523,11 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) []string {
 func buildAgentFailureRepoMemoryVars(data *WorkflowData) []string {
 	// Pass repo-memory failure outputs if repo-memory is configured
 	// This allows the agent failure handler to report both job-level failures and validation issues
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.Slices.Memory.Repo == nil || len(data.Slices.Memory.Repo.Memories) == 0 {
 		return nil
 	}
 	envVars := []string{"          GH_AW_PUSH_REPO_MEMORY_RESULT: ${{ needs.push_repo_memory.result }}\n"}
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.Slices.Memory.Repo.Memories {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_FAILED_%s: ${{ needs.push_repo_memory.outputs.validation_failed_%s }}\n", memory.ID, memory.ID))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_ERROR_%s: ${{ needs.push_repo_memory.outputs.validation_error_%s }}\n", memory.ID, memory.ID))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_PATCH_SIZE_EXCEEDED_%s: ${{ needs.push_repo_memory.outputs.patch_size_exceeded_%s }}\n", memory.ID, memory.ID))
@@ -605,11 +603,11 @@ func buildAgentFailureCacheMemoryVars(data *WorkflowData, mainJobName string) []
 	if timeoutValue := strings.TrimPrefix(data.TimeoutMinutes, "timeout-minutes: "); timeoutValue != "" {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_TIMEOUT_MINUTES: %q\n", timeoutValue))
 	}
-	if data.CacheMemoryConfig == nil || len(data.CacheMemoryConfig.Caches) == 0 {
+	if data.Slices.Memory.Cache == nil || len(data.Slices.Memory.Cache.Caches) == 0 {
 		return envVars
 	}
 	envVars = append(envVars, "          GH_AW_CACHE_MEMORY_ENABLED: \"true\"\n")
-	for i := range data.CacheMemoryConfig.Caches {
+	for i := range data.Slices.Memory.Cache.Caches {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_MATCHED_KEY: ${{ needs.%s.outputs.cache_memory_restore_%d_matched_key || '' }}\n", i, mainJobName, i))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_CACHE_HIT: ${{ needs.%s.outputs.cache_memory_restore_%d_cache_hit || 'false' }}\n", i, mainJobName, i))
 	}
@@ -790,7 +788,7 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 		)
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, BuildOr(dailyAICExceeded, dailyAICFailed))
 	}
-	if len(data.SkillReferences) > 0 || len(data.Skills) > 0 {
+	if data.Slices.Skills.Enabled() {
 		skillInstallFailureCount := BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.skill_install_failure_count", constants.ActivationJobName))
 		skillInstallFailed := BuildAnd(
 			BuildNotEquals(skillInstallFailureCount, BuildStringLiteral("")),
@@ -906,12 +904,12 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 
 // buildConclusionMemorySaveEnv projects trusted persistence metadata, never memory contents or errors.
 func buildConclusionMemorySaveEnv(data *WorkflowData) map[string]string {
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.Slices.Memory.Repo == nil || len(data.Slices.Memory.Repo.Memories) == 0 {
 		return nil
 	}
-	results := make(map[string]map[string]string, len(data.RepoMemoryConfig.Memories))
+	results := make(map[string]map[string]string, len(data.Slices.Memory.Repo.Memories))
 	var jsonExpressions []string
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.Slices.Memory.Repo.Memories {
 		results[memory.ID] = map[string]string{
 			"jobResult": "${{ needs.push_repo_memory.result }}",
 			"outcome":   fmt.Sprintf("${{ needs.push_repo_memory.outputs.save_outcome_%s }}", memory.ID),

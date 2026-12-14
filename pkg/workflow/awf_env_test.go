@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,9 +61,9 @@ func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 	t.Run("does not set expression when max-ai-credits is configured", func(t *testing.T) {
 		env := map[string]string{}
 		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
-			EngineConfig: &EngineConfig{
-				ID:           "copilot",
-				MaxAICredits: 777,
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices: FeatureSlices{
+				Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
 			},
 		})
 		_, exists := env[awfMaxAICreditsVarName]
@@ -357,7 +358,7 @@ func TestComputeAWFExcludeEnvVarNamesDetectsSecretExpressionsAcrossSources(t *te
 				case "engine":
 					workflowData.EngineConfig = &EngineConfig{Env: map[string]string{envName: expression.value}}
 				case "agent":
-					workflowData.SandboxConfig = &SandboxConfig{
+					workflowData.Slices.Sandbox = SandboxConfig{
 						Agent: &AgentSandboxConfig{Env: map[string]string{envName: expression.value}},
 					}
 				case "mcp-scripts":
@@ -385,9 +386,9 @@ func TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression(t *test
 			ID: "claude",
 			// MaxAICredits is zero (not set in frontmatter) to trigger runtime expression injection.
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 		// IsDetectionRun is false by default — this is a main-agent run.
 	}
 
@@ -434,8 +435,8 @@ func TestHostRuntimeTmpEnvLegacyAWFFallback(t *testing.T) {
 	} {
 		t.Run(version.value, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}}},
 			}
 			for _, phase := range []*WorkflowData{data, buildThreatDetectionWorkflowData(data, "copilot")} {
 				command := BuildAWFCommand(AWFCommandConfig{WorkflowData: phase, EngineName: "copilot", EngineCommand: "run-agent", LogFile: "/tmp/agent.log"})

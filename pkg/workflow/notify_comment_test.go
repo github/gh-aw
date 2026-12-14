@@ -13,7 +13,10 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -177,9 +180,11 @@ func TestConclusionJob(t *testing.T) {
 			// Create a test workflow
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				Name:    "Test Workflow",
-				Slices:  FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.aiReaction)}}},
-				Command: tt.command,
+				Name: "Test Workflow",
+				Slices: FeatureSlices{
+					ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.aiReaction)}},
+					Commands:           commands.Config{Slash: commands.SlashConfig{Names: tt.command}},
+				},
 			}
 
 			if tt.addCommentConfig {
@@ -283,7 +288,7 @@ func TestConclusionJobRunsForSkillInstallFailures(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		AI:          "copilot",
-		Skills:      []string{"owner/repo/skills/example@deadbeef"},
+		Slices:      testSkillSlices("owner/repo/skills/example@deadbeef"),
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
@@ -411,7 +416,7 @@ func TestConclusionIssueOverridePreservesPrerequisiteDiagnostics(t *testing.T) {
 			compiler := NewCompiler()
 			disabled := false
 			data := &WorkflowData{
-				On:          tt.on,
+				Triggers:    TriggerSummary{YAML: tt.on},
 				SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled},
 				Jobs:        map[string]any{"snapshot": map[string]any{}},
 			}
@@ -1403,7 +1408,7 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 				Name:                        "Test Workflow",
 				WorkflowID:                  tt.workflowID,
 				ConcurrencyJobDiscriminator: tt.discriminator,
-				Features:                    tt.features,
+				Slices:                      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 				Tools:                       tt.tools,
 				SafeOutputs: &SafeOutputsConfig{
 					MissingTool:          &MissingToolConfig{},
@@ -1463,11 +1468,11 @@ func TestConclusionJobPushRepoMemoryResult(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			MissingTool: &MissingToolConfig{},
 		},
-		RepoMemoryConfig: &RepoMemoryConfig{
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
 			Memories: []RepoMemoryEntry{
 				{ID: "default", BranchName: "memory/default"},
 			},
-		},
+		}}},
 	}
 
 	job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})
@@ -1518,8 +1523,8 @@ func TestConclusionJobWorkflowCallArtifactPrefix(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "workflow_call",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "workflow_call"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1558,8 +1563,8 @@ func TestConclusionJobNonWorkflowCallNoArtifactPrefix(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "issues",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1703,8 +1708,8 @@ func TestConclusionUsageArtifactIncludesDetectionOutcome(t *testing.T) {
 func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "issues",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1927,8 +1932,8 @@ func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
 func TestConclusionJobIncludesEvalsInUsageArtifact(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "issues",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1989,9 +1994,9 @@ func TestConclusionJobIncludesExperimentsInUsageArtifact(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
 		WorkflowID:  "my-workflow",
-		On:          "issues",
+		Triggers:    TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-		Experiments: map[string][]string{"style": {"concise", "detailed"}},
+		Slices:      FeatureSlices{Experiments: testExperiment("style", "concise", "detailed")},
 	}
 
 	job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})
@@ -2044,7 +2049,7 @@ func TestConclusionJobOmitsExperimentDownloadWithoutExperiments(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		On:          "issues",
+		Triggers:    TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
 	job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})

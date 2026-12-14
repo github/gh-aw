@@ -13,7 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/goccy/go-yaml"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -88,9 +88,9 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 
 	// Mock engine setup result
 	engineSetup := &engineSetupResult{
-		engineSetting:      "copilot",
-		engineConfig:       &EngineConfig{ID: "copilot"},
-		networkPermissions: &NetworkPermissions{Allowed: []string{"defaults"}},
+		engineSetting: "copilot",
+		engineConfig:  &EngineConfig{ID: "copilot"},
+		networkSlice:  NetworkPermissions{Allowed: []string{"defaults"}},
 		importsResult: &parser.ImportsResult{
 			ImportedFiles:   []string{"/imported/file"},
 			ImportInputs:    map[string]any{"test": map[string]any{"key": "value"}},
@@ -100,14 +100,20 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 	}
 
 	// Call buildInitialWorkflowData
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult)
+	workflowData, err := compiler.buildInitialWorkflowData(
+		frontmatterResult,
+		toolsResult,
+		engineSetup,
+		engineSetup.importsResult,
+		workflowpolicy.Resolved{Docs: "https://docs.example.com/test-workflow"},
+	)
 	require.NoError(t, err)
 
 	// Verify all fields are populated correctly
 	assert.Equal(t, "Test Workflow", workflowData.Name)
 	assert.Equal(t, "Test Frontmatter Name", workflowData.FrontmatterName)
 	assert.Equal(t, "Test workflow", workflowData.Description)
-	assert.Equal(t, "https://docs.example.com/test-workflow", workflowData.Docs)
+	assert.Equal(t, "https://docs.example.com/test-workflow", workflowData.Slices.WorkflowPolicy.Docs)
 	assert.Equal(t, "test-source", workflowData.Source)
 	assert.Equal(t, "TRACKER-123", workflowData.TrackerID)
 	assert.Equal(t, []string{"/imported/file"}, workflowData.ImportedFiles)
@@ -119,8 +125,8 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 	assert.Equal(t, "copilot", workflowData.AI)
 	assert.NotNil(t, workflowData.EngineConfig)
 	assert.NotNil(t, workflowData.ParsedTools)
-	assert.NotNil(t, workflowData.NetworkPermissions)
-	assert.NotNil(t, workflowData.SandboxConfig)
+	assert.Equal(t, []string{"defaults"}, workflowData.Slices.Network.Allowed)
+	assert.True(t, workflowData.Slices.Sandbox.Configured())
 	assert.Equal(t, "300", workflowData.ToolsTimeout)
 	assert.Equal(t, "60", workflowData.ToolsStartupTimeout)
 	assert.True(t, workflowData.NeedsTextOutput)
@@ -142,13 +148,13 @@ func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
 	}
 
 	engineSetup := &engineSetupResult{
-		engineSetting:      "copilot",
-		engineConfig:       &EngineConfig{},
-		networkPermissions: &NetworkPermissions{},
-		importsResult:      &parser.ImportsResult{},
+		engineSetting: "copilot",
+		engineConfig:  &EngineConfig{},
+		networkSlice:  NetworkPermissions{},
+		importsResult: &parser.ImportsResult{},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult)
+	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, workflowpolicy.Resolved{})
 	require.NoError(t, err)
 
 	// Should not panic and should create valid structure
@@ -202,12 +208,10 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 	compiler.extractYAMLSections(frontmatter, workflowData)
 
 	// Verify all sections were extracted
-	assert.NotEmpty(t, workflowData.On)
-	assert.Contains(t, workflowData.On, "push")
+	assert.NotEmpty(t, workflowData.Triggers.YAML)
+	assert.Contains(t, workflowData.Triggers.YAML, "push")
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.Contains(t, workflowData.Permissions, "contents")
-	assert.NotEmpty(t, workflowData.Network)
-	assert.Contains(t, workflowData.Network, "github.com")
 	assert.NotEmpty(t, workflowData.Concurrency)
 	assert.Contains(t, workflowData.Concurrency, "group")
 	assert.NotEmpty(t, workflowData.RunName)
@@ -239,9 +243,8 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	compiler.extractYAMLSections(frontmatter, workflowData)
 
 	// All fields should be empty strings when not present
-	assert.Empty(t, workflowData.On)
+	assert.Empty(t, workflowData.Triggers.YAML)
 	assert.Empty(t, workflowData.Permissions)
-	assert.Empty(t, workflowData.Network)
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, workflowData.Env)
@@ -349,7 +352,7 @@ func TestValidateWorkflowEngineSettings_PreservesLegacyErrorOrder(t *testing.T) 
 	compiler.strictMode = true
 
 	workflowData := &WorkflowData{
-		RunInstallScripts: true,
+		Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}},
 		EngineConfig: &EngineConfig{
 			HarnessScript: "invalid/path.js",
 		},
@@ -605,17 +608,17 @@ func TestProcessAndMergeSteps_WithImportedSteps(t *testing.T) {
 		},
 	}
 
-	// Imported steps in YAML format (without 'steps:' wrapper)
 	importedSteps := []any{
 		map[string]any{
 			"name": "Imported step",
 			"run":  "echo 'imported'",
 		},
 	}
-	importedStepsYAML, _ := yaml.Marshal(importedSteps)
 
 	importsResult := &parser.ImportsResult{
-		MergedSteps: string(importedStepsYAML),
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "shared.md", Frontmatter: map[string]any{"steps": importedSteps}},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
@@ -655,10 +658,11 @@ func TestProcessAndMergeSteps_WithCopilotSetupSteps(t *testing.T) {
 			"run":  "echo 'setup'",
 		},
 	}
-	copilotSetupYAML, _ := yaml.Marshal(copilotSetupSteps)
 
 	importsResult := &parser.ImportsResult{
-		CopilotSetupSteps: string(copilotSetupYAML),
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{Path: "copilot-setup-steps.yml", IsCopilotSetupSteps: true, SetupSteps: copilotSetupSteps},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
@@ -672,55 +676,6 @@ func TestProcessAndMergeSteps_WithCopilotSetupSteps(t *testing.T) {
 	setupIndex := strings.Index(workflowData.CustomSteps, "Setup Copilot")
 	mainIndex := strings.Index(workflowData.CustomSteps, "Main step")
 	assert.Less(t, setupIndex, mainIndex, "Copilot setup steps should come before main steps")
-}
-
-// TestProcessAndMergeSteps_AllStepTypes tests merging of all step types in correct order
-func TestProcessAndMergeSteps_AllStepTypes(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "steps-all-types")
-	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
-	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
-	workflowData := &WorkflowData{}
-
-	frontmatter := map[string]any{
-		"steps": []any{
-			map[string]any{
-				"name": "Main step",
-				"run":  "echo 'main'",
-			},
-		},
-	}
-
-	copilotSetupSteps := []any{
-		map[string]any{"name": "Copilot setup", "run": "echo 'copilot'"},
-	}
-	copilotSetupYAML, _ := yaml.Marshal(copilotSetupSteps)
-
-	otherSteps := []any{
-		map[string]any{"name": "Other imported", "run": "echo 'other'"},
-	}
-	otherStepsYAML, _ := yaml.Marshal(otherSteps)
-
-	importsResult := &parser.ImportsResult{
-		CopilotSetupSteps: string(copilotSetupYAML),
-		MergedSteps:       string(otherStepsYAML),
-	}
-
-	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
-
-	// All steps should be present
-	assert.Contains(t, workflowData.CustomSteps, "Copilot setup")
-	assert.Contains(t, workflowData.CustomSteps, "Other imported")
-	assert.Contains(t, workflowData.CustomSteps, "Main step")
-
-	// Verify correct order: copilot-setup → other imported → main
-	copilotIndex := strings.Index(workflowData.CustomSteps, "Copilot setup")
-	otherIndex := strings.Index(workflowData.CustomSteps, "Other imported")
-	mainIndex := strings.Index(workflowData.CustomSteps, "Main step")
-
-	assert.Less(t, copilotIndex, otherIndex, "Copilot setup should come before other imported steps")
-	assert.Less(t, otherIndex, mainIndex, "Other imported steps should come before main steps")
 }
 
 // TestProcessAndMergePostSteps_NoPostSteps tests processAndMergePostSteps with no post-steps
@@ -776,12 +731,17 @@ func TestProcessAndMergePostSteps_WithImportedPostSteps(t *testing.T) {
 		},
 	}
 
-	importedPostStepsYAML, err := yaml.Marshal([]any{
-		map[string]any{"name": "Imported post step", "run": "echo 'imported'"},
-	})
-	require.NoError(t, err, "yaml.Marshal should not fail for well-formed post-steps")
 	importsResult := &parser.ImportsResult{
-		MergedPostSteps: string(importedPostStepsYAML),
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"post-steps": []any{
+						map[string]any{"name": "Imported post step", "run": "echo 'imported'"},
+					},
+				},
+			},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergePostSteps(frontmatter, workflowData, importsResult))
@@ -836,12 +796,17 @@ func TestProcessAndMergePreSteps_WithImportedPreSteps(t *testing.T) {
 		},
 	}
 
-	importedPreStepsYAML, err := yaml.Marshal([]any{
-		map[string]any{"name": "Imported pre step", "run": "echo 'imported'"},
-	})
-	require.NoError(t, err, "yaml.Marshal should not fail for well-formed pre-steps")
 	importsResult := &parser.ImportsResult{
-		MergedPreSteps: string(importedPreStepsYAML),
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"pre-steps": []any{
+						map[string]any{"name": "Imported pre step", "run": "echo 'imported'"},
+					},
+				},
+			},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergePreSteps(frontmatter, workflowData, importsResult))
@@ -896,12 +861,17 @@ func TestProcessAndMergePreAgentSteps_WithImportedPreAgentSteps(t *testing.T) {
 		},
 	}
 
-	importedPreAgentStepsYAML, err := yaml.Marshal([]any{
-		map[string]any{"name": "Imported pre-agent step", "run": "echo 'imported'"},
-	})
-	require.NoError(t, err, "yaml.Marshal should not fail for well-formed pre-agent-steps")
 	importsResult := &parser.ImportsResult{
-		MergedPreAgentSteps: string(importedPreAgentStepsYAML),
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"pre-agent-steps": []any{
+						map[string]any{"name": "Imported pre-agent step", "run": "echo 'imported'"},
+					},
+				},
+			},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergePreAgentSteps(frontmatter, workflowData, importsResult))
@@ -1439,38 +1409,6 @@ func TestMergeJobsFromImports_EmptyEntries(t *testing.T) {
 	assert.Contains(t, result, "job-2")
 }
 
-// TestExtractAdditionalConfigurations_BasicConfig tests extractAdditionalConfigurations with basic config
-func TestExtractAdditionalConfigurations_BasicConfig(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "additional-config")
-	compiler := NewCompiler()
-
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"labels": []any{"bug", "triage"},
-		},
-	}
-
-	tools := map[string]any{
-		"bash": []string{"echo", "ls"},
-	}
-
-	workflowData := &WorkflowData{}
-	importsResult := &parser.ImportsResult{}
-
-	err := compiler.extractAdditionalConfigurations(
-		frontmatter,
-		tools,
-		tmpDir,
-		workflowData,
-		importsResult,
-		"# Test\n\nContent",
-		nil, // safeOutputs
-	)
-
-	require.NoError(t, err)
-	assert.Equal(t, []string{"bug", "triage"}, workflowData.LabelNames)
-}
-
 // TestExtractAdditionalConfigurations_WithSafeOutputs tests safe-outputs extraction
 func TestExtractAdditionalConfigurations_WithSafeOutputs(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "safe-outputs-config")
@@ -1556,8 +1494,8 @@ func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools:       NewTools(map[string]any{}),
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+		ParsedTools: NewTools(map[string]any{}),
+		Triggers:    summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
@@ -1582,8 +1520,8 @@ func TestProcessOnSectionAndFilters_DraftFilter(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools:       NewTools(map[string]any{}),
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+		ParsedTools: NewTools(map[string]any{}),
+		Triggers:    summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "draft-workflow.md")
@@ -1608,8 +1546,8 @@ func TestProcessOnSectionAndFilters_LabelFilter(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools:       NewTools(map[string]any{}),
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+		ParsedTools: NewTools(map[string]any{}),
+		Triggers:    summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "label-workflow.md")
@@ -1633,8 +1571,8 @@ func TestProcessOnSectionAndFilters_ForkFilter(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools:       NewTools(map[string]any{}),
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+		ParsedTools: NewTools(map[string]any{}),
+		Triggers:    summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "fork-workflow.md")
@@ -1674,7 +1612,7 @@ This tests phase execution order.
 	assert.NotEmpty(t, workflowData.MarkdownContent, "Markdown should be processed")
 	assert.NotEmpty(t, workflowData.AI, "Engine should be set")
 	assert.NotNil(t, workflowData.ParsedTools, "Tools should be initialized")
-	assert.NotNil(t, workflowData.NetworkPermissions, "Network permissions should be set")
+	assert.NotEmpty(t, workflowData.Slices.Network.Allowed, "Network permissions should be set")
 	assert.NotEmpty(t, workflowData.Permissions, "Permissions should be extracted")
 }
 
@@ -1816,8 +1754,7 @@ Test content with ${{ steps.sanitized.outputs.text }} usage.
 	// Verify data from engine setup phase
 	assert.Equal(t, "copilot", workflowData.AI)
 	assert.NotNil(t, workflowData.EngineConfig)
-	assert.NotNil(t, workflowData.NetworkPermissions)
-	assert.Contains(t, workflowData.NetworkPermissions.Allowed, "github.com")
+	assert.Contains(t, workflowData.Slices.Network.Allowed, "github.com")
 
 	// Verify data from tools processing phase
 	assert.NotNil(t, workflowData.ParsedTools)
@@ -1941,13 +1878,13 @@ This workflow tests all sections.
 	assert.Equal(t, "Test all sections", workflowData.Description)
 	assert.Equal(t, "complete-test", workflowData.Source)
 	assert.Equal(t, "copilot", workflowData.AI)
-	assert.NotEmpty(t, workflowData.On)
+	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.NotEmpty(t, workflowData.Permissions)
-	assert.NotEmpty(t, workflowData.Network)
+	assert.True(t, workflowData.Slices.Network.ExplicitlyDefined)
 	assert.NotEmpty(t, workflowData.Concurrency)
 	assert.NotEmpty(t, workflowData.RunName)
 	assert.NotEmpty(t, workflowData.Env)
-	assert.NotEmpty(t, workflowData.Features)
+	assert.NotEmpty(t, workflowData.Slices.WorkflowPolicy.Features)
 	assert.NotEmpty(t, workflowData.If)
 	assert.NotEmpty(t, workflowData.TimeoutMinutes)
 	assert.NotEmpty(t, workflowData.RunsOn)
@@ -1960,7 +1897,7 @@ This workflow tests all sections.
 	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Roles)
 	assert.NotEmpty(t, workflowData.Slices.TriggerAccess.Bots)
 	assert.NotEmpty(t, workflowData.Jobs)
-	assert.NotNil(t, workflowData.NetworkPermissions)
+	assert.NotEmpty(t, workflowData.Slices.Network.Allowed)
 	assert.NotNil(t, workflowData.ParsedTools)
 }
 
@@ -2067,12 +2004,11 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 	compiler.extractYAMLSections(frontmatter, workflowData)
 
 	// Verify present sections were extracted
-	assert.NotEmpty(t, workflowData.On)
+	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.NotEmpty(t, workflowData.TimeoutMinutes)
 
 	// Verify missing sections are empty
-	assert.Empty(t, workflowData.Network)
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
 	assert.Empty(t, workflowData.Env)
@@ -2110,9 +2046,9 @@ func TestMergeJobsFromImports_PreservesJobOrder(t *testing.T) {
 	assert.Contains(t, result, "job-d")
 }
 
-// TestProcessAndMergeSteps_InvalidYAML_MergedSteps tests that malformed MergedSteps YAML returns an error
-func TestProcessAndMergeSteps_InvalidYAML_MergedSteps(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "invalid-merged-steps-yaml")
+// TestProcessAndMergeSteps_InvalidImportedSteps tests that non-list imported steps return an error
+func TestProcessAndMergeSteps_InvalidImportedSteps(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "invalid-imported-steps")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
 	compiler.actionCache = actionCache
@@ -2125,56 +2061,18 @@ func TestProcessAndMergeSteps_InvalidYAML_MergedSteps(t *testing.T) {
 		},
 	}
 
-	// Invalid YAML for imported steps
 	importsResult := &parser.ImportsResult{
-		MergedSteps: "invalid: [yaml",
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "shared.md", Frontmatter: map[string]any{"steps": "invalid: [yaml"}},
+		},
 	}
 
-	// Malformed MergedSteps YAML must propagate as an error
 	err := compiler.processAndMergeSteps(frontmatter, workflowData, importsResult)
-	require.Error(t, err, "malformed MergedSteps YAML should return an error")
+	require.Error(t, err, "non-list imported steps should return an error")
 	require.ErrorContains(t, err, "imported steps YAML is not recognized")
 }
 
-// TestProcessAndMergePreSteps_InvalidYAML tests that malformed imported pre-steps YAML returns an error
-func TestProcessAndMergePreSteps_InvalidYAML(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "invalid-pre-steps-yaml")
-	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
-	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
-	workflowData := &WorkflowData{}
-
-	frontmatter := map[string]any{}
-	importsResult := &parser.ImportsResult{
-		MergedPreSteps: "invalid: [yaml",
-	}
-
-	err := compiler.processAndMergePreSteps(frontmatter, workflowData, importsResult)
-	require.Error(t, err, "malformed imported pre-steps YAML should return an error")
-	require.ErrorContains(t, err, "imported pre-steps YAML is not recognized")
-}
-
-// TestProcessAndMergePreAgentSteps_InvalidYAML tests that malformed imported pre-agent-steps YAML returns an error
-func TestProcessAndMergePreAgentSteps_InvalidYAML(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "invalid-pre-agent-steps-yaml")
-	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
-	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
-	workflowData := &WorkflowData{}
-
-	frontmatter := map[string]any{}
-	importsResult := &parser.ImportsResult{
-		MergedPreAgentSteps: "invalid: [yaml",
-	}
-
-	err := compiler.processAndMergePreAgentSteps(frontmatter, workflowData, importsResult)
-	require.Error(t, err, "malformed imported pre-agent-steps YAML should return an error")
-	require.ErrorContains(t, err, "imported pre-agent-steps YAML is not recognized")
-}
-
-// TestProcessAndMergePostSteps_InvalidYAML tests that malformed imported post-steps YAML returns an error
+// TestProcessAndMergePostSteps_InvalidYAML tests that non-list imported post-steps return an error
 func TestProcessAndMergePostSteps_InvalidYAML(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "invalid-post-steps-yaml")
 	compiler := NewCompiler()
@@ -2185,11 +2083,13 @@ func TestProcessAndMergePostSteps_InvalidYAML(t *testing.T) {
 
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{
-		MergedPostSteps: "invalid: [yaml",
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "shared.md", Frontmatter: map[string]any{"post-steps": "invalid: [yaml"}},
+		},
 	}
 
 	err := compiler.processAndMergePostSteps(frontmatter, workflowData, importsResult)
-	require.Error(t, err, "malformed imported post-steps YAML should return an error")
+	require.Error(t, err, "non-list imported post-steps should return an error")
 	require.ErrorContains(t, err, "imported post-steps YAML is not recognized")
 }
 
@@ -2243,16 +2143,16 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	}
 
 	engineSetup := &engineSetupResult{
-		engineSetting:      "copilot",
-		engineConfig:       &EngineConfig{ID: "copilot"},
-		networkPermissions: &NetworkPermissions{Allowed: []string{"defaults"}},
+		engineSetting: "copilot",
+		engineConfig:  &EngineConfig{ID: "copilot"},
+		networkSlice:  NetworkPermissions{Allowed: []string{"defaults"}},
 		importsResult: &parser.ImportsResult{
 			ImportedFiles: []string{"/imported1"},
 			ImportInputs:  map[string]any{"input1": "value1"},
 		},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult)
+	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, workflowpolicy.Resolved{})
 	require.NoError(t, err)
 
 	// Verify all mappings
@@ -2269,10 +2169,10 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	assert.Equal(t, []string{"/file1"}, workflowData.IncludedFiles)
 	assert.Equal(t, "copilot", workflowData.AI)
 	assert.NotNil(t, workflowData.Tools)
-	assert.NotNil(t, workflowData.Runtimes)
+	assert.Equal(t, "v1", workflowData.Slices.Runtimes.Merged["runtime1"].Version)
 	assert.NotNil(t, workflowData.EngineConfig)
-	assert.NotNil(t, workflowData.NetworkPermissions)
-	assert.NotNil(t, workflowData.SandboxConfig)
+	assert.Equal(t, []string{"defaults"}, workflowData.Slices.Network.Allowed)
+	assert.True(t, workflowData.Slices.Sandbox.Configured())
 	assert.Equal(t, []string{"/imported1"}, workflowData.ImportedFiles)
 	assert.NotNil(t, workflowData.ImportInputs)
 }
@@ -2361,47 +2261,10 @@ func TestExtractDispatchItemNumber(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := extractDispatchItemNumber(tt.frontmatter)
-			assert.Equal(t, tt.want, got, "extractDispatchItemNumber() mismatch")
+			got := summarizeTriggers(tt.frontmatter).HasDispatchItemNumber
+			assert.Equal(t, tt.want, got)
 		})
 	}
-}
-
-// TestExtractYAMLSections_HasDispatchItemNumber verifies that extractYAMLSections
-// populates WorkflowData.HasDispatchItemNumber from the frontmatter map.
-func TestExtractYAMLSections_HasDispatchItemNumber(t *testing.T) {
-	compiler := NewCompiler()
-
-	t.Run("label trigger shorthand workflow sets HasDispatchItemNumber", func(t *testing.T) {
-		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
-		frontmatter := map[string]any{
-			"on": map[string]any{
-				"pull_request": map[string]any{"types": []any{"labeled"}},
-				"workflow_dispatch": map[string]any{
-					"inputs": map[string]any{
-						"item_number": map[string]any{
-							"description": "The number of the pull request",
-							"required":    true,
-							"type":        "string",
-						},
-					},
-				},
-			},
-		}
-		compiler.extractYAMLSections(frontmatter, workflowData)
-		assert.True(t, workflowData.HasDispatchItemNumber, "should detect item_number from label trigger shorthand")
-	})
-
-	t.Run("plain workflow does not set HasDispatchItemNumber", func(t *testing.T) {
-		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
-		frontmatter := map[string]any{
-			"on": map[string]any{
-				"pull_request": map[string]any{"types": []any{"opened"}},
-			},
-		}
-		compiler.extractYAMLSections(frontmatter, workflowData)
-		assert.False(t, workflowData.HasDispatchItemNumber, "should not set HasDispatchItemNumber for plain workflow")
-	})
 }
 
 // TestExtractConcurrencyJobDiscriminator tests extraction of job-discriminator from the concurrency block

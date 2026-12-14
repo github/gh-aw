@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
 var authorizationCompilerLog = logger.New("workflow:authorization_compiler")
@@ -69,10 +70,10 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 		authorizationCompilerLog.Printf("Rejecting snapshot: unpinned action references=%d", len(result.ActionResolutionFailures))
 		return nil, "", errors.New("protected verification requires all action references to be pinned")
 	}
-	for _, spec := range data.Skills {
-		parsed := parseSkillRefSpec(spec)
-		if parsed.isRemote && !parsed.isFullSHA {
-			return nil, "", fmt.Errorf("protected verification requires a full commit SHA for remote skill %q", spec)
+	for _, ref := range data.Slices.Skills.References {
+		parsed := skills.ParseSpec(ref.Skill)
+		if parsed.IsRemote && !parsed.IsFullSHA {
+			return nil, "", fmt.Errorf("protected verification requires a full commit SHA for remote skill %q", ref.Skill)
 		}
 	}
 	data.ResolvedDependencyFiles = c.importCache.ResolvedLocalFiles()

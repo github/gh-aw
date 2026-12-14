@@ -27,7 +27,7 @@ func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
 		{name: "reusable workflow", enabled: true, on: "on:\n  workflow_call:", prefix: "${{ needs.activation.outputs.artifact_prefix }}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{AI: "copilot", On: tc.on, SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
+			data := &WorkflowData{AI: "copilot", Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
 			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
@@ -65,7 +65,7 @@ func TestConclusionPublishesUnarchivedUnifiedSession(t *testing.T) {
 			compiler.SetGHESCompat(tt.ghes)
 			compiler.configureGHESCompatibility()
 			job, err := compiler.buildConclusionJob(&WorkflowData{
-				Name: "Test workflow", On: tt.trigger, GHES: tt.ghes, SafeOutputs: &SafeOutputsConfig{},
+				Name: "Test workflow", Triggers: TriggerSummary{YAML: tt.trigger}, GHES: tt.ghes, SafeOutputs: &SafeOutputsConfig{},
 			}, string(constants.AgentJobName), nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
@@ -115,7 +115,7 @@ func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 			assert.Contains(t, paths, "/tmp/gh-aw/aw-prompts/system.txt")
 			assert.Contains(t, paths, agentExecutionExitCodePath)
 			assert.NotContains(t, paths, pluginInstallationsPath)
-			data.Plugins = []string{"org/plugin@" + testPluginSHA}
+			data.Slices.Plugins = testPluginSlices("org/plugin@" + testPluginSHA).Plugins
 			assert.Contains(t, compiler.collectArtifactPaths(data, engine, constants.AgentStdioLogPath, nil), pluginInstallationsPath)
 		})
 	}
@@ -294,10 +294,10 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 						data := &WorkflowData{
 							AI: id, EngineConfig: &EngineConfig{ID: id},
 							SafeOutputs: &SafeOutputsConfig{},
-							On:          "workflow_dispatch:",
+							Triggers:    TriggerSummary{YAML: "workflow_dispatch:"},
 						}
 						if reusable {
-							data.On = "workflow_call:"
+							data.Triggers.YAML = "workflow_call:"
 						}
 						artifactName := "info"
 						if reusable {

@@ -77,9 +77,9 @@ func releasePinnedWorkflowData() *WorkflowData {
 		EngineConfig: &EngineConfig{
 			ID: "copilot", Version: "1.0.99", ChecksumsSHA256: testEngineChecksumsPin,
 		},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 			Type: SandboxTypeAWF, Version: "v0.28.63", ChecksumsSHA256: testAWFChecksumsPin,
-		}},
+		}}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 }
@@ -98,7 +98,7 @@ func TestReleaseChecksumPinExtraction(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	agent := sandboxConfigFromSlice(cfg).Agent
+	agent := cfg.Agent
 	require.NotNil(t, agent)
 	assert.Equal(t, testAWFChecksumsPin, agent.ChecksumsSHA256)
 }
@@ -123,11 +123,11 @@ func TestValidateReleaseChecksumPins(t *testing.T) {
 		{"digest expression", "literal SHA256", func(d *WorkflowData) { d.EngineConfig.ChecksumsSHA256 = "${{ inputs.pin }}" }},
 		{"other engine", "Copilot CLI installer", func(d *WorkflowData) { d.EngineConfig.ID = "claude" }},
 		{"custom engine command", "Copilot CLI installer", func(d *WorkflowData) { d.EngineConfig.Command = "my-copilot" }},
-		{"AWF version absent", "sandbox.agent.version", func(d *WorkflowData) { d.SandboxConfig.Agent.Version = "" }},
-		{"AWF latest", "semantic release", func(d *WorkflowData) { d.SandboxConfig.Agent.Version = "latest" }},
-		{"AWF short digest", "64 lowercase", func(d *WorkflowData) { d.SandboxConfig.Agent.ChecksumsSHA256 = "abc" }},
-		{"AWF custom command", "AWF installer", func(d *WorkflowData) { d.SandboxConfig.Agent.Command = "my-awf" }},
-		{"AWF disabled", "AWF installer", func(d *WorkflowData) { d.SandboxConfig.Agent.Disabled = true }},
+		{"AWF version absent", "sandbox.agent.version", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Version = "" }},
+		{"AWF latest", "semantic release", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Version = "latest" }},
+		{"AWF short digest", "64 lowercase", func(d *WorkflowData) { d.Slices.Sandbox.Agent.ChecksumsSHA256 = "abc" }},
+		{"AWF custom command", "AWF installer", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Command = "my-awf" }},
+		{"AWF disabled", "AWF installer", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Disabled = true }},
 		{"detection version absent", "safe-outputs.threat-detection.engine.version", func(d *WorkflowData) {
 			d.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot", ChecksumsSHA256: testEngineChecksumsPin}
 		}},
@@ -163,7 +163,7 @@ func TestReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 	assert.NotContains(t, evals, "install_awf")
 	assert.NotContains(t, evals, "--checksums-sha256")
 	assert.Equal(t, testEngineChecksumsPin, data.EngineConfig.ChecksumsSHA256)
-	assert.Equal(t, testAWFChecksumsPin, data.SandboxConfig.Agent.ChecksumsSHA256)
+	assert.Equal(t, testAWFChecksumsPin, data.Slices.Sandbox.Agent.ChecksumsSHA256)
 }
 
 func TestDetectionReleaseChecksumPinOverrides(t *testing.T) {

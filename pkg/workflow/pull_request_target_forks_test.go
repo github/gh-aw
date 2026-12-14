@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -130,11 +131,7 @@ func TestPullRequestTargetBoundedForkAdmissionShorthand(t *testing.T) {
 
 func TestHasSupportedPullRequestTargetForksRejectsMalformedValues(t *testing.T) {
 	for _, forks := range []any{nil, true, 1, []any{nil}, []any{true}, []any{"*", "trusted/repo*"}, map[string]any{"author-association": []any{"OWNER"}}} {
-		assert.False(t, hasSupportedPullRequestTargetForks(map[string]any{
-			"on": map[string]any{
-				"pull_request_target": map[string]any{"forks": forks},
-			},
-		}), "forks: %#v", forks)
+		assert.False(t, hasSupportedPullRequestTargetForks(map[string]any{"forks": forks}), "forks: %#v", forks)
 	}
 }
 
@@ -147,8 +144,6 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				features[string(constants.DangerouslyAllowPullRequestTargetForksAllFeatureFlag)] = true
 			}
 			frontmatter := map[string]any{
-				"strict":   strict,
-				"features": features,
 				"on": map[string]any{
 					"pull_request_target": map[string]any{
 						"forks":            forks,
@@ -157,12 +152,15 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				},
 			}
 			data := &WorkflowData{
-				On:             "on:\n  pull_request_target:\n    types: [labeled]",
-				RawFrontmatter: frontmatter,
-				Features:       features,
+				Triggers: summarizeTriggers(frontmatter),
 				Slices: FeatureSlices{
 					TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}},
 					Checkout:      checkout.Resolved{ExplicitlyDisabled: true},
+					WorkflowPolicy: workflowpolicy.Resolved{
+						StrictDisabled: !strict,
+						MainFeatures:   features,
+						Features:       features,
+					},
 				},
 			}
 			output := testutil.CaptureStderr(t, func() {

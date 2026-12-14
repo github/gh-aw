@@ -209,7 +209,7 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 }
 
 func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
-	gradersEnv, err := graderEnvironment(data.Graders)
+	gradersEnv, err := graderEnvironment(&data.Slices.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
 	}
@@ -345,7 +345,7 @@ func limitConclusionIssuePermissions(data *WorkflowData, permissions *Permission
 	// annotations. PR lifecycle checks run for PR events, including callers of
 	// reusable workflows.
 	scopes := []PermissionScope{PermissionChecks}
-	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "workflow_call") && !addCommentHasKnownIssueTarget(data) {
+	if onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "workflow_call") && !addCommentHasKnownIssueTarget(data) {
 		scopes = append(scopes, PermissionIssues, PermissionPullRequests)
 	}
 	for _, scope := range scopes {
@@ -686,8 +686,8 @@ func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmissio
 // with features.group-concurrency-queue: false.
 func isGroupConcurrencyQueueEnabled(data *WorkflowData) bool {
 	flag := strings.ToLower(strings.TrimSpace(string(constants.GroupConcurrencyQueueFeatureFlag)))
-	if data != nil && data.Features != nil {
-		for key, value := range data.Features {
+	if data != nil && data.Slices.WorkflowPolicy.Features != nil {
+		for key, value := range data.Slices.WorkflowPolicy.Features {
 			if strings.EqualFold(key, flag) {
 				return parseGroupConcurrencyQueueFeatureValue(value)
 			}

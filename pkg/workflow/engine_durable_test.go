@@ -14,6 +14,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -89,8 +91,8 @@ func TestDurableArtifactEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "artifact", env["GH_AW_DURABLE_STORAGE"])
 	require.Equal(t, "/tmp/gh-aw/agent/durable/pi-durable-continuable.json", env["GH_AW_DURABLE_CHECKPOINT"])
-	require.Nil(t, data.RepoMemoryConfig)
-	require.Nil(t, data.CacheMemoryConfig)
+	require.Nil(t, data.Slices.Memory.Repo)
+	require.Nil(t, data.Slices.Memory.Cache)
 }
 
 func TestCompileDurableRejectsUnsupportedEngineOrDriver(t *testing.T) {
@@ -128,9 +130,9 @@ func TestDurableWorkflowConcurrency(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
 				WorkflowID:   "continuable",
-				On:           "on:\n  issues:\n  workflow_dispatch:\n",
+				Triggers:     TriggerSummary{YAML: "on:\n  issues:\n  workflow_dispatch:\n"},
 				EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
-				Features:     test.features,
+				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: test.features}},
 			}
 			concurrency := GenerateConcurrencyConfig(data, false)
 			require.Contains(t, concurrency, `group: "gh-aw-durable-continuable"`)
@@ -220,9 +222,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		require.NoError(t, c.engineRegistry.Register(engine))
 		data := *data
 		data.AI = engine.GetID()
-		data.Runtimes = map[string]any{"node": map[string]any{
-			"action-repo": "octo-org/custom-setup-node", "action-version": "v9",
-		}}
+		data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "octo-org/custom-setup-node", ActionVersion: "v9"}}
 		c.attachSharedActionResolver(&data)
 
 		ctx, cancel := context.WithCancel(t.Context())

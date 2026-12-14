@@ -17,7 +17,7 @@ func TestPiDetectionEngineSelection(t *testing.T) {
 	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data), "bundled detection inherits the main engine")
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI}
 	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data))
-	data.Features = map[string]any{"gh-aw-detection": false}
+	data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": false}
 	require.Equal(t, "copilot", compiler.getThreatDetectionEngineID(data), "legacy inline detection is unchanged")
 }
 
@@ -39,7 +39,7 @@ Inspect the repository.
 `
 	data, err := NewCompiler().ParseWorkflowString(source, "pi-detection.md")
 	require.NoError(t, err)
-	data.Features = map[string]any{"gh-aw-detection": true}
+	data.Slices.WorkflowPolicy.Features = map[string]any{"gh-aw-detection": true}
 	detection := data.SafeOutputs.ThreatDetection
 	require.Equal(t, "pi", detection.EngineConfig.ID)
 	require.Contains(t, detection.engineFields, "version")
@@ -102,7 +102,7 @@ func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 	require.Equal(t, data.Model, detector.Model)
 	require.Equal(t, "https://openrouter.ai/api/v1", detector.EngineConfig.Env["OPENAI_BASE_URL"])
 	require.Equal(t, "10000", detector.EngineConfig.Env["GH_AW_PI_GATEWAY_FALLBACK_PORT"])
-	require.Equal(t, defaultThreatDetectionMaxTurns, detector.EngineConfig.MaxRuns)
+	require.Equal(t, defaultThreatDetectionMaxTurns, detector.Slices.Budgets.MaxRuns)
 	require.Empty(t, detector.EngineConfig.Command)
 	require.Empty(t, detector.EngineConfig.Driver)
 	require.JSONEq(t, `{"model":{"api":"openai-completions"}}`, detector.EngineConfig.Config)

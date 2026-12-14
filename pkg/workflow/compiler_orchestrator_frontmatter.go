@@ -46,7 +46,7 @@ func (c *Compiler) validateEngineBeforeSchema(
 	result *parser.FrontmatterResult,
 	frontmatterForValidation map[string]any,
 ) error {
-	engineValue, ok := frontmatterForValidation["engine"].(string)
+	engineValue, ok := decodeStringEngineName(frontmatterForValidation)
 	// Keep the empty-string default-engine behavior, but let whitespace-only values
 	// fall through to getAgenticEngine so they surface as invalid engine typos.
 	if !ok || engineValue == "" {
@@ -256,7 +256,7 @@ func (c *Compiler) validateMainWorkflowSchemaAndEventFilters(cleanPath string, f
 	// Validate that push triggers are scoped to specific branches or tags to prevent fan-out.
 	// In strict mode this is an error; in non-strict mode it is downgraded to a warning.
 	if err := ValidatePushBranchScope(frontmatterForValidation); err != nil {
-		if c.effectiveStrictMode(frontmatterForValidation) {
+		if c.resolveMainStrictMode(frontmatterForValidation) {
 			orchestratorFrontmatterLog.Printf("Push branch/tag scope validation failed: %v", err)
 			return skills.Config{}, err
 		}

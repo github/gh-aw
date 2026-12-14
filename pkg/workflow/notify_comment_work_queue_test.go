@@ -176,7 +176,7 @@ func TestConclusionWorkQueueSummaryArtifactPrefix(t *testing.T) {
 	} {
 		t.Run(tc.trigger, func(t *testing.T) {
 			data := &WorkflowData{
-				On:          tc.trigger,
+				Triggers:    TriggerSummary{YAML: tc.trigger},
 				Slices:      FeatureSlices{WorkQueue: workQueueObserverSlice()},
 				SafeOutputs: &SafeOutputsConfig{},
 			}

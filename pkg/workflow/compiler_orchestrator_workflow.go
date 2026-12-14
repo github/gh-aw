@@ -97,7 +97,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err := c.expandWorkflowConnectors(ctx.frontmatter.Frontmatter, connectorConfigs); err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	engineSetup, err := c.resolveWorkflowEngine(ctx.frontmatter, ctx.cleanPath, ctx.content, ctx.markdownDir)
+	engineSetup, err := c.resolveWorkflowEngine(ctx.frontmatter, ctx.cleanPath, ctx.content, ctx.markdownDir, connectorConfigs)
 	if err != nil {
 		var fcErr *frontmatterConfigError
 		if errors.As(err, &fcErr) {
@@ -106,7 +106,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		return c.formatEngineSetupError(ctx, err)
 	}
 	if routing := engineSetup.engineConfig.ModelRouting; routing == nil || routing.requested == "" {
-		if err := c.validateUniversalLLMConsumerModel(ctx.frontmatter.Frontmatter, engineSetup.agenticEngine); err != nil {
+		if err := c.validateUniversalLLMConsumerModelConfig(engineSetup.mainEngine.config, engineSetup.mainEngine.model, engineSetup.agenticEngine); err != nil {
 			return c.formatToolsProcessingError(ctx.cleanPath, err)
 		}
 	}
@@ -118,6 +118,14 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 			return err
 		}
 	}
+	workflowPolicy, err := c.resolveWorkflowPolicy(ctx.frontmatter.Frontmatter, engineSetup.importsResult)
+	if err != nil {
+		var fcErr *frontmatterConfigError
+		if errors.As(err, &fcErr) {
+			return formatFrontmatterConfigError(ctx, fcErr)
+		}
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
 	toolsResult, err := c.processToolsAndMarkdown(
 		ctx.frontmatter,
 		ctx.cleanPath,
@@ -125,6 +133,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		engineSetup.agenticEngine,
 		engineSetup.engineSetting,
 		engineSetup.importsResult,
+		workflowPolicy.InlinedImports,
 	)
 	if err != nil {
 		var fcErr *frontmatterConfigError
@@ -135,11 +144,11 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	}
 	ctx.engineSetup = engineSetup
 	ctx.toolsResult = toolsResult
-	ctx.workflowData, err = c.buildInitialWorkflowData(ctx.frontmatter, toolsResult, engineSetup, engineSetup.importsResult)
+	ctx.workflowData, err = c.buildInitialWorkflowData(ctx.frontmatter, toolsResult, engineSetup, engineSetup.importsResult, workflowPolicy)
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	applySkillsSlice(ctx.workflowData, ctx.skills)
+	ctx.workflowData.Slices.Skills = ctx.skills
 	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, engineSetup.importsResult); err != nil {
 		var fcErr *frontmatterConfigError
 		if errors.As(err, &fcErr) {
@@ -252,7 +261,7 @@ func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) erro
 			return err
 		}
 	}
-	return c.validateModelAliasMap(ctx.workflowData.ModelMappings, ctx.workflowData.Slices.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
+	return c.validateModelAliasMap(ctx.workflowData.Slices.ModelPolicy.Aliases, ctx.workflowData.Slices.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
 }
 
 func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {
@@ -284,7 +293,7 @@ func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData
 }
 
 func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext) error {
-	if ctx.workflowData.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
+	if ctx.workflowData.Slices.WorkflowPolicy.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
 		return formatCompilerError(ctx.cleanPath, "error",
 			fmt.Sprintf("inlined-imports cannot be used with agent file imports: '%s'. "+
 				"Agent files require runtime access and will not be resolved without sources. "+
@@ -308,11 +317,7 @@ func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext)
 	}
 	emitGitHubLockdownGuardPolicyWarning(c, ctx.workflowData.ParsedTools, ctx.cleanPath)
 	emitMinIntegrityNoneBashWarning(c, ctx.workflowData.ParsedTools, ctx.cleanPath)
-	var gatewayConfig *MCPGatewayRuntimeConfig
-	if ctx.workflowData.SandboxConfig != nil {
-		gatewayConfig = ctx.workflowData.SandboxConfig.MCP
-	}
-	if err := validateIntegrityReactions(ctx.workflowData.ParsedTools, ctx.workflowData.Name, ctx.workflowData, gatewayConfig); err != nil {
+	if err := validateIntegrityReactions(ctx.workflowData.ParsedTools, ctx.workflowData.Name, ctx.workflowData, ctx.workflowData.Slices.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", ctx.cleanPath, err)
 	}
 	return nil
@@ -462,7 +467,7 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 		return err
 	}
 	if frontmatterDeclaresImports(frontmatter) {
-		if err := c.withEffectiveStrictMode(frontmatter, func() error {
+		if err := c.withStrictMode(workflowData.Slices.WorkflowPolicy.Strict(), func() error {
 			return c.validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil)
 		}); err != nil {
 			return err
@@ -514,8 +519,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		return err
 	}
 	workflowData.Jobs = mergedJobs
-
-	workflowData.LabelNames = c.extractLabelNames(frontmatter)
 
 	// Use the already extracted output configuration
 	workflowData.SafeOutputs = safeOutputs
@@ -575,18 +578,8 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	if err := c.attachConnectorInputSchemas(workflowData); err != nil {
 		return err
 	}
-	if workflowData.SafeOutputs == nil && workflowData.LedgerConfig != nil && workflowData.LedgerConfig.Enabled() {
+	if workflowData.SafeOutputs == nil && workflowData.Slices.Memory.Ledger != nil && workflowData.Slices.Memory.Ledger.Enabled() {
 		workflowData.SafeOutputs = &SafeOutputsConfig{}
-	}
-
-	// Force-disable threat detection when samples replay is active. This mirrors the
-	// force-disable in extractSafeOutputsConfig, but is re-applied here because
-	// workflowData.UseSamples can become true only after imported `features.samples: true`
-	// is resolved by the workflow policy slice, which happens after the main
-	// frontmatter's safe-outputs were first extracted.
-	if workflowData.UseSamples && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
-		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled (via imports)")
-		workflowData.SafeOutputs.ThreatDetection = nil
 	}
 
 	// Apply default threat detection when safe-outputs came entirely from imports/includes
@@ -600,6 +593,13 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 			orchestratorWorkflowLog.Print("Applying default threat-detection for safe-outputs assembled from imports/includes")
 			workflowData.SafeOutputs.ThreatDetection = &ThreatDetectionConfig{}
 		}
+	}
+
+	// Force-disable threat detection when samples replay is active (including when
+	// safe-outputs or features.samples came from imports/includes).
+	if workflowData.Slices.WorkflowPolicy.UseSamples && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
+		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled")
+		workflowData.SafeOutputs.ThreatDetection = nil
 	}
 
 	// Auto-inject create-issues if safe-outputs is configured but has no non-builtin outputs.
@@ -624,9 +624,9 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// The one exception (the activation job's own info step) rewrites this again locally.
 	// RewriteExperimentsReferenceForDownstreamJobs is a no-op when there are no experiments
 	// or workflowData.Model is empty, so no extra guard is needed here.
-	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Experiments)
+	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Slices.Experiments.Variants())
 
-	if err := validateExperimentMetricReferences(workflowData.Slices.Experiments.Experiments, workflowData.Slices.Evals, workflowData.Graders); err != nil {
+	if err := validateExperimentMetricReferences(workflowData.Slices.Experiments.Experiments, workflowData.Slices.Evals, &workflowData.Slices.Graders); err != nil {
 		return fmt.Errorf("invalid experiments configuration: %w", err)
 	}
 
@@ -659,7 +659,7 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	orchestratorWorkflowLog.Print("Processing on section and filters")
 
 	var err error
-	workflowData.IssueStatusFilter, err = extractIssueStatusFilter(frontmatter)
+	workflowData.Triggers.IssueStatusFilter, err = extractIssueStatusFilter(frontmatter)
 	if err != nil {
 		return err
 	}
@@ -679,15 +679,20 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	}
 
 	// Apply pull request draft filter if specified
-	c.applyPullRequestDraftFilter(workflowData)
+	onMap := triggerMapping(frontmatter["on"])
+	c.applyPullRequestDraftFilter(workflowData, onMap)
 
 	// Apply pull request fork filter if specified
-	c.applyPullRequestForkFilter(workflowData)
+	c.applyPullRequestForkFilter(workflowData, onMap)
 
 	// Apply pull request stack filter (default: latest stacked PR only)
 	c.applyPullRequestStackFilter(workflowData, frontmatter)
 
-	// Apply label filter if specified
+	// Inline slash commands can add labeled to existing event types. Their
+	// filters were captured from the merged events during command lowering.
+	if !workflowData.Slices.Commands.Slash.Enabled() {
+		workflowData.Triggers.labelFilters = decodeLabelFilters(onMap)
+	}
 	c.applyLabelFilter(workflowData)
 
 	// Resolve activation hooks (on.steps, on.permissions, on.restore-memory, on.needs)

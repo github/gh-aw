@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 // validReactionContents is the set of valid GitHub ReactionContent enum values.
@@ -40,7 +41,7 @@ var validEndorserMinIntegrityLevels = map[GitHubIntegrityLevel]bool{
 //   - the integrity-reactions feature flag requires min-integrity to be set (defaults will be injected)
 //   - disapproval-integrity and endorser-min-integrity use valid integrity levels
 //   - the integrity-reactions feature flag requires MCPG >= v0.2.18
-func validateIntegrityReactions(tools *Tools, workflowName string, data *WorkflowData, gatewayConfig *MCPGatewayRuntimeConfig) error {
+func validateIntegrityReactions(tools *Tools, workflowName string, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) error {
 	if tools == nil || tools.GitHub == nil {
 		return nil
 	}

@@ -205,7 +205,7 @@ func TestPrintGuardPolicyDryRunReport_PRContentAdvisory(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tools := map[string]any{"github": tt.github}
-			data := &workflow.WorkflowData{On: tt.on, Tools: tools, ParsedTools: workflow.NewTools(tools)}
+			data := &workflow.WorkflowData{Triggers: workflow.TriggerSummary{YAML: tt.on}, Tools: tools, ParsedTools: workflow.NewTools(tools)}
 			output := captureStderrForGuardPolicyReportTest(func() {
 				printGuardPolicyDryRunReport("test.md", data, true)
 			})

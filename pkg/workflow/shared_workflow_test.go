@@ -147,7 +147,7 @@ This is a main workflow with an on trigger.
 	}
 
 	// Verify the 'on' field was processed
-	if workflowData.On == "" {
+	if workflowData.Triggers.YAML == "" {
 		t.Error("Expected 'On' field to be populated in WorkflowData")
 	}
 }

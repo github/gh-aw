@@ -816,8 +816,8 @@ func TestBuildGitHubScriptStepNoWorkingDirectory(t *testing.T) {
 func TestBuildGitHubScriptStepWorkflowCallArtifactPrefix(t *testing.T) {
 	compiler := &Compiler{}
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "workflow_call",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "workflow_call"},
 	}
 
 	config := GitHubScriptStepConfig{
@@ -848,8 +848,8 @@ func TestBuildGitHubScriptStepWorkflowCallArtifactPrefix(t *testing.T) {
 func TestBuildGitHubScriptStepNonWorkflowCallNoArtifactPrefix(t *testing.T) {
 	compiler := &Compiler{}
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "issues",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "issues"},
 	}
 
 	config := GitHubScriptStepConfig{

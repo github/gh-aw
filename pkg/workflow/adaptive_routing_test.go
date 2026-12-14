@@ -110,8 +110,8 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	require.NoError(t, off.err)
 	on := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", ""), `{"model_routing": {"adaptive": true}}`, nil)
 	require.NoError(t, on.err)
-	require.True(t, on.data.AdaptiveRouting)
-	require.Nil(t, on.data.RepoMemoryConfig)
+	require.True(t, on.data.Slices.ModelPolicy.AdaptiveRouting)
+	require.Nil(t, on.data.Slices.Memory.Repo)
 	require.NotContains(t, off.lock, "push_routing_history")
 	assert.NotContains(t, on.lock, "push_repo_memory")
 	assert.NotContains(t, on.lock, "repo_memory_prompt")
@@ -368,8 +368,8 @@ func TestAdaptiveRoutingCompileAndPrepare(t *testing.T) {
 	)
 	compiled := compileAdaptiveRouting(t, source, "", nil)
 	require.NoError(t, compiled.err)
-	require.True(t, compiled.data.AdaptiveRouting)
-	require.Nil(t, compiled.data.RepoMemoryConfig)
+	require.True(t, compiled.data.Slices.ModelPolicy.AdaptiveRouting)
+	require.Nil(t, compiled.data.Slices.Memory.Repo)
 
 	jobs := lockJobs(t, compiled.lock)
 	assert.NotContains(t, jobs, "push_repo_memory")
@@ -426,7 +426,7 @@ func TestAdaptiveRoutingRequiresCompatibleAWFAndAPIProxy(t *testing.T) {
 
 			defaulted := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", config), `{"model_routing":{"adaptive":true}}`, nil)
 			require.NoError(t, defaulted.err)
-			assert.False(t, defaulted.data.AdaptiveRouting)
+			assert.False(t, defaulted.data.Slices.ModelPolicy.AdaptiveRouting)
 			assert.NotContains(t, defaulted.stderr, "adaptive routing")
 			assert.NotContains(t, defaulted.lock, "adaptiveSummaryFile")
 			assert.NotContains(t, defaulted.lock, prepareRoutingHistoryStepID)
@@ -492,7 +492,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				data, stderr, warnings, err := compileWithStderr(t, tc.onSection, tc.frontmatter, tc.repoCfg)
 				require.NoError(t, err)
-				assert.True(t, data.AdaptiveRouting)
+				assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
 				assert.NotContains(t, stderr, "skips")
 				assert.Zero(t, warnings)
 			})
@@ -506,7 +506,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			"",
 		)
 		require.NoError(t, err)
-		assert.True(t, data.AdaptiveRouting)
+		assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
 		assert.Contains(t, stderr, "model-routing.adaptive on reviewer skips pull_request_review runs")
 		assert.NotContains(t, stderr, "skips pull_request,")
 		assert.Positive(t, warnings)
@@ -517,7 +517,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			`{"model_routing":{"adaptive":true}}`,
 		)
 		require.NoError(t, defErr)
-		assert.True(t, defData.AdaptiveRouting)
+		assert.True(t, defData.Slices.ModelPolicy.AdaptiveRouting)
 		assert.NotContains(t, defStderr, "skips")
 	})
 
@@ -528,7 +528,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			`{"model_routing":{"adaptive":true}}`,
 		)
 		require.NoError(t, err)
-		assert.False(t, data.AdaptiveRouting)
+		assert.False(t, data.Slices.ModelPolicy.AdaptiveRouting)
 		assert.NotContains(t, stderr, "adaptive routing")
 		assert.Zero(t, warnings)
 	})
@@ -540,7 +540,7 @@ func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 			"",
 		)
 		require.NoError(t, err)
-		assert.True(t, data.AdaptiveRouting)
+		assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
 		assert.NotContains(t, stderr, "skips")
 	})
 }
@@ -582,7 +582,7 @@ func TestAdaptiveRoutingPreservesExplicitPermissionDenialsAndRuntimeBypass(t *te
 
 			got := compile("", `{"model_routing":{"adaptive":true}}`)
 			require.NoError(t, got.err)
-			assert.False(t, got.data.AdaptiveRouting)
+			assert.False(t, got.data.Slices.ModelPolicy.AdaptiveRouting)
 			assert.NotContains(t, got.stderr, "adaptive routing")
 			assert.NotContains(t, got.lock, prepareRoutingHistoryStepID)
 			assert.NotContains(t, got.lock, pushRoutingHistoryJobName)
@@ -704,7 +704,7 @@ func TestAdaptiveRoutingDryRunOmitsWriterJob(t *testing.T) {
 			}
 		})
 		require.NoError(t, err)
-		assert.True(t, data.AdaptiveRouting, "dry-run compilation must not mutate parsed WorkflowData")
+		assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting, "dry-run compilation must not mutate parsed WorkflowData")
 		jobs := lockJobs(t, lock)
 		if dryRun {
 			assert.NotContains(t, jobs, pushRoutingHistoryJobName, "dry-run compilation must omit push_routing_history rather than leaving a skipped job")
@@ -735,7 +735,7 @@ func TestAdaptiveRoutingDryRunOmitsWriterJob(t *testing.T) {
 		}
 	})
 	require.NoError(t, err)
-	assert.True(t, defaultData.AdaptiveRouting)
+	assert.True(t, defaultData.Slices.ModelPolicy.AdaptiveRouting)
 	assert.NotContains(t, lockJobs(t, defaultLock), pushRoutingHistoryJobName)
 
 	// Validation of ineligible explicit settings still runs under --dry-run.
@@ -955,7 +955,7 @@ func TestAdaptiveRoutingRequiresAWFConfig(t *testing.T) {
 	_, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
 	require.ErrorContains(t, err, "adaptive routing requires an AWF config")
 
-	compiled.data.AdaptiveRouting = false
+	compiled.data.Slices.ModelPolicy.AdaptiveRouting = false
 	setup, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
 	require.NoError(t, err)
 	require.Empty(t, setup)
@@ -992,7 +992,7 @@ func TestAdaptiveRoutingPiEngine(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				compiled := compileAdaptiveRouting(t, piSource(tc.engineBlock, tc.extra), tc.repoConfig, nil)
 				require.NoError(t, compiled.err)
-				require.True(t, compiled.data.AdaptiveRouting)
+				require.True(t, compiled.data.Slices.ModelPolicy.AdaptiveRouting)
 
 				jobs := lockJobs(t, compiled.lock)
 				require.Contains(t, jobs, "evals")
@@ -1040,7 +1040,7 @@ func TestAdaptiveRoutingPiEngine(t *testing.T) {
 
 				defaulted := compileAdaptiveRouting(t, piSource("engine: pi\n", tc.extra), `{"model_routing": {"adaptive": true}}`, nil)
 				require.NoError(t, defaulted.err)
-				assert.False(t, defaulted.data.AdaptiveRouting)
+				assert.False(t, defaulted.data.Slices.ModelPolicy.AdaptiveRouting)
 				assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
 			})
 		}

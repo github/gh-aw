@@ -93,6 +93,21 @@ type RepoLedgerCompactionConfig struct {
 	MaxSegments int `yaml:"max-segments,omitempty" json:"maxSegments"`
 }
 
+// LedgerEntry returns a copy of the first repo-memory entry that declares a
+// legacy ledger projection, or nil if none does.
+func (c *RepoConfig) LedgerEntry() *RepoEntry {
+	if c == nil {
+		return nil
+	}
+	for _, entry := range c.Memories {
+		if entry.Ledger != nil {
+			cp := entry
+			return &cp
+		}
+	}
+	return nil
+}
+
 // GitHubAppForRead returns the GitHub App used for reading this repo memory.
 func (e RepoEntry) GitHubAppForRead() *githubapp.Config {
 	if e.GitHubAppRead != nil {

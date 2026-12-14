@@ -95,7 +95,7 @@ func TestCodexNativeConfigStructuralOverrides(t *testing.T) {
 func TestCodexWebFetchNativeConfigDefaults(t *testing.T) {
 	data := &WorkflowData{
 		Tools:               map[string]any{"web-fetch": nil},
-		SandboxConfig:       &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		Slices:              FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		ToolsTimeout:        "90",
 		ToolsStartupTimeout: "180",
 		EngineConfig:        &EngineConfig{ID: "codex", Config: "[mcp_servers.web-fetch]\ntool_timeout_sec = 240\n"},
@@ -128,8 +128,8 @@ func TestCodexStandaloneWebSearchProvider(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", LLMProvider: test.provider},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}, HostedWeb: test.policy},
+				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: test.provider},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}, HostedWeb: test.policy}},
 			}
 			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
@@ -499,9 +499,9 @@ func TestCodexExecutionEnvKeepsValidatedCodexHomeAfterOverrides(t *testing.T) {
 			ID:  "codex",
 			Env: map[string]string{"CODEX_HOME": "/tmp/outside-codex"},
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Env: map[string]string{"CODEX_HOME": constants.TmpGhAwDir + "/agent-codex"}},
-		},
+		}},
 	}
 
 	env := NewCodexEngine().buildCodexExecutionEnv(data, false, false, "MODEL")
@@ -533,8 +533,8 @@ func TestCodexNativeConfigValidation(t *testing.T) {
 	} {
 		t.Run(config, func(t *testing.T) {
 			_, err := NewCodexEngine().buildNativeConfig(&WorkflowData{
-				EngineConfig:       &EngineConfig{Config: config},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				EngineConfig: &EngineConfig{Config: config},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}, []string{"github"})
 			require.Error(t, err)
 		})
@@ -558,9 +558,9 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := compiler.validateCodexCompatibility(&WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", LLMProvider: test.provider},
-				Model:              test.model,
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: test.firewall}},
+				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: test.provider},
+				Model:        test.model,
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: test.firewall}}},
 			})
 			if test.wantErr == "" {
 				require.NoError(t, err)
@@ -577,7 +577,7 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 		Name:         "plugins-order",
 		AI:           "codex",
 		EngineConfig: &EngineConfig{ID: "codex"},
-		Plugins:      []string{"octo-org/agent-plugin@" + testPluginSHA},
+		Slices:       testPluginSlices("octo-org/agent-plugin@" + testPluginSHA),
 	}
 	var generated strings.Builder
 	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, false)

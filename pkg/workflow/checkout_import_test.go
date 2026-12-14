@@ -341,7 +341,7 @@ imports:
 	data, err := compiler.ParseWorkflowFile("main.md")
 	require.NoError(t, err)
 
-	assert.True(t, data.IsPullRequestTarget)
+	assert.True(t, data.Triggers.pullRequestTargetOnly())
 	assert.False(t, data.Slices.Checkout.Disabled, "Imported checkout should prevent pull_request_target auto-disable")
 	require.Len(t, data.Slices.Checkout.Entries, 1)
 	assert.Equal(t, "org/target-repo", data.Slices.Checkout.Entries[0].Repository)

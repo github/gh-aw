@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -46,8 +47,8 @@ func TestExternalDetectorSDKVersionMetadata(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:       "claude",
-				Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true},
+				AI:     "claude",
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -140,8 +141,8 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 
 	t.Run("inline detection does not record an SDK version", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:       "claude",
-			Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false},
+			AI:     "claude",
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
@@ -184,7 +185,7 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		require.NoError(t, os.WriteFile(explicitPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		explicitData := &WorkflowData{
 			Name:              "explicit",
-			On:                "on:\n  workflow_dispatch:",
+			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
 			AI:                "copilot",
 			EngineConfig:      &EngineConfig{ID: "copilot"},
 			RunsOn:            "runs-on:\n  - self-hosted\n  - linux",
@@ -214,7 +215,7 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		require.NoError(t, os.WriteFile(defaultPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		defaultData := &WorkflowData{
 			Name:              "default",
-			On:                "on:\n  workflow_dispatch:",
+			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
 			AI:                "copilot",
 			EngineConfig:      &EngineConfig{ID: "copilot"},
 			ParsedFrontmatter: &FrontmatterConfig{},

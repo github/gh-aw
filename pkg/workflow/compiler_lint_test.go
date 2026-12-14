@@ -237,8 +237,8 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 		validate          bool
 	}{
 		{name: "validation bypassed"},
-		{name: "equivalent warning emitted", validate: true, validatedOn: "on: pull_request_target"},
-		{name: "validator returned without warning", validate: true, validatedOn: "on: workflow_dispatch"},
+		{name: "equivalent warning emitted", validate: true, validatedOn: "pull_request_target"},
+		{name: "validator returned without warning", validate: true, validatedOn: "workflow_dispatch"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			document, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
@@ -246,7 +246,7 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 			data := &WorkflowData{
 				SourceDocument: document, RawFrontmatter: document.Frontmatter,
 				ParsedFrontmatter: &FrontmatterConfig{},
-				On:                tt.validatedOn, Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
+				Triggers:          summarizeTriggers(map[string]any{"on": tt.validatedOn}), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
 			}
 			compiler := NewCompiler(WithLint(true))
 			compiler.SetSkipValidation(true)
@@ -267,7 +267,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	data := &WorkflowData{
 		SourceDocument: document, RawFrontmatter: document.Frontmatter,
 		ParsedFrontmatter: &FrontmatterConfig{},
-		On:                "on: pull_request_target", Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
+		Triggers:          summarizeTriggers(document.Frontmatter), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
 	}
 	compiler := NewCompiler(WithLint(true))
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
@@ -286,13 +286,15 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	compiler.ResetWarningCount()
 	trigger := document.Frontmatter["on"].(map[string]any)["pull_request_target"].(map[string]any)
 	trigger["acknowledge-risk"] = true
+	data.Triggers = summarizeTriggers(document.Frontmatter)
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
 	require.Zero(t, compiler.GetWarningCount())
 
 	// Revalidate the same data in non-strict mode: only lint emits the advisory.
 	delete(trigger, "acknowledge-risk")
-	data.RawFrontmatter["strict"] = false
+	data.Triggers = summarizeTriggers(document.Frontmatter)
+	data.Slices.WorkflowPolicy.StrictDisabled = true
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
 	require.NoError(t, compiler.lintCompiledWorkflow(data, content, "test.md"))
 	require.Equal(t, 1, compiler.GetWarningCount())
@@ -760,7 +762,18 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				require.NoError(t, os.MkdirAll(configDir, 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(configDir, "aw.json"), []byte(`{"strict":true}`), 0o600))
 			}
-			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.FrontmatterResult().Frontmatter, ParsedFrontmatter: &FrontmatterConfig{}}
+			parseCompiler := NewCompiler()
+			parseCompiler.SetStrictMode(policy == "authored")
+			resolvedPolicy, err := parseCompiler.resolveWorkflowPolicy(document.FrontmatterResult().Frontmatter, nil)
+			require.NoError(t, err)
+			data := &WorkflowData{
+				SourceDocument:    document,
+				RawFrontmatter:    document.FrontmatterResult().Frontmatter,
+				ParsedFrontmatter: &FrontmatterConfig{},
+				Slices:            FeatureSlices{WorkflowPolicy: resolvedPolicy},
+			}
+			compiler.resetForCompile(data, "test.md")
+			defer compiler.clearCompileState()
 			err = compiler.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)

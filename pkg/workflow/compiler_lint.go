@@ -94,7 +94,7 @@ func (c *Compiler) omitCompilerLintWarning(data *WorkflowData, diagnostic workfl
 	}
 	// Deduplicate CTR-008 only when validation emitted the equivalent warning.
 	if diagnostic.RuleID == "dangerous-triggers" && diagnostic.ThreatRuleID == "CTR-008" &&
-		data.pullRequestTargetWarned {
+		data.Triggers.pullRequestTargetWarned {
 		return true
 	}
 	_, exemptCheckout := checkouts[diagnostic.Path]
@@ -127,8 +127,8 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		}
 	}
 	var resolvedAgentSandbox *bool
-	if data.SandboxConfig != nil {
-		enabled := isSandboxEnabled(data.SandboxConfig, data.NetworkPermissions)
+	if data.Slices.Sandbox.Configured() {
+		enabled := isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network)
 		resolvedAgentSandbox = &enabled
 	}
 	input := workflowlint.Input{
@@ -221,7 +221,7 @@ func (c *Compiler) lintPolicyDocument(data *WorkflowData) *aw.Document {
 	}
 	document := *data.SourceDocument
 	document.Frontmatter = data.SourceDocument.FrontmatterResult().Frontmatter
-	document.Frontmatter["strict"] = c.effectiveStrictMode(data.RawFrontmatter)
+	document.Frontmatter["strict"] = c.workflowStrict(data)
 	return &document
 }
 

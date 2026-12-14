@@ -106,34 +106,8 @@ type (
 	DynamicEnclaveQuotas         = enclaves.DynamicQuotas
 )
 
-// resolveEnclaves decodes the main workflow's enclaves section and captures the
-// narrow workflow_dispatch-only trigger fact at the parse boundary so enclave
-// runtime validation never reads RawFrontmatter later.
 func resolveEnclaves(frontmatter map[string]any) (enclaves.Config, error) {
-	cfg, err := decodeSection(frontmatter, enclaves.FieldName, enclaves.Decode)
-	if err != nil {
-		return enclaves.Config{}, err
-	}
-	if !cfg.Enabled() {
-		return enclaves.Config{}, nil
-	}
-	cfg.WorkflowDispatchOnly = isWorkflowDispatchOnlyTrigger(frontmatter["on"])
-	return cfg, nil
-}
-
-// isWorkflowDispatchOnlyTrigger reports whether the raw frontmatter "on" value
-// declares only workflow_dispatch with no other triggers or on.* options.
-func isWorkflowDispatchOnlyTrigger(onVal any) bool {
-	switch triggers := onVal.(type) {
-	case string:
-		return triggers == "workflow_dispatch"
-	case map[string]any:
-		if len(triggers) == 1 {
-			_, ok := triggers["workflow_dispatch"]
-			return ok
-		}
-	}
-	return false
+	return decodeSection(frontmatter, enclaves.FieldName, enclaves.Decode)
 }
 
 func enclaveGitHubMCPAgentPolicy(workflowData *WorkflowData) MCPGatewayAgentPolicy {

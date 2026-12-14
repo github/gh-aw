@@ -189,7 +189,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 	// --use-samples (hidden) replaces the agent step with a deterministic driver
 	// that replays the workflow's safe-outputs `samples` frontmatter entries
 	// through the safe-outputs MCP server. The engine is never invoked.
-	if data.UseSamples {
+	if data.Slices.WorkflowPolicy.UseSamples {
 		compilerYamlLog.Printf("Replacing engine execution with samples replay driver: engine=%s", engine.GetID())
 		c.generateSamplesReplayStep(yaml, data, logFile)
 		return
@@ -256,7 +256,7 @@ func (c *Compiler) generateLogParsing(yaml *strings.Builder, data *WorkflowData,
 	// GetExecutionSteps. In samples mode GetExecutionSteps is skipped, so the
 	// script is never materialized; suppress the parse step to avoid
 	// MODULE_NOT_FOUND failures.
-	if data.UseSamples {
+	if data.Slices.WorkflowPolicy.UseSamples {
 		if _, ok := engine.(*BehaviorDefinedEngine); ok {
 			compilerYamlLog.Printf("Skipping log parsing for behavior-defined engine %s in samples mode (script not materialized)", engine.GetID())
 			return
@@ -637,7 +637,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		}
 
 		pluginInstallSteps := getEnginePluginInstallationStepsWithPins(engine, data, pins)
-		for i, ref := range data.PluginReferences {
+		for i, ref := range data.Slices.Plugins.References {
 			if ref.GitHubApp == nil {
 				continue
 			}
@@ -721,7 +721,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	}
 	// Restore the engine-specific skills directory when inline skills are enabled or when
 	// explicit frontmatter skills were installed during activation.
-	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) || len(data.Skills) > 0 {
+	if isFeatureEnabled(constants.FeatureFlag("inline-agents"), data) || data.Slices.Skills.Enabled() {
 		generateRestoreInlineSkillsStep(yaml, data, c.engineRegistry)
 	}
 
@@ -911,6 +911,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
+	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for redaction")
 	c.generateDurableFileStage(yaml, data)
 	redactionSources := yaml.String()
 	if data.Slices.LSP.StructuralDiffs {

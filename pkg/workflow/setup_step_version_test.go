@@ -150,18 +150,17 @@ func TestGenerateSetupStepIncludesAWContextForCallAndDispatchTriggers(t *testing
 	}{
 		{
 			name:        "workflow_dispatch",
-			on:          "\"on\":\n  workflow_dispatch:\n",
+			on:          "workflow_dispatch",
 			wantContext: true,
 		},
 		{
 			name:        "workflow_call",
-			on:          "\"on\":\n  workflow_call:\n",
+			on:          "workflow_call",
 			wantContext: true,
 		},
 		{
-			name: "schedule only",
-			on: "\"on\":\n  schedule:\n" +
-				"    - cron: '0 0 * * *'\n",
+			name:        "schedule only",
+			on:          "schedule",
 			wantContext: false,
 		},
 	}
@@ -171,7 +170,7 @@ func TestGenerateSetupStepIncludesAWContextForCallAndDispatchTriggers(t *testing
 			t.Run(string(mode)+"/"+tt.name, func(t *testing.T) {
 				c := NewCompiler()
 				c.SetActionMode(mode)
-				data := &WorkflowData{Name: "my-workflow", On: tt.on}
+				data := &WorkflowData{Name: "my-workflow", Triggers: summarizeTriggers(map[string]any{"on": tt.on})}
 
 				combined := strings.Join(c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
 				if tt.wantContext && !strings.Contains(combined, "GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}") {
@@ -196,12 +195,12 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 			name: "firewall enabled with explicit version",
 			data: &WorkflowData{
 				Name: "my-workflow",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v1.2.3-awf",
 					},
-				},
+				}},
 			},
 			expectedVersion: "v1.2.3-awf",
 		},
@@ -209,11 +208,11 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 			name: "firewall enabled with default version",
 			data: &WorkflowData{
 				Name: "my-workflow",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 					},
-				},
+				}},
 			},
 			expectedVersion: string(constants.DefaultFirewallVersion),
 		},
@@ -221,17 +220,17 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 			name: "sandbox agent version overrides firewall version",
 			data: &WorkflowData{
 				Name: "my-workflow",
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
-				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						Type:    SandboxTypeAWF,
-						Version: "v9.9.9-awf",
-					},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
+						},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							Type:    SandboxTypeAWF,
+							Version: "v9.9.9-awf",
+						},
+					}},
 			},
 			expectedVersion: "v9.9.9-awf",
 		},
@@ -239,11 +238,11 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 			name: "firewall disabled does not inject GH_AW_INFO_AWF_VERSION",
 			data: &WorkflowData{
 				Name: "my-workflow",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: false,
 					},
-				},
+				}},
 			},
 			expectNoAWFLine: true,
 		},

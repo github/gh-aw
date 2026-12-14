@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
 // compiler_activation_permissions contains activation permission calculation and app-token minting gates.
@@ -64,10 +66,10 @@ func buildActivationAppTokenPermissions(ctx *activationJobBuildContext) *Permiss
 func addActivationAppInteractionPermissions(appPerms *Permissions, ctx *activationJobBuildContext) {
 	addActivationInteractionPermissions(
 		appPerms,
-		ctx.interactionPermissionsOptions(ctx.data.On),
+		ctx.interactionPermissionsOptions(ctx.data.Triggers.YAML),
 	)
-	if ctx.data.CommandCentralized && (ctx.hasReaction || ctx.hasStatusComment) {
-		syntheticOn := buildCentralizedCommandOnSection(ctx.data.CommandEvents)
+	if ctx.data.Slices.Commands.Slash.Centralized && (ctx.hasReaction || ctx.hasStatusComment) {
+		syntheticOn := buildCentralizedCommandOnSection(ctx.data.Slices.Commands.Slash.Events)
 		if syntheticOn != "" {
 			addActivationInteractionPermissions(
 				appPerms,
@@ -75,7 +77,7 @@ func addActivationAppInteractionPermissions(appPerms *Permissions, ctx *activati
 			)
 		}
 	}
-	if hasWorkflowCallTrigger(ctx.data.On) && (ctx.hasReaction || ctx.hasStatusComment) {
+	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) && (ctx.hasReaction || ctx.hasStatusComment) {
 		addActivationInteractionPermissions(
 			appPerms,
 			ctx.interactionPermissionsOptions(""),
@@ -128,7 +130,7 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 	}
 	// Preserve existing activation permissions outside broker mode. Broker previews
 	// use only the local picker and must not receive broker OIDC credentials.
-	if ctx.data.ExperimentsStorage != ExperimentsStorageBroker || usesExperimentsBroker(ctx.data) || ctx.data.Slices.RunGating.Admission || usesTokenBrokerSafeOutputs(ctx.data) {
+	if ctx.data.Slices.Experiments.EffectiveStorage() != experiments.StorageBroker || usesExperimentsBroker(ctx.data) || ctx.data.Slices.RunGating.Admission || usesTokenBrokerSafeOutputs(ctx.data) {
 		permsMap[PermissionIdToken] = PermissionWrite
 	}
 	if workQueueRequiresAssignment(ctx.data) {
@@ -143,7 +145,7 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 	if c.activationBlockedVersionIssueEnabled(ctx) {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
-	addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(ctx.data.On))
+	addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(ctx.data.Triggers.YAML))
 	return permsMap
 }
 
@@ -191,8 +193,9 @@ func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) 
 }
 
 func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
-	if ctx.data.CommandCentralized && ctx.data.NeedsTextOutput {
-		for _, event := range FilterCommentEvents(ctx.data.CommandEvents) {
+	slash := ctx.data.Slices.Commands.Slash
+	if slash.Centralized && ctx.data.NeedsTextOutput {
+		for _, event := range FilterCommentEvents(slash.Events) {
 			var scope PermissionScope
 			switch event.EventName {
 			case "issues", "issue_comment":
@@ -213,8 +216,8 @@ func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[Permi
 	// workflow_dispatch, so addActivationInteractionPermissionsMap above cannot detect the
 	// original event types and skips write permissions. Supplement with a synthetic section
 	// built from the declared command events so reactions and status-comments work correctly.
-	if ctx.data.CommandCentralized && (ctx.hasReaction || ctx.hasStatusComment) {
-		syntheticOn := buildCentralizedCommandOnSection(ctx.data.CommandEvents)
+	if slash.Centralized && (ctx.hasReaction || ctx.hasStatusComment) {
+		syntheticOn := buildCentralizedCommandOnSection(slash.Events)
 		if syntheticOn != "" {
 			addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(syntheticOn))
 		}
@@ -233,7 +236,7 @@ func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[Permi
 // Because the caller event type is unknown at compile time, this path always uses the broad
 // fallback (addBroadActivationInteractionPermissions) instead of event-aware trigger parsing.
 func (c *Compiler) addWorkflowCallActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
-	if !hasWorkflowCallTrigger(ctx.data.On) {
+	if !hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		return
 	}
 	if !ctx.hasReaction && !ctx.hasStatusComment {

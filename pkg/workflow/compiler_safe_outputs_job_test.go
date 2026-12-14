@@ -15,7 +15,10 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -298,7 +301,7 @@ func TestSafeOutputsPRLifecyclePermissions(t *testing.T) {
 	for _, trigger := range []string{"pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call", "issues", "schedule"} {
 		t.Run(trigger, func(t *testing.T) {
 			data := &WorkflowData{
-				On:          "on:\n  " + trigger + ":",
+				Triggers:    TriggerSummary{YAML: "on:\n  " + trigger + ":"},
 				SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
 			}
 			permissions, _ := safeOutputsJobPermissions(data)
@@ -654,13 +657,12 @@ func TestBuildConsolidatedSafeOutputsJobConcurrencyGroup(t *testing.T) {
 			compiler.jobManager = NewJobManager()
 
 			workflowData := &WorkflowData{
-				Name:                tt.name,
-				CommentMemoryConfig: tt.commentMemory,
-				Features:            tt.features,
+				Name: tt.name,
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues:     &CreateIssuesConfig{TitlePrefix: "[Test] "},
 					ConcurrencyGroup: tt.concurrencyGroup,
 				},
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}, Memory: memory.Config{Comment: tt.commentMemory}},
 			}
 
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(workflowData, string(constants.AgentJobName), "test-workflow.md")
@@ -1180,11 +1182,19 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "with slash command and placeholder",
 			workflowData: &WorkflowData{
-				Name:               "Test Workflow",
-				Command:            []string{"review-bot"},
-				LabelCommand:       []string{"deploy"},
-				CommandPlaceholder: "to review this PR",
-				SafeOutputs:        &SafeOutputsConfig{},
+				Name: "Test Workflow",
+				Slices: FeatureSlices{
+					Commands: commands.Config{
+						Slash: commands.SlashConfig{
+							Names:       []string{"review-bot"},
+							Placeholder: "to review this PR",
+						},
+						Label: commands.LabelConfig{
+							Names: []string{"deploy"},
+						},
+					},
+				},
+				SafeOutputs: &SafeOutputsConfig{},
 			},
 			workflowID: "test-workflow",
 			expectedVars: map[string]string{
@@ -2000,8 +2010,8 @@ func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
@@ -2038,8 +2048,8 @@ func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *tes
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
@@ -2350,8 +2360,8 @@ func TestCreateCodeScanningAlertUploadJobWorkflowCallDependsOnActivation(t *test
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{},
 		},
