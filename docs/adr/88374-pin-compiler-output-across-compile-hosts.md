@@ -1,6 +1,6 @@
 # Pin compiler output across file, string, and verification hosts with an offline golden contract
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88374](https://github.com/github/gh-aw/pull/88374)
@@ -40,7 +40,7 @@ Constraints:
 
 - **Extend the normalized browser and Wasm goldens.** Rejected. Normalizing firewall payloads and digests is the gap this decision closes, so adding fields there would keep the same blind spot.
 - **Require identical output on all three hosts.** Rejected. Issue #88366 lists this as a non-goal, and the hosts' policies differ. Only the file host writes a lock file.
-- **Store full YAML snapshots inline.** Rejected. The golden's stderr shows emitted YAML of 104.6 KB, 127.7 KB, and 170.3 KB for three fixtures. Inline snapshots of that size would be impractical to review, so the golden stores hashes.
+- **Store full YAML snapshots inline.** Rejected. Full snapshots would be impractical to review, so the golden stores hashes.
 - **Rely on `make recompile` lock-file diffs.** Rejected. That check covers only the file path and does not exercise the string or verification hosts.
 
 ## Consequences
@@ -57,3 +57,5 @@ Negative:
 - The golden stores only SHA-256 digests of the YAML. A changed hash shows that bytes changed but not what changed, so a reviewer must regenerate the output locally to inspect it.
 - Engine release metadata is stubbed. The golden records the offline `engine.cooldown` warning for the copilot fixtures on the string and verification hosts, so the online cooldown validation path is not exercised here.
 - The child-process wrapper's environment list must stay in sync with any new environment variable that affects compilation.
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
