@@ -1303,13 +1303,14 @@ describe("push_routing_history saves", () => {
         generation: { hash: GENERATION, since_run: 1 },
         last_run: 300,
         reconciled_through: 0,
-        unexplained: 2,
-        unexplained_window: { runs: Array.from({ length: 50 }, (_, i) => 251 + i), charged: [251, 252] },
+        unexplained: 3,
+        // A legacy 50-entry window: only #291 and #292 fall in the newest 10, and the save trims to 10.
+        unexplained_window: { runs: Array.from({ length: 50 }, (_, i) => 251 + i), charged: [251, 291, 292] },
       },
       []
     );
     await save(remote, 301, "success", { generation: edited ? `${"c".repeat(64)}:${"d".repeat(64)}` : GENERATION });
-    expect(remoteState(remote)).toMatchObject({ unexplained: 1, reconciled_through: 0 });
+    expect(remoteState(remote)).toMatchObject({ unexplained: 1, reconciled_through: 0, unexplained_window: { runs: Array.from({ length: 10 }, (_, i) => 292 + i), charged: [292] } });
     const summary = global.core.summary.addRaw.mock.calls.map(([text]) => text).join("\n");
     expect(summary).toContain("reconciliation_unverified");
     expect(summary).not.toContain("exploration resumed");
@@ -1318,7 +1319,7 @@ describe("push_routing_history saves", () => {
 
   it("ages the window using eligible clean runs and unsaved agent runs without definition lookups", async () => {
     const remote = bareRemote();
-    // Seed 49 runs #2..#50 with 2 charges (#7 and #30), so exploration is paused.
+    // Seed 10 runs #41..#50 with 2 charges (#44 and #47), so exploration is paused.
     seedHistory(
       remote,
       {
@@ -1329,8 +1330,8 @@ describe("push_routing_history saves", () => {
         unresolved_runs: [],
         unexplained: 2,
         unexplained_window: {
-          runs: Array.from({ length: 49 }, (_, i) => 2 + i),
-          charged: [7, 30],
+          runs: Array.from({ length: 10 }, (_, i) => 41 + i),
+          charged: [44, 47],
         },
       },
       []
@@ -1356,15 +1357,15 @@ describe("push_routing_history saves", () => {
     await save(remote, 60, "success", { github });
     expect(github.calls.contents).toEqual([]);
     expect(github.calls.jobs).toEqual([9051, 9057, 9058, 9059]);
-    // #55..#58 cover their positions without aging out #7.
+    // #55..#58 cover their positions without aging out #47.
     const state = remoteState(remote);
     expect(state.reconciled_through).toBe(60);
     expect(state.unexplained_window).toEqual({
-      runs: [...Array.from({ length: 48 }, (_, i) => 7 + i), 59, 60],
-      charged: [7, 30, 51],
+      runs: [...Array.from({ length: 8 }, (_, i) => 47 + i), 59, 60],
+      charged: [47, 51],
     });
     expect(state.unexplained_window).not.toHaveProperty("unverified");
-    expect(state.unexplained).toBe(3);
+    expect(state.unexplained).toBe(2);
     expect(remoteRuns(remote)).toMatchObject([
       { number: 51, generation: null, unexplained: true, note: "unsaved" },
       { number: 59, generation: null, unexplained: false, note: "no_agent" },
@@ -1602,13 +1603,13 @@ describe("push_routing_history saves", () => {
 
     expect(githubPage2.calls.lists).toHaveLength(2);
     // #4880 is recorded as unsaved in runs.jsonl, while the 120 newer clean runs (#4881..#5000)
-    // displace it from the 50-run sliding window (#4951..#5000) so unexplained stays 0.
+    // displace it from the 10-run sliding window (#4991..#5000) so unexplained stays 0.
     expect(remoteState(remote)).toMatchObject({
       last_run: 5000,
       reconciled_through: 5000,
       unresolved_runs: [],
       unexplained: 0,
-      unexplained_window: { runs: Array.from({ length: 50 }, (_, i) => 4951 + i), charged: [] },
+      unexplained_window: { runs: Array.from({ length: 10 }, (_, i) => 4991 + i), charged: [] },
     });
     expect(remoteRuns(remote).filter(line => line.number === 4880)).toEqual([expect.objectContaining({ number: 4880, note: "unsaved", unexplained: false })]);
 
@@ -2713,6 +2714,23 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(push).not.toHaveBeenCalled();
     expect(remoteHead(remote)).toBe(headBefore);
     expect(remoteState(remote)).toEqual(retiredState);
+  });
+
+  it.each([
+    ["over the 50-entry read bound", { unexplained_window: { runs: Array.from({ length: 51 }, (_, i) => 50 + i), charged: [] } }],
+    ["duplicate run numbers", { unexplained_window: { runs: [98, 99, 99, 100], charged: [] } }],
+    ["a charge outside the window", { unexplained_window: { runs: [99, 100], charged: [97] } }],
+    ["a non-integer reset fence", { reset_after_run: "9", unexplained_window: { runs: [99, 100], charged: [] } }],
+  ])("fails closed on a persisted unexplained_window with %s without mutating the branch", async (_name, patch) => {
+    const remote = bareRemote();
+    const badState = { ...emptyState("triage"), generation: { hash: GENERATION, since_run: 1 }, last_run: 100, reconciled_through: 100, unresolved_runs: [], unexplained: 0, ...patch };
+    seedHistory(remote, badState, []);
+    const headBefore = remoteHead(remote);
+    const push = vi.fn();
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(/invalid unexplained_window; invalid v3 state\.json for triage/);
+    expect(push).not.toHaveBeenCalled();
+    expect(remoteHead(remote)).toBe(headBefore);
+    expect(remoteState(remote)).toEqual(badState);
   });
 
   it("rejects v2 history during push-conflict retry without overwriting it", async () => {

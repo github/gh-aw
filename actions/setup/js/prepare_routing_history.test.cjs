@@ -1520,6 +1520,14 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(resumedFromStaleTally.explore).toMatchObject({ allowed: true, reason: "clear" });
 
+    // A legacy 50-entry window counts only charges among its newest 10 runs (#42..#51).
+    const legacyRun = { workflow: "triage", run: { id: "5202", number: 52, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" };
+    const agedOut = { ...valid, unexplained: 2, unexplained_window: { runs: valid.unexplained_window.runs, charged: [10, 41] } };
+    expect(isValidPersistedState(agedOut, "triage")).toBe(true);
+    expect(buildSummary({ state: agedOut, run: legacyRun, level: "balanced" }).explore).toMatchObject({ allowed: true, reason: "clear" });
+    const active = { ...valid, unexplained: 2, unexplained_window: { runs: valid.unexplained_window.runs, charged: [42, 51] } };
+    expect(buildSummary({ state: active, run: legacyRun, level: "balanced" }).explore).toMatchObject({ allowed: false, reason: "unexplained_runs" });
+
     expect(() =>
       buildSummary({
         state: retiredUnverified,
