@@ -86,6 +86,7 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 		}
 		on.Content = append(on.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "workflow_dispatch"}, dispatch)
 		data.Triggers.dispatchInputs = data.Triggers.callInputs
+		data.Triggers.hasDispatchInputs = len(data.Triggers.callInputs) > 0
 		changed = true
 	}
 	data.Triggers.addDispatch()

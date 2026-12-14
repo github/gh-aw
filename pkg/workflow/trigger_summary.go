@@ -7,7 +7,8 @@ import "slices"
 type TriggerSummary struct {
 	YAML                  string
 	Names                 []string
-	dispatchInputs        map[string]triggerInput
+	dispatchInputs        map[string]triggerInput // authored inputs for command and reserved-name validation
+	hasDispatchInputs     bool                    // includes compiler-generated inputs for concurrency warnings
 	callInputs            map[string]triggerInput
 	HasDispatchItemNumber bool
 	scheduleSources       []scheduleSource
@@ -76,6 +77,7 @@ func summarizeTriggers(frontmatter map[string]any) TriggerSummary {
 		dispatchInputs: triggerInputs(mapping["workflow_dispatch"]),
 	}
 	_, t.HasDispatchItemNumber = t.dispatchInputs["item_number"]
+	t.hasDispatchInputs = len(t.dispatchInputs) > 0
 	t.hasPullRequest = slices.Contains(t.Names, "pull_request")
 	t.hasPullRequestTarget = slices.Contains(t.Names, "pull_request_target")
 	// Only scalar and mapping forms participate in enclave dispatch-only

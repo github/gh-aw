@@ -12,6 +12,19 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestWorkflowDispatchConcurrencyWarningForTrialInput(t *testing.T) {
+	c := NewCompiler()
+	c.SetTrialMode(true)
+	data, err := c.ParseWorkflowString("---\non:\n  issues:\n    types: [opened]\nengine: copilot\n---\nReview.\n", "trial.md")
+	require.NoError(t, err)
+	data.SafeOutputs = &SafeOutputsConfig{}
+	output := testutil.CaptureStderr(t, func() {
+		c.emitGeneralToolWarnings(data, "trial.md")
+	})
+	assert.Contains(t, output, "workflow_dispatch workflow has no concurrency.job-discriminator")
+	assert.Empty(t, data.Triggers.dispatchInputs)
+}
+
 func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {
 	tests := []struct {
 		name          string

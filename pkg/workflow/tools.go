@@ -32,6 +32,7 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	if c.trialMode && c.hasIssueTrigger(data.Triggers.YAML) {
 		data.Triggers.YAML = c.injectWorkflowDispatchForIssue(data.Triggers.YAML)
 		data.Triggers.addDispatch()
+		data.Triggers.hasDispatchInputs = true
 	}
 
 	data.Concurrency = GenerateConcurrencyConfig(data, isCommandTrigger)
@@ -262,7 +263,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 
 	// Convert merged events to YAML
 	data.Triggers.Names = TriggerNames(labelEventsMap)
-	data.Triggers.dispatchInputs = triggerInputs(labelEventsMap["workflow_dispatch"])
+	data.Triggers.hasDispatchInputs = len(triggerInputs(labelEventsMap["workflow_dispatch"])) > 0
 	addDisplayImportedSkipSearchGates(labelEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": labelEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
