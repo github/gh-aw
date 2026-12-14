@@ -15,24 +15,30 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 	t.Parallel()
 	const authored = "      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567\n        with:\n          persist-credentials: true\n"
 	for _, tc := range []struct {
-		name, job, before, after string
-		provenance, duplicate    bool
-		warnings, exemptions     int
+		name, job, before, after       string
+		provenance, duplicate, windows bool
+		warnings, exemptions           int
 	}{
-		{"generated", "safe_outputs", "", "", true, false, 1, 1},
-		{"authored before", "safe_outputs", authored, "", true, false, 2, 1},
-		{"authored after", "safe_outputs", "", authored, true, false, 2, 1},
-		{"agent", "agent", "", "", true, false, 1, 0},
-		{"custom job", "custom", "", "", true, false, 1, 0},
-		{"no provenance", "safe_outputs", "", "", false, false, 1, 0},
-		{"identical authored copy after generated", "safe_outputs", "", "", true, true, 2, 1},
+		{name: "generated", job: "safe_outputs", provenance: true, warnings: 1, exemptions: 1},
+		{name: "authored before", job: "safe_outputs", before: authored, provenance: true, warnings: 2, exemptions: 1},
+		{name: "authored after", job: "safe_outputs", after: authored, provenance: true, warnings: 2, exemptions: 1},
+		{name: "agent", job: "agent", provenance: true, warnings: 1},
+		{name: "custom job", job: "custom", provenance: true, warnings: 1},
+		{name: "no provenance", job: "safe_outputs", warnings: 1},
+		{name: "identical authored copy after generated", job: "safe_outputs", provenance: true, duplicate: true, warnings: 2, exemptions: 1},
+		{name: "Windows inserts WSL bootstrap and Node steps", job: "safe_outputs",
+			before:     "      - uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567\n",
+			provenance: true, duplicate: true, windows: true, warnings: 2, exemptions: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler()
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{}}}
 			block := strings.Join(compiler.buildSharedPRCheckoutSteps(data), "")
-			job := &Job{Name: tc.job, RunsOn: "runs-on: ubuntu-latest", Steps: []string{tc.before}}
+			job := &Job{Name: tc.job, RunsOn: "runs-on: ubuntu-latest"}
+			if tc.windows {
+				job.RunsOn = "runs-on: windows-latest"
+			}
 			if tc.provenance {
 				job.appendOwnedCheckoutSteps([]string{block})
 			} else {
@@ -40,6 +46,9 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			}
 			if tc.duplicate {
 				job.Steps = append(job.Steps, block)
+			}
+			if tc.before != "" {
+				job.insertLegacySteps(0, []string{tc.before})
 			}
 			job.Steps = append(job.Steps, tc.after)
 			source := renderCheckoutLintTestJob(t, compiler, job)

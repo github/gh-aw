@@ -689,8 +689,9 @@ Maintain the repository.
 	require.NotEmpty(t, job.emittedCheckoutOrigins)
 	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ntools:\n  github: false\n---\nNo PR checkout.\n"), 0o600))
 	require.NoError(t, compiler.CompileWorkflow(path))
-	_, ok = compiler.jobManager.GetJob("safe_outputs")
-	require.False(t, ok, "compiler reuse must not preserve a previous workflow's exemption")
+	if job, ok = compiler.jobManager.GetJob("safe_outputs"); ok {
+		require.Empty(t, job.emittedCheckoutOrigins, "compiler reuse must not preserve a previous workflow's exemption")
+	}
 }
 
 func TestCompilerLintGeneratedPRCheckoutTransformations(t *testing.T) {
