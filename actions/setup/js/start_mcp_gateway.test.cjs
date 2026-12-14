@@ -8,6 +8,7 @@ import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyBuiltinMCPRunnerIdentity,
+  isRootlessDockerDaemon,
   addInvocationLabel,
   applyOTLPIgnoreIfMissing,
   clearGatewayStartupMarker,
@@ -571,6 +572,30 @@ describe("MCP transported-data startup rejection", () => {
   });
 });
 
+describe("Docker daemon rootless detection", () => {
+  it.each([
+    { output: '["name=seccomp,profile=builtin","name=rootless","name=cgroupns"]', expected: true },
+    { output: '["name=rootless,option=value"]', expected: true },
+    { output: '["name=seccomp,profile=rootless","name=rootless-other"]', expected: false },
+    { output: '["name=userns",null,42]', expected: false },
+    { output: "[]", expected: false },
+    { output: "null", expected: false },
+    { output: '"name=rootless"', expected: false },
+    { output: '{"name":"rootless"}', expected: false },
+    { output: "not JSON", expected: false },
+  ])("returns $expected for SecurityOptions $output", ({ output, expected }) => {
+    expect(isRootlessDockerDaemon(() => output)).toBe(expected);
+  });
+
+  it("falls back to rootful behavior when docker info fails", () => {
+    expect(
+      isRootlessDockerDaemon(() => {
+        throw new Error("Docker daemon unavailable");
+      })
+    ).toBe(false);
+  });
+});
+
 describe.each(["agenticworkflows", "safeoutputs"])("%s backend ownership", name => {
   const reportEnv = name === "agenticworkflows" ? { GH_AW_MCP_LOGS_REPORT_DIR: "/tmp/gh-aw" } : {};
   it.each([0, 31, 123, 1001])("preserves the numeric primary GID %s and configured supplementary group access", gid => {
@@ -602,6 +627,26 @@ describe.each(["agenticworkflows", "safeoutputs"])("%s backend ownership", name 
       expect(backend).toEqual({ ...original, env: { ...original.env, ...reportEnv } });
     }
   );
+
+  it.each([
+    [1001, 123],
+    [NaN, NaN],
+  ])("uses capability-free container root under rootless Docker (runner identity %s:%s)", (uid, gid) => {
+    const backend = { container: "alpine:3.24", args: ["--network", "none"], env: { HOME: "/custom" } };
+    const other = { container: "example/server", args: [] };
+    const config = { mcpServers: { [name]: backend, other } };
+    applyBuiltinMCPRunnerIdentity(config, uid, gid, true);
+    applyBuiltinMCPRunnerIdentity(config, uid, gid, true);
+    expect(backend.args).toEqual(["--network", "none", "--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]);
+    expect(backend.env).toEqual({ HOME: "/custom", ...reportEnv });
+    expect(other.args).toEqual([]);
+  });
+
+  it("preserves an explicit user under rootless Docker", () => {
+    const backend = { container: "alpine:3.24", args: ["--user", "42:43"], env: { HOME: "/custom" } };
+    applyBuiltinMCPRunnerIdentity({ mcpServers: { [name]: backend } }, NaN, NaN, true);
+    expect(backend).toEqual({ container: "alpine:3.24", args: ["--user", "42:43"], env: { HOME: "/custom", ...reportEnv } });
+  });
 
   it.each(["-update", "-unshare"])("preserves %s as Docker's attached -u username, not an unrelated flag", arg => {
     const backend = { container: "example/server", args: [arg], env: { HOME: "/custom" } };
@@ -646,7 +691,7 @@ describe.each(["agenticworkflows", "safeoutputs"])("%s backend ownership", name 
 
   it("applies identity before serializing the configuration sent to the gateway", () => {
     const source = fs.readFileSync(new URL("./start_mcp_gateway.cjs", import.meta.url), "utf8");
-    const identityIndex = source.indexOf("applyBuiltinMCPRunnerIdentity(configObj)");
+    const identityIndex = source.indexOf("applyBuiltinMCPRunnerIdentity(configObj,");
     expect(identityIndex).toBeGreaterThan(-1);
     expect(identityIndex).toBeLessThan(source.indexOf("mcpConfig = JSON.stringify(configObj)"));
   });
@@ -772,7 +817,14 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
     90000
   );
 
-  it.each(["copilot", "codex", "claude", "gemini", "pi"])("publishes the runner identity before launching the gateway for %s", async engine => {
+  it.each([
+    ["copilot", false],
+    ["codex", false],
+    ["claude", false],
+    ["gemini", false],
+    ["pi", false],
+    ["copilot", true],
+  ])("publishes the runner identity before launching the gateway for %s (rootless: %s)", async (engine, rootless) => {
     const require = createRequire(import.meta.url);
     const core = { info: vi.fn(), warning: vi.fn(), error: vi.fn(), setFailed: vi.fn() };
     const spawn = vi.fn();
@@ -795,7 +847,8 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
       child_process: {
         spawn,
         execSync: vi.fn(),
-        execFileSync: vi.fn(() => {
+        execFileSync: vi.fn(command => {
+          if (command === "docker") return rootless ? '["name=rootless"]' : "[]";
           throw new Error("converter reached");
         }),
       },
@@ -836,10 +889,18 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
     });
     expect(writeMcpConfiguration).toHaveBeenCalledOnce();
     expect(writeMcpConfiguration.mock.calls[0][1].mcpServers.safeoutputs).toMatchObject({
-      args: ["-w", "${GITHUB_WORKSPACE}", "--user", "2001:31"],
+      args: ["-w", "${GITHUB_WORKSPACE}", ...(rootless ? ["--user", "0:0", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"] : ["--user", "2001:31"])],
       env: { HOME: "/tmp", RUNNER_TEMP: "${RUNNER_TEMP}" },
     });
     expect(core.info).toHaveBeenCalledWith(`Detected engine type: ${engine}`);
+    const dockerCalls = mocks.child_process.execFileSync.mock.calls.filter(([command]) => command === "docker");
+    expect(dockerCalls).toEqual([["docker", ["info", "--format", "{{json .SecurityOptions}}"], expect.any(Object)]]);
+    const rootlessMessage = "Rootless Docker daemon detected; built-in MCP backends run as container root with all capabilities dropped";
+    if (rootless) {
+      expect(core.info).toHaveBeenCalledWith(rootlessMessage);
+    } else {
+      expect(core.info).not.toHaveBeenCalledWith(rootlessMessage);
+    }
     expect(mocks.child_process.execFileSync).toHaveBeenCalledWith(expect.any(String), [expect.stringContaining(`convert_gateway_config_${engine}.cjs`)], expect.any(Object));
     expect(core.setFailed).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("converter reached"));
     expect(spawn).not.toHaveBeenCalled();
