@@ -27,7 +27,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
@@ -63,14 +62,9 @@ func validateFeatures(data *WorkflowData) error {
 		return err
 	}
 
-	if value, exists := features[string(constants.CodexDaybreakBlueFeatureFlag)]; exists {
-		if _, ok := value.(bool); !ok {
-			return NewValidationError(
-				"features.codex-daybreak-blue",
-				fmt.Sprintf("%T", value),
-				"codex-daybreak-blue must be a boolean",
-				"Set features.codex-daybreak-blue to true or false. Runtime expressions are not supported.",
-			)
+	for name := range features {
+		if strings.HasPrefix(strings.ToLower(name), "codex-") {
+			return fmt.Errorf("features.%s must be configured under engine.features with engine.id: codex", name)
 		}
 	}
 

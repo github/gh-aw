@@ -225,11 +225,10 @@ func TestCodexDaybreakBlueAWFVersionWarning(t *testing.T) {
 				features["codex-daybreak-blue"] = true
 			}
 			data := &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: tt.provider},
+				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: tt.provider, Features: features},
 				Slices: FeatureSlices{
-					Network:        NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
-					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{}}},
-					WorkflowPolicy: workflowpolicy.Resolved{Features: features},
+					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
+					Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{}}},
 				},
 			}
 			if tt.apiProxy != "" {

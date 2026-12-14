@@ -230,42 +230,14 @@ func TestValidateFeatures(t *testing.T) {
 			expectError: false,
 		},
 		{
-			name: "codex-daybreak-blue accepts boolean values",
+			name: "top-level codex features are rejected",
 			data: &WorkflowData{
 				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"codex-daybreak-blue": true,
 				}}},
 			},
-			expectError: false,
-		},
-		{
-			name: "codex-daybreak-blue accepts false",
-			data: &WorkflowData{
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-					"codex-daybreak-blue": false,
-				}}},
-			},
-			expectError: false,
-		},
-		{
-			name: "codex-daybreak-blue rejects string false",
-			data: &WorkflowData{
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-					"codex-daybreak-blue": "false",
-				}}},
-			},
 			expectError: true,
-			errorMsg:    "codex-daybreak-blue must be a boolean",
-		},
-		{
-			name: "codex-daybreak-blue rejects runtime expressions",
-			data: &WorkflowData{
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
-					"codex-daybreak-blue": "${{ false }}",
-				}}},
-			},
-			expectError: true,
-			errorMsg:    "codex-daybreak-blue must be a boolean",
+			errorMsg:    "must be configured under engine.features",
 		},
 		{
 			name: "disable-xpia-prompt with bash tool - allowed in non-strict mode",

@@ -15,13 +15,13 @@ With `model-provider: github`, an eligible Codex workflow that sets no model is 
 
 ## OpenAI Daybreak Blue
 
-`features.codex-daybreak-blue` is off by default. It requires Codex with the OpenAI provider, a Trusted Access for Cyber API key, and an AWF release that includes [OpenAI proxy support for Daybreak Blue](https://github.com/github/gh-aw-firewall/pull/13244). AWF `v0.29.29` ignores the opt-in.
+`engine.features.codex-daybreak-blue` is off by default. It requires Codex with the OpenAI provider, a Trusted Access for Cyber API key, and an AWF release that includes [OpenAI proxy support for Daybreak Blue](https://github.com/github/gh-aw-firewall/pull/13244). AWF `v0.29.29` ignores the opt-in.
 
 ```aw
-features:
-  codex-daybreak-blue: true
 engine:
   id: codex
+  features:
+    codex-daybreak-blue: true
   model: gpt-6-sol
   env:
     CODEX_API_KEY: ${{ secrets.OPENAI_TRUSTED_API_KEY }}

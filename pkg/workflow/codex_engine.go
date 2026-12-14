@@ -81,15 +81,16 @@ func (e *CodexEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvider
 }
 
 func codexDaybreakBlueEnabled(workflowData *WorkflowData) bool {
-	if workflowData != nil {
-		for name, value := range workflowData.Slices.WorkflowPolicy.Features {
-			if strings.EqualFold(name, string(constants.CodexDaybreakBlueFeatureFlag)) {
-				enabled, ok := value.(bool)
-				return ok && enabled
-			}
+	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.ID != "codex" {
+		return false
+	}
+	for name, value := range workflowData.EngineConfig.Features {
+		if strings.EqualFold(name, string(constants.CodexDaybreakBlueFeatureFlag)) {
+			enabled, ok := value.(bool)
+			return ok && enabled
 		}
 	}
-	return isFeatureEnabled(constants.CodexDaybreakBlueFeatureFlag, workflowData)
+	return false
 }
 
 func (e *CodexEngine) GetHostedWebCapabilities(workflowData *WorkflowData) HostedWebCapabilities {
