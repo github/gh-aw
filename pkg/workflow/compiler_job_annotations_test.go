@@ -12,6 +12,29 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 )
 
+func TestEmptyAgentPermissionsAugmentation(t *testing.T) {
+	compiler := NewCompiler(WithVersion("v1.0.0"))
+	compiler.actionMode = ActionModeRelease
+	data, err := compiler.ParseWorkflowString(`---
+on: workflow_dispatch
+strict: false
+permissions: {}
+jobs:
+  agent:
+    permissions: {}
+---
+Run the agent.
+`, "empty-permissions.md")
+	require.NoError(t, err)
+	output, err := compiler.CompileToYAML(data, "empty-permissions.md")
+	require.NoError(t, err)
+	require.Contains(t, output, "\npermissions: {}\n")
+	agent := extractJobSection(output, "agent")
+	require.NotEmpty(t, agent)
+	require.NotContains(t, agent, "\n    permissions:")
+	require.NotContains(t, agent, "# Permissions for the agent job")
+}
+
 func TestGeneratedJobNamesAndPermissionSourceComments(t *testing.T) {
 	dir := testutil.TempDir(t, "job-annotations")
 	path := filepath.Join(dir, "annotations.md")
@@ -134,10 +157,10 @@ jobs:
 func TestOptionalGeneratedJobAnnotations(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = &JobManager{jobs: map[string]*Job{
-		"evals":                  {Name: "evals", Permissions: "contents: read"},
-		"update_cache_memory":    {Name: "update_cache_memory", Permissions: "contents: write"},
-		updateDriveMemoryJobName: {Name: updateDriveMemoryJobName, Permissions: "contents: write"},
-		"custom":                 {Name: "custom", Permissions: "contents: read"},
+		"evals":                  {Name: "evals", Permissions: NewPermissionsContentsRead()},
+		"update_cache_memory":    {Name: "update_cache_memory", Permissions: NewPermissionsContentsWrite()},
+		updateDriveMemoryJobName: {Name: updateDriveMemoryJobName, Permissions: NewPermissionsContentsWrite()},
+		"custom":                 {Name: "custom", Permissions: NewPermissionsContentsRead()},
 	}}
 	compiler.annotateGeneratedJobs(&WorkflowData{})
 

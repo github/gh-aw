@@ -26,7 +26,7 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 		Name:            "Test Workflow",
 		AI:              "copilot",
 		RunsOn:          "runs-on: ubuntu-latest",
-		Permissions:     "permissions:\n  contents: read",
+		Permissions:     NewPermissionsContentsRead(),
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
 		SafeOutputs: &SafeOutputsConfig{
@@ -144,7 +144,7 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 		Name:            "Test Workflow",
 		AI:              "copilot",
 		RunsOn:          "runs-on: ubuntu-latest",
-		Permissions:     "permissions:\n  contents: read",
+		Permissions:     NewPermissionsContentsRead(),
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
 		SafeOutputs: &SafeOutputsConfig{
@@ -352,8 +352,8 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 	}
 
 	// Must have actions: write so cache saves are not rejected with "token has no writable scopes".
-	if !strings.Contains(updateCacheMemoryJob.Permissions, "actions: write") {
-		t.Errorf("update_cache_memory job must have 'actions: write' permission for cache saves, got: %q", updateCacheMemoryJob.Permissions)
+	if !strings.Contains(updateCacheMemoryJob.Permissions.RenderToYAML(), "actions: write") {
+		t.Errorf("update_cache_memory job must have 'actions: write' permission for cache saves, got: %q", updateCacheMemoryJob.Permissions.RenderToYAML())
 	}
 }
 
@@ -397,11 +397,11 @@ func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 		t.Fatal("Expected update_cache_memory job to be created")
 	}
 
-	if !strings.Contains(updateCacheMemoryJob.Permissions, "actions: write") {
-		t.Errorf("dev-mode update_cache_memory job must preserve 'actions: write', got: %q", updateCacheMemoryJob.Permissions)
+	if !strings.Contains(updateCacheMemoryJob.Permissions.RenderToYAML(), "actions: write") {
+		t.Errorf("dev-mode update_cache_memory job must preserve 'actions: write', got: %q", updateCacheMemoryJob.Permissions.RenderToYAML())
 	}
-	if !strings.Contains(updateCacheMemoryJob.Permissions, "contents: read") {
-		t.Errorf("dev-mode update_cache_memory job must include 'contents: read', got: %q", updateCacheMemoryJob.Permissions)
+	if !strings.Contains(updateCacheMemoryJob.Permissions.RenderToYAML(), "contents: read") {
+		t.Errorf("dev-mode update_cache_memory job must include 'contents: read', got: %q", updateCacheMemoryJob.Permissions.RenderToYAML())
 	}
 }
 
@@ -441,6 +441,6 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 		t.Fatalf("buildUpdateCacheMemoryJob() error: %v", err)
 	}
 	if updateCacheMemoryJob != nil {
-		t.Fatalf("Expected update_cache_memory job to be omitted for restore-only caches, got permissions: %q", updateCacheMemoryJob.Permissions)
+		t.Fatalf("Expected update_cache_memory job to be omitted for restore-only caches, got permissions: %q", updateCacheMemoryJob.Permissions.RenderToYAML())
 	}
 }

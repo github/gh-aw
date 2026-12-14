@@ -300,7 +300,7 @@ func (c *Compiler) buildSafeOutputsJobFromParts(
 		If:             RenderCondition(jobCondition),
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		TimeoutMinutes: safeOutputsJobTimeoutMinutes(data),
 		Concurrency:    concurrency,
 		Env:            jobEnv,

@@ -18,7 +18,7 @@ func TestASCIILogoAlignment(t *testing.T) {
 	data := &WorkflowData{
 		Name:              "test-workflow",
 		Triggers:          TriggerSummary{YAML: "push"},
-		Permissions:       "contents: read",
+		Permissions:       NewPermissionsContentsRead(),
 		RawMarkdown:       "# test-workflow",
 		ParsedFrontmatter: &FrontmatterConfig{},
 	}

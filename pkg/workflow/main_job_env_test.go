@@ -71,7 +71,7 @@ func TestMainJobEnvironmentVariables(t *testing.T) {
 			data := &WorkflowData{
 				AI:          "claude",
 				RunsOn:      "ubuntu-latest",
-				Permissions: "contents: read",
+				Permissions: NewPermissionsContentsRead(),
 			}
 
 			// Parse safe-outputs configuration
@@ -130,7 +130,7 @@ func TestMainJobIncludesCompiledProjectUTCEnv(t *testing.T) {
 		AI:          "claude",
 		Name:        "UTC env test",
 		RunsOn:      "ubuntu-latest",
-		Permissions: "contents: read",
+		Permissions: NewPermissionsContentsRead(),
 	}
 
 	job, err := compiler.buildMainJob(data, false)

@@ -53,7 +53,7 @@ func TestUniversalLLMConsumerEngine_CopilotCredentialIsolation(t *testing.T) {
 				expectedToken := "${{ secrets.COPILOT_GITHUB_TOKEN }}"
 				expectedSecrets := []string{"COPILOT_GITHUB_TOKEN"}
 				if useCopilotRequests {
-					data.Permissions = "copilot-requests: write"
+					data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 					expectedToken = "${{ github.token }}"
 					expectedSecrets = []string{}
 				}

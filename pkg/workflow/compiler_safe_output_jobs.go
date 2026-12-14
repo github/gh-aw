@@ -424,9 +424,9 @@ func (c *Compiler) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, 
 	// the worker requires. Taking the union ensures the call job always holds a
 	// sufficient grant without requiring the caller's markdown to enumerate every
 	// permission the worker needs.
-	callerPerms := c.cachedPermissions(data)
+	callerPerms := data.Permissions
 
-	effectivePerms := callerPerms
+	effectivePerms := callerPerms.Clone()
 	var importedPerms *callWorkflowPermissionImport
 	var permErr error
 	if markdownPath != "" {
@@ -449,13 +449,9 @@ func (c *Compiler) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, 
 		}
 	}
 
-	if effectivePerms != nil {
-		rendered := effectivePerms.RenderToYAML()
-		if rendered != "" {
-			callJob.PermissionsComment = buildCallWorkflowPermissionsComment(workflowName, importedPerms)
-			callJob.Permissions = rendered
-			compilerSafeOutputJobsLog.Printf("Set permissions on call-workflow job '%s': %s", jobName, rendered)
-		}
+	if effectivePerms.hasJobPermissions() && !effectivePerms.isExplicitEmpty() {
+		callJob.PermissionsComment = buildCallWorkflowPermissionsComment(workflowName, importedPerms)
+		callJob.Permissions = effectivePerms
 	}
 
 	return nil

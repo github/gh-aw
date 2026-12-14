@@ -153,11 +153,6 @@ type compileState struct {
 	parsedToolsets          []string      // cached result of ParseGitHubToolsets for the GitHub tool
 	allowedDomainsData      *WorkflowData // workflow data the cached allowed-domains string belongs to; nil until computed
 	allowedDomains          string        // cached agent firewall policy; sanitization-only domains must not be stored here
-	parsedPermissionsRaw    string        // data.Permissions value cached in parsedPermissions
-	parsedPermissions       *Permissions  // cached parsed Permissions for the current compile
-	permissionScopeNamesRaw string        // data.Permissions value cached in permissionScopeNamesErr
-	permissionScopeNamesErr error         // cached result of ValidatePermissionScopeNames for the current compile
-	permissionScopeNamesSet bool          // true once permissionScopeNamesErr has been computed for permissionScopeNamesRaw
 }
 
 func (s *compileState) clearEmitScratch() {
@@ -165,14 +160,6 @@ func (s *compileState) clearEmitScratch() {
 	s.durableExecutionPlan = nil
 	s.deferredPromptExpressions = nil
 	s.mainWorkflowPromptPath = ""
-}
-
-func (s *compileState) clearPermissionsCache() {
-	s.parsedPermissionsRaw = ""
-	s.parsedPermissions = nil
-	s.permissionScopeNamesRaw = ""
-	s.permissionScopeNamesErr = nil
-	s.permissionScopeNamesSet = false
 }
 
 type allowedDomain struct {

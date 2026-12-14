@@ -54,7 +54,7 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 			if id != "copilot" {
 				require.NotContains(t, env, "MCP_GATEWAY_AGENT_ID")
 			}
-			data.Permissions = "copilot-requests: write"
+			data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 			applyEngineHarnessRetryEnv(env, data)
 			require.Equal(t, "${{ github.token }}", env["COPILOT_GITHUB_TOKEN"])
 			for _, step := range buildFallbackProviderValidationSteps(data) {

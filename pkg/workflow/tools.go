@@ -65,10 +65,6 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	data.BashDisabled = bashDisabled || data.ParsedTools.bashRefused()
 	data.Tools = data.ParsedTools.ToMap()
 
-	// Explicitly empty permissions ({}) means user wants no permissions — do not apply defaults.
-	if data.Permissions == "permissions: {}" {
-		return nil
-	}
 	applyDefaultPermissions(data)
 	return nil
 }
@@ -156,20 +152,9 @@ func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {
 
 // applyDefaultPermissions sets the default contents:read permission when no permissions are specified.
 func applyDefaultPermissions(data *WorkflowData) {
-	if data.Permissions != "" {
-		return
+	if data.Permissions == nil {
+		data.Permissions = NewPermissionsContentsRead()
 	}
-	perms := NewPermissionsContentsRead()
-	yaml := perms.RenderToYAML()
-	// RenderToYAML uses job-friendly indentation (6 spaces). WorkflowData.Permissions
-	// is stored in workflow-level indentation (2 spaces) and later re-indented for jobs.
-	lines := strings.Split(yaml, "\n")
-	for i := 1; i < len(lines); i++ {
-		if strings.HasPrefix(lines[i], "      ") {
-			lines[i] = "  " + lines[i][6:]
-		}
-	}
-	data.Permissions = strings.Join(lines, "\n")
 }
 
 // applyCommandTriggerOnSection generates the "on:" YAML section and job-level "if" condition

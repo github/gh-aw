@@ -151,7 +151,7 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 					"Activation job steps should include reaction environment variable")
 
 				// Check activation job permissions include reaction permissions
-				assert.Contains(t, activationJob.Permissions, "issues: write",
+				assert.Contains(t, activationJob.Permissions.RenderToYAML(), "issues: write",
 					"Activation job permissions should include issues: write for reactions")
 			} else {
 				// When reaction is "none" or empty, no reaction step should be added
@@ -565,7 +565,7 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
 		AI:              "copilot",
-		Permissions:     "contents: read\nissues: write",
+		Permissions:     NewPermissionsContentsReadIssuesWrite(),
 	}
 
 	job, err := compiler.buildMainJob(workflowData, false)
@@ -574,7 +574,7 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 
 	// Check permissions are set
 	assert.NotEmpty(t, job.Permissions, "Main job should have permissions")
-	assert.Contains(t, job.Permissions, "contents:",
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents:",
 		"Permissions should include contents")
 }
 
@@ -674,7 +674,7 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 	assert.NotContains(t, stepsStr, "GH_AW_REACTION", "Reaction step should NOT be in pre-activation job")
 
 	// Pre-activation job should NOT have reaction write permissions (reaction moved to activation)
-	assert.NotContains(t, job.Permissions, "issues: write", "Pre-activation should not have issues write for reaction")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "issues: write", "Pre-activation should not have issues write for reaction")
 
 	// Should have activated output
 	_, hasActivated := job.Outputs["activated"]

@@ -49,7 +49,7 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 	for _, permission := range []string{"", "copilot-requests: write"} {
 		t.Run(permission, func(t *testing.T) {
 			data := &WorkflowData{
-				Model: "copilot/claude-haiku-4.5", Permissions: permission,
+				Model: "copilot/claude-haiku-4.5", Permissions: NewPermissionsParser(permission).ToPermissions(),
 				EngineConfig: &EngineConfig{ID: "claude"},
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}

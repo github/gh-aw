@@ -31,7 +31,7 @@ var githubAppPermissionsLog = logger.New("workflow:github_app_permissions_valida
 func validateGitHubAppOnlyPermissions(workflowData *WorkflowData, permissions *Permissions) error {
 	githubAppPermissionsLog.Print("Starting GitHub App-only permissions validation")
 
-	if workflowData.Permissions == "" {
+	if workflowData.Permissions == nil {
 		githubAppPermissionsLog.Print("No permissions defined, validation passed")
 		return nil
 	}

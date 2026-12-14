@@ -36,7 +36,7 @@ func (c *Compiler) buildCallWorkflowLaunchAuthorization(data *WorkflowData, work
 	job := &Job{
 		Name: "authorize-" + callJob.Name, RunsOn: c.formatFrameworkJobRunsOn(data),
 		Needs: []string{"safe_outputs", "activation", "agent"}, Actions: &actions.Job{If: callJob.Actions.If},
-		Permissions: permissions.RenderToYAML(), TimeoutMinutes: 5,
+		Permissions: permissions, TimeoutMinutes: 5,
 		Env:     c.buildJobLevelSafeOutputEnvVars(data, GetWorkflowIDFromPath(c.markdownPath)),
 		Steps:   steps,
 		Outputs: map[string]string{"authorized": "${{ steps.authorize_call_workflow.outputs.authorized }}"},

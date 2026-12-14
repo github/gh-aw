@@ -11,7 +11,7 @@ import (
 )
 
 func TestAllCopilotWorkflowsUseOrgBilling(t *testing.T) {
-	orgBillingPermission := "permissions:\n  copilot-requests: write"
+	orgBillingPermission := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 
 	t.Run("empty list returns false", func(t *testing.T) {
 		result := allCopilotWorkflowsUseOrgBilling([]*WorkflowData{})
@@ -86,7 +86,7 @@ func TestAllCopilotWorkflowsUseOrgBilling(t *testing.T) {
 }
 
 func TestGenerateMaintenanceWorkflow_CopilotOrgBilling(t *testing.T) {
-	orgBillingPermission := "permissions:\n  copilot-requests: write"
+	orgBillingPermission := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 	// SafeOutputs with Expires is required for the maintenance workflow to be generated.
 	safeOutputsWithExpires := &SafeOutputsConfig{
 		CreateIssues: &CreateIssuesConfig{Expires: 48},

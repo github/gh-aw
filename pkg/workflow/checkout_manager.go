@@ -394,7 +394,7 @@ func (cm *CheckoutManager) ResolveSafeOutputCheckoutTokenExpression(targetRepo s
 // access, even when permissions.contents is set to none to suppress the default
 // workflow-repository checkout, so contents is raised to read for token minting only.
 func (c *Compiler) resolveCheckoutAppTokenPermissions(data *WorkflowData) *Permissions {
-	perms := c.cachedPermissions(data)
+	perms := data.Permissions
 	if level, exists := perms.Get(PermissionContents); exists && level != PermissionNone {
 		return perms
 	}

@@ -50,7 +50,7 @@ func (c *Compiler) addGatewayProvenanceJob(data *WorkflowData) error {
 		Name:           gatewayProvenanceJobName,
 		DisplayName:    "Verify CAO App provenance",
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
-		Permissions:    NewPermissionsContentsRead().RenderToYAML(),
+		Permissions:    NewPermissionsContentsRead(),
 		TimeoutMinutes: 5,
 		Steps:          steps,
 		Outputs:        map[string]string{"verified": "${{ steps.verify-gateway-provenance.outputs.verified }}"},

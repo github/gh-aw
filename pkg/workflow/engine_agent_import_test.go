@@ -570,7 +570,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 				ID: "copilot",
 			},
 			AgentFile:   "/path/to/agent.md",
-			Permissions: "permissions:\n  contents: read\n",
+			Permissions: NewPermissionsContentsRead(),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
@@ -586,7 +586,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 				ID: "copilot",
 			},
 			AgentFile:   "/path/to/agent.md",
-			Permissions: "permissions:\n  issues: read\n",
+			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)
@@ -604,7 +604,7 @@ func TestCheckoutWithAgentFromImports(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			Permissions: "permissions:\n  issues: read\n",
+			Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}),
 		}
 
 		shouldCheckout := compiler.shouldAddCheckoutStep(workflowData)

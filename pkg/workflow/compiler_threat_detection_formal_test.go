@@ -117,7 +117,7 @@ func TestFormal_CTR001_WritePermissionsRejected(t *testing.T) {
 		t.Run(string(scope), func(t *testing.T) {
 			perms := NewPermissions()
 			perms.Set(scope, PermissionWrite)
-			err := validateDangerousPermissions(&WorkflowData{Permissions: "permissions: {}"}, perms)
+			err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
 			require.Error(t, err)
 			require.ErrorContains(t, err, "write permissions")
 		})
@@ -131,7 +131,7 @@ func TestFormal_CTR001_IDTokenWriteIsInformational(t *testing.T) {
 			compiler.SetStrictMode(strict)
 			stderr := testutil.CaptureStderr(t, func() {
 				perms, err := compiler.validatePermissions(&WorkflowData{
-					Permissions: "permissions:\n  contents: read\n  id-token: write\n",
+					Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				}, "workflow.md")
 				require.NoError(t, err)
 				level, exists := perms.Get(PermissionIdToken)
@@ -155,12 +155,12 @@ func TestFormal_CTR001_ReadOnlyPermissionsAllowed(t *testing.T) {
 		}
 		perms.Set(scope, PermissionRead)
 	}
-	err := validateDangerousPermissions(&WorkflowData{Permissions: "permissions: {}"}, perms)
+	err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
 	require.NoError(t, err)
 }
 
 func TestFormal_CTR001_EmptyPermissionsAllowed(t *testing.T) {
-	err := validateDangerousPermissions(&WorkflowData{Permissions: ""}, NewPermissions())
+	err := validateDangerousPermissions(&WorkflowData{Permissions: nil}, NewPermissions())
 	require.NoError(t, err)
 }
 

@@ -212,8 +212,8 @@ func TestDevelopmentConclusion(t *testing.T) {
 			for _, removed := range []string{"Log detection run", "Report failed jobs", "Update reaction comment with completion status", "complete_steering_issue.cjs"} {
 				assert.NotContains(t, steps, removed)
 			}
-			assert.NotContains(t, job.Permissions, "issues: write")
-			assert.NotContains(t, job.Permissions, "pull-requests: write")
+			assert.NotContains(t, job.Permissions.RenderToYAML(), "issues: write")
+			assert.NotContains(t, job.Permissions.RenderToYAML(), "pull-requests: write")
 			assert.Contains(t, job.If, "always()")
 			assert.True(t, data.Slices.ActivationFeedback.StatusComment.Started())
 			assert.Equal(t, policy, data.SafeOutputs.ReportFailureAsIssue.String())

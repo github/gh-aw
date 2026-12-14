@@ -85,6 +85,7 @@ func TestTokenBrokerGitHubCompileConsumers(t *testing.T) {
 			assert.True(t, data.ParsedTools.GitHub.TokenBroker)
 			assert.True(t, data.SafeOutputs.TokenBroker)
 			assertGitHubBrokerConsumer(t, jobs["agent"], "github-mcp-app-token")
+			assert.Contains(t, output, "\n    permissions:\n          contents: read\n          id-token: write")
 			assertGitHubBrokerConsumer(t, jobs["safe_outputs"], "safe-outputs-app-token")
 			assertGitHubBrokerConsumer(t, jobs["conclusion"], "safe-outputs-app-token")
 			assert.NotEqual(t, "write", jobs["safe_outputs"].Permissions["issues"])

@@ -50,7 +50,7 @@ func TestCustomJobStagingWithoutAuthorization(t *testing.T) {
 			require.Equal(t, 2, strings.Count(steps, test.condition))
 			require.Contains(t, steps, test.condition+" && (always())")
 			require.NotContains(t, steps, "safe_output_authorization_gate.cjs")
-			require.NotContains(t, job.Permissions, "id-token:")
+			require.NotContains(t, job.Permissions.RenderToYAML(), "id-token:")
 		})
 	}
 }

@@ -496,24 +496,19 @@ func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool
 
 		// Set permissions if specified
 		if jobConfig.RawPermissions != nil {
-			job.Permissions = NewPermissionsParserFromValue(jobConfig.RawPermissions).ToPermissions().RenderToYAML()
+			job.Permissions = NewPermissionsParserFromValue(jobConfig.RawPermissions).ToPermissions()
 		} else if len(jobConfig.Permissions) > 0 {
 			perms := NewPermissions()
 			for perm, level := range jobConfig.Permissions {
 				perms.Set(PermissionScope(perm), PermissionLevel(level))
 			}
-			job.Permissions = perms.RenderToYAML()
+			job.Permissions = perms
 		}
 		if authorizationRequired && !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), jobConfig.Staged) {
-			perms := NewPermissionsParserFromValue(jobConfig.RawPermissions).ToPermissions()
 			if jobConfig.Permissions["id-token"] == "none" || jobConfig.RawPermissions == "read-all" {
 				return nil, fmt.Errorf("safe-output job %q authorization requires id-token: write; remove the conflicting permission restriction", normalizedJobName)
 			}
-			for permission, level := range jobConfig.Permissions {
-				perms.Set(PermissionScope(permission), PermissionLevel(level))
-			}
-			perms.Set(PermissionScope("id-token"), PermissionWrite)
-			job.Permissions = perms.RenderToYAML()
+			job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 		}
 
 		// Add the job to the job manager

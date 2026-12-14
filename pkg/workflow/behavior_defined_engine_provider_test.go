@@ -73,7 +73,7 @@ func TestBehaviorDefinedEngine_CopilotAWFStartupEnvironment(t *testing.T) {
 				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Command: "fake_awf"}}},
 			}
 			if useCopilotRequests {
-				data.Permissions = "copilot-requests: write"
+				data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
 			}
 			backend := engine.resolveBackend(data)
 			env := engine.buildBehaviorDefinedExecutionEnv(def.Behaviors.Execution, data, true, backend)

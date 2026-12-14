@@ -159,9 +159,9 @@ func TestWorkQueueObserverPreservesOrdinaryOutputsAndProtectedRuntimeRoles(t *te
 		permissions, err := compiler.buildMainJobPermissions(role)
 		require.NoError(t, err)
 		if role == worker {
-			require.Contains(t, permissions, "actions: read")
+			require.Contains(t, permissions.RenderToYAML(), "actions: read")
 		} else {
-			require.NotContains(t, permissions, "actions: read")
+			require.NotContains(t, permissions.RenderToYAML(), "actions: read")
 		}
 	}
 }

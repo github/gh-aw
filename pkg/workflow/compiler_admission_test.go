@@ -23,7 +23,7 @@ import (
 )
 
 func TestAdmissionCompilationSetting(t *testing.T) {
-	var activationPermissions, conclusionPermissions string
+	var activationPermissions, conclusionPermissions *Permissions
 	for _, repo := range []string{"", "{}", "false", "true"} {
 		for _, workflow := range []string{"", "false", "true"} {
 			t.Run("repo="+repo+"/workflow="+workflow, func(t *testing.T) {
@@ -73,20 +73,20 @@ func TestAdmissionCompilationSetting(t *testing.T) {
 				require.True(t, exists)
 				conclusion, exists := compiler.jobManager.GetJob("conclusion")
 				require.True(t, exists)
-				if activationPermissions == "" {
+				if activationPermissions == nil {
 					activationPermissions, conclusionPermissions = activation.Permissions, conclusion.Permissions
 				}
 				assert.Equal(t, activationPermissions, activation.Permissions, "admission controls code generation, not job permissions")
 				assert.Equal(t, conclusionPermissions, conclusion.Permissions, "admission controls code generation, not job permissions")
 				agent, exists := compiler.jobManager.GetJob("agent")
 				require.True(t, exists)
-				assert.NotContains(t, agent.Permissions, "id-token: write")
+				assert.NotContains(t, agent.Permissions.RenderToYAML(), "id-token: write")
 				_, admissionOutput := activation.Outputs["admission-result"]
 				assert.Equal(t, enabled, admissionOutput)
 				assert.NotContains(t, conclusion.Outputs, "admission_compact_session")
 				assert.Equal(t, enabled, strings.Contains(strings.Join(conclusion.Steps, ""), "Report admission conclusion"))
-				assert.Contains(t, activation.Permissions, "id-token: write")
-				assert.Contains(t, conclusion.Permissions, "id-token: write")
+				assert.Contains(t, activation.Permissions.RenderToYAML(), "id-token: write")
+				assert.Contains(t, conclusion.Permissions.RenderToYAML(), "id-token: write")
 				assert.Equal(t, enabled, strings.Contains(strings.Join(activation.Steps, ""), "activation_admission.cjs"))
 				assert.NotContains(t, output, "needs.admission.")
 				assert.Equal(t, enabled, strings.Contains(output, "needs.activation.outputs.admission-"))
@@ -347,7 +347,7 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 	assert.NotContains(t, activation.Needs, "admission")
 	assert.NotContains(t, yaml, "needs.admission.")
 	assert.NotContains(t, activation.If, "GH_AW_DEFAULT_ADMISSION_URL")
-	assert.Contains(t, activation.Permissions, "id-token: write")
+	assert.Contains(t, activation.Permissions.RenderToYAML(), "id-token: write")
 	assert.NotContains(t, activation.Env, "GH_AW_ADMISSION_RESULT")
 	activationSteps := strings.Join(activation.Steps, "")
 	assert.Contains(t, activationSteps, "id: admission\n        if: vars.GH_AW_DEFAULT_ADMISSION_URL != ''")
@@ -356,7 +356,7 @@ func TestAdmissionRuntimeWiring(t *testing.T) {
 	assert.Less(t, strings.Index(activationSteps, "activation_admission.cjs"), strings.Index(activationSteps, "daily-ai-credits-workflow-guardrail"))
 	conclusion, exists := compiler.jobManager.GetJob("conclusion")
 	require.True(t, exists)
-	assert.Contains(t, conclusion.Permissions, "id-token: write")
+	assert.Contains(t, conclusion.Permissions.RenderToYAML(), "id-token: write")
 	conclusionSteps := strings.Join(conclusion.Steps, "")
 	assert.Contains(t, conclusionSteps, "conclusion_admission.cjs")
 	assert.NotContains(t, conclusionSteps, "Prepare admission conclusion metadata")
@@ -411,7 +411,7 @@ func TestAdmissionConclusionWorkQueueParticipant(t *testing.T) {
 	job, err := NewCompiler().buildConclusionJob(data, "agent", []string{"safe_outputs"})
 	require.NoError(t, err)
 	require.NotNil(t, job)
-	assert.Contains(t, job.Permissions, "id-token: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 	steps := strings.Join(job.Steps, "")
 	for _, name := range []string{"Generate usage activity summary and unified session", "Report admission conclusion", "Upload usage artifact"} {
 		assert.Equal(t, 1, strings.Count(steps, "name: "+name+"\n"))
@@ -534,7 +534,7 @@ Admission ordering
 			}
 			agent, exists := compiler.jobManager.GetJob("agent")
 			require.True(t, exists)
-			assert.NotContains(t, agent.Permissions, "id-token: write")
+			assert.NotContains(t, agent.Permissions.RenderToYAML(), "id-token: write")
 		})
 	}
 }

@@ -94,7 +94,7 @@ func TestDryRunPlaceholderPreservesTypedDeclarations(t *testing.T) {
 		"legacy": "''", "typed": "''", "callee": "''",
 	}, job.Outputs)
 	assert.Nil(t, job.Actions)
-	assert.Equal(t, "permissions: {}", job.Permissions)
+	assert.Equal(t, "permissions: {}", job.Permissions.RenderToYAML())
 }
 
 func TestDryRunReferencedOutputsImplicitConditions(t *testing.T) {

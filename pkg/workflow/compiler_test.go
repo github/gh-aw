@@ -599,7 +599,7 @@ func TestValidateWorkflowData(t *testing.T) {
 				Tools: map[string]any{
 					"agentic-workflows": map[string]any{},
 				},
-				Permissions: "", // No permissions
+				Permissions: nil, // No permissions
 			},
 			strictMode:    false,
 			shouldError:   true,
