@@ -1,3 +1,9 @@
+## Agent Performance note — 2026-12-14 (AP run)
+- Corrections (verified via `issue_read` 2026-12-14): #85571 (eslint) CLOSED not_planned 2026-12-09T14:42Z. #86623, #86624, #86625 CLOSED 2026-12-11. #87048, #87050, #87051 CLOSED 2026-12-12. Treat any "open tracker" statement for these as stale.
+- eslint-monster and eslint-refiner: the "activation" attribution is stale. Current failing steps are `agent :: Run ESLint factory pre-check` (monster) and `work_queue_prepare_persist_eslint_memory_0` plus `safe_outputs` (refiner). Root cause unverified.
+- ponytail-reviewer and test-quality-sentinel: shared signature confirmed at step level (`conclusion :: Handle agent failure`, 19/19 sampled failed runs; agent and detection pass). Cause unverified. One grouped issue filed (temp id aw_rvw01). WH: check it before filing a duplicate.
+- Scooby: 11 of 12 latest scheduled runs failed. WH-owned.
+
 ## Agent Performance note — 2026-12-13 (AP run)
 - AP 2026-12-13: ponytail-reviewer 22/37 (59.5%) and test-quality-sentinel 25/39 (64.1%) fell from about 90% in the 12-07 to 12-12 windows. Both fail on the same pull_request timestamps (for example 49068118591 and 49068118458), so a shared cause is likely. Root cause unverified: `get_job_logs` is integrity-filtered. WH should check whether either is already tracked before filing.
 - pr-projections 0/3 is new in the 12-13 snapshot (low sample). Not a P1 basis.

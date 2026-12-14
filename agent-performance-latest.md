@@ -1,5 +1,15 @@
 # Agent Performance Analyzer - Latest Run (2026-12-13)
 
+## 2026-12-14 run (weekly discussion published; 1 grouped issue filed)
+- Data basis: `metrics/latest.json` 24h window (2026-12-13T02:50Z to 2026-12-14T02:50Z), `collection_status: partial`, `github_api_fallback`. 1,686 runs, 1,076 executed, 905 succeeded (84.1%). Daily trend 12-05 to 12-14: 79.6-85.7%, except 12-09 at 64.1%. Quality, token, cost, and safe-output fields are null, so no quality scores and no pattern labels.
+- Corrections, verified via `issue_read` this run: #85571 (eslint tracker) is CLOSED not_planned 2026-12-09T14:42Z, so the "current open tracker" note is stale. #86623, #86624, #86625 CLOSED 2026-12-11T04:56Z. #87048, #87050, #87051 CLOSED 2026-12-12T06:50Z. #87449 CLOSED 2026-12-12T14:40Z.
+- Eslint failing step corrected (from current runs; the "activation" attribution is stale): eslint-monster fails at `agent :: Run ESLint factory pre-check` (9/9 in 24h). eslint-refiner fails at `work_queue_prepare_persist_eslint_memory_0 :: Prepare isolated Claim adapter context` and `safe_outputs :: Process Safe Outputs` (9/9). Root cause unverified (step logs integrity-filtered).
+- ponytail-reviewer 11/24 (45.8%) and test-quality-sentinel 12/24 (50.0%) in 24h. Shared signature confirmed at step level: 9/9 and 10/10 sampled failed PR runs fail only at `conclusion :: Handle agent failure`, while agent, detection, and safe_outputs pass. Cause within that step unverified. One grouped issue filed (temp id aw_rvw01).
+- Scooby: 11 of its 12 latest scheduled runs failed (latest 49290005760, 2026-12-14T12:49Z). Failing steps: `agent :: Prepare scooby-snack issue work` and `safe_outputs :: Process trusted work queue controls`. WH-owned, not refiled.
+- Gating, reported separately: squad 220 total, 164 skipped, 56 action_required, 0 executed. q 71 skipped, 0 executed (command gating, expected). ai-moderator 7 action_required.
+- Top (24h, 100%): pr-sous-chef 107/107, issue-monster 85/85, aw-failure-investigator 48/48, daily-trajectory-grader-implementer 48/48, smoke-work-queue-worker 44/44.
+- Next run: check scooby and reviewer step-level rates, and whether WH picks up aw_rvw01.
+
 ## 2026-12-13 run (noop; weekly discussion due Mon 2026-12-14)
 - Data basis: `metrics/latest.json` 24h window (2026-12-12T02:47Z to 2026-12-13T02:47Z), `collection_status: partial`, `github_api_fallback`. 1,981 runs, 1,175 executed, 986 succeeded (83.9%). 10-day trend is 80-86% excluding 12-09 (64.1%). Quality, token, cost, and safe-output fields are null, so no quality scores.
 - Bottom (executed >= 3, non-command): pr-projections 0/3 (first seen in this snapshot, low sample); eslint-monster and eslint-refiner 0/9 each (unchanged); scooby-doo-dispatcher 1/23 (4.3%).
