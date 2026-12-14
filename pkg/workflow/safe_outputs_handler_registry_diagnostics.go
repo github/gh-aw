@@ -9,13 +9,12 @@ func implicitMissingReport(_ *SafeOutputsConfig) *IssueReportingConfig {
 
 var requestContinuationHandler = staticSafeOutput[RequestContinuationConfig]{
 	key: "request-continuation", fieldName: "RequestContinuation",
-	field:            func(cfg *SafeOutputsConfig) **RequestContinuationConfig { return &cfg.RequestContinuation },
-	base:             (*RequestContinuationConfig).safeOutputBase,
-	parse:            (*Compiler).parseRequestContinuationConfig,
-	builtin:          true,
-	managerOptional:  true,
-	beforeMax:        validateRequestContinuationMax,
-	routePermissions: computeRequestContinuationRoutePermissions,
+	field:           func(cfg *SafeOutputsConfig) **RequestContinuationConfig { return &cfg.RequestContinuation },
+	base:            (*RequestContinuationConfig).safeOutputBase,
+	parse:           (*Compiler).parseRequestContinuationConfig,
+	builtin:         true,
+	managerOptional: true,
+	beforeMax:       validateRequestContinuationMax,
 	build: func(_ *SafeOutputsConfig, c *RequestContinuationConfig) map[string]any {
 		builder := newHandlerConfigBuilder().AddTemplatableInt("max", c.Max)
 		if c.Route == "" {

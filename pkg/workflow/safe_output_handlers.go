@@ -17,7 +17,6 @@ type safeOutputHandlerDescriptor struct {
 	Builtin           bool
 	NewConfig         func() any
 	PermissionBuilder func(*SafeOutputsConfig) *Permissions
-	routePermissions  func(*SafeOutputsConfig, bool) *Permissions
 	typed             *safeOutputBinding
 }
 

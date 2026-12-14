@@ -123,14 +123,13 @@ var dispatchWorkflowHandler = staticSafeOutput[DispatchWorkflowConfig]{
 
 var dispatchRepositoryHandler = staticSafeOutput[DispatchRepositoryConfig]{
 	key: "dispatch-repository", fieldName: "DispatchRepository",
-	aliases:          []string{"dispatch_repository"},
-	field:            func(cfg *SafeOutputsConfig) **DispatchRepositoryConfig { return &cfg.DispatchRepository },
-	parse:            (*Compiler).parseDispatchRepositoryConfig,
-	managerOptional:  true,
-	runtimeOnly:      true,
-	authorization:    func(c *DispatchRepositoryConfig) **SafeOutputAuthorization { return &c.Authorization },
-	beforeMax:        validateDispatchRepositoryMax,
-	routePermissions: computeDispatchRepositoryPermissions,
+	aliases:         []string{"dispatch_repository"},
+	field:           func(cfg *SafeOutputsConfig) **DispatchRepositoryConfig { return &cfg.DispatchRepository },
+	parse:           (*Compiler).parseDispatchRepositoryConfig,
+	managerOptional: true,
+	runtimeOnly:     true,
+	authorization:   func(c *DispatchRepositoryConfig) **SafeOutputAuthorization { return &c.Authorization },
+	beforeMax:       validateDispatchRepositoryMax,
 	build: func(_ *SafeOutputsConfig, c *DispatchRepositoryConfig) map[string]any {
 		if len(c.Tools) == 0 {
 			return nil

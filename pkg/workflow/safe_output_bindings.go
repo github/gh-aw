@@ -22,25 +22,24 @@ type safeOutputBinding struct {
 }
 
 type staticSafeOutput[T any] struct {
-	key, fieldName   string
-	aliases          []string
-	builtin          bool
-	omitFromKeys     bool
-	field            func(*SafeOutputsConfig) **T
-	base             func(*T) *BaseSafeOutputConfig
-	authorization    func(*T) **SafeOutputAuthorization
-	parse            func(*Compiler, map[string]any) *T
-	implicit         func(*SafeOutputsConfig) *T
-	beforeMax        func(*T) error
-	managerOptional  bool
-	runtimeOnly      bool
-	outputs          map[string]string
-	promptFile       string
-	permissions      func(*T, bool) *Permissions
-	routePermissions func(*SafeOutputsConfig, bool) *Permissions
-	build            func(*SafeOutputsConfig, *T) map[string]any
-	constraints      func(*T) []string
-	repoTarget       func(*T) *repoTargetConfig
+	key, fieldName  string
+	aliases         []string
+	builtin         bool
+	omitFromKeys    bool
+	field           func(*SafeOutputsConfig) **T
+	base            func(*T) *BaseSafeOutputConfig
+	authorization   func(*T) **SafeOutputAuthorization
+	parse           func(*Compiler, map[string]any) *T
+	implicit        func(*SafeOutputsConfig) *T
+	beforeMax       func(*T) error
+	managerOptional bool
+	runtimeOnly     bool
+	outputs         map[string]string
+	promptFile      string
+	permissions     func(*T, bool) *Permissions
+	build           func(*SafeOutputsConfig, *T) map[string]any
+	constraints     func(*T) []string
+	repoTarget      func(*T) *repoTargetConfig
 }
 
 func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
@@ -128,7 +127,7 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 	}
 	handler := safeOutputHandlerDescriptor{
 		Key: s.key, Aliases: s.aliases, StructField: s.fieldName, ToolName: toolName,
-		Builtin: s.builtin, typed: binding, routePermissions: s.routePermissions,
+		Builtin: s.builtin, typed: binding,
 	}
 	if !s.builtin && !s.omitFromKeys {
 		handler.NewConfig = func() any { return new(T) }

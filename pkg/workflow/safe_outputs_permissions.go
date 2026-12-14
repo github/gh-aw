@@ -148,11 +148,6 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 	}
 
 	for _, handler := range safeOutputHandlers {
-		// Routes account for credentials per target, not per handler.
-		if handler.routePermissions != nil {
-			permissions.Merge(handler.routePermissions(safeOutputs, excludePerHandlerApps))
-			continue
-		}
 		if handler.PermissionBuilder == nil {
 			continue
 		}
@@ -192,6 +187,9 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 		}
 	}
 
+	// Route grants depend on the target and credential source, not a handler App.
+	permissions.Merge(computeDispatchRepositoryPermissions(safeOutputs, excludePerHandlerApps))
+	permissions.Merge(computeRequestContinuationRoutePermissions(safeOutputs, excludePerHandlerApps))
 	if safeOutputs.workQueueApprovalReads {
 		// Dispatchers read approval Issues through the own-repository dependency client.
 		if level, exists := permissions.Get(PermissionIssues); !exists || level == PermissionNone {
