@@ -79,6 +79,25 @@ func TestAzureFoundryIQGrantLength(t *testing.T) {
 	}
 }
 
+func TestAzureFoundryIQFederatedSelection(t *testing.T) {
+	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, func(consumer, _ map[string]any) {
+		consumer["tools"].(map[string]any)["azure-foundry-iq"] = map[string]any{"knowledge-base-federated": []any{"knowledge_base_retrieve"}}
+	})
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-foundry-iq"]
+	require.Equal(t, []string{"knowledge-base-federated__knowledge_base_retrieve"}, config.Agent.ToolNames())
+	require.NotContains(t, config.Agent.Secrets(), "FOUNDRY_IQ_SEARCH_ACCESS_TOKEN", "federation must not provision the stored-token reader")
+	env, err := connectorEnv(config.Agent, config)
+	require.NoError(t, err)
+	require.Contains(t, env, connectorAzureSocketPrefix+connectorAppSecret(config.Alias, "federated-reader"))
+	output, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.Contains(t, output, "id-token: write")
+	require.Contains(t, output, "https://search.azure.com/.default")
+	require.NotContains(t, output, "FOUNDRY_IQ_SEARCH_ACCESS_TOKEN")
+}
+
 func TestAzureFoundryIQInvalidCallsBeforeCredentials(t *testing.T) {
 	plan := foundryIQPlan(t)
 	runtime := connectors.Runtime{
