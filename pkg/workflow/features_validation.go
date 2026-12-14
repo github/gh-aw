@@ -62,6 +62,12 @@ func validateFeatures(data *WorkflowData) error {
 		return err
 	}
 
+	for name := range features {
+		if strings.HasPrefix(strings.ToLower(name), "codex-") {
+			return fmt.Errorf("features.%s must be configured under engine.features with engine.id: codex", name)
+		}
+	}
+
 	// Validate action-tag if present
 	if actionTagVal, exists := features["action-tag"]; exists {
 		featuresValidationLog.Print("Validating action-tag feature")
