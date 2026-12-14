@@ -190,7 +190,7 @@ Return only compact JSON:
 ## agent: `proposer`
 ---
 description: Proposes one novel skill mutation from failures and prior feedback
-model: large
+model: medium
 ---
 
 Use the supplied failure set, skill inventory, and feedback history to propose exactly one new skill or one edit. Avoid duplicates and previously rejected approaches unless new evidence directly addresses the rejection. Cite the training run URLs that support the proposal. Never request or infer held-out examples.
@@ -204,7 +204,7 @@ Return only compact JSON:
 ## agent: `skill-builder`
 ---
 description: Materializes one approved proposal as a portable repository skill
-model: large
+model: medium
 ---
 
 Implement only the supplied proposal in its single target folder under `.github/skills/`. Follow the Agent Skills format. Pack activation, objective, constraints, routes, procedure, verification and stop conditions into the first 7,500 UTF-8 bytes including metadata; defer examples, preserve safety and use explicit imperatives. Run the repository prefix checker on the candidate. Keep guidance general and independent of named training examples. Do not inspect or request validation data. Return changed files, byte counts and design decisions.
@@ -212,7 +212,7 @@ Implement only the supplied proposal in its single target folder under `.github/
 ## agent: `validator`
 ---
 description: Compares an evolved skill candidate with its baseline on held-out examples
-model: large
+model: medium
 ---
 
 Evaluate only the supplied baseline/candidate views against the held-out samples.

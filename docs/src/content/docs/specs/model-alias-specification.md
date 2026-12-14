@@ -602,7 +602,8 @@ AWF ships the following builtin aliases. Workflow frontmatter definitions (and i
 | `small` | `mini` |
 | `mini` | `haiku`, `gpt-5-mini`, `gpt-5-nano`, `gemini-flash-lite` |
 | `detection` | `small`, `copilot/gpt-*-luna`, `openai/gpt-*-luna`, `small-agent`, `agent` |
-| `large` | `sonnet`, `gpt-5`, `gemini-pro` |
+| `medium` | `sonnet`, `gpt-6`, `gpt-5-pro`, `gpt-5`, `gemini-pro` |
+| `large` | `sonnet`, `gpt-6`, `gpt-5-pro`, `gpt-5`, `gemini-pro` |
 | `auto` | `copilot/auto`, `large` |
 | `any` | `copilot/*`, `anthropic/*`, `openai/*`, `google/*`, `gemini/*` |
 | `agent` | `sonnet-6x`, `gpt-5.4`, `gpt-5`, `gemini-pro`, `haiku`, `any` |
@@ -612,6 +613,8 @@ AWF ships the following builtin aliases. Workflow frontmatter definitions (and i
 | `gemini` | `agent`, `gemini-pro`, `gemini-flash`, `any` |
 
 Meta-aliases reference other aliases and are resolved recursively. They allow workflow authors to express capability tiers (`mini`, `large`) without committing to a specific vendor.
+
+For eligible main agents and inline sub-agents, a directly authored bare `small`, `medium`, or `large` MUST select `router/economy`, `router/balanced`, or `router/robust`, respectively. These names are not reserved. An imported or local definition of that name, a query parameter, or an indirect reference (including `detection` referencing `small`) MUST retain normal alias resolution. The table above gives the compatibility chains, not constraints on a routed pick.
 
 `detection` is the builtin lightweight threat-detection default. It prefers small models, then Luna-tier models (`gpt-*-luna`), then `small-agent`, then `agent`, so threat detection selects an available model rather than failing when the catalog has no small model. The Luna patterns end at `luna`, so suffixed variants such as `gpt-5.6-luna-utility` do not match; when several Luna generations are available, the highest version wins (for example `gpt-6-luna` over `gpt-5.6-luna`). `mini` and `small` do not include Luna. For detection-phase automatic selection triggers, see [Automatic Model Selection Specification §8.2](/gh-aw/specs/automatic-model-selection-specification/#82-threat-detection).
 

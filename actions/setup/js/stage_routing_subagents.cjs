@@ -171,11 +171,6 @@ function stageRoutingSubagents(options) {
     if (autoStems.size > 0 && explicitAgents.length === 0) {
       fs.rmSync(outputFile, { force: true });
       process.stderr.write("[stage-routing-subagents] no eligible automatic prompts remain after activation\n");
-      // Only the host knows which compiler-admitted prompts fit after interpolation.
-      // Validated role names cannot contain commas, equals signs or newlines.
-      if (sizeAliases.length && options.githubEnv) {
-        fs.appendFileSync(options.githubEnv, `GH_AW_ROUTED_SIZE_ALIASES=${sizeAliases.join(",")}\n`);
-      }
       return payload;
     }
     throw new Error(`No routed inline sub-agents found in ${srcDir}`);
@@ -203,6 +198,11 @@ function stageRoutingSubagents(options) {
       // Best-effort cleanup of temporary staging file.
     }
     throw error;
+  }
+  // Only the host knows which compiler-admitted prompts fit after interpolation.
+  // Validated role names cannot contain commas, equals signs or newlines.
+  if (sizeAliases.length && options.githubEnv) {
+    fs.appendFileSync(options.githubEnv, `GH_AW_ROUTED_SIZE_ALIASES=${sizeAliases.join(",")}\n`);
   }
   return payload;
 }

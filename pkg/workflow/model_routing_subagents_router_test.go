@@ -36,7 +36,7 @@ func TestSizeAliasRouting(t *testing.T) {
 		"shadowed even if identical": "engine: copilot\nmodels:\n  small: [mini]\n",
 		"old pin":                    "engine: copilot\nsandbox:\n  agent:\n    id: awf\n    version: v0.29.24\n",
 		"no catalogue":               "engine:\n  id: copilot\n  model-catalog: false\n",
-		"fallback chain":             "engine:\n  id: copilot\n  fallback-models: [gpt-5.4]\n",
+		"fallback chain":             "engine:\n  id: copilot\n  fallback-models: [copilot/gpt-5.6-luna]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			compiled := compileDefaultRoutingSource(t, routerValueBase+config+"model: small\n---\nMain.\n"+fmt.Sprintf(child, "small"))
