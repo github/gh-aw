@@ -100,11 +100,11 @@ Main workflow.
 }
 
 func TestAppendObservabilityAllowedDomainsUpdatesSliceWithoutMutatingOriginal(t *testing.T) {
-	originalAllowed := []string{"defaults"}
+	backing := []string{"defaults", "unchanged.example.com"}
 	data := &WorkflowData{
 		Slices: FeatureSlices{
 			Network: NetworkPermissions{
-				Allowed:           originalAllowed,
+				Allowed:           backing[:1],
 				ExplicitlyDefined: true,
 			},
 		},
@@ -119,7 +119,7 @@ func TestAppendObservabilityAllowedDomainsUpdatesSliceWithoutMutatingOriginal(t 
 	appendObservabilityAllowedDomains(data, resolved)
 
 	assert.Equal(t, []string{"defaults", "traces.example.com"}, data.Slices.Network.Allowed)
-	assert.Equal(t, []string{"defaults"}, originalAllowed)
+	assert.Equal(t, []string{"defaults", "unchanged.example.com"}, backing)
 }
 
 func TestNetworkSliceImportEmptyAndDefaultsPreserveAllowlist(t *testing.T) {
