@@ -411,6 +411,10 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 		}
 		tool, present := data.Slices.MCPScripts.Tools[requirement.tool]
 		return present && tool != nil
+	case "work-queue":
+		if isWorkQueueEnabled(data) {
+			return slices.Contains(workQueueMCPToolNames(data), requirement.tool)
+		}
 	case "agenticworkflows":
 		return true // Availability depends on engine runtime features, not tools.allowed.
 	}

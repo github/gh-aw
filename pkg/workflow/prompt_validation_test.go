@@ -201,7 +201,7 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 						assert.NotContains(t, finalPrompt, "reserve `report_incomplete`")
 					}
 				}
-				assert.Equal(t, map[string]any{"mode": tc.mode, "min-integrity": "approved"}, data.Tools.ToMap()["github"],
+				assert.Equal(t, map[string]any{"mode": tc.mode, "min-integrity": "approved", "read-only": true}, data.Tools.ToMap()["github"],
 					"prompt selection must preserve GitHub policy")
 			})
 		}
