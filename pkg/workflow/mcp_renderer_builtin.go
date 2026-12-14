@@ -117,7 +117,7 @@ func (r *MCPConfigRendererUnified) RenderLedgerMCP(yaml *strings.Builder, workfl
 }
 
 func ledgerMCPConfiguredEnvNames(workflowData *WorkflowData) []string {
-	memory := workflowData.RepoMemoryConfig.ledgerEntry()
+	memory := workflowData.Slices.Memory.Repo.LedgerEntry()
 	if memory == nil {
 		return nil
 	}

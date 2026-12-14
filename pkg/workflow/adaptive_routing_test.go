@@ -111,7 +111,7 @@ func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
 	on := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", ""), `{"model_routing": {"adaptive": true}}`, nil)
 	require.NoError(t, on.err)
 	require.True(t, on.data.Slices.ModelPolicy.AdaptiveRouting)
-	require.Nil(t, on.data.RepoMemoryConfig)
+	require.Nil(t, on.data.Slices.Memory.Repo)
 	require.NotContains(t, off.lock, "push_routing_history")
 	assert.NotContains(t, on.lock, "push_repo_memory")
 	assert.NotContains(t, on.lock, "repo_memory_prompt")
@@ -369,7 +369,7 @@ func TestAdaptiveRoutingCompileAndPrepare(t *testing.T) {
 	compiled := compileAdaptiveRouting(t, source, "", nil)
 	require.NoError(t, compiled.err)
 	require.True(t, compiled.data.Slices.ModelPolicy.AdaptiveRouting)
-	require.Nil(t, compiled.data.RepoMemoryConfig)
+	require.Nil(t, compiled.data.Slices.Memory.Repo)
 
 	jobs := lockJobs(t, compiled.lock)
 	assert.NotContains(t, jobs, "push_repo_memory")

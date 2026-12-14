@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -99,14 +100,20 @@ func TestBuildInitialWorkflowData_BasicFields(t *testing.T) {
 	}
 
 	// Call buildInitialWorkflowData
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult)
+	workflowData, err := compiler.buildInitialWorkflowData(
+		frontmatterResult,
+		toolsResult,
+		engineSetup,
+		engineSetup.importsResult,
+		workflowpolicy.Resolved{Docs: "https://docs.example.com/test-workflow"},
+	)
 	require.NoError(t, err)
 
 	// Verify all fields are populated correctly
 	assert.Equal(t, "Test Workflow", workflowData.Name)
 	assert.Equal(t, "Test Frontmatter Name", workflowData.FrontmatterName)
 	assert.Equal(t, "Test workflow", workflowData.Description)
-	assert.Equal(t, "https://docs.example.com/test-workflow", workflowData.Docs)
+	assert.Equal(t, "https://docs.example.com/test-workflow", workflowData.Slices.WorkflowPolicy.Docs)
 	assert.Equal(t, "test-source", workflowData.Source)
 	assert.Equal(t, "TRACKER-123", workflowData.TrackerID)
 	assert.Equal(t, []string{"/imported/file"}, workflowData.ImportedFiles)
@@ -147,7 +154,7 @@ func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
 		importsResult: &parser.ImportsResult{},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult)
+	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, workflowpolicy.Resolved{})
 	require.NoError(t, err)
 
 	// Should not panic and should create valid structure
@@ -1909,7 +1916,7 @@ This workflow tests all sections.
 	assert.NotEmpty(t, workflowData.Concurrency)
 	assert.NotEmpty(t, workflowData.RunName)
 	assert.NotEmpty(t, workflowData.Env)
-	assert.NotEmpty(t, workflowData.Features)
+	assert.NotEmpty(t, workflowData.Slices.WorkflowPolicy.Features)
 	assert.NotEmpty(t, workflowData.If)
 	assert.NotEmpty(t, workflowData.TimeoutMinutes)
 	assert.NotEmpty(t, workflowData.RunsOn)
@@ -2177,7 +2184,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 		},
 	}
 
-	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult)
+	workflowData, err := compiler.buildInitialWorkflowData(frontmatterResult, toolsResult, engineSetup, engineSetup.importsResult, workflowpolicy.Resolved{})
 	require.NoError(t, err)
 
 	// Verify all mappings

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -43,6 +44,9 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 	workflowData := &WorkflowData{
 		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				"mcp-scripts": true,
+			}},
 			MCPScripts: MCPScriptsConfig{
 				Tools: map[string]*MCPScriptToolConfig{
 					"test-tool": {
@@ -54,9 +58,6 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 			},
 		},
 		Tools: map[string]any{},
-		Features: map[string]any{
-			"mcp-scripts": true,
-		},
 	}
 
 	compiler := &Compiler{}
@@ -157,6 +158,9 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 			CreateIssues: &CreateIssuesConfig{},
 		},
 		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				"mcp-scripts": true,
+			}},
 			MCPScripts: MCPScriptsConfig{
 				Tools: map[string]*MCPScriptToolConfig{
 					"test": {Name: "test", Run: "echo test"},
@@ -168,9 +172,6 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 			"github": map[string]any{
 				"mode": "local",
 			},
-		},
-		Features: map[string]any{
-			"mcp-scripts": true,
 		},
 	}
 

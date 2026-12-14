@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -36,11 +37,11 @@ func TestClaudeWebFetchOnlyAllowedTools(t *testing.T) {
 
 func TestClaudeScopedMemoryPermissions(t *testing.T) {
 	data := &WorkflowData{
-		Tools:             map[string]any{"edit": false, "cache-memory": true},
-		CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: ""}}},
+		Tools:  map[string]any{"edit": false, "cache-memory": true},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: ""}}}}},
 	}
 
-	allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(data.Tools, nil, data.CacheMemoryConfig, nil, nil, nil, false)
+	allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(data.Tools, nil, data.Slices.Memory.Cache, nil, nil, nil, false)
 	assert.Contains(t, allowed, "Edit(//tmp/gh-aw/cache-memory/**)")
 	assert.NotContains(t, allowed, "Write(")
 	assert.NotContains(t, allowed, "MultiEdit(")
@@ -82,9 +83,9 @@ func TestClaudeMemoryOnlyWorkflowDeniesOtherEditorsWithPermissionOverrides(t *te
 	for _, mode := range []string{"dontAsk", "acceptEdits", "bypassPermissions"} {
 		t.Run(mode, func(t *testing.T) {
 			data := &WorkflowData{
-				Tools:             map[string]any{"edit": false, "cache-memory": true},
-				CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
-				EngineConfig:      &EngineConfig{PermissionMode: mode},
+				Tools:        map[string]any{"edit": false, "cache-memory": true},
+				EngineConfig: &EngineConfig{PermissionMode: mode},
+				Slices:       FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
 			}
 			step := strings.Join(NewClaudeEngine().GetExecutionSteps(data, "/tmp/log")[0], "\n")
 			assert.Contains(t, step, "Edit(//tmp/gh-aw/cache-memory/**)")

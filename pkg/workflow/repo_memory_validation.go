@@ -20,10 +20,10 @@ const (
 )
 
 func validateRepoMemoryLedgerIsolation(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.RepoMemoryConfig == nil {
+	if workflowData == nil || workflowData.Slices.Memory.Repo == nil {
 		return nil
 	}
-	memory := workflowData.RepoMemoryConfig.ledgerEntry()
+	memory := workflowData.Slices.Memory.Repo.LedgerEntry()
 	if memory == nil {
 		return nil
 	}
@@ -49,7 +49,7 @@ func pathContains(child, parent string) bool {
 }
 
 func repoMemoryLedgerLimitWarnings(config *RepoMemoryConfig) []string {
-	memory := config.ledgerEntry()
+	memory := config.LedgerEntry()
 	if memory == nil {
 		return nil
 	}

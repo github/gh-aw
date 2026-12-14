@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,7 +62,7 @@ func TestSkillInventoryIncludedInAgentArtifact(t *testing.T) {
 	require.NoError(t, err)
 	for _, data := range []*WorkflowData{
 		{Skills: []string{"skills/review"}},
-		{Features: map[string]any{"inline-agents": true}},
+		{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"inline-agents": true}}}},
 	} {
 		paths := compiler.collectArtifactPaths(data, engine, "/tmp/gh-aw/agent-stdio.log", nil)
 		assert.Contains(t, paths, "/tmp/gh-aw/skill_inventory.json")
@@ -72,10 +73,10 @@ func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.SetActionMode(ActionModeDev)
 	data := &WorkflowData{
-		Name:     "inline-skills-workflow",
-		On:       "\"on\":\n  workflow_dispatch:",
-		AI:       "copilot",
-		Features: map[string]any{"inline-agents": true},
+		Name:   "inline-skills-workflow",
+		On:     "\"on\":\n  workflow_dispatch:",
+		AI:     "copilot",
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"inline-agents": true}}},
 	}
 	job, err := compiler.buildActivationJob(data, false, "", "inline-skills.lock.yml")
 	require.NoError(t, err)

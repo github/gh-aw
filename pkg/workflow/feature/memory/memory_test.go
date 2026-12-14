@@ -450,3 +450,46 @@ func TestValidationErrorUnwrapAndFormat(t *testing.T) {
 	assert.Equal(t, "tools.cache-memory.key", ve.Field)
 	assert.Contains(t, ve.Error(), "tools.cache-memory.key")
 }
+
+func TestSliceQueryHelpers(t *testing.T) {
+	trueVal := "true"
+	falseVal := "false"
+	exprVal := "${{ inputs.staged }}"
+	assert.False(t, (*memory.CommentConfig)(nil).IsStaged())
+	assert.False(t, (&memory.CommentConfig{}).IsStaged())
+	assert.False(t, (&memory.CommentConfig{Staged: &falseVal}).IsStaged())
+	assert.False(t, (&memory.CommentConfig{Staged: &exprVal}).IsStaged())
+	assert.True(t, (&memory.CommentConfig{Staged: &trueVal}).IsStaged())
+
+	assert.Nil(t, (*memory.RepoConfig)(nil).LedgerEntry())
+	assert.Nil(t, (&memory.RepoConfig{Memories: []memory.RepoEntry{{ID: "notes"}}}).LedgerEntry())
+	repoCfg := &memory.RepoConfig{
+		Memories: []memory.RepoEntry{
+			{ID: "plain"},
+			{ID: "ledgered", Ledger: &memory.RepoLedgerConfig{MaxShards: 4}},
+		},
+	}
+	gotLedger := repoCfg.LedgerEntry()
+	require.NotNil(t, gotLedger)
+	assert.Equal(t, "ledgered", gotLedger.ID)
+	gotLedger.ID = "mutated"
+	assert.Equal(t, "ledgered", repoCfg.Memories[1].ID)
+
+	assert.False(t, (*memory.LedgerToolConfig)(nil).HasGeneralAppendTool())
+	assert.Empty(t, (*memory.LedgerToolConfig)(nil).CompactionEnabledLedgers())
+	mapAndNotes := &memory.LedgerToolConfig{
+		Ledgers: []memory.LedgerConfig{
+			{Name: "kv", Type: "map"},
+			{Name: "notes", Type: "notes", Compaction: &memory.LedgerCompactionConfig{Schedule: "daily"}},
+		},
+	}
+	assert.False(t, mapAndNotes.HasGeneralAppendTool())
+	compacted := mapAndNotes.CompactionEnabledLedgers()
+	require.Len(t, compacted, 1)
+	assert.Equal(t, "notes", compacted[0].Name)
+
+	withLog := &memory.LedgerToolConfig{
+		Ledgers: []memory.LedgerConfig{{Name: "events", Type: "log"}},
+	}
+	assert.True(t, withLog.HasGeneralAppendTool())
+}

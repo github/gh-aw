@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 // disableAICGuardrailSlices returns FeatureSlices with the daily-AIC guardrail
@@ -367,9 +368,9 @@ func TestBuildMainJobOutputs(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
 			AI: "copilot",
-			CacheMemoryConfig: &CacheMemoryConfig{
+			Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 				Caches: []CacheMemoryEntry{{Key: "k1"}, {Key: "k2"}},
-			},
+			}}},
 		}
 		outputs := c.buildMainJobOutputs(data)
 		assert.Contains(t, outputs, "cache_memory_restore_0_matched_key")

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/require"
 )
 
@@ -997,11 +998,11 @@ func TestBuildStandardSafeOutputEnvVars(t *testing.T) {
 			workflowData: &WorkflowData{
 				Name:        "Test Workflow",
 				SafeOutputs: &SafeOutputsConfig{},
-				RepoMemoryConfig: &RepoMemoryConfig{
+				Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
 					Memories: []RepoMemoryEntry{{
 						ID: "notes",
 					}},
-				},
+				}}},
 			},
 			targetRepoSlug: "",
 			expectedInVars: []string{},

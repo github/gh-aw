@@ -28,7 +28,7 @@ import (
 // they stay in sync with GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG.
 func generateSafeOutputsConfig(data *WorkflowData) (string, error) {
 	if data.SafeOutputs == nil {
-		if data.CommentMemoryConfig == nil && (data.LedgerConfig == nil || !data.LedgerConfig.Enabled()) {
+		if data.Slices.Memory.Comment == nil && (data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled()) {
 			safeOutputsConfigLog.Print("No safe outputs configuration found, returning empty config")
 			return "", nil
 		}
@@ -38,7 +38,7 @@ func generateSafeOutputsConfig(data *WorkflowData) (string, error) {
 
 	safeOutputsConfig := make(map[string]any)
 	addStandardHandlerConfigs(safeOutputsConfig, data)
-	if handlerConfig := buildCommentMemoryHandlerConfig(data.CommentMemoryConfig, data.SafeOutputs.Footer, data.SafeOutputs.BodyFooter); handlerConfig != nil {
+	if handlerConfig := buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, data.SafeOutputs.Footer, data.SafeOutputs.BodyFooter); handlerConfig != nil {
 		delete(handlerConfig, "github-token")
 		safeOutputsConfig[commentMemoryHandlerKey] = handlerConfig
 	}
@@ -52,12 +52,12 @@ func generateSafeOutputsConfig(data *WorkflowData) (string, error) {
 		return "", err
 	}
 	addMentionsConfig(safeOutputsConfig, data.SafeOutputs)
-	addPushRepoMemoryConfig(safeOutputsConfig, data.RepoMemoryConfig)
-	if ledgerConfig := buildLedgerMutationHandlerConfig(data.RepoMemoryConfig); ledgerConfig != nil {
+	addPushRepoMemoryConfig(safeOutputsConfig, data.Slices.Memory.Repo)
+	if ledgerConfig := buildLedgerMutationHandlerConfig(data.Slices.Memory.Repo); ledgerConfig != nil {
 		safeOutputsConfig[ledgerMutationHandlerKey] = ledgerConfig
 		safeOutputsConfigLog.Print("Added ledger_mutation config so ledger audit entries are ingested")
 	}
-	addStandaloneLedgerConfigs(safeOutputsConfig, data.LedgerConfig)
+	addStandaloneLedgerConfigs(safeOutputsConfig, data.Slices.Memory.Ledger)
 	addSafeOutputAuthorizationRuntimeConfig(safeOutputsConfig, data.SafeOutputs)
 	// Global authority is handler-manager metadata, not an agent-callable tool.
 	delete(safeOutputsConfig, "authorization")

@@ -42,7 +42,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 	// In non-strict mode, ${{ toJSON(secrets) }} occurrences were already warned about above;
 	// neutralize them so the allowlist does not re-surface them as errors.
 	markdownForAllowlist := removeXMLComments(expressionData.MarkdownContent)
-	if !c.effectiveStrictMode(workflowData.RawFrontmatter) {
+	if !c.workflowStrict(workflowData) {
 		markdownForAllowlist = neutralizeSecretsSerializationExpressions(markdownForAllowlist)
 	}
 	if err := validateExpressionSafety(markdownForAllowlist); err != nil {
@@ -160,8 +160,9 @@ func (c *Compiler) validatePromptTmpPaths(workflowData *WorkflowData, markdownPa
 // validateFeatureConfig validates feature flags declared in the workflow frontmatter
 // and applies any action-mode override specified via the "action-mode" feature flag.
 func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPath string) error {
+	features := workflowData.Slices.WorkflowPolicy.Features
 	if c.dryRun {
-		if err := validateDryRunFeatures(workflowData.Features); err != nil {
+		if err := validateDryRunFeatures(features); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
@@ -172,8 +173,8 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 	}
 
 	// Check for action-mode feature flag override
-	if workflowData.Features != nil {
-		if actionModeVal, exists := workflowData.Features["action-mode"]; exists {
+	if features != nil {
+		if actionModeVal, exists := features["action-mode"]; exists {
 			if actionModeStr, ok := actionModeVal.(string); ok && actionModeStr != "" {
 				mode := ActionMode(actionModeStr)
 				if !mode.IsValid() {
@@ -585,7 +586,7 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 	}
 
 	c.emitExperimentalFeatureWarnings(workflowData)
-	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.RepoMemoryConfig) {
+	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.Slices.Memory.Repo) {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", warning))
 		c.IncrementWarningCount()
 	}
@@ -665,7 +666,9 @@ var experimentalFeatureChecks = []struct {
 	}},
 	{"enclaves", hasCloudHypervisorEnclaves},
 	{"plugins", isPluginsEnabled},
-	{"drive-memory", func(w *WorkflowData) bool { return w.DriveMemoryConfig != nil && len(w.DriveMemoryConfig.Drives) > 0 }},
+	{"drive-memory", func(w *WorkflowData) bool {
+		return w.Slices.Memory.Drive != nil && len(w.Slices.Memory.Drive.Drives) > 0
+	}},
 	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.ExperimentConfigs) }},
 	{"issue-intent", hasIssueIntentEnabled},
 }
@@ -1172,7 +1175,7 @@ func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
 // succeeds without performing the configured operation — a failure mode that is
 // otherwise only visible by inspecting `GH_AW_SAMPLES` in the lock file.
 func (c *Compiler) emitSamplesCoverageWarnings(workflowData *WorkflowData, markdownPath string) {
-	if workflowData == nil || !workflowData.UseSamples {
+	if workflowData == nil || !workflowData.Slices.WorkflowPolicy.UseSamples {
 		return
 	}
 	missing := safeOutputsMissingSamples(workflowData.SafeOutputs)

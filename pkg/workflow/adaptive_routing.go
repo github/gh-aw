@@ -53,7 +53,7 @@ func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
 		data.Slices.ModelPolicy.AdaptiveRouting &&
 		!data.DryRun &&
-		!data.UseSamples &&
+		!data.Slices.WorkflowPolicy.UseSamples &&
 		!data.IsDetectionRun &&
 		!data.IsEvalsRun
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 // ========================================
@@ -28,7 +29,13 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 		Permissions:     "permissions:\n  contents: read",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
-		RepoMemoryConfig: &RepoMemoryConfig{
+		SafeOutputs: &SafeOutputsConfig{
+			CreateIssues: &CreateIssuesConfig{
+				TitlePrefix: "[bot] ",
+			},
+			ThreatDetection: &ThreatDetectionConfig{},
+		},
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
 			Memories: []RepoMemoryEntry{
 				{
 					ID:         "test-memory",
@@ -36,13 +43,7 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 					FileGlob:   []string{"data/**"},
 				},
 			},
-		},
-		SafeOutputs: &SafeOutputsConfig{
-			CreateIssues: &CreateIssuesConfig{
-				TitlePrefix: "[bot] ",
-			},
-			ThreatDetection: &ThreatDetectionConfig{},
-		},
+		}}},
 	}
 
 	// Build activation and agent jobs first
@@ -103,12 +104,12 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
-		RepoMemoryConfig: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{{ID: "test-memory", BranchName: "memory-branch"}},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			UploadAssets: &UploadAssetsConfig{},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
+			Memories: []RepoMemoryEntry{{ID: "test-memory", BranchName: "memory-branch"}},
+		}}},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -146,20 +147,20 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 		Permissions:     "permissions:\n  contents: read",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{
-					ID:  "test-cache",
-					Key: "test-key",
-				},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				TitlePrefix: "[bot] ",
 			},
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{
+				{
+					ID:  "test-cache",
+					Key: "test-key",
+				},
+			},
+		}}},
 	}
 
 	// Build activation and agent jobs first
@@ -219,14 +220,14 @@ func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{
+				{ID: "default"},
+			},
+		}}},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -272,14 +273,14 @@ func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{
+				{ID: "default"},
+			},
+		}}},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -321,14 +322,14 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{
+				{ID: "default"},
+			},
+		}}},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -367,14 +368,14 @@ func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{
+				{ID: "default"},
+			},
+		}}},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
@@ -414,14 +415,14 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default", RestoreOnly: true},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{
+				{ID: "default", RestoreOnly: true},
+			},
+		}}},
 	}
 
 	compiler.stepOrderTracker = NewStepOrderTracker()
