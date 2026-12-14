@@ -190,3 +190,5 @@
 {"id":"insights_report_produced","question":"Was a report produced with usage patterns, success rates, and performance metrics?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-12T06:59:26.821Z","runid":"48943583500"}
 {"id":"sessions_analyzed","question":"Did the agent analyze GitHub Copilot coding agent sessions?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-13T07:01:22.527Z","runid":"49078601464"}
 {"id":"insights_report_produced","question":"Was a report produced with usage patterns, success rates, and performance metrics?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-13T07:01:22.527Z","runid":"49078601464"}
+{"id":"sessions_analyzed","question":"Did the agent analyze GitHub Copilot coding agent sessions?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-14T07:13:10.085Z","runid":"49231935085"}
+{"id":"insights_report_produced","question":"Was a report produced with usage patterns, success rates, and performance metrics?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-14T07:13:10.085Z","runid":"49231935085"}
