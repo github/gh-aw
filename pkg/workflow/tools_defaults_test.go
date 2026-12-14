@@ -3,6 +3,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -49,6 +50,65 @@ func TestEffectiveGitHubTools(t *testing.T) {
 	require.Equal(t, dry.ParsedTools.ToMap(), dry.Tools)
 	require.False(t, tools.GitHub.ReadOnly)
 	require.Equal(t, false, data.Tools["github"].(map[string]any)["read-only"])
+}
+
+func TestEffectiveGitHubGuardSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		repos any
+		want  string
+	}{
+		{"omitted", nil, ""},
+		{"scalar", githubRepositoryExpression, `'${{ github.repository }}'`},
+		{"list", []any{githubRepositoryExpression}, `'["${{ github.repository }}"]'`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			github := map[string]any{"min-integrity": "approved", "features": "", "version": "v1.7.0"}
+			if tc.repos != nil {
+				github["allowed-repos"] = tc.repos
+			}
+			tools := NewTools(map[string]any{"github": github})
+			require.NoError(t, validateGitHubGuardPolicy(tools, "guard"))
+			tools.applyDefaults(nil, false)
+			data := &WorkflowData{ParsedTools: tools, Tools: tools.ToMap()}
+			require.Empty(t, getGitHubFeatures(data.Tools["github"].(map[string]any)))
+			var yaml strings.Builder
+			require.NoError(t, NewCompiler().generateGitHubMCPLockdownDetectionStep(&yaml, data))
+			if tc.want == "" {
+				require.NotContains(t, yaml.String(), "GH_AW_GITHUB_REPOS:")
+			} else {
+				require.Contains(t, yaml.String(), "GH_AW_GITHUB_REPOS: "+tc.want+"\n")
+			}
+		})
+	}
+}
+
+func TestEffectiveToolsPreserveShadowingServers(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+strict: false
+engine: copilot
+mcp-servers:
+  edit:
+    command: node
+    args: [custom-edit.js]
+  playwright:
+    command: uvx
+    args: [custom-playwright]
+---
+Check tools.
+`
+	compiler := NewCompiler()
+	compiler.SetSkipValidation(true)
+	data, err := compiler.ParseWorkflowString(source, "servers.md")
+	require.NoError(t, err)
+	require.Contains(t, collectMCPTools(data), "edit")
+	require.Contains(t, collectMCPTools(data), "playwright")
+	lock, err := compiler.CompileToYAML(data, "servers.md")
+	require.NoError(t, err)
+	require.Contains(t, lock, "custom-edit.js")
+	require.Contains(t, lock, "custom-playwright")
+	require.NotContains(t, lock, "astral-sh/setup-uv")
 }
 
 func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {

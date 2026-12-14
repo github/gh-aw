@@ -141,9 +141,6 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 	}
 	if val, exists := toolsMap["playwright"]; exists && !tools.isDisabled("playwright") {
 		tools.Playwright = parsePlaywrightTool(val)
-		if tools.Playwright == nil {
-			tools.Custom["playwright"] = parseMCPServerConfig(val)
-		}
 	}
 	if val, exists := toolsMap["agentic-workflows"]; exists {
 		tools.AgenticWorkflows = parseAgenticWorkflowsTool(val)
@@ -188,6 +185,14 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 		switch name {
 		case "work-queue", "ledger", "safety-prompt":
 			tools.passThrough[name] = config
+		case "edit", "web-fetch", "web-search", "playwright", "agentic-workflows":
+			// Servers shadowing built-in names have never opted into custom
+			// runtime discovery. Preserve their payload without adding setup steps.
+			if server, ok := config.(map[string]any); ok {
+				if mcp, _ := hasMCPConfig(server); mcp {
+					tools.passThrough[name] = server
+				}
+			}
 		}
 		if !setutil.Contains(knownTools, name) {
 			if _, ok := config.(map[string]any); !ok {
@@ -268,7 +273,9 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		}
 		config.Args = parseStringSliceAny(configMap["args"], toolsParserLog)
 		config.Mounts = parseStringSliceAny(configMap["mounts"], toolsParserLog)
-		config.Features, _ = configMap["features"].(string)
+		if features, ok := configMap["features"].(string); ok {
+			config.Features = &features
+		}
 		if proxy, ok := configMap["integrity-proxy"].(bool); ok {
 			config.IntegrityProxy = &proxy
 		}
@@ -315,6 +322,9 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		if _, ok := configMap["repos"]; ok {
 			config.reposParseErr = parser.ErrRemovedGitHubRepos
 		} else if allowedRepos, ok := configMap["allowed-repos"]; ok {
+			if _, scalar := allowedRepos.(string); scalar {
+				config.scalarRepos = true
+			}
 			config.AllowedRepos, config.reposParseErr = parseGitHubReposScope(allowedRepos)
 			if config.reposParseErr != nil {
 				config.reposParseErr = fmt.Errorf("github.allowed-repos: %w", config.reposParseErr)
@@ -642,37 +652,16 @@ func parseMCPServerConfig(val any) MCPServerConfig { //nolint:largefunc // Exist
 		return config
 	}
 
-	// Parse common MCP server fields
-	if command, ok := configMap["command"].(string); ok {
-		config.Command = command
-	}
-
-	if args, ok := configMap["args"].([]any); ok {
-		config.Args = make([]string, 0, len(args))
-		for _, arg := range args {
-			if str, ok := arg.(string); ok {
-				config.Args = append(config.Args, str)
-			}
-		}
-	}
-
-	if env, ok := configMap["env"].(map[string]any); ok {
-		config.Env = make(map[string]string)
-		for k, v := range env {
-			if str, ok := v.(string); ok {
-				config.Env[k] = str
-			}
-		}
-	}
-
-	if mode, ok := configMap["mode"].(string); ok {
-		config.Mode = mode
-	}
-
-	if mcpType, ok := configMap["type"].(string); ok {
-		config.Type = mcpType
-	}
-
+	fields := MapToolConfig(configMap)
+	config.Command, _ = fields.GetString("command")
+	config.Mode, _ = fields.GetString("mode")
+	config.Type, _ = fields.GetString("type")
+	config.URL, _ = fields.GetString("url")
+	config.CACertFile, _ = fields.GetString("ca-cert-file")
+	config.Container, _ = fields.GetString("container")
+	config.Entrypoint, _ = fields.GetString("entrypoint")
+	config.Env, _ = fields.GetStringMap("env")
+	config.Headers, _ = fields.GetStringMap("headers")
 	switch version := configMap["version"].(type) {
 	case string:
 		config.Version = version
@@ -682,69 +671,21 @@ func parseMCPServerConfig(val any) MCPServerConfig { //nolint:largefunc // Exist
 		config.Version = fmt.Sprintf("%.0f", version)
 	}
 
-	if toolsets, ok := configMap["toolsets"].([]any); ok {
-		config.Toolsets = make([]string, 0, len(toolsets))
-		for _, item := range toolsets {
-			if str, ok := item.(string); ok {
-				config.Toolsets = append(config.Toolsets, str)
-			}
-		}
-	}
-
-	// Parse HTTP-specific fields
-	if url, ok := configMap["url"].(string); ok {
-		config.URL = url
-	}
-
-	if caCertFile, ok := configMap["ca-cert-file"].(string); ok {
-		config.CACertFile = caCertFile
-	}
-
-	if headers, ok := configMap["headers"].(map[string]any); ok {
-		config.Headers = make(map[string]string)
-		for k, v := range headers {
-			if str, ok := v.(string); ok {
-				config.Headers[k] = str
-			}
-		}
-	}
-
-	// Parse container-specific fields
-	if container, ok := configMap["container"].(string); ok {
-		config.Container = container
-	}
-
-	if entrypoint, ok := configMap["entrypoint"].(string); ok {
-		config.Entrypoint = entrypoint
-	}
-
-	if entrypointArgs, ok := configMap["entrypointArgs"].([]any); ok {
-		config.EntrypointArgs = make([]string, 0, len(entrypointArgs))
-		for _, arg := range entrypointArgs {
-			if str, ok := arg.(string); ok {
-				config.EntrypointArgs = append(config.EntrypointArgs, str)
-			}
-		}
-	}
-
-	if mounts, ok := configMap["mounts"].([]any); ok {
-		config.Mounts = make([]string, 0, len(mounts))
-		for _, mount := range mounts {
-			if str, ok := mount.(string); ok {
-				config.Mounts = append(config.Mounts, str)
-			}
-		}
-	}
-
 	// Preserve extensions and non-string payloads the typed descriptor cannot represent.
+	lists := map[string]*[]string{
+		"args": &config.Args, "toolsets": &config.Toolsets,
+		"entrypointArgs": &config.EntrypointArgs, "mounts": &config.Mounts,
+	}
 	for key, value := range configMap {
+		if target, found := lists[key]; found {
+			*target, _ = fields.GetStringArray(key)
+			if items, ok := value.([]any); ok && len(items) == len(*target) {
+				continue
+			}
+		}
 		switch key {
 		case "command", "mode", "type", "version", "url", "ca-cert-file", "container", "entrypoint":
 			if s, ok := value.(string); ok && s != "" {
-				continue
-			}
-		case "args", "toolsets", "entrypointArgs", "mounts":
-			if items, ok := value.([]any); ok && len(items) == len(parseStringSliceAny(items, toolsParserLog)) {
 				continue
 			}
 		case "env":

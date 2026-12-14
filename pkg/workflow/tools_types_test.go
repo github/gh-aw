@@ -632,8 +632,19 @@ func TestToolsConfigToMap(t *testing.T) {
 			"version": 2, "mounts": []any{}, "allowed": []any{map[string]any{"name": "lookup", "max-calls": 3}},
 			"x-extra": map[string]any{"nested": []any{true, nil, 17}},
 		}
-		input := map[string]any{"docs": server, "playwright": server}
-		if got := NewTools(input).ToMap(); !reflect.DeepEqual(got, input) {
+		input := map[string]any{"docs": server, "playwright": server, "edit": server, "web-fetch": server, "web-search": server}
+		tools := NewTools(input)
+		view := tools.ToMap()
+		if !reflect.DeepEqual(view, input) {
+			t.Fatalf("projected servers = %#v, want %#v", view, input)
+		}
+		for name := range input {
+			view[name].(map[string]any)["allowed"].([]any)[0].(map[string]any)["max-calls"] = 1
+		}
+		if server["allowed"].([]any)[0].(map[string]any)["max-calls"] != 3 {
+			t.Fatal("projected server mutated authored limits")
+		}
+		if got := tools.ToMap(); !reflect.DeepEqual(got, input) {
 			t.Fatalf("projected servers = %#v, want %#v", got, input)
 		}
 	})

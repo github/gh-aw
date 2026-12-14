@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -162,6 +161,12 @@ func stringMapValues(values map[string]string) map[string]any {
 	return result
 }
 
+func copyToolValues(dst, src map[string]any) {
+	for key, value := range src {
+		dst[key] = deepCopyAny(value)
+	}
+}
+
 // mcpServerConfigToMap restores the YAML value shapes expected by legacy readers.
 func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	result := make(map[string]any)
@@ -223,7 +228,7 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	}
 
 	// Add custom fields (these override standard fields if there are conflicts)
-	maps.Copy(result, config.CustomFields)
+	copyToolValues(result, config.CustomFields)
 
 	return result
 }
@@ -238,7 +243,6 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 
 	toolsTypesLog.Print("Constructing map from ToolsConfig fields")
 	result := make(map[string]any)
-	maps.Copy(result, t.passThrough)
 	for name := range t.disabled {
 		if t.defaultsApplied && (name == "github" || name == "bash") {
 			continue
@@ -295,16 +299,16 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 		result["lsp"] = t.LSP
 	}
 	if t.CacheMemory != nil {
-		result["cache-memory"] = t.CacheMemory.Raw
+		result["cache-memory"] = deepCopyAny(t.CacheMemory.Raw)
 	}
 	if t.DriveMemory != nil {
-		result["drive-memory"] = t.DriveMemory.Raw
+		result["drive-memory"] = deepCopyAny(t.DriveMemory.Raw)
 	}
 	if t.CommentMemory != nil {
-		result["comment-memory"] = t.CommentMemory.Raw
+		result["comment-memory"] = deepCopyAny(t.CommentMemory.Raw)
 	}
 	if t.RepoMemory != nil {
-		result["repo-memory"] = t.RepoMemory.Raw
+		result["repo-memory"] = deepCopyAny(t.RepoMemory.Raw)
 	}
 	if t.Timeout != nil {
 		result["timeout"] = t.Timeout.ToValue()
@@ -317,6 +321,7 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 	for name, config := range t.Custom {
 		result[name] = mcpServerConfigToMap(config)
 	}
+	copyToolValues(result, t.passThrough)
 
 	toolsTypesLog.Printf("Constructed map with %d entries from ToolsConfig", len(result))
 	return result
@@ -331,9 +336,9 @@ func (t *ToolsConfig) isDisabled(name string) bool {
 // omitted settings (notably lockdown and allowlists) from explicit zero values.
 func (g *GitHubToolConfig) toMap() map[string]any {
 	result := map[string]any{"read-only": g.ReadOnly}
-	maps.Copy(result, g.extensions)
+	copyToolValues(result, g.extensions)
 	for key, value := range map[string]string{
-		"mode": string(g.Mode), "type": g.Type, "version": g.Version, "features": g.Features,
+		"mode": string(g.Mode), "type": g.Type, "version": g.Version,
 		"github-token": g.GitHubToken, "min-integrity": string(g.MinIntegrity),
 		"disapproval-integrity": string(g.DisapprovalIntegrity), "endorser-min-integrity": string(g.EndorserMinIntegrity),
 		"blocked-users": g.BlockedUsersExpr, "trusted-users": g.TrustedUsersExpr, "approval-labels": g.ApprovalLabelsExpr,
@@ -367,6 +372,9 @@ func (g *GitHubToolConfig) toMap() map[string]any {
 	if g.IntegrityProxy != nil {
 		result["integrity-proxy"] = *g.IntegrityProxy
 	}
+	if g.Features != nil {
+		result["features"] = *g.Features
+	}
 	if g.TokenBroker {
 		result["token-broker"] = true
 	}
@@ -374,7 +382,7 @@ func (g *GitHubToolConfig) toMap() map[string]any {
 		result["github-app"] = githubAppMap(g.GitHubApp)
 	}
 	if g.AllowedRepos != nil {
-		if len(g.AllowedRepos) == 1 && (g.AllowedRepos[0] == "all" || g.AllowedRepos[0] == "public") {
+		if g.scalarRepos && len(g.AllowedRepos) == 1 {
 			result["allowed-repos"] = g.AllowedRepos[0]
 		} else {
 			result["allowed-repos"] = toAnySlice(g.AllowedRepos)
@@ -517,7 +525,7 @@ type GitHubToolConfig struct {
 	singularToolset bool
 	IntegrityProxy  *bool            `yaml:"integrity-proxy,omitempty"`
 	Mounts          []string         `yaml:"mounts,omitempty"`
-	Features        string           `yaml:"features,omitempty"`
+	Features        *string          `yaml:"features,omitempty"`
 	GitHubApp       *GitHubAppConfig `yaml:"github-app,omitempty"` // GitHub App configuration for token minting
 	TokenBroker     bool             `yaml:"token-broker,omitempty" json:"token-broker,omitempty"`
 
@@ -525,6 +533,7 @@ type GitHubToolConfig struct {
 	// AllowedRepos defines the access scope for policy enforcement.
 	// Supports: "all", "public", or an array of patterns ["owner/repo", "owner/*"] (lowercase)
 	AllowedRepos                   GitHubReposScope `yaml:"allowed-repos,omitempty"`
+	scalarRepos                    bool
 	reposParseErr                  error
 	unsupportedAccessControlFields []string
 	// MinIntegrity defines the minimum integrity level required: "none", "unapproved", "approved", "merged"
