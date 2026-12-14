@@ -172,17 +172,22 @@ func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowDa
 	githubConfig := make(map[string]any, len(githubTool))
 	maps.Copy(githubConfig, githubTool)
 	if allowed, ok := githubConfig["allowed"].([]any); ok {
+		names, _ := parseGitHubAllowedToolsAndLimits(allowed)
+		allowed = slices.Clone(allowed)
 		for _, tool := range []string{"list_issues", "issue_read"} {
-			if !slices.Contains(allowed, any(tool)) {
-				githubConfig["allowed"] = append(allowed, tool)
+			if !slices.Contains(names, tool) {
+				allowed = append(allowed, tool)
 			}
 		}
+		githubConfig["allowed"] = allowed
 	} else if allowed, ok := githubConfig["allowed"].([]string); ok {
+		allowed = slices.Clone(allowed)
 		for _, tool := range []string{"list_issues", "issue_read"} {
 			if !slices.Contains(allowed, tool) {
-				githubConfig["allowed"] = append(allowed, tool)
+				allowed = append(allowed, tool)
 			}
 		}
+		githubConfig["allowed"] = allowed
 	} else if toolsets, ok := githubConfig["toolsets"].([]any); ok {
 		if !slices.Contains(toolsets, "issues") {
 			githubConfig["toolsets"] = append(toolsets, "issues")

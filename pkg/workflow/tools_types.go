@@ -342,7 +342,10 @@ func (t *ToolsConfig) isDisabled(name string) bool {
 // Legacy engine and gateway readers use YAML-shaped lists and distinguish
 // omitted settings (notably lockdown and allowlists) from explicit zero values.
 func (g *GitHubToolConfig) toMap() map[string]any {
-	result := map[string]any{"read-only": g.ReadOnly}
+	result := make(map[string]any)
+	if !g.omitReadOnly {
+		result["read-only"] = g.ReadOnly
+	}
 	copyToolValues(result, g.extensions)
 	for key, value := range map[string]string{
 		"mode": string(g.Mode), "type": g.Type, "version": g.Version,
@@ -529,6 +532,7 @@ func (s *GitHubReposScope) UnmarshalJSON(data []byte) error {
 type GitHubToolConfig struct {
 	extensions      map[string]any
 	toolCallLimits  map[string]int
+	omitReadOnly    bool
 	Allowed         GitHubAllowedTools `yaml:"allowed,omitempty"`
 	Mode            GitHubMCPMode      `yaml:"mode,omitempty"`
 	Type            string             `yaml:"type,omitempty"`

@@ -162,7 +162,16 @@ func githubBackendIsEnclaveOnly(workflowData *WorkflowData) bool {
 
 func githubGuardPoliciesFromStep(workflowData *WorkflowData, explicitGuardPolicies map[string]any) bool {
 	if len(explicitGuardPolicies) > 0 {
-		return false
+		policy, ok := explicitGuardPolicies["allow-only"].(map[string]any)
+		if !ok {
+			return false
+		}
+		_, hasLimits := policy["tool-call-limits"]
+		_, hasIntegrity := policy["min-integrity"]
+		// Call limits alone must not replace the repository's automatic guard scope.
+		if !hasLimits || hasIntegrity || policy["repos"] != "all" {
+			return false
+		}
 	}
 	if workflowData == nil {
 		return true

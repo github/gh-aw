@@ -106,6 +106,8 @@ on: workflow_dispatch
 strict: false
 engine: copilot
 tools:
+  cli-proxy: false
+  bash: [echo]
   github:
     allowed:
       - list_issues
@@ -121,6 +123,30 @@ Read issues.
 	lock, err := compiler.CompileToYAML(data, "github-limits.md")
 	require.NoError(t, err)
 	require.Regexp(t, `"tool-call-limits":\s*\{\s*"issue_read": 2\s*\}`, lock)
+	require.Contains(t, lock, `"min-integrity": "$GITHUB_MCP_GUARD_MIN_INTEGRITY"`)
+	require.Contains(t, lock, `GITHUB_MCP_GUARD_MIN_INTEGRITY: ${{ steps.determine-automatic-lockdown.outputs.min_integrity }}`)
+	require.Contains(t, lock, `GITHUB_MCP_GUARD_REPOS: ${{ steps.determine-automatic-lockdown.outputs.repos }}`)
+	require.Contains(t, (&CopilotEngine{}).computeCopilotToolArguments(data.Tools, nil, nil, data), "github(issue_read)")
+}
+
+func TestEffectiveToolsPreserveCustomHTTPGitHub(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+strict: false
+engine: copilot
+mcp-servers:
+  github:
+    url: https://example.com/custom-github
+---
+Read issues.
+`
+	compiler := NewCompiler()
+	compiler.SetSkipValidation(true)
+	data, err := compiler.ParseWorkflowString(source, "custom-github.md")
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"url": "https://example.com/custom-github"}, data.Tools["github"])
+	_, err = compiler.CompileToYAML(data, "custom-github.md")
+	require.NoError(t, err)
 }
 
 func TestEffectiveToolsPreserveShadowingServers(t *testing.T) {

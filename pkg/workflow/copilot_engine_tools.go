@@ -230,15 +230,12 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 					if allowedList, ok := allowed.([]any); ok {
 						// Process allowed list in a single pass
 						hasWildcard := false
-						for _, allowedTool := range allowedList {
-							if toolStr, ok := allowedTool.(string); ok {
-								if toolStr == "*" {
-									// Wildcard means allow entire GitHub MCP server
-									hasWildcard = true
-								} else {
-									// Add individual tool permission
-									args = append(args, "--allow-tool", fmt.Sprintf("github(%s)", toolStr))
-								}
+						names, _ := parseGitHubAllowedToolsAndLimits(allowedList)
+						for _, name := range names {
+							if name == "*" {
+								hasWildcard = true
+							} else {
+								args = append(args, "--allow-tool", fmt.Sprintf("github(%s)", name))
 							}
 						}
 

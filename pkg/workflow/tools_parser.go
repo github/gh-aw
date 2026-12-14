@@ -286,6 +286,9 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 
 		if readOnly, ok := configMap["read-only"].(bool); ok {
 			config.ReadOnly = readOnly
+		} else if mcp, _ := hasMCPConfig(configMap); mcp {
+			// A custom server shadowing GitHub must not inherit built-in properties.
+			config.omitReadOnly = true
 		}
 		// else: defaults to true (set above)
 

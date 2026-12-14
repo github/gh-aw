@@ -101,6 +101,17 @@ func TestToolsWithEnclaveGitHubIssuesUnionsTypedToolsets(t *testing.T) {
 	assert.Equal(t, []string{"context"}, tools["github"].(map[string]any)["toolsets"], "original tools must remain unchanged")
 }
 
+func TestToolsWithEnclaveGitHubIssuesPreservesCallLimits(t *testing.T) {
+	data := enclaveGitHubIssuesWorkflowData()
+	capped := map[string]any{"name": "issue_read", "max-calls": 2}
+	tools := map[string]any{"github": map[string]any{"allowed": []any{capped}}}
+
+	updated := toolsWithEnclaveGitHubIssues(tools, data)
+
+	assert.Equal(t, []any{capped, "list_issues"}, updated["github"].(map[string]any)["allowed"])
+	assert.Equal(t, []any{capped}, tools["github"].(map[string]any)["allowed"])
+}
+
 func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
 	config := buildMCPGatewayConfig(data)
