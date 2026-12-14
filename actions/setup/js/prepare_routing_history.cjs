@@ -18,7 +18,7 @@ const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { activeUnexplainedWindow, averages, counts, editScope, emptyState, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
-const { STATE_FILE, isRecord, routingHistoryBranch, routingScope, isConcreteLevel, readRoutingIdentity, hasRetiredUnexplainedUnverified, persistedStateValidationError, routingStateReadGuidance } = require("./routing_history_contract.cjs");
+const { STATE_FILE, routingHistoryBranch, routingScope, isConcreteLevel, readRoutingIdentity, hasRetiredUnexplainedUnverified, persistedStateValidationError } = require("./routing_history_contract.cjs");
 const {
   LIST_PER_PAGE,
   checkRoutingSaveCoverage,
@@ -376,8 +376,8 @@ async function readStateFromBranch({ githubClient, owner, repo, branch, workflow
     }
     const parsed = JSON.parse(Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
     const sha = typeof data.sha === "string" && data.sha ? data.sha : "present";
-    if (persistedStateValidationError(parsed, workflow)) {
-      const detail = routingStateReadGuidance(isRecord(parsed) ? parsed.v : undefined, workflow);
+    const detail = persistedStateValidationError(parsed, workflow);
+    if (detail) {
       return { status: "unreadable", state: null, sha: "unreadable", readMs, error: detail };
     }
     return { status: "ok", state: /** @type {any} */ parsed, sha, readMs };

@@ -2705,7 +2705,7 @@ describe("routing history writer parity between full agent artifact and fallback
     {
       label: "a malformed charge window",
       window: MALFORMED_CHARGE_WINDOW,
-      error: /invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/,
+      error: /invalid unexplained_window; invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/,
     },
   ])("rejects $label on initial read without mutating the branch", async ({ window, error }) => {
     const remote = bareRemote();
@@ -2753,7 +2753,7 @@ describe("routing history writer parity between full agent artifact and fallback
     {
       label: "a malformed charge window",
       state: { ...emptyState("triage"), generation: { hash: GENERATION, since_run: 1 }, last_run: 100, unexplained: 2, unexplained_window: MALFORMED_CHARGE_WINDOW },
-      error: "invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state",
+      error: "invalid unexplained_window; invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state",
     },
   ])("rejects $label during push-conflict retry without overwriting it", async ({ state, error }) => {
     const remote = bareRemote();
