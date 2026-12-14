@@ -355,13 +355,13 @@ func TestCopilotEngineExecutionStepsAlwaysInjectsIntegrationIDAfterEnvMerges(t *
 				constants.CopilotCLIIntegrationIDEnvVar: "override-from-engine",
 			},
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Env: map[string]string{
 					constants.CopilotCLIIntegrationIDEnvVar: "override-from-agent",
 				},
 			},
-		},
+		}},
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")

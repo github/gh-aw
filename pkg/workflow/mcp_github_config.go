@@ -73,6 +73,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 var githubConfigLog = logger.New("workflow:mcp_github_config")
@@ -553,7 +554,7 @@ func hasReactionFieldsInToolConfig(toolConfig map[string]any) bool {
 //   - disapproval-reactions: ["THUMBS_DOWN", "CONFUSED"]
 //
 // No-op when the feature flag is disabled or the MCPG version is too old.
-func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, data *WorkflowData, gatewayConfig *MCPGatewayRuntimeConfig) {
+func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) {
 	if !isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data) {
 		return
 	}
@@ -587,7 +588,7 @@ func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]
 //   - Any semver string >= MCPGIntegrityReactionsMinVersion: returns true.
 //   - Any semver string < MCPGIntegrityReactionsMinVersion: returns false.
 //   - Non-semver string (e.g. a branch name): returns false (conservative).
-func mcpgSupportsIntegrityReactions(gatewayConfig *MCPGatewayRuntimeConfig) bool {
+func mcpgSupportsIntegrityReactions(gatewayConfig *sandbox.MCPConfig) bool {
 	var version string
 	if gatewayConfig != nil && gatewayConfig.Version != "" {
 		version = gatewayConfig.Version

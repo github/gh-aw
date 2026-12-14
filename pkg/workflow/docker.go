@@ -118,12 +118,12 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 
 	// Collect sandbox.mcp container (MCP gateway)
 	// Skip if sandbox is disabled (sandbox: false)
-	if workflowData != nil && workflowData.SandboxConfig != nil {
+	if workflowData != nil && workflowData.Slices.Sandbox.Configured() {
 		// Check if sandbox is disabled
-		sandboxDisabled := workflowData.SandboxConfig.Agent != nil && workflowData.SandboxConfig.Agent.Disabled
+		sandboxDisabled := workflowData.Slices.Sandbox.AgentDisabled()
 
-		if !sandboxDisabled && workflowData.SandboxConfig.MCP != nil {
-			mcpGateway := workflowData.SandboxConfig.MCP
+		if !sandboxDisabled && workflowData.Slices.Sandbox.MCP != nil {
+			mcpGateway := workflowData.Slices.Sandbox.MCP
 			if mcpGateway.Container != "" {
 				image := mcpGateway.Container
 				if mcpGateway.Version != "" {

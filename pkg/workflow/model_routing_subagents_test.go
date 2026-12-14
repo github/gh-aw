@@ -82,16 +82,13 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 }
 
 func setRoutingCandidateModelsProxyImage(data *WorkflowData, version string) {
-	if data.SandboxConfig == nil {
-		data.SandboxConfig = &SandboxConfig{}
+	if data.Slices.Sandbox.Agent == nil {
+		data.Slices.Sandbox.Agent = &AgentSandboxConfig{}
 	}
-	if data.SandboxConfig.Agent == nil {
-		data.SandboxConfig.Agent = &AgentSandboxConfig{}
+	if data.Slices.Sandbox.Agent.Images == nil {
+		data.Slices.Sandbox.Agent.Images = make(map[string]string)
 	}
-	if data.SandboxConfig.Agent.Images == nil {
-		data.SandboxConfig.Agent.Images = make(map[string]string)
-	}
-	data.SandboxConfig.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy:" + version + "@sha256:" + strings.Repeat("a", 64)
+	data.Slices.Sandbox.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy:" + version + "@sha256:" + strings.Repeat("a", 64)
 }
 
 func TestRoutedInlineSubAgentModelsAreRetainedAndWarned(t *testing.T) {

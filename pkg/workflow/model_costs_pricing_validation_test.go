@@ -55,7 +55,7 @@ func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 			Input:  3.0,
 			Output: 15.0,
 		})
-		data.SandboxConfig = &SandboxConfig{
+		data.Slices.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Version: "v0.27.42",
 			},

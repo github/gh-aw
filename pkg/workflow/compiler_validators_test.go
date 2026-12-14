@@ -266,11 +266,11 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 func TestEmitGeneralToolWarningsCloudHypervisorDoesNotWarn(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Runtime: AgentRuntimeCloudHypervisor,
 			},
-		},
+		}},
 	}
 
 	oldStderr := os.Stderr
@@ -313,14 +313,14 @@ func TestEmitGeneralToolWarningsIgnoredFilesystemAllowWrite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			workflowData := &WorkflowData{
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Runtime: tt.runtime,
 						Config: &SandboxRuntimeConfig{
 							Filesystem: &SRTFilesystemConfig{AllowWrite: []string{"/tmp/gh-aw/agent"}},
 						},
 					},
-				},
+				}},
 			}
 
 			oldStderr := os.Stderr
@@ -973,9 +973,9 @@ func TestValidateToolConfiguration_DoesNotWarnForDisabledSandbox(t *testing.T) {
 		Features: map[string]any{
 			"dangerously-disable-sandbox-agent": true,
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Disabled: true},
-		},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},

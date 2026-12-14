@@ -411,9 +411,9 @@ func TestBuildAWFConfigJSON_ModelRoutingUsesEffectiveAWFVersion(t *testing.T) {
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.4-mini"}},
 		},
 		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Version: "v0.28.31"},
-		},
+		}},
 	}
 
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
@@ -460,9 +460,9 @@ func TestBuildAWFConfigJSON_ModelRoutingRouterImageOverride(t *testing.T) {
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.4-mini"}},
 		},
 		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Images: map[string]string{awfImageRoleRouter: routerOverride}},
-		},
+		}},
 	}
 	require.NoError(t, validateSandboxAgentImages(data))
 
@@ -486,9 +486,9 @@ func TestValidateSandboxAgentImagesRejectsUnpinnedModelRoutingVersion(t *testing
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.4-mini"}},
 		},
 		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Version: "v0.28.32"},
-		},
+		}},
 	}
 	err := validateSandboxAgentImages(data)
 	require.ErrorContains(t, err, "no digest pins are available for model routing with AWF version 0.28.32")
@@ -1588,7 +1588,7 @@ func TestCompileModelRoutingRuntimeCompatibility(t *testing.T) {
 func TestModelRoutingRuntimeCompatibilityVersionPrecedence(t *testing.T) {
 	data := func(agentVersion, firewallVersion string) *WorkflowData {
 		return &WorkflowData{
-			SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor, Version: agentVersion}},
+			Slices:             FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor, Version: agentVersion}}},
 			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: firewallVersion}},
 		}
 	}

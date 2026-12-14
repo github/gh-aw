@@ -267,8 +267,8 @@ Say hello.
 func TestFileBasedLazySystemPromptRejectsUnmanagedExecution(t *testing.T) {
 	base := func() *WorkflowData {
 		return &WorkflowData{
-			EngineConfig:  &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		}
 	}
 	require.True(t, lazySystemPromptSupported(base()))
@@ -279,7 +279,7 @@ func TestFileBasedLazySystemPromptRejectsUnmanagedExecution(t *testing.T) {
 		"no file tools":  func(d *WorkflowData) { d.BashDisabled = true },
 		"other engine":   func(d *WorkflowData) { d.EngineConfig.ID = "gemini" },
 		"custom mount": func(d *WorkflowData) {
-			d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/runner:/runner:rw"}}}
+			d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/runner:/runner:rw"}}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

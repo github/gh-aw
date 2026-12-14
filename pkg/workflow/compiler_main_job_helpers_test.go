@@ -338,7 +338,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 
 	t.Run("firewall-disabled non-Copilot workflows use MCP gateway outputs", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{AI: "claude", SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}
+		data := &WorkflowData{AI: "claude", Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}}
 		outputs := c.buildMainJobOutputs(data)
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.aic }}", outputs["aic"])
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.ambient_context }}", outputs["ambient_context"])

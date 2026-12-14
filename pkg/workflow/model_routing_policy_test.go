@@ -525,7 +525,7 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	}
 
 	digestOnly := nonRouted("v0.29.22", "0.29.22")
-	digestOnly.SandboxConfig.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	digestOnly.Slices.Sandbox.Agent.Images[awfImageRoleAPIProxy] = "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 	routed02922 := routedPolicyWorkflowData("copilot", "v0.29.22", nil, nil, nil)
 	setRoutingCandidateModelsProxyImage(routed02922, "0.29.22")

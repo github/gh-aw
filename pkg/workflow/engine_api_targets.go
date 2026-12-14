@@ -142,31 +142,17 @@ func extractAPITargetAuthHeader(workflowData *WorkflowData, provider string) str
 }
 
 func extractAPITargetConfig(workflowData *WorkflowData, provider string) *AgentAPIProxyTargetConfig {
-	if workflowData == nil || workflowData.SandboxConfig == nil || workflowData.SandboxConfig.Agent == nil {
+	agent := getAgentConfig(workflowData)
+	if agent == nil || agent.Targets == nil {
 		return nil
 	}
-	targets := workflowData.SandboxConfig.Agent.Targets
-	if targets == nil {
-		return nil
-	}
-	target, ok := targets[provider]
-	if !ok || target == nil {
-		return nil
-	}
-	return target
+	return agent.Targets[provider]
 }
 
 // extractCopilotTargetConfig returns the AgentAPIProxyTargetConfig for the "copilot" provider
 // from the sandbox.agent.targets frontmatter section. Returns nil if not configured.
 func extractCopilotTargetConfig(workflowData *WorkflowData) *AgentAPIProxyTargetConfig {
-	if workflowData == nil || workflowData.SandboxConfig == nil || workflowData.SandboxConfig.Agent == nil {
-		return nil
-	}
-	targets := workflowData.SandboxConfig.Agent.Targets
-	if targets == nil {
-		return nil
-	}
-	return targets["copilot"]
+	return extractAPITargetConfig(workflowData, "copilot")
 }
 
 // GetCopilotAPITarget returns the effective Copilot API target hostname, checking in order:

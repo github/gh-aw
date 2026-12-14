@@ -173,11 +173,11 @@ func lspMCPMutationsAllowed(data *WorkflowData) bool {
 	if !data.Slices.LSP.MCPRefactor || isCloudHypervisorRuntime(data) {
 		return false
 	}
-	if data.SandboxConfig != nil && data.SandboxConfig.Config != nil && data.SandboxConfig.Config.Filesystem != nil {
+	if data.Slices.Sandbox.Config != nil && data.Slices.Sandbox.Config.Filesystem != nil {
 		return false
 	}
-	return data.SandboxConfig == nil || data.SandboxConfig.Agent == nil ||
-		data.SandboxConfig.Agent.Config == nil || data.SandboxConfig.Agent.Config.Filesystem == nil
+	return data.Slices.Sandbox.Agent == nil ||
+		data.Slices.Sandbox.Agent.Config == nil || data.Slices.Sandbox.Agent.Config.Filesystem == nil
 }
 
 func validateLSPMCPRunner(runsOn any, backends []string) error {
@@ -217,8 +217,7 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 	case enclavesEnabled(data):
 		return errors.New("tools.lsp.mcp is not supported with enclaves")
 	}
-	if data.SandboxConfig != nil && data.SandboxConfig.MCP != nil {
-		gateway := data.SandboxConfig.MCP
+	if gateway := data.Slices.Sandbox.MCP; gateway != nil {
 		if (gateway.Container != "" && gateway.Container != constants.DefaultMCPGatewayContainer) ||
 			gateway.Entrypoint != "" || len(gateway.EntrypointArgs) > 0 || len(gateway.Args) > 0 {
 			return errors.New("tools.lsp.mcp requires the built-in MCP gateway container and startup command")

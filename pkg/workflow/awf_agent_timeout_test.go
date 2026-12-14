@@ -103,7 +103,7 @@ func TestResolveAWFAgentTimeoutMinutesUsesEffectiveStepTimeout(t *testing.T) {
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: firewall,
 				},
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime}},
+				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime}}},
 			}
 
 			assert.Equal(t, 30, resolveAWFAgentTimeoutMinutes(data, firewall))

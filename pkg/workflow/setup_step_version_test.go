@@ -226,12 +226,12 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 						Enabled: true,
 					},
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						Type:    SandboxTypeAWF,
 						Version: "v9.9.9-awf",
 					},
-				},
+				}},
 			},
 			expectedVersion: "v9.9.9-awf",
 		},
