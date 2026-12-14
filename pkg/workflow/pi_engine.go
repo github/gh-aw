@@ -93,6 +93,9 @@ func resolvePiBackend(input engineInput) UniversalLLMBackend {
 		}
 	}
 	model := workflowData.Model
+	if routing := workflowData.EngineConfig.ModelRouting; model == "" && routing != nil {
+		model = routing.sizeAlias
+	}
 	if model == "" && len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 {
 		model = workflowData.Slices.ModelPolicy.Aliases[""][0]
 	}

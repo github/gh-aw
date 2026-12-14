@@ -225,6 +225,14 @@ func TestEngineFallbackModelsWithAutomaticPrimaryAndAutoRetryRejection(t *testin
 		wantErr   string
 	}{
 		{
+			name:      "size alias with a transitive provider override still fails single-provider check",
+			engineID:  "copilot",
+			model:     "small",
+			fallbacks: []string{"gpt-5.3-codex"},
+			mappings:  MergeImportedModelAliases(nil, map[string][]string{"mini": {"openai/secondary"}}),
+			wantErr:   "same provider",
+		},
+		{
 			name:      "copilot unshadowed auto primary",
 			engineID:  "copilot",
 			model:     "auto",
