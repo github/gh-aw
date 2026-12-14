@@ -1078,6 +1078,32 @@ describe("routing judge quality answer", () => {
     expect(pair.summary.last_ok).toBe(true);
     expect(result.state.scopes[SCOPE].seq).toBe(1);
   });
+
+  it("counts a confirmed threat failure as a model loss even when environment is YES", () => {
+    let state = emptyState("triage");
+    let runs = [];
+    const seeded = applyRun(state, runs, makeRun(1, "success", { pair: PAIR }));
+    state = seeded.state;
+    runs = trimRuns([...runs, ...seeded.lines]);
+
+    const result = applyRun(state, runs, makeRun(2, "failure", { pair: PAIR, environment: "YES", threat_detected: true, receipt: { ...makeLiveReceipt(2, PAIR, "serve", OTHER), incumbent: { before: null, after: PAIR } } }));
+    const scope = result.state.scopes[SCOPE];
+    expect(result.lines).toMatchObject([{ number: 2, role: "serve", pair: PAIR, outcome: "failure", counted: true, unexplained: false, note: null }]);
+    expect(scope.seq).toBe(2);
+    expect(scope.incumbent).toBeNull();
+    expect(scope.pairs[PAIR].history.at(-1)[2]).toBe(false);
+    expect(scope.pairs[PAIR].summary.last_ok).toBe(false);
+  });
+
+  it("preserves receipt and attribution guards on confirmed threat failures even when environment is YES", () => {
+    const unbound = applyRun(emptyState("triage"), [], makeRun(1, "failure", { environment: "YES", threat_detected: true, receipt: null }));
+    expect(unbound.lines).toMatchObject([{ number: 1, outcome: "failure", counted: false, unexplained: true, note: "receipt_missing" }]);
+    expect(unbound.state.scopes).toEqual({});
+
+    const unpaired = applyRun(emptyState("triage"), [], makeRun(2, "failure", { pair: null, receipt: null, environment: "YES", threat_detected: true }));
+    expect(unpaired.lines).toMatchObject([{ number: 2, pair: null, outcome: "skip", counted: false, unexplained: true, note: "unknown_evidence" }]);
+    expect(unpaired.state.scopes).toEqual({});
+  });
 });
 
 describe("50-run sliding unexplained-run window", () => {
@@ -1394,20 +1420,26 @@ describe("50-run sliding unexplained-run window", () => {
     expect(resumedSummary.explore).toMatchObject({ allowed: true, reason: "clear" });
   });
 
-  it("charges threat-flagged live output without scoring the model", () => {
+  it("lets inconclusive detection on a passing run count normally through quality judging without charging the window", () => {
     const observation = routingOutcome({
       pair: "match",
       agentResult: "success",
-      detection: "threat",
+      detection: "inconclusive",
       output: summarizeAgentOutput({ items: [{ type: "noop" }], errors: [] }),
       execution: { categories: [], errorCodes: [] },
       proxyStatuses: [],
       startupFailed: false,
       refused: false,
     });
-    const { state, lines } = applyRun(emptyState("triage"), [], makeRun(11, { observation }));
-    expect(lines).toMatchObject([{ note: "unknown_evidence", unexplained: true, counted: false }]);
-    expect(state.unexplained).toBe(1);
+    const win = applyRun(emptyState("triage"), [], makeRun(11, { observation, quality: "YES" }));
+    expect(win.lines).toMatchObject([{ outcome: "success", note: null, unexplained: false, counted: true }]);
+    expect(win.state.unexplained).toBe(0);
+    expect(win.state.scopes[SCOPE].pairs[PAIR].summary.last_ok).toBe(true);
+
+    const qualityLoss = applyRun(emptyState("triage"), [], makeRun(12, { observation, quality: "NO" }));
+    expect(qualityLoss.lines).toMatchObject([{ outcome: "success", note: null, unexplained: false, counted: true }]);
+    expect(qualityLoss.state.unexplained).toBe(0);
+    expect(qualityLoss.state.scopes[SCOPE].pairs[PAIR].summary.last_ok).toBe(false);
   });
 
   it("limits attribution-loss strikes to live unknown_evidence and pair_mismatch while preserving other safeguards", () => {

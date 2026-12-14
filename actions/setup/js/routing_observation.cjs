@@ -302,13 +302,13 @@ function routingOutcome(e) {
   /** @param {RoutingSkipReason} reason @returns {RoutingObservationData} */
   const skip = reason => ({ outcome: "skip", reason });
   const { output } = e;
-  const agentPhaseSucceeded = e.agentResult === "success" && hasValidTerminalOutput(output) && e.detection === "clean";
+  const agentPhaseSucceeded = e.agentResult === "success" && hasValidTerminalOutput(output);
   if (cancelled(e)) return skip("cancelled");
   if (!agentPhaseSucceeded && infrastructure(e)) return skip("infrastructure");
   if (!agentPhaseSucceeded && rateLimited(e)) return skip("rate_limited");
   if (e.pair !== "match") return skip(e.pair === "mismatch" ? "pair_mismatch" : "unknown_evidence");
-  // Output that threat detection flagged is not evidence about the model.
-  if (e.detection === "threat") return skip("unknown_evidence");
+  // Confirmed threat findings count against the attributed model, even when safe outputs were skipped or failed.
+  if (e.detection === "threat") return { outcome: "failure" };
   if (agentPhaseSucceeded) {
     if (e.safeOutputsResult !== "failure") return { outcome: "success" };
     return e.safeOutputsContractRejected ? { outcome: "failure" } : skip("infrastructure");
