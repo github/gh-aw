@@ -1,6 +1,6 @@
 # Keep resolved per-job permissions typed through job assembly
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88595](https://github.com/github/gh-aw/pull/88595)
@@ -34,6 +34,8 @@ Concretely, the PR:
 
 This is preferred because the permission model is a set of typed grants. Re-parsing a rendered string is an implementation detail that leaks into the compiler, and the cache exists only to compensate for it.
 
+The job owns the mutable grant set. Centralizing augmentation at the job boundary keeps the conversion from permission shorthand and the legacy rendering rules together, instead of asking each caller to return and reassign a replacement grant set. Raw YAML input APIs and scans of the final emitted document remain unchanged.
+
 ## Alternatives Considered
 
 1. **Keep string storage and keep the raw-string cache.** This is the status quo. It keeps the diff small, but it preserves the duplicate parsing, the literal comparisons against `"permissions: {}"`, and the cache-invalidation step that each new call site must remember.
@@ -50,11 +52,7 @@ This is preferred because the permission model is a set of typed grants. Re-pars
 
 **Negative:**
 
-- The change touches roughly 138 files. Most of the test churn is mechanical (`Permissions: "..."` becomes `NewPermissions...()`, and assertions call `RenderToYAML()`), but it makes the review large.
-- `Job` gains hidden state (`permissionLayout`), and `ensurePermissions` normalizes `hasAll` and empty permissions to job-level defaults. Reviewers and future authors must understand this state to reason about the rendered output.
-- Output stability now depends on `renderToYAML(layout)` matching the old string format exactly. Lock-file recompilation is the only guard against drift, so it must remain part of the required checks.
+- Builders and tests must use typed grants instead of providing preformatted job permission YAML.
+- Rendering still needs to preserve legacy key order and indentation, including normalization when a later mutation previously caused re-rendering. Focused formatting tests, offline compiler comparison, Wasm goldens, and lock-file recompilation protect that contract.
 
-## Open Items for Author Review
-
-- Confirm the rationale for choosing `ensurePermissions` over returning new `*Permissions` values from each helper.
-- Add the linked ADR reference to the PR body once the ADR is finalized (`ADR: [ADR-88595: Keep resolved per-job permissions typed through job assembly](docs/adr/88595-keep-resolved-per-job-permissions-typed-through-job-assembly.md)`).
+Reviewed by the PR author, rabeckett.
