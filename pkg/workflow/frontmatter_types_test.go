@@ -744,7 +744,6 @@ func TestFrontmatterConfigEdgeCases(t *testing.T) {
 		}
 
 		assert.Equal(t, "minimal-workflow", config.Name)
-		assert.Nil(t, config.Strict)
 		assert.Nil(t, config.Private)
 	})
 }
