@@ -275,7 +275,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	// This is used by the conclusion job to skip failure handling when checkout fails
 	// (e.g., when PR is merged and branch is deleted)
 	// The checkout-pr step is only generated when the workflow has contents read permission
-	if c.shouldGeneratePRCheckoutStep(data) {
+	if ShouldGeneratePRCheckoutStep(data) {
 		outputs["checkout_pr_success"] = "${{ steps.checkout-pr.outputs.checkout_pr_success || 'true' }}"
 		outputs["checkout_pr_invalidated"] = "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}"
 		compilerMainJobLog.Print("Added checkout_pr_success output (workflow has contents read access)")
@@ -404,17 +404,20 @@ func (c *Compiler) buildMainJobEnv(data *WorkflowData) map[string]string { //nol
 	return env
 }
 
-// buildMainJobPermissions builds the final permissions string for the main agent job.
+// buildMainJobPermissions builds the final permissions for the main agent job.
 // It optionally adds contents: read for dev/script mode, then infers additional read
 // permissions from gh CLI commands found in all agent job step sections.
-func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (string, error) {
-	permissions := augmentPermissionsForDevMode(c, data, filterJobLevelPermissions(data.Permissions, c.cachedPermissions(data)))
-	permissions = augmentPermissionsForLedger(data, permissions)
-	permissions = augmentPermissionsForAdaptiveRouting(data, permissions)
+func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (*Permissions, error) {
+	permissions := data.Permissions.forJob()
+	needsCheckout := (c.actionMode.IsDev() || c.actionMode.IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
+	if needsCheckout || (data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled()) {
+		if level, exists := permissions.Get(PermissionContents); !exists || level == PermissionNone {
+			permissions.Set(PermissionContents, PermissionRead)
+		}
+	}
+	augmentPermissionsForAdaptiveRouting(data, permissions)
 	if isWorkQueueParticipant(data) {
-		perms := NewPermissionsParser(permissions).ToPermissions()
-		perms.Set(PermissionActions, PermissionRead)
-		permissions = filterJobLevelPermissions(perms.RenderToYAML())
+		permissions.Set(PermissionActions, PermissionRead)
 	}
 
 	agentAllScripts := collectAgentJobScripts(data)
@@ -425,75 +428,29 @@ func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (string, error) {
 
 	writeCmds, err := detectWriteCommandsInShellScripts(agentAllScripts)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if len(writeCmds) > 0 {
 		compilerMainJobLog.Printf("Rejecting main job: %d write gh command(s) found in agent steps", len(writeCmds))
-		return "", fmt.Errorf(
+		return nil, fmt.Errorf(
 			"agent job uses write gh command(s) [%s]; write operations are not permitted in agent job steps because the agent job runs with read-only permissions. Use safe-outputs for write operations. See: https://github.github.com/gh-aw/reference/safe-outputs/",
 			strings.Join(writeCmds, ", "),
 		)
 	}
 
-	// Infer read permissions unless the user explicitly zeroed out all permissions.
-	// Check data.Permissions (the original value) since augmentPermissionsForDevMode above may have
-	// already expanded "permissions: {}" into an explicit block.
-	// Uses the same exact-string check as tools.go (the YAML parser always normalizes
-	// "permissions: {}" to this canonical form when parsing the frontmatter).
-	if data.Permissions != "permissions: {}" && permissions != "" {
+	// A required checkout may have added contents: read to an explicit denial.
+	if !data.Permissions.isExplicitEmpty() && permissions.hasJobPermissions() {
 		inferred, err := inferPermissionsFromShellScripts(agentAllScripts)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		if len(inferred) > 0 {
 			compilerMainJobLog.Printf("Inferred %d read permission(s) from agent shell scripts", len(inferred))
-			permissions = mergeInferredIntoPermissionsYAML(permissions, inferred)
+			permissions.mergeInferred(inferred)
 		}
 	}
 
 	return permissions, nil
-}
-
-func augmentPermissionsForLedger(data *WorkflowData, permissions string) string {
-	if data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled() {
-		return permissions
-	}
-	if permissions == "" {
-		return NewPermissionsContentsRead().RenderToYAML()
-	}
-	parsed := NewPermissionsParser(permissions).ToPermissions()
-	if level, exists := parsed.Get(PermissionContents); !exists || level == PermissionNone {
-		parsed.Set(PermissionContents, PermissionRead)
-		return filterJobLevelPermissions(parsed.RenderToYAML())
-	}
-	return permissions
-}
-
-// augmentPermissionsForDevMode adds contents: read to permissions when the compiler is in
-// dev or script mode and the actions folder checkout is needed.
-//
-// GitHub App-only permissions (e.g., members, administration) are filtered out before
-// rendering to the job-level permissions block because they are not valid GitHub Actions
-// workflow permissions and cause a parse error when queued.
-func augmentPermissionsForDevMode(c *Compiler, data *WorkflowData, permissions string) string {
-	needsContentsRead := (c.actionMode.IsDev() || c.actionMode.IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
-	if !needsContentsRead {
-		return permissions
-	}
-	compilerMainJobLog.Print("Augmenting main job permissions with contents: read for dev/script mode")
-	if permissions == "" {
-		perms := NewPermissionsContentsRead()
-		return filterJobLevelPermissions(perms.RenderToYAML())
-	}
-	// Parse the already-filtered permissions string (not the raw data.Permissions)
-	// since filterJobLevelPermissions may have adjusted the indentation/format.
-	parser := NewPermissionsParser(permissions)
-	perms := parser.ToPermissions()
-	if level, exists := perms.Get(PermissionContents); !exists || level == PermissionNone {
-		perms.Set(PermissionContents, PermissionRead)
-		return filterJobLevelPermissions(perms.RenderToYAML())
-	}
-	return permissions
 }
 
 // collectAgentJobScripts gathers the shell `run` scripts from all step sections that are

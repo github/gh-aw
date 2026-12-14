@@ -134,10 +134,10 @@ jobs:
 func TestOptionalGeneratedJobAnnotations(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = &JobManager{jobs: map[string]*Job{
-		"evals":                  {Name: "evals", Permissions: "contents: read"},
-		"update_cache_memory":    {Name: "update_cache_memory", Permissions: "contents: write"},
-		updateDriveMemoryJobName: {Name: updateDriveMemoryJobName, Permissions: "contents: write"},
-		"custom":                 {Name: "custom", Permissions: "contents: read"},
+		"evals":                  {Name: "evals", Permissions: NewPermissionsContentsRead()},
+		"update_cache_memory":    {Name: "update_cache_memory", Permissions: NewPermissionsContentsWrite()},
+		updateDriveMemoryJobName: {Name: updateDriveMemoryJobName, Permissions: NewPermissionsContentsWrite()},
+		"custom":                 {Name: "custom", Permissions: NewPermissionsContentsRead()},
 	}}
 	compiler.annotateGeneratedJobs(&WorkflowData{})
 

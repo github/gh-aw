@@ -55,7 +55,7 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 		}
 		job, err := NewCompiler().buildDetectionJob(data)
 		require.NoError(t, err)
-		require.Equal(t, telemetry, strings.Contains(job.Permissions, "id-token: write"))
+		require.Equal(t, telemetry, strings.Contains(job.Permissions.RenderToYAML(), "id-token: write"))
 		require.Contains(t, strings.Join(job.Steps, ""), "custom-scan")
 		require.NotContains(t, strings.Join(job.Steps, ""), "Install Gemini CLI")
 	}

@@ -272,7 +272,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	if engineEnabled {
 		steps = append(steps, c.buildTokenBrokerInvalidationStep(detectionAuthData)...)
 	}
-	copilotRequestsEnabled := engineEnabled && c.cachedPermissions(data).HasCopilotRequestsWrite() && !brokeredInference
+	copilotRequestsEnabled := engineEnabled && data.Permissions.HasCopilotRequestsWrite() && !brokeredInference
 	perms := NewPermissionsContentsRead()
 	if copilotRequestsEnabled {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
@@ -296,7 +296,6 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	if hasOTLPGitHubOIDCAuth(data) {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
-	permissions := perms.RenderToYAML()
 
 	// Determine environment: use threat detection override if set, otherwise inherit from
 	// the top-level environment (matching the same unconditional fallback used by agent
@@ -314,7 +313,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		If:                       jobCondition,
 		RunsOn:                   c.indentYAMLLines(runsOn, "    "),
 		Environment:              c.indentYAMLLines(environment, "    "),
-		Permissions:              permissions,
+		Permissions:              perms,
 		Steps:                    steps,
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveDetectionJobTimeoutValue(data),

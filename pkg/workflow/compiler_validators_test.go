@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -368,7 +367,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "",
+				Permissions:     nil,
 			},
 			shouldError:     false,
 			wantPermissions: true,
@@ -379,7 +378,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n",
+				Permissions:     NewPermissionsContentsRead(),
 			},
 			shouldError:     false,
 			wantPermissions: true,
@@ -390,7 +389,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n",
+				Permissions:     NewPermissionsContentsRead(),
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 					Auth: &EngineAuthConfig{
@@ -408,7 +407,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n  id-token: write\n",
+				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 					Auth: &EngineAuthConfig{
@@ -425,7 +424,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n",
+				Permissions:     NewPermissionsContentsRead(),
 				Slices: FeatureSlices{
 					Observability: observability.Resolved{
 						State:     observability.StateConfigured,
@@ -443,7 +442,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n  id-token: write\n",
+				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Slices: FeatureSlices{
 					Observability: observability.Resolved{
 						State:     observability.StateConfigured,
@@ -460,7 +459,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n",
+				Permissions:     NewPermissionsContentsRead(),
 				Tools: map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -481,7 +480,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n  id-token: write\n",
+				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Tools: map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -502,7 +501,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n  id-token: write\n",
+				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Tools: map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -529,7 +528,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n  id-token: write\n",
+				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
 				Tools: map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
@@ -555,7 +554,7 @@ func TestValidatePermissions(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Permissions:     "permissions:\n  contents: read\n",
+				Permissions:     NewPermissionsContentsRead(),
 				Slices: FeatureSlices{
 					Observability: observability.Resolved{
 						State: observability.StateConfigured,
@@ -625,7 +624,7 @@ func TestValidateToolConfiguration(t *testing.T) {
 				Tools: map[string]any{
 					"agentic-workflows": map[string]any{},
 				},
-				Permissions: "",
+				Permissions: nil,
 			},
 			permissions:   "",
 			shouldError:   true,
@@ -640,7 +639,7 @@ func TestValidateToolConfiguration(t *testing.T) {
 				Tools: map[string]any{
 					"agentic-workflows": map[string]any{},
 				},
-				Permissions: "permissions:\n  actions: read\n",
+				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead}),
 			},
 			permissions: "permissions:\n  actions: read\n",
 			shouldError: false,
@@ -671,28 +670,6 @@ func TestValidateToolConfiguration(t *testing.T) {
 	}
 }
 
-func TestValidatePermissions_UsesCachedPermissionScopeValidation(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "perms-cache-test")
-	markdownPath := filepath.Join(tmpDir, "test.md")
-
-	cachedErr := errors.New("cached permission scope validation failure")
-	workflowData := &WorkflowData{
-		Name:            "Test",
-		MarkdownContent: "# Test",
-		AI:              "copilot",
-		Permissions:     "permissions:\n  contents: read\n",
-	}
-
-	compiler := NewCompiler()
-	compiler.compileState.permissionScopeNamesRaw = workflowData.Permissions
-	compiler.compileState.permissionScopeNamesSet = true
-	compiler.compileState.permissionScopeNamesErr = cachedErr
-
-	_, err := compiler.validatePermissions(workflowData, markdownPath)
-	require.Error(t, err)
-	require.ErrorContains(t, err, cachedErr.Error())
-}
-
 func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "perms-tip-once-test")
 	markdownPath := filepath.Join(tmpDir, "test.md")
@@ -700,7 +677,7 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 	workflowData := &WorkflowData{
 		Name:        "Test",
 		AI:          "copilot",
-		Permissions: "permissions:\n  contents: read\n",
+		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
@@ -732,7 +709,7 @@ func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T
 func TestValidatePermissions_BatchCollectsCopilotRequestsTip(t *testing.T) {
 	workflowData := &WorkflowData{
 		AI:           "copilot",
-		Permissions:  "permissions:\n  contents: read\n",
+		Permissions:  NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{ID: "copilot"},
 	}
 	compiler := NewCompiler()
@@ -754,7 +731,7 @@ func TestValidatePermissions_QuietSuppressesCopilotRequestsTip(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:        "Test",
 		AI:          "copilot",
-		Permissions: "permissions:\n  contents: read\n",
+		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
@@ -781,7 +758,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 			data: &WorkflowData{
 				AI:           "pi",
 				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  "permissions:\n  contents: read\n",
+				Permissions:  NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -793,7 +770,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 			data: &WorkflowData{
 				AI:           "pi",
 				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  "permissions:\n  contents: read\n  copilot-requests: write\n",
+				Permissions:  NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -809,7 +786,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 						"COPILOT_GITHUB_TOKEN": "${{ secrets.DETECTION_COPILOT_TOKEN }}",
 					},
 				},
-				Permissions: "permissions:\n  contents: read\n",
+				Permissions: NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -821,7 +798,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 			data: &WorkflowData{
 				AI:           "pi",
 				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  "permissions:\n  contents: read\n",
+				Permissions:  NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -841,7 +818,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "pi",
 				},
-				Permissions: "permissions:\n  contents: read\n",
+				Permissions: NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -860,7 +837,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 			data: &WorkflowData{
 				AI:           "pi",
 				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  "permissions:\n  contents: read\n",
+				Permissions:  NewPermissionsContentsRead(),
 			},
 		},
 		{
@@ -868,7 +845,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 			data: &WorkflowData{
 				AI:           "pi",
 				EngineConfig: &EngineConfig{ID: "pi"},
-				Permissions:  "permissions:\n  contents: read\n",
+				Permissions:  NewPermissionsContentsRead(),
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{ID: "codex"},

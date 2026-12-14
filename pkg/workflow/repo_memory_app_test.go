@@ -251,7 +251,7 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 				if tc.writeFallback {
 					permission = "write"
 				}
-				assert.Contains(t, job.Permissions, "contents: "+permission)
+				assert.Contains(t, job.Permissions.RenderToYAML(), "contents: "+permission)
 				var parsed struct {
 					Steps []struct {
 						ID   string         `yaml:"id"`
@@ -479,7 +479,7 @@ func TestRepoMemoryGitHubAppOverridesAndFallback(t *testing.T) {
 	assert.Contains(t, repoMemoryAppToken(memory, PermissionWrite), "outputs.token || github.token")
 	job, err := c.buildPushRepoMemoryJob(&WorkflowData{Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}}}, false)
 	require.NoError(t, err)
-	assert.Contains(t, job.Permissions, "contents: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: write")
 }
 
 func TestRepoMemoryGitHubAppExpressionTarget(t *testing.T) {

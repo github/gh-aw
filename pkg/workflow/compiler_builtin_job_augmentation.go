@@ -94,10 +94,9 @@ func validateCompilerOwnedJobCustomization(jobName string, data *WorkflowData) e
 }
 
 func ensureBuiltinSetupContentsRead(job *Job) {
-	permissions := NewPermissionsParser(job.Permissions).ToPermissions()
+	permissions := job.ensurePermissions()
 	if _, exists := permissions.Get(PermissionContents); !exists {
 		permissions.Set(PermissionContents, PermissionRead)
-		job.Permissions = permissions.RenderToYAML()
 		compilerJobsLog.Printf("Granted contents: read to built-in job '%s' for checkout setup-step", job.Name)
 	}
 }
@@ -410,11 +409,7 @@ func applyBuiltinJobPermissionsAugmentation(configuredJobName, targetJobName str
 		return nil
 	}
 
-	// Start from the compiler-computed permissions already rendered on the job, then merge
-	// the user-declared permissions additively so no compiler-required scope is lost.
-	merged := NewPermissionsParser(targetJob.Permissions).ToPermissions()
-	merged.Merge(userPermissions)
-	targetJob.Permissions = merged.RenderToYAML()
+	targetJob.ensurePermissions().Merge(userPermissions)
 	compilerJobsLog.Printf("Applied jobs.%s.permissions augmentation to %q", configuredJobName, targetJobName)
 	return nil
 }

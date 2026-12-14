@@ -66,9 +66,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 		return nil, err
 	}
 	if usesTokenBrokerGitHubTool(data) {
-		perms := NewPermissionsParser(permissions).ToPermissions()
-		perms.Set(PermissionIdToken, PermissionWrite)
-		permissions = perms.RenderToYAML()
+		permissions.Set(PermissionIdToken, PermissionWrite)
 		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
 	}
 
@@ -93,7 +91,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 		Environment:              c.indentYAMLLines(data.Environment, "    "),
 		Container:                c.indentYAMLLines(data.Container, "    "),
 		Services:                 c.indentYAMLLines(data.Services, "    "),
-		Permissions:              c.indentYAMLLines(permissions, "    "),
+		Permissions:              permissions,
 		CacheMode:                cacheMode,
 		Concurrency:              c.indentYAMLLines(agentConcurrency, "    "),
 		Env:                      env,

@@ -274,7 +274,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 	// 11. PR context (if comment-related triggers and checkout is needed)
 	hasCommentTriggers := c.hasCommentRelatedTriggers(data)
 	needsCheckout := c.shouldAddCheckoutStep(data)
-	hasContentsRead := c.cachedPermissions(data).HasContentsReadAccess()
+	hasContentsRead := data.Permissions.HasContentsReadAccess()
 
 	if hasCommentTriggers && needsCheckout && hasContentsRead {
 		unifiedPromptLog.Print("Adding PR context section with condition")

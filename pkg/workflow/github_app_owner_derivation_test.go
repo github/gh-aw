@@ -139,12 +139,9 @@ func TestWorkflowBuildersDeriveGitHubAppOwnerFromCheckoutRepository(t *testing.T
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:     "Test Workflow",
-		Triggers: TriggerSummary{YAML: `"on": "workflow_dispatch"`},
-		Permissions: `"permissions":
-  contents: read
-  issues: read
-  pull-requests: read`,
+		Name:        "Test Workflow",
+		Triggers:    TriggerSummary{YAML: `"on": "workflow_dispatch"`},
+		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIssues: PermissionRead, PermissionPullRequests: PermissionRead}),
 		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Repository: "${{ github.event.inputs.trigger_ref }}",
@@ -245,9 +242,7 @@ func TestWorkflowCallSafeOutputsAppTokenUsesRepositoryOwnerSource(t *testing.T) 
 		Name: "workflow-call-safe-outputs",
 		Triggers: TriggerSummary{YAML: `"on":
   workflow_call: {}`},
-		Permissions: `"permissions":
-  contents: read
-  issues: read`,
+		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIssues: PermissionRead}),
 		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{
 				Repository: "${{ inputs.target_repository }}",

@@ -88,7 +88,7 @@ func (c *Compiler) buildEvalsDecisionData(data *WorkflowData) DecisionsInput {
 		input.apiKey = "${{ secrets.CODEX_API_KEY || secrets.OPENAI_API_KEY }}"
 	case tokenBrokerRequestEnabled(data):
 		input.apiKey = tokenBrokerCopilotRequestOutput
-	case c.cachedPermissions(data).HasCopilotRequestsWrite():
+	case data.Permissions.HasCopilotRequestsWrite():
 		input.apiKey = decisionsGitHubToken
 	}
 	return input

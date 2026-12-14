@@ -186,7 +186,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		RunsOn:          "runs-on: ubuntu-24.04",
 		Needs:           []string{string(constants.ActivationJobName), string(constants.AgentJobName)},
 		If:              "always() && !cancelled() && needs.agent.result != 'skipped' && needs.agent.result != 'cancelled'",
-		Permissions:     NewPermissionsContentsRead().RenderToYAML(),
+		Permissions:     NewPermissionsContentsRead(),
 		Env:             env,
 		Outputs:         map[string]string{"produced": "${{ steps.upload_structural_evidence.outcome == 'success' }}"},
 		TimeoutMinutes:  10,

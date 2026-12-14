@@ -201,7 +201,7 @@ func TestFormalStrictMode_WritePermissionsRejected(t *testing.T) {
 			perms := NewPermissions()
 			perms.Set(tc.scope, PermissionWrite)
 
-			err := validateDangerousPermissions(&WorkflowData{Permissions: "permissions: {}"}, perms)
+			err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
 			require.Error(t, err)
 			require.ErrorContains(t, err, "write permissions")
 		})

@@ -111,7 +111,7 @@ var adaptiveRoutingRequiredReads = [...]PermissionScope{PermissionContents, Perm
 // permissions (at workflow level or in jobs.agent.permissions) that the pre-AWF
 // prepare step requires. Explicit denials are never widened.
 func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
-	if strings.TrimSpace(data.Permissions) == "permissions: {}" {
+	if data.Permissions.isExplicitEmpty() {
 		return "permissions: {} denies contents: read and actions: read required by adaptive routing"
 	}
 	checkPerms := func(perms *Permissions, source string) string {
@@ -125,8 +125,8 @@ func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
 		}
 		return ""
 	}
-	if data.Permissions != "" {
-		if reason := checkPerms(NewPermissionsParser(data.Permissions).ToPermissions(), "permissions"); reason != "" {
+	if data.Permissions != nil {
+		if reason := checkPerms(data.Permissions, "permissions"); reason != "" {
 			return reason
 		}
 	}
@@ -431,22 +431,15 @@ func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
 // augmentPermissionsForAdaptiveRouting grants the agent job missing read permissions
 // required by the prepare step without ever overriding explicit
 // denials (permissions: {} or explicit none).
-func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions string) string {
-	if !adaptiveRoutingActive(data) || strings.TrimSpace(permissions) == "permissions: {}" {
-		return permissions
+func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions *Permissions) {
+	if !adaptiveRoutingActive(data) || permissions.isExplicitEmpty() {
+		return
 	}
-	parsed := NewPermissionsParser(permissions).ToPermissions()
-	changed := false
 	for _, scope := range adaptiveRoutingRequiredReads {
-		if _, exists := parsed.Get(scope); !exists {
-			parsed.Set(scope, PermissionRead)
-			changed = true
+		if _, exists := permissions.Get(scope); !exists {
+			permissions.Set(scope, PermissionRead)
 		}
 	}
-	if !changed {
-		return permissions
-	}
-	return filterJobLevelPermissions(parsed.RenderToYAML())
 }
 
 // addPushRoutingHistoryJob adds the job that records the run in its routing history.
@@ -471,7 +464,7 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Needs:          []string{string(constants.ActivationJobName), string(constants.AgentJobName), string(constants.ConclusionJobName)},
 		If:             RenderCondition(jobCond),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		TimeoutMinutes: 10,
 		Steps:          c.buildPushRoutingHistorySteps(data),
 	})

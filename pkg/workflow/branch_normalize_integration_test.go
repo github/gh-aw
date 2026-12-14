@@ -15,7 +15,7 @@ func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 	data := &WorkflowData{
 		Name:        "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
-		Permissions: "permissions:\n  contents: read\n",
+		Permissions: NewPermissionsContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{
 			UploadAssets: &UploadAssetsConfig{
 				BranchName:  "assets/${{ github.workflow }}",
@@ -56,7 +56,7 @@ func TestBranchNormalizationStepNotAddedWhenNoUploadAssets(t *testing.T) {
 	data := &WorkflowData{
 		Name:        "Test Workflow",
 		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
-		Permissions: "permissions:\n  contents: read\n",
+		Permissions: NewPermissionsContentsRead(),
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},

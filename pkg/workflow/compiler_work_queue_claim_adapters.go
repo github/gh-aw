@@ -108,7 +108,7 @@ func (c *Compiler) buildWorkQueuePreparedAuthorization(data *WorkflowData, name 
 	}
 	implementation["configuration"] = configuration
 	if !isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), staged) {
-		job.Permissions += "\n      id-token: write"
+		job.Permissions.Set(PermissionIdToken, PermissionWrite)
 	}
 	if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {
 		job.Env["GH_AW_SAFE_OUTPUTS_STAGED"] = fmt.Sprintf("%q", *value)
@@ -127,7 +127,8 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 		Name: jobName, RunsOn: c.formatFrameworkJobRunsOn(data),
 		Needs:          []string{string(constants.AgentJobName), string(constants.ActivationJobName)},
 		If:             "always() && needs.agent.result == 'success' && needs.activation.result == 'success'",
-		Permissions:    "permissions:\n      contents: read\n      actions: read",
+		Permissions:    NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionActions: PermissionRead}),
+		contentsFirst:  true,
 		TimeoutMinutes: 10,
 		Env: map[string]string{
 			"GH_AW_WORK_QUEUE_ENABLED":  `"true"`,

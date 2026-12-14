@@ -157,7 +157,7 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 			} else {
 				assert.NotContains(t, steps, "Clean Scripts")
 			}
-			assert.Contains(t, job.Permissions, "id-token: write")
+			assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
 		})
 	}
 }

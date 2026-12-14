@@ -159,7 +159,7 @@ func TestTokenBrokerCompileOptIn(t *testing.T) {
 				if usesBroker {
 					assert.Equal(t, "write", job.Permissions["id-token"], name)
 				} else if name != "activation" && name != "conclusion" {
-					assert.NotContains(t, job.Permissions, "id-token", name)
+					assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token", name)
 				}
 			}
 			assert.Zero(t, consumers)
@@ -302,7 +302,7 @@ func TestTokenBrokerTaskOnly(t *testing.T) {
 					}
 				}
 				if name != "safe_outputs" && name != "activation" && name != "conclusion" {
-					assert.NotContains(t, job.Permissions, "id-token", name)
+					assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token", name)
 				}
 			}
 			assert.Equal(t, 1, consumers)
@@ -357,7 +357,7 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)
 	require.NotNil(t, job)
-	assert.NotContains(t, job.Permissions, "id-token")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
 	assert.NotContains(t, strings.Join(job.Steps, ""), tokenBrokerURLEnv+":")
 	assert.NotContains(t, strings.Join(job.Steps, ""), "Invalidate brokered Copilot credentials")
 }
@@ -450,7 +450,7 @@ func TestTokenBrokerDoesNotGrantOIDCToCustomJobs(t *testing.T) {
 	require.NoError(t, err)
 	job, exists := compiler.jobManager.GetJob("custom")
 	require.True(t, exists)
-	assert.NotContains(t, job.Permissions, "id-token")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
 }
 
 func TestTokenBrokerSupportsDetectionInference(t *testing.T) {
@@ -485,8 +485,8 @@ func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)
 	require.NotNil(t, job)
-	assert.Contains(t, job.Permissions, "id-token: write")
-	assert.NotContains(t, job.Permissions, "copilot-requests: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "id-token: write")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "copilot-requests: write")
 	steps := strings.Join(job.Steps, "")
 	assert.Contains(t, steps, "id: token_broker_copilot_request")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_API_KEY: "+tokenBrokerCopilotRequestOutput)
@@ -496,7 +496,7 @@ func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 	job, err = compiler.buildEvalsJob(data)
 	require.NoError(t, err)
 	require.NotNil(t, job)
-	assert.NotContains(t, job.Permissions, "id-token")
+	assert.NotContains(t, job.Permissions.RenderToYAML(), "id-token")
 	steps = strings.Join(job.Steps, "")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_PROVIDER: openai")
 	assert.NotContains(t, steps, tokenBrokerURLEnv)

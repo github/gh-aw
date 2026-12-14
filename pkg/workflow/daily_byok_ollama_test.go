@@ -142,7 +142,7 @@ func TestDailyBYOKOllamaDetectionUsesHostedProvider(t *testing.T) {
 	require.Equal(t, "write", source.Permissions["copilot-requests"])
 	data := &WorkflowData{
 		AI: "copilot", EngineConfig: &source.Engine,
-		Permissions: "contents: read\ncopilot-requests: write",
+		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: detection},
 		Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}

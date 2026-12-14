@@ -854,18 +854,18 @@ func TestFilterJobLevelPermissions(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := filterJobLevelPermissions(tt.input)
+			result := NewPermissionsParser(tt.input).ToPermissions().forJob().RenderToYAML()
 			if tt.expectEmpty && result != "" {
-				t.Errorf("filterJobLevelPermissions() should return empty string, but got:\n%q", result)
+				t.Errorf("job permissions should return empty string, but got:\n%q", result)
 			}
 			for _, expected := range tt.contains {
 				if !strings.Contains(result, expected) {
-					t.Errorf("filterJobLevelPermissions() should contain %q, but got:\n%q", expected, result)
+					t.Errorf("job permissions should contain %q, but got:\n%q", expected, result)
 				}
 			}
 			for _, excluded := range tt.excludes {
 				if strings.Contains(result, excluded) {
-					t.Errorf("filterJobLevelPermissions() should NOT contain %q, but got:\n%q", excluded, result)
+					t.Errorf("job permissions should NOT contain %q, but got:\n%q", excluded, result)
 				}
 			}
 		})
@@ -1016,47 +1016,6 @@ func TestPermissions_HasCopilotRequestsWrite(t *testing.T) {
 			result := tt.perms.HasCopilotRequestsWrite()
 			if result != tt.expected {
 				t.Errorf("HasCopilotRequestsWrite() = %v, expected %v", result, tt.expected)
-			}
-		})
-	}
-}
-
-func TestFilterJobLevelPermissionsWithCache(t *testing.T) {
-	// Verify that passing a pre-parsed *Permissions produces the same result
-	// as parsing from the raw YAML string.
-	tests := []struct {
-		name  string
-		input string
-	}{
-		{
-			name:  "standard permissions with cache",
-			input: "permissions:\n  contents: read\n  issues: write",
-		},
-		{
-			name:  "shorthand read-all with cache",
-			input: "permissions: read-all",
-		},
-		{
-			name:  "shorthand none with cache",
-			input: "permissions: none",
-		},
-		{
-			name:  "App-only scopes filtered with cache",
-			input: "permissions:\n  contents: read\n  members: read",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Compute expected result without cache
-			withoutCache := filterJobLevelPermissions(tt.input)
-
-			// Compute result using cached permissions
-			cached := NewPermissionsParser(tt.input).ToPermissions()
-			withCache := filterJobLevelPermissions(tt.input, cached)
-
-			if withoutCache != withCache {
-				t.Errorf("filterJobLevelPermissions() with cache produced different result:\nwithout cache: %q\nwith cache:    %q", withoutCache, withCache)
 			}
 		})
 	}

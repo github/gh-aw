@@ -298,7 +298,7 @@ func (c *Compiler) validateImportedPermissions(mainFrontmatter map[string]any, i
 		return nil
 	}
 	permissionsValidationLog.Printf("Validating permissions from %d imported frontmatter(s)", len(importedMaps))
-	return validateRequiredPermissionMaps(c.extractPermissions(mainFrontmatter), importedMaps)
+	return validateRequiredPermissionMaps(extractPermissions(mainFrontmatter), importedMaps)
 }
 
 // ValidateIncludedPermissions validates that the main workflow permissions satisfy the imported
@@ -337,20 +337,12 @@ func (c *Compiler) ValidateIncludedPermissions(topPermissionsYAML string, import
 		importedMaps = append(importedMaps, importedPermsMap)
 	}
 
-	return validateRequiredPermissionMaps(topPermissionsYAML, importedMaps)
+	return validateRequiredPermissionMaps(NewPermissionsParser(topPermissionsYAML).ToPermissions(), importedMaps)
 }
 
-func validateRequiredPermissionMaps(topPermissionsYAML string, importedMaps []map[string]any) error {
+func validateRequiredPermissionMaps(topPerms *Permissions, importedMaps []map[string]any) error {
 	if len(importedMaps) == 0 {
 		return nil
-	}
-
-	// Parse top-level permissions
-	var topPerms *Permissions
-	if topPermissionsYAML != "" {
-		topPerms = NewPermissionsParser(topPermissionsYAML).ToPermissions()
-	} else {
-		topPerms = NewPermissions()
 	}
 
 	// Track missing permissions
@@ -488,6 +480,10 @@ func ValidatePermissionScopeNames(permissionsYAML string) error {
 		return nil
 	}
 
+	return validatePermissionScopeNames(permsMap)
+}
+
+func validatePermissionScopeNames(permsMap map[string]any) error {
 	for scopeKey := range permsMap {
 		if setutil.Contains(validPermissionMetaKeys, scopeKey) {
 			continue

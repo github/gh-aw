@@ -61,11 +61,14 @@ var permissionsCompilerLog = logger.New("workflow:permissions_compiler_validator
 // branch security, GitHub MCP toolset permissions, and the id-token write reminder.
 // It returns the parsed *Permissions for reuse in subsequent validation steps.
 func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath string) (*Permissions, error) { //nolint:largefunc // Orchestrates the ordered permission validation pipeline.
-	workflowPermissions := c.cachedPermissions(workflowData)
+	workflowPermissions := workflowData.Permissions
+	if workflowPermissions == nil {
+		workflowPermissions = NewPermissions()
+	}
 
 	// Validate permission scope names for typos (e.g. "contnts" → "contents")
 	workflowLog.Printf("Validating permission scope names")
-	if scopeValidationErr := c.cachedPermissionScopeNamesErr(workflowData); scopeValidationErr != nil {
+	if scopeValidationErr := workflowPermissions.scopeErr; scopeValidationErr != nil {
 		return nil, formatCompilerError(markdownPath, "error", scopeValidationErr.Error(), scopeValidationErr)
 	}
 
@@ -111,7 +114,7 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 		// Check if GitHub tool was explicitly configured in frontmatter
 		// If permissions exist but tools.github was NOT explicitly configured,
 		// skip validation and let the GitHub MCP server handle permission issues
-		hasPermissions := workflowData.Permissions != ""
+		hasPermissions := workflowData.Permissions != nil
 
 		workflowLog.Printf("Permission validation check: hasExplicitGitHubTool=%v, hasPermissions=%v",
 			workflowData.HasExplicitGitHubTool, hasPermissions)

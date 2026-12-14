@@ -572,7 +572,7 @@ func TestBuildConsolidatedSafeOutputsJob(t *testing.T) {
 
 			// Check permissions if specified
 			if tt.checkPermissions {
-				jobYAML := job.Permissions
+				jobYAML := job.Permissions.RenderToYAML()
 				for _, perm := range tt.expectedPerms {
 					assert.Contains(t, jobYAML, perm, "Expected permission: "+perm)
 				}
@@ -2262,7 +2262,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 					"Upload job must only run when sarif_file is non-empty")
 				assert.Contains(t, uploadJob.If, string(constants.SafeOutputsJobName),
 					"Upload job if-condition must reference safe_outputs outputs")
-				assert.Contains(t, uploadJob.Permissions, "actions: read",
+				assert.Contains(t, uploadJob.Permissions.RenderToYAML(), "actions: read",
 					"Upload job permissions must include actions: read for private-repo SARIF uploads")
 
 				uploadSteps := strings.Join(uploadJob.Steps, "")

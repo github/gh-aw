@@ -41,10 +41,9 @@ func (c *Compiler) wireCreateTokenJobs(data *WorkflowData) error {
 			continue
 		}
 		if shouldGrantCreateTokenOIDC(job, data) {
-			perms := NewPermissionsParser(job.Permissions).ToPermissions()
+			perms := job.ensurePermissions()
 			if level, exists := perms.Get(PermissionIdToken); !exists || level != PermissionWrite {
 				perms.Set(PermissionIdToken, PermissionWrite)
-				job.Permissions = perms.RenderToYAML()
 			}
 		}
 		// Keep the original fragment boundaries used by job validation.
@@ -71,7 +70,7 @@ func isCreateTokenMintStep(step *yaml.Node) bool {
 }
 
 func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
-	jobPermissions := NewPermissionsParser(job.Permissions).ToPermissions()
+	jobPermissions := job.Permissions
 	if level, exists := jobPermissions.Get(PermissionIdToken); exists && level == PermissionNone {
 		return false
 	}
@@ -81,7 +80,7 @@ func shouldGrantCreateTokenOIDC(job *Job, data *WorkflowData) bool {
 	if data.SafeOutputs != nil && data.SafeOutputs.IDToken != nil && *data.SafeOutputs.IDToken == string(PermissionNone) {
 		return false
 	}
-	workflowPermissions := NewPermissionsParser(data.Permissions).ToPermissions()
+	workflowPermissions := data.Permissions
 	if level, exists := workflowPermissions.Get(PermissionIdToken); exists && level == PermissionNone {
 		return false
 	}

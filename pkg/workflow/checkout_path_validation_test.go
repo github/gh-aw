@@ -162,7 +162,7 @@ func minimalWorkflowData() *WorkflowData {
 		Name:              "Test Workflow",
 		MarkdownContent:   "Test content.",
 		Triggers:          TriggerSummary{YAML: "push:"},
-		Permissions:       "contents: read",
+		Permissions:       NewPermissionsContentsRead(),
 		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 }

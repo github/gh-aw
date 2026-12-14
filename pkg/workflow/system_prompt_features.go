@@ -137,7 +137,7 @@ func systemPromptSandboxSupported(data *WorkflowData) bool {
 func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[string]any) map[string]any {
 	cliServers := getMCPCLIServerNames(data)
 	cliOnly := getMCPCLIExcludeFromAgentConfig(data)
-	contentsRead := c.cachedPermissions(data).HasContentsReadAccess()
+	contentsRead := data.Permissions.HasContentsReadAccess()
 	features := map[string]any{
 		"xpia":                 !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data),
 		"webhook":              len(data.Connectors.WebhookSubscriptions) > 0,

@@ -930,7 +930,7 @@ func TestPiEngine_GetExecutionSteps_FirewallCopilotProvider_CopilotRequestsWrite
 		EngineConfig: &EngineConfig{ID: "pi"},
 		Tools:        toolsRaw,
 		ParsedTools:  NewTools(toolsRaw),
-		Permissions:  "permissions:\n  copilot-requests: write",
+		Permissions:  NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
 		}},

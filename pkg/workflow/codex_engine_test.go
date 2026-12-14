@@ -138,7 +138,7 @@ func TestCodexEngineCopilotModelUsesGitHubActionsToken(t *testing.T) {
 		Name:         "test-workflow",
 		Model:        "copilot/auto",
 		EngineConfig: &EngineConfig{ID: "codex"},
-		Permissions:  "permissions:\n  copilot-requests: write",
+		Permissions:  NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 		SafeOutputs:  &SafeOutputsConfig{},
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},

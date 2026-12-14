@@ -421,7 +421,7 @@ func TestConnectorInferenceOIDCAuthProvenance(t *testing.T) {
 		job := &Job{Name: "agent"}
 		require.NoError(t, c.jobManager.AddJob(job))
 		c.ensureConnectorOIDCJobPermissions(data)
-		return job.Permissions
+		return job.Permissions.RenderToYAML()
 	}
 	require.Contains(t, agentPermission(t, data), "id-token: write")
 	auth := *data.EngineConfig.Auth

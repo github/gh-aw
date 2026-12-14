@@ -66,7 +66,7 @@ func (c *Compiler) buildConclusionJob(data *WorkflowData, mainJobName string, sa
 		If:          RenderCondition(c.buildConclusionJobCondition(conditionData, mainJobName, safeOutputJobNames)),
 		RunsOn:      c.formatFrameworkJobRunsOn(data),
 		Environment: c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions: conclusionPerms.RenderToYAML(),
+		Permissions: conclusionPerms,
 		Concurrency: c.buildConclusionJobConcurrency(data),
 		Steps:       steps,
 		Needs:       needs,

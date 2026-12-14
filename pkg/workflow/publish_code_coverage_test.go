@@ -198,7 +198,7 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 
 	foundContents := false
 	foundCodeQuality := false
-	for line := range strings.SplitSeq(job.Permissions, "\n") {
+	for line := range strings.SplitSeq(job.Permissions.RenderToYAML(), "\n") {
 		if strings.Contains(line, "contents:") && strings.Contains(line, "read") {
 			foundContents = true
 		}
@@ -207,10 +207,10 @@ func TestBuildUploadCodeCoverageJob(t *testing.T) {
 		}
 	}
 	if !foundContents {
-		t.Errorf("Expected contents: read permission, got: %s", job.Permissions)
+		t.Errorf("Expected contents: read permission, got: %s", job.Permissions.RenderToYAML())
 	}
 	if !foundCodeQuality {
-		t.Errorf("Expected code-quality: write permission, got: %s", job.Permissions)
+		t.Errorf("Expected code-quality: write permission, got: %s", job.Permissions.RenderToYAML())
 	}
 
 	if len(job.Needs) != 2 || job.Needs[0] != "agent" || job.Needs[1] != "safe_outputs" {

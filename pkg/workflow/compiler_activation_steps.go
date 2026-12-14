@@ -65,7 +65,7 @@ func (c *Compiler) addActivationOAuthTokenCheckStep(ctx *activationJobBuildConte
 	// PAT-free) and does not reference secrets.COPILOT_GITHUB_TOKEN anywhere else in
 	// the compiled workflow, so checking it here would needlessly re-introduce the
 	// secret reference into the lock file and its gh-aw-manifest.
-	if !c.cachedPermissions(ctx.data).HasCopilotRequestsWrite() {
+	if !ctx.data.Permissions.HasCopilotRequestsWrite() {
 		// Resolve COPILOT_GITHUB_TOKEN expression, respecting engine.env overrides.
 		copilotTokenExpr := fmt.Sprintf("${{ secrets.%s }}", constants.CopilotGitHubToken)
 		if overrides := getEngineEnvOverrides(ctx.data); overrides != nil {
