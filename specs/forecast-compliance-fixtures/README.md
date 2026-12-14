@@ -127,7 +127,7 @@ To add a fixture covering a specific compliance scenario:
 | `run_summary_cancelled.json` | Run with `conclusion: "cancelled"` (included in sample but not a Bernoulli success; AIC is zero because the run did not complete) | [T-FC-035](../../docs/src/content/docs/specs/forecast-specification.md#1214-monte-carlo-engine-tests) |
 | `run_summary_partial_aic.json` | In-progress run with a non-zero token usage snapshot | [T-FC-024](../../docs/src/content/docs/specs/forecast-specification.md#1213-data-sampling-tests) |
 
-Sync note (2026-11-16): the table lists the six `run_summary_*.json` fixtures in this directory. `TestFormal_FixtureCountConsistency` verifies the README table, on-disk files, and test inventory match. `T-FC-022`, `T-FC-024`, `T-FC-035`, and `T-AIC-006` point to the canonical forecast specification anchors for §12.1.3 Data Sampling Tests and §12.1.4 Monte Carlo Engine Tests; `TestFormal_ForecastSpecSyncNoteAnchorsExist` verifies those headings remain present.
+Sync note (2026-12-14): the table lists the six `run_summary_*.json` fixtures in this directory. `TestFormal_FixtureCountConsistency` verifies the README table, on-disk files, and test inventory match. `T-FC-022`, `T-FC-024`, `T-FC-035`, and `T-AIC-006` point to the canonical forecast specification anchors for §12.1.3 Data Sampling Tests and §12.1.4 Monte Carlo Engine Tests; `TestFormal_ForecastSpecSyncNoteAnchorsExist` verifies those headings remain present.
 
 ## Norms
 

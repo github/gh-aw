@@ -10,6 +10,10 @@ description: Experimental TLA+ model of the sandboxed run step threat model, use
 > conformance artifact, does not replace the compiler tests, and may change
 > without deprecation.
 
+The top open risk is **R6, Docker socket exposure**: implicit AWF mounts and
+socket aliases remain unverified. Do not rely on this sandbox as an isolation
+boundary or use it with untrusted code until this risk is resolved.
+
 `SandboxedRunStep.tla` models the threat model (§12) of the
 [Sandboxed Run Step Specification](../sandboxed-run-step-spec.md). TLC explores
 every interleaving of the host job and the adversaries, and reports any
@@ -78,17 +82,20 @@ system `PATH` (`FixInstall` and `FixHostPath` on). It passes
 `BrokenInstallAgentReuse` and `DiscoverAgentPathPlant` show the
 counterfactual SRS-T10 breaches when either protection is disabled.
 
+## Safeguards
+
+- **R6 — open:** SRS-062 rejects user mounts, but AWF's implicit mounts have
+  not been verified free of Docker socket exposure or aliases. Verify those
+  mounts before relying on the sandbox as an isolation boundary.
+
 ## Limits
 
 The model has one sandboxed pre-step, one post-step and one helper slot. It
 abstracts the AWF firewall itself, egress, environment filtering (SRS-050 to
 SRS-054), mount validation (SRS-062) and residual risks R1 to R6. R1 to R5
-remain accepted; R6 is open because user mounts are rejected, but AWF implicit
-mounts have not been verified free of Docker socket exposure or aliases. This
-open question was recorded on
-2026-12-07; do not rely on this sandbox as an isolation boundary or use it with
-untrusted code until resolved. Passing the model does not show that a deployment
-is secure; it shows that the modelled controls block the modelled attacks.
+remain accepted; R6 remains open as recorded on 2026-12-07. Passing the model
+does not show that a deployment is secure; it shows that the modelled controls
+block the modelled attacks.
 
 ## Running the checks
 

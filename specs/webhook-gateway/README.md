@@ -33,6 +33,7 @@ JAVA_BIN=/path/to/java TLA2TOOLS_JAR=/path/to/tla2tools.jar \
   --report specs/webhook-gateway/threat-model.md
 ```
 
+`--results` is required; `--report` is optional and enables report generation.
 The report and adjacent `threat-model.json` are generated only after every case
 has the expected result and measured inputs remain unchanged. Preserve the full
 results directory when archiving evidence: each case includes a self-contained
@@ -47,9 +48,10 @@ failures, then checks six reachability witnesses with security invariants still
 enabled. Parse errors, timeouts, deadlocks, wrong invariant failures, missing
 traces, wrong tooling and incomplete baseline searches are failures.
 
-Sync note (2026-12-07): the 18 invariant names in `WebhookGateway.cfg` and the
-18 single-fault rows in `check.py`'s `CONTROLS` list match the counts stated
-above.
+Sync note (2026-12-14): `WebhookGateway.cfg` lists 18 invariants, including
+`TypeOK`. The 18 single-fault rows in `check.py`'s `CONTROLS` list map to 17
+distinct invariants: `retry-uncertain` and `forget-receipt` both test
+`AtMostOneAcceptance`, and no control targets `TypeOK`.
 
 ## Abstraction and ordering
 
