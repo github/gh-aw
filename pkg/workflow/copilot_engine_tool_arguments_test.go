@@ -629,7 +629,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 
 func TestCopilotEngineGrantsLSPMCPTools(t *testing.T) {
 	workflowData := &WorkflowData{
-		Slices: FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
+		Tools: &ToolsConfig{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 	}
 	args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(workflowData))
 	for _, tool := range []string{"lsp(list_symbols)", "lsp(get_symbol)", "lsp(find_symbol)", "lsp(find_references)"} {

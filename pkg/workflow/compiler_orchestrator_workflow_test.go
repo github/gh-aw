@@ -368,7 +368,7 @@ func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "codex"},
-		Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
+		Tools: &ToolsConfig{LSP: lsp.Resolved{AgentServers: map[string]LSPServerConfig{
 			"go": {
 				Command: "gopls",
 				Args:    []string{"serve"},

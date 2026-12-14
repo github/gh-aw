@@ -116,7 +116,7 @@ func TestLSPMCPCompilation(t *testing.T) {
 }
 
 func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
-	data := &WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{MCPRefactor: true}, Sandbox: SandboxConfig{
+	data := &WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}}, Slices: FeatureSlices{Sandbox: SandboxConfig{
 		Agent: &AgentSandboxConfig{Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{
 			AllowWrite: []string{"/tmp"}, DenyWrite: []string{"**/protected.ts"},
 		}}},
@@ -125,7 +125,7 @@ func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}:/workspace:ro", mount)
 	assert.False(t, lspMCPMutationsAllowed(data))
-	assert.True(t, lspMCPMutationsAllowed(&WorkflowData{Slices: FeatureSlices{LSP: lsp.Resolved{MCPRefactor: true}}}))
+	assert.True(t, lspMCPMutationsAllowed(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}}}))
 }
 
 func TestLSPMCPRefactorOptIn(t *testing.T) {
@@ -477,8 +477,7 @@ func TestLSPMCPWorkspaceMountRejectsUnsafeCheckoutPaths(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
-	mount, err := lspMCPWorkspaceMount(&WorkflowData{Slices: FeatureSlices{
-		LSP:      lsp.Resolved{MCPRefactor: true},
+	mount, err := lspMCPWorkspaceMount(&WorkflowData{Tools: &ToolsConfig{LSP: lsp.Resolved{MCPRefactor: true}}, Slices: FeatureSlices{
 		Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Current: true, Path: "./nested/repo/"}}},
 	}})
 	require.NoError(t, err)

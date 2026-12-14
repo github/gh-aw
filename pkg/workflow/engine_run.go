@@ -10,7 +10,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
-	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
@@ -80,7 +79,6 @@ type engineRunSlices struct {
 	Enclaves    enclaves.Config
 	ExcludedEnv excludedenv.Config
 	Experiments experiments.Config
-	LSP         lsp.Resolved
 	MCPScripts  mcpscripts.Config
 	Memory      memory.Config
 	Plugins     plugins.Config
@@ -134,7 +132,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.UseSamples,
 		Slices: engineRunSlices{
 			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
-			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments, LSP: s.LSP,
+			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments,
 			MCPScripts: s.MCPScripts, Memory: s.Memory, Plugins: s.Plugins, Runner: s.Runner,
 			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
 		},
