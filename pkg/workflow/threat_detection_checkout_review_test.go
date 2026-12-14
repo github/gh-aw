@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	yaml "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -49,7 +50,7 @@ func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
 			require.Equal(t, outcome == "success", evaluateDetectionRedactionGate(t, node, values))
 		}
 	}
-	data := &WorkflowData{CheckoutDisabled: true, CheckoutConfigs: []*CheckoutConfig{{Multi: true, Repository: "${{ inputs.repos }}", Path: "targets", AllowedRepos: []string{"org/*"}}}}
+	data := &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Disabled: true, Entries: []*CheckoutConfig{{Multi: true, Repository: "${{ inputs.repos }}", Path: "targets", AllowedRepos: []string{"org/*"}}}}}}
 	for _, step := range detectionReviewSteps(t, strings.Join(NewCompiler().buildWorkspaceCheckoutForDetectionStep(data), "")) {
 		if step["uses"] == "./.gh-aw/checkouts/0" || step["name"] == "Finalize runtime checkouts (0)" {
 			require.Contains(t, step["if"], "always()")

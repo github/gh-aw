@@ -33,7 +33,7 @@ func TestParseFirewallLogsNoLogs(t *testing.T) {
 	tempDir := testutil.TempDir(t, "test-*")
 
 	// Run the parser - should not fail, just skip
-	require.NoError(t, parseFirewallLogs(tempDir, true), "parseFirewallLogs should not fail when no logs present")
+	require.NoError(t, parseFirewallLogs(t.Context(), tempDir, true), "parseFirewallLogs should not fail when no logs present")
 
 	// Check that firewall.md was NOT created
 	firewallMdPath := filepath.Join(tempDir, "firewall.md")
@@ -46,10 +46,30 @@ func TestParseFirewallLogsNoLogsNonVerbose(t *testing.T) {
 
 	tempDir := testutil.TempDir(t, "test-*")
 
-	require.NoError(t, parseFirewallLogs(tempDir, false), "parseFirewallLogs should not fail when no logs present")
+	require.NoError(t, parseFirewallLogs(t.Context(), tempDir, false), "parseFirewallLogs should not fail when no logs present")
 
 	_, err := os.Stat(filepath.Join(tempDir, "firewall.md"))
 	assert.True(t, os.IsNotExist(err), "firewall.md should not be created when no logs are present")
+}
+
+func TestParseFirewallLogsWritesSummary(t *testing.T) {
+	t.Parallel()
+
+	tempDir := testutil.TempDir(t, "test-firewall-summary-*")
+	logsDir := filepath.Join(tempDir, "sandbox", "firewall", "logs")
+	require.NoError(t, os.MkdirAll(logsDir, 0o755))
+	logContent := "1700000000.123 172.30.0.20:35288 api.github.com:443 140.82.112.6:443 1.1 CONNECT 200 TCP_TUNNEL:HIER_DIRECT api.github.com:443 \"curl/8.5.0\"\n" +
+		"1700000001.456 172.30.0.20:35290 blocked.example.com:443 -:- 1.1 CONNECT 403 NONE_NONE:HIER_NONE blocked.example.com:443 \"-\"\n"
+	require.NoError(t, os.WriteFile(filepath.Join(logsDir, "access.log"), []byte(logContent), 0o644))
+
+	require.NoError(t, parseFirewallLogs(t.Context(), tempDir, false))
+
+	summaryBytes, err := os.ReadFile(filepath.Join(tempDir, "firewall.md"))
+	require.NoError(t, err)
+	summary := string(summaryBytes)
+	assert.Contains(t, summary, "<summary>sandbox agent: 2 requests | 1 allowed | 1 blocked | 2 unique domains</summary>")
+	assert.Contains(t, summary, "| api.github.com:443 | 1 | 0 |")
+	assert.Contains(t, summary, "| blocked.example.com:443 | 0 | 1 |")
 }
 
 func TestFindFirewallLogsDirCandidates(t *testing.T) {

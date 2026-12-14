@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,7 +70,7 @@ func TestRunSummaryAndDownloadResultEmbedRunAnalysis(t *testing.T) {
 	jsonData, err := json.Marshal(RunSummary{
 		RunAnalysis: RunAnalysis{
 			Run:     WorkflowRun{DatabaseID: 123},
-			Metrics: workflow.LogMetrics{Turns: 2},
+			Metrics: LogMetrics{Turns: 2},
 		},
 	})
 	if err != nil {
@@ -117,7 +116,7 @@ func TestSaveAndLoadRunSummary(t *testing.T) {
 				Status:       "completed",
 				Conclusion:   "success",
 			},
-			Metrics: workflow.LogMetrics{
+			Metrics: LogMetrics{
 				TokenUsage: 1000,
 				Turns:      5,
 			},
@@ -394,7 +393,7 @@ func TestRunSummaryJSONStructure(t *testing.T) {
 				WarningCount: 1,
 				LogsPath:     "/tmp/run-12345",
 			},
-			Metrics: workflow.LogMetrics{
+			Metrics: LogMetrics{
 				TokenUsage: 1000,
 				Turns:      5,
 			},

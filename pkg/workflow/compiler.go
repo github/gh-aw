@@ -101,9 +101,12 @@ func (c *Compiler) resetForParse(markdownPath string) {
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
+	policyOptions := c.workflowPolicyOptions()
+	forceStrict := policyOptions.CLIStrict || policyOptions.RepoStrict
 	c.compileState = compileState{
 		active:          true,
 		compiledVersion: GetCompiledVersionForEmission(c.version),
+		forceStrict:     &forceStrict,
 	}
 	c.stepOrderTracker = NewStepOrderTracker()
 	c.wildcardAppTokenSteps = nil
@@ -207,7 +210,13 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 	if err := c.validateWebhookWorkflow(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
-	if err := checkout.ValidateRuntimeEntries(workflowData.CheckoutConfigs); err != nil {
+	// Public callers can change the rendered trigger block after parsing. Never
+	// apply a different workflow's target policy to the emitted events.
+	triggers := &workflowData.Triggers
+	if triggers.hasPullRequestTarget != (strings.Contains(triggers.YAML, "pull_request_target") && onSectionHasAnyTrigger(triggers.YAML, "pull_request_target")) {
+		return formatCompilerError(markdownPath, "error", "pull_request_target changed after parsing; reparse the workflow before compiling", nil)
+	}
+	if err := checkout.ValidateRuntimeEntries(workflowData.Slices.Checkout.Entries); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 	if err := c.validateEngineRuntimeRequirements(workflowData); err != nil {
@@ -374,7 +383,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	}
 
 	if needsAppTokenCheck {
-		if err := c.validateAppTokenPermissions(parsedWorkflow, c.effectiveStrictMode(workflowData.RawFrontmatter), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
+		if err := c.validateAppTokenPermissions(parsedWorkflow, c.workflowStrict(workflowData), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
 			return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
@@ -678,8 +687,8 @@ func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	if err := c.withEffectiveStrictMode(workflowData.RawFrontmatter, func() error {
-		return c.validateStrictFirewall("", nil, workflowData.SandboxConfig)
+	if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
+		return c.validateStrictFirewall("", nil, &workflowData.Slices.Sandbox)
 	}); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
@@ -793,12 +802,11 @@ func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	// Emitting a warning instead of failing allows compilation to succeed so that the lock
 	// file is written and the agent receives the actionable guidance embedded in the warning.
 	if safeUpdateEnabled {
-		currentHasPR, currentHasPRTarget := extractPullRequestEventPresenceFromOnField(workflowData.RawFrontmatter["on"])
 		prTransition := PullRequestEventTransition{
 			OldHasPullRequest:           oldHasPR,
 			OldHasPullRequestTarget:     oldHasPRTarget,
-			CurrentHasPullRequest:       currentHasPR,
-			CurrentHasPullRequestTarget: currentHasPRTarget,
+			CurrentHasPullRequest:       workflowData.Triggers.hasPullRequest,
+			CurrentHasPullRequestTarget: workflowData.Triggers.hasPullRequestTarget,
 		}
 		if enforceErr := EnforceSafeUpdate(SafeUpdateOptions{
 			Manifest:                oldManifest,

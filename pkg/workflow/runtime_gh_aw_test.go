@@ -6,41 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestParseRuntimesConfig_GhAw(t *testing.T) {
-	config, err := parseRuntimesConfig(map[string]any{
-		"gh-aw": map[string]any{
-			"version": "v9.9.9",
-		},
-	})
-	require.NoError(t, err)
-	require.NotNil(t, config)
-	require.NotNil(t, config.GhAw)
-	assert.Equal(t, "v9.9.9", config.GhAw.Version)
-}
-
-func TestRuntimesConfigToMap_GhAw(t *testing.T) {
-	result := runtimesConfigToMap(&RuntimesConfig{
-		GhAw: &RuntimeConfig{
-			Version:       "v1.2.3",
-			If:            "github.event_name == 'push'",
-			ActionRepo:    "github/gh-aw-actions/setup-cli",
-			ActionVersion: "v0.72.1",
-		},
-	})
-
-	ghAwRaw, ok := result["gh-aw"]
-	require.True(t, ok)
-	ghAw, ok := ghAwRaw.(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, "v1.2.3", ghAw["version"])
-	assert.Equal(t, "github.event_name == 'push'", ghAw["if"])
-	assert.Equal(t, "github/gh-aw-actions/setup-cli", ghAw["action-repo"])
-	assert.Equal(t, "v0.72.1", ghAw["action-version"])
-}
 
 func TestDetectRuntimeFromCommand_GhAw(t *testing.T) {
 	originalVersion := GetVersion()
@@ -76,11 +45,7 @@ func TestDetectRuntimeFromCommand_GhAw(t *testing.T) {
 }
 
 func TestGetDomainsFromRuntimes_GhAw(t *testing.T) {
-	domains := getDomainsFromRuntimes(map[string]any{
-		"gh-aw": map[string]any{
-			"version": "v0.72.1",
-		},
-	})
+	domains := getDomainsFromRuntimes(map[string]runtimes.Entry{"gh-aw": {Version: "v0.72.1"}})
 
 	assert.Contains(t, domains, "github.com")
 	assert.Contains(t, domains, "github.github.com")

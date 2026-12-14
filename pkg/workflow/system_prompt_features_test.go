@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -266,8 +267,8 @@ Say hello.
 func TestFileBasedLazySystemPromptRejectsUnmanagedExecution(t *testing.T) {
 	base := func() *WorkflowData {
 		return &WorkflowData{
-			EngineConfig:  &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		}
 	}
 	require.True(t, lazySystemPromptSupported(base()))
@@ -278,7 +279,7 @@ func TestFileBasedLazySystemPromptRejectsUnmanagedExecution(t *testing.T) {
 		"no file tools":  func(d *WorkflowData) { d.BashDisabled = true },
 		"other engine":   func(d *WorkflowData) { d.EngineConfig.ID = "gemini" },
 		"custom mount": func(d *WorkflowData) {
-			d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/runner:/runner:rw"}}}
+			d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/runner:/runner:rw"}}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -384,10 +385,10 @@ Say hello.
 func TestSystemPromptCheckoutBindingAvailability(t *testing.T) {
 	data := &WorkflowData{
 		Env: "env:\n  CHECKOUT_PATH: ${{ secrets.PRIVATE_VALUE }}\n",
-		CheckoutConfigs: []*CheckoutConfig{
+		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 			{Repository: "${{ steps.agent-only.outputs.repo }}", Path: "${{ env.CHECKOUT_PATH }}", Fetch: []string{"${{ needs.ready.outputs.ref }}", "${{ needs.later.outputs.ref }}"}},
 			{Repository: "${{ inputs.repositories }}", Path: "related", Multi: true},
-		},
+		}}},
 	}
 	checkouts, bindings := systemPromptCheckouts(data, []string{"ready"})
 	require.Len(t, checkouts, 2)

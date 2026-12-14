@@ -136,18 +136,19 @@ func addJobLevelEngineMetadata(envVars map[string]string, data *WorkflowData) {
 }
 
 func addJobLevelCommandMetadata(envVars map[string]string, data *WorkflowData) {
+	cmds := data.Slices.Commands
 	// Add slash command metadata so safe output handlers can render run-again footer hints.
-	if len(data.Command) > 0 {
-		if commandsJSON, err := json.Marshal(data.Command); err == nil {
+	if cmds.Slash.Enabled() {
+		if commandsJSON, err := json.Marshal(cmds.Slash.Names); err == nil {
 			envVars["GH_AW_COMMANDS"] = fmt.Sprintf("%q", string(commandsJSON))
 		}
-		if data.CommandPlaceholder != "" {
-			envVars["GH_AW_COMMAND_PLACEHOLDER"] = fmt.Sprintf("%q", data.CommandPlaceholder)
+		if cmds.Slash.Placeholder != "" {
+			envVars["GH_AW_COMMAND_PLACEHOLDER"] = fmt.Sprintf("%q", cmds.Slash.Placeholder)
 		}
 	}
 	// Add label command metadata so safe output handlers can render run-again footer hints.
-	if len(data.LabelCommand) > 0 {
-		if labelCommandsJSON, err := json.Marshal(data.LabelCommand); err == nil {
+	if cmds.Label.Enabled() {
+		if labelCommandsJSON, err := json.Marshal(cmds.Label.Names); err == nil {
 			envVars["GH_AW_LABEL_COMMANDS"] = fmt.Sprintf("%q", string(labelCommandsJSON))
 		}
 	}
@@ -211,7 +212,7 @@ func (c *Compiler) addJobLevelSafeOutputConfig(envVars map[string]string, data *
 	// For workflow_run triggers this prevents attribution drift when a new commit lands
 	// on the PR while the agent is running (the safe_outputs job runs after the agent job
 	// and pulls.get() would otherwise return the new HEAD sha).
-	if headSHAExpr := headSHAExpressionForTrigger(data.RawFrontmatter["on"]); headSHAExpr != "" {
+	if headSHAExpr := data.Triggers.headSHAExpression; headSHAExpr != "" {
 		envVars["GH_AW_HEAD_SHA"] = headSHAExpr
 	}
 }

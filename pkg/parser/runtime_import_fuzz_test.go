@@ -5,11 +5,13 @@ package parser
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 )
 
 // secretsExprRegex matches content containing a proper ${{ secrets.* }} GitHub Actions expression.
@@ -92,9 +94,7 @@ func FuzzRuntimeImportExpressionValidation(f *testing.F) {
 	f.Add("secrets.TOKEN == 'x' && github.actor || github.repository")
 	f.Add("github.actor == 'value' || secrets.TOKEN")
 
-	// Find node executable
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		f.Skip("Node.js not found, skipping fuzz test")
 	}
 
@@ -136,7 +136,7 @@ try {
 		}
 		tmpFile.Close()
 
-		cmd := exec.Command(nodePath, tmpFile.Name(), expression)
+		cmd := nodejstest.Command(t, tmpFile.Name(), expression)
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			// Command execution failure is acceptable for fuzz testing
@@ -229,8 +229,7 @@ func FuzzRuntimeImportProcessExpressions(f *testing.F) {
 	f.Add("Bad: ${{ github.actor && secrets.TOKEN }}")
 	f.Add("Bad: ${{ github.actor == 'value' || secrets.TOKEN }}")
 
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		f.Skip("Node.js not found, skipping fuzz test")
 	}
 
@@ -290,7 +289,7 @@ try {
 		}
 		tmpFile.Close()
 
-		cmd := exec.Command(nodePath, tmpFile.Name(), content)
+		cmd := nodejstest.Command(t, tmpFile.Name(), content)
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			// Command execution failure is acceptable

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -17,16 +19,16 @@ func TestBuildActivationJob_AddsFrontmatterSkillsInstallSteps(t *testing.T) {
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
-		On: `"on":
-  workflow_dispatch:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_dispatch:`},
 		AI: "copilot",
 		EngineConfig: &EngineConfig{
 			ID: "claude",
 		},
-		Skills: []string{
+		Slices: testSkillSlices(
 			"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
 			"githubnext/skills/review/security@1f181b37d3fe5862ab590648f25a292e345b5de6",
-		},
+		),
 	}
 
 	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
@@ -60,8 +62,8 @@ func TestSkillInventoryIncludedInAgentArtifact(t *testing.T) {
 	engine, err := compiler.engineRegistry.GetEngine("copilot")
 	require.NoError(t, err)
 	for _, data := range []*WorkflowData{
-		{Skills: []string{"skills/review"}},
-		{Features: map[string]any{"inline-agents": true}},
+		{Slices: testSkillSlices("skills/review")},
+		{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"inline-agents": true}}}},
 	} {
 		paths := compiler.collectArtifactPaths(data, engine, "/tmp/gh-aw/agent-stdio.log", nil)
 		assert.Contains(t, paths, "/tmp/gh-aw/skill_inventory.json")
@@ -73,9 +75,9 @@ func TestBuildActivationJob_IncludesInlineSkillInventory(t *testing.T) {
 	compiler.SetActionMode(ActionModeDev)
 	data := &WorkflowData{
 		Name:     "inline-skills-workflow",
-		On:       "\"on\":\n  workflow_dispatch:",
+		Triggers: TriggerSummary{YAML: "\"on\":\n  workflow_dispatch:"},
 		AI:       "copilot",
-		Features: map[string]any{"inline-agents": true},
+		Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"inline-agents": true}}},
 	}
 	job, err := compiler.buildActivationJob(data, false, "", "inline-skills.lock.yml")
 	require.NoError(t, err)
@@ -91,10 +93,10 @@ func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
-		On: `"on":
-  workflow_dispatch:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_dispatch:`},
 		AI: "copilot",
-		SkillReferences: []SkillReference{
+		Slices: FeatureSlices{Skills: skills.Config{References: []skills.Reference{
 			{
 				Skill:       "githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
 				GitHubToken: "${{ secrets.SKILL_PAT }}",
@@ -106,7 +108,7 @@ func TestBuildActivationJob_AddsPerSkillAuthSteps(t *testing.T) {
 					PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}",
 				},
 			},
-		},
+		}}},
 	}
 
 	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
@@ -128,11 +130,9 @@ func TestBuildActivationJob_DefaultsSkillInstallEngineToCopilot(t *testing.T) {
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
-		On: `"on":
-  workflow_dispatch:`,
-		Skills: []string{
-			"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
-		},
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_dispatch:`},
+		Slices: testSkillSlices("githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6"),
 	}
 
 	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
@@ -151,12 +151,10 @@ func TestBuildActivationJob_UsesLegacyAIEngineForSkillArtifactPath(t *testing.T)
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
-		On: `"on":
-  workflow_dispatch:`,
-		AI: "claude",
-		Skills: []string{
-			"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
-		},
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_dispatch:`},
+		AI:     "claude",
+		Slices: testSkillSlices("githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6"),
 	}
 
 	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
@@ -174,10 +172,10 @@ func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *test
 
 	data := &WorkflowData{
 		Name: "skills-workflow",
-		On: `"on":
-  workflow_dispatch:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_dispatch:`},
 		AI: "copilot",
-		SkillReferences: []SkillReference{
+		Slices: FeatureSlices{Skills: skills.Config{References: []skills.Reference{
 			{
 				Skill: "githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
 				GitHubApp: &GitHubAppConfig{
@@ -186,7 +184,7 @@ func TestBuildActivationJob_AppIgnoreIfMissingFallsBackToActivationToken(t *test
 					IgnoreIfMissing: true,
 				},
 			},
-		},
+		}}},
 	}
 
 	job, err := compiler.buildActivationJob(data, false, "", "skills.lock.yml")
@@ -208,8 +206,8 @@ func TestBuildActivationJob_NoSkillsStepsWhenSkillsAbsent(t *testing.T) {
 
 	data := &WorkflowData{
 		Name: "no-skills-workflow",
-		On: `"on":
-  workflow_dispatch:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_dispatch:`},
 		AI: "copilot",
 	}
 

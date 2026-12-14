@@ -26,7 +26,7 @@ func topLevelFallbackNeeded(app *GitHubAppConfig, token string) bool {
 // Every section uses topLevelFallbackNeeded to decide whether the fallback is required,
 // ensuring consistent behaviour across all token-minting sites.
 func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
-	fallback := data.TopLevelGitHubApp
+	fallback := data.Slices.WorkflowPolicy.GitHubApp
 	if fallback == nil {
 		return
 	}
@@ -44,7 +44,7 @@ func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
 	}
 
 	// Fallback for checkout configs (checkout.github-app / checkout.github-token per entry)
-	for _, cfg := range data.CheckoutConfigs {
+	for _, cfg := range data.Slices.Checkout.Entries {
 		if topLevelFallbackNeeded(cfg.GitHubApp, cfg.GitHubToken) {
 			workflowGitHubAppLog.Print("Applying top-level github-app fallback for checkout")
 			cfg.GitHubApp = fallback

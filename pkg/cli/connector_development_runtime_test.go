@@ -9,13 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
@@ -152,7 +152,7 @@ func TestConnectorDevelopmentTimeoutAndInvalidSecret(t *testing.T) {
 }
 
 func TestConnectorDevelopmentNodeEnvironmentIsolation(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for environment-isolation conformance")
 	}
 	t.Setenv("GH_AW_CLI_SYNTHETIC_PARENT_SECRET", "synthetic-only")

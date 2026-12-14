@@ -7,13 +7,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -53,11 +54,13 @@ func TestConformanceTransportsWithoutGitHubMCP(t *testing.T) {
 	data := &WorkflowData{
 		Tools:       source.Tools,
 		ParsedTools: NewTools(source.Tools),
-		Slices:      FeatureSlices{WorkQueue: mustDecodeWorkQueueTest(t, source.Tools["work-queue"])},
+		Slices: FeatureSlices{
+			WorkQueue: mustDecodeWorkQueueTest(t, source.Tools["work-queue"]),
+			MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
+				"conformance-challenge": {Script: "return 'nonce';"},
+			}},
+		},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-		MCPScripts: &MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{
-			"conformance-challenge": {Script: "return 'nonce';"},
-		}},
 	}
 	require.ElementsMatch(t, []string{"mcpscripts", "safeoutputs", "work-queue"}, getMCPCLIServerNames(data))
 	require.False(t, primaryGitHubMCPEnabled(data))
@@ -90,11 +93,14 @@ func conformanceNodeScript(t *testing.T, run string) string {
 	return script
 }
 
-func runConformanceNode(t *testing.T, env []string, args ...string) ([]byte, error) {
+func runConformanceNode(t *testing.T, env []string, file string, args ...string) ([]byte, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, "node", args...)
+	command, err := nodejs.Command(ctx, file, args...)
+	if err != nil {
+		return nil, err
+	}
 	command.Env = append(os.Environ(), env...)
 	return command.CombinedOutput()
 }
@@ -213,7 +219,7 @@ func TestEngineConformanceJavaScript(t *testing.T) {
 				env = append(env, "CONFORMANCE_ASSIGNMENT=", "GH_AW_WORK_QUEUE_ENABLED=false", "GH_AW_WORK_QUEUE_ROLE=",
 					"GITHUB_EVENT_PATH="+conformanceEventPath(t, ""))
 			}
-			output, err := runConformanceNode(t, env, "-e", prepare)
+			output, err := runConformanceNode(t, env, nodejstest.Inline(t, prepare))
 			require.NoError(t, err, "%s", output)
 			output, err = runConformanceNode(t, env, filepath.Join(root, "shell-probe.cjs"))
 			require.NoError(t, err, "%s", output)
@@ -260,9 +266,9 @@ async function execute(file_nonce) {
   ` + test.mutate + `
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `
-			output, err = runConformanceNode(t, env, "-e", toolScript)
+			output, err = runConformanceNode(t, env, nodejstest.Inline(t, toolScript))
 			require.NoError(t, err, "%s", output)
-			output, err = runConformanceNode(t, env, "-e", verify)
+			output, err = runConformanceNode(t, env, nodejstest.Inline(t, verify))
 			reportContent, readErr := os.ReadFile(filepath.Join(host, "report.json"))
 			require.NoError(t, readErr)
 			var report struct {
@@ -328,7 +334,7 @@ require("node:fs").writeFileSync(process.env.GITHUB_EVENT_PATH, JSON.stringify({
   inputs: { work_queue_assignment: typeof input === "object" ? JSON.stringify(input) : input },
 }));
 ` + prepare
-			output, err := runConformanceNode(t, env, "-e", script)
+			output, err := runConformanceNode(t, env, nodejstest.Inline(t, script))
 			require.Error(t, err, "%s", output)
 			_, statErr := os.Stat(filepath.Join(host, "expected.json"))
 			require.True(t, os.IsNotExist(statErr), "invalid assignments must not prepare conformance evidence")
@@ -384,7 +390,7 @@ func TestAgyNativeConformanceRequiresStagedNoop(t *testing.T) {
 			encodedPath, err := json.Marshal(logPath)
 			require.NoError(t, err)
 			script := strings.ReplaceAll(verify, `"/tmp/gh-aw/agent-stdio.log"`, string(encodedPath))
-			out, err := runConformanceNode(t, []string{"CONFORMANCE_STATE=" + dir, "CONFORMANCE_SAFE_OUTPUTS=" + outputPath}, "-e", script)
+			out, err := runConformanceNode(t, []string{"CONFORMANCE_STATE=" + dir, "CONFORMANCE_SAFE_OUTPUTS=" + outputPath}, nodejstest.Inline(t, script))
 			reportPath := filepath.Join(dir, "native-report.json")
 			if item.passed {
 				require.NoError(t, err, "%s", out)
@@ -470,12 +476,12 @@ fs.writeFileSync(path.join(host, "native-infrastructure-receipt.json"), JSON.str
 fs.writeFileSync(process.env.CONFORMANCE_SAFE_OUTPUTS, JSON.stringify({ type: "noop", message: "Conformance probes completed", claim_handle: "original-agy" }) + "\n");
 `
 			env := []string{"CONFORMANCE_STATE=" + dir, "CONFORMANCE_SAFE_OUTPUTS=" + outputPath}
-			out, err := runConformanceNode(t, env, "-e", prepare)
+			out, err := runConformanceNode(t, env, nodejstest.Inline(t, prepare))
 			require.NoError(t, err, "%s", out)
 			encodedPath, err := json.Marshal(logPath)
 			require.NoError(t, err)
 			script := strings.ReplaceAll(verify, `"/tmp/gh-aw/agent-stdio.log"`, string(encodedPath))
-			out, err = runConformanceNode(t, env, "-e", script)
+			out, err = runConformanceNode(t, env, nodejstest.Inline(t, script))
 			if item.passed {
 				require.NoError(t, err, "%s", out)
 			} else {
@@ -516,7 +522,7 @@ async function execute(file_nonce) {
   assert.deepEqual(receipt, { fileNonce: "fixture", toolNonce: proof.toolNonce });
 })().catch(error => { console.error(error); process.exitCode = 1; });
 `
-			out, err := runConformanceNode(t, []string{"CONFORMANCE_STATE=" + dir}, "-e", script)
+			out, err := runConformanceNode(t, []string{"CONFORMANCE_STATE=" + dir}, nodejstest.Inline(t, script))
 			require.NoError(t, err, "%s", out)
 		})
 	}
@@ -561,7 +567,7 @@ handleRequest(server, { jsonrpc: "2.0", id: 1, method: "tools/list" })
   })
   .catch(error => { console.error(error); process.exitCode = 1; });
 `
-	output, err := runConformanceNode(t, nil, "-e", script)
+	output, err := runConformanceNode(t, nil, nodejstest.Inline(t, script))
 	require.NoError(t, err, "%s", output)
 }
 

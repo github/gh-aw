@@ -1,6 +1,9 @@
 // @ts-check
 /// <reference types="@actions/github-script" />
 
+const { keys: wireKeys } = require("./wire_shapes.cjs");
+
+const STATUS_FILTER_KEYS = wireKeys("workflow.IssueStatusFilter");
 const categories = new Set(["backlog", "planned", "started", "completed", "not_planned", "duplicate"]);
 
 /**
@@ -15,7 +18,7 @@ function matchesIssueStatus(eventName, payload, filters) {
   if (eventName !== "issues" || payload?.action !== "status_changed") return true;
   if (!filters || typeof filters !== "object" || Array.isArray(filters)) return false;
   const keys = Object.keys(filters);
-  if (keys.length === 0 || keys.some(key => !["status-ids", "status-categories"].includes(key))) return false;
+  if (keys.length === 0 || keys.some(key => !STATUS_FILTER_KEYS.includes(key))) return false;
   const ids = filters["status-ids"];
   const allowedCategories = filters["status-categories"];
   if (Object.hasOwn(filters, "status-ids") && (!Array.isArray(ids) || ids.length === 0 || ids.some(id => !Number.isSafeInteger(id) || id <= 0))) return false;

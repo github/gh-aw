@@ -10,15 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestMergeFrontmatterPlugins(t *testing.T) {
-	got := pluginRefsToStrings(mergeFrontmatterPluginReferences(
-		&FrontmatterConfig{PluginReferences: []PluginReference{{Plugin: "main-a"}}},
-		[]string{"import-a", "import-b"},
-		nil,
-	))
-	assert.Equal(t, []string{"main-a", "import-a", "import-b"}, got)
-}
-
 func TestWorkflowBuilderExtractConcurrencySection(t *testing.T) {
 	compiler := NewCompiler()
 

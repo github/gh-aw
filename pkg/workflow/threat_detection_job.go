@@ -9,7 +9,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	yamlparser "github.com/goccy/go-yaml"
 )
@@ -350,7 +349,7 @@ func buildDetectionActivationMetadataRestoreStep() []string {
 
 // Inspect Actions expressions, not YAML source text: ordinary script text is
 // not a dependency, and a bare step condition is already an expression.
-func detectorPrerequisiteJobs(prereqs parser.EnginePrerequisites, version string, jobs map[string]any, needs []string) ([]string, error) {
+func detectorPrerequisiteJobs(prereqs enginePrerequisites, version string, jobs map[string]any, needs []string) ([]string, error) {
 	var section struct {
 		Steps []map[string]any `yaml:"pre-agent-steps"`
 	}
@@ -380,7 +379,12 @@ func detectorPrerequisiteJobs(prereqs parser.EnginePrerequisites, version string
 			}
 		}
 	}
-	inspect(prereqs.Runtimes)
+	for _, entry := range prereqs.Runtimes {
+		inspect(entry.Version)
+		inspect(entry.If)
+		inspect(entry.ActionRepo)
+		inspect(entry.ActionVersion)
+	}
 	inspect(version)
 	for _, step := range section.Steps {
 		if condition, ok := step["if"].(string); ok && !isExpression(condition) {

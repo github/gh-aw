@@ -21,22 +21,14 @@ func testDecodeAgentSandbox(t *testing.T, agentVal any) *AgentSandboxConfig {
 	t.Helper()
 	cfg, err := sandbox.Decode(map[string]any{"agent": agentVal})
 	require.NoError(t, err)
-	sc := sandboxConfigFromSlice(cfg)
-	if sc == nil {
-		return nil
-	}
-	return sc.Agent
+	return cfg.Agent
 }
 
-func testDecodeMCPGateway(t *testing.T, mcpVal any) *MCPGatewayRuntimeConfig {
+func testDecodeMCPGateway(t *testing.T, mcpVal any) *sandbox.MCPConfig {
 	t.Helper()
 	cfg, err := sandbox.Decode(map[string]any{"mcp": mcpVal})
 	require.NoError(t, err)
-	sc := sandboxConfigFromSlice(cfg)
-	if sc == nil {
-		return nil
-	}
-	return sc.MCP
+	return cfg.MCP
 }
 
 func TestSandboxTargetAuthSchemeFrontmatterToAWFConfig(t *testing.T) {
@@ -65,11 +57,11 @@ func TestSandboxTargetAuthSchemeFrontmatterToAWFConfig(t *testing.T) {
 				require.NoError(t, yaml.Unmarshal([]byte(frontmatterYAML), &frontmatter))
 				sandboxSlice, err := NewCompiler().resolveSandbox(frontmatter, nil)
 				require.NoError(t, err)
-				data := &WorkflowData{SandboxConfig: sandboxConfigFromSlice(sandboxSlice)}
-				require.NotNil(t, data.SandboxConfig)
-				require.NotNil(t, data.SandboxConfig.Agent)
-				require.Contains(t, data.SandboxConfig.Agent.Targets, provider)
-				assert.Equal(t, tc.wantScheme, data.SandboxConfig.Agent.Targets[provider].AuthScheme)
+				data := &WorkflowData{Slices: FeatureSlices{Sandbox: sandboxSlice}}
+				require.True(t, data.Slices.Sandbox.Configured())
+				require.NotNil(t, data.Slices.Sandbox.Agent)
+				require.Contains(t, data.Slices.Sandbox.Agent.Targets, provider)
+				assert.Equal(t, tc.wantScheme, data.Slices.Sandbox.Agent.Targets[provider].AuthScheme)
 
 				err = validateTargetAuthSchemes(data)
 				if tc.wantError {
@@ -196,7 +188,7 @@ func TestExtractAgentSandboxConfigModelFallback(t *testing.T) {
 		config := testDecodeAgentSandbox(t, agentObj)
 		require.NotNil(t, config, "Should extract agent sandbox config")
 		require.NotNil(t, config.ModelFallback, "Should extract model-fallback")
-		assert.Equal(t, "false", config.ModelFallback.String(), "Should normalize false to string form")
+		assert.Equal(t, "false", *config.ModelFallback, "Should normalize false to string form")
 	})
 
 	t.Run("extracts sandbox.agent.model-fallback true", func(t *testing.T) {
@@ -208,7 +200,7 @@ func TestExtractAgentSandboxConfigModelFallback(t *testing.T) {
 		config := testDecodeAgentSandbox(t, agentObj)
 		require.NotNil(t, config, "Should extract agent sandbox config")
 		require.NotNil(t, config.ModelFallback, "Should extract model-fallback")
-		assert.Equal(t, "true", config.ModelFallback.String(), "Should normalize true to string form")
+		assert.Equal(t, "true", *config.ModelFallback, "Should normalize true to string form")
 	})
 
 	t.Run("extracts sandbox.agent.model-fallback expression", func(t *testing.T) {
@@ -221,7 +213,7 @@ func TestExtractAgentSandboxConfigModelFallback(t *testing.T) {
 		config := testDecodeAgentSandbox(t, agentObj)
 		require.NotNil(t, config, "Should extract agent sandbox config")
 		require.NotNil(t, config.ModelFallback, "Should extract model-fallback")
-		assert.Equal(t, expr, config.ModelFallback.String(), "Should preserve expression")
+		assert.Equal(t, expr, *config.ModelFallback, "Should preserve expression")
 	})
 
 	t.Run("model-fallback is nil when absent", func(t *testing.T) {

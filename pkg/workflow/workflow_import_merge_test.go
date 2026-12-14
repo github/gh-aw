@@ -8,12 +8,33 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
+
+func importsResultFromJobJSONLines(t *testing.T, lines string) *parser.ImportsResult {
+	t.Helper()
+	var yamls []parser.ImportedYAMLWorkflow
+	for i, raw := range strings.Split(lines, "\n") {
+		raw = strings.TrimSpace(raw)
+		if raw == "" || raw == "{}" {
+			continue
+		}
+		var jobs map[string]any
+		require.NoError(t, json.Unmarshal([]byte(raw), &jobs))
+		yamls = append(yamls, parser.ImportedYAMLWorkflow{
+			Path:     fmt.Sprintf("import-%d.yml", i+1),
+			Sequence: i + 1,
+			Jobs:     jobs,
+		})
+	}
+	return &parser.ImportsResult{YAMLWorkflowImports: yamls}
+}
 
 func TestMergeJobsFromYAMLImports_Outputs(t *testing.T) {
 	tests := []struct {
@@ -96,7 +117,7 @@ func TestMergeJobsFromYAMLImports_Outputs(t *testing.T) {
 			original, err := json.Marshal(tt.mainJobs)
 			require.NoError(t, err)
 
-			result, err := (&Compiler{}).mergeJobsFromYAMLImports(tt.mainJobs, tt.imports)
+			result, err := (&Compiler{}).mergeJobsFromImports(tt.mainJobs, importsResultFromJobJSONLines(t, tt.imports))
 			require.NoError(t, err)
 			require.Equal(t, tt.want, result["build"].(map[string]any)["outputs"])
 
@@ -159,7 +180,7 @@ func TestMergeJobsFromYAMLImports_OutputsPreserveImportedJob(t *testing.T) {
 	} {
 		t.Run(laterConfig, func(t *testing.T) {
 			imports := `{"build":{"runs-on":"ubuntu-latest","steps":[{"run":"echo first"}],"outputs":{"first":"first"}}}` + "\n" + laterConfig
-			result, err := (&Compiler{}).mergeJobsFromYAMLImports(nil, imports)
+			result, err := (&Compiler{}).mergeJobsFromImports(nil, importsResultFromJobJSONLines(t, imports))
 			require.NoError(t, err)
 			job := result["build"].(map[string]any)
 			require.Equal(t, "ubuntu-latest", job["runs-on"])
@@ -227,7 +248,7 @@ func TestMergeJobsFromYAMLImports_OutputBodyPrecedence(t *testing.T) {
 			require.NoError(t, err)
 			laterJSON, err := json.Marshal(map[string]any{"build": tt.later})
 			require.NoError(t, err)
-			result, err := (&Compiler{}).mergeJobsFromYAMLImports(nil, string(firstJSON)+"\n"+string(laterJSON))
+			result, err := (&Compiler{}).mergeJobsFromImports(nil, importsResultFromJobJSONLines(t, string(firstJSON)+"\n"+string(laterJSON)))
 			require.NoError(t, err)
 			job := result["build"].(map[string]any)
 			require.Equal(t, tt.wantOutputs, job["outputs"])
@@ -258,7 +279,7 @@ func TestMergeJobsFromYAMLImports_MainFieldsWin(t *testing.T) {
 		"outputs": map[string]any{"result": "${{ steps.main.outputs.value }}"},
 	}
 	imports := `{"build":{"runs-on":"macos-latest","env":{"SOURCE":"imported"},"needs":["other"],"steps":[{"id":"imported","run":"echo imported"}],"outputs":{"result":"${{ steps.imported.outputs.value }}","extra":"extra"}}}`
-	result, err := (&Compiler{}).mergeJobsFromYAMLImports(map[string]any{"build": main}, imports)
+	result, err := (&Compiler{}).mergeJobsFromImports(map[string]any{"build": main}, importsResultFromJobJSONLines(t, imports))
 	require.NoError(t, err)
 	job := result["build"].(map[string]any)
 	for _, field := range []string{"runs-on", "env", "needs", "steps"} {
@@ -346,7 +367,7 @@ func TestMergeJobsFromYAMLImports_DiscardedOutputSteps(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := (&Compiler{}).mergeJobsFromYAMLImports(tt.mainJobs, tt.imports)
+			result, err := (&Compiler{}).mergeJobsFromImports(tt.mainJobs, importsResultFromJobJSONLines(t, tt.imports))
 			if tt.wantErr != "" {
 				require.ErrorContains(t, err, tt.wantErr)
 				require.ErrorContains(t, err, "pre-steps")
@@ -464,34 +485,56 @@ Test imported job outputs.
 	}
 }
 
-// TestMergeJobsFromYAMLImports_MultipleImportsPreserveOrder ensures that when
+// TestMergeJobsFromImports_MultipleImportsPreserveOrder ensures that when
 // more than one import defines the same built-in job (e.g. jobs.activation),
 // their injected step fields are accumulated in import declaration order
 // before the main workflow's steps are appended, rather than being reversed.
-func TestMergeJobsFromYAMLImports_MultipleImportsPreserveOrder(t *testing.T) {
+func TestMergeJobsFromImports_MultipleImportsPreserveOrder(t *testing.T) {
 	c := &Compiler{}
 
-	importA := map[string]any{
-		"activation": map[string]any{
-			"steps": []any{
-				map[string]any{"name": "step-A"},
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path:     "first.md",
+				Sequence: 1,
+				Frontmatter: map[string]any{
+					"jobs": map[string]any{
+						"activation": map[string]any{
+							"steps": []any{
+								map[string]any{"name": "step-A"},
+							},
+						},
+					},
+				},
+			},
+			{
+				Path:     "third.md",
+				Sequence: 3,
+				Frontmatter: map[string]any{
+					"jobs": map[string]any{
+						"activation": map[string]any{
+							"steps": []any{
+								map[string]any{"name": "step-C"},
+							},
+						},
+					},
+				},
+			},
+		},
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{
+				Path:     "second.yml",
+				Sequence: 2,
+				Jobs: map[string]any{
+					"activation": map[string]any{
+						"steps": []any{
+							map[string]any{"name": "step-B"},
+						},
+					},
+				},
 			},
 		},
 	}
-	importB := map[string]any{
-		"activation": map[string]any{
-			"steps": []any{
-				map[string]any{"name": "step-B"},
-			},
-		},
-	}
-
-	jsonA, err := json.Marshal(importA)
-	require.NoError(t, err)
-	jsonB, err := json.Marshal(importB)
-	require.NoError(t, err)
-
-	mergedJobsJSON := string(jsonA) + "\n" + string(jsonB)
 
 	mainJobs := map[string]any{
 		"activation": map[string]any{
@@ -501,7 +544,7 @@ func TestMergeJobsFromYAMLImports_MultipleImportsPreserveOrder(t *testing.T) {
 		},
 	}
 
-	result, err := c.mergeJobsFromYAMLImports(mainJobs, mergedJobsJSON)
+	result, err := c.mergeJobsFromImports(mainJobs, importsResult)
 	require.NoError(t, err)
 
 	activationJob, ok := result["activation"].(map[string]any)
@@ -509,7 +552,7 @@ func TestMergeJobsFromYAMLImports_MultipleImportsPreserveOrder(t *testing.T) {
 
 	stepsAny, ok := activationJob["steps"].([]any)
 	require.True(t, ok, "expected steps field on activation job")
-	require.Len(t, stepsAny, 3)
+	require.Len(t, stepsAny, 4)
 
 	var names []string
 	for _, s := range stepsAny {
@@ -520,5 +563,292 @@ func TestMergeJobsFromYAMLImports_MultipleImportsPreserveOrder(t *testing.T) {
 		names = append(names, name)
 	}
 
-	require.Equal(t, []string{"step-A", "step-B", "step-main"}, names)
+	require.Equal(t, []string{"step-A", "step-B", "step-C", "step-main"}, names)
+}
+
+func TestProcessAndMergeServices_CrossFormatAndDuplicateHandling(t *testing.T) {
+	t.Run("merges non-conflicting Markdown and YAML services with main precedence", func(t *testing.T) {
+		compiler := NewCompiler()
+		workflowData := &WorkflowData{}
+		frontmatter := map[string]any{
+			"services": map[string]any{
+				"main_only": map[string]any{"image": "nginx:1.27"},
+				"cache":     map[string]any{"image": "redis:7"},
+			},
+		}
+		importsResult := &parser.ImportsResult{
+			YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+				{
+					Path:     "first.yml",
+					Sequence: 1,
+					Services: map[string]any{
+						"db_postgres": map[string]any{"image": "postgres:16"},
+						"cache":       map[string]any{"image": "redis:5"},
+					},
+				},
+			},
+			Frontmatters: []parser.ImportedFrontmatter{
+				{
+					Path:     "second.md",
+					Sequence: 2,
+					Frontmatter: map[string]any{
+						"services": map[string]any{
+							"search": map[string]any{"image": "opensearch:2"},
+						},
+					},
+				},
+			},
+		}
+
+		compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
+		require.Contains(t, workflowData.Services, "postgres:16")
+		require.Contains(t, workflowData.Services, "opensearch:2")
+		require.Contains(t, workflowData.Services, "redis:7")
+		require.NotContains(t, workflowData.Services, "redis:5")
+		require.Contains(t, workflowData.Services, "nginx:1.27")
+		// Main frontmatter services map must not be mutated.
+		require.Len(t, frontmatter["services"].(map[string]any), 2)
+	})
+
+	t.Run("duplicate service ID across Markdown imports preserves legacy conflict handling", func(t *testing.T) {
+		compiler := NewCompiler()
+		workflowData := &WorkflowData{}
+		frontmatter := map[string]any{
+			"services": map[string]any{
+				"main_svc": map[string]any{"image": "nginx:1.27"},
+			},
+		}
+		importsResult := &parser.ImportsResult{
+			Frontmatters: []parser.ImportedFrontmatter{
+				{
+					Path:     "first.md",
+					Sequence: 1,
+					Frontmatter: map[string]any{
+						"services": map[string]any{
+							"postgres": map[string]any{"image": "postgres:14"},
+							"redis":    map[string]any{"image": "redis:6"},
+						},
+					},
+				},
+				{
+					Path:     "second.md",
+					Sequence: 2,
+					Frontmatter: map[string]any{
+						"services": map[string]any{
+							"postgres": map[string]any{"image": "postgres:16"},
+						},
+					},
+				},
+			},
+		}
+
+		compiler.processAndMergeServices(frontmatter, workflowData, importsResult)
+		require.Contains(t, workflowData.Services, "nginx:1.27")
+		require.NotContains(t, workflowData.Services, "postgres:14")
+		require.NotContains(t, workflowData.Services, "postgres:16")
+		require.NotContains(t, workflowData.Services, "redis:6")
+	})
+
+	t.Run("duplicate service ID across Markdown and YAML imports preserves legacy conflict handling", func(t *testing.T) {
+		compiler := NewCompiler()
+		workflowData := &WorkflowData{}
+		importsResult := &parser.ImportsResult{
+			Frontmatters: []parser.ImportedFrontmatter{
+				{
+					Path:     "first.md",
+					Sequence: 1,
+					Frontmatter: map[string]any{
+						"services": map[string]any{
+							"db_postgres": map[string]any{"image": "postgres:14"},
+						},
+					},
+				},
+			},
+			YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+				{
+					Path:     "second.yml",
+					Sequence: 2,
+					Services: map[string]any{
+						"db_postgres": map[string]any{"image": "postgres:16"},
+					},
+				},
+			},
+		}
+
+		compiler.processAndMergeServices(map[string]any{}, workflowData, importsResult)
+		require.Empty(t, workflowData.Services)
+	})
+}
+
+func TestExtractCustomJobConcurrency_DoesNotMutateImportedFrontmatter(t *testing.T) {
+	concurrencyMap := map[string]any{"group": "custom-group"}
+	importedJob := map[string]any{
+		"runs-on":     "ubuntu-latest",
+		"concurrency": concurrencyMap,
+		"steps":       []any{map[string]any{"run": "echo ok"}},
+	}
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path:     "shared.md",
+				Sequence: 1,
+				Frontmatter: map[string]any{
+					"jobs": map[string]any{"worker": importedJob},
+				},
+			},
+		},
+	}
+
+	compiler := NewCompiler()
+	merged, err := compiler.mergeJobsFromImports(nil, importsResult)
+	require.NoError(t, err)
+
+	job := &Job{Name: "worker"}
+	require.NoError(t, extractCustomJobConcurrency(job, "worker", merged["worker"].(map[string]any)))
+	require.Contains(t, job.Concurrency, "cancel-in-progress: false")
+	_, mutated := concurrencyMap["cancel-in-progress"]
+	require.False(t, mutated, "extractCustomJobConcurrency must not mutate parser-owned concurrency map")
+}
+
+func TestMixedMarkdownAndYAMLJobsAndServicesCompile(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "mixed-md-yaml-jobs-services")
+
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "md-first.md"), []byte(`---
+jobs:
+  md_job:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+  activation:
+    steps:
+      - id: act_first
+        run: echo first
+services:
+  md_redis:
+    image: redis:7
+---
+Markdown first.
+`), 0o644))
+
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "yaml-second.yml"), []byte(`name: Imported YAML Workflow
+on: workflow_dispatch
+jobs:
+  yaml_job:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+  activation:
+    steps:
+      - id: act_second
+        run: echo second
+`), 0o644))
+
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "md-third.md"), []byte(`---
+jobs:
+  activation:
+    steps:
+      - id: act_third
+        run: echo third
+---
+Markdown third.
+`), 0o644))
+
+	workflowPath := filepath.Join(tmpDir, "main.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+strict: false
+sandbox:
+  agent:
+    runtime: docker-sudo-iptables
+permissions:
+  contents: read
+imports:
+  - ./md-first.md
+  - ./yaml-second.yml
+  - ./md-third.md
+jobs:
+  activation:
+    steps:
+      - id: act_main
+        run: echo main
+---
+Mixed Markdown and YAML jobs and services workflow.
+`), 0o644))
+
+	require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+	lockContent, err := os.ReadFile(filepath.Join(tmpDir, "main.lock.yml"))
+	require.NoError(t, err)
+
+	var compiled struct {
+		Jobs map[string]struct {
+			Services map[string]any   `yaml:"services"`
+			Steps    []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal(lockContent, &compiled))
+
+	require.Contains(t, compiled.Jobs, "md_job")
+	require.Contains(t, compiled.Jobs, "yaml_job")
+	for _, name := range []string{"md_job", "yaml_job"} {
+		var fetchDepths []any
+		for _, step := range compiled.Jobs[name].Steps {
+			if uses, ok := step["uses"].(string); ok && strings.HasPrefix(uses, "actions/checkout@") {
+				inputs, ok := step["with"].(map[string]any)
+				require.True(t, ok, name)
+				fetchDepths = append(fetchDepths, inputs["fetch-depth"])
+			}
+		}
+		require.Equal(t, []any{uint64(1)}, fetchDepths, name)
+	}
+
+	// Agent job receives merged services from both Markdown and YAML imports.
+	agentServices := compiled.Jobs["agent"].Services
+	require.Contains(t, agentServices, "md_redis")
+	require.Contains(t, agentServices, "yaml_job_postgres")
+
+	// Activation steps preserve exact cross-format BFS encounter order before main.
+	var stepIDs []string
+	for _, step := range compiled.Jobs["activation"].Steps {
+		if id, ok := step["id"].(string); ok && strings.HasPrefix(id, "act_") {
+			stepIDs = append(stepIDs, id)
+		}
+	}
+	require.Equal(t, []string{"act_first", "act_second", "act_third", "act_main"}, stepIDs)
+}
+
+func TestImportedYAMLJobRejectsOverflowedTimeout(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "imported-yaml-job-timeout")
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "worker.yml"), []byte(`name: Imported worker
+on: workflow_dispatch
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9223372036854775808
+    steps:
+      - run: echo worker
+`), 0o644))
+
+	workflowPath := filepath.Join(tmpDir, "main.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+imports:
+  - ./worker.yml
+---
+Import a worker with an out-of-range timeout.
+`), 0o644))
+
+	require.ErrorContains(t, NewCompiler().CompileWorkflow(workflowPath), "job 'worker' timeout-minutes must be a positive integer, got 9223372036854775808")
 }

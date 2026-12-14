@@ -17,8 +17,8 @@ func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {
 
 	data := &WorkflowData{
 		Name: "Test",
-		On: `on:
-  workflow_dispatch:`,
+		Triggers: TriggerSummary{YAML: `on:
+  workflow_dispatch:`},
 	}
 
 	compiler := NewCompiler()

@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,17 +27,16 @@ func TestCollectPromptSections_Order(t *testing.T) {
 			"playwright": true,
 			"github":     true,
 		}),
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{{ID: "default"}},
-		},
-		RepoMemoryConfig: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
 		Permissions: "contents: read",
-		On:          "issue_comment",
+		Triggers:    TriggerSummary{YAML: "issue_comment"},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{{ID: "default"}},
+		}, Repo: &RepoMemoryConfig{
+			Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
+		}}},
 	}
 
 	sections := compiler.collectPromptSections(data)
@@ -233,7 +234,7 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	t.Run("XPIA included by default", func(t *testing.T) {
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{}),
-			Features:    nil,
+			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -254,9 +255,9 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	t.Run("XPIA excluded when feature flag enabled", func(t *testing.T) {
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{}),
-			Features: map[string]any{
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"disable-xpia-prompt": true,
-			},
+			}}},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -277,9 +278,9 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	t.Run("XPIA included when feature flag explicitly disabled", func(t *testing.T) {
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{}),
-			Features: map[string]any{
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"disable-xpia-prompt": false,
-			},
+			}}},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -499,7 +500,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{}),
-			Features:    map[string]any{"cli-proxy": true},
+			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"cli-proxy": true}}},
 			SafeOutputs: nil,
 		}
 
@@ -517,7 +518,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 
 		data := &WorkflowData{
 			ParsedTools: NewTools(map[string]any{"github": true}),
-			Features:    nil,
+			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
 			SafeOutputs: nil,
 		}
 
@@ -550,7 +551,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 
 	t.Run("includes guidance when PR comment triggers and push-to-pr-branch is configured", func(t *testing.T) {
 		data := &WorkflowData{
-			On:          "issue_comment",
+			Triggers:    TriggerSummary{YAML: "issue_comment"},
 			Permissions: "contents: read",
 			SafeOutputs: &SafeOutputsConfig{
 				PushToPullRequestBranch: &PushToPullRequestBranchConfig{},
@@ -574,7 +575,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 
 	t.Run("includes guidance when pull_request_review_comment triggers and push-to-pr-branch is configured", func(t *testing.T) {
 		data := &WorkflowData{
-			On:          "pull_request_review_comment",
+			Triggers:    TriggerSummary{YAML: "pull_request_review_comment"},
 			Permissions: "contents: read",
 			SafeOutputs: &SafeOutputsConfig{
 				PushToPullRequestBranch: &PushToPullRequestBranchConfig{},
@@ -597,7 +598,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 
 	t.Run("does not include guidance when push-to-pr-branch is not configured", func(t *testing.T) {
 		data := &WorkflowData{
-			On:          "issue_comment",
+			Triggers:    TriggerSummary{YAML: "issue_comment"},
 			Permissions: "contents: read",
 			SafeOutputs: &SafeOutputsConfig{},
 		}
@@ -612,7 +613,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 
 	t.Run("does not include guidance when SafeOutputs is nil", func(t *testing.T) {
 		data := &WorkflowData{
-			On:          "issue_comment",
+			Triggers:    TriggerSummary{YAML: "issue_comment"},
 			Permissions: "contents: read",
 			SafeOutputs: nil,
 		}
@@ -744,7 +745,7 @@ func TestCollectPromptSections_TrialLogicalRepoGitHubContext(t *testing.T) {
 			"github": true,
 		}),
 		Permissions:      "contents: read",
-		On:               "issue_comment",
+		Triggers:         TriggerSummary{YAML: "issue_comment"},
 		TrialMode:        true,
 		TrialLogicalRepo: "owner/target",
 	}
@@ -776,7 +777,7 @@ func TestCollectPromptSections_NoTrialLogicalRepoKeepsHostRepo(t *testing.T) {
 			"github": true,
 		}),
 		Permissions: "contents: read",
-		On:          "issue_comment",
+		Triggers:    TriggerSummary{YAML: "issue_comment"},
 	}
 
 	sections := compiler.collectPromptSections(data)

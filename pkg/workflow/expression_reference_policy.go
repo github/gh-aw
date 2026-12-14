@@ -54,43 +54,12 @@ func expressionReferenceAccessPattern(prefix []string) actionslanguageservice.Pa
 	}}
 }
 
-// Credential policies intentionally permit only named references and, for secrets,
-// a disjunction of named secret references, not arbitrary Actions expressions.
-func secretFallbackExpression(expression *actionslanguageservice.Expression) bool {
-	if expression.Kind == "logical" && expression.Token.Text == "||" {
-		for _, child := range expression.Children {
-			if !secretFallbackExpression(child) {
-				return false
-			}
-		}
-		return true
-	}
-	path, ok := actionslanguageservice.Reference(expression)
-	return ok && len(path) == 2 && path[0] == "secrets" && credentialIdentifier(path[1], false)
-}
-
 func credentialIdentifier(value string, allowHyphen bool) bool {
 	return actionslanguageservice.ActionsIdentifier(value, allowHyphen)
 }
 
+// Credential policies intentionally permit only named references and, for secrets,
+// a disjunction of named secret references, not arbitrary Actions expressions.
 func credentialExpressionPattern(allowNeeds, allowSteps, allowEnv bool) actionslanguageservice.Pattern {
-	return actionslanguageservice.Pattern{Whole: true, Filter: func(_ string, expression *actionslanguageservice.Expression) []string {
-		if secretFallbackExpression(expression) {
-			return []string{}
-		}
-		path, ok := actionslanguageservice.Reference(expression)
-		if !ok {
-			return nil
-		}
-		if allowEnv && len(path) == 2 && path[0] == "env" && credentialIdentifier(path[1], false) {
-			return []string{}
-		}
-		if len(path) == 4 && path[2] == "outputs" &&
-			(allowNeeds && path[0] == "needs" || allowSteps && path[0] == "steps") &&
-			credentialIdentifier(path[1], allowSteps && path[0] == "steps") &&
-			credentialIdentifier(path[3], allowSteps && path[0] == "steps") {
-			return []string{}
-		}
-		return nil
-	}}
+	return actionslanguageservice.CredentialExpressionPattern(allowNeeds, allowSteps, allowEnv)
 }

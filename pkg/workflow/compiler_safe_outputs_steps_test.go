@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -294,10 +295,12 @@ func TestBuildSharedPRCheckoutSteps(t *testing.T) {
 			}
 
 			workflowData := &WorkflowData{
-				Name:                "Test Workflow",
-				SafeOutputs:         tt.safeOutputs,
-				CheckoutConfigs:     tt.checkoutConfigs,
-				CheckoutSkipDefault: tt.checkoutSkipDefault,
+				Name:        "Test Workflow",
+				SafeOutputs: tt.safeOutputs,
+				Slices: FeatureSlices{Checkout: checkout.Resolved{
+					Entries:     tt.checkoutConfigs,
+					SkipDefault: tt.checkoutSkipDefault,
+				}},
 			}
 
 			steps := compiler.buildSharedPRCheckoutSteps(workflowData)
@@ -473,9 +476,7 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 					Project: "https://github.com/orgs/github-agentic-workflows/projects/1",
 				},
 			},
-			parsedFrontmatter: &FrontmatterConfig{
-				Engine: "copilot",
-			},
+			parsedFrontmatter: &FrontmatterConfig{},
 			checkContains: []string{
 				"name: Process Safe Outputs",
 				"GH_AW_PROJECT_URL: \"https://github.com/orgs/github-agentic-workflows/projects/1\"",

@@ -6,7 +6,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 var geminiLog = logger.New("workflow:gemini_engine")
@@ -265,9 +264,9 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 		allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
 		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
-				workflowData.NetworkPermissions,
+				&workflowData.Slices.Network,
 				workflowData.Tools,
-				workflowData.Runtimes,
+				workflowData.Slices.Runtimes.Merged,
 			)
 		}
 		allowedDomains = mergeAPITargetDomains(allowedDomains, extractAPITargetHost(workflowData, "GEMINI_API_BASE_URL"))
@@ -327,7 +326,7 @@ touch %s
 		// Enable verbose debug logging from Gemini CLI for better diagnostics.
 		// Gemini CLI uses the npm 'debug' package, and 'gemini-cli:*' enables all
 		// internal Gemini CLI debug channels (see: https://gemini-cli-docs.pages.dev/cli/configuration).
-		// Non-JSON debug lines are gracefully skipped by ParseLogMetrics.
+		// The Gemini log decoder skips non-JSON debug lines.
 		"DEBUG": "gemini-cli:*",
 		// Trust the workspace to prevent Gemini CLI v1.x from overriding --yolo to default
 		// approval mode when the workspace is untrusted, which causes exit code 55.
@@ -375,11 +374,7 @@ touch %s
 	// Propagate W3C trace context so engine spans nest under the gh-aw.agent.setup span.
 	applyTraceContextEnvToMap(env)
 
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxTurns != "" {
-		env["GH_AW_MAX_TURNS"] = workflowData.EngineConfig.MaxTurns
-	} else {
-		env["GH_AW_MAX_TURNS"] = compilerenv.BuildDefaultMaxTurnsExpression()
-	}
+	applyEngineMaxTurnsEnv(env, workflowData)
 
 	// Set the model environment variable only when explicitly configured.
 	// When model is configured, use the native GEMINI_MODEL env var - the Gemini CLI reads it
@@ -445,4 +440,9 @@ touch %s
 
 	steps = append(steps, GitHubActionStep(stepLines))
 	return steps
+}
+
+// GetLogParserScriptId returns the script ID for parsing Gemini logs
+func (e *GeminiEngine) GetLogParserScriptId() string {
+	return "parse_gemini_log"
 }

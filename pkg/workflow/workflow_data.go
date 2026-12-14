@@ -1,24 +1,28 @@
 package workflow
 
 import (
+	"fmt"
+
 	actionpins "github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/goccy/go-yaml"
 )
 
 var workflowDataLog = logger.New("workflow:workflow_data")
 
+// WorkflowData holds resolved workflow settings. Programmatic callers providing
+// authored frontmatter for validation should set SourceDocument (including for
+// decoded-only input) or supply FrontmatterYAML when no document is available.
 type WorkflowData struct {
-	RepoProtectedFilesExclude      []string         // Repository-root path globs from aw.json, additive to handler exclusions
-	SourceDocument                 *aw.Document     // Authored source before preprocessing, import merging, or defaults
-	scheduleSources                []scheduleSource // on.schedule entries before scattering, in order
-	DryRun                         bool             // Disable compiler-managed GitHub mutations while retaining local diagnostics
+	RepoProtectedFilesExclude      []string     // Repository-root path globs from aw.json, additive to handler exclusions
+	SourceDocument                 *aw.Document // Authored source before preprocessing, import merging, or defaults
+	DryRun                         bool         // Disable compiler-managed GitHub mutations while retaining local diagnostics
 	Name                           string
 	WorkflowID                     string            // workflow identifier derived from markdown filename (basename without extension)
 	TrialMode                      bool              // whether the workflow is running in trial mode
 	TrialLogicalRepo               string            // target repository slug for trial mode (owner/repo)
-	UseSamples                     bool              // whether the agentic step should be replaced by a deterministic samples replay driver (hidden feature)
 	FrontmatterName                string            // name field from frontmatter (for code scanning alert driver default)
 	FrontmatterEmoji               string            // emoji field from frontmatter (for display in footers and UI)
 	FrontmatterYAML                string            // raw frontmatter YAML content (rendered as comment in lock file for reference)
@@ -30,7 +34,6 @@ type WorkflowData struct {
 	RawMarkdown                    string            // raw markdown body before include expansion, used for frontmatter hash computation without re-reading the file
 	Description                    string            // optional description rendered as comment in lock file
 	Intent                         string            // optional intent (durable outcome the workflow exists to achieve) rendered as comment in lock file
-	Docs                           string            // optional human-facing documentation URL preserved in lock metadata
 	Source                         string            // optional source field (owner/repo@ref/path) rendered as comment in lock file
 	Redirect                       string            // optional redirect field describing a moved workflow location
 	TrackerID                      string            // optional tracker identifier for created assets (min 8 chars, alphanumeric + hyphens/underscores)
@@ -38,10 +41,6 @@ type WorkflowData struct {
 	ResolvedDependencyFiles        []string          // canonical local dependency paths captured during protected verification
 	ImportedMetadataDocuments      map[string]string // compiler-resolved raw imports for JSON metadata generation
 	routingHashImports             []parser.RoutingHashImport
-	Skills                         []string // skill specs from frontmatter (owner/repo@sha or owner/repo/skill/path@sha)
-	SkillReferences                []SkillReference
-	Plugins                        []string
-	PluginReferences               []PluginReference
 	ImportedMarkdown               string   // Only imports WITH inputs (for compile-time substitution)
 	ImportPaths                    []string // Import file paths for runtime-import macro generation (imports without inputs)
 	PromptImports                  []parser.PromptImportEntry
@@ -49,11 +48,9 @@ type WorkflowData struct {
 	PromptMarkdown                 string         // expanded main body preserving inline definitions for embedding
 	IncludedFiles                  []string       // list of files included via @include directives (rendered as comment in lock file)
 	ImportInputs                   map[string]any // input values from imports with inputs (for github.aw.inputs.* substitution)
-	On                             string
-	pullRequestTargetWarned        bool           // Per-workflow CTR-008 validation warning used to deduplicate compiler lint
+	Triggers                       TriggerSummary
 	Connectors                     ConnectorState // Compiler-resolved connector plans, webhook subscriptions, and inference-auth provenance
 	Permissions                    string
-	Network                        string // top-level network permissions configuration
 	Concurrency                    string // workflow-level concurrency configuration
 	RunName                        string
 	Env                            string
@@ -61,12 +58,12 @@ type WorkflowData struct {
 	If                             string
 	TimeoutMinutes                 string
 	CustomSteps                    string
-	PreSteps                       string                                // authored/imported steps to run at the very start of the agent job, before checkout
-	GeneratedPreSteps              string                                // compiler-owned pre-steps, kept separate from authored/imported steps for effect validation
-	PreAgentSteps                  string                                // steps to run immediately before the agent execution step
-	enginePrerequisites            map[string]parser.EnginePrerequisites // definition-local runtimes and pinned pre-agent-steps
-	activationJobOmitted           bool                                  // set when compilation emits no activation job; detection then has no trusted prompt
-	PostSteps                      string                                // steps to run after AI execution
+	PreSteps                       string                         // authored/imported steps to run at the very start of the agent job, before checkout
+	GeneratedPreSteps              string                         // compiler-owned pre-steps, kept separate from authored/imported steps for effect validation
+	PreAgentSteps                  string                         // steps to run immediately before the agent execution step
+	enginePrerequisites            map[string]enginePrerequisites // definition-local runtimes and pinned pre-agent-steps
+	activationJobOmitted           bool                           // set when compilation emits no activation job; detection then has no trusted prompt
+	PostSteps                      string                         // steps to run after AI execution
 	RunsOn                         string
 	AgentImageRunner               string // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
 	RunsOnSlim                     string // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)
@@ -74,17 +71,7 @@ type WorkflowData struct {
 	Container                      string // container setting for the main job
 	Services                       string // services setting for the main job
 	Tools                          map[string]any
-	LSP                            map[string]LSPServerConfig // resolved LSP servers for the Copilot agent
-	LSPAnalysisServers             map[string]LSPServerConfig // trusted built-in servers selected for the isolated analysis job
-	lspPins                        LSPInstallPins
-	LSPStructuralDiffs             bool
-	lspStructuralDiffFiles         *LSPStructuralDiffConfig
-	lspMCPExtensions               map[string]string
-	lspMCPBackends                 []string // sorted built-in LSP MCP backends
-	lspMCPRefactor                 bool
-	lspAgentConfigPath             string
 	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)
-	LedgerConfig                   *LedgerToolConfig   // Standalone Git-backed ledger configuration
 	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries
 	BashDisabled                   bool                // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
 	MarkdownContent                string
@@ -96,63 +83,32 @@ type WorkflowData struct {
 	EngineConfig                   *EngineConfig   // Extended engine configuration
 	sandboxedRunStepSections       map[string]bool // Step sections containing run steps sandboxed by step-level network/sandbox
 	sandboxedRunStepCounter        int
-	engineDefinition               *EngineDefinition        // Per-workflow metadata, retained across batch compiler registry resets
-	webFetchFallback               bool                     // Resolved engine preference for MCP detection and manifest generation
-	AgentFile                      string                   // Path to custom agent file (from imports)
-	AgentImportSpec                string                   // Original import specification for agent file (e.g., "owner/repo/path@ref")
-	RepositoryImports              []string                 // Repository-only imports (format: "owner/repo@ref") for .github folder merging
-	Slices                         FeatureSlices            // resolved per-feature slice configurations
-	Command                        []string                 // for /command trigger support - multiple command names
-	CommandEvents                  []string                 // events where command should be active (nil = all events)
-	CommandCentralized             bool                     // when true, slash_command uses centralized dispatch routing via workflow_dispatch
-	CommandPlaceholder             string                   // optional footer hint text from slash_command.placeholder
-	CommandOtherEvents             map[string]any           // for merging command with other events
-	LabelCommand                   []string                 // for label-command trigger support - label names that act as commands
-	LabelCommandEvents             []string                 // events where label-command should be active (nil = all: issues, pull_request, discussion)
-	LabelCommandDecentralized      bool                     // when true, label_command uses decentralized dispatch routing via agentic_commands.yml
-	LabelCommandOtherEvents        map[string]any           // for merging label-command with other events
-	LabelCommandRemoveLabel        bool                     // whether to automatically remove the triggering label (default: true)
-	TopLevelGitHubApp              *GitHubAppConfig         // top-level github-app fallback for all nested github-app token minting operations
-	Jobs                           map[string]any           // custom job configurations with dependencies
-	AgentJobNeeds                  []string                 // resolved direct dependencies of the agent job
-	Cache                          string                   // cache configuration
-	NeedsTextOutput                bool                     // whether the workflow uses ${{ needs.task.outputs.text }}
-	NetworkPermissions             *NetworkPermissions      // parsed network permissions
-	SandboxConfig                  *SandboxConfig           // parsed sandbox configuration (AWF or SRT)
-	SafeOutputs                    *SafeOutputsConfig       // output configuration for automatic output routes
-	SafeOutputsInputEnvVars        map[string]string        // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
-	MCPScripts                     *MCPScriptsConfig        // mcp-scripts configuration for custom MCP tools
-	LabelNames                     []string                 // label names that must match for pull_request_target labeled events (on.labels)
-	IssueStatusFilter              *IssueStatusFilterConfig // captured issues.status_changed transition filters
-	CacheMemoryConfig              *CacheMemoryConfig       // parsed cache-memory configuration
-	DriveMemoryConfig              *DriveMemoryConfig       // parsed drive-memory configuration
-	CommentMemoryConfig            *CommentMemoryConfig     // parsed tools.comment-memory configuration
-	RepoMemoryConfig               *RepoMemoryConfig        // parsed repo-memory configuration
-	AdaptiveRouting                bool
-	AutoModelRouting               *AutoModelRoutingOutcome        // outcome of normalizing an authored main-agent model: auto / copilot/auto value
-	Runtimes                       map[string]any                  // runtime version overrides from frontmatter
+	engineDefinition               *EngineDefinition               // Per-workflow metadata, retained across batch compiler registry resets
+	webFetchFallback               bool                            // Resolved engine preference for MCP detection and manifest generation
+	AgentFile                      string                          // Path to custom agent file (from imports)
+	AgentImportSpec                string                          // Original import specification for agent file (e.g., "owner/repo/path@ref")
+	RepositoryImports              []string                        // Repository-only imports (format: "owner/repo@ref") for .github folder merging
+	Slices                         FeatureSlices                   // resolved per-feature slice configurations
+	Jobs                           map[string]any                  // custom job configurations with dependencies
+	AgentJobNeeds                  []string                        // resolved direct dependencies of the agent job
+	Cache                          string                          // cache configuration
+	NeedsTextOutput                bool                            // whether the workflow uses ${{ needs.task.outputs.text }}
+	SafeOutputs                    *SafeOutputsConfig              // output configuration for automatic output routes
+	SafeOutputsInputEnvVars        map[string]string               // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
 	ToolsTimeout                   string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ToolsStartupTimeout            string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
-	Features                       map[string]any                  // feature flags and configuration options from frontmatter (supports bool and string values)
 	DockerImages                   []string                        // container images collected at compile time (pinned refs when pins are cached)
 	DockerImagePins                []GHAWManifestContainer         // full container pin info (image, digest, pinned_image) for manifest
 	StrictMode                     bool                            // strict mode for action pinning
 	AllowActionRefs                bool                            // if true, unresolved action refs are warnings instead of errors
 	ValidateAWFConfig              bool                            // if true, validate generated AWF config JSON against schema (set by --validate)
 	ParsedFrontmatter              *FrontmatterConfig              // parsed typed frontmatter configuration (always populated after parsing)
-	RawFrontmatter                 map[string]any                  // raw parsed frontmatter map (for passing to hash functions without re-parsing)
+	RawFrontmatter                 map[string]any                  // mutable compatibility map for remaining trigger readers
 	ResolvedMCPServers             map[string]any                  // fully merged mcp-servers from main workflow and all imports (for mcp inspect)
 	ActionMode                     ActionMode                      // action mode for workflow compilation (dev, release, script)
 	HasExplicitGitHubTool          bool                            // true if tools.github was explicitly configured in frontmatter
-	InlinedImports                 bool                            // if true, inline all imports at compile time (from inlined-imports frontmatter field)
 	stringSource                   bool                            // true when parsed via ParseWorkflowString so compile applies inline prompts and offline release behavior without mutating shared Compiler state
 	parseActionResolutionFailures  []GHAWManifestResolutionFailure // immutable parse-time action pin failures recorded while pinning authored steps; never mutated during compile
-	CheckoutConfigs                []*CheckoutConfig               // user-configured checkout settings from frontmatter
-	CheckoutDisabled               bool                            // true when checkout: false is set in frontmatter, or auto-disabled for pull_request_target
-	CheckoutExplicitlyDisabled     bool                            // true only when checkout: false is explicitly set in frontmatter (not auto-disabled)
-	CheckoutSkipDefault            bool                            // true when permissions.contents: none skips only the default workflow-repository checkout
-	IsPullRequestTarget            bool                            // true when the workflow's on: triggers contain pull_request_target (but NOT pull_request)
-	HasDispatchItemNumber          bool                            // true when workflow_dispatch has item_number input (generated by label trigger shorthand)
 	ConcurrencyJobDiscriminator    string                          // optional discriminator expression appended to job-level concurrency groups (from concurrency.job-discriminator)
 	IsDetectionRun                 bool                            // true for a detection run, not the main agent
 	codexDetectorAWFSandbox        bool                            // restrict host writes to a candidate handoff before disabling nested Bubblewrap
@@ -160,24 +116,33 @@ type WorkflowData struct {
 	IsEvalsRun                     bool                            // true when this WorkflowData is used for eval execution (separate from agent and detection runs)
 	EngineConfigSteps              []map[string]any                // steps returned by engine.RenderConfig — prepended before execution steps
 	ServicePortExpressions         string                          // comma-separated ${{ job.services['<id>'].ports['<port>'] }} expressions for AWF --allow-host-service-ports
-	RunInstallScripts              bool                            // true when runtimes.node.run-install-scripts: true is set (main workflow and/or imports); omits script suppression on generated Node.js runtime and engine npm install steps
-	Experiments                    map[string][]string             // A/B testing experiments: maps experiment name to variant list (from frontmatter)
-	ExperimentConfigs              map[string]*ExperimentConfig    // Full A/B experiment metadata (populated alongside Experiments)
-	ExperimentsStorage             ExperimentStorageMode           // "cache", "repo" (default), or opt-in "broker"; controls experiment persistence
-	ExperimentsBrokerURL           string                          // Optional literal broker endpoint
 	KnownActionCredentialEnvVars   map[string]struct{}             // env vars for clean_known_action_credentials.sh; keyed by GH_AW_CLEAN_* names; nil when no known credential-leaking actions are detected
-	ModelMappings                  map[string][]string             // merged model alias map (builtins + imported workflow aliases + main frontmatter overrides, in priority order); emitted to AWF config JSON as apiProxy.models for both agent and detection jobs
-	ModelCosts                     map[string]any                  // explicit frontmatter model overlays used for reporting
-	ModelCostOverrides             map[string]any                  // explicit frontmatter/import pricing overlays sent to AWF as apiProxy.providers overrides
-	ModelPolicyAllowed             []string                        // merged models.allowed policy list (union across imports + main frontmatter)
-	ModelPolicyBlocked             []string                        // merged models.blocked policy list (union across imports + main frontmatter)
-	DefaultAiCreditsPricing        *AiCreditsPricingConfig         // fallback per-token pricing from frontmatter models.default-ai-credits-pricing; used by AWF API proxy for unrecognized models
 	ActionPinMappings              map[string]string               // action-pin redirect table from aw.json action_pins: maps "owner/repo@version" → "owner/repo@version"
 	ActionPinPrefixes              map[string]string               // repository-prefix redirects from aw.json action_pin_prefixes
 	ActionPinSourceVersions        map[string]string               // inline labels for frontmatter steps already pinned by SHA
 	ContainerPinMappings           map[string]string               // container-pin redirect table from aw.json container_pins: maps source image → replacement image
 	GHES                           bool                            // select action versions compatible with GitHub Enterprise Server
-	Graders                        *GradersConfig                  // Deterministic graders configuration parsed from frontmatter graders field
+}
+
+// authoredFrontmatter is read-only. Without a source document, prefer the
+// self-contained YAML with imported constant aliases resolved, if available.
+// Decode the YAML before scanning so quoted and folded scalars are preserved.
+func (d *WorkflowData) authoredFrontmatter() (map[string]any, error) {
+	if d.SourceDocument != nil {
+		return d.SourceDocument.Frontmatter, nil
+	}
+	text := d.ResolvedFrontmatterYAML
+	if text == "" {
+		text = d.FrontmatterYAML
+	}
+	if text == "" {
+		return nil, nil
+	}
+	var fields map[string]any
+	if err := yaml.Unmarshal([]byte(text), &fields); err != nil {
+		return nil, fmt.Errorf("decoding authored frontmatter for validation: %w", err)
+	}
+	return fields, nil
 }
 
 // PinContext returns an actionpins.PinContext backed by this WorkflowData's

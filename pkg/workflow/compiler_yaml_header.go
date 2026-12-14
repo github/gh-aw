@@ -98,8 +98,8 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		}
 		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
 		agentInfo.AgentImageRunner = data.AgentImageRunner
-		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.effectiveStrictMode(data.RawFrontmatter), agentInfo)
-		metadata.Docs = data.Docs
+		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.workflowStrict(data), agentInfo)
+		metadata.Docs = data.Slices.WorkflowPolicy.Docs
 		metadata.DryRun = data.DryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
 			metadata.CompilerVersion = c.GetVersion()
@@ -119,7 +119,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	// Embed the gh-aw-manifest immediately after gh-aw-metadata for easy machine parsing.
 	// The manifest records safe-update inventory and normalized webhook declarations
 	// for CAO discovery without interpreting generated workflow steps.
-	manifest := NewGHAWManifest(secrets, actions, c.allActionResolutionFailures(data), data.DockerImagePins, data.Redirect, data.Skills, data.Plugins, data.RawFrontmatter["on"])
+	manifest := NewGHAWManifest(secrets, actions, c.allActionResolutionFailures(data), data.DockerImagePins, data.Redirect, data.Slices.Skills.Specs(), data.Slices.Plugins.Strings(), data.Triggers.hasPullRequest, data.Triggers.hasPullRequestTarget)
 	manifest.DynamicSecretReferences = normalizeDynamicSecretReferences(c.compileState.dynamicSecretReferences)
 	manifest.ConnectorConfigs = collectConnectorConfigsForManifest(data)
 	metadata := c.compileState.compiledMarkdownMetadata
@@ -239,7 +239,7 @@ func generateSourceHeader(yaml *strings.Builder, data *WorkflowData) {
 	}
 
 	// Add inlined-imports comment to indicate the field was used at compile time
-	if data.InlinedImports {
+	if data.Slices.WorkflowPolicy.InlinedImports {
 		yaml.WriteString("#\n")
 		yaml.WriteString("# inlined-imports: true\n")
 	}

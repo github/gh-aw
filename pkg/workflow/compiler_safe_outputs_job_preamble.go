@@ -36,7 +36,7 @@ func (c *Compiler) buildPreambleTokenSteps(data *WorkflowData, outputs map[strin
 			addPRLifecycleReadPermission(data, appPermissions)
 			outputs["app_token_minting_failed"] = "${{ steps.safe-outputs-app-token.outcome == 'failure' }}"
 			var appTokenFallbackRepo string
-			if hasWorkflowCallTrigger(data.On) {
+			if hasWorkflowCallTrigger(data.Triggers.YAML) {
 				appTokenFallbackRepo = activationTargetRepoNameExpr
 			}
 			preambleTokenSteps = append(preambleTokenSteps, c.buildGitHubAppTokenMintStepForRepository(

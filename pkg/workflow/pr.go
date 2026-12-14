@@ -31,7 +31,7 @@ func (c *Compiler) shouldGeneratePRCheckoutStep(data *WorkflowData) bool {
 }
 
 func shouldGeneratePRCheckoutStepWithPerms(data *WorkflowData, perms *Permissions) bool {
-	if data.CheckoutDisabled || data.IsPullRequestTarget || isPRCheckoutDisabled(data) {
+	if data.Slices.Checkout.Disabled || data.Triggers.pullRequestTargetOnly() || isPRCheckoutDisabled(data) {
 		return false
 	}
 	if !canRestoreAgentConfigFolders(data) {
@@ -47,7 +47,7 @@ func isPRCheckoutDisabled(data *WorkflowData) bool {
 	if data == nil {
 		return false
 	}
-	for _, checkout := range data.CheckoutConfigs {
+	for _, checkout := range data.Slices.Checkout.Entries {
 		if checkout != nil && checkout.PullRequest != nil && !*checkout.PullRequest {
 			return true
 		}
@@ -66,7 +66,7 @@ func canRestoreAgentConfigFolders(data *WorkflowData) bool {
 	if data.CustomSteps != "" && ContainsCheckout(data.CustomSteps) {
 		return false
 	}
-	for _, checkout := range data.CheckoutConfigs {
+	for _, checkout := range data.Slices.Checkout.Entries {
 		if checkout == nil {
 			continue
 		}
@@ -226,7 +226,7 @@ func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowDa
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_TOKEN: " + resolvedToken + "\n")
 	writeDirectPRCheckoutBindings(yaml, data)
-	for _, checkout := range data.CheckoutConfigs {
+	for _, checkout := range data.Slices.Checkout.Entries {
 		if checkout != nil && checkout.PullRequestFloatingHead {
 			yaml.WriteString("          GH_AW_PULL_REQUEST_FLOATING_HEAD: \"true\"\n")
 			break
@@ -284,7 +284,7 @@ func writeDirectPRCheckoutBindings(yaml *strings.Builder, data *WorkflowData) {
 	if data.TrialLogicalRepo != "" {
 		yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(data.TrialLogicalRepo) + "\n")
 	} else {
-		for _, checkout := range data.CheckoutConfigs {
+		for _, checkout := range data.Slices.Checkout.Entries {
 			if checkout != nil && checkout.Path == "" && checkout.Repository != "" {
 				yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(checkout.Repository) + "\n")
 				break

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -84,7 +85,7 @@ func TestEvalsDecisionsIndependentOfSandboxTopology(t *testing.T) {
 	data := evalsTestData()
 	expected := strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), "")
 	data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
-	data.Runtimes = map[string]any{"node": map[string]any{"version": "24.21.0"}}
+	data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24.21.0"}}
 	assert.Equal(t, expected, strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), ""))
 }
 
@@ -98,7 +99,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 			assert.NotContains(t, before, "Ask the routing judge")
 			assert.NotContains(t, before, "needs.agent.result")
 
-			data.AdaptiveRouting = true
+			data.Slices.ModelPolicy.AdaptiveRouting = true
 			data.FrontmatterHash, data.RoutingFrontmatterHash, data.BodyHash = strings.Repeat("a", 64), strings.Repeat("c", 64), strings.Repeat("b", 64)
 			var steps []struct {
 				Name string            `yaml:"name"`

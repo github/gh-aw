@@ -276,9 +276,9 @@ func (e *ClaudeEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *WorkflowData, toolsWithMountedCLIs map[string]any, logFile string) (claudeArgs []string, mcpConfigArg string, allowedTools string) {
 	claudeArgs = append(claudeArgs, "--print", "--no-chrome", "--strict-mcp-config")
 
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxTurns != "" {
-		claudeLog.Printf("Setting max turns: %s", workflowData.EngineConfig.MaxTurns)
-		claudeArgs = append(claudeArgs, "--max-turns", workflowData.EngineConfig.MaxTurns)
+	if workflowData.Slices.Budgets.MaxTurns != "" {
+		claudeLog.Printf("Setting max turns: %s", workflowData.Slices.Budgets.MaxTurns)
+		claudeArgs = append(claudeArgs, "--max-turns", workflowData.Slices.Budgets.MaxTurns)
 	}
 
 	// Keep --mcp-config outside shellJoinArgs so ${RUNNER_TEMP} expands at runtime.
@@ -296,8 +296,8 @@ func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *WorkflowData, toolsWithM
 			delete(allowedToolsInput, "work-queue")
 		}
 	}
-	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(allowedToolsInput, workflowData.SafeOutputs, workflowData.CacheMemoryConfig, workflowData.DriveMemoryConfig, workflowData.MCPScripts, workflowData.SandboxConfig, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
-	if len(workflowData.lspMCPExtensions) > 0 {
+	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(allowedToolsInput, workflowData.SafeOutputs, workflowData.Slices.Memory.Cache, workflowData.Slices.Memory.Drive, &workflowData.Slices.MCPScripts, &workflowData.Slices.Sandbox, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
+	if workflowData.Slices.LSP.MCPEnabled() {
 		for _, name := range lspMCPTools(workflowData) {
 			if allowedTools != "" {
 				allowedTools += ","
@@ -504,7 +504,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claude
 func (e *ClaudeEngine) claudeAllowedDomains(data *WorkflowData, pins actionPinServices) string {
 	domains, ok := pins.cachedAllowedDomains(data)
 	if !ok {
-		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, data.NetworkPermissions, data.Tools, data.Runtimes)
+		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
 	}
 	// The default Anthropic target is reached through the AWF proxy; only an
 	// explicitly configured target is added by mergeAPITargetDomains below.
@@ -646,7 +646,7 @@ func applyClaudeModelEnvVars(env map[string]string, workflowData *WorkflowData) 
 			env[constants.EnvVarModelDetectionClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelDetectionClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
 		} else if isFirewallEnabled(workflowData) && apiProxySupportsModelSelector(workflowData) &&
 			(workflowData.EngineConfig == nil || !workflowData.EngineConfig.ModelCatalogDisabled) &&
-			(!customHarness || len(workflowData.ModelMappings[""]) == 0) {
+			(!customHarness || len(workflowData.Slices.ModelPolicy.Aliases[""]) == 0) {
 			env[constants.EnvVarModelAgentClaude] = compilerenv.BuildModelOverrideExpressionEmptyFallback(constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude)
 		} else {
 			env[constants.EnvVarModelAgentClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)

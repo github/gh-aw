@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
-func (state *importBFSState) extractImportFields(content []byte, item importQueueItem, includeOrderedSteps bool) error {
+func (state *importBFSState) extractImportFields(content []byte, item importQueueItem) error {
 	acc := state.acc
 	parserLog.Printf("Extracting all import fields: path=%s, section=%s, inputs=%d, content_size=%d bytes", item.fullPath, item.sectionName, len(item.inputs), len(content))
 
@@ -38,37 +42,37 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 		acc.connectors = append(acc.connectors, ConnectorImport{Source: item.importPath, Registrations: registrations})
 	}
 
-	// Record each imported workflow's substituted frontmatter in BFS extraction order.
+	// Record each imported workflow's substituted frontmatter in shared BFS encounter order.
+	imported.Sequence = acc.nextImportSequence()
 	acc.frontmatters = append(acc.frontmatters, imported)
 
-	// Phase 3: Extract engine configuration (id, runtime, mcp timeouts, model preference).
+	// Phase 3: Validate legacy model-routing warnings and capture declarative engine prerequisites.
 	if warning := LegacyModelRoutingWarning(fm); warning != "" {
 		if disabled, ok := fm["model-routing"].(bool); ok && !disabled {
 			return fmt.Errorf("import %q: use top-level model-routing: false or nested engine.model-routing, not both", item.importPath)
 		}
 		acc.warnings = append(acc.warnings, fmt.Sprintf("import %q: %s", item.importPath, warning))
 	}
-	acc.extractEngineConfig(fm, item.fullPath)
-	if err := acc.extractDetectionPrerequisites(fm); err != nil {
+	if err := acc.extractDetectionPrerequisites(len(acc.frontmatters) - 1); err != nil {
 		return fmt.Errorf("import %q: %w", item.importPath, err)
 	}
 
-	// Phase 4: Extract scalar and builder-based configuration fields.
-	acc.extractConfigFields(fm, item.fullPath)
+	return validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath)
+}
 
-	// Phase 5: Extract step and job fields and validate imported env conflicts.
-	acc.extractStepAndJobFields(fm)
-	if err := validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath); err != nil {
-		return err
+// validateImportedEnvConflicts rejects duplicate top-level env keys across two
+// imported Markdown workflows; only the main workflow may override imported values.
+func validateImportedEnvConflicts(seen map[string]string, fm map[string]any, importPath string) error {
+	envMap, ok := fm["env"].(map[string]any)
+	if !ok || len(envMap) == 0 {
+		return nil
 	}
-
-	// Phase 6: Extract run-install-scripts flag.
-	acc.extractRunInstallScripts(fm, item.fullPath)
-
-	if includeOrderedSteps {
-		acc.extractOrderedStepFields(fm)
+	for _, key := range sliceutil.SortedKeys(envMap) {
+		if prevPath, exists := seen[key]; exists {
+			return fmt.Errorf("env variable %q is defined in multiple imports: %q and %q; remove the duplicate definition from one of the imports, or move it to the main workflow to override imported values", key, prevPath, importPath)
+		}
+		seen[key] = importPath
 	}
-
 	return nil
 }
 
@@ -127,6 +131,9 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 			return nil, ImportedFrontmatter{}, err
 		}
 		imported.RelaxedValidation = relaxed
+		imported.RelaxedRuntimeValidation = relaxed
+	} else {
+		imported.RelaxedRuntimeValidation = !isUnderWorkflowsDirectory(item.fullPath)
 	}
 
 	importRelPath := computeImportRelPath(item.fullPath, item.importPath)
@@ -141,6 +148,18 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 	}
 	return origFm, imported, nil
 }
+
+func computeImportRelPath(fullPath, importPath string) string {
+	normalizedFullPath := filepath.ToSlash(fullPath)
+	if idx := strings.LastIndex(normalizedFullPath, "/.github/"); idx >= 0 {
+		return normalizedFullPath[idx+1:] // +1 to skip the leading slash
+	}
+	if strings.HasPrefix(normalizedFullPath, constants.GithubDir) {
+		return normalizedFullPath
+	}
+	return importPath
+}
+
 func (acc *importAccumulator) collectActionPinSourceVersions(content []byte) {
 	acc.addActionPinSourceVersions(ActionPinSourceVersions(content))
 }

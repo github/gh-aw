@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,7 +62,7 @@ func TestMCPDevelopmentModelInventoryUsesCachedArtifacts(t *testing.T) {
 			if len(test.observed) == 0 {
 				assert.Nil(t, config.activeModels)
 				messages := configuredModelValidationMessages(
-					&workflow.WorkflowData{ModelPolicyAllowed: []string{"configured-model"}},
+					&workflow.WorkflowData{Slices: workflow.FeatureSlices{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"configured-model"}}}},
 					config.activeModels,
 					true,
 				)

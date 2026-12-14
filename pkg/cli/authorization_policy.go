@@ -8,11 +8,13 @@ import (
 	"errors"
 	"io"
 	"path"
+	"reflect"
 	"regexp"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/setutil"
+	"github.com/github/gh-aw/pkg/wireshape"
 	"github.com/github/gh-aw/pkg/workflow"
 )
 
@@ -92,15 +94,31 @@ var policyRepositoryIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
 var policyRepositorySlugPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 var policyRevisionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
+type authorizationPolicyAuthorityJSON struct {
+	Endpoint string `json:"endpoint"`
+	Audience string `json:"audience"`
+}
+
 type authorizationPolicyJSON struct {
-	Version        int    `json:"version"`
-	PolicyRevision string `json:"policy_revision"`
-	RepositoryID   string `json:"repository_id"`
-	Authority      struct {
-		Endpoint string `json:"endpoint"`
-		Audience string `json:"audience"`
-	} `json:"authority"`
-	RequiredWorkflows []string `json:"required_workflows"`
+	Version           int                              `json:"version"`
+	PolicyRevision    string                           `json:"policy_revision"`
+	RepositoryID      string                           `json:"repository_id"`
+	Authority         authorizationPolicyAuthorityJSON `json:"authority"`
+	RequiredWorkflows []string                         `json:"required_workflows"`
+}
+
+// hasExactJSONFields reports whether fields holds exactly the json fields of T.
+func hasExactJSONFields[T any](fields map[string]json.RawMessage) bool {
+	shape, err := wireshape.Infer(reflect.TypeFor[T]())
+	if err != nil || len(shape.Optional) != 0 || len(fields) != len(shape.Required) {
+		return false
+	}
+	for _, key := range shape.Required {
+		if _, ok := fields[key]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func parseAuthorizationPolicy(data []byte) (*AuthorizationPolicy, error) {
@@ -109,17 +127,11 @@ func parseAuthorizationPolicy(data []byte) (*AuthorizationPolicy, error) {
 		return nil, invalid
 	}
 	var fields map[string]json.RawMessage
-	if json.Unmarshal(data, &fields) != nil || len(fields) != 5 {
+	if json.Unmarshal(data, &fields) != nil || !hasExactJSONFields[authorizationPolicyJSON](fields) {
 		return nil, invalid
 	}
-	for _, key := range []string{"version", "policy_revision", "repository_id", "authority", "required_workflows"} {
-		if _, ok := fields[key]; !ok {
-			return nil, invalid
-		}
-	}
 	var authorityFields map[string]json.RawMessage
-	if json.Unmarshal(fields["authority"], &authorityFields) != nil || len(authorityFields) != 2 ||
-		authorityFields["endpoint"] == nil || authorityFields["audience"] == nil {
+	if json.Unmarshal(fields["authority"], &authorityFields) != nil || !hasExactJSONFields[authorizationPolicyAuthorityJSON](authorityFields) {
 		return nil, invalid
 	}
 	// Decode the authority separately so compiler-owned JSON metadata cannot

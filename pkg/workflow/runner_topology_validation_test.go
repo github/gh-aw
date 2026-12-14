@@ -82,13 +82,12 @@ func TestValidateArcDindRootless(t *testing.T) {
 
 	t.Run("error when arc-dind pins AWF older than minimum", func(t *testing.T) {
 		wd := &WorkflowData{
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: "v0.27.19",
 				},
-			},
+			}},
 		}
 		err := validateArcDindRootless(wd)
 		require.Error(t, err)
@@ -98,13 +97,13 @@ func TestValidateArcDindRootless(t *testing.T) {
 
 	t.Run("no error when arc-dind uses minimum required AWF version", func(t *testing.T) {
 		wd := &WorkflowData{
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: string(constants.AWFArcDindMinVersion),
 				},
-			},
+			}},
+
 			CustomSteps: "      - run: echo hello\n",
 		}
 		assert.NoError(t, validateArcDindRootless(wd))

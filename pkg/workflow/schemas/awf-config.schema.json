@@ -1318,9 +1318,11 @@
     },
     "enclaves": {
       "type": "array",
-      "description": "Unified private-repository enclaves, expressed as the same keyed array the gh-aw compiler emits. Every entry declares exactly one \"script\" or \"agent\" executor, its shared \"repos\" list, and an optional entry-level \"timeout\". Repositories and sensitivities are shared by both executors, every invocation debits one live per-repository information budget regardless of executor kind, and AWF exposes configured executors only through an AWF-owned MCP server plus the compiler-launched trusted mcpg gateway.",
+      "description": "Private-repository script or agent enclaves, or one standalone HTTP server enclave.",
       "minItems": 1,
       "maxItems": 2,
+      "if": { "contains": { "required": ["server"] } },
+      "then": { "maxItems": 1 },
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -1331,14 +1333,20 @@
           },
           {
             "required": ["agent"]
-          }
-        ],
-        "anyOf": [
-          {
-            "required": ["repos"]
           },
           {
-            "required": ["dynamic"]
+            "required": ["server"]
+          }
+        ],
+        "allOf": [
+          {
+            "if": { "required": ["server"] },
+            "then": {
+              "propertyNames": { "enum": ["server", "timeout"] }
+            },
+            "else": {
+              "anyOf": [{ "required": ["repos"] }, { "required": ["dynamic"] }]
+            }
           }
         ],
         "not": {
@@ -1351,6 +1359,59 @@
           "required": ["agent"]
         },
         "properties": {
+          "server": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["image", "port", "healthcheck"],
+            "properties": {
+              "image": {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[0-9]{1,5})?|[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?:[0-9]{1,5}|localhost)/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$"
+              },
+              "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+              "healthcheck": {
+                "type": "string",
+                "maxLength": 8192,
+                "pattern": "^/[!-~]*$",
+                "not": { "pattern": "^//|[#\\\\\"`]|\\$\\{" }
+              },
+              "runtime": {
+                "type": "string",
+                "enum": ["cloud-hypervisor", "docker"],
+                "default": "cloud-hypervisor",
+                "description": "Must match the primary sandbox backend. Cloud Hypervisor runs the server and primary in separate microVMs. For a Docker primary, explicitly select docker."
+              },
+              "readiness_timeout": { "type": "integer", "minimum": 1, "maximum": 300 },
+              "writable_paths": {
+                "type": "array",
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^(/[A-Za-z0-9._-]+)+$",
+                  "not": { "pattern": "^/(proc|sys|dev|etc|usr|bin|sbin|lib|lib64|boot|root|tmp|busybox)(/|$)|/\\.\\.?(/|$)" }
+                }
+              },
+              "receipts": { "type": "boolean" },
+              "limits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "memory_limit": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$" },
+                  "cpu_limit": { "type": "string", "pattern": "^[0-9]{1,2}(\\.[0-9]{1,3})?$", "not": { "pattern": "^0{1,2}(\\.0+)?$" } },
+                  "pids_limit": { "type": "integer", "minimum": 1, "maximum": 4096 },
+                  "tmpfs_limit": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$" },
+                  "max_requests": { "type": "integer", "minimum": 1, "maximum": 10000 },
+                  "max_request_bytes": { "type": "integer", "minimum": 1, "maximum": 131072 },
+                  "max_response_bytes": { "type": "integer", "minimum": 1, "maximum": 262144 },
+                  "requests_per_second": { "type": "integer", "minimum": 1, "maximum": 100 },
+                  "request_timeout_ms": { "type": "integer", "minimum": 1, "maximum": 60000 }
+                }
+              }
+            }
+          },
           "script": {
             "type": "object",
             "additionalProperties": false,
@@ -1688,7 +1749,7 @@
             "type": "string",
             "enum": ["docker", "cloud-hypervisor"],
             "default": "docker",
-            "description": "Trusted enclave executor runtime. cloud-hypervisor is reserved behind the ADR 0002 implementation gates and currently fails closed before execution."
+            "description": "Trusted enclave executor runtime. Omission inherits the primary sandbox backend (Docker when container.containerRuntime is absent). Explicit selections must match the primary backend; mixed-backend runs are rejected without fallback. Cloud Hypervisor repository executors remain gated, and NVX enclaves are not implemented."
           },
           "image": {
             "type": "string",

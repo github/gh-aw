@@ -89,7 +89,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *WorkflowData, mcpTools []s
 			},
 		},
 		Overrides:      make(map[string]any),
-		DisablePlugins: workflowData == nil || len(workflowData.Plugins) == 0,
+		DisablePlugins: !isPluginsEnabled(workflowData),
 	}
 	features := map[string]any{"plugins": !config.DisablePlugins}
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
@@ -111,8 +111,8 @@ func (e *CodexEngine) buildNativeConfig(workflowData *WorkflowData, mcpTools []s
 			"supports_websockets":  false,
 		}
 		configureCodexProxyAuthentication(proxy, workflowData)
-		if workflowData.NetworkPermissions != nil && workflowData.NetworkPermissions.HostedWeb != nil &&
-			workflowData.NetworkPermissions.HostedWeb.Enabled && e.ResolveLLMProvider(workflowData) == LLMProviderOpenAI {
+		if workflowData.Slices.Network.HostedWeb != nil &&
+			workflowData.Slices.Network.HostedWeb.Enabled && e.ResolveLLMProvider(workflowData) == LLMProviderOpenAI {
 			proxy["supports_standalone_web_search"] = true
 		}
 		config.Defaults["model_providers"] = map[string]any{

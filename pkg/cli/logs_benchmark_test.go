@@ -5,7 +5,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/agentlogs"
 )
 
 // Sample log content for benchmarking
@@ -41,46 +41,46 @@ tool result: {"id": 123, "body": "Issue content"}
 
 // BenchmarkParseClaudeLog benchmarks Claude log parsing
 func BenchmarkParseClaudeLog(b *testing.B) {
-	engine := &workflow.ClaudeEngine{}
+	decode := agentlogs.Lookup("claude")
 
 	for b.Loop() {
-		_ = engine.ParseLogMetrics(sampleClaudeLog, false)
+		_ = decode(sampleClaudeLog, false)
 	}
 }
 
 // BenchmarkParseClaudeLog_Large benchmarks parsing large Claude log file
 func BenchmarkParseClaudeLog_Large(b *testing.B) {
-	engine := &workflow.ClaudeEngine{}
+	decode := agentlogs.Lookup("claude")
 
 	for b.Loop() {
-		_ = engine.ParseLogMetrics(largeClaudeLog, false)
+		_ = decode(largeClaudeLog, false)
 	}
 }
 
 // BenchmarkParseCopilotLog benchmarks Copilot log parsing
 func BenchmarkParseCopilotLog(b *testing.B) {
-	engine := &workflow.CopilotEngine{}
+	decode := agentlogs.Lookup("copilot")
 
 	for b.Loop() {
-		_ = engine.ParseLogMetrics(sampleCopilotLog, false)
+		_ = decode(sampleCopilotLog, false)
 	}
 }
 
 // BenchmarkParseCopilotLog_Large benchmarks parsing large Copilot log file
 func BenchmarkParseCopilotLog_Large(b *testing.B) {
-	engine := &workflow.CopilotEngine{}
+	decode := agentlogs.Lookup("copilot")
 
 	for b.Loop() {
-		_ = engine.ParseLogMetrics(largeCopilotLog, false)
+		_ = decode(largeCopilotLog, false)
 	}
 }
 
 // BenchmarkParseCodexLog benchmarks Codex log parsing
 func BenchmarkParseCodexLog(b *testing.B) {
-	engine := &workflow.CodexEngine{}
+	decode := agentlogs.Lookup("codex")
 
 	for b.Loop() {
-		_ = engine.ParseLogMetrics(sampleCodexLog, false)
+		_ = decode(sampleCodexLog, false)
 	}
 }
 
@@ -93,10 +93,10 @@ func BenchmarkParseCodexLog_WithErrors(b *testing.B) {
 ] tool github.get_repository(...)
 ] success in 1.2s`
 
-	engine := &workflow.CodexEngine{}
+	decode := agentlogs.Lookup("codex")
 
 	for b.Loop() {
-		_ = engine.ParseLogMetrics(logWithErrors, false)
+		_ = decode(logWithErrors, false)
 	}
 }
 
@@ -199,7 +199,7 @@ func BenchmarkExtractJSONMetrics(b *testing.B) {
 	jsonLine := `{"type":"usage","input_tokens":1000,"output_tokens":500,"cost":0.015}`
 
 	for b.Loop() {
-		_ = workflow.ExtractJSONMetrics(jsonLine, false)
+		_ = agentlogs.ExtractJSONMetrics(jsonLine, false)
 	}
 }
 
@@ -208,6 +208,6 @@ func BenchmarkExtractJSONMetrics_Complex(b *testing.B) {
 	jsonLine := `{"type":"result","total_input_tokens":5000,"total_output_tokens":2500,"cost":0.075,"metadata":{"tool_calls":["github.issue_read","github.add_comment"],"duration_ms":1500}}`
 
 	for b.Loop() {
-		_ = workflow.ExtractJSONMetrics(jsonLine, false)
+		_ = agentlogs.ExtractJSONMetrics(jsonLine, false)
 	}
 }

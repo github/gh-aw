@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,8 +50,8 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 		t.Run(permission, func(t *testing.T) {
 			data := &WorkflowData{
 				Model: "copilot/claude-haiku-4.5", Permissions: permission,
-				EngineConfig:       &EngineConfig{ID: "claude"},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				EngineConfig: &EngineConfig{ID: "claude"},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}
 			env := engine.buildClaudeCommandEnv(data)
 			assert.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])
@@ -168,9 +169,9 @@ func TestClaudeCopilotRequiresSandbox(t *testing.T) {
 	data := &WorkflowData{
 		Model:        "copilot/claude-haiku-4.5",
 		EngineConfig: &EngineConfig{ID: "claude"},
-		Features:     map[string]any{"dangerously-disable-sandbox-agent": true},
-		SandboxConfig: &SandboxConfig{
-			Agent: &AgentSandboxConfig{Disabled: true},
+		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		},
 	}
 	require.ErrorContains(t, validateSandboxConfig(data), "requires the agent sandbox")
@@ -182,11 +183,11 @@ func TestCopilotRequiresSandboxForLegacyEngine(t *testing.T) {
 	for _, engine := range []string{"claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:       engine,
-				Model:    "copilot/claude-haiku-4.5",
-				Features: map[string]any{"dangerously-disable-sandbox-agent": true},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{Disabled: true},
+				AI:    engine,
+				Model: "copilot/claude-haiku-4.5",
+				Slices: FeatureSlices{
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 				},
 			}
 			require.ErrorContains(t, validateSandboxConfig(data), "requires the agent sandbox")

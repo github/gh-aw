@@ -52,7 +52,7 @@ func workClearExecute(t *testing.T, extra ...string) (workClearResult, error) {
 
 func workClearRead(t *testing.T, queue *workQueueGitRemote) workqueue.Projection {
 	t.Helper()
-	state, err := workqueue.ReplayLog([]byte(queue.read(t)))
+	state, err := workqueue.ReplayLog(t.Context(), []byte(queue.read(t)))
 	require.NoError(t, err)
 	return state
 }
@@ -62,8 +62,7 @@ func workClearTail(t *testing.T, queue *workQueueGitRemote, prefix string) []wor
 	t.Helper()
 	ledger := queue.read(t)
 	require.True(t, strings.HasPrefix(ledger, prefix), "clear rewrote ledger history")
-	commits, err := workqueue.Parse([]byte(ledger))
-	require.NoError(t, err)
+	commits := workQueueParseCommits(t, ledger)
 	return commits[strings.Count(prefix, "\n"):]
 }
 

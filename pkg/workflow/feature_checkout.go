@@ -32,7 +32,7 @@ func (c *Compiler) resolveCheckout(
 
 	resolved := checkout.Resolve(mainCfg, importedCfgs, checkout.Options{
 		ContentsIsNone:        checkoutSkipDefaultFromPermissions(frontmatter["permissions"]),
-		PullRequestTargetOnly: workflowData.IsPullRequestTarget,
+		PullRequestTargetOnly: workflowData.Triggers.pullRequestTargetOnly(),
 	})
 
 	if resolved.WarnSkipDefaultWithoutCheckouts {
@@ -44,11 +44,5 @@ func (c *Compiler) resolveCheckout(
 	}
 
 	workflowData.Slices.Checkout = resolved
-	// Keep WorkflowData checkout compatibility fields populated until 02b
-	// switches downstream readers onto workflowData.Slices.Checkout.
-	workflowData.CheckoutConfigs = resolved.Entries
-	workflowData.CheckoutDisabled = resolved.Disabled
-	workflowData.CheckoutExplicitlyDisabled = resolved.ExplicitlyDisabled
-	workflowData.CheckoutSkipDefault = resolved.SkipDefault
 	return nil
 }

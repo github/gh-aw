@@ -53,7 +53,7 @@ func (m *LSPManager) CopilotLSPServers() map[string]LSPServerConfig {
 //
 // For npm-based servers the generated install command respects the workflow's
 // runtime-manager settings:
-//   - workflowData.RunInstallScripts (runtimes.node.run-install-scripts) controls
+//   - workflowData.Slices.Runtimes.RunInstallScripts (runtimes.node.run-install-scripts) controls
 //     whether NPM_CONFIG_IGNORE_SCRIPTS is injected (default: scripts disabled).
 //   - resolveRuntimeCooldown (runtimes.node.cooldown) controls whether
 //     NPM_CONFIG_MIN_RELEASE_AGE is injected (default: cooldown enabled).
@@ -62,7 +62,7 @@ func (m *LSPManager) CopilotLSPServers() map[string]LSPServerConfig {
 func (m *LSPManager) GenerateInstallSteps(workflowData *WorkflowData) []GitHubActionStep {
 	var pins LSPInstallPins
 	if workflowData != nil {
-		pins = workflowData.lspPins
+		pins = workflowData.Slices.LSP.Pins
 	}
 	return m.generateInstallSteps(workflowData, false, pins)
 }
@@ -79,7 +79,7 @@ func (m *LSPManager) generateInstallSteps(workflowData *WorkflowData, isolated b
 	runInstallScripts := false
 	cooldownEnabled := true
 	if workflowData != nil {
-		runInstallScripts = workflowData.RunInstallScripts
+		runInstallScripts = workflowData.Slices.Runtimes.RunInstallScripts
 		cooldownEnabled = resolveRuntimeCooldown(workflowData, "node")
 	}
 

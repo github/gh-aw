@@ -195,8 +195,3 @@ func extractToolsMapFromFrontmatter(frontmatter map[string]any) map[string]any {
 func extractMCPServersMapFromFrontmatter(frontmatter map[string]any) map[string]any {
 	return ExtractMapField(frontmatter, "mcp-servers")
 }
-
-// extractRuntimesMapFromFrontmatter extracts runtimes section from frontmatter map
-func extractRuntimesMapFromFrontmatter(frontmatter map[string]any) map[string]any {
-	return ExtractMapField(frontmatter, "runtimes")
-}

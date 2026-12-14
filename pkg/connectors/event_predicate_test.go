@@ -3,12 +3,12 @@ package connectors
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,14 +38,7 @@ func checkEventPredicateConformance(t *testing.T, data []byte) {
 	}
 	module, err := filepath.Abs("../../actions/setup/js/event_predicate.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), "node", "-e", `
-const assert = require("node:assert/strict");
-const runtime = require(process.argv[1]);
-const cases = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-for (const test of cases) {
-  assert.equal(runtime.validEventPredicate(test.rule), true, test.name);
-  assert.deepEqual(runtime.evaluateEventPredicate(test.rule,test.payload), {matched:test.matched,known:test.known},test.name);
-}`, module)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "event_predicate_check_event_predicate_conformance.cjs"), module)
 	command.Stdin = strings.NewReader(string(data))
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

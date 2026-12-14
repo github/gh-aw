@@ -30,70 +30,91 @@ function isInternalSidecarHost(domainKey) {
  * Firewall log format: timestamp client_ip:port domain dest_ip:port proto method status decision url user_agent
  */
 
+/**
+ * Aggregates all *.log files in logsDir and returns the Markdown summary,
+ * or null when logsDir is missing or has no log files.
+ * @param {string} logsDir
+ * @param {(message: string) => void} [info]
+ * @returns {string | null}
+ */
+function summarizeFirewallLogsDir(logsDir, info = () => {}) {
+  if (!fs.existsSync(logsDir)) {
+    info(`No firewall logs directory found at: ${logsDir}`);
+    return null;
+  }
+
+  // Find all .log files
+  const files = fs.readdirSync(logsDir).filter(file => file.endsWith(".log"));
+
+  if (files.length === 0) {
+    info(`No firewall log files found in: ${logsDir}`);
+    return null;
+  }
+
+  info(`Found ${files.length} firewall log file(s)`);
+
+  // Parse all log files and aggregate results
+  let totalRequests = 0;
+  let allowedRequests = 0;
+  let blockedRequests = 0;
+  const allowedDomains = new Set();
+  const blockedDomains = new Set();
+  const requestsByDomain = new Map();
+
+  for (const file of files) {
+    const filePath = path.join(logsDir, file);
+    info(`Parsing firewall log: ${file}`);
+
+    const content = fs.readFileSync(filePath, "utf8");
+    const lines = content.split("\n").filter(line => line.trim());
+
+    const result = analyzeFirewallLogLines(lines);
+    totalRequests += result.totalRequests;
+    allowedRequests += result.allowedRequests;
+    blockedRequests += result.blockedRequests;
+    for (const domain of result.allowedDomains) {
+      allowedDomains.add(domain);
+    }
+    for (const domain of result.blockedDomains) {
+      blockedDomains.add(domain);
+    }
+    for (const [domain, stats] of result.requestsByDomain) {
+      if (!requestsByDomain.has(domain)) {
+        requestsByDomain.set(domain, { allowed: 0, blocked: 0 });
+      }
+      const existing = requestsByDomain.get(domain);
+      existing.allowed += stats.allowed;
+      existing.blocked += stats.blocked;
+    }
+  }
+
+  return generateFirewallSummary({
+    totalRequests,
+    allowedRequests,
+    blockedRequests,
+    allowedDomains: Array.from(allowedDomains).sort(),
+    blockedDomains: Array.from(blockedDomains).sort(),
+    requestsByDomain,
+  });
+}
+
+/**
+ * Go bridge entry point.
+ * @param {{logs_dir: string}} request
+ * @returns {{markdown: string}}
+ */
+function summarize(request) {
+  return { markdown: summarizeFirewallLogsDir(request.logs_dir) ?? "" };
+}
+
 async function main() {
   try {
     // Get the firewall logs directory path - awf writes logs to /tmp/gh-aw/sandbox/firewall/logs
     const squidLogsDir = `/tmp/gh-aw/sandbox/firewall/logs/`;
-
-    if (!fs.existsSync(squidLogsDir)) {
-      core.info(`No firewall logs directory found at: ${squidLogsDir}`);
+    const summary = summarizeFirewallLogsDir(squidLogsDir, message => core.info(message));
+    if (summary === null) {
       return;
     }
-
-    // Find all access.log files
-    const files = fs.readdirSync(squidLogsDir).filter(file => file.endsWith(".log"));
-
-    if (files.length === 0) {
-      core.info(`No firewall log files found in: ${squidLogsDir}`);
-      return;
-    }
-
-    core.info(`Found ${files.length} firewall log file(s)`);
-
-    // Parse all log files and aggregate results
-    let totalRequests = 0;
-    let allowedRequests = 0;
-    let blockedRequests = 0;
-    const allowedDomains = new Set();
-    const blockedDomains = new Set();
-    const requestsByDomain = new Map();
-
-    for (const file of files) {
-      const filePath = path.join(squidLogsDir, file);
-      core.info(`Parsing firewall log: ${file}`);
-
-      const content = fs.readFileSync(filePath, "utf8");
-      const lines = content.split("\n").filter(line => line.trim());
-
-      const result = analyzeFirewallLogLines(lines);
-      totalRequests += result.totalRequests;
-      allowedRequests += result.allowedRequests;
-      blockedRequests += result.blockedRequests;
-      for (const domain of result.allowedDomains) {
-        allowedDomains.add(domain);
-      }
-      for (const domain of result.blockedDomains) {
-        blockedDomains.add(domain);
-      }
-      for (const [domain, stats] of result.requestsByDomain) {
-        if (!requestsByDomain.has(domain)) {
-          requestsByDomain.set(domain, { allowed: 0, blocked: 0 });
-        }
-        const existing = requestsByDomain.get(domain);
-        existing.allowed += stats.allowed;
-        existing.blocked += stats.blocked;
-      }
-    }
-
-    // Generate step summary
-    const summary = generateFirewallSummary({
-      totalRequests,
-      allowedRequests,
-      blockedRequests,
-      allowedDomains: Array.from(allowedDomains).sort(),
-      blockedDomains: Array.from(blockedDomains).sort(),
-      requestsByDomain,
-    });
 
     await core.summary.addRaw(summary).write();
     core.info("Firewall log summary generated successfully");
@@ -294,6 +315,8 @@ if (typeof module !== "undefined" && module.exports) {
     analyzeFirewallLogLines,
     generateFirewallSummary,
     isInternalSidecarHost,
+    summarizeFirewallLogsDir,
+    summarize,
     main,
   };
 }

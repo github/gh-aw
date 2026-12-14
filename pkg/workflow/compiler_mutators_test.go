@@ -194,17 +194,17 @@ Body
 
 	// Plugin resolution reads the compiler context directly and returns the cancellation error.
 	pluginData := &WorkflowData{
-		Plugins: []string{"octo-org/canceled-plugin@v1"},
+		Slices: testPluginSlices("octo-org/canceled-plugin@v1"),
 	}
 	err = c.resolveFrontmatterPluginRefs(pluginData)
 	require.ErrorIs(t, err, context.Canceled)
 
 	// Skill resolution reads the compiler context directly and warns without invoking gh.
-	skillData := newTestSkillWorkflowData([]string{"octo-org/canceled-skill@v1"})
+	skillData := &WorkflowData{Slices: testSkillSlices("octo-org/canceled-skill@v1")}
 	stderr := withCapturedStderr(t, func() {
 		c.resolveFrontmatterSkillRefs(skillData, "canceled.md")
 	})
-	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Skills[0])
+	assert.Equal(t, "octo-org/canceled-skill@v1", skillData.Slices.Skills.References[0].Skill)
 	assert.Contains(t, stderr, context.Canceled.Error())
 
 	// Artifact retention mapping resolution propagates the caller context.

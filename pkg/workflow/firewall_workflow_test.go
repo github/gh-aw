@@ -25,17 +25,17 @@ func TestFirewallWorkflowNetworkConfiguration(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "claude",
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Allowed:  []string{"claude"},
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 		Tools: map[string]any{
 			"web-fetch": nil,
 		},
 	}
 
 	t.Run("example.com is not in default allowed domains", func(t *testing.T) {
-		allowedDomains := GetAllowedDomains(workflowData.NetworkPermissions)
+		allowedDomains := GetAllowedDomains(&workflowData.Slices.Network)
 		for _, domain := range allowedDomains {
 			if domain == "example.com" {
 				t.Error("example.com should not be in the default allowed domains list")

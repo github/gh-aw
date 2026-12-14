@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	featurememory "github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +22,7 @@ func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 		return strings.Join(steps, "")
 	}
 	require.NotContains(t, render(), "GH_AW_REPORT_EVALS_FAILURE")
-	data.AdaptiveRouting = true
+	data.Slices.ModelPolicy.AdaptiveRouting = true
 	require.Contains(t, render(), "GH_AW_REPORT_EVALS_FAILURE: ${{ needs.agent.result == 'success' }}")
 	data.Slices.Evals = evals.Config{}
 	require.Contains(t, render(), `GH_AW_REPORT_EVALS_FAILURE: "false"`)
@@ -31,8 +32,8 @@ func TestConclusionMemorySaveEnvironment(t *testing.T) {
 	compiler := NewCompiler()
 	for _, memories := range [][]RepoMemoryEntry{nil, {{ID: "default"}, {ID: "notes"}}} {
 		data := &WorkflowData{
-			SafeOutputs:      &SafeOutputsConfig{},
-			RepoMemoryConfig: &RepoMemoryConfig{Memories: memories},
+			SafeOutputs: &SafeOutputsConfig{},
+			Slices:      FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: memories}}},
 		}
 		job, err := compiler.buildConclusionJob(data, "agent", nil)
 		require.NoError(t, err)

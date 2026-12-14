@@ -21,14 +21,8 @@ func (c *Compiler) resolveActivationCredentials(
 	if err != nil {
 		return err
 	}
-	// Non-workflow Markdown imports may declare arbitrary non-mapping `on:` metadata
-	// (such as `on: true`); ignore non-mapping values on imports while still decoding
-	// every imported `on:` mapping through activationcredentials.Decode.
-	importedCfgs, err := decodeImportedSections(importsResult, "on", func(section any) (activationcredentials.Config, error) {
-		if _, ok := section.(map[string]any); !ok {
-			return activationcredentials.Config{}, nil
-		}
-		return activationcredentials.Decode(section)
+	importedCfgs, err := decodeImportedOnMappings(importsResult, func(onMap map[string]any) (activationcredentials.Config, error) {
+		return activationcredentials.Decode(onMap)
 	})
 	if err != nil {
 		return err

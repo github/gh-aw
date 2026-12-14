@@ -18,13 +18,13 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 	t.Run("includes build-tools image when topology is arc-dind and firewall enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			AI: "claude",
-			NetworkPermissions: &NetworkPermissions{
+
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: awfImageTag,
 				},
-			},
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -38,12 +38,12 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 	t.Run("excludes build-tools image when topology is not arc-dind", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			AI: "claude",
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: awfImageTag,
 				},
-			},
+			}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -73,13 +73,13 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 		customTag := "0.27.5"
 		workflowData := &WorkflowData{
 			AI: "copilot",
-			NetworkPermissions: &NetworkPermissions{
+
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: customTag,
 				},
-			},
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)

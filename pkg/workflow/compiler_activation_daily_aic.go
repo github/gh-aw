@@ -136,8 +136,8 @@ func (c *Compiler) buildActivationDailyAICGuardrailStep(data *WorkflowData) []st
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_ID: %q\n", data.WorkflowID))
 	steps = append(steps, "          GH_AW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n")
 	steps = append(steps, "          GH_AW_WORKFLOW_DISPATCH_AW_CONTEXT: ${{ github.event.inputs.aw_context || '' }}\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_HAS_SLASH_COMMAND: %q\n", strconv.FormatBool(len(data.Command) > 0)))
-	steps = append(steps, fmt.Sprintf("          GH_AW_HAS_LABEL_COMMAND: %q\n", strconv.FormatBool(len(data.LabelCommand) > 0)))
+	steps = append(steps, fmt.Sprintf("          GH_AW_HAS_SLASH_COMMAND: %q\n", strconv.FormatBool(data.Slices.Commands.Slash.Enabled())))
+	steps = append(steps, fmt.Sprintf("          GH_AW_HAS_LABEL_COMMAND: %q\n", strconv.FormatBool(data.Slices.Commands.Label.Enabled())))
 	steps = append(steps, fmt.Sprintf("          GH_AW_GITHUB_TOKEN: %s\n", c.resolveDailyAICToken(data)))
 	steps = append(steps, buildTemplatableIntEnvVar(maxDailyAICreditsEnvVar, dailyAICLimitPtr(data))...)
 	if daily.Backend != "" {
@@ -179,8 +179,8 @@ func (c *Compiler) buildDailyAICScanObservationRestoreStep(data *WorkflowData) [
 		fmt.Sprintf("        if: %s\n", admissionDailyAICFallbackIfExpr),
 		fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)),
 		"        env:\n",
-		fmt.Sprintf("          GH_AW_HAS_SLASH_COMMAND: %q\n", strconv.FormatBool(len(data.Command) > 0)),
-		fmt.Sprintf("          GH_AW_HAS_LABEL_COMMAND: %q\n", strconv.FormatBool(len(data.LabelCommand) > 0)),
+		fmt.Sprintf("          GH_AW_HAS_SLASH_COMMAND: %q\n", strconv.FormatBool(data.Slices.Commands.Slash.Enabled())),
+		fmt.Sprintf("          GH_AW_HAS_LABEL_COMMAND: %q\n", strconv.FormatBool(data.Slices.Commands.Label.Enabled())),
 		"        with:\n",
 		fmt.Sprintf("          github-token: %s\n", c.resolveDailyAICToken(data)),
 		"          script: |\n",
@@ -195,15 +195,15 @@ func (c *Compiler) buildDailyAICScanObservationRestoreStep(data *WorkflowData) [
 // daily AIC backend. It prefers the memory with id "default" and otherwise
 // falls back to the first configured memory.
 func dailyAICRepoMemoryEntry(data *WorkflowData) (RepoMemoryEntry, bool) {
-	if data == nil || !data.Slices.DailyAICredits.UsesRepoMemory() || data.RepoMemoryConfig == nil {
+	if data == nil || !data.Slices.DailyAICredits.UsesRepoMemory() || data.Slices.Memory.Repo == nil {
 		return RepoMemoryEntry{}, false
 	}
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.Slices.Memory.Repo.Memories {
 		if memory.ID == dailyAICDefaultRepoMemoryID {
 			return memory, true
 		}
 	}
-	return firstRepoMemoryEntry(data.RepoMemoryConfig.Memories)
+	return firstRepoMemoryEntry(data.Slices.Memory.Repo.Memories)
 }
 
 func firstRepoMemoryEntry(memories []RepoMemoryEntry) (RepoMemoryEntry, bool) {
@@ -242,12 +242,12 @@ func (c *Compiler) buildDailyAICRepoMemoryCloneStep(memory RepoMemoryEntry) []st
 	}
 	memoryDir := dailyAICRepoMemoryDir(memory)
 	token := "${{ github.token }}"
-	if memory.githubApp(PermissionRead) != nil {
+	if memory.GitHubAppForRead() != nil {
 		token = repoMemoryAppToken(memory, PermissionRead)
 	}
 	var steps []string
 	condition := admissionDailyAICFallbackIfExpr
-	if memory.githubApp(PermissionRead) != nil {
+	if memory.GitHubAppForRead() != nil {
 		steps = append(steps, c.buildRepoMemoryAppTokenMintStep(memory, PermissionRead, string(constants.ActivationJobName), condition)...)
 	}
 	if targetCondition := repoMemoryAppTargetCondition(memory, PermissionRead); targetCondition != "" {
@@ -276,8 +276,8 @@ func appendDailyAICContinueOnError(steps []string, data *WorkflowData) []string 
 }
 
 func dailyAICMaxCreditsEnvValue(data *WorkflowData) string {
-	if data.EngineConfig != nil && data.EngineConfig.MaxAICredits != 0 {
-		return strconv.Quote(strconv.FormatInt(data.EngineConfig.MaxAICredits, 10))
+	if data != nil && data.Slices.Budgets.MaxAICredits.Numeric != 0 {
+		return strconv.Quote(strconv.FormatInt(data.Slices.Budgets.MaxAICredits.Numeric, 10))
 	}
 	return compilerenv.BuildDefaultMaxAICreditsExpression(strconv.FormatInt(constants.DefaultMaxAICredits, 10))
 }

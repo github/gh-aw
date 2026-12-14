@@ -5,9 +5,25 @@ package workflow
 import (
 	"testing"
 
+	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
+
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
 )
+
+func TestWorkflowDispatchConcurrencyWarningForTrialInput(t *testing.T) {
+	c := NewCompiler()
+	c.SetTrialMode(true)
+	data, err := c.ParseWorkflowString("---\non:\n  issues:\n    types: [opened]\nengine: copilot\n---\nReview.\n", "trial.md")
+	require.NoError(t, err)
+	data.SafeOutputs = &SafeOutputsConfig{}
+	output := testutil.CaptureStderr(t, func() {
+		c.emitGeneralToolWarnings(data, "trial.md")
+	})
+	assert.Contains(t, output, "workflow_dispatch workflow has no concurrency.job-discriminator")
+	assert.Empty(t, data.Triggers.dispatchInputs)
+}
 
 func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {
 	tests := []struct {
@@ -77,8 +93,10 @@ func TestWorkflowDispatchConcurrencyWarning(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
+			var frontmatter map[string]any
+			require.NoError(t, yaml.Unmarshal([]byte(tt.on), &frontmatter))
 			workflowData := &WorkflowData{
-				On:                          tt.on,
+				Triggers:                    summarizeTriggers(frontmatter),
 				ConcurrencyJobDiscriminator: tt.discriminator,
 			}
 			if tt.safeOutputs {

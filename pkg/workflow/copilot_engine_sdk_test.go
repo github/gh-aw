@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
 
 func containsEnvValue(stepContent, key, value string) bool {
@@ -132,7 +133,7 @@ func TestCopilotEngineExecutionStepsWithCopilotSDKCloudHypervisorBindHost(t *tes
 		EngineConfig: &EngineConfig{
 			CopilotSDK: true,
 		},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}},
+		Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}}},
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
@@ -206,8 +207,10 @@ func TestCopilotEngineExecutionStepsWithCopilotSDKMaxToolDenialsOverride(t *test
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
 		EngineConfig: &EngineConfig{
-			CopilotSDK:     true,
-			MaxToolDenials: "${{ inputs.max-tool-denials }}",
+			CopilotSDK: true,
+		},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxToolDenials: "${{ inputs.max-tool-denials }}"},
 		},
 	}
 

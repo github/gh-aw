@@ -655,7 +655,7 @@ func TestDispatchWorkflowCrossRepoInHandlerConfig(t *testing.T) {
 func TestWorkflowCallDispatchRepoFallsBackWhenActivationOutputMissing(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		On: "on:\n  workflow_call:\n",
+		Triggers: TriggerSummary{YAML: "on:\n  workflow_call:\n"},
 		SafeOutputs: &SafeOutputsConfig{
 			DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}},
 		},

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 )
 
 func TestCollectSideRepoTargets(t *testing.T) {
@@ -27,7 +28,7 @@ func TestCollectSideRepoTargets(t *testing.T) {
 		{
 			name: "workflow without checkout returns empty",
 			workflows: []*WorkflowData{
-				{Name: "wf", CheckoutConfigs: nil},
+				{Name: "wf"},
 			},
 			expectedRepos: nil,
 		},
@@ -35,67 +36,67 @@ func TestCollectSideRepoTargets(t *testing.T) {
 			name: "nil workflow entry is ignored",
 			workflows: []*WorkflowData{
 				nil,
-				{Name: "wf", CheckoutConfigs: nil},
+				{Name: "wf"},
 			},
 			expectedRepos: nil,
 		},
 		{
 			name: "checkout without current:true is ignored",
 			workflows: []*WorkflowData{
-				{Name: "wf", CheckoutConfigs: []*CheckoutConfig{
+				{Name: "wf", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: "org/repo", Current: false},
-				}},
+				}}}},
 			},
 			expectedRepos: nil,
 		},
 		{
 			name: "checkout with current:true and static repo is detected",
 			workflows: []*WorkflowData{
-				{Name: "wf", CheckoutConfigs: []*CheckoutConfig{
+				{Name: "wf", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: "my-org/main-repo", Current: true, GitHubToken: "${{ secrets.GH_AW_MAIN_REPO_TOKEN }}"},
-				}},
+				}}}},
 			},
 			expectedRepos: []string{"my-org/main-repo"},
 		},
 		{
 			name: "expression-based repository is skipped",
 			workflows: []*WorkflowData{
-				{Name: "wf", CheckoutConfigs: []*CheckoutConfig{
+				{Name: "wf", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: "${{ inputs.target_repo }}", Current: true},
-				}},
+				}}}},
 			},
 			expectedRepos: nil,
 		},
 		{
 			name: "empty repository is skipped",
 			workflows: []*WorkflowData{
-				{Name: "wf", CheckoutConfigs: []*CheckoutConfig{
+				{Name: "wf", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: "", Current: true},
-				}},
+				}}}},
 			},
 			expectedRepos: nil,
 		},
 		{
 			name: "duplicate repos across workflows are deduplicated",
 			workflows: []*WorkflowData{
-				{Name: "wf1", CheckoutConfigs: []*CheckoutConfig{
+				{Name: "wf1", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: "my-org/main-repo", Current: true},
-				}},
-				{Name: "wf2", CheckoutConfigs: []*CheckoutConfig{
+				}}}},
+				{Name: "wf2", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: "my-org/main-repo", Current: true},
-				}},
+				}}}},
 			},
 			expectedRepos: []string{"my-org/main-repo"},
 		},
 		{
 			name: "multiple distinct repos are all detected",
 			workflows: []*WorkflowData{
-				{Name: "wf1", CheckoutConfigs: []*CheckoutConfig{
+				{Name: "wf1", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: "org/repo-a", Current: true},
-				}},
-				{Name: "wf2", CheckoutConfigs: []*CheckoutConfig{
+				}}}},
+				{Name: "wf2", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: "org/repo-b", Current: true},
-				}},
+				}}}},
 			},
 			expectedRepos: []string{"org/repo-a", "org/repo-b"},
 		},
@@ -129,14 +130,14 @@ func TestCollectSideRepoTargets(t *testing.T) {
 
 	t.Run("non-empty token is preferred when same repo appears multiple times", func(t *testing.T) {
 		workflows := []*WorkflowData{
-			{Name: "wf1", CheckoutConfigs: []*CheckoutConfig{
+			{Name: "wf1", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				// First appearance has no token.
 				{Repository: "my-org/shared-repo", Current: true, GitHubToken: ""},
-			}},
-			{Name: "wf2", CheckoutConfigs: []*CheckoutConfig{
+			}}}},
+			{Name: "wf2", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				// Second appearance provides a token — should win.
 				{Repository: "my-org/shared-repo", Current: true, GitHubToken: "${{ secrets.SHARED_TOKEN }}"},
-			}},
+			}}}},
 		}
 
 		targets := collectSideRepoTargets(workflows)
@@ -156,9 +157,9 @@ func TestCollectSideRepoTargets(t *testing.T) {
 			Repositories: []string{"target-repo"},
 		}
 		workflows := []*WorkflowData{
-			{Name: "wf", CheckoutConfigs: []*CheckoutConfig{
+			{Name: "wf", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "my-org/target-repo", Current: true, GitHubApp: app},
-			}},
+			}}}},
 		}
 
 		targets := collectSideRepoTargets(workflows)
@@ -183,14 +184,14 @@ func TestCollectSideRepoTargets(t *testing.T) {
 			Owner:      "my-org",
 		}
 		workflows := []*WorkflowData{
-			{Name: "wf1", CheckoutConfigs: []*CheckoutConfig{
+			{Name: "wf1", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				// First appearance has no auth.
 				{Repository: "my-org/shared-repo", Current: true},
-			}},
-			{Name: "wf2", CheckoutConfigs: []*CheckoutConfig{
+			}}}},
+			{Name: "wf2", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				// Second appearance has github-app — should win.
 				{Repository: "my-org/shared-repo", Current: true, GitHubApp: app},
-			}},
+			}}}},
 		}
 
 		targets := collectSideRepoTargets(workflows)
@@ -212,14 +213,14 @@ func TestCollectSideRepoTargets(t *testing.T) {
 			Owner:      "my-org",
 		}
 		workflows := []*WorkflowData{
-			{Name: "wf1", CheckoutConfigs: []*CheckoutConfig{
+			{Name: "wf1", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				// First appearance has github-app.
 				{Repository: "my-org/shared-repo", Current: true, GitHubApp: app},
-			}},
-			{Name: "wf2", CheckoutConfigs: []*CheckoutConfig{
+			}}}},
+			{Name: "wf2", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				// Second appearance has a token — should not override the already-set app.
 				{Repository: "my-org/shared-repo", Current: true, GitHubToken: "${{ secrets.TOKEN }}"},
-			}},
+			}}}},
 		}
 
 		targets := collectSideRepoTargets(workflows)
@@ -237,15 +238,15 @@ func TestCollectSideRepoTargets(t *testing.T) {
 
 	t.Run("multiple repos preserve first-seen discovery order", func(t *testing.T) {
 		workflows := []*WorkflowData{
-			{Name: "wf1", CheckoutConfigs: []*CheckoutConfig{
+			{Name: "wf1", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "org/first-repo", Current: true},
-			}},
-			{Name: "wf2", CheckoutConfigs: []*CheckoutConfig{
+			}}}},
+			{Name: "wf2", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "org/second-repo", Current: true},
-			}},
-			{Name: "wf3", CheckoutConfigs: []*CheckoutConfig{
+			}}}},
+			{Name: "wf3", Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "org/third-repo", Current: true},
-			}},
+			}}}},
 		}
 
 		targets := collectSideRepoTargets(workflows)
@@ -404,13 +405,13 @@ func TestGenerateSideRepoMaintenanceWorkflow(t *testing.T) {
 		workflowDataList := []*WorkflowData{
 			{
 				Name: "side-repo-workflow",
-				CheckoutConfigs: []*CheckoutConfig{
+				Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{
 						Repository:  "my-org/target-repo",
 						Current:     true,
 						GitHubToken: "${{ secrets.GH_AW_TARGET_TOKEN }}",
 					},
-				},
+				}}},
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{
 						Expires: 48,
@@ -508,12 +509,12 @@ func TestGenerateSideRepoMaintenanceWorkflow(t *testing.T) {
 		workflowDataList := []*WorkflowData{
 			{
 				Name: "side-repo-no-expires",
-				CheckoutConfigs: []*CheckoutConfig{
+				Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{
 						Repository: "org/no-expires-repo",
 						Current:    true,
 					},
-				},
+				}}},
 				// No expires configured — standard maintenance won't be generated.
 			},
 		}
@@ -562,12 +563,12 @@ func TestGenerateSideRepoMaintenanceWorkflow(t *testing.T) {
 		workflowDataList := []*WorkflowData{
 			{
 				Name: "dynamic-repo-workflow",
-				CheckoutConfigs: []*CheckoutConfig{
+				Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{
 						Repository: "${{ inputs.target_repo }}",
 						Current:    true,
 					},
-				},
+				}}},
 			},
 		}
 
@@ -599,9 +600,9 @@ func TestGenerateSideRepoMaintenanceWorkflow(t *testing.T) {
 		workflowDataList := []*WorkflowData{
 			{
 				Name: "side-repo-with-expires",
-				CheckoutConfigs: []*CheckoutConfig{
+				Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: repoSlug, Current: true},
-				},
+				}}},
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues: &CreateIssuesConfig{Expires: 48},
 				},
@@ -655,9 +656,9 @@ func TestGenerateSideRepoMaintenanceWorkflow(t *testing.T) {
 		workflowDataList := []*WorkflowData{
 			{
 				Name: "new-workflow",
-				CheckoutConfigs: []*CheckoutConfig{
+				Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
 					{Repository: "new-org/new-repo", Current: true},
-				},
+				}}},
 			},
 		}
 

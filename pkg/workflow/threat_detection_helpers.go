@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
 
 var threatLog = logger.New("workflow:threat_detection")
@@ -208,7 +209,6 @@ func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID stri
 		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
 		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
 	}
-	applyDetectorProxyLimit(data, d, engineID)
 	if engineID == "codex" && d.EngineConfig.LLMProvider == "" &&
 		(isOpenAIWIFWithAWF(d) || isAzureOIDCWithAWF(d) || NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub) {
 		d.EngineConfig.LLMProvider = LLMProviderOpenAI
@@ -223,10 +223,11 @@ func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID stri
 	if d.EngineConfig.APITarget == "" && !explicitAPITarget && data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
 		d.EngineConfig.APITarget = data.EngineConfig.APITarget
 	}
-	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.MaxAICredits != 0 {
-		d.EngineConfig.MaxAICredits = data.SafeOutputs.ThreatDetection.MaxAICredits
+	d.Slices.Budgets = buildDetectionBudgets(data)
+	if d.EngineConfig.deprecatedMaxTurns != "" {
+		d.Slices.Budgets.MaxTurns = d.EngineConfig.deprecatedMaxTurns
 	}
-	inheritDetectionTurnCacheMisses(data, d.EngineConfig)
+	applyDetectorProxyLimit(data, d, engineID)
 	if d.EngineConfig.HarnessMaxRetries == "" {
 		d.EngineConfig.HarnessMaxRetries = "0"
 	}
@@ -245,9 +246,7 @@ func applyDetectorProxyLimit(data, d *WorkflowData, engineID string) {
 		// Preserve the built-in proxy default unless a turn limit was requested.
 		return
 	}
-	if d.EngineConfig.MaxRuns <= 0 || d.EngineConfig.MaxRuns > limit {
-		d.EngineConfig.MaxRuns = limit
-	}
+	d.Slices.Budgets.MaxRuns = limit
 }
 
 // resolveExternalDetectorEngineConfig determines the EngineConfig used to install and
@@ -296,12 +295,8 @@ func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *E
 
 func resetDetectionEngineTaskSettings(config *EngineConfig) {
 	config.Agent = ""
-	config.MaxTurns = ""
-	config.MaxRuns = 0
-	config.MaxAICredits = 0
+	config.deprecatedMaxTurns = ""
 	config.MaxContinuations = 0
-	config.MaxToolCalls = ""
-	config.MaxToolDenials = ""
 	config.Cwd = ""
 	config.Concurrency = ""
 	config.CopilotSDK = false
@@ -337,23 +332,26 @@ func cloneThreatDetectionEngineConfig(data *WorkflowData, engineID string, sourc
 	return &cloned
 }
 
-// inheritDetectionTurnCacheMisses propagates the workflow's top-level
-// max-turn-cache-misses guardrail (AWF apiProxy.maxCacheMisses) into the detection
-// engine config. The guardrail describes a property of the configured LLM provider
-// (how reliably it reports prompt-cache reads), so it must apply to every job that
-// talks to that provider. Without this the detection job silently falls back to the
-// compile-time default and fails closed with max_cache_misses_exceeded on providers
-// that report cache reads only intermittently, even when the workflow raised the limit.
+// buildDetectionBudgets constructs an isolated budgets.Config for a threat
+// detection run containing only the detector's own max-ai-credits override and
+// the workflow's max-turn-cache-misses guardrail (AWF apiProxy.maxCacheMisses).
 //
-// Unlike max-turns, this is not a budget: detection keeps its own invocation cap
-// (like max-ai-credits) so a tightly capped agent job cannot starve detection.
-func inheritDetectionTurnCacheMisses(data *WorkflowData, detectionConfig *EngineConfig) {
-	if data == nil || data.EngineConfig == nil || detectionConfig == nil {
-		return
+// The cache-miss guardrail describes a property of the configured LLM provider
+// (how reliably it reports prompt-cache reads), so it must apply to every job
+// that talks to that provider. Unlike max-turns, this is not a budget: detection
+// keeps its own invocation cap (like max-ai-credits) so a tightly capped agent
+// job cannot starve detection.
+func buildDetectionBudgets(data *WorkflowData) budgets.Config {
+	if data == nil {
+		return budgets.Config{}
 	}
-	if detectionConfig.MaxTurnCacheMisses <= 0 {
-		detectionConfig.MaxTurnCacheMisses = data.EngineConfig.MaxTurnCacheMisses
+	cfg := budgets.Config{
+		MaxTurnCacheMisses: data.Slices.Budgets.MaxTurnCacheMisses,
 	}
+	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.MaxAICredits != 0 {
+		cfg.MaxAICredits = budgets.CreditLimit{Numeric: data.SafeOutputs.ThreatDetection.MaxAICredits}
+	}
+	return cfg
 }
 
 // engineCoreSecretVarNames returns the secret-backed env var names for the given engine ID
@@ -413,7 +411,7 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.
-	if engineID != detectionEngineID && len(data.ModelMappings[data.Model]) > 0 {
+	if engineID != detectionEngineID && len(data.Slices.ModelPolicy.Aliases[data.Model]) > 0 {
 		return ""
 	}
 	if engineID == detectionEngineID || (isThreatDetectionCapableEngineID(detectionEngineID) &&

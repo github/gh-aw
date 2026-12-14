@@ -16,13 +16,13 @@ const cloudHypervisorAgentAcceptanceSetupActionSHA = "26e5d7e7d2345ae4c8dfa3d901
 
 func cloudHypervisorAgentAcceptanceData() *WorkflowData {
 	data := cloudHypervisorEnclaveWorkflowData(false, true)
-	data.Features = map[string]any{cloudHypervisorAgentAcceptanceFeature: true}
+	data.Slices.WorkflowPolicy.Features = map[string]any{cloudHypervisorAgentAcceptanceFeature: true}
 	data.EngineConfig = &EngineConfig{ID: cloudHypervisorAgentAcceptanceEngine}
 	data.WorkflowID = cloudHypervisorAgentAcceptanceWorkflowID
 	data.If = cloudHypervisorAgentAcceptanceCondition
-	data.Slices.Enclaves.WorkflowDispatchOnly = true
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
-	data.NetworkPermissions.Firewall.Version = cloudHypervisorAgentAcceptanceAWFVersion
+	data.Triggers.dispatchOnly = true
+	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+	data.Slices.Network.Firewall.Version = cloudHypervisorAgentAcceptanceAWFVersion
 	enclave := data.Slices.Enclaves.Entries[0]
 	enclave.Agent = &AgentEnclaveConfig{
 		Engine:           cloudHypervisorAgentAcceptanceEngine,
@@ -69,7 +69,7 @@ func TestResolveEnclavesWorkflowDispatchOnly(t *testing.T) {
 			cfg, err := resolveEnclaves(fm)
 			require.NoError(t, err)
 			require.True(t, cfg.Enabled())
-			assert.Equal(t, tt.want, cfg.WorkflowDispatchOnly)
+			assert.Equal(t, tt.want, summarizeTriggers(fm).dispatchOnly)
 		})
 	}
 
@@ -77,7 +77,6 @@ func TestResolveEnclavesWorkflowDispatchOnly(t *testing.T) {
 		cfg, err := resolveEnclaves(map[string]any{"on": "workflow_dispatch"})
 		require.NoError(t, err)
 		assert.False(t, cfg.Enabled())
-		assert.False(t, cfg.WorkflowDispatchOnly)
 	})
 }
 
@@ -89,14 +88,16 @@ func TestValidateCloudHypervisorAgentAcceptance(t *testing.T) {
 	}{
 		{"acceptance", func(*WorkflowData) {}, ""},
 		{"wrapped condition", func(d *WorkflowData) { d.If = "${{ " + d.If + " }}" }, ""},
-		{"no opt-in", func(d *WorkflowData) { d.Features = nil }, "features.cloud-hypervisor-agent-acceptance"},
-		{"false opt-in", func(d *WorkflowData) { d.Features[cloudHypervisorAgentAcceptanceFeature] = false }, "features.cloud-hypervisor-agent-acceptance"},
-		{"string opt-in", func(d *WorkflowData) { d.Features[cloudHypervisorAgentAcceptanceFeature] = "true" }, "features.cloud-hypervisor-agent-acceptance"},
+		{"no opt-in", func(d *WorkflowData) { d.Slices.WorkflowPolicy.Features = nil }, "features.cloud-hypervisor-agent-acceptance"},
+		{"false opt-in", func(d *WorkflowData) { d.Slices.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature] = false }, "features.cloud-hypervisor-agent-acceptance"},
+		{"string opt-in", func(d *WorkflowData) {
+			d.Slices.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature] = "true"
+		}, "features.cloud-hypervisor-agent-acceptance"},
 		{"wrong identity", func(d *WorkflowData) { d.WorkflowID = "other" }, "requires workflow"},
 		{"missing condition", func(d *WorkflowData) { d.If = "" }, "requires workflow"},
 		{"fork condition", func(d *WorkflowData) { d.If = strings.ReplaceAll(d.If, "github/gh-aw-firewall", "octo/fork") }, "requires workflow"},
 		{"tag condition", func(d *WorkflowData) { d.If = strings.ReplaceAll(d.If, "'branch'", "'tag'") }, "requires workflow"},
-		{"not dispatch-only", func(d *WorkflowData) { d.Slices.Enclaves.WorkflowDispatchOnly = false }, "without other triggers"},
+		{"not dispatch-only", func(d *WorkflowData) { d.Triggers.dispatchOnly = false }, "without other triggers"},
 		{"ignores raw frontmatter triggers", func(d *WorkflowData) {
 			d.RawFrontmatter = map[string]any{"on": "push"}
 		}, ""},
@@ -120,9 +121,9 @@ func TestValidateCloudHypervisorAgentAcceptance(t *testing.T) {
 		{"task", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Agent.MaxTaskBytes = 4097 }, "agent.max-task-bytes: 4096"},
 		{"requests", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Agent.MaxModelRequests = 9 }, "agent.max-model-requests: 8"},
 		{"tokens", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Agent.MaxModelTokens = 2049 }, "agent.max-model-tokens: 2048"},
-		{"old version", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Version = "v0.28.61" }, "version: v0.28.62"},
-		{"latest version", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Version = "latest" }, "version: v0.28.62"},
-		{"branch version", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Version = "main" }, "version: v0.28.62"},
+		{"old version", func(d *WorkflowData) { d.Slices.Network.Firewall.Version = "v0.28.61" }, "version: v0.28.62"},
+		{"latest version", func(d *WorkflowData) { d.Slices.Network.Firewall.Version = "latest" }, "version: v0.28.62"},
+		{"branch version", func(d *WorkflowData) { d.Slices.Network.Firewall.Version = "main" }, "version: v0.28.62"},
 		{"image", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Image = "custom:latest" }, ".image is incompatible"},
 		{"dynamic", func(d *WorkflowData) {
 			dynamic := dynamicEnclaveWorkflowData().Slices.Enclaves.Entries[0]
@@ -138,9 +139,9 @@ func TestValidateCloudHypervisorAgentAcceptance(t *testing.T) {
 		}, "scoped executor bearer handoff"},
 		{"Docker enclave", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Runtime = "docker" }, "cannot be mixed"},
 		{"implicit enclave runtime", func(d *WorkflowData) { d.Slices.Enclaves.Entries[0].Runtime = "" }, "cannot be mixed"},
-		{"DinD", func(d *WorkflowData) { d.SandboxConfig.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
-		{"Docker override", func(d *WorkflowData) { d.SandboxConfig.Agent.Args = []string{"--container-runtime=docker"} }, "requires --container-runtime cloud-hypervisor"},
-		{"disabled proxy", func(d *WorkflowData) { d.SandboxConfig.Agent.Args = []string{"--no-enable-api-proxy"} }, "requires the API proxy"},
+		{"DinD", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
+		{"Docker override", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Args = []string{"--container-runtime=docker"} }, "requires --container-runtime cloud-hypervisor"},
+		{"disabled proxy", func(d *WorkflowData) { d.Slices.Sandbox.Agent.Args = []string{"--no-enable-api-proxy"} }, "requires the API proxy"},
 		{"missing route", func(d *WorkflowData) {
 			d.EngineConfig = &EngineConfig{ID: "copilot", Env: map[string]string{"COPILOT_GITHUB_TOKEN": ""}}
 		}, "configured Copilot API proxy provider route"},

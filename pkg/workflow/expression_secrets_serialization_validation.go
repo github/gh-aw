@@ -179,15 +179,19 @@ func runsOnSecretsSerializationExpressions(workflowData *WorkflowData) []string 
 // In strict mode this returns an error; in non-strict mode it emits a warning to
 // stderr and increments the compiler warning count.
 func (c *Compiler) validateSecretsSerializationExpressions(workflowData *WorkflowData) error {
-	effectiveStrict := c.effectiveStrictMode(workflowData.RawFrontmatter)
+	effectiveStrict := c.workflowStrict(workflowData)
 	expressionSecretsSerializationLog.Printf(
 		"Validating secrets serialization expressions (strictMode=%t, effectiveStrictMode=%t)",
 		c.strictMode,
 		effectiveStrict,
 	)
 
+	frontmatter, err := workflowData.authoredFrontmatter()
+	if err != nil {
+		return err
+	}
 	allFound := findSecretsSerializationExpressions(workflowData.MarkdownContent)
-	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(workflowData.RawFrontmatter)...)
+	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(frontmatter)...)
 	allFound = append(allFound, runsOnSecretsSerializationExpressions(workflowData)...)
 	allFound = append(allFound, observabilitySecretsSerializationExpressions(workflowData)...)
 

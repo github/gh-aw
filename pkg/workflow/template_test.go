@@ -117,7 +117,7 @@ func TestGenerateInterpolationAndTemplateStep_SystemPromptOptIn(t *testing.T) {
 	assert.Contains(t, yaml.String(), "await main();")
 	assert.NotContains(t, yaml.String(), "GH_AW_SYSTEM_PROMPT_MODE")
 
-	data.Features = map[string]any{systemPromptFeature: "eager"}
+	data.Slices.WorkflowPolicy.Features = map[string]any{systemPromptFeature: "eager"}
 	yaml.Reset()
 	compiler.generateInterpolationAndTemplateStep(&yaml, nil, data, false)
 	assert.Contains(t, yaml.String(), "GH_AW_SYSTEM_PROMPT_OPT_IN: \"true\"")

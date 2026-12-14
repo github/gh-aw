@@ -10,18 +10,24 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 	safeOutputs := &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	mcpScripts := &MCPScriptsConfig{
+	mcpScripts := MCPScriptsConfig{
 		Tools: map[string]*MCPScriptToolConfig{
 			"hello": {Name: "hello", Script: "return 'ok';"},
 		},
 	}
+	mcpScriptsSlices := FeatureSlices{MCPScripts: mcpScripts}
 	enclaveSlices := FeatureSlices{Enclaves: enclaves.Config{Entries: []*EnclaveConfig{{Script: &ScriptEnclaveConfig{}}}}}
+	enclaveAndMCPScriptsSlices := FeatureSlices{
+		Enclaves:   enclaveSlices.Enclaves,
+		MCPScripts: mcpScripts,
+	}
 	customTools := map[string]any{
 		"custom": map[string]any{"type": "http", "url": "http://localhost:8080"},
 	}
@@ -42,7 +48,7 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			name: "agy empty infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: &Tools{CLIProxy: false},
-				SafeOutputs: &SafeOutputsConfig{}, MCPScripts: &MCPScriptsConfig{},
+				SafeOutputs: &SafeOutputsConfig{},
 			},
 		},
 		{
@@ -56,21 +62,21 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			name: "agy mcpscripts only",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: &Tools{CLIProxy: false},
-				MCPScripts: mcpScripts,
+				Slices: mcpScriptsSlices,
 			},
 		},
 		{
 			name: "agy both infrastructure servers",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: &Tools{CLIProxy: false},
-				SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				SafeOutputs: safeOutputs, Slices: mcpScriptsSlices,
 			},
 		},
 		{
 			name: "agy nil parsed tools keeps native infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)},
-				SafeOutputs:  safeOutputs, MCPScripts: mcpScripts,
+				SafeOutputs:  safeOutputs, Slices: mcpScriptsSlices,
 			},
 		},
 		{
@@ -84,14 +90,14 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			name: "agy preserves enclave and custom with infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: NewTools(customTools),
-				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
 			},
 		},
 		{
 			name: "agy explicit cli proxy excludes all mounted servers",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: &Tools{CLIProxy: true},
-				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
 			},
 			expected: []string{enclaveMCPServerName, "custom", constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
 		},
@@ -100,9 +106,9 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
 				ParsedTools:  &Tools{CLIProxy: true},
-				lspMCPExtensions: map[string]string{
+				Slices: FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{
 					".ts": "typescript",
-				},
+				}}},
 			},
 			expected: []string{lspMCPServerName},
 		},
@@ -110,39 +116,39 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			name: "other engine without cli proxy keeps infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)}, ParsedTools: &Tools{CLIProxy: false},
-				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
 			},
 		},
 		{
 			name: "other engine explicit cli proxy excludes all mounted servers",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)}, ParsedTools: &Tools{CLIProxy: true},
-				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
 			},
 			expected: []string{enclaveMCPServerName, "custom", constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
 		},
 		{
 			name: "nil engine keeps infrastructure without cli proxy",
-			data: &WorkflowData{ParsedTools: &Tools{CLIProxy: false}, SafeOutputs: safeOutputs, MCPScripts: mcpScripts},
+			data: &WorkflowData{ParsedTools: &Tools{CLIProxy: false}, SafeOutputs: safeOutputs, Slices: mcpScriptsSlices},
 		},
 		{
 			name: "engine ID alone does not exclude infrastructure",
-			data: &WorkflowData{EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, SafeOutputs: safeOutputs, MCPScripts: mcpScripts},
+			data: &WorkflowData{EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, SafeOutputs: safeOutputs, Slices: mcpScriptsSlices},
 		},
 		{
 			name: "arbitrary engine keeps native infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "custom-capability-engine"}, ParsedTools: NewTools(customTools),
-				Tools: customTools, Slices: enclaveSlices, SafeOutputs: safeOutputs, MCPScripts: mcpScripts,
+				Tools: customTools, Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
 			},
 		},
 		{
 			name: "native infrastructure works without engine config",
-			data: &WorkflowData{SafeOutputs: safeOutputs, MCPScripts: mcpScripts},
+			data: &WorkflowData{SafeOutputs: safeOutputs, Slices: mcpScriptsSlices},
 		},
 		{
 			name:     "nil engine explicit cli proxy excludes infrastructure",
-			data:     &WorkflowData{ParsedTools: &Tools{CLIProxy: true}, SafeOutputs: safeOutputs, MCPScripts: mcpScripts},
+			data:     &WorkflowData{ParsedTools: &Tools{CLIProxy: true}, SafeOutputs: safeOutputs, Slices: mcpScriptsSlices},
 			expected: infra,
 		},
 	}
@@ -156,9 +162,9 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 
 func TestLSPMCPAddsRestrictedBashGrant(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig:     &EngineConfig{ID: string(constants.CopilotEngine)},
-		ParsedTools:      &Tools{CLIProxy: true},
-		lspMCPExtensions: map[string]string{".ts": "typescript"},
+		EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
+		ParsedTools:  &Tools{CLIProxy: true},
+		Slices:       FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 		Tools: map[string]any{
 			"bash":      []any{"echo"},
 			"cli-proxy": true,
@@ -390,9 +396,11 @@ func TestBuildMCPCLIPromptSection_PromptFileUsesNonHeadingLabels(t *testing.T) {
 
 func TestBuildMCPCLIPromptSection_UsesBaseTemplateWithoutSafeOutputs(t *testing.T) {
 	data := &WorkflowData{
-		MCPScripts: &MCPScriptsConfig{
-			Tools: map[string]*MCPScriptToolConfig{
-				"hello": {Name: "hello", Script: "return 'ok';"},
+		Slices: FeatureSlices{
+			MCPScripts: MCPScriptsConfig{
+				Tools: map[string]*MCPScriptToolConfig{
+					"hello": {Name: "hello", Script: "return 'ok';"},
+				},
 			},
 		},
 	}

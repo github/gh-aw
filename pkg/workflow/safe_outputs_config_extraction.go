@@ -9,8 +9,8 @@ package workflow
 // MCP tool schemas for Safe Outputs are managed through a hybrid approach:
 //
 // ### Static Schemas (30+ built-in safe output types)
-// Defined in: pkg/workflow/js/safe_outputs_tools.json
-// - Embedded at compile time via //go:embed directive in pkg/workflow/js.go
+// Defined in: actions/setup/js/safe_outputs_tools.json
+// - Embedded at compile time as setup.SafeOutputsTools
 // - Contains complete MCP tool definitions with inputSchema for all built-in types
 // - Examples: create_issue, create_pull_request, add_comment, update_project, etc.
 // - Accessed via GetSafeOutputsToolsJSON() function
@@ -441,7 +441,7 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 	// Force-disable threat detection when samples replay is active: the replay driver
 	// emits synthetic outputs solely for deterministic end-to-end tests, and running
 	// an LLM-backed detection pass would defeat that determinism.
-	if config != nil && c.samplesEnabled(frontmatter) && config.ThreatDetection != nil {
+	if config != nil && c.useSamples && config.ThreatDetection != nil {
 		safeOutputsConfigLog.Print("Disabling threat-detection because samples replay is enabled")
 		config.ThreatDetection = nil
 	}

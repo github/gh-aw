@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -42,8 +44,8 @@ func TestInlinePromptImportsStripConstantReferences(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.markdownPath = filepath.Join(root, "agent.md")
 	chunks, _, err := compiler.processOrderedPromptImports(&WorkflowData{
-		InlinedImports: true,
-		PromptImports:  []parser.PromptImportEntry{{ImportPath: ".github/workflows/shared.md"}},
+		Slices:        FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
+		PromptImports: []parser.PromptImportEntry{{ImportPath: ".github/workflows/shared.md"}},
 	})
 	require.NoError(t, err)
 	require.Contains(t, strings.Join(chunks, "\n"), "Shared prompt.")
@@ -96,7 +98,7 @@ func TestPromptImportRereadsRetainResolvedBase(t *testing.T) {
 
 				c := NewCompiler()
 				c.markdownPath = filepath.Join(base, "main.md")
-				data := &WorkflowData{InlinedImports: true}
+				data := &WorkflowData{Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}}}
 				if ordered {
 					data.PromptImports = []parser.PromptImportEntry{{ImportPath: importPath}}
 				} else {
@@ -202,9 +204,9 @@ func TestProcessOrderedPromptImports(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := NewCompiler()
 			data := &WorkflowData{
-				PromptImports:  tt.promptImports,
-				ImportInputs:   tt.importInputs,
-				InlinedImports: tt.inlinedImports,
+				PromptImports: tt.promptImports,
+				ImportInputs:  tt.importInputs,
+				Slices:        FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
 			}
 			if tt.markdownPath != "" {
 				c.markdownPath = tt.markdownPath
@@ -264,7 +266,7 @@ func TestProcessOrderedPromptImportsFileReadFallback(t *testing.T) {
 		PromptImports: []parser.PromptImportEntry{
 			{ImportPath: ".github/workflows/nonexistent.md"},
 		},
-		InlinedImports: true,
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
 	}
 
 	chunks, _, err := c.processOrderedPromptImports(data)
@@ -325,7 +327,7 @@ func TestProcessLegacyPromptImports(t *testing.T) {
 				ImportedMarkdown: tt.importedMarkdown,
 				ImportPaths:      tt.importPaths,
 				ImportInputs:     tt.importInputs,
-				InlinedImports:   tt.inlinedImports,
+				Slices:           FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
 			}
 
 			chunks, _, err := c.processLegacyPromptImports(data)
@@ -379,8 +381,8 @@ func TestProcessLegacyPromptImportsInlinedFromDisk(t *testing.T) {
 	c.markdownPath = mainMdPath
 
 	data := &WorkflowData{
-		ImportPaths:    []string{".github/workflows/shared.md"},
-		InlinedImports: true,
+		ImportPaths: []string{".github/workflows/shared.md"},
+		Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
 	}
 
 	chunks, _, err := c.processLegacyPromptImports(data)
@@ -407,8 +409,8 @@ func TestProcessLegacyPromptImportsInlinedFallback(t *testing.T) {
 	c.markdownPath = filepath.Join(workflowsDir, "main.md")
 
 	data := &WorkflowData{
-		ImportPaths:    []string{".github/workflows/nonexistent.md"},
-		InlinedImports: true,
+		ImportPaths: []string{".github/workflows/nonexistent.md"},
+		Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
 	}
 
 	chunks, _, err := c.processLegacyPromptImports(data)
@@ -428,7 +430,7 @@ func TestEnrichExpressionMappings(t *testing.T) {
 		inlinePrompt         bool
 		inlinedImports       bool
 		mainWorkflowMarkdown string
-		experiments          map[string][]string
+		experiments          experiments.Config
 		initialMappings      []*ExpressionMapping
 		beforeActivationJobs []string
 		wantMappingCount     int
@@ -439,7 +441,6 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         false,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "",
-			experiments:          nil,
 			initialMappings:      nil,
 			wantMappingCount:     0,
 		},
@@ -448,7 +449,7 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         false,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "",
-			experiments:          map[string][]string{"ab-test": {"control", "variant"}},
+			experiments:          testExperiment("ab-test", "control", "variant"),
 			initialMappings:      nil,
 			wantMappingCount:     1,
 		},
@@ -457,7 +458,6 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         false,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "",
-			experiments:          nil,
 			initialMappings: []*ExpressionMapping{
 				{EnvVar: "GH_AW_EXISTING", Content: "github.actor", Original: "${{ github.actor }}"},
 			},
@@ -469,7 +469,6 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         true,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "Uses ${{ github.event.issue.number }}",
-			experiments:          nil,
 			initialMappings:      nil,
 			// In inline mode, expressions from main markdown are NOT extracted here
 			// (they're handled in buildMainWorkflowPromptChunks instead)
@@ -480,7 +479,6 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         false,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "Issue: ${{ github.event.issue.number }}",
-			experiments:          nil,
 			initialMappings:      nil,
 			wantMappingCount:     1,
 		},
@@ -492,9 +490,11 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			c.inlinePrompt = tt.inlinePrompt
 
 			data := &WorkflowData{
-				InlinedImports:       tt.inlinedImports,
+				Slices: FeatureSlices{
+					WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports},
+					Experiments:    tt.experiments,
+				},
 				MainWorkflowMarkdown: tt.mainWorkflowMarkdown,
-				Experiments:          tt.experiments,
 			}
 
 			result, err := c.enrichExpressionMappings(data, tt.initialMappings, tt.beforeActivationJobs)
@@ -591,7 +591,7 @@ func TestBuildMainWorkflowPromptChunks(t *testing.T) {
 			c.markdownPath = tt.markdownPath
 
 			data := &WorkflowData{
-				InlinedImports:       tt.inlinedImports,
+				Slices:               FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
 				MainWorkflowMarkdown: tt.mainWorkflowMarkdown,
 			}
 
@@ -635,7 +635,7 @@ func TestBuildMainWorkflowPromptChunksExpressionExtraction(t *testing.T) {
 	c.markdownPath = ".github/workflows/test.md"
 
 	data := &WorkflowData{
-		InlinedImports:       false,
+		Slices:               FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: false}},
 		MainWorkflowMarkdown: "Issue number: ${{ github.event.issue.number }}",
 	}
 

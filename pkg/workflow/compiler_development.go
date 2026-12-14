@@ -31,9 +31,9 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	before := result
 	defer logDryRunWorkflowChanges(&before, &result)
 	result.Slices.TriggerAccess = result.Slices.TriggerAccess.DryRun()
-	applyDryRunCommands(&result)
+	result.Slices.Commands = result.Slices.Commands.DryRun()
 	result.Slices.ActivationChecks = result.Slices.ActivationChecks.DryRun()
-	applyDryRunModelPolicy(&result)
+	result.Slices.ModelPolicy = result.Slices.ModelPolicy.DryRun()
 	result.Tools = maps.Clone(data.Tools)
 	if github, configured := result.Tools["github"]; configured && github != false {
 		config, ok := github.(map[string]any)
@@ -54,7 +54,7 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 		}
 		result.ParsedTools = &tools
 	}
-	applyDryRunMemory(&result)
+	result.Slices.Memory = result.Slices.Memory.DryRun()
 	return &result
 }
 

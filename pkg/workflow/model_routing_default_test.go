@@ -94,9 +94,8 @@ func TestCompileDefaultModelRouting_RuntimeIncompatibleUnchanged(t *testing.T) {
 
 	t.Run("legacy-security runtime stays excluded", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-			SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables}}},
 		}
 		require.Nil(t, modelRoutingRuntimeCompatibility(data), "AWF routes the runc legacy-security runtime explicitly")
 		require.NotEmpty(t, defaultModelRoutingIneligibility(data))
@@ -125,7 +124,7 @@ func TestModelRoutingDockerSocketExposingMount(t *testing.T) {
 	} {
 		t.Run(mount, func(t *testing.T) {
 			agent := &AgentSandboxConfig{Mounts: []string{mount}}
-			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: agent}}
+			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: agent}}}
 			got := modelRoutingDockerSocketExposingMount(data, agent)
 			if exposed {
 				require.Equal(t, mount, got)
@@ -137,7 +136,7 @@ func TestModelRoutingDockerSocketExposingMount(t *testing.T) {
 
 	t.Run("mounts are not emitted for cloud-hypervisor", func(t *testing.T) {
 		agent := &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor, Mounts: []string{"/var/run:/docker-run:ro"}}
-		data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: agent}}
+		data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: agent}}}
 		require.Empty(t, modelRoutingDockerSocketExposingMount(data, agent))
 	})
 }

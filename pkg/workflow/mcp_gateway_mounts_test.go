@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,9 +20,9 @@ func TestMCPGatewayDefaultMounts(t *testing.T) {
 	ensureDefaultMCPGatewayConfig(workflowData)
 
 	// Verify that default mounts are set
-	require.NotNil(t, workflowData.SandboxConfig, "SandboxConfig should not be nil")
-	require.NotNil(t, workflowData.SandboxConfig.MCP, "MCP gateway config should not be nil")
-	require.NotEmpty(t, workflowData.SandboxConfig.MCP.Mounts, "Default mounts should be set")
+	require.True(t, workflowData.Slices.Sandbox.Configured(), "Sandbox config should be configured")
+	require.NotNil(t, workflowData.Slices.Sandbox.MCP, "MCP gateway config should not be nil")
+	require.NotEmpty(t, workflowData.Slices.Sandbox.MCP.Mounts, "Default mounts should be set")
 
 	// Check that the default mounts include the expected values
 	expectedMounts := []string{
@@ -30,7 +31,7 @@ func TestMCPGatewayDefaultMounts(t *testing.T) {
 		"${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:rw",
 		"${RUNNER_TEMP}/gh-aw/safeoutputs:${RUNNER_TEMP}/gh-aw/safeoutputs:rw",
 	}
-	assert.Equal(t, expectedMounts, workflowData.SandboxConfig.MCP.Mounts, "Default mounts should match expected values")
+	assert.Equal(t, expectedMounts, workflowData.Slices.Sandbox.MCP.Mounts, "Default mounts should match expected values")
 }
 
 // TestMCPGatewayCustomMounts tests that custom mounts can override defaults
@@ -41,20 +42,20 @@ func TestMCPGatewayCustomMounts(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{
-			MCP: &MCPGatewayRuntimeConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
+			MCP: &sandbox.MCPConfig{
 				Mounts: customMounts,
 			},
-		},
+		}},
 	}
 
 	// Ensure default MCP gateway config is set (should not override custom mounts)
 	ensureDefaultMCPGatewayConfig(workflowData)
 
 	// Verify that custom mounts are preserved
-	require.NotNil(t, workflowData.SandboxConfig, "SandboxConfig should not be nil")
-	require.NotNil(t, workflowData.SandboxConfig.MCP, "MCP gateway config should not be nil")
-	require.Equal(t, customMounts, workflowData.SandboxConfig.MCP.Mounts, "Custom mounts should be preserved")
+	require.True(t, workflowData.Slices.Sandbox.Configured(), "Sandbox config should be configured")
+	require.NotNil(t, workflowData.Slices.Sandbox.MCP, "MCP gateway config should not be nil")
+	require.Equal(t, customMounts, workflowData.Slices.Sandbox.MCP.Mounts, "Custom mounts should be preserved")
 }
 
 func TestMCPGatewayCustomMountsWithUploadAssets(t *testing.T) {
@@ -64,11 +65,11 @@ func TestMCPGatewayCustomMountsWithUploadAssets(t *testing.T) {
 	}
 
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{
-			MCP: &MCPGatewayRuntimeConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
+			MCP: &sandbox.MCPConfig{
 				Mounts: customMounts,
 			},
-		},
+		}},
 		SafeOutputs: &SafeOutputsConfig{
 			UploadAssets: &UploadAssetsConfig{},
 		},
@@ -76,8 +77,8 @@ func TestMCPGatewayCustomMountsWithUploadAssets(t *testing.T) {
 
 	ensureDefaultMCPGatewayConfig(workflowData)
 
-	require.Contains(t, workflowData.SandboxConfig.MCP.Mounts, safeOutputsMount, "Safe outputs mount should be added when upload assets is enabled")
-	require.Len(t, workflowData.SandboxConfig.MCP.Mounts, len(customMounts)+1, "Should preserve custom mounts and add safe outputs mount")
+	require.Contains(t, workflowData.Slices.Sandbox.MCP.Mounts, safeOutputsMount, "Safe outputs mount should be added when upload assets is enabled")
+	require.Len(t, workflowData.Slices.Sandbox.MCP.Mounts, len(customMounts)+1, "Should preserve custom mounts and add safe outputs mount")
 }
 
 // TestMCPGatewayMountsInDockerCommand tests the docker command generation with mounts

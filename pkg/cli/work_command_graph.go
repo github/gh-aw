@@ -22,18 +22,21 @@ func workGraphCommand() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			pool, _ := cmd.Flags().GetString("pool")
-			var state workqueue.Projection
+			var markdown string
 			var err error
 			if cmd.Flags().Changed("file") {
-				state, err = workGraphReadFile(cmd)
+				data, readErr := workGraphReadFile(cmd)
+				if readErr != nil {
+					return readErr
+				}
+				markdown, err = workqueue.RenderLog(cmd.Context(), data, pool)
 			} else {
-				state, err = workRead(cmd)
+				markdown, err = workBranch(cmd).Render(cmd.Context(), pool)
 			}
 			if err != nil {
 				return err
 			}
-			workGraphLog.Printf("render pool=%s works=%d", pool, len(state.Works))
-			markdown := workqueue.RenderPool(state, pool)
+			workGraphLog.Printf("render pool=%s", pool)
 			return workPrint(cmd, map[string]any{"pool": pool, "markdown": markdown}, strings.TrimSuffix(markdown, "\n"))
 		},
 	}
@@ -42,10 +45,10 @@ func workGraphCommand() *cobra.Command {
 	return cmd
 }
 
-func workGraphReadFile(cmd *cobra.Command) (state workqueue.Projection, retErr error) {
+func workGraphReadFile(cmd *cobra.Command) (data []byte, retErr error) {
 	path, _ := cmd.Flags().GetString("file")
 	if path == "" {
-		return state, errors.New("--file requires a path or -")
+		return nil, errors.New("--file requires a path or -")
 	}
 	var reader io.Reader
 	if path == "-" {
@@ -53,7 +56,7 @@ func workGraphReadFile(cmd *cobra.Command) (state workqueue.Projection, retErr e
 	} else {
 		file, err := os.Open(path)
 		if err != nil {
-			return state, err
+			return nil, err
 		}
 		defer func() {
 			if closeErr := file.Close(); closeErr != nil {
@@ -64,10 +67,10 @@ func workGraphReadFile(cmd *cobra.Command) (state workqueue.Projection, retErr e
 	}
 	data, err := io.ReadAll(io.LimitReader(reader, workqueue.LedgerBytes+1))
 	if err != nil {
-		return state, err
+		return nil, err
 	}
 	if len(data) > workqueue.LedgerBytes {
-		return state, fmt.Errorf("resource_limit: ledger exceeds %d bytes", workqueue.LedgerBytes)
+		return nil, fmt.Errorf("resource_limit: ledger exceeds %d bytes", workqueue.LedgerBytes)
 	}
-	return workqueue.ReplayLog(data)
+	return data, nil
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
@@ -70,7 +71,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 
 	// ── Network section ──────────────────────────────────────────────────────
-	if config.AllowedDomains != "" || (config.WorkflowData != nil && config.WorkflowData.NetworkPermissions != nil && config.WorkflowData.NetworkPermissions.ExplicitlyDefined) {
+	if config.AllowedDomains != "" || (config.WorkflowData != nil && config.WorkflowData.Slices.Network.ExplicitlyDefined) {
 		allowList := buildAWFAllowDomains(splitDomainList(config.AllowedDomains))
 		awfConfig.Network = &AWFNetworkConfig{
 			AllowDomains: allowList,
@@ -79,7 +80,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 	// Blocked domains (if configured in the workflow)
 	if config.WorkflowData != nil {
-		blockedDomainsStr := formatBlockedDomains(config.WorkflowData.NetworkPermissions)
+		blockedDomainsStr := formatBlockedDomains(&config.WorkflowData.Slices.Network)
 		if blockedDomainsStr != "" {
 			if awfConfig.Network == nil {
 				awfConfig.Network = &AWFNetworkConfig{}
@@ -102,13 +103,11 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	// ── Filesystem section ───────────────────────────────────────────────────
 	if config.WorkflowData != nil && config.WorkflowData.codexDetectorAWFSandbox {
 		awfConfig.Filesystem = &AWFFilesystemConfig{AllowWrite: []string{detectorCandidateDir}}
-	} else if config.WorkflowData != nil &&
-		config.WorkflowData.SandboxConfig != nil &&
-		config.WorkflowData.SandboxConfig.Agent != nil &&
-		config.WorkflowData.SandboxConfig.Agent.Config != nil &&
-		config.WorkflowData.SandboxConfig.Agent.Config.Filesystem != nil &&
-		config.WorkflowData.SandboxConfig.Agent.Config.Filesystem.AllowWrite != nil {
-		allowWrite := config.WorkflowData.SandboxConfig.Agent.Config.Filesystem.AllowWrite
+	} else if agent := getAgentConfig(config.WorkflowData); agent != nil &&
+		agent.Config != nil &&
+		agent.Config.Filesystem != nil &&
+		agent.Config.Filesystem.AllowWrite != nil {
+		allowWrite := agent.Config.Filesystem.AllowWrite
 		if awfEmitsFilesystemAllowWrite(config.WorkflowData, firewallConfig) {
 			awfConfig.Filesystem = &AWFFilesystemConfig{AllowWrite: allowWrite}
 			awfConfigLog.Printf("Filesystem section: %d writable path(s)", len(allowWrite))
@@ -132,22 +131,25 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	// BuildAWFCommand (see injectMaxAICreditsExpression in awf_helpers.go).
 	maxAICredits := int64(0)
 	maxRuns := constants.DefaultMaxRuns
-	// GetMaxTurnCacheMisses handles nil receiver and env-var fallback, so pre-init
-	// via the nil receiver avoids a redundant os.Getenv when EngineConfig is set.
-	maxTurnCacheMisses := (*EngineConfig)(nil).GetMaxTurnCacheMisses()
-	if config.WorkflowData != nil && config.WorkflowData.EngineConfig != nil {
-		if config.WorkflowData.EngineConfig.MaxAICredits != 0 {
-			maxAICredits = config.WorkflowData.EngineConfig.MaxAICredits
+	maxTurnCacheMisses := compilerenv.ResolveDefaultMaxTurnCacheMisses(constants.DefaultMaxTurnCacheMisses)
+	if config.WorkflowData != nil {
+		budgetCfg := config.WorkflowData.Slices.Budgets
+		if budgetCfg.MaxAICredits.Numeric != 0 {
+			maxAICredits = budgetCfg.MaxAICredits.Numeric
 		}
-		maxRuns = config.WorkflowData.EngineConfig.GetMaxRuns()
-		maxTurnCacheMisses = config.WorkflowData.EngineConfig.GetMaxTurnCacheMisses()
+		if budgetCfg.MaxRuns > 0 {
+			maxRuns = budgetCfg.MaxRuns
+		}
+		if budgetCfg.MaxTurnCacheMisses > 0 {
+			maxTurnCacheMisses = budgetCfg.MaxTurnCacheMisses
+		}
 	}
 
 	// Newer AWF versions can steer using the hard credit cap and the time
 	// deadline even when the per-run credit budget is disabled.
 	enableTokenSteering := maxAICredits >= 0 || awfVersionAtLeast(firewallConfig, constants.AWFSteeringWithoutBudgetMinVersion)
-	if config.WorkflowData != nil && config.WorkflowData.SandboxConfig != nil && config.WorkflowData.SandboxConfig.Agent != nil && config.WorkflowData.SandboxConfig.Agent.TokenSteering != nil {
-		enableTokenSteering = *config.WorkflowData.SandboxConfig.Agent.TokenSteering
+	if agent := getAgentConfig(config.WorkflowData); agent != nil && agent.TokenSteering != nil {
+		enableTokenSteering = *agent.TokenSteering
 	}
 	if maxAICredits < 0 {
 		// Negative signals "disabled" — omit the budget from the AWF config.
@@ -330,10 +332,10 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 
 	// ── Models section (nested under apiProxy per AWF config schema) ──────────
 	// Keep engine.model-catalog: false self-contained on gh-aw by omitting apiProxy.models.
-	if config.WorkflowData != nil && len(config.WorkflowData.ModelMappings) > 0 &&
+	if config.WorkflowData != nil && len(config.WorkflowData.Slices.ModelPolicy.Aliases) > 0 &&
 		(config.WorkflowData.EngineConfig == nil || !config.WorkflowData.EngineConfig.ModelCatalogDisabled) {
-		apiProxy.Models = config.WorkflowData.ModelMappings
-		awfConfigLog.Printf("Models section: %d alias entries", len(config.WorkflowData.ModelMappings))
+		apiProxy.Models = config.WorkflowData.Slices.ModelPolicy.Aliases
+		awfConfigLog.Printf("Models section: %d alias entries", len(config.WorkflowData.Slices.ModelPolicy.Aliases))
 	}
 	allowedModels, disallowedModels := resolveModelPolicyForAWFConfig(config.WorkflowData)
 	if isModelRoutingEnabled(config.WorkflowData) {
@@ -489,7 +491,11 @@ func marshalAWFConfigJSON(awfConfig *AWFConfigFile, workflowData *WorkflowData) 
 }
 
 func buildHostedWebConfig(engineName, engineRuntimeID string, workflowData *WorkflowData, firewallConfig *FirewallConfig) *AWFHostedWebConfig {
-	if workflowData == nil || workflowData.NetworkPermissions == nil {
+	if workflowData == nil {
+		return nil
+	}
+	networkCfg := workflowData.Slices.Network
+	if networkCfg.HostedWeb == nil && !networkCfg.ExplicitlyDefined {
 		return nil
 	}
 	runtimeID := hostedWebRuntimeID(engineName, engineRuntimeID)
@@ -501,11 +507,8 @@ func buildHostedWebConfig(engineName, engineRuntimeID string, workflowData *Work
 		return nil
 	}
 
-	policy := workflowData.NetworkPermissions.HostedWeb
+	policy := networkCfg.HostedWeb
 	if policy == nil {
-		if !workflowData.NetworkPermissions.ExplicitlyDefined {
-			return nil
-		}
 		policy = &HostedWebPolicy{}
 	}
 
@@ -603,46 +606,34 @@ func buildAWFTopologyAttachList(workflowData *WorkflowData) []string {
 // extractPlatformType returns sandbox.agent.platform only for enabled AWF sandbox
 // agents, or an empty string to let AWF fall back to its default platform logic.
 func extractPlatformType(workflowData *WorkflowData) string {
-	if workflowData == nil || workflowData.SandboxConfig == nil || workflowData.SandboxConfig.Agent == nil {
+	agent := getAgentConfig(workflowData)
+	if agent == nil || agent.Disabled || !isSupportedSandboxType(agent.EffectiveType()) {
 		return ""
 	}
-	if workflowData.SandboxConfig.Agent.Disabled {
-		return ""
-	}
-	if !isSupportedSandboxType(getAgentType(workflowData.SandboxConfig.Agent)) {
-		return ""
-	}
-	return workflowData.SandboxConfig.Agent.Platform
+	return agent.Platform
 }
 
 // extractAPIProxyCACert returns sandbox.agent.ca-cert, the host path to an
 // additional CA certificate for api-proxy upstream TLS verification, or an
 // empty string when unset.
 func extractAPIProxyCACert(workflowData *WorkflowData) string {
-	if workflowData == nil || workflowData.SandboxConfig == nil || workflowData.SandboxConfig.Agent == nil {
+	agent := getAgentConfig(workflowData)
+	if agent == nil {
 		return ""
 	}
-	return workflowData.SandboxConfig.Agent.CACert
+	return agent.CACert
 }
 
 // extractModelFallback returns an AWFModelFallbackConfig if the workflow has configured
 // sandbox.agent.model-fallback, or nil if the field is absent (letting AWF use its default).
 func extractModelFallback(workflowData *WorkflowData) *AWFModelFallbackConfig {
-	if workflowData == nil {
+	agent := getAgentConfig(workflowData)
+	if agent == nil || agent.ModelFallback == nil {
 		return nil
 	}
-	if workflowData.SandboxConfig == nil {
-		return nil
-	}
-	if workflowData.SandboxConfig.Agent == nil {
-		return nil
-	}
-	mf := workflowData.SandboxConfig.Agent.ModelFallback
-	if mf == nil {
-		return nil
-	}
+	enabled := TemplatableBool(*agent.ModelFallback)
 	return &AWFModelFallbackConfig{
-		Enabled: mf,
+		Enabled: &enabled,
 	}
 }
 
@@ -668,7 +659,7 @@ func extractDefaultAiCreditsPricing(workflowData *WorkflowData) *AiCreditsPricin
 	if workflowData == nil {
 		return nil
 	}
-	p := workflowData.DefaultAiCreditsPricing
+	p := workflowData.Slices.ModelPolicy.DefaultPricing
 	if p == nil {
 		return nil
 	}
@@ -682,12 +673,12 @@ func extractDefaultAiCreditsPricing(workflowData *WorkflowData) *AiCreditsPricin
 }
 
 func extractModelCostProviders(workflowData *WorkflowData) map[string]any {
-	if workflowData == nil || len(workflowData.ModelCostOverrides) == 0 {
+	if workflowData == nil || len(workflowData.Slices.ModelPolicy.Costs) == 0 {
 		return nil
 	}
-	providers, ok := workflowData.ModelCostOverrides["providers"].(map[string]any)
+	providers, ok := workflowData.Slices.ModelPolicy.Costs["providers"].(map[string]any)
 	if !ok {
-		awfConfigLog.Printf("API proxy: authored models.providers has unexpected type %T; skipping provider overlay", workflowData.ModelCostOverrides["providers"])
+		awfConfigLog.Printf("API proxy: authored models.providers has unexpected type %T; skipping provider overlay", workflowData.Slices.ModelPolicy.Costs["providers"])
 		return nil
 	}
 	if len(providers) == 0 {

@@ -51,9 +51,9 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 
 func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
-		data.AdaptiveRouting &&
+		data.Slices.ModelPolicy.AdaptiveRouting &&
 		!data.DryRun &&
-		!data.UseSamples &&
+		!data.Slices.WorkflowPolicy.UseSamples &&
 		!data.IsDetectionRun &&
 		!data.IsEvalsRun
 }
@@ -87,13 +87,13 @@ func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *ActionCach
 	if isWorkQueueWorker(data) {
 		return "work-queue workers are not supported"
 	}
-	if len(data.Experiments) > 0 {
+	if len(data.Slices.Experiments.Experiments) > 0 {
 		return "workflows that run experiments are not supported"
 	}
-	if hasWorkflowCallTrigger(data.On) {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) {
 		return "reusable workflows (on: workflow_call) are not supported, because each caller numbers its own runs"
 	}
-	if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.On); len(excluded) > 0 && !hasOther {
+	if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && !hasOther {
 		return fmt.Sprintf("pull request triggers (%s) run from the pull request branch and are excluded from routing history", strings.Join(excluded, ", "))
 	}
 	if _, valid := RoutingHistoryBranchName(data.WorkflowID); !valid {
@@ -162,7 +162,7 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	if setting.Explicit {
-		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.On); len(excluded) > 0 && hasOther {
+		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && hasOther {
 			warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 				data.WorkflowID, strings.Join(excluded, ", "))
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
@@ -170,7 +170,6 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 		}
 	}
 	data.Slices.ModelPolicy.AdaptiveRouting = true
-	data.AdaptiveRouting = true
 	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil
 }
@@ -231,7 +230,7 @@ func adaptiveRoutingPullRequestBaseEligibility() ConditionNode {
 // workflows with a pull_request trigger so fork, bot, non-default-base, and
 // re-run PR contexts skip preparation and run ordinary routing cleanly.
 func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNode {
-	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request") {
+	if data == nil || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request") {
 		return nil
 	}
 	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
@@ -246,7 +245,7 @@ func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNod
 // push_routing_history on workflows with a pull_request trigger. Pull request
 // runs must pass prepare-time trust checks.
 func adaptiveRoutingPullRequestDownstreamCondition(data *WorkflowData) ConditionNode {
-	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request") {
+	if data == nil || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request") {
 		return nil
 	}
 	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
@@ -479,7 +478,7 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 }
 
 func shouldVerifyPullRequestRoutingTrust(data *WorkflowData) bool {
-	return adaptiveRoutingActive(data) && onSectionHasAnyTrigger(data.On, "pull_request")
+	return adaptiveRoutingActive(data) && onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request")
 }
 
 func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) string {

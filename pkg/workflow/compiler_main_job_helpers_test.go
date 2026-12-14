@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 // disableAICGuardrailSlices returns FeatureSlices with the daily-AIC guardrail
@@ -321,7 +322,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 		data := &WorkflowData{AI: "copilot", Permissions: "permissions:\n  contents: read"}
 		outputs := NewCompiler().buildMainJobOutputs(data)
 		assert.Equal(t, "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}", outputs["checkout_pr_invalidated"])
-		data.CheckoutDisabled = true
+		data.Slices.Checkout.Disabled = true
 		assert.NotContains(t, NewCompiler().buildMainJobOutputs(data), "checkout_pr_invalidated")
 	})
 	t.Run("core outputs are always present", func(t *testing.T) {
@@ -338,7 +339,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 
 	t.Run("firewall-disabled non-Copilot workflows use MCP gateway outputs", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{AI: "claude", SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}
+		data := &WorkflowData{AI: "claude", Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}}
 		outputs := c.buildMainJobOutputs(data)
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.aic }}", outputs["aic"])
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.ambient_context }}", outputs["ambient_context"])
@@ -367,9 +368,9 @@ func TestBuildMainJobOutputs(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
 			AI: "copilot",
-			CacheMemoryConfig: &CacheMemoryConfig{
+			Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 				Caches: []CacheMemoryEntry{{Key: "k1"}, {Key: "k2"}},
-			},
+			}}},
 		}
 		outputs := c.buildMainJobOutputs(data)
 		assert.Contains(t, outputs, "cache_memory_restore_0_matched_key")
@@ -527,7 +528,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		c := NewCompiler()
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
-		data := &WorkflowData{Graders: graders}
+		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
 		data.Permissions = "permissions:\n  contents: read"
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
@@ -539,7 +540,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		c := NewCompiler()
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
-		data := &WorkflowData{Graders: graders}
+		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
 		data.Permissions = "permissions: {}"
 		_, err = c.buildMainJobPermissions(data)
 		require.NoError(t, err)
@@ -550,9 +551,9 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		disabled := false
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
-		data := &WorkflowData{Graders: graders}
+		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
 		data.Permissions = "permissions:\n  contents: read"
-		data.Graders.Graders["loops"].Enabled = &disabled
+		data.Slices.Graders.Graders["loops"].Enabled = &disabled
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
 		assert.NotContains(t, perms, "actions: read")

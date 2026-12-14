@@ -1,11 +1,6 @@
 package workflow
 
-import (
-	"strings"
-
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
-)
+import "strings"
 
 const (
 	maxDailyAICreditsEnvVar           = "GH_AW_MAX_DAILY_AI_CREDITS"
@@ -13,30 +8,11 @@ const (
 	maxDailyAICreditsConfiguredIfExpr = "${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}"
 )
 
-func (c *Compiler) resolveDailyAICredits(
-	frontmatter map[string]any,
-	workflowData *WorkflowData,
-	importsResult *parser.ImportsResult,
-) error {
-	resolved, err := resolveImportedSectionValue(
-		frontmatter,
-		importsResult,
-		dailyaicredits.FieldName,
-		dailyaicredits.Decode,
-		dailyaicredits.Resolve,
-	)
-	if err != nil {
-		return err
-	}
-	workflowData.Slices.DailyAICredits = resolved
-	return nil
-}
-
 func validateDailyAICredits(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
-	hasRepoMemory := data.RepoMemoryConfig != nil && len(data.RepoMemoryConfig.Memories) > 0
+	hasRepoMemory := data.Slices.Memory.Repo != nil && len(data.Slices.Memory.Repo.Memories) > 0
 	return data.Slices.DailyAICredits.Validate(hasRepoMemory)
 }
 
@@ -67,6 +43,5 @@ func dailyAICLimitPtr(data *WorkflowData) *string {
 // applyDryRunDailyAICredits suppresses the daily guardrail in dry-run mode.
 // Per-run credit-limit fallback conversion is owned by the budgets slice.
 func applyDryRunDailyAICredits(result, original *WorkflowData) {
-	delete(result.RawFrontmatter, dailyaicredits.FieldName)
 	result.Slices.DailyAICredits = original.Slices.DailyAICredits.DryRun()
 }

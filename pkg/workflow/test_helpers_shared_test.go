@@ -1,5 +1,32 @@
 package workflow
 
+import (
+	"strings"
+	"testing"
+)
+
+func extractWorkflowStepByName(t *testing.T, workflowYAML, stepName string) string {
+	t.Helper()
+
+	marker := "- name: " + stepName
+	nameIdx := strings.Index(workflowYAML, marker)
+	if nameIdx == -1 {
+		t.Fatalf("Expected %q step in generated workflow", stepName)
+	}
+
+	lineStart := nameIdx
+	for lineStart > 0 && workflowYAML[lineStart-1] != '\n' {
+		lineStart--
+	}
+	indent := workflowYAML[lineStart:nameIdx]
+	stepSection := workflowYAML[lineStart:]
+	nextStepMarker := "\n" + indent + "- name:"
+	if next := strings.Index(stepSection[1:], nextStepMarker); next != -1 {
+		stepSection = stepSection[:next+1]
+	}
+	return stepSection
+}
+
 // flattenSteps returns all lines from a sequence of generated action steps.
 func flattenSteps(steps []GitHubActionStep) []string {
 	var lines []string

@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,7 +44,7 @@ func TestConnectorSamplesConfiguration(t *testing.T) {
 				entries := collectSampleEntries(data.SafeOutputs)
 				require.Equal(t, []SampleEntry{{Tool: "tracker_add_comment", Arguments: map[string]any{"issue": "ISSUE-1", "text": "Example"}}}, entries)
 				require.NoError(t, validateSafeOutputsSamples(data.SafeOutputs))
-				assert.False(t, data.UseSamples, "samples alone must not enable replay")
+				assert.False(t, data.Slices.WorkflowPolicy.UseSamples, "samples alone must not enable replay")
 				assert.Equal(t, baseline.Connectors.Resolved["tracker"].Plan.Digest, data.Connectors.Resolved["tracker"].Plan.Digest)
 				assert.Equal(t, baseline.Connectors.Resolved["tracker"].SafeOutputs.Digest, data.Connectors.Resolved["tracker"].SafeOutputs.Digest)
 				assert.Nil(t, data.Connectors.Resolved["tracker"].Agent)
@@ -140,7 +142,7 @@ Review.
 			assert.Equal(t, 1, data.SafeOutputs.Scripts["tracker-add-comment"].Max, "two samples must not expand the default budget")
 			output, err := c.CompileToYAML(data, path)
 			require.NoError(t, err)
-			assert.Equal(t, mode != "normal", data.UseSamples)
+			assert.Equal(t, mode != "normal", data.Slices.WorkflowPolicy.UseSamples)
 			assert.Equal(t, mode != "normal", strings.Contains(output, "Replay safe-outputs samples (deterministic)"))
 			if mode != "normal" {
 				assert.Contains(t, output, `"tool":"tracker_add_comment"`)
@@ -232,7 +234,7 @@ Review.
 }
 
 func TestConnectorSamplesReplayThroughMCP(t *testing.T) {
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err)
 	c, root := awConnectorCompiler(t)
 	data, err := c.ParseWorkflowString(awConnectorHeader+awConnectorSource(t)+`safe-outputs:
@@ -256,7 +258,7 @@ Review.
 	require.NoError(t, err)
 	driver, err := filepath.Abs("../../actions/setup/js/apply_samples.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), node, driver)
+	command := nodejstest.Command(t, driver)
 	command.Env = []string{
 		"PATH=" + os.Getenv("PATH"), "RUNNER_TEMP=" + root, "GITHUB_WORKSPACE=" + root,
 		"GITHUB_REPOSITORY=fixture/fixture", "GH_AW_SAFE_OUTPUTS_CONFIG_PATH=" + configPath,
@@ -343,7 +345,8 @@ func TestConnectorSamplesRuntimeValuesCannotInjectReplayControl(t *testing.T) {
 				head := runGit("rev-parse", "HEAD")
 				driver, err := filepath.Abs("../../actions/setup/js/apply_samples.cjs")
 				require.NoError(t, err)
-				command := exec.CommandContext(t.Context(), "node", driver)
+				command := nodejstest.Command(t, driver)
+
 				command.Env = []string{
 					"PATH=" + os.Getenv("PATH"), "TMPDIR=" + root, "RUNNER_TEMP=" + root, "GITHUB_WORKSPACE=" + root,
 					"GITHUB_REPOSITORY=fixture/fixture", "GH_AW_SAFE_OUTPUTS_CONFIG_PATH=" + configPath,

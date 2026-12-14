@@ -1,13 +1,13 @@
 package workflow
 
 import (
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
 
+	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -16,7 +16,7 @@ var safeOutputsToolsLog = logger.New("workflow:safe_outputs_tools")
 // decodeSafeOutputsToolsJSON decodes the embedded tools JSON without copying it,
 // rejecting trailing data exactly like json.Unmarshal.
 func decodeSafeOutputsToolsJSON(v any) error {
-	decoder := json.NewDecoder(strings.NewReader(safeOutputsToolsJSONContent))
+	decoder := json.NewDecoder(strings.NewReader(setup.SafeOutputsTools))
 	if err := decoder.Decode(v); err != nil {
 		return err
 	}
@@ -28,9 +28,6 @@ func decodeSafeOutputsToolsJSON(v any) error {
 	}
 	return nil
 }
-
-//go:embed js/safe_outputs_tools.json
-var safeOutputsToolsJSONContent string
 
 // SafeOutputToolOption represents a safe output tool with its name and description.
 type SafeOutputToolOption struct {

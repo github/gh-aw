@@ -202,10 +202,10 @@ func applyDefaultCreateIssue(workflowData *WorkflowData) {
 	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.CreateIssuesDisabled {
 		return
 	}
-	if workflowData.CommentMemoryConfig != nil || hasNonBuiltinSafeOutputsEnabled(workflowData.SafeOutputs) {
+	if workflowData.Slices.Memory.Comment != nil || hasNonBuiltinSafeOutputsEnabled(workflowData.SafeOutputs) {
 		return
 	}
-	if repoMemoryLedgerEnabled(workflowData.RepoMemoryConfig) {
+	if repoMemoryLedgerEnabled(workflowData.Slices.Memory.Repo) {
 		if workflowData.SafeOutputs == nil {
 			workflowData.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}
 		}

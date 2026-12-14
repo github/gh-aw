@@ -9,15 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Hub struct root field-count caps. Migrations should only hold or lower these
-// values as per-feature import merge fields move onto ImportsResult.Frontmatters
-// and standalone feature slices under pkg/workflow/feature/<name>/. Separate
-// constants with blank lines to avoid gofmt rebase conflicts when parallel
-// migration PRs tighten different caps.
+// Feature merges belong to consumers of Frontmatters and YAMLWorkflowImports,
+// not to the parser's shared import structs.
+const maxImportsResultFields = 18
 
-const maxImportsResultFields = 35
-
-const maxImportAccumulatorFields = 32
+const maxImportAccumulatorFields = 15
 
 func TestHubStructFieldCountRatchet(t *testing.T) {
 	tests := []struct {

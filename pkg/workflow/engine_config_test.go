@@ -31,90 +31,14 @@ func TestExtractEngineConfig(t *testing.T) {
 			expectedConfig:        nil,
 		},
 		{
-			name: "top-level max-runs without engine",
+			name: "top-level budget keys without engine do not synthesize an engine config",
 			frontmatter: map[string]any{
-				"max-runs": 25,
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        &EngineConfig{MaxRuns: 25},
-		},
-		{
-			name: "top-level max-turns takes precedence over deprecated max-runs",
-			frontmatter: map[string]any{
-				"max-runs":  25,
-				"max-turns": 30,
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        &EngineConfig{MaxTurns: "30", MaxRuns: 30},
-		},
-		{
-			name: "top-level max-turns without engine",
-			frontmatter: map[string]any{
-				"max-turns": 25,
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        &EngineConfig{MaxTurns: "25", MaxRuns: 25},
-		},
-		{
-			name: "top-level max-turns expression without engine",
-			frontmatter: map[string]any{
-				"max-turns": "${{ inputs.max-turns }}",
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        &EngineConfig{MaxTurns: "${{ inputs.max-turns }}"},
-		},
-		{
-			name: "top-level max-tool-denials without engine",
-			frontmatter: map[string]any{
-				"max-tool-denials": 5,
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        &EngineConfig{MaxToolDenials: "5"},
-		},
-		{
-			name: "top-level max-tool-denials expression without engine",
-			frontmatter: map[string]any{
-				"max-tool-denials": "${{ inputs.max-tool-denials }}",
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        &EngineConfig{MaxToolDenials: "${{ inputs.max-tool-denials }}"},
-		},
-		{
-			name: "top-level max-tool-calls without engine",
-			frontmatter: map[string]any{
-				"max-tool-calls": 24,
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        &EngineConfig{MaxToolCalls: "24"},
-		},
-		{
-			name: "top-level max-tool-calls expression",
-			frontmatter: map[string]any{
-				"max-tool-calls": "${{ inputs.max-tool-calls }}",
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        &EngineConfig{MaxToolCalls: "${{ inputs.max-tool-calls }}"},
-		},
-		{
-			name: "top-level max-turn-cache-misses without engine",
-			frontmatter: map[string]any{
+				"max-turns":             25,
+				"max-runs":              12,
+				"max-tool-denials":      5,
+				"max-tool-calls":        24,
 				"max-turn-cache-misses": 6,
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        &EngineConfig{MaxTurnCacheMisses: 6},
-		},
-		{
-			name: "top-level max-turns zero is ignored",
-			frontmatter: map[string]any{
-				"max-turns": 0,
-			},
-			expectedEngineSetting: "",
-			expectedConfig:        nil,
-		},
-		{
-			name: "top-level max-turns negative is ignored",
-			frontmatter: map[string]any{
-				"max-turns": -1,
+				"max-ai-credits":        500,
 			},
 			expectedEngineSetting: "",
 			expectedConfig:        nil,
@@ -320,7 +244,7 @@ func TestExtractEngineConfig(t *testing.T) {
 			expectedModel:         "claude-3-5-sonnet-20241022",
 		},
 		{
-			name: "object format - with max-turns",
+			name: "object format - with deprecated engine.max-turns",
 			frontmatter: map[string]any{
 				"engine": map[string]any{
 					"id":        "claude",
@@ -328,74 +252,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", MaxTurns: "5"},
-		},
-		{
-			name: "object format - with top-level max-runs",
-			frontmatter: map[string]any{
-				"engine": map[string]any{
-					"id": "claude",
-				},
-				"max-runs": 12,
-			},
-			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", MaxRuns: 12},
-		},
-		{
-			name: "object format - with top-level max-turns",
-			frontmatter: map[string]any{
-				"engine": map[string]any{
-					"id": "codex",
-				},
-				"max-turns": 12,
-			},
-			expectedEngineSetting: "codex",
-			expectedConfig:        &EngineConfig{ID: "codex", MaxTurns: "12", MaxRuns: 12},
-		},
-		{
-			name: "object format - with top-level max-tool-denials",
-			frontmatter: map[string]any{
-				"engine": map[string]any{
-					"id": "copilot",
-				},
-				"max-tool-denials": 8,
-			},
-			expectedEngineSetting: "copilot",
-			expectedConfig:        &EngineConfig{ID: "copilot", MaxToolDenials: "8"},
-		},
-		{
-			name: "object format - with top-level max-tool-calls",
-			frontmatter: map[string]any{
-				"engine": map[string]any{
-					"id": "copilot",
-				},
-				"max-tool-calls": 24,
-			},
-			expectedEngineSetting: "copilot",
-			expectedConfig:        &EngineConfig{ID: "copilot", MaxToolCalls: "24"},
-		},
-		{
-			name: "object format - top-level max-turns overrides engine max-turns",
-			frontmatter: map[string]any{
-				"engine": map[string]any{
-					"id":        "codex",
-					"max-turns": 3,
-				},
-				"max-turns": "${{ inputs.max-turns }}",
-			},
-			expectedEngineSetting: "codex",
-			expectedConfig:        &EngineConfig{ID: "codex", MaxTurns: "${{ inputs.max-turns }}"},
-		},
-		{
-			name: "object format - with top-level max-runs as string",
-			frontmatter: map[string]any{
-				"engine": map[string]any{
-					"id": "claude",
-				},
-				"max-runs": "12",
-			},
-			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", MaxRuns: 12},
+			expectedConfig:        &EngineConfig{ID: "claude", deprecatedMaxTurns: "5"},
 		},
 		{
 			name: "object format - complete with max-turns",
@@ -408,7 +265,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", MaxTurns: "10"},
+			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", deprecatedMaxTurns: "10"},
 			expectedModel:         "claude-3-5-sonnet-20241022",
 		},
 		{
@@ -422,7 +279,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", MaxTurns: "100"},
+			expectedConfig:        &EngineConfig{ID: "claude", deprecatedMaxTurns: "100"},
 		},
 		{
 			name: "object format - with env vars",
@@ -470,7 +327,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "claude",
-			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", MaxTurns: "5", Env: map[string]string{"AWS_REGION": "us-west-2", "API_ENDPOINT": "https://api.example.com"}},
+			expectedConfig:        &EngineConfig{ID: "claude", Version: "beta", deprecatedMaxTurns: "5", Env: map[string]string{"AWS_REGION": "us-west-2", "API_ENDPOINT": "https://api.example.com"}},
 			expectedModel:         "claude-3-5-sonnet-20241022",
 		},
 		{
@@ -557,7 +414,7 @@ func TestExtractEngineConfig(t *testing.T) {
 				},
 			},
 			expectedEngineSetting: "codex",
-			expectedConfig:        &EngineConfig{ID: "codex", Version: "beta", MaxTurns: "3", UserAgent: "complete-custom-agent", Env: map[string]string{"CUSTOM_VAR": "value1"}},
+			expectedConfig:        &EngineConfig{ID: "codex", Version: "beta", deprecatedMaxTurns: "3", UserAgent: "complete-custom-agent", Env: map[string]string{"CUSTOM_VAR": "value1"}},
 			expectedModel:         "gpt-4o",
 		},
 		{
@@ -654,18 +511,8 @@ func TestExtractEngineConfig(t *testing.T) {
 					t.Errorf("Expected model '%s', got '%s'", test.expectedModel, model)
 				}
 
-				if config.MaxTurns != test.expectedConfig.MaxTurns {
-					t.Errorf("Expected config.MaxTurns '%s', got '%s'", test.expectedConfig.MaxTurns, config.MaxTurns)
-				}
-				if config.MaxToolDenials != test.expectedConfig.MaxToolDenials {
-					t.Errorf("Expected config.MaxToolDenials '%s', got '%s'", test.expectedConfig.MaxToolDenials, config.MaxToolDenials)
-				}
-				if config.MaxToolCalls != test.expectedConfig.MaxToolCalls {
-					t.Errorf("Expected config.MaxToolCalls '%s', got '%s'", test.expectedConfig.MaxToolCalls, config.MaxToolCalls)
-				}
-
-				if config.MaxRuns != test.expectedConfig.MaxRuns {
-					t.Errorf("Expected config.MaxRuns '%d', got '%d'", test.expectedConfig.MaxRuns, config.MaxRuns)
+				if config.deprecatedMaxTurns != test.expectedConfig.deprecatedMaxTurns {
+					t.Errorf("Expected config.deprecatedMaxTurns '%s', got '%s'", test.expectedConfig.deprecatedMaxTurns, config.deprecatedMaxTurns)
 				}
 
 				if config.UserAgent != test.expectedConfig.UserAgent {

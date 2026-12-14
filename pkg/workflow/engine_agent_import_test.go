@@ -283,9 +283,9 @@ func TestCodexEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 			ID: "codex",
 		},
 		AgentFile: ".github/agents/test-agent.md",
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: agentSandbox,
-		},
+		}},
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
@@ -375,9 +375,9 @@ func TestGeminiEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 			ID: "gemini",
 		},
 		AgentFile: ".github/agents/test-agent.md",
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: agentSandbox,
-		},
+		}},
 		Tools: map[string]any{},
 	}
 
@@ -736,6 +736,7 @@ func TestResolveMarkdownArtifactsPreservesNilPromptImports(t *testing.T) {
 		&FrontmatterConfig{},
 		&parser.ImportsResult{},
 		nil,
+		false,
 	)
 	if err != nil {
 		t.Fatalf("resolveMarkdownArtifacts returned error: %v", err)

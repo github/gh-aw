@@ -209,7 +209,7 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 }
 
 func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
-	gradersEnv, err := graderEnvironment(data.Graders)
+	gradersEnv, err := graderEnvironment(&data.Slices.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
 	}
@@ -234,7 +234,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
-	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.Slices.RunGating.Admission, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.LSPStructuralDiffs, data.structuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
+	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.Slices.RunGating.Admission, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.Slices.LSP.StructuralDiffs, data.structuralDiffCrossRunFingerprints(), c.getActionPin, usageEnv...)...)
 	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
 	if !data.GHES {
 		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
@@ -345,7 +345,7 @@ func limitConclusionIssuePermissions(data *WorkflowData, permissions *Permission
 	// annotations. PR lifecycle checks run for PR events, including callers of
 	// reusable workflows.
 	scopes := []PermissionScope{PermissionChecks}
-	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "workflow_call") && !addCommentHasKnownIssueTarget(data) {
+	if onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "workflow_call") && !addCommentHasKnownIssueTarget(data) {
 		scopes = append(scopes, PermissionIssues, PermissionPullRequests)
 	}
 	for _, scope := range scopes {
@@ -686,8 +686,8 @@ func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmissio
 // with features.group-concurrency-queue: false.
 func isGroupConcurrencyQueueEnabled(data *WorkflowData) bool {
 	flag := strings.ToLower(strings.TrimSpace(string(constants.GroupConcurrencyQueueFeatureFlag)))
-	if data != nil && data.Features != nil {
-		for key, value := range data.Features {
+	if data != nil && data.Slices.WorkflowPolicy.Features != nil {
+		for key, value := range data.Slices.WorkflowPolicy.Features {
 			if strings.EqualFold(key, flag) {
 				return parseGroupConcurrencyQueueFeatureValue(value)
 			}

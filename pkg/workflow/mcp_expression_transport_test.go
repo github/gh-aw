@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -300,11 +301,8 @@ func TestMCPMixedLegacyExpressions(t *testing.T) {
 			command := exec.Command("bash", "-c", "cat <<EOF\n"+marshalMCPHeredocString(normalizeMCPShellReferences(rendered))+"\nEOF")
 			output, err := command.Output()
 			require.NoError(t, err)
-			command = exec.Command("node", "-e", `
-const fs = require("fs");
-const {resolveMCPConfigExpressions} = require("../../actions/setup/js/start_mcp_gateway.cjs");
-process.stdout.write(JSON.stringify(resolveMCPConfigExpressions(JSON.parse(fs.readFileSync(0, "utf8")))));
-`)
+			command = nodejstest.Command(t, nodejstest.Fixture(t, "mcp_expression_transport_mcp_mixed_legacy_expressions.cjs"))
+
 			command.Stdin = strings.NewReader(string(output))
 			command.Env = append(os.Environ(), "GITHUB_RUN_ID=123")
 			values := map[string]string{

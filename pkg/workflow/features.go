@@ -63,11 +63,12 @@ func isFeatureEnabled(flag constants.FeatureFlag, workflowData *WorkflowData) bo
 }
 
 func getFeatureValueFromFrontmatter(flagLower string, workflowData *WorkflowData, logEnabled bool) (bool, bool) {
-	if workflowData == nil || workflowData.Features == nil {
+	if workflowData == nil || workflowData.Slices.WorkflowPolicy.Features == nil {
 		return false, false
 	}
 
-	if value, exists := workflowData.Features[flagLower]; exists {
+	features := workflowData.Slices.WorkflowPolicy.Features
+	if value, exists := features[flagLower]; exists {
 		if enabled, found := parseFeatureValue(value); found {
 			if logEnabled {
 				featuresLog.Printf("Feature found in frontmatter: %s=%v", flagLower, enabled)
@@ -76,7 +77,7 @@ func getFeatureValueFromFrontmatter(flagLower string, workflowData *WorkflowData
 		}
 	}
 
-	for key, value := range workflowData.Features {
+	for key, value := range features {
 		if strings.EqualFold(key, flagLower) {
 			if enabled, found := parseFeatureValue(value); found {
 				if logEnabled {

@@ -106,34 +106,8 @@ type (
 	DynamicEnclaveQuotas         = enclaves.DynamicQuotas
 )
 
-// resolveEnclaves decodes the main workflow's enclaves section and captures the
-// narrow workflow_dispatch-only trigger fact at the parse boundary so enclave
-// runtime validation never reads RawFrontmatter later.
 func resolveEnclaves(frontmatter map[string]any) (enclaves.Config, error) {
-	cfg, err := decodeSection(frontmatter, enclaves.FieldName, enclaves.Decode)
-	if err != nil {
-		return enclaves.Config{}, err
-	}
-	if !cfg.Enabled() {
-		return enclaves.Config{}, nil
-	}
-	cfg.WorkflowDispatchOnly = isWorkflowDispatchOnlyTrigger(frontmatter["on"])
-	return cfg, nil
-}
-
-// isWorkflowDispatchOnlyTrigger reports whether the raw frontmatter "on" value
-// declares only workflow_dispatch with no other triggers or on.* options.
-func isWorkflowDispatchOnlyTrigger(onVal any) bool {
-	switch triggers := onVal.(type) {
-	case string:
-		return triggers == "workflow_dispatch"
-	case map[string]any:
-		if len(triggers) == 1 {
-			_, ok := triggers["workflow_dispatch"]
-			return ok
-		}
-	}
-	return false
+	return decodeSection(frontmatter, enclaves.FieldName, enclaves.Decode)
 }
 
 func enclaveGitHubMCPAgentPolicy(workflowData *WorkflowData) MCPGatewayAgentPolicy {
@@ -220,6 +194,16 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 	}
 	if err := validateCloudHypervisorEnclaves(workflowData); err != nil {
 		return err
+	}
+	if server := workflowData.Slices.Enclaves.Server(); server != nil {
+		// HTTP responses are unmetered. Neither AWF's server broker nor MCPG's
+		// repository guards can enforce a finite disclosure budget on them.
+		switch server.Sensitivity {
+		case "public", "trusted":
+			return validateEnclaveComponentVersions(workflowData, "enclaves[].server", constants.AWFServerEnclaveMinVersion, constants.MCPGServerEnclaveMinVersion)
+		default:
+			return fmt.Errorf("enclaves[].server.sensitivity %q requires disclosure controls unavailable for HTTP responses; use a repository enclave for restricted data", server.Sensitivity)
+		}
 	}
 	if err := validateEnclaveTrustedSensitivityVersion(workflowData); err != nil {
 		return err
@@ -316,6 +300,12 @@ func buildAWFEnclavesConfig(config enclaves.Config) []map[string]any {
 			continue
 		}
 		values := make(map[string]any)
+		addEnclaveInt(values, "timeout", enclave.Timeout)
+		if enclave.Server != nil {
+			values["server"] = enclave.Server.AWFConfig()
+			result = append(result, values)
+			continue
+		}
 		if enclave.Dynamic != nil {
 			values["dynamic"] = buildAWFDynamicEnclavePolicy(enclave)
 		} else {
@@ -327,7 +317,6 @@ func buildAWFEnclavesConfig(config enclaves.Config) []map[string]any {
 		}
 		addEnclaveString(values, "runtime", enclave.Runtime)
 		addEnclaveString(values, "image", enclave.Image)
-		addEnclaveInt(values, "timeout", enclave.Timeout)
 		addEnclaveString(values, "memoryLimit", enclave.MemoryLimit)
 		addEnclaveString(values, "cpuLimit", enclave.CPULimit)
 		addEnclaveInt(values, "pidsLimit", enclave.PIDsLimit)

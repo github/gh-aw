@@ -21,20 +21,16 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/agentlogs"
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 var logsMetricsLog = logger.New("cli:logs_metrics")
-
-// Shared utilities are now in workflow package
-// extractJSONMetrics is available as an alias
-var extractJSONMetrics = workflow.ExtractJSONMetrics
 
 func buildReportProvenance(run WorkflowRun, timestamp, experimentName, variant string) ReportProvenance {
 	return ReportProvenance{
@@ -72,7 +68,7 @@ func extractLogMetrics(logDir string, verbose bool, workflowPath ...string) (Log
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Detected GitHub Copilot coding agent run, using specialized parser"))
 	}
 
-	detectedEngine := detectEngineFromAwInfo(logDir, verbose)
+	decode := detectDecoderFromAwInfo(logDir, verbose)
 	reportRunArtifactFiles(logDir, verbose)
 	ensureAgentOutputAtRunRoot(logDir, verbose)
 
@@ -84,7 +80,7 @@ func extractLogMetrics(logDir string, verbose bool, workflowPath ...string) (Log
 	if eventsJSONLParsed {
 		metrics = eventsMetrics
 	} else {
-		walkErr = aggregateLogFileMetrics(logDir, &metrics, detectedEngine, isGitHubCopilotCodingAgent, verbose)
+		walkErr = aggregateLogFileMetrics(logDir, &metrics, decode, isGitHubCopilotCodingAgent, verbose)
 	}
 
 	reportGatewayLogs(logDir, verbose)
@@ -96,20 +92,25 @@ func extractLogMetrics(logDir string, verbose bool, workflowPath ...string) (Log
 	return metrics, walkErr
 }
 
-// detectEngineFromAwInfo reads aw_info.json in logDir to determine the coding agent engine.
-// It returns nil when the file is missing or the engine cannot be extracted.
-func detectEngineFromAwInfo(logDir string, verbose bool) workflow.CodingAgentEngine {
+func detectDecoderFromAwInfo(logDir string, verbose bool) agentlogs.Decoder {
 	infoFilePath := filepath.Join(logDir, "aw_info.json")
 	logsMetricsLog.Printf("Checking for aw_info.json at: %s", infoFilePath)
 	if fileutil.FileExists(infoFilePath) {
 		logsMetricsLog.Print("Found aw_info.json, extracting engine")
-		// aw_info.json exists, try to extract engine information
-		if engine := extractEngineFromAwInfo(infoFilePath, verbose); engine != nil {
-			logsMetricsLog.Printf("Detected engine: %s", engine.GetID())
-			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Detected engine from aw_info.json: "+engine.GetID()))
+		if info, err := parseAwInfo(infoFilePath, verbose); err == nil && info.EngineID != "" {
+			decode := agentlogs.Lookup(info.EngineID)
+			if decode == nil {
+				logsMetricsLog.Printf("No native log decoder for engine: %s", info.EngineID)
+				if verbose {
+					fmt.Fprintln(os.Stderr, console.FormatWarningMessage("No native log decoder for engine: "+info.EngineID))
+				}
+				return nil
 			}
-			return engine
+			logsMetricsLog.Printf("Detected engine: %s", info.EngineID)
+			if verbose {
+				fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Detected engine from aw_info.json: "+info.EngineID))
+			}
+			return decode
 		}
 		logsMetricsLog.Print("Failed to extract engine from aw_info.json")
 		if verbose {
@@ -216,7 +217,7 @@ func parseEventsJSONLIfPresent(logDir string, verbose bool) (LogMetrics, bool) {
 }
 
 // aggregateLogFileMetrics walks logDir and aggregates metrics from agent log files into metrics.
-func aggregateLogFileMetrics(logDir string, metrics *LogMetrics, detectedEngine workflow.CodingAgentEngine, isGitHubCopilotCodingAgent bool, verbose bool) error {
+func aggregateLogFileMetrics(logDir string, metrics *LogMetrics, decode agentlogs.Decoder, isGitHubCopilotCodingAgent bool, verbose bool) error {
 	return filepath.WalkDir(logDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -242,7 +243,7 @@ func aggregateLogFileMetrics(logDir string, metrics *LogMetrics, detectedEngine 
 			!strings.Contains(fileName, "aw_output") &&
 			fileName != constants.AgentOutputFilename.String() {
 
-			fileMetrics, err := parseLogFileWithEngine(path, detectedEngine, isGitHubCopilotCodingAgent, verbose)
+			fileMetrics, err := parseLogFileWithEngine(path, decode, isGitHubCopilotCodingAgent, verbose)
 			if err != nil && verbose {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to parse log file %s: %v", path, err)))
 				return nil // Continue processing other files
@@ -286,16 +287,16 @@ func reportGatewayLogs(logDir string, verbose bool) {
 }
 
 // ExtractLogMetricsFromRun extracts log metrics from a processed run's log directory
-func ExtractLogMetricsFromRun(processedRun ProcessedRun) workflow.LogMetrics {
+func ExtractLogMetricsFromRun(processedRun ProcessedRun) LogMetrics {
 	// Use the LogsPath from the WorkflowRun to get metrics
 	if processedRun.Run.LogsPath == "" {
-		return workflow.LogMetrics{}
+		return LogMetrics{}
 	}
 
 	// Extract metrics from the log directory
 	metrics, err := extractLogMetrics(processedRun.Run.LogsPath, false)
 	if err != nil {
-		return workflow.LogMetrics{}
+		return LogMetrics{}
 	}
 
 	return metrics

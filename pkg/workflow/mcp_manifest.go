@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 func workQueueMCPToolNames(data *WorkflowData) []string {
@@ -46,7 +47,7 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 	for _, toolName := range collectMCPTools(data) {
 		switch toolName {
 		case lspMCPServerName:
-			if len(data.lspMCPExtensions) > 0 {
+			if data.Slices.LSP.MCPEnabled() {
 				add(toolName, lspMCPTools(data))
 			} else if toolConfig, ok := data.Tools[toolName].(map[string]any); ok {
 				add(toolName, collectGenericMCPManifestTools(toolConfig))
@@ -67,7 +68,7 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 		case "work-queue":
 			add(toolName, workQueueMCPToolNames(data))
 		case "mcp-scripts":
-			add(constants.MCPScriptsMCPServerID.String(), sliceutil.SortedKeys(data.MCPScripts.Tools))
+			add(constants.MCPScriptsMCPServerID.String(), sliceutil.SortedKeys(data.Slices.MCPScripts.Tools))
 		case enclaveMCPServerName:
 			add(enclaveMCPServerName, []string{"*"})
 		case "dispatch_workflow", "dispatch_repository", "call_workflow":
@@ -138,7 +139,7 @@ func collectGenericMCPManifestTools(toolConfig map[string]any) []string {
 }
 
 func collectLedgerSafeOutputToolNames(ledgerConfig *LedgerToolConfig) []string {
-	tools := computeEnabledToolNames(&WorkflowData{LedgerConfig: ledgerConfig})
+	tools := computeEnabledToolNames(&WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Ledger: ledgerConfig}}})
 	if ledgerConfig.Enabled() {
 		for _, ledger := range ledgerConfig.Ledgers {
 			switch ledger.Type {
@@ -155,11 +156,11 @@ func collectLedgerSafeOutputToolNames(ledgerConfig *LedgerToolConfig) []string {
 }
 
 func collectSafeOutputsManifestTools(data *WorkflowData) []string {
-	if data.UseSamples {
+	if data.Slices.WorkflowPolicy.UseSamples {
 		return []string{"noop"}
 	}
 
-	tools := collectLedgerSafeOutputToolNames(data.LedgerConfig)
+	tools := collectLedgerSafeOutputToolNames(data.Slices.Memory.Ledger)
 	safeOutputs := data.SafeOutputs
 	if safeOutputs == nil {
 		return tools

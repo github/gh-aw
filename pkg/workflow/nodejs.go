@@ -46,45 +46,19 @@ func generateNodeJsSetupStepWithPins(data *WorkflowData, pins actionPinServices)
 
 // resolveNodeSetupActionOverride returns the runtimes.node.action-repo and
 // runtimes.node.action-version overrides configured for the workflow, if any.
-// When the merged runtimes map (which includes imported runtimes) has a node
-// entry, it is authoritative; the typed frontmatter view is only a fallback.
 func resolveNodeSetupActionOverride(data *WorkflowData) (string, string) {
 	if data == nil {
 		return "", ""
 	}
-	if nodeConfig, ok := data.Runtimes["node"].(map[string]any); ok {
-		var actionRepo, actionVersion string
-		if v, ok := nodeConfig["action-repo"].(string); ok {
-			actionRepo = v
-		}
-		if v, ok := nodeConfig["action-version"].(string); ok {
-			actionVersion = v
-		}
-		// The merged entry is authoritative even when it omits action overrides:
-		// an imported node entry replaces the top-level entry wholesale.
-		return actionRepo, actionVersion
-	}
-	if data.ParsedFrontmatter != nil && data.ParsedFrontmatter.RuntimesTyped != nil && data.ParsedFrontmatter.RuntimesTyped.Node != nil {
-		node := data.ParsedFrontmatter.RuntimesTyped.Node
-		return node.ActionRepo, node.ActionVersion
-	}
-	return "", ""
+	node := data.Slices.Runtimes.Merged["node"]
+	return node.ActionRepo, node.ActionVersion
 }
 
 func resolveNodeSetupVersion(data *WorkflowData) string {
 	if data == nil {
 		return ""
 	}
-	if nodeConfig, ok := data.Runtimes["node"].(map[string]any); ok {
-		if version, ok := runtimeVersionToString(nodeConfig["version"]); ok {
-			return version
-		}
-		return ""
-	}
-	if data.ParsedFrontmatter != nil && data.ParsedFrontmatter.RuntimesTyped != nil && data.ParsedFrontmatter.RuntimesTyped.Node != nil {
-		return data.ParsedFrontmatter.RuntimesTyped.Node.Version
-	}
-	return ""
+	return data.Slices.Runtimes.Merged["node"].Version
 }
 
 // resolveNodeSetupActionRef returns the `uses:` reference for the Setup Node.js
@@ -504,50 +478,10 @@ func resolveRuntimeCooldown(workflowData *WorkflowData, runtimeID string) bool {
 		return true
 	}
 
-	if workflowData.ParsedFrontmatter != nil && workflowData.ParsedFrontmatter.RuntimesTyped != nil {
-		var runtimeConfig *RuntimeConfig
-		switch runtimeID {
-		case "node":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Node
-		case "python":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Python
-		case "go":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Go
-		case "uv":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.UV
-		case "bun":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Bun
-		case "deno":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Deno
-		case "dotnet":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Dotnet
-		case "elixir":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Elixir
-		case "gh-aw":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.GhAw
-		case "haskell":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Haskell
-		case "java":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Java
-		case "ruby":
-			runtimeConfig = workflowData.ParsedFrontmatter.RuntimesTyped.Ruby
-		}
-		if runtimeConfig != nil && runtimeConfig.Cooldown != nil {
-			return *runtimeConfig.Cooldown
-		}
+	settings := workflowData.Slices.Runtimes
+	if cooldown := settings.Main[runtimeID].Cooldown; cooldown != nil {
+		return *cooldown
 	}
-
-	runtimeAny, ok := workflowData.Runtimes[runtimeID]
-	if !ok {
-		return true
-	}
-	runtimeMap, ok := runtimeAny.(map[string]any)
-	if !ok {
-		return true
-	}
-	cooldown, ok := runtimeMap["cooldown"].(bool)
-	if !ok {
-		return true
-	}
-	return cooldown
+	cooldown := settings.Merged[runtimeID].Cooldown
+	return cooldown == nil || *cooldown
 }

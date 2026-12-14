@@ -15,11 +15,11 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -39,11 +39,11 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Disabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -63,11 +63,11 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -102,12 +102,12 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Args:    []string{"--custom-flag", "value"},
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -131,15 +131,17 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
 				},
-			},
-			// Explicitly set AWF sandbox type
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					ID: "awf",
+				// Explicitly set AWF sandbox type
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ID: "awf",
+					},
 				},
 			},
 		}
@@ -165,11 +167,11 @@ func TestChrootModeEnvFlags(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -200,11 +202,11 @@ func TestChrootModeEnvFlags(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 			ParsedTools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},

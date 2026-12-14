@@ -76,6 +76,93 @@ func TestDoctorTokensDiscoverImportedConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"staging"}, environments)
 }
 
+func TestDoctorTokensDiscoverImportedStepSections(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-steps.md\n  - copilot-setup-steps.yml\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-steps.md"), []byte(`---
+pre-steps:
+  - env:
+      GH_TOKEN: ${{ secrets.PRE_STEP_TOKEN }}
+    run: echo pre
+steps:
+  - env:
+      GH_TOKEN: ${{ secrets.STEP_TOKEN }}
+    run: echo step
+pre-agent-steps:
+  - env:
+      GH_TOKEN: ${{ secrets.PRE_AGENT_TOKEN }}
+    run: echo pre-agent
+post-steps:
+  - env:
+      GH_TOKEN: ${{ secrets.POST_STEP_TOKEN }}
+    run: echo post
+---
+Shared
+`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "copilot-setup-steps.yml"), []byte(`name: Copilot Setup Steps
+on: workflow_dispatch
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.COPILOT_SETUP_TOKEN }}
+        run: echo setup
+`), 0600))
+
+	names, environments, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"COPILOT_SETUP_TOKEN", "POST_STEP_TOKEN", "PRE_AGENT_TOKEN", "PRE_STEP_TOKEN", "STEP_TOKEN"}, names)
+	assert.Empty(t, environments)
+}
+
+func TestDoctorTokensDiscoverImportedMixedJobsAndServices(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-jobs.md\n  - helper.yml\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-jobs.md"), []byte(`---
+jobs:
+  md_job:
+    runs-on: ubuntu-latest
+    environment: md-env
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.MD_JOB_CRED }}
+        run: echo md
+services:
+  md_svc:
+    image: ghcr.io/example/svc:1
+    credentials:
+      password: ${{ secrets.MD_SVC_TOKEN }}
+---
+Shared
+`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "helper.yml"), []byte(`name: Helper Workflow
+on: workflow_dispatch
+jobs:
+  yaml_job:
+    runs-on: ubuntu-latest
+    environment: yaml-env
+    services:
+      db:
+        image: ghcr.io/example/db:1
+        env:
+          DB_TOKEN: ${{ secrets.YAML_SVC_CRED }}
+    steps:
+      - env:
+          DEPLOY_PAT: ${{ secrets.YAML_JOB_CRED }}
+        run: echo yaml
+`), 0600))
+
+	names, environments, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"MD_JOB_CRED", "MD_SVC_TOKEN", "YAML_JOB_CRED", "YAML_SVC_CRED"}, names)
+	assert.Equal(t, []string{"md-env", "yaml-env"}, environments)
+}
+
 func TestDoctorTokensDiscoverImportedEnvConflictsAndOverrides(t *testing.T) {
 	t.Parallel()
 
@@ -150,6 +237,37 @@ MCP
 	names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"IMPORTED_GITHUB_TOKEN", "IMPORTED_MCP_TOKEN", "LSP_TOKEN"}, names)
+}
+
+func TestDoctorTokensDiscoverImportedEngine(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-engine.md\n  - shared-pref.md\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-engine.md"), []byte(`---
+engine:
+  id: copilot
+  env:
+    COPILOT_GITHUB_TOKEN: ${{ secrets.IMPORTED_ENGINE_TOKEN }}
+    CUSTOM_PAT: ${{ secrets.ENGINE_EXTRA_CRED }}
+---
+Shared engine
+`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-pref.md"), []byte(`---
+engine:
+  model: gpt-5-mini
+  env:
+    COPILOT_GITHUB_TOKEN: ${{ secrets.UNUSED_ENGINE_TOKEN }}
+  mcp:
+    tool-timeout: 2m
+---
+Shared pref
+`), 0600))
+
+	names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ENGINE_EXTRA_CRED", "IMPORTED_ENGINE_TOKEN"}, names)
 }
 
 func TestDoctorTokensDiscoverImportedObservability(t *testing.T) {

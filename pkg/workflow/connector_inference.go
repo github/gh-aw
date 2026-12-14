@@ -47,6 +47,11 @@ func connectorInferenceAllowedDomains(data *WorkflowData) []string {
 	return domains
 }
 
+var connectorInferenceConflictFields = []string{
+	"auth", "provider", "model-provider", "runtime", "api-target", "config",
+	"args", "model-routing", "fallback-models", "driver", "command",
+}
+
 func consumeConnectorInferenceSelection(frontmatter, registrations map[string]any) error {
 	for _, alias := range sliceutil.SortedKeys(registrations) {
 		if registration, ok := registrations[alias].(map[string]any); ok {
@@ -55,11 +60,7 @@ func consumeConnectorInferenceSelection(frontmatter, registrations map[string]an
 			}
 		}
 	}
-	engine, ok := frontmatter["engine"].(map[string]any)
-	if !ok {
-		return nil
-	}
-	raw, selected := engine["inference"]
+	raw, selected := decodeConnectorInferenceSelection(frontmatter)
 	if !selected {
 		return nil
 	}
@@ -152,60 +153,80 @@ func validateConnectorInferenceProfiles(registration ConnectorRegistration) erro
 	return nil
 }
 
-func expandConnectorInference(frontmatter map[string]any, inference *ResolvedConnectorInference) error {
+func applyWorkflowConnectorInference(
+	mainEngine *decodedMainEngine,
+	topLevelEnv any,
+	mainModelPolicy modelpolicy.Config,
+	configs map[string]*WorkflowConnector,
+) error {
+	for _, alias := range sliceutil.SortedKeys(configs) {
+		config := configs[alias]
+		if config != nil && config.Inference != nil {
+			if err := applyConnectorInferenceToEngine(mainEngine, topLevelEnv, mainModelPolicy, config.Inference); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func applyConnectorInferenceToEngine(
+	mainEngine *decodedMainEngine,
+	topLevelEnv any,
+	mainModelPolicy modelpolicy.Config,
+	inference *ResolvedConnectorInference,
+) error {
 	inference.authExpanded = false
-	engine, ok := frontmatter["engine"].(map[string]any)
-	if !ok || (engine["id"] != nil && engine["id"] != "copilot") {
+	if mainEngine == nil || !mainEngine.hasObject || (mainEngine.setting != "" && mainEngine.setting != "copilot") {
 		return errors.New("engine.inference currently supports only the copilot engine")
 	}
-	for _, field := range []string{"auth", "provider", "model-provider", "runtime", "api-target", "config", "args", "model-routing", "fallback-models", "driver", "command"} {
-		if _, exists := engine[field]; exists {
-			return fmt.Errorf("engine.%s conflicts with connector-owned inference configuration", field)
-		}
+	if mainEngine.inferenceConflictField != "" {
+		return fmt.Errorf("engine.%s conflicts with connector-owned inference configuration", mainEngine.inferenceConflictField)
 	}
-	routingVal, hasRouting := frontmatter[modelpolicy.ModelRoutingFieldName]
-	if modelpolicy.DeclaresRoutingChoice(routingVal, hasRouting) {
+	if mainModelPolicy.RoutingDeclared {
 		return errors.New("model-routing conflicts with connector inference model grants")
 	}
-	for _, raw := range []any{engine["env"], frontmatter["env"]} {
-		if env, ok := raw.(map[string]any); ok {
-			for key := range env {
-				if connectorInferenceEnvKey(key) {
-					return fmt.Errorf("environment variable %s conflicts with connector-owned inference", key)
-				}
+	if mainEngine.config != nil {
+		for _, key := range sliceutil.SortedKeys(mainEngine.config.Env) {
+			if connectorInferenceEnvKey(key) {
+				return fmt.Errorf("environment variable %s conflicts with connector-owned inference", key)
 			}
 		}
+	}
+	if env, ok := topLevelEnv.(map[string]any); ok {
+		for _, key := range sliceutil.SortedKeys(env) {
+			if connectorInferenceEnvKey(key) {
+				return fmt.Errorf("environment variable %s conflicts with connector-owned inference", key)
+			}
+		}
+	}
+	if mainEngine.config == nil {
+		mainEngine.config = &EngineConfig{}
 	}
 	if inference.ModelCatalogDisabled {
-		if enabled, ok := engine["model-catalog"].(bool); ok && enabled {
+		if mainEngine.modelCatalogExplicit != nil && *mainEngine.modelCatalogExplicit {
 			return errors.New("engine.model-catalog: true conflicts with a connector inference profile that has no model catalogue")
 		}
-		engine["model-catalog"] = false
+		mainEngine.config.ModelCatalogDisabled = true
 	}
-	env := connectorMap(engine, "env")
-	for key, value := range inference.Env {
-		env[key] = value
+	if mainEngine.config.Env == nil {
+		mainEngine.config.Env = make(map[string]string, len(inference.Env))
 	}
+	maps.Copy(mainEngine.config.Env, inference.Env)
+	if mainEngine.authoredEnv == nil {
+		mainEngine.authoredEnv = make(map[string]string, len(inference.Env))
+	}
+	maps.Copy(mainEngine.authoredEnv, inference.Env)
 	if inference.Auth != nil {
-		data, err := json.Marshal(inference.Auth)
-		if err != nil {
-			return err
-		}
-		var auth map[string]any
-		if err := json.Unmarshal(data, &auth); err != nil {
-			return err
-		}
-		// EngineAuthConfig has provider-specific fields without omitempty.
-		for key, value := range auth {
-			if value == "" {
-				delete(auth, key)
-			}
-		}
-		engine["auth"] = auth
+		authCopy := *inference.Auth
+		mainEngine.config.Auth = &authCopy
+		applyEngineAuthEnv(mainEngine.config)
 		inference.authExpanded = true
 	}
-	engine["id"] = "copilot"
-	delete(engine, "inference")
+	mainEngine.setting = "copilot"
+	mainEngine.config.ID = "copilot"
+	mainEngine.selectsEngine = true
+	mainEngine.canPinGitHubProviderLocally = true
 	return nil
 }
 

@@ -7,11 +7,10 @@ import (
 	"maps"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 )
 
 type frontmatterConfigError struct {
@@ -36,15 +35,6 @@ func (e *frontmatterConfigError) Unwrap() error {
 // a structured configuration with better error handling.
 func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, error) {
 	frontmatterTypesLog.Printf("Parsing frontmatter config with %d fields", len(frontmatter))
-	policyCfg, err := workflowpolicy.Decode(workflowpolicy.Section{GitHubApp: frontmatter["github-app"]})
-	if err != nil {
-		return nil, &frontmatterConfigError{field: "github-app", cause: err}
-	}
-	githubApp := policyCfg.GitHubApp
-	networkCfg, err := decodeMainNetwork(frontmatter)
-	if err != nil {
-		return nil, err
-	}
 	if value, exists := frontmatter["tracker-id"]; exists {
 		if _, ok := value.(string); !ok {
 			frontmatterTypesLog.Printf("Invalid tracker-id type: %T", value)
@@ -56,13 +46,10 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	}
 	normalized := normalizeFrontmatterConfig(frontmatter)
 	delete(normalized, network.FieldName)
+	delete(normalized, runtimes.FieldName)
 	config, err := decodeFrontmatterConfig(normalized)
 	if err != nil {
 		return nil, err
-	}
-	if networkCfg.ExplicitlyDefined {
-		cfg := networkCfg
-		config.Network = &cfg
 	}
 	config.Description = strings.TrimSpace(config.Description)
 	config.Intent = strings.TrimSpace(config.Intent)
@@ -71,10 +58,7 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	if err := validateParsedFrontmatterConfig(config, frontmatter); err != nil {
 		return nil, err
 	}
-	parseTypedFrontmatterSections(config)
-	parseFrontmatterReferences(config, frontmatter)
-	config.GitHubApp = githubApp
-	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
+	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s", config.Name)
 	return config, nil
 }
 
@@ -319,116 +303,4 @@ func validateSafeOutputRunsOn(value any) error {
 		}
 	}
 	return nil
-}
-
-func parseTypedFrontmatterSections(config *FrontmatterConfig) {
-	if len(config.Runtimes) > 0 {
-		if runtimes, err := parseRuntimesConfig(config.Runtimes); err == nil {
-			config.RuntimesTyped = runtimes
-			frontmatterTypesLog.Printf("Parsed typed runtimes config with %d runtimes", countRuntimes(runtimes))
-		}
-	}
-}
-
-func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) {
-	config.ExperimentConfigs = extractExperimentConfigsFromFrontmatter(frontmatter)
-	if rawSkills, ok := frontmatter["skills"].([]any); ok {
-		config.SkillReferences = parseRawSkillReferences(rawSkills)
-	}
-	if rawPlugins, ok := frontmatter["plugins"].([]any); ok {
-		config.PluginReferences = parseRawPluginReferences(rawPlugins)
-	}
-}
-
-// parseRuntimesConfig converts a map[string]any to RuntimesConfig
-func parseRuntimesConfig(runtimes map[string]any) (*RuntimesConfig, error) {
-	config := &RuntimesConfig{}
-	for runtimeID, configAny := range runtimes {
-		configMap, ok := configAny.(map[string]any)
-		if !ok {
-			frontmatterTypesLog.Printf("Skipping runtime '%s': expected map, got %T", runtimeID, configAny)
-			continue
-		}
-		if runtimeConfig := parseRuntimeConfig(configMap); runtimeConfig != nil {
-			setRuntimeConfig(config, runtimeID, runtimeConfig)
-		}
-	}
-	return config, nil
-}
-
-func parseRuntimeConfig(config map[string]any) *RuntimeConfig {
-	version, valid := parseRuntimeVersion(config["version"])
-	if _, exists := config["version"]; exists && !valid {
-		return nil
-	}
-	return &RuntimeConfig{
-		Version: version, If: stringFromMap(config, "if"),
-		ActionRepo:        stringFromMap(config, "action-repo"),
-		ActionVersion:     stringFromMap(config, "action-version"),
-		Cooldown:          boolPointerFromMap(config, "cooldown"),
-		RunInstallScripts: boolPointerFromMap(config, "run-install-scripts"),
-	}
-}
-
-func parseRuntimeVersion(value any) (string, bool) {
-	switch value := value.(type) {
-	case nil:
-		return "", true
-	case string:
-		return value, true
-	case int:
-		return strconv.Itoa(value), true
-	case float64:
-		if value == float64(int(value)) {
-			return strconv.Itoa(int(value)), true
-		}
-		return fmt.Sprintf("%g", value), true
-	default:
-		return "", false
-	}
-}
-
-func stringFromMap(config map[string]any, key string) string {
-	value, ok := config[key].(string)
-	if ok {
-		return value
-	}
-	return ""
-}
-
-func boolPointerFromMap(config map[string]any, key string) *bool {
-	value, ok := config[key].(bool)
-	if !ok {
-		return nil
-	}
-	return &value
-}
-
-func setRuntimeConfig(config *RuntimesConfig, runtimeID string, runtime *RuntimeConfig) {
-	switch runtimeID {
-	case "node":
-		config.Node = runtime
-	case "python":
-		config.Python = runtime
-	case "go":
-		config.Go = runtime
-	case "uv":
-		config.UV = runtime
-	case "bun":
-		config.Bun = runtime
-	case "deno":
-		config.Deno = runtime
-	case "dotnet":
-		config.Dotnet = runtime
-	case "elixir":
-		config.Elixir = runtime
-	case "gh-aw":
-		config.GhAw = runtime
-	case "haskell":
-		config.Haskell = runtime
-	case "java":
-		config.Java = runtime
-	case "ruby":
-		config.Ruby = runtime
-	}
 }

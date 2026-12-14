@@ -3,9 +3,9 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/setutil"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
@@ -18,21 +18,20 @@ func workQueueSubmitDisabled(data *WorkflowData) bool {
 // captureWorkQueue decodes tools.work-queue from the merged tools map and
 // captures the narrow frontmatter facts needed for policy validation at the
 // parse boundary so validation never reads RawFrontmatter later.
-func captureWorkQueue(frontmatter, tools map[string]any) workqueueslice.Resolved {
-	return workqueueslice.Capture(tools, captureWorkQueueParseFacts(frontmatter))
+func captureWorkQueue(frontmatter, tools map[string]any, triggers TriggerSummary) workqueueslice.Resolved {
+	return workqueueslice.Capture(tools, captureWorkQueueParseFacts(frontmatter, triggers))
 }
 
-func captureWorkQueueParseFacts(frontmatter map[string]any) workqueueslice.ParseFacts {
+func captureWorkQueueParseFacts(frontmatter map[string]any, triggers TriggerSummary) workqueueslice.ParseFacts {
 	if frontmatter == nil {
 		return workqueueslice.ParseFacts{}
 	}
 	_, hasRunName := frontmatter["run-name"]
 	ifCond, _ := frontmatter["if"].(string)
-	onVal, hasOn := frontmatter["on"]
 	return workqueueslice.ParseFacts{
 		HasRunName:           hasRunName,
 		IfCondition:          ifCond,
-		HasOnWithoutDispatch: hasOn && !containsWorkflowDispatch(onVal),
+		HasOnWithoutDispatch: triggers.hasOn && !slices.Contains(triggers.Names, "workflow_dispatch"),
 	}
 }
 
@@ -49,8 +48,7 @@ func hasWorkQueueScheduleTrigger(data *WorkflowData) bool {
 	if data == nil {
 		return false
 	}
-	events, parsed := activationEventSet(data.On)
-	return parsed && setutil.Contains(events, "schedule")
+	return slices.Contains(data.Triggers.Names, "schedule")
 }
 
 func validateWorkQueueConfiguration(data *WorkflowData) error {
@@ -69,14 +67,14 @@ func validateWorkQueueConfiguration(data *WorkflowData) error {
 		HasScheduleTrigger:   hasWorkQueueScheduleTrigger(data),
 		HasDispatchTargets:   hasWorkQueueDispatchTargets(data),
 		StatusCommentEnabled: data.Slices.ActivationFeedback.StatusComment.Enabled(),
-		ScheduleSourceCount:  len(data.scheduleSources),
+		ScheduleSourceCount:  len(data.Triggers.scheduleSources),
 	}
 	if data.SafeOutputs != nil {
 		opts.ClaimAdaptersParseError = data.SafeOutputs.claimAdaptersParseError
 		opts.HasClaimAdapters = len(data.SafeOutputs.ClaimAdapters) > 0
 	}
-	if len(data.scheduleSources) == 1 && data.scheduleSources[0].fuzzyCron != "" {
-		source := data.scheduleSources[0]
+	if len(data.Triggers.scheduleSources) == 1 && data.Triggers.scheduleSources[0].fuzzyCron != "" {
+		source := data.Triggers.scheduleSources[0]
 		opts.HasFuzzySchedule = true
 		opts.BuildBackoffSchedules = func() ([]string, error) {
 			return workQueueBackoffSchedules(source)
@@ -127,7 +125,7 @@ func validateWorkQueueSafeOutputs(data *WorkflowData) error {
 			return errors.New("work-queue: delegated workflow/repository dispatch requires a trusted per-Claim delivery adapter; use work_queue_dispatch_next")
 		}
 	}
-	if data.LedgerConfig != nil || data.DriveMemoryConfig != nil || (data.RepoMemoryConfig != nil && workQueueRuntimeRole(data) != "dispatcher") {
+	if data.Slices.Memory.Ledger != nil || data.Slices.Memory.Drive != nil || (data.Slices.Memory.Repo != nil && workQueueRuntimeRole(data) != "dispatcher") {
 		return errors.New("work-queue: standalone persistent ledger/repository/drive writes require a trusted per-Claim delivery adapter")
 	}
 	return nil

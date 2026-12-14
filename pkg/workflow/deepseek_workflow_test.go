@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -53,7 +55,7 @@ fetchAWFReflect: async () => JSON.parse(process.env.GH_AW_DEEPSEEK_TEST_REFLECT 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "awf_reflect.cjs"), []byte(reflectSource), 0o600))
 	promptPath := filepath.Join(dir, "prompt with spaces.md")
 	require.NoError(t, os.WriteFile(promptPath, []byte("- prompt 'with quotes'\n$(not-a-command)\n"), 0o600))
-	cmd := exec.Command("node", append([]string{harnessPath, command}, args...)...)
+	cmd := nodejstest.Command(t, harnessPath, append([]string{command}, args...)...)
 	cmd.Env = append(os.Environ(),
 		"GITHUB_WORKSPACE="+dir, "GH_AW_ENGINE_CWD="+dir, "GH_AW_PROMPT="+promptPath,
 		"DSH_MODEL=openai/test-model", "GH_AW_LLM_PROVIDER=openai", "AWF_REFLECT_ENABLED=0",
@@ -888,10 +890,10 @@ func TestDeepSeekHarnessTierSelectorCompilerWiring(t *testing.T) {
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 
 	data := &WorkflowData{
-		Name:          "DeepSeek Tier Selector",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "deepseek-harness", Version: def.Version, ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		Name:         "DeepSeek Tier Selector",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "deepseek-harness", Version: def.Version, ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")

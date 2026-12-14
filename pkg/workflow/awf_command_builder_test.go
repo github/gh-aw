@@ -12,6 +12,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,11 +25,11 @@ func TestBuildAWFArgsAuditDir(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -50,12 +52,12 @@ func TestBuildAWFArgsAuditDir(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
-				},
-			},
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
+				}, Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		}
 
 		config := AWFCommandConfig{
@@ -77,7 +79,7 @@ func TestPrivilegedAWFEnvironmentPreservation(t *testing.T) {
 	require.NoError(t, err)
 	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX, AgentRuntimeDockerSudoIptables} {
 		t.Run(string(runtime), func(t *testing.T) {
-			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}}
+			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}}}
 			prefix := GetAWFCommandPrefix(data)
 			assert.Contains(t, prefix, `--preserve-env="$(compgen -e | paste -sd, -)"`)
 			assert.NotContains(t, prefix, "sudo -E")
@@ -171,9 +173,9 @@ func TestBuildAWFArgsCopilotSessionStateDir(t *testing.T) {
 				WorkflowData: &WorkflowData{
 					Name:         "test-workflow",
 					EngineConfig: &EngineConfig{ID: tt.engineName},
-					NetworkPermissions: &NetworkPermissions{
+					Slices: FeatureSlices{Network: NetworkPermissions{
 						Firewall: &FirewallConfig{Version: tt.awfVersion},
-					},
+					}},
 				},
 			})
 
@@ -196,12 +198,12 @@ func TestBuildAWFArgsAllowHostPorts(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables},
+					}},
 			},
 			AllowedDomains: "github.com",
 		}
@@ -219,13 +221,13 @@ func TestBuildAWFArgsAllowHostPorts(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables},
-					MCP:   &MCPGatewayRuntimeConfig{Port: 9090},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables},
+						MCP:   &sandbox.MCPConfig{Port: 9090},
+					}},
 			},
 			AllowedDomains: "github.com",
 		}
@@ -244,9 +246,9 @@ func TestBuildAWFArgsAllowHostPorts(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				},
+				}},
 			},
 			AllowedDomains: "github.com",
 		}
@@ -264,18 +266,18 @@ func TestBuildAWFArgsAllowHostPorts(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
 				Services: `services:
   postgres:
     image: postgres:18
     ports:
       - 5432:5432
 `,
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{ID: "awf", AllowHostPorts: []int{9200}},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{ID: "awf", AllowHostPorts: []int{9200}},
+					}},
 			},
 			AllowedDomains: "github.com",
 		}
@@ -293,19 +295,19 @@ func TestBuildAWFArgsAllowHostPorts(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-						Version: "v0.25.23",
-					},
-				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID:             "awf",
-						Runtime:        AgentRuntimeDockerSudoIptables,
-						AllowHostPorts: []int{9000},
-					},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
+							Version: "v0.25.23",
+						},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID:             "awf",
+							Runtime:        AgentRuntimeDockerSudoIptables,
+							AllowHostPorts: []int{9000},
+						},
+					}},
 			},
 			AllowedDomains: "github.com",
 		}
@@ -326,14 +328,14 @@ func TestBuildAWFArgsAllowHostPorts(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						Type: SandboxTypeAWF,
-					},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							Type: SandboxTypeAWF,
+						},
+					}},
 			},
 			AllowedDomains: "github.com",
 		}
@@ -351,22 +353,22 @@ func TestBuildAWFArgsAllowHostPorts(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
 				Services: `services:
   postgres:
     image: postgres:18
     ports:
       - 5432:5432
 `,
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID:             "awf",
-						Runtime:        AgentRuntimeDockerSudoIptables,
-						AllowHostPorts: []int{9000, 80},
-					},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID:             "awf",
+							Runtime:        AgentRuntimeDockerSudoIptables,
+							AllowHostPorts: []int{9000, 80},
+						},
+					}},
 			},
 			AllowedDomains: "github.com",
 		}
@@ -388,10 +390,11 @@ func TestBuildAWFArgsDiagnosticLogs(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			Features: features,
+				WorkflowPolicy: workflowpolicy.Resolved{Features: features},
+			},
 		}
 	}
 
@@ -433,16 +436,16 @@ func TestBuildAWFArgsMemoryLimit(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
-				},
-			},
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Memory: "6g",
-				},
-			},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
+				}, Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Memory: "6g",
+					},
+				}},
 		}
 
 		config := AWFCommandConfig{
@@ -464,11 +467,11 @@ func TestBuildAWFArgsMemoryLimit(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -491,11 +494,11 @@ func TestBuildAWFArgsMemoryLimit(t *testing.T) {
 					EngineConfig: &EngineConfig{
 						ID: "copilot",
 					},
-					SandboxConfig: &SandboxConfig{
+					Slices: FeatureSlices{Sandbox: SandboxConfig{
 						Agent: &AgentSandboxConfig{
 							Memory: memory,
 						},
-					},
+					}},
 				}
 
 				config := AWFCommandConfig{
@@ -521,11 +524,12 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			Features: features,
-			Tools:    tools,
+				WorkflowPolicy: workflowpolicy.Resolved{Features: features},
+			},
+			Tools: tools,
 		}
 	}
 
@@ -553,9 +557,9 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
-				},
+				}},
 				Tools: map[string]any{
 					"github": map[string]any{"mode": "gh-proxy"},
 				},
@@ -582,14 +586,14 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
-				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						Type: SandboxTypeAWF,
-					},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							Type: SandboxTypeAWF,
+						},
+					}},
 				Tools: map[string]any{
 					"github": map[string]any{"mode": "gh-proxy"},
 				},
@@ -613,10 +617,11 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
 				},
-				Features: map[string]any{},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}},
+				},
 			},
 			AllowedDomains: "github.com",
 		}
@@ -636,9 +641,9 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
-				},
+				}},
 				Tools: map[string]any{
 					"github": map[string]any{
 						"mode":          "gh-proxy",
@@ -665,12 +670,12 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: "v0.25.16", // older than AWFCliProxyMinVersion v0.25.17
 				},
-			},
+			}},
 			Tools: map[string]any{
 				"github": map[string]any{
 					"mode":          "gh-proxy",
@@ -709,11 +714,11 @@ func TestGetAWFCommandPrefixNetworkIsolation(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					ID: "awf",
 				},
-			},
+			}},
 		}
 		cmd := GetAWFCommandPrefix(workflowData)
 		assert.Equal(t, "awf", cmd, "Should return rootless 'awf' for the default docker runtime profile")
@@ -724,12 +729,12 @@ func TestGetAWFCommandPrefixNetworkIsolation(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					ID:      "awf",
 					Runtime: AgentRuntimeDocker,
 				},
-			},
+			}},
 		}
 		cmd := GetAWFCommandPrefix(workflowData)
 		assert.Equal(t, "awf", cmd, "Should return 'awf' (no sudo) for the default docker runtime profile")
@@ -748,12 +753,12 @@ func TestGetAWFCommandPrefixNetworkIsolation(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					ID:      "awf",
 					Runtime: AgentRuntimeDockerSudoIptables,
 				},
-			},
+			}},
 		}
 		cmd := GetAWFCommandPrefix(workflowData)
 		assert.Equal(t, constants.AWFLegacySecurityCommand, cmd)
@@ -775,12 +780,12 @@ func TestGetAWFCommandPrefixNetworkIsolation(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					ID:      "awf",
 					Command: "custom-awf",
 				},
-			},
+			}},
 		}
 		cmd := GetAWFCommandPrefix(workflowData)
 		assert.Equal(t, "custom-awf", cmd, "Custom command should take precedence over the runtime profile command")
@@ -793,17 +798,17 @@ func TestBuildAWFArgs_LegacySecurityVersionGuard(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID:      "awf",
-						Runtime: AgentRuntimeDockerSudoIptables,
-					},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Version: "0.27.32",
-					},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Version: "0.27.32",
+						},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID:      "awf",
+							Runtime: AgentRuntimeDockerSudoIptables,
+						},
+					}},
 			},
 			EngineName: "copilot",
 		}
@@ -816,17 +821,17 @@ func TestBuildAWFArgs_LegacySecurityVersionGuard(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID:      "awf",
-						Runtime: AgentRuntimeDockerSudoIptables,
-					},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Version: "0.27.30",
-					},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Version: "0.27.30",
+						},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID:      "awf",
+							Runtime: AgentRuntimeDockerSudoIptables,
+						},
+					}},
 			},
 			EngineName: "copilot",
 		}
@@ -844,12 +849,12 @@ func TestBuildAWFCommand_ServicePortsRequireLegacy(t *testing.T) {
 				Name:                   "test-workflow",
 				EngineConfig:           &EngineConfig{ID: "copilot"},
 				ServicePortExpressions: "${{ job.services.db.ports['5432'] }}",
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						ID:      "awf",
 						Runtime: AgentRuntimeDockerSudoIptables,
 					},
-				},
+				}},
 			},
 			EngineName:    "copilot",
 			EngineCommand: "copilot-agent",
@@ -864,11 +869,11 @@ func TestBuildAWFCommand_ServicePortsRequireLegacy(t *testing.T) {
 				Name:                   "test-workflow",
 				EngineConfig:           &EngineConfig{ID: "copilot"},
 				ServicePortExpressions: "${{ job.services.db.ports['5432'] }}",
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						ID: "awf",
 					},
-				},
+				}},
 			},
 			EngineName:    "copilot",
 			EngineCommand: "copilot-agent",
@@ -997,10 +1002,10 @@ exit 17
 		WorkflowData: &WorkflowData{
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "test-engine"},
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 				Type:    SandboxTypeAWF,
 				Command: fakeAWF,
-			}},
+			}}},
 		},
 	})
 	assert.Contains(t, command, `--work-dir "${RUNNER_TEMP:?RUNNER_TEMP must be set}/gh-aw-awf-${GH_AW_PROTECTED_CAPTURE_ID:?GH_AW_PROTECTED_CAPTURE_ID must be set}"`)
@@ -1089,9 +1094,9 @@ func TestBuiltInEngineAWFWrapsOuterInvocationWithStartupRetry(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: tt.engineID},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Type: SandboxTypeAWF},
-				},
+				}},
 			}
 
 			steps := tt.buildStep(workflowData)

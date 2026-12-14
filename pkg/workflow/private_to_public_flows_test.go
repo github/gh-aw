@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -98,9 +100,9 @@ func TestBuildMCPGatewayConfigPrivateToPublicFlows(t *testing.T) {
 						PrivateToPublicFlows: tt.privateToPublicFlows,
 					},
 				},
-				SandboxConfig: &SandboxConfig{
-					MCP: &MCPGatewayRuntimeConfig{},
-				},
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
+					MCP: &sandbox.MCPConfig{},
+				}},
 			}
 
 			cfg := buildMCPGatewayConfig(wd)
@@ -338,7 +340,7 @@ tools:
 			workflowData, err := compiler.ParseWorkflowString(markdown, "workflow.md")
 			require.NoError(t, err)
 
-			workflowData.RawFrontmatter["strict"] = true
+			compiler.SetStrictMode(true)
 			require.NotNil(t, workflowData.ParsedTools)
 			require.NotNil(t, workflowData.ParsedTools.GitHub)
 			workflowData.ParsedTools.GitHub.PrivateToPublicFlows = "allow"
@@ -370,7 +372,7 @@ func TestValidatePrivateToPublicFlowsPolicy(t *testing.T) {
 			compiler.strictMode = tt.strictMode
 			initialWarnings := compiler.GetWarningCount()
 			workflowData := &WorkflowData{
-				RawFrontmatter: map[string]any{"strict": false},
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: !tt.strictMode}},
 				ParsedTools: &Tools{
 					GitHub: &GitHubToolConfig{PrivateToPublicFlows: tt.value},
 				},

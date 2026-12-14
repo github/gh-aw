@@ -122,20 +122,20 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID: "awf",
-						Mounts: []string{
-							"/host/data:/data:ro",
-							"/usr/local/bin/tool:/usr/local/bin/tool:ro",
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
 						},
-					},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
-				},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID: "awf",
+							Mounts: []string{
+								"/host/data:/data:ro",
+								"/usr/local/bin/tool:/usr/local/bin/tool:ro",
+							},
+						},
+					}},
 				Tools: map[string]any{
 					"github": map[string]any{}, // Add MCP server to satisfy validation
 				},
@@ -149,16 +149,16 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID: "awf",
-					},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
+						},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID: "awf",
+						},
+					}},
 				Tools: map[string]any{
 					"github": map[string]any{}, // Add MCP server to satisfy validation
 				},
@@ -172,20 +172,20 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID: "awf",
-						Mounts: []string{
-							"/host/data:/data:ro",
-							"/invalid:mount", // Invalid - only 2 parts
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
 						},
-					},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
-				},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID: "awf",
+							Mounts: []string{
+								"/host/data:/data:ro",
+								"/invalid:mount", // Invalid - only 2 parts
+							},
+						},
+					}},
 			},
 			wantErr: true,
 			errMsg:  "mount syntax must follow 'source:destination:mode' format",
@@ -197,19 +197,19 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID: "awf",
-						Mounts: []string{
-							"/host/data:/data:invalid",
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
 						},
-					},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
-				},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID: "awf",
+							Mounts: []string{
+								"/host/data:/data:invalid",
+							},
+						},
+					}},
 			},
 			wantErr: true,
 			errMsg:  "mode must be 'ro' (read-only) or 'rw' (read-write)",
@@ -245,20 +245,20 @@ func TestCopilotEngineWithCustomMounts(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					ID: "awf",
-					Mounts: []string{
-						"/host/data:/data:ro",
-						"/usr/local/bin/custom-tool:/usr/local/bin/custom-tool:ro",
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
 					},
-				},
-			},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
-				},
-			},
+				}, Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ID: "awf",
+						Mounts: []string{
+							"/host/data:/data:ro",
+							"/usr/local/bin/custom-tool:/usr/local/bin/custom-tool:ro",
+						},
+					},
+				}},
 		}
 
 		engine := NewCopilotEngine()
@@ -291,11 +291,11 @@ func TestCopilotEngineWithCustomMounts(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -324,22 +324,22 @@ func TestCopilotEngineWithCustomMounts(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					ID: "awf",
-					Mounts: []string{
-						"/var/log:/logs:ro",
-						"/data:/data:rw",
-						"/usr/bin/tool:/usr/bin/tool:ro",
-						"/etc/config:/etc/config:ro",
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
 					},
-				},
-			},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
-				},
-			},
+				}, Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ID: "awf",
+						Mounts: []string{
+							"/var/log:/logs:ro",
+							"/data:/data:rw",
+							"/usr/bin/tool:/usr/bin/tool:ro",
+							"/etc/config:/etc/config:ro",
+						},
+					},
+				}},
 		}
 
 		engine := NewCopilotEngine()

@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { closed, parseStrictJSON, canonical } = require("./work_queue_codec.cjs");
+const { fields: wireFields } = require("./wire_shapes.cjs");
 const { currentClaimHandle, normalizeRuntimeMessage, assertClaimAuthorized, claimArtifactPath, assertClaimArtifactFile, claimIdentity, assertClaimIdentity } = require("./work_queue_claim_scope.cjs");
 const { validateRestAdapter, createRestEffectHandler } = require("./work_queue_rest_adapter.cjs");
 const { validateGitTreeAdapter, createGitTreeEffectHandler } = require("./work_queue_git_tree_adapter.cjs");
@@ -12,6 +13,7 @@ const { validateGraphqlAdapter, createGraphqlEffectHandler } = require("./work_q
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { authorizeSafeOutputInvocation } = require("./safe_output_execution.cjs");
 
+const CLAIM_ADAPTER_FIELDS = wireFields("workflow.WorkQueueClaimAdapter");
 const ADAPTER_EFFECT_TYPES = new Set(["create_issue", "update_issue", "close_issue", "add_comment", "add_labels", "remove_labels", "replace_label", "github_rest", "git_tree", "github_graphql"]);
 const BUILTIN_EFFECT_FIELDS = Object.freeze({
   create_issue: ["title", "body", "labels", "assignees", "milestone"],
@@ -43,7 +45,7 @@ function builtinTargetNumber(message) {
 // `verifier` (github_rest) and `verifier-id` are accepted for compiled-config
 // compatibility but unused: v5 records effects without delivery readback.
 function validateAdapter(adapter) {
-  closed(adapter, ["mode", "effect-type", "target-repo"], ["field-map", "expected", "request", "verifier", "git-tree", "graphql", "verifier-id"], "trusted Claim adapter");
+  closed(adapter, ...CLAIM_ADAPTER_FIELDS, "trusted Claim adapter");
   if (!["prepared", "script"].includes(adapter.mode) || !ADAPTER_EFFECT_TYPES.has(adapter["effect-type"])) throw new Error("Unsupported trusted Claim adapter effect");
   if (typeof adapter["target-repo"] !== "string" || !/^[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(adapter["target-repo"])) throw new Error("Trusted Claim adapter requires a fixed repository scope");
   const allowedFields = builtinAdapterFields(adapter["effect-type"]);

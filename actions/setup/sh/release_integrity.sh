@@ -157,6 +157,7 @@ github/gh-aw-firewall v0.29.24 checksums.txt d6f68b0cd777e74f2aa4c12703c1c808996
 github/gh-aw-firewall v0.29.25 checksums.txt e8b5d99f400951a9e033b093481084d1492fbe53f2292f3c60618ed1fb492bfe
 github/gh-aw-firewall v0.29.26 checksums.txt 3a7a9c21fae016d9cf42341fafc4466063d7ec4e8a8295cb768d575ba2b18713
 github/gh-aw-firewall v0.29.28 checksums.txt 784540a049c88edcd0bb2cd72db545644b0a983367cdda8cd86727f9dd408b9a
+github/gh-aw-firewall v0.29.29 checksums.txt be320d830756ccfd91b79130aa92659bb6965006453c5e11c6bc3ae5a617274d
 PINS
     ) || {
       local config_field="engine"

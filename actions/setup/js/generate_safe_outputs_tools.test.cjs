@@ -298,7 +298,6 @@ describe("generate_safe_outputs_tools", () => {
     // so agents never see later guidance; they sent `value` as a JSON-encoded string and had to retry.
     const helpDescription = summarizeHelpText(`[safeoutputs] ${tool.description}`, 90);
     expect(helpDescription).toContain("never as JSON-encoded strings");
-    expect(readLedgerAppend(path.join(__dirname, "..", "..", "..", "pkg", "workflow", "js", "safe_outputs_tools.json"))).toEqual(tool);
   });
 
   it.each(["", undefined])("advertises the required custom record envelope for ledger type %s", type => {
