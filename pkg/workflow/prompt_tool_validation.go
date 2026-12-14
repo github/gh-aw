@@ -402,7 +402,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	// Framework-generated servers are not necessarily present in the tools map.
 	switch requirement.server {
 	case "native-read":
-		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(data) != LLMProviderGitHub
+		return ResolveEngineID(data) != "codex" || NewCodexEngine().ResolveLLMProvider(data.engineSettings()) != LLMProviderGitHub
 	case "safeoutputs":
 		return slices.Contains(collectSafeOutputsManifestTools(data), requirement.tool)
 	case "mcpscripts":

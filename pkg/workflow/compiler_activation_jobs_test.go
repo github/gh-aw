@@ -525,7 +525,7 @@ func TestBuildMainJob_Basic(t *testing.T) {
 		Name:            "Test Workflow",
 		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 	}
 
 	job, err := compiler.buildMainJob(workflowData, false)
@@ -544,7 +544,7 @@ func TestBuildMainJob_WithActivation(t *testing.T) {
 		Name:            "Test Workflow",
 		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 	}
 
 	job, err := compiler.buildMainJob(workflowData, true)
@@ -564,7 +564,7 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 		Name:            "Test Workflow",
 		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		Permissions:     NewPermissionsContentsReadIssuesWrite(),
 	}
 
@@ -729,7 +729,7 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 				Name:            "Test Workflow",
 				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test\n\nContent",
-				AI:              tt.engine,
+				EngineConfig:    &EngineConfig{ID: tt.engine},
 			}
 
 			job, err := compiler.buildMainJob(workflowData, false)

@@ -387,7 +387,7 @@ func TestTokenBrokerGitHubStrictCopilotAndModelRouting(t *testing.T) {
 	assert.True(t, isModelRoutingImplicit(compiled.data))
 	assert.False(t, usesTokenBrokerInference(compiled.data))
 	env := make(map[string]string)
-	NewCopilotEngine().addCopilotGitHubToolEnv(env, compiled.data)
+	NewCopilotEngine().addCopilotGitHubToolEnv(env, NewMainEngineRun(compiled.data))
 	assert.Equal(t, "${{ steps.github-mcp-app-token.outputs.token }}", env["GITHUB_MCP_SERVER_TOKEN"])
 	assert.NotContains(t, compiled.lock, "getBrokerToken('copilot-request'")
 }

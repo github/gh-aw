@@ -509,8 +509,8 @@ func TestDispatchWorkflowRelayInjectsDispatchCompatibleRef(t *testing.T) {
 		Triggers: TriggerSummary{YAML: `"on":
   workflow_call:
   workflow_dispatch:`},
-		SafeOutputs: safeOutputs,
-		AI:          "copilot",
+		SafeOutputs:  safeOutputs,
+		EngineConfig: &EngineConfig{ID: "copilot"},
 	}
 
 	var steps []string

@@ -27,7 +27,6 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -70,7 +69,6 @@ func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -167,7 +165,6 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -195,7 +192,6 @@ func TestBuildDetectionJobEngineEnvBuiltinWarning(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -269,7 +265,6 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 			}
 			workflowData := &WorkflowData{
 				Name:         "Test Workflow",
-				AI:           "copilot",
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Jobs:         tt.jobs,
 				Slices: FeatureSlices{Sandbox: SandboxConfig{
@@ -318,7 +313,6 @@ func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -388,7 +382,6 @@ func TestBuildDetectionJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{

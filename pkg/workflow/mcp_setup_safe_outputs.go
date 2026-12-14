@@ -77,7 +77,7 @@ func generateSafeOutputsSetup(c *Compiler, yaml *strings.Builder, safeOutputConf
 		yaml.WriteString(generateGitHubScriptWithRequire("create_files.cjs"))
 	}
 
-	toolsMetaJSON, err := generateToolsMetaJSON(workflowData, c.markdownPath, c.getSharedImportCache())
+	toolsMetaJSON, err := generateToolsMetaJSON(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache())
 	if err != nil {
 		return fmt.Errorf("generating tools meta JSON: %w", err)
 	}

@@ -133,11 +133,13 @@ func enclaveGitHubMCPAgentPolicy(workflowData *WorkflowData) MCPGatewayAgentPoli
 	}
 }
 
-func enclavesEnabled(workflowData *WorkflowData) bool {
+func enclavesEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
 	return workflowData != nil && workflowData.Slices.Enclaves.Enabled()
 }
 
-func enclaveGitHubIssuesEnabled(workflowData *WorkflowData) bool {
+func enclaveGitHubIssuesEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
 	return workflowData != nil && workflowData.Slices.Enclaves.GitHubIssuesEnabled()
 }
 
@@ -148,7 +150,8 @@ func enclaveDynamicRepositoryPolicyConfig(workflowData *WorkflowData) *EnclaveCo
 	return workflowData.Slices.Enclaves.DynamicPolicyEntry()
 }
 
-func enclaveDynamicRepositoryPolicyEnabled(workflowData *WorkflowData) bool {
+func enclaveDynamicRepositoryPolicyEnabled(input engineInput) bool {
+	workflowData := engineSettings(input)
 	return workflowData != nil && workflowData.Slices.Enclaves.DynamicPolicyEnabled()
 }
 

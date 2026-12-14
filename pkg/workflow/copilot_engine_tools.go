@@ -71,7 +71,7 @@ func normalizeCopilotBashCommand(cmdStr string) string {
 // computeCopilotToolArguments computes the --allow-tool arguments for Copilot CLI based on tool configurations.
 // It handles bash/shell tools, edit tools, safe outputs, mcp-scripts, and MCP server tools.
 // Returns a sorted list of arguments ready to be passed to the Copilot CLI.
-func (e *CopilotEngine) computeCopilotToolArguments(workflowData *WorkflowData) []string { //nolint:largefunc // Existing engine permission mapping is intentionally centralized.
+func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []string { //nolint:largefunc // Existing engine permission mapping is intentionally centralized.
 	tools := workflowData.engineVisibleTools()
 	copilotEngineToolsLog.Printf("Computing tool arguments: tools=%d", len(tools))
 
@@ -162,7 +162,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *WorkflowData) 
 
 	// Handle safe_outputs MCP server - allow all tools if safe outputs are enabled
 	// This includes both safeOutputs config and safeOutputs.Jobs
-	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
+	if workflowData.safeOutputsEnabled {
 		copilotEngineToolsLog.Print("Safe-outputs enabled, adding MCP server permission")
 		args = append(args, "--allow-tool", constants.SafeOutputsMCPServerID.String())
 	}

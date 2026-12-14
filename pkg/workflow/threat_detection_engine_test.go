@@ -26,7 +26,7 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 		{
 			name: "uses main engine when no threat detection engine specified",
 			data: &WorkflowData{
-				AI: "claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -36,7 +36,7 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 		{
 			name: "uses threat detection engine when specified as string",
 			data: &WorkflowData{
-				AI: "claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -50,7 +50,6 @@ func TestBuildDetectionEngineExecutionStepWithThreatDetectionEngine(t *testing.T
 		{
 			name: "uses threat detection engine config when specified",
 			data: &WorkflowData{
-				AI: "claude",
 				EngineConfig: &EngineConfig{
 					ID: "claude",
 				},
@@ -97,7 +96,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICredits(t *testing.T) {
 
 	t.Run("uses detection runtime default expression when threat-detection max-ai-credits is unset", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -115,7 +114,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICredits(t *testing.T) {
 
 	t.Run("uses explicit threat-detection max-ai-credits when provided", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					MaxAICredits: 777,
@@ -142,7 +141,7 @@ func TestBuildDetectionEngineExecutionStepMaxAICreditsNotInheritedFromMainAgent(
 	// must use its own runtime default expression rather than silently inheriting
 	// the agent budget.
 	data := &WorkflowData{
-		AI: "claude",
+		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices: FeatureSlices{
 			Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}}, // explicit agent budget
 		},
@@ -170,7 +169,7 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 
 	t.Run("inherits max-turn-cache-misses from the workflow", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 			Slices: FeatureSlices{
 				Budgets: budgets.Config{MaxTurnCacheMisses: 500},
 			},
@@ -189,7 +188,7 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 		t.Setenv(compilerenv.DefaultMaxTurnCacheMisses, "")
 
 		data := &WorkflowData{
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -203,7 +202,7 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 
 	t.Run("does not inherit the agent max-turns cap", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 			Slices: FeatureSlices{
 				Budgets: budgets.Config{MaxRuns: 3},
 			},
@@ -223,7 +222,7 @@ func TestBuildDetectionEngineExecutionStepCodexIncludesMCPSetup(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
+		EngineConfig: &EngineConfig{ID: "codex"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -251,7 +250,7 @@ func TestBuildDetectionEngineExecutionStepDefaultsHarnessMaxRetriesToZero(t *tes
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
+		EngineConfig: &EngineConfig{ID: "codex"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -272,7 +271,6 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitHarnessMaxRetries(t *t
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
 		EngineConfig: &EngineConfig{
 			ID:                "codex",
 			HarnessMaxRetries: "5",
@@ -294,7 +292,7 @@ func TestBuildDetectionEngineExecutionStepRespectsExplicitThreatDetectionHarness
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
+		EngineConfig: &EngineConfig{ID: "codex"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				EngineConfig: &EngineConfig{
@@ -325,7 +323,6 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 		{
 			name: "agent field stripped when model is explicitly configured",
 			data: &WorkflowData{
-				AI:    "copilot",
 				Model: "claude-opus-4.6",
 				EngineConfig: &EngineConfig{
 					ID:    "copilot",
@@ -339,7 +336,6 @@ func TestBuildDetectionEngineExecutionStepStripsAgentField(t *testing.T) {
 		{
 			name: "agent field stripped when no model configured",
 			data: &WorkflowData{
-				AI: "copilot",
 				EngineConfig: &EngineConfig{
 					ID:    "copilot",
 					Agent: "my-agent",
@@ -389,7 +385,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "copilot engine without model uses detection alias default",
 			data: &WorkflowData{
-				AI: "copilot",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -400,7 +396,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "detection model uses enterprise default override when configured",
 			data: &WorkflowData{
-				AI: "copilot",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -414,7 +410,6 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "copilot engine with custom model uses specified model",
 			data: &WorkflowData{
-				AI:    "copilot",
 				Model: "gpt-4",
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
@@ -429,7 +424,6 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "explicit Copilot detector preserves its explicit model",
 			data: &WorkflowData{
-				AI:     "pi",
 				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 				Model:  "copilot/gpt-5.4",
 				EngineConfig: &EngineConfig{
@@ -445,7 +439,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "copilot engine with threat detection engine config with custom model",
 			data: &WorkflowData{
-				AI: "claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						Model: "gpt-4o",
@@ -461,7 +455,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "copilot engine with threat detection engine config without model uses detection alias default",
 			data: &WorkflowData{
-				AI: "claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -476,7 +470,7 @@ func TestCopilotDetectionDefaultModel(t *testing.T) {
 		{
 			name: "claude engine does not add model parameter",
 			data: &WorkflowData{
-				AI: "claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},

@@ -143,7 +143,7 @@ func (c *Compiler) emitContextWindowSupportWarning(workflowData *WorkflowData) {
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.ContextWindow == 0 {
 		return
 	}
-	engine, err := c.getAgenticEngine(workflowData.AI)
+	engine, err := c.getAgenticEngine(ResolveEngineID(workflowData))
 	if err != nil {
 		return
 	}

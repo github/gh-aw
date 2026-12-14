@@ -83,7 +83,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
-		if steps := compiler.buildCopyDetectionFirewallLogsStep(data); steps != nil {
+		if steps := compiler.buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)); steps != nil {
 			t.Fatalf("expected nil steps when firewall is disabled, got %v", steps)
 		}
 	})
@@ -98,7 +98,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(data), "")
+		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
 		if !strings.Contains(steps, "Copy detection firewall logs") {
 			t.Fatalf("expected copy step to be present, got:\n%s", steps)
 		}
@@ -130,7 +130,7 @@ func TestBuildCopyDetectionFirewallLogsStep(t *testing.T) {
 			},
 		}
 
-		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(data), "")
+		steps := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(NewMainEngineRun(data)), "")
 		if !strings.Contains(steps, `${RUNNER_TEMP}/gh-aw/sandbox/firewall/logs`) {
 			t.Fatalf("expected arc-dind logs source path under ${RUNNER_TEMP}/gh-aw, got:\n%s", steps)
 		}
@@ -158,8 +158,8 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 	for _, tt := range githubTransportNetworkConfigs {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:          "copilot",
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				Slices: FeatureSlices{
 					Network:        NetworkPermissions{Allowed: tt.allowed, Blocked: tt.blocked, ExplicitlyDefined: true},
 					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}},
@@ -192,8 +192,8 @@ func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
 		t.Run(engine, func(t *testing.T) {
 			compiler := NewCompiler()
 			data := &WorkflowData{
-				AI:          engine,
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: engine},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
 			allowedDomains := func() []string {
 				t.Helper()
@@ -239,8 +239,8 @@ func TestExternalDetectorPreservesBlocksWithoutAllowDomains(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude"} {
 		t.Run(engine, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:          engine,
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: engine},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				Slices: FeatureSlices{
 					Network:  NetworkPermissions{Blocked: []string{"blocked.example.com"}},
 					Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}},
@@ -264,7 +264,7 @@ func TestThreatDetectionExecutionPreservesBlockedVendorDomains(t *testing.T) {
 		} {
 			t.Run(name+"/"+blocked, func(t *testing.T) {
 				data := &WorkflowData{
-					AI: "codex",
+					EngineConfig: &EngineConfig{ID: "codex"},
 					SafeOutputs: &SafeOutputsConfig{
 						ThreatDetection: &ThreatDetectionConfig{},
 					},
@@ -313,7 +313,7 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 					continue
 				}
 				t.Run(engine+"/"+model+"/"+name, func(t *testing.T) {
-					data := &WorkflowData{AI: engine, Model: model, Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}}}, EngineConfig: &EngineConfig{ID: engine}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+					data := &WorkflowData{Model: model, Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}}}, EngineConfig: &EngineConfig{ID: engine}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 					rules := func() []string {
 						command := strings.Join(build(data), "")
 						require.Contains(t, command, "awf-config.json")

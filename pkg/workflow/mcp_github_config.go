@@ -262,7 +262,8 @@ func hasGitHubApp(githubTool map[string]any) bool {
 
 // isGitHubCLIModeEnabled returns true when GitHub prompt/runtime mode is explicitly set
 // to `tools.github.mode: gh-proxy`.
-func isGitHubCLIModeEnabled(data *WorkflowData) bool {
+func isGitHubCLIModeEnabled(input engineInput) bool {
+	data := engineSettings(input)
 	if data == nil {
 		return false
 	}

@@ -45,6 +45,49 @@ func isPathWithinDir(path, dir string) bool {
 	return !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != ".."
 }
 
+// Keep this outside compileState so even a failed compile can be replayed
+// when an earlier workflow changes a lock file that was stale or missing.
+type workflowReadRecorder struct {
+	read bool
+}
+
+// ReadOtherWorkflow reports whether the last compilation attempted a local
+// workflow lookup, including runtime imports of generated lock files.
+func (c *Compiler) ReadOtherWorkflow() bool {
+	return c.workflowReads.read
+}
+
+func (reads *workflowReadRecorder) recordRuntimeImport(path string) {
+	if reads.read {
+		return
+	}
+	// Check each alias before following it: a lock may be missing or itself be a symlink.
+	const maxSymlinkHops = 255 // Match filepath.EvalSymlinks' limit.
+	for range maxSymlinkHops {
+		if strings.HasSuffix(path, ".lock.yml") {
+			reads.read = true
+			return
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return
+		}
+		if !filepath.IsAbs(target) {
+			dir, _ := filepath.Split(path)
+			target = dir + target
+		}
+		path = target
+	}
+	// An unresolved chain (including a cycle) must not rule out replay.
+	reads.read = true
+}
+
+// Hashing scans raw Markdown, including imports skipped by prompt validation.
+func (reads *workflowReadRecorder) readHashFile(path string) ([]byte, error) {
+	reads.recordRuntimeImport(path)
+	return parser.DefaultFileReader(path)
+}
+
 // findWorkflowFileResult holds the result of finding a workflow file
 type findWorkflowFileResult struct {
 	mdPath     string
@@ -57,7 +100,7 @@ type findWorkflowFileResult struct {
 
 // findWorkflowFile searches for a workflow file in the configured workflows directory only.
 // Returns paths and existence flags for .md, .lock.yml, and .yml files
-func findWorkflowFile(workflowName string, currentWorkflowPath string) (*findWorkflowFileResult, error) {
+func findWorkflowFile(reads *workflowReadRecorder, workflowName string, currentWorkflowPath string) (*findWorkflowFileResult, error) {
 	dispatchWorkflowValidationLog.Printf("Finding workflow file: name=%s, current_path=%s", workflowName, currentWorkflowPath)
 	result := &findWorkflowFileResult{}
 
@@ -86,6 +129,7 @@ func findWorkflowFile(workflowName string, currentWorkflowPath string) (*findWor
 	}
 
 	// Check which files exist
+	reads.read = true
 	result.mdPath = mdPath
 	result.lockPath = lockPath
 	result.mdExists = fileutil.FileExists(mdPath)

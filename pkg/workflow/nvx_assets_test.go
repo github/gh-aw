@@ -33,7 +33,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 			require.NoError(t, exec.Command("bash", "-n", "-c", guestCommand).Run())
 
 			hostCommand := BuildAWFCommand(AWFCommandConfig{
-				EngineName: "copilot", EngineCommand: command, WorkflowData: data,
+				EngineName: "copilot", EngineCommand: command, Run: NewMainEngineRun(data),
 			})
 			assert.Contains(t, hostCommand, `nvx_assets.cjs" stage || exit $?`)
 			assert.Contains(t, hostCommand, `if [ ! -x /usr/bin/patchelf ]; then`)
@@ -42,7 +42,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 			require.NoError(t, exec.Command("bash", "-n", "-c", hostCommand).Run())
 
 			var installation strings.Builder
-			for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+			for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
@@ -53,7 +53,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 func TestNVXCopilotGuestAssetSelectionIsCompilerControlled(t *testing.T) {
 	data := validNVXWorkflowData()
 	var installation strings.Builder
-	for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
 	assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
@@ -61,7 +61,7 @@ func TestNVXCopilotGuestAssetSelectionIsCompilerControlled(t *testing.T) {
 	data = validNVXWorkflowData()
 	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	installation.Reset()
-	for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
 	assert.NotContains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC")
@@ -77,7 +77,7 @@ func TestNVXGuestCommandPreservesShellArguments(t *testing.T) {
 func TestNVXDefaultGuestWorkDir(t *testing.T) {
 	data := validNVXWorkflowData()
 	data.Slices.Sandbox.Agent.NVX = nil
-	command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	assert.Contains(t, command, "--container-workdir /workspace")
 	assert.NotContains(t, command, `--container-workdir "${GITHUB_WORKSPACE}"`)
 }
@@ -100,11 +100,11 @@ func TestNVXNpmEngineAssets(t *testing.T) {
 			data := validNVXWorkflowData()
 			data.EngineConfig.ID = engine.GetID()
 			var installation strings.Builder
-			for _, step := range engine.GetInstallationSteps(data) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, installation.String(), `--prefix "${RUNNER_TEMP}/gh-aw/engine-cli"`)
-			assert.Contains(t, GetMicroVMNpmCLIPathSetup(data), "/gh-aw/engine-cli/bin")
+			assert.Contains(t, GetMicroVMNpmCLIPathSetup(NewMainEngineRun(data)), "/gh-aw/engine-cli/bin")
 		})
 	}
 }
@@ -113,7 +113,7 @@ func TestDockerEngineCommandIsNotRewrittenForNVX(t *testing.T) {
 	data := validNVXWorkflowData()
 	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	command := BuildAWFCommand(AWFCommandConfig{
-		EngineName: "copilot", EngineCommand: GetNpmBinPathSetup(), WorkflowData: data,
+		EngineName: "copilot", EngineCommand: GetNpmBinPathSetup(), Run: NewMainEngineRun(data),
 	})
 	assert.Contains(t, command, "RUNNER_TOOL_CACHE must be set")
 	assert.NotContains(t, command, "nvx_assets.cjs")
@@ -137,14 +137,14 @@ func TestNVXBehaviorDefinedNpmEngineAssets(t *testing.T) {
 			data.EngineConfig.ID = definition.ID
 			data.EngineConfig.Version = "2.3.4"
 			var installation strings.Builder
-			for _, step := range engine.GetInstallationSteps(data) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, installation.String(), `--prefix "${RUNNER_TEMP}/gh-aw/engine-cli"`)
 			assert.Contains(t, installation.String(), `npm install --ignore-scripts --prefix "${RUNNER_TEMP}/gh-aw/engine-cli" @example/testharness@2.3.4`)
 			assert.Contains(t, installation.String(), `/bin/testharness-cli`)
 			var execution strings.Builder
-			for _, step := range engine.GetExecutionSteps(data, "agent.log") {
+			for _, step := range engine.GetExecutionSteps(NewMainEngineRun(data), "agent.log") {
 				execution.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, execution.String(), nvxGuestRuntimeDir+"/engine-cli/bin")

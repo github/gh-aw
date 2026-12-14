@@ -11,7 +11,7 @@ import (
 
 func TestPiDetectionEngineSelection(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI},
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data), "bundled detection inherits the main engine")
@@ -92,12 +92,12 @@ Inspect the repository.
 }
 
 func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
-	data := &WorkflowData{AI: "pi", Model: "openrouter/vendor/model", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI,
+	data := &WorkflowData{Model: "openrouter/vendor/model", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI,
 		Command: "custom-pi", Driver: "custom-driver.cjs", Config: `{"model":{"api":"openai-completions"},"session":{"enabled":true}}`,
 		Env: map[string]string{"CODEX_API_KEY": "secret", "OPENAI_BASE_URL": "https://openrouter.ai/api/v1"}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	detector := buildExternalDetectorWorkflowData(data, "pi")
+	detector := bundledDetectorSetup(data, "pi")
 	require.Equal(t, LLMProviderOpenAI, detector.EngineConfig.LLMProvider)
 	require.Equal(t, data.Model, detector.Model)
 	require.Equal(t, "https://openrouter.ai/api/v1", detector.EngineConfig.Env["OPENAI_BASE_URL"])
@@ -110,9 +110,9 @@ func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 	require.Equal(t, "custom-pi", data.EngineConfig.Command)
 	require.NotContains(t, data.EngineConfig.Env, "GH_AW_PI_GATEWAY_SECRET_ENV")
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "pi"}
-	selected := buildExternalDetectorWorkflowData(data, "pi")
+	selected := bundledDetectorSetup(data, "pi")
 	require.Equal(t, LLMProviderOpenAI, selected.EngineConfig.LLMProvider, "an omitted provider inherits from the main Pi engine")
-	content := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(&WorkflowData{AI: "copilot", SafeOutputs: &SafeOutputsConfig{
+	content := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, SafeOutputs: &SafeOutputsConfig{
 		ThreatDetection: &ThreatDetectionConfig{Model: "openrouter/vendor/model", EngineConfig: data.EngineConfig},
 	}}), "")
 	require.Contains(t, content, "GH_AW_PI_MODEL: openrouter/vendor/model")

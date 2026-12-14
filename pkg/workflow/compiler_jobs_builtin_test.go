@@ -168,10 +168,10 @@ func TestBuildMainJobWithActivation(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		AI:          "copilot",
-		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: NewPermissionsContentsRead(),
+		Name:         "Test Workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
+		Permissions:  NewPermissionsContentsRead(),
 	}
 
 	job, err := compiler.buildMainJob(workflowData, true)
@@ -226,10 +226,10 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 			compiler.stepOrderTracker = NewStepOrderTracker()
 
 			workflowData := &WorkflowData{
-				Name:        "Test Workflow",
-				AI:          "copilot",
-				RunsOn:      "runs-on: ubuntu-latest",
-				Permissions: NewPermissionsContentsRead(),
+				Name:         "Test Workflow",
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				RunsOn:       "runs-on: ubuntu-latest",
+				Permissions:  NewPermissionsContentsRead(),
 				Jobs: map[string]any{
 					tt.jobName: map[string]any{
 						"pre-steps": []any{

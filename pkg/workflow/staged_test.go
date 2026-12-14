@@ -128,7 +128,7 @@ func TestClaudeEngineWithStagedFlag(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) == 0 {
 		t.Fatalf("Expected at least one step, got none")
 	}
@@ -144,7 +144,7 @@ func TestClaudeEngineWithStagedFlag(t *testing.T) {
 	// Test with staged flag false
 	workflowData.SafeOutputs.Staged = templatableBoolPtr("false") // pointer to false
 
-	steps = engine.GetExecutionSteps(workflowData, "test-log")
+	steps = engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	stepContent = strings.Join([]string(steps[0]), "\n")
 
 	// Check that GH_AW_SAFE_OUTPUTS_STAGED is not included when false
@@ -166,7 +166,7 @@ func TestCodexEngineWithStagedFlag(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "test-log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 	if len(steps) == 0 {
 		t.Fatalf("Expected at least one step, got none")
 	}

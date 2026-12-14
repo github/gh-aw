@@ -252,8 +252,8 @@ func TestDecodeMainNetworkRejectsInvalidHostedWebShapes(t *testing.T) {
 
 func TestThreatDetectionNetworkSetupDoesNotMutateMainSlice(t *testing.T) {
 	mainData := &WorkflowData{
-		Name: "main",
-		AI:   "copilot",
+		Name:         "main",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{
 			Network: NetworkPermissions{
 				Allowed:           []string{"api.example.com"},
@@ -268,7 +268,7 @@ func TestThreatDetectionNetworkSetupDoesNotMutateMainSlice(t *testing.T) {
 		},
 	}
 
-	detectionData := buildThreatDetectionWorkflowDataWithPins(mainData, "copilot", actionPinServices{})
+	detectionData := newDetectionBase(mainData, "copilot", actionPinServices{})
 	require.NotNil(t, detectionData.Slices.Network.Firewall)
 	assert.Equal(t, "v0.26.0", detectionData.Slices.Network.Firewall.Version)
 	assert.Empty(t, detectionData.Slices.Network.Allowed, "threat detection must not inherit main allowed domains")

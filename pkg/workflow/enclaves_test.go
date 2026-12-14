@@ -162,7 +162,7 @@ func TestEnclaveGatewayRequiresAWFExclusion(t *testing.T) {
 			data.Slices.Network.Firewall.Version = tc.version
 			err := validateEnclavesConfig(data)
 			env := map[string]string{}
-			addEnclaveGatewayKeyToEnv(env, data)
+			addEnclaveGatewayKeyToEnv(env, NewMainEngineRun(data))
 			if tc.errContains != "" {
 				require.ErrorContains(t, err, tc.errContains)
 				assert.NotContains(t, env, "MCP_GATEWAY_API_KEY")
@@ -350,7 +350,7 @@ func TestEnclaveConfigRejectsAmbiguousDiscriminator(t *testing.T) {
 func TestBuildAWFConfigJSONEnclaves(t *testing.T) {
 	data := enclaveWorkflowData(true, true, 45, 180)
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -376,7 +376,7 @@ func TestBuildAWFConfigJSONEnclaves(t *testing.T) {
 func TestBuildAWFConfigJSONEnclaveGitHubIssues(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -390,7 +390,7 @@ func TestBuildAWFConfigJSONEnclaveGitHubIssues(t *testing.T) {
 func TestBuildAWFConfigJSONEnclaveGitHubTools(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -413,7 +413,7 @@ func TestBuildAWFConfigJSONEnclaveGitHubToolsUsesEffectiveRepos(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
 	data.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = nil
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -430,7 +430,7 @@ func TestBuildAWFConfigJSONEnclaveGitHubToolsUsesEffectiveRepos(t *testing.T) {
 func TestBuildAWFConfigJSONDynamicEnclavePolicy(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-		EngineName: "copilot", WorkflowData: data,
+		EngineName: "copilot", Run: NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -906,7 +906,7 @@ func TestServerEnclaveAWFConfigValidation(t *testing.T) {
 		Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64),
 		Port:  3000, Healthcheck: "/health", Sensitivity: "public",
 	}}}
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
 	require.Error(t, validateAWFConfigJSON(`{"enclaves":[{"server":{"image":"x","port":0,"healthcheck":"/"}}]}`))

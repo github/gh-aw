@@ -39,7 +39,7 @@ func TestClaudeCopilotProviderResolution(t *testing.T) {
 		}, LLMProviderGitHub},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.provider, engine.ResolveLLMProvider(test.data))
+			assert.Equal(t, test.provider, engine.ResolveLLMProvider(NewMainEngineRun(test.data)))
 		})
 	}
 }
@@ -53,20 +53,20 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 				EngineConfig: &EngineConfig{ID: "claude"},
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}
-			env := engine.buildClaudeCommandEnv(data)
+			env := engine.buildClaudeCommandEnv(NewMainEngineRun(data))
 			assert.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])
 			assert.Equal(t, "claude-haiku-4.5", env["ANTHROPIC_MODEL"])
 			assert.NotContains(t, env, "ANTHROPIC_API_KEY")
 			if permission == "" {
 				assert.Equal(t, "${{ secrets.COPILOT_GITHUB_TOKEN }}", env["COPILOT_GITHUB_TOKEN"])
-				assert.Contains(t, engine.GetRequiredSecretNames(data), "COPILOT_GITHUB_TOKEN")
+				assert.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), "COPILOT_GITHUB_TOKEN")
 				assert.NotEmpty(t, engine.GetSecretValidationStep(data))
 			} else {
 				assert.Equal(t, "${{ github.token }}", env["COPILOT_GITHUB_TOKEN"])
-				assert.NotContains(t, engine.GetRequiredSecretNames(data), "COPILOT_GITHUB_TOKEN")
+				assert.NotContains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), "COPILOT_GITHUB_TOKEN")
 				assert.Empty(t, engine.GetSecretValidationStep(data))
 			}
-			step := strings.Join(engine.GetExecutionSteps(data, "test.log")[0], "\n")
+			step := strings.Join(engine.GetExecutionSteps(NewMainEngineRun(data), "test.log")[0], "\n")
 			assert.Contains(t, step, `export ANTHROPIC_API_KEY="$COPILOT_DUMMY_BYOK"`)
 			assert.Contains(t, step, "--exclude-env COPILOT_GITHUB_TOKEN")
 			assert.Contains(t, step, "--exclude-env ANTHROPIC_API_KEY")
@@ -88,7 +88,7 @@ func TestClaudeCopilotNativeModelIDs(t *testing.T) {
 	} {
 		t.Run(test.input, func(t *testing.T) {
 			env := map[string]string{}
-			applyClaudeModelEnvVars(env, &WorkflowData{Model: test.input})
+			applyClaudeModelEnvVars(env, NewMainEngineRun(&WorkflowData{Model: test.input}))
 			assert.Equal(t, test.expected, env["ANTHROPIC_MODEL"])
 		})
 	}
@@ -183,8 +183,8 @@ func TestCopilotRequiresSandboxForLegacyEngine(t *testing.T) {
 	for _, engine := range []string{"claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:    engine,
-				Model: "copilot/claude-haiku-4.5",
+				EngineConfig: &EngineConfig{ID: engine},
+				Model:        "copilot/claude-haiku-4.5",
 				Slices: FeatureSlices{
 					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
 					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},

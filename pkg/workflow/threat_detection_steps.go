@@ -46,7 +46,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	// Bundled detection does not call MCP setup, so emit the download step here.
 	// The legacy inline Codex condition remains until the inline implementation is
 	// removed; newly compiled workflows always use the bundled detector.
-	if engineEnabled && (c.getThreatDetectionEngineID(data) != "codex" || usingExternalDetector) {
+	if engineEnabled && (usingExternalDetector || !builtinEngineCapabilities(c.getThreatDetectionEngineID(data)).MCPBootstrapWithFirewall) {
 		steps = append(steps, c.buildPullAWFContainersStep(data)...)
 	}
 
@@ -99,7 +99,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		steps = append(steps, c.buildDetectionEngineExecutionStep(data)...)
 	}
 
-	logData := buildThreatDetectionWorkflowData(data, "")
+	logData := newDetectionBase(data, "", actionPinServices{})
 	logData.codexDetectorAWFSandbox = usingExternalDetector && useCodexDetectorAWFSandbox(data, c.getExternalThreatDetectionEngineID(data))
 	steps = append(steps, c.buildCopyDetectionFirewallLogsStep(logData)...)
 	if len(data.SafeOutputs.ThreatDetection.PostSteps) > 0 {
@@ -276,7 +276,7 @@ const detectionFirewallLogsDir = constants.ThreatDetectionDir + "/sandbox/firewa
 // detection job's firewall/api-proxy token-usage data never leaves its ephemeral runner:
 // it is not part of any uploaded artifact, so the usage artifact and the AI-credits budget
 // cap have nothing to observe for the detection phase (see gh-aw#54047/#54046).
-func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *WorkflowData) []string {
+func (c *Compiler) buildCopyDetectionFirewallLogsStep(data *EngineRun) []string {
 	if !isFirewallEnabled(data) {
 		threatLog.Print("Firewall disabled, skipping detection firewall log copy step")
 		return nil

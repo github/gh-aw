@@ -46,7 +46,7 @@ func TestClaudeEngineWithToolsTimeout(t *testing.T) {
 			}
 
 			// Get execution steps
-			executionSteps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			executionSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 			if len(executionSteps) == 0 {
 				t.Fatal("Expected at least one execution step")
 			}
@@ -161,7 +161,7 @@ func TestCodexEngineWithToolsTimeout(t *testing.T) {
 			}
 
 			// Check for GH_AW_TOOL_TIMEOUT in execution steps
-			executionSteps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			executionSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 			if len(executionSteps) == 0 {
 				t.Fatal("Expected at least one execution step")
 			}
@@ -342,7 +342,7 @@ func TestCopilotEngineWithToolsTimeout(t *testing.T) {
 			}
 
 			// Get execution steps
-			executionSteps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			executionSteps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 			if len(executionSteps) < 1 {
 				t.Fatal("Expected at least 1 execution step")
 			}

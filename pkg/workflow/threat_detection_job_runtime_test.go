@@ -5,6 +5,7 @@ package workflow
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,10 +18,41 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDetectionExecutionDecisionCoverage(t *testing.T) {
+	// This checks decision completeness, not conformance. The behavior tests
+	// exercise the detector's actual inheritance, overrides, and isolation.
+	// Override includes selective inheritance, such as keeping blocked domains
+	// without granting the agent's allowed domains. Decide per key, not per slice.
+	inherit := []string{"env", "runner", "token-broker", "max-turn-cache-misses", "docker-image-pull-policy"}
+	override := []string{
+		"environment", "runs-on", "timeout-minutes",
+		"engine", "model", "models", "connectors", "network", "sandbox", "tools", "checkout",
+		"excluded-env", "runtimes", "max-turns", "max-runs", "max-ai-credits",
+	}
+	exclude := []string{
+		"container", "services", "experiments",
+		"model-routing", "ambient-folders", "skip-if-decision", "max-tool-denials", "max-tool-calls",
+		"mcp-servers", "mcp-scripts", "tools.timeout", "tools.startup-timeout", "lsp", "tools.lsp",
+		"tools.cache-memory", "tools.drive-memory", "tools.comment-memory", "tools.repo-memory",
+		"tools.ledger", "tools.work-queue", "enclaves", "skills", "plugins",
+	}
+	var execution []string
+	for _, entry := range authoredWorkflowFields {
+		for key := range strings.FieldsSeq(entry.keys) {
+			// Image pulls still live in the mixed workflow policy slice.
+			if entry.domain == "execution" || key == "docker-image-pull-policy" {
+				execution = append(execution, key)
+			}
+		}
+	}
+	assert.ElementsMatch(t, execution, slices.Concat(inherit, override, exclude),
+		"every execution setting needs exactly one detection decision: inherit, override or exclude")
+}
+
 func TestDetectionEngineRunInheritance(t *testing.T) {
 	c := NewCompiler()
 	for _, path := range []detectionPath{inlineDetection, bundledDetection} {
-		for _, engine := range []CodingAgentEngine{NewCopilotEngine(), NewClaudeEngine()} {
+		for _, engine := range []CodingAgentEngine{NewCopilotEngine(), NewClaudeEngine(), NewCodexEngine()} {
 			name := map[detectionPath]string{inlineDetection: "inline", bundledDetection: "bundled"}[path]
 			t.Run(name+"/"+engine.GetID(), func(t *testing.T) {
 				data := &WorkflowData{
@@ -28,6 +60,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Model: "detector-model"}},
 					Tools: &ToolsConfig{
 						GitHub:             &GitHubToolConfig{},
+						Custom:             map[string]MCPServerConfig{"private": {Command: "private-mcp"}},
 						resolvedMCPServers: map[string]*MCPServerConfig{"private": {Command: "private-mcp"}},
 					},
 				}
@@ -40,38 +73,35 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				data.Slices.Budgets.MaxTurns = "7"
 				data.Slices.ModelPolicy.Aliases = map[string][]string{"private-model": {"agent-model"}}
 
+				require.Contains(t, NewMainEngineRun(data).engineVisibleTools(), "private")
 				run := c.newDetectionEngineRun(data, engine, path)
 				assert.Equal(t, runPhaseDetection, run.phase)
 				assert.Equal(t, "detector-model", run.Model)
-				assert.Equal(t, "0", run.HarnessMaxRetries)
-				assert.Equal(t, 3, run.Budgets.MaxTurnCacheMisses)
-				assert.Empty(t, run.Budgets.MaxTurns)
-				assert.Empty(t, run.Network.Allowed)
-				assert.Equal(t, data.Slices.Network.Blocked, run.Network.Blocked)
-				assert.Equal(t, "v0.29.22", run.Sandbox.Agent.Version)
-				assert.NotContains(t, run.Sandbox.Agent.Mounts, "/agent:/agent:rw")
-				assert.Empty(t, run.MCPServers)
-				assert.Equal(t, []string{"bash"}, run.Tools)
+				assert.Equal(t, "0", run.EngineConfig.HarnessMaxRetries)
+				assert.Equal(t, 3, run.Slices.Budgets.MaxTurnCacheMisses)
+				assert.Empty(t, run.Slices.Budgets.MaxTurns)
+				assert.Empty(t, run.Slices.Network.Allowed)
+				assert.Equal(t, data.Slices.Network.Blocked, run.Slices.Network.Blocked)
+				assert.Equal(t, "v0.29.22", run.Slices.Sandbox.Agent.Version)
+				assert.NotContains(t, run.Slices.Sandbox.Agent.Mounts, "/agent:/agent:rw")
+				assert.Empty(t, run.SkipQuestions)
+				assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.engineVisibleTools())
+				assert.Empty(t, run.Tools.resolvedMCPServers)
 				if engine.GetID() == "copilot" {
-					require.Equal(t, []string{"agent-model"}, run.ModelPolicy.Aliases["private-model"])
-					run.ModelPolicy.Aliases["private-model"][0] = "changed"
+					require.Equal(t, []string{"agent-model"}, run.Slices.ModelPolicy.Aliases["private-model"])
+					run.Slices.ModelPolicy.Aliases["private-model"][0] = "changed"
 					assert.Equal(t, "agent-model", data.Slices.ModelPolicy.Aliases["private-model"][0])
 				} else {
-					assert.NotContains(t, run.ModelPolicy.Aliases, "private-model")
-					assert.NotContains(t, run.Env, "MAIN")
+					assert.NotContains(t, run.Slices.ModelPolicy.Aliases, "private-model")
+					assert.NotContains(t, run.EngineConfig.Env, "MAIN")
 				}
 
-				rendered := run.detectionRenderData(data, c.pinServices())
-				assert.Equal(t, runPhaseDetection, workflowRunPhase(rendered))
-				assert.Empty(t, rendered.Tools.resolvedMCPServers)
-				assert.Equal(t, []string{"bash"}, rendered.Tools.GetToolNames())
-				assert.Empty(t, rendered.Slices.Network.Allowed)
 				if path == inlineDetection {
-					assert.Equal(t, data.Slices.Network.Firewall, rendered.Slices.Network.Firewall)
+					assert.Equal(t, data.Slices.Network.Firewall, run.Slices.Network.Firewall)
 				} else {
-					assert.Nil(t, rendered.Slices.Network.Firewall)
+					assert.Nil(t, run.Slices.Network.Firewall)
 				}
-				rendered.Slices.Network.Blocked[0] = "changed"
+				run.Slices.Network.Blocked[0] = "changed"
 				assert.Equal(t, "blocked.example", data.Slices.Network.Blocked[0])
 			})
 		}
@@ -83,8 +113,8 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 		t.Run(map[bool]string{false: "inline", true: "external"}[external], func(t *testing.T) {
 			agent := "registry.example.com/agent:v1@sha256:" + strings.Repeat("b", 64)
 			data := &WorkflowData{
-				AI:          "codex",
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "codex"},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				Slices: FeatureSlices{
 					Network:        NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
@@ -125,8 +155,8 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		AI:          "codex",
-		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		EngineConfig: &EngineConfig{ID: "codex"},
+		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		Slices: FeatureSlices{
 			WorkflowPolicy: workflowpolicy.Resolved{
 				DockerImagePullPolicy: workflowpolicy.DockerImagePullPolicyNever,
@@ -134,10 +164,6 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 			},
 			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
 		},
-	}
-	detectionData := buildThreatDetectionWorkflowData(data, "codex")
-	if detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy != workflowpolicy.DockerImagePullPolicyNever {
-		t.Fatalf("detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy = %q, want %q", detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy, workflowpolicy.DockerImagePullPolicyNever)
 	}
 	steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
 	if !strings.Contains(steps, "GH_AW_DOCKER_IMAGE_PULL_POLICY: never") {
@@ -163,7 +189,7 @@ func TestBuildDetectionJobStepsCodexAvoidsDuplicateContainerPullStep(t *testing.
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
+		EngineConfig: &EngineConfig{ID: "codex"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -186,7 +212,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 
 	t.Run("codex with gh-aw-detection includes Download container images", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "codex",
+			EngineConfig: &EngineConfig{ID: "codex"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -213,7 +239,7 @@ func TestBuildDetectionJobStepsCodexExternalDetectorIncludesContainerDownload(t 
 
 	t.Run("codex with gh-aw-detection disabled emits exactly one container download (inline path via MCP setup)", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "codex",
+			EngineConfig: &EngineConfig{ID: "codex"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -255,8 +281,8 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "copilot on standard topology",
 			data: &WorkflowData{
-				AI:          "copilot",
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep:      "Install GitHub Copilot CLI",
 			wantCopilotInstalled: true,
@@ -264,9 +290,9 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "copilot on arc-dind",
 			data: &WorkflowData{
-				AI:          "copilot",
-				Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices:       FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep:      "Install GitHub Copilot CLI",
 			wantArcDindSetup:     true,
@@ -275,7 +301,7 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "copilot detection custom command",
 			data: &WorkflowData{
-				AI: "copilot",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 					EngineConfig: &EngineConfig{ID: "copilot", Command: "/opt/custom/copilot"},
 				}},
@@ -286,7 +312,6 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "copilot inherited custom command",
 			data: &WorkflowData{
-				AI:           "copilot",
 				EngineConfig: &EngineConfig{ID: "copilot", Command: "/opt/custom/copilot"},
 				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
@@ -296,25 +321,25 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "claude does not duplicate bundled node setup",
 			data: &WorkflowData{
-				AI:          "claude",
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "claude"},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep: "Install Claude Code CLI",
 		},
 		{
 			name: "codex does not duplicate bundled node setup",
 			data: &WorkflowData{
-				AI:          "codex",
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "codex"},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep: "Install Codex CLI",
 		},
 		{
 			name: "copilot injected node setup honors runtimes.node action override",
 			data: &WorkflowData{
-				AI:          "copilot",
-				Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices:       FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep:      "Install GitHub Copilot CLI",
 			wantCopilotInstalled: true,
@@ -323,9 +348,9 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "claude bundled node setup honors runtimes.node action override",
 			data: &WorkflowData{
-				AI:          "claude",
-				Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "claude"},
+				Slices:       FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep:   "Install Claude Code CLI",
 			wantNodeActionRef: "myorg/myrepo/.github/actions/setup-node@main",
@@ -333,9 +358,9 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "codex bundled node setup honors runtimes.node action override",
 			data: &WorkflowData{
-				AI:          "codex",
-				Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "codex"},
+				Slices:       FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep:   "Install Codex CLI",
 			wantNodeActionRef: "myorg/myrepo/.github/actions/setup-node@main",
@@ -343,9 +368,9 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 		{
 			name: "external detector honors pinned node version",
 			data: &WorkflowData{
-				AI:          "claude",
-				Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}}},
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				EngineConfig: &EngineConfig{ID: "claude"},
+				Slices:       FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}}},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep: "Install Claude Code CLI",
 			wantNodeVersion: "24.21.0",
@@ -409,7 +434,7 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 
 	t.Run("cli-proxy image included when GitHub gh-proxy mode is enabled", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
+			EngineConfig: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -436,7 +461,7 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 
 	t.Run("cli-proxy image excluded when feature flag is not set", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
+			EngineConfig: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -508,12 +533,12 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{AI: "claude", SafeOutputs: tt.safe}
+			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "claude"}, SafeOutputs: tt.safe}
 			if tt.sandbox != nil {
 				data.Slices.Sandbox = *tt.sandbox
 			}
 			originalCACert := extractAPIProxyCACert(data)
-			detectionData := buildThreatDetectionWorkflowData(data, tt.detectionEngine)
+			detectionData := newDetectionBase(data, tt.detectionEngine, actionPinServices{})
 			engineName := tt.detectionEngine
 			if engineName == "" {
 				engineName = "claude"
@@ -522,8 +547,8 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 				t.Fatalf("detection CA certificate = %q, want %q", got, tt.want)
 			}
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName:   engineName,
-				WorkflowData: detectionData,
+				EngineName: engineName,
+				Run:        detectionData,
 			})
 			if err != nil {
 				t.Fatalf("BuildAWFConfigJSON() error = %v", err)
@@ -570,16 +595,16 @@ func TestBuildThreatDetectionAWFConfigTargets(t *testing.T) {
 				},
 			}
 			data := &WorkflowData{
-				AI: "copilot",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Targets: agentTargets},
 				}},
 			}
 
-			detectionData := buildThreatDetectionWorkflowData(data, tt.detectionEngine)
+			detectionData := newDetectionBase(data, tt.detectionEngine, actionPinServices{})
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName:   tt.detectionEngine,
-				WorkflowData: detectionData,
+				EngineName: tt.detectionEngine,
+				Run:        detectionData,
 			})
 			if err != nil {
 				t.Fatalf("BuildAWFConfigJSON() error = %v", err)
@@ -633,9 +658,9 @@ func TestDetectionExecutionStepsCACert(t *testing.T) {
 	for _, engine := range []string{"claude", "codex", "copilot"} {
 		for _, override := range []string{"", "/tmp/detection-ca.pem"} {
 			data := &WorkflowData{
-				AI:          engine,
-				Slices:      FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}}},
-				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{CACert: override}},
+				EngineConfig: &EngineConfig{ID: engine},
+				Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}}},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{CACert: override}},
 			}
 			want := "/tmp/agent-ca.pem"
 			if override != "" {
@@ -660,8 +685,8 @@ func TestDetectionExecutionStepsCACert(t *testing.T) {
 
 	t.Run("different detection engine does not inherit", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:     "claude",
-			Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}}},
+			EngineConfig: &EngineConfig{ID: "claude"},
+			Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{CACert: "/tmp/agent-ca.pem"}}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 				EngineConfig: &EngineConfig{ID: "copilot"},
 			}},
@@ -681,7 +706,6 @@ func TestDetectionExecutionStepsCACert(t *testing.T) {
 
 	t.Run("public endpoint override can disable inherited CA", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "claude",
 			EngineConfig: &EngineConfig{
 				ID:        "claude",
 				APITarget: "private-upstream.example.com",
@@ -722,7 +746,7 @@ func TestBuildThreatDetectionWorkflowDataPropagatesImageOverrides(t *testing.T) 
 		"ghcr.io/github/gh-aw-firewall/squid:v1": images[awfImageRoleSquid],
 	}
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Type:   SandboxTypeAWF,
@@ -732,7 +756,7 @@ func TestBuildThreatDetectionWorkflowDataPropagatesImageOverrides(t *testing.T) 
 		ContainerPinMappings: containerPins,
 	}
 
-	detectionData := buildThreatDetectionWorkflowData(data, "")
+	detectionData := newDetectionBase(data, "", actionPinServices{})
 
 	for role, image := range images {
 		if detectionData.Slices.Sandbox.Agent.Images[role] != image {
@@ -766,7 +790,7 @@ func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
 		},
 	}
 	data := &WorkflowData{
-		AI: "codex",
+		EngineConfig: &EngineConfig{ID: "codex"},
 		Slices: FeatureSlices{
 			ModelPolicy: modelpolicy.Resolved{
 				Costs: modelCostOverrides,
@@ -774,7 +798,7 @@ func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
 		},
 	}
 
-	detectionData := buildThreatDetectionWorkflowData(data, "")
+	detectionData := newDetectionBase(data, "", actionPinServices{})
 	if !reflect.DeepEqual(detectionData.Slices.ModelPolicy.Costs, modelCostOverrides) {
 		t.Fatal("detection workflow should inherit authored model cost overrides")
 	}
@@ -782,9 +806,9 @@ func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
 		t.Fatalf("detection proxy providers = %#v, want authored overrides %#v", got, modelCostOverrides["providers"])
 	}
 
-	withoutCosts := buildThreatDetectionWorkflowData(&WorkflowData{
-		AI: "codex",
-	}, "")
+	withoutCosts := newDetectionBase(&WorkflowData{
+		EngineConfig: &EngineConfig{ID: "codex"},
+	}, "", actionPinServices{})
 	if got := extractModelCostProviders(withoutCosts); got != nil {
 		t.Fatalf("absent model costs must not become proxy providers: %#v", got)
 	}
@@ -794,7 +818,7 @@ func TestBuildPullAWFContainersStepUsesSandboxAgentImages(t *testing.T) {
 	compiler := NewCompiler()
 	mirrorRegistry := "mirror.example.com/awf/"
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Type: SandboxTypeAWF,
@@ -822,7 +846,7 @@ func TestBuildPullAWFContainersStepUsesContainerPinMappings(t *testing.T) {
 	source := constants.DefaultFirewallRegistry + "/squid:1.2.3"
 	target := "mirror.example.com/awf/squid:1.2.3@sha256:" + strings.Repeat("a", 64)
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Type:    SandboxTypeAWF,
@@ -856,7 +880,7 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 		expectedImages[role] = target
 	}
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: version},
 		}},
@@ -866,7 +890,7 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		WorkflowData:   buildThreatDetectionWorkflowData(data, ""),
+		Run:            newDetectionBase(data, "", actionPinServices{}),
 	})
 	if err != nil {
 		t.Fatalf("BuildAWFConfigJSON() error = %v", err)
@@ -915,8 +939,8 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 
 	t.Run("arc-dind includes build-tools image", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:     "copilot",
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -932,7 +956,7 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 
 	t.Run("non-arc-dind excludes build-tools image", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
+			EngineConfig: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -948,15 +972,15 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 
 	t.Run("permissions do not change pulled images", func(t *testing.T) {
 		baseData := &WorkflowData{
-			AI: "copilot",
+			EngineConfig: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
 		}
 		withPermissions := &WorkflowData{
-			AI:          baseData.AI,
-			SafeOutputs: baseData.SafeOutputs,
-			Permissions: NewPermissionsContentsRead(),
+			EngineConfig: &EngineConfig{ID: ResolveEngineID(baseData)},
+			SafeOutputs:  baseData.SafeOutputs,
+			Permissions:  NewPermissionsContentsRead(),
 		}
 
 		baseSteps := strings.Join(compiler.buildPullAWFContainersStep(baseData), "")
