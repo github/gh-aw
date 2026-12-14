@@ -2,19 +2,19 @@
 
 This directory contains historical NLP analysis results of Copilot-authored PRs.
 
-## Latest Analysis: 2026-05-19
+## Latest Analysis: 2026-12-14
 
-- **PRs Analyzed**: 59 merged in last 24 hours
-- **Average Sentiment**: -0.008 (neutral)
-- **Distribution**: 28 positive, 1 neutral, 30 negative
-- **Top Topics**: Pull Agent (32%), Skill Pkg (25%), Workflow Shared (24%)
-- **Data Limitation**: Based on PR titles/bodies only - conversation data unavailable
+- **PRs analyzed**: 69 merged in the last 7 days
+- **Messages**: 340 non-bot (248 Copilot, 92 human); 214 used for NLP
+- **Average sentiment**: 0.05 (median 0.0); 34.6% positive, 56.1% neutral, 9.3% negative
+- **Coverage caveat**: 29 of 69 PRs had at least one endpoint filtered by the GitHub MCP integrity policy; the no-discussion count is not reliable
 
 ## Files
 
 - `nlp-analysis-YYYY-MM-DD.json` - Daily analysis summaries with sentiment, topics, keywords
+- `nlp-analysis-history.jsonl` - One line per run (trend data)
 - `README.md` - This file
 
 ## Trends
 
-Track sentiment and topic evolution over time by comparing daily JSON files.
+Compare `avg` and `pos_pct` across rows of `nlp-analysis-history.jsonl`. Check `prs_partial_access` before comparing runs, because coverage varies between runs.

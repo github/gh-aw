@@ -1,0 +1,38 @@
+{
+ "date": "2026-12-14",
+ "window_days": 7,
+ "window_start": "2026-12-07T10:29:02Z",
+ "prs": 69,
+ "messages": 340,
+ "messages_nlp": 214,
+ "duplicates_removed": 16,
+ "bot_messages_excluded": 783,
+ "avg": 0.05,
+ "median": 0.0,
+ "pos_pct": 34.6,
+ "neu_pct": 56.1,
+ "neg_pct": 9.3,
+ "copilot_avg": 0.056,
+ "human_avg": 0.036,
+ "top_topic": "fixed / regression / added / detector (37.9%)",
+ "kmeans_k": 6,
+ "kmeans_silhouette": 0.079,
+ "top_keywords": [
+  "passed",
+  "fixed",
+  "review",
+  "final",
+  "merged"
+ ],
+ "prs_no_discussion": 31,
+ "prs_partial_access": 29,
+ "response_gap_median_h": {
+  "human_to_copilot_h": 0.39,
+  "copilot_to_human_h": 0.45
+ },
+ "comment_data": true,
+ "comment_source": "live pull_request_read; pre-fetched comment files were empty",
+ "sentiment_tool": "TextBlob (VADER lexicon unavailable offline)",
+ "lemmatizer": false,
+ "run_id": "49263344552"
+}
