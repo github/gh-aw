@@ -165,7 +165,7 @@ jobs:
       - name: Write activation metadata chunk 1
         run: echo authored
 ---
-# Example name: Upload activation artifact
+# Work
 
 `)
 	for i := range 200 {
@@ -258,15 +258,15 @@ func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
 
 func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
 	compiler := NewCompiler()
-	const header = "      - id: generate_aw_info\n        env:\n"
-	job := &Job{
-		Name: "activation", Steps: []string{header + "        run: echo info\n"},
-		stepSlots: []jobStepSlot{{name: activationRunInfoSlot, envStart: len(header)}},
-	}
+	job, err := compiler.buildActivationJob(&WorkflowData{Name: "Test", MarkdownContent: "# Work"}, false, "", "test.lock.yml")
+	require.NoError(t, err)
 	require.NoError(t, compiler.jobManager.AddJob(job))
 	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
 	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{{Value: value}}}
 	require.NoError(t, compiler.embedActivationMarkdownMetadata(catalog))
+	runInfo := job.Steps[job.stepSlot(activationRunInfoSlot).before]
+	require.Contains(t, runInfo, "GH_AW_INFO_MARKDOWN_METADATA_FILE")
+	require.Contains(t, runInfo, "GH_AW_INFO_ENGINE_ID", "augmentation must see run info as a single step")
 	payload := executeActivationMetadataChunks(t, "jobs:\n  activation:\n    steps:\n"+strings.Join(job.Steps, ""), t.TempDir())
 	expected, err := json.Marshal(catalog)
 	require.NoError(t, err)
