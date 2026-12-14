@@ -79,22 +79,23 @@ func TestBundledDetectionGoogleSettingsShareMainToolPolicy(t *testing.T) {
 		} `json:"tools"`
 	}
 
-	func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
-		c := NewCompiler()
-		overrides := map[string]string{"GEMINI_API_KEY": "${{ secrets.DETECTOR_KEY }}"}
-		data := &WorkflowData{
-			AI: "gemini",
-			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
-				EngineConfig: &EngineConfig{ID: "gemini", Env: overrides},
-			}},
-		}
-		c.buildInstallDetectionEngineForExternalDetectorStep(data)
-		step := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
-		require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["GH_AW_GEMINI_BASE_CONFIG","GH_AW_GEMINI_PROXY_URL"],"enabled":true}`)
-		require.Len(t, overrides, 1, "generated Gemini settings must stay out of the authored detector environment")
-	}
 	require.NoError(t, json.Unmarshal([]byte(data.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"]), &settings))
 	require.ElementsMatch(t, computeGeminiToolsCore(data.Tools), settings.Tools.Core)
+}
+
+func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
+	c := NewCompiler()
+	overrides := map[string]string{"GEMINI_API_KEY": "${{ secrets.DETECTOR_KEY }}"}
+	data := &WorkflowData{
+		AI: "gemini",
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
+			EngineConfig: &EngineConfig{ID: "gemini", Env: overrides},
+		}},
+	}
+	c.buildInstallDetectionEngineForExternalDetectorStep(data)
+	step := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
+	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["GH_AW_GEMINI_BASE_CONFIG","GH_AW_GEMINI_PROXY_URL"],"enabled":true}`)
+	require.Len(t, overrides, 1, "generated Gemini settings must stay out of the authored detector environment")
 }
 
 func TestBundledDetectionOverrideMatrix(t *testing.T) {

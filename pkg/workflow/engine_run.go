@@ -133,7 +133,7 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	run.detectorPath = path
 	config := resolveExternalDetectorEngineConfig(data, id)
 	run.detectorConfig = config
-	run.Env = mergeThreatDetectionEngineEnv(data, id, maps.Clone(config.Env))
+	run.Env = mergeThreatDetectionEngineEnv(data, id, config.Env)
 	run.HarnessMaxRetries = config.HarnessMaxRetries
 	if run.HarnessMaxRetries == "" {
 		run.HarnessMaxRetries = "0"

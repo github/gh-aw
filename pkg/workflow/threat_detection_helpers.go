@@ -116,23 +116,13 @@ func threatDetectionAllowedDomains(engineID string, data *WorkflowData) string {
 // engine env and detection-specific overrides, inheriting main engine settings
 // only when both configurations resolve to the same engine ID.
 //
-// Detection values take precedence when keys overlap. For the same engine, when detectionEnv is empty,
-// it still returns a copy of the main env map to avoid aliasing/mutation of the
-// parent WorkflowData.EngineConfig.Env by downstream detection-specific updates.
+// Detector overrides win. Provider setup may add bindings, so never alias either input.
 func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectionEnv map[string]string) map[string]string {
-	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.Env) == 0 {
-		return detectionEnv
+	mainEnv := getEngineEnvOverrides(data)
+	if len(mainEnv) == 0 || !sameThreatDetectionEngine(data, engineID) {
+		return maps.Clone(detectionEnv)
 	}
-	mainEnv := data.EngineConfig.Env
-	if !sameThreatDetectionEngine(data, engineID) {
-		return detectionEnv
-	}
-	if len(detectionEnv) == 0 {
-		return maps.Clone(mainEnv)
-	}
-
-	merged := make(map[string]string, len(mainEnv)+len(detectionEnv))
-	maps.Copy(merged, mainEnv)
+	merged := maps.Clone(mainEnv)
 	maps.Copy(merged, detectionEnv)
 	return merged
 }
