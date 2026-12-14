@@ -268,6 +268,7 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 	}
 	job.Steps = slices.Clone(job.Steps)
 	job.stepSlots = slices.Clone(job.stepSlots)
+	job.checkoutStepRanges = slices.Clone(job.checkoutStepRanges)
 	for i, slot := range job.stepSlots {
 		if err := job.lowerStepSlot(slot, resolved); err != nil {
 			return err

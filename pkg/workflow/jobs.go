@@ -118,18 +118,18 @@ func (job *Job) insertLegacySteps(at int, steps []string) {
 		if job.stepSlots[i].before >= at {
 			job.stepSlots[i].before += len(steps)
 		}
-		for i, owned := range slices.Backward(job.checkoutStepRanges) {
-			if at <= owned.start.fragment {
-				job.checkoutStepRanges[i].start.fragment += len(steps)
-				job.checkoutStepRanges[i].end.fragment += len(steps)
-			} else if at < owned.end.fragment || at == owned.end.fragment && owned.end.line > 0 {
-				// An insertion is not part of the compiler checkout contribution.
-				job.checkoutStepRanges[i].end = stepFragmentPosition{fragment: at}
-				owned.start = stepFragmentPosition{fragment: at + len(steps)}
-				owned.end.fragment += len(steps)
-				job.checkoutStepRanges = slices.Insert(job.checkoutStepRanges, i+1, owned)
-				break
-			}
+	}
+	for i, owned := range slices.Backward(job.checkoutStepRanges) {
+		if at <= owned.start.fragment {
+			job.checkoutStepRanges[i].start.fragment += len(steps)
+			job.checkoutStepRanges[i].end.fragment += len(steps)
+		} else if at < owned.end.fragment || at == owned.end.fragment && owned.end.line > 0 {
+			// An insertion is not part of the compiler checkout contribution.
+			job.checkoutStepRanges[i].end = stepFragmentPosition{fragment: at}
+			owned.start = stepFragmentPosition{fragment: at + len(steps)}
+			owned.end.fragment += len(steps)
+			job.checkoutStepRanges = slices.Insert(job.checkoutStepRanges, i+1, owned)
+			break
 		}
 	}
 }

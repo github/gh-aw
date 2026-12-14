@@ -402,8 +402,8 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, err
 	}
 	if c.lint {
-		for _, job := range c.jobManager.jobs {
-			if err := job.indexCheckoutOrigins(); err != nil {
+		for _, name := range c.jobManager.jobOrder {
+			if err := c.jobManager.jobs[name].indexCheckoutOrigins(); err != nil {
 				return "", nil, nil, err
 			}
 		}
