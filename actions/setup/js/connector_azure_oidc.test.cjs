@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { tokenSource, start } from "./connector_azure_oidc.cjs";
-import { startBroker, stopBroker, publishAudit, readToken } from "./connector_credential_broker.cjs";
+import { startBroker, stopBroker, publishAudit, readToken, serve } from "./connector_credential_broker.cjs";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import os from "node:os";
@@ -209,6 +209,65 @@ describe("trusted connector Entra exchange", () => {
     await expect(get()).rejects.toThrow(/^Connector Azure credential unavailable;/);
     expect(await get()).toBe("access-4");
     expect(fetchImpl).toHaveBeenCalledTimes(8);
+  });
+
+  it.each([
+    [60, 54000],
+    [30, 27000],
+    [600, 540000],
+  ])("renews a %ss token at %sms, before expiry", async (lifetime, refreshAt) => {
+    let time = 0;
+    let issued = 0;
+    const fetchImpl = vi.fn(async (_url, init) => (init.method === "GET" ? json({ value: "assertion-" + ++issued }) : json({ token_type: "Bearer", access_token: "access-" + issued, expires_in: lifetime })));
+    const get = tokenSource(env, fetchImpl, () => time);
+    expect(await get()).toBe("access-1");
+    time = refreshAt - 1;
+    expect(await get()).toBe("access-1");
+    time = refreshAt;
+    expect(await get()).toBe("access-2");
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("measures lifetime from the grant request so a slow exchange renews early", async () => {
+    let time = 0;
+    let issued = 0;
+    const fetchImpl = vi.fn(async (_url, init) => {
+      if (init.method === "GET") return json({ value: "assertion-" + ++issued });
+      time += 20000;
+      return json({ token_type: "Bearer", access_token: "access-" + issued, expires_in: 3600 });
+    });
+    const get = tokenSource(env, fetchImpl, () => time);
+    expect(await get()).toBe("access-1");
+    time = (3600 - 60) * 1000 - 1;
+    expect(await get()).toBe("access-1");
+    time += 1;
+    expect(await get()).toBe("access-2");
+  });
+
+  it("serves renewed tokens over the broker socket and never a stale one when renewal fails", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const socketPath = process.platform === "win32" ? `\\\\.\\pipe\\gh-aw-broker-${randomBytes(6).toString("hex")}` : path.join(os.tmpdir(), `gh-aw-broker-${randomBytes(6).toString("hex")}.sock`);
+    let issued = 0;
+    const fetchImpl = vi.fn(async (_url, init) => {
+      if (init.method === "GET") return json({ value: "assertion-" + ++issued });
+      if (issued === 3) throw new Error("entra unavailable");
+      return json({ token_type: "Bearer", access_token: "access-" + issued, expires_in: 60 });
+    });
+    const server = serve(socketPath, tokenSource(env, fetchImpl));
+    try {
+      await once(server, "listening");
+      expect(await readToken(socketPath)).toBe("access-1");
+      vi.setSystemTime(Date.now() + 53000);
+      expect(await readToken(socketPath)).toBe("access-1");
+      vi.setSystemTime(Date.now() + 1000);
+      expect(await readToken(socketPath)).toBe("access-2");
+      vi.setSystemTime(Date.now() + 60000);
+      await expect(readToken(socketPath)).rejects.toThrow(/^Connector credential broker unavailable/);
+      expect(await readToken(socketPath)).toBe("access-4");
+    } finally {
+      server.close();
+      vi.useRealTimers();
+    }
   });
 
   it("records the agent hop through the default broker debug path", async () => {
