@@ -51,7 +51,10 @@ func marshalMCPHeredocString(value string) string {
 	// Former expanding-heredoc escapes are syntax, not payload bytes. JSON owns
 	// escaping first; then protect every shell metacharacter in the heredoc.
 	value = normalizeMCPHeredocEscapes(value)
-	encoded := mustMarshalJSONString(value)
+	return escapeMCPHeredocJSON(mustMarshalJSONString(value))
+}
+
+func escapeMCPHeredocJSON(encoded string) string {
 	return strings.NewReplacer(`\`, `\\`, "$", `\$`, "`", "\\`").Replace(encoded)
 }
 
@@ -59,11 +62,17 @@ func normalizeMCPHeredocEscapes(value string) string {
 	return strings.NewReplacer(`\$`, `$`, "\\`", "`").Replace(value)
 }
 
-func writeMCPHeredocStringMapEntries(yaml *strings.Builder, values map[string]string, indent string) {
-	keys := sliceutil.SortedKeys(values)
-	for i, key := range keys {
-		fmt.Fprintf(yaml, "%s%s: %s%s\n", indent, marshalMCPHeredocString(key), marshalMCPHeredocString(normalizeMCPShellReferences(values[key])), renderMCPComma(i == len(keys)-1)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+// The enclosing shell template owns the braces and any adjacent non-JSON fields.
+func marshalMCPFields(value any, indent string) (string, error) {
+	encoded, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("marshal MCP configuration: %w", err)
 	}
+	if string(encoded) == "{}" {
+		return "", nil
+	}
+	body := strings.TrimSuffix(strings.TrimPrefix(string(encoded), "{\n  "), "\n}")
+	return indent + strings.ReplaceAll(body, "\n  ", "\n"+indent), nil
 }
 
 // writeJSONStringMapSectionWithEntries writes a JSON object section, delegating
