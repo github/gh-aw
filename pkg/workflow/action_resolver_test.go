@@ -4,10 +4,12 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -68,6 +70,65 @@ func TestActionResolverCache(t *testing.T) {
 	if sha != "test-sha-123" {
 		t.Errorf("Expected SHA 'test-sha-123', got '%s'", sha)
 	}
+}
+
+func TestActionResolverConcurrentMisses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := NewActionCache("")
+		cache.Set("actions/checkout", "v1", "cached")
+		resolver := NewActionResolver(cache)
+		release := make(chan struct{})
+		calls := make(chan string, 32)
+		resolver.lookup = func(_ context.Context, repo, version string) (string, error) {
+			calls <- formatActionCacheKey(repo, version)
+			<-release
+			if version == "missing" {
+				return "", errors.New("missing version")
+			}
+			return "resolved-" + version, nil
+		}
+
+		for _, version := range []string{"v1", "v2", "missing"} {
+			for range 8 {
+				go func() {
+					resolver.MarkCompilerGeneratedActionsAsUsed()
+					sha, err := resolver.ResolveSHA(t.Context(), "owner/action", version)
+					if version == "missing" {
+						if err == nil {
+							t.Error("expected failed lookup")
+						}
+					} else if err != nil || sha != "resolved-"+version {
+						t.Errorf("resolution of %s: %q, %v", version, sha, err)
+					}
+				}()
+			}
+		}
+		// All callers are blocked. Distinct keys must have reached the
+		// upstream lookup together, with only one leader per key.
+		synctest.Wait()
+		if len(calls) != 3 {
+			t.Errorf("got %d simultaneous lookups, want 3", len(calls))
+		}
+		close(release)
+		synctest.Wait()
+		if _, err := resolver.ResolveSHA(t.Context(), "owner/action", "missing"); err == nil || !strings.Contains(err.Error(), "previously failed") {
+			t.Errorf("failure not remembered: %v", err)
+		}
+		close(calls)
+		counts := make(map[string]int)
+		for key := range calls {
+			counts[key]++
+		}
+		used := resolver.GetUsedCacheKeys()
+		for _, key := range []string{"owner/action@v1", "owner/action@v2", "owner/action@missing", "actions/checkout@v1"} {
+			if _, ok := used[key]; !ok {
+				t.Errorf("missing used key %q", key)
+			}
+			if key != "actions/checkout@v1" && counts[key] != 1 {
+				t.Errorf("got %d lookups for %s, want 1", counts[key], key)
+			}
+		}
+	})
 }
 
 func TestActionResolverFailedResolutionCache(t *testing.T) {

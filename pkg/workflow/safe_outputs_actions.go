@@ -268,12 +268,11 @@ func applyResolvedActionYAML(config *SafeOutputActionConfig, resolvedRef string,
 
 func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef, resolvedRef string) *actionYAMLFile {
 	if c != nil && c.actionCache != nil {
-		if cachedInputs, ok := c.actionCache.GetInputs(metadataRef.Repo, metadataRef.Ref); ok {
+		key := formatActionCacheKey(metadataRef.Repo, metadataRef.Ref)
+		if entry, ok := c.actionCache.getEntry(key); ok && (!gitutil.IsValidFullSHA(fetchRef) || entry.SHA == fetchRef) {
 			safeOutputActionsLog.Printf("Using cached inputs for %q (%s@%s)", actionName, metadataRef.Repo, metadataRef.Ref)
-			config.Inputs = cachedInputs
-		}
-		if cachedDesc, ok := c.actionCache.GetActionDescription(metadataRef.Repo, metadataRef.Ref); ok {
-			config.ActionDescription = cachedDesc
+			config.Inputs = entry.Inputs
+			config.ActionDescription = entry.ActionDescription
 		}
 	}
 	if config.Inputs != nil {
@@ -293,12 +292,8 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 		seedSHA = extractSHAFromPinnedRef(resolvedRef)
 	}
 	if gitutil.IsValidFullSHA(seedSHA) {
-		c.actionCache.Set(metadataRef.Repo, metadataRef.Ref, seedSHA)
+		c.actionCache.setActionMetadata(metadataRef.Repo, metadataRef.Ref, seedSHA, actionYAML)
 	}
-	if actionYAML.Inputs != nil {
-		c.actionCache.SetInputs(metadataRef.Repo, metadataRef.Ref, actionYAML.Inputs)
-	}
-	c.actionCache.SetActionDescription(metadataRef.Repo, metadataRef.Ref, actionYAML.Description)
 	return actionYAML
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
 	workflowlint "github.com/github/gh-aw/pkg/workflow/lint"
+	"golang.org/x/sync/singleflight"
 )
 
 var resolverLog = logger.New("workflow:action_resolver")
@@ -22,6 +23,9 @@ var resolverLog = logger.New("workflow:action_resolver")
 type ActionResolver struct {
 	offline           bool
 	cache             *ActionCache
+	lookup            func(context.Context, string, string) (string, error)
+	inflight          singleflight.Group
+	mu                sync.Mutex
 	failedResolutions map[string]struct{} // tracks failed resolution attempts in current run (key: "repo@version")
 	usedCacheKeys     map[string]struct{} // tracks cache keys that were hit or newly set during this run
 
@@ -37,6 +41,7 @@ type ActionResolver struct {
 func NewActionResolver(cache *ActionCache) *ActionResolver {
 	return &ActionResolver{
 		cache:             cache,
+		lookup:            resolveFromGitHub,
 		failedResolutions: make(map[string]struct{}),
 		usedCacheKeys:     make(map[string]struct{}),
 	}
@@ -46,15 +51,17 @@ func NewActionResolver(cache *ActionCache) *ActionResolver {
 // were successfully resolved from the cache or written to the cache during this run.
 // These represent the action pins actually referenced by the compiled workflows.
 func (r *ActionResolver) GetUsedCacheKeys() map[string]struct{} {
-	keys := make(map[string]struct{}, len(r.usedCacheKeys))
-	maps.Copy(keys, r.usedCacheKeys)
-	return keys
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.usedCacheKeys)
 }
 
 // MarkCacheKeyAsUsed explicitly marks a cache key as used during this compilation run.
 // This is useful for compiler-generated actions that aren't resolved through ResolveSHA.
 func (r *ActionResolver) MarkCacheKeyAsUsed(cacheKey string) {
+	r.mu.Lock()
 	r.usedCacheKeys[cacheKey] = struct{}{}
+	r.mu.Unlock()
 	resolverLog.Printf("Marked cache key as used: %s", cacheKey)
 }
 
@@ -88,34 +95,38 @@ func (r *ActionResolver) MarkCompilerGeneratedActionsAsUsed() {
 		"github/codeql-action/upload-sarif",
 	}
 
-	marked := 0
 	for _, repo := range compilerGeneratedRepos {
 		if cacheKey, _, found := r.cache.FindAnyEntryForRepo(repo); found {
-			if _, alreadyUsed := r.usedCacheKeys[cacheKey]; !alreadyUsed {
-				r.usedCacheKeys[cacheKey] = struct{}{}
-				marked++
-				resolverLog.Printf("Marked compiler-generated action as used: %s", cacheKey)
-			}
+			r.MarkCacheKeyAsUsed(cacheKey)
 		}
-	}
-	if marked > 0 {
-		resolverLog.Printf("Marked %d compiler-generated action(s) as used", marked)
 	}
 }
 
 // ResolveSHA resolves the SHA for a given action@version using GitHub CLI
 // Returns the SHA and an error if resolution fails
 func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
+	cacheKey := formatActionCacheKey(repo, version)
+	// Check both successful and failed resolutions inside the flight so a late
+	// caller cannot repeat a lookup that just finished.
+	result, err, _ := r.inflight.Do(cacheKey, func() (any, error) {
+		return r.resolveSHA(ctx, repo, version, cacheKey)
+	})
+	if err != nil {
+		return "", err
+	}
+	return result.(string), nil
+}
+
+func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey string) (string, error) {
 	resolverLog.Printf("Resolving SHA for action: %s@%s", repo, version)
 	start := time.Now()
 
-	// Create a cache key for tracking failed resolutions and cache lookups.
-	// Computed once here and reused below to avoid duplicate allocation.
-	cacheKey := formatActionCacheKey(repo, version)
+	r.mu.Lock()
 	r.usedCacheKeys[cacheKey] = struct{}{}
+	_, failed := r.failedResolutions[cacheKey]
+	r.mu.Unlock()
 
-	// Check if we've already failed to resolve this action in this run
-	if _, failed := r.failedResolutions[cacheKey]; failed {
+	if failed {
 		resolverLog.Printf("Skipping resolution for %s@%s: already failed in this run", repo, version)
 		return "", fmt.Errorf("previously failed to resolve %s@%s in this compilation run", repo, version)
 	}
@@ -145,11 +156,13 @@ func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (
 	resolverLog.Printf("This may take a moment as we query GitHub API at /repos/%s/git/ref/tags/%s", gitutil.ExtractBaseRepo(repo), version)
 
 	// Resolve using GitHub CLI
-	sha, err := r.resolveFromGitHub(ctx, repo, version)
+	sha, err := r.lookup(ctx, repo, version)
 	if err != nil {
 		resolverLog.Printf("Failed to resolve %s@%s via GitHub API after %s: %v", repo, version, time.Since(start), err)
 		// Mark this resolution as failed for this compilation run
+		r.mu.Lock()
 		r.failedResolutions[cacheKey] = struct{}{}
+		r.mu.Unlock()
 		resolverLog.Printf("Marked %s as failed, will not retry in this run", cacheKey)
 		return "", err
 	}
@@ -212,7 +225,7 @@ func ParseTagRefTSV(line string) (sha, objType string, err error) {
 // also handles annotated-tag peeling). If the tag lookup fails — indicating the
 // ref is a branch name or an arbitrary commit ref — it falls back to the commits
 // endpoint, which accepts branch names, tag names, and SHAs.
-func (r *ActionResolver) resolveFromGitHub(ctx context.Context, repo, version string) (string, error) {
+func resolveFromGitHub(ctx context.Context, repo, version string) (string, error) {
 	// Extract base repository (for actions like "github/codeql-action/upload-sarif")
 	baseRepo := gitutil.ExtractBaseRepo(repo)
 	resolverLog.Printf("Extracted base repository: %s from %s", baseRepo, repo)
@@ -240,7 +253,7 @@ func (r *ActionResolver) resolveFromGitHub(ctx context.Context, repo, version st
 		// Fall back to the commits endpoint, which resolves both branch and tag
 		// names as well as SHAs, so that authors can pin to branches (e.g. "main").
 		resolverLog.Printf("Tag lookup for %s@%s failed (%v); falling back to commits endpoint", repo, version, err)
-		return r.resolveRefViaCommitsEndpoint(ctx, baseRepo, repo, version)
+		return resolveRefViaCommitsEndpoint(ctx, baseRepo, repo, version)
 	}
 
 	sha, objType, err := ParseTagRefTSV(string(output))
@@ -276,7 +289,7 @@ func (r *ActionResolver) resolveFromGitHub(ctx context.Context, repo, version st
 // to its commit SHA using the GitHub API commits endpoint
 // (GET /repos/{owner}/{repo}/commits/{ref}), which accepts all ref types.
 // This is the fallback used when the tags-specific endpoint returns an error.
-func (r *ActionResolver) resolveRefViaCommitsEndpoint(ctx context.Context, baseRepo, repo, version string) (string, error) {
+func resolveRefViaCommitsEndpoint(ctx context.Context, baseRepo, repo, version string) (string, error) {
 	sha, err := resolveCommitRefSHA(ctx, baseRepo, version)
 	if err != nil {
 		var badSHA *notFullCommitSHAError
