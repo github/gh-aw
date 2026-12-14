@@ -992,7 +992,10 @@ func TestBuildStartCliProxyStepYAML(t *testing.T) {
 	t.Run("preserves explicit github-token without an App", func(t *testing.T) {
 		data := &WorkflowData{
 			Tools: &Tools{
-				GitHub: &GitHubToolConfig{Mode: GitHubMCPModeGHProxy},
+				GitHub: &GitHubToolConfig{
+					Mode:        GitHubMCPModeGHProxy,
+					GitHubToken: "${{ secrets.CUSTOM_GITHUB_TOKEN }}",
+				},
 			},
 		}
 
