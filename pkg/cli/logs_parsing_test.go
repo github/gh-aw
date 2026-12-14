@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/agentlogs"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/typeutil"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 func TestParseLogFileWithoutAwInfo(t *testing.T) {
@@ -106,7 +106,7 @@ func TestExtractJSONMetrics(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			metrics := extractJSONMetrics(tt.line, false)
+			metrics := agentlogs.ExtractJSONMetrics(tt.line, false)
 
 			if metrics.TokenUsage != tt.expectedTokens {
 				t.Errorf("Expected tokens %d, got %d", tt.expectedTokens, metrics.TokenUsage)
@@ -232,7 +232,7 @@ func TestExtractJSONCost(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			result := workflow.ExtractJSONCost(tt.data)
+			result := agentlogs.ExtractJSONCost(tt.data)
 			if result != tt.expected {
 				t.Errorf("ExtractJSONCost() = %f, expected %f", result, tt.expected)
 			}
@@ -260,8 +260,7 @@ Claude processing request...
 	}
 
 	// Test with Claude engine to parse Claude-specific logs
-	claudeEngine := workflow.NewClaudeEngine()
-	metrics, err := parseLogFileWithEngine(logFile, claudeEngine, false, false)
+	metrics, err := parseLogFileWithEngine(logFile, agentlogs.Lookup("claude"), false, false)
 	if err != nil {
 		t.Fatalf("parseLogFileWithEngine failed: %v", err)
 	}
@@ -311,8 +310,7 @@ Now I need to wait for the user's response.
 	}
 
 	// Test with Codex engine to parse Codex-specific logs
-	codexEngine := workflow.NewCodexEngine()
-	metrics, err := parseLogFileWithEngine(logFile, codexEngine, false, false)
+	metrics, err := parseLogFileWithEngine(logFile, agentlogs.Lookup("codex"), false, false)
 	if err != nil {
 		t.Fatalf("parseLogFileWithEngine failed: %v", err)
 	}
@@ -354,8 +352,7 @@ I've posted the PR summary comment with analysis and recommendations. Let me kno
 	}
 
 	// Test with Codex engine
-	codexEngine := workflow.NewCodexEngine()
-	metrics, err := parseLogFileWithEngine(logFile, codexEngine, false, false)
+	metrics, err := parseLogFileWithEngine(logFile, agentlogs.Lookup("codex"), false, false)
 	if err != nil {
 		t.Fatalf("parseLogFileWithEngine failed: %v", err)
 	}
@@ -404,8 +401,7 @@ tokens used: 15234
 	}
 
 	// Test with Codex engine to parse new Rust format
-	codexEngine := workflow.NewCodexEngine()
-	metrics, err := parseLogFileWithEngine(logFile, codexEngine, false, false)
+	metrics, err := parseLogFileWithEngine(logFile, agentlogs.Lookup("codex"), false, false)
 	if err != nil {
 		t.Fatalf("parseLogFileWithEngine failed: %v", err)
 	}
@@ -470,8 +466,7 @@ tokens used: 10000
 	}
 
 	// Test with Codex engine to parse mixed formats
-	codexEngine := workflow.NewCodexEngine()
-	metrics, err := parseLogFileWithEngine(logFile, codexEngine, false, false)
+	metrics, err := parseLogFileWithEngine(logFile, agentlogs.Lookup("codex"), false, false)
 	if err != nil {
 		t.Fatalf("parseLogFileWithEngine failed: %v", err)
 	}
@@ -525,14 +520,7 @@ token_count: 10000`
 		t.Fatalf("Failed to create test log file: %v", err)
 	}
 
-	// Get the Codex engine for testing
-	registry := workflow.NewEngineRegistry()
-	codexEngine, err := registry.GetEngine("codex")
-	if err != nil {
-		t.Fatalf("Failed to get Codex engine: %v", err)
-	}
-
-	metrics, err := parseLogFileWithEngine(logFile, codexEngine, false, false)
+	metrics, err := parseLogFileWithEngine(logFile, agentlogs.Lookup("codex"), false, false)
 	if err != nil {
 		t.Fatalf("parseLogFile failed: %v", err)
 	}

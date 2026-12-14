@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/scanfindings"
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -348,7 +347,7 @@ func TestAuditDataJSONStructure(t *testing.T) {
 	metrics := LogMetrics{
 		TokenUsage: 5000,
 		Turns:      8,
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{Name: "bash", CallCount: 5, MaxDuration: 2 * time.Second},
 		},
 	}

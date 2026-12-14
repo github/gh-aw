@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"strings"
@@ -21,7 +21,7 @@ func TestPiEngine_ParseLogMetrics_V1UsageAndNestedTools(t *testing.T) {
 		toJSON(map[string]any{"type": "compaction_end", "result": map[string]any{"firstKeptEntryId": "entry-1", "usage": map[string]any{"input": 200, "output": 20, "cost": map[string]any{"total": 0.3}}}}),
 		toJSON(map[string]any{"type": "agent_end", "messages": []any{assistant, toolResult}}),
 	}
-	metrics := NewPiEngine().ParseLogMetrics(strings.Join(lines, "\n"), false)
+	metrics := Lookup("pi")(strings.Join(lines, "\n"), false)
 	assert.Equal(t, 1, metrics.Turns)
 	assert.Equal(t, 407, metrics.TokenUsage)
 	assert.InDelta(t, 0.6, metrics.EstimatedCost, 0.00001)

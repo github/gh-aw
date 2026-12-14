@@ -1,4 +1,4 @@
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"
@@ -6,13 +6,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
-var codexLogsLog = logger.New("workflow:codex_logs")
+var codexLogsLog = logger.New("agentlogs:codex_logs")
 
 var (
+	codexToolCallOldFormat   = regexp.MustCompile(`\] tool ([^(]+)\(`)
+	codexToolCallNewFormat   = regexp.MustCompile(`^tool ([^(]+)\(`)
 	codexLegacyTokensPattern = regexp.MustCompile(`(?i)^tokens\s+used[:\s]+([\d,]+)\s*$`)
 	codexLegacyTotalPattern  = regexp.MustCompile(`\btotal_tokens:\s*([\d,]+)`)
 	codexLegacyResultPattern = regexp.MustCompile(`^(?:(.*?)\s+)?(success|succeeded|failure|failed)\s+in\s+(\d+(?:\.\d+)?)(ms|s):?\s*$`)
@@ -22,13 +23,13 @@ var (
 	codexLegacyToolPattern   = regexp.MustCompile(`^ToolCall:\s+([\w-]+)__([\w-]+)\s+`)
 )
 
-// ParseLogMetrics implements engine-specific log parsing for Codex
-func (e *CodexEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
+// parseCodex implements engine-specific log parsing for Codex
+func parseCodex(logContent string, verbose bool) LogMetrics {
 	codexLogsLog.Printf("Parsing Codex log metrics: log_size=%d bytes, lines=%d", len(logContent), strings.Count(logContent, "\n")+1)
-	legacy := e.parseCodexLegacyMetrics(logContent)
-	structured := e.parseCodexJSONLMetrics(logContent)
+	legacy := parseCodexLegacyMetrics(logContent)
+	structured := parseCodexJSONLMetrics(logContent)
 	legacy.mergeStructured(structured)
-	FinalizeToolMetrics(FinalizeToolMetricsOptions{
+	finalizeToolMetrics(finalizeToolMetricsOptions{
 		Metrics:         &legacy.metrics,
 		ToolCallMap:     legacy.tools,
 		CurrentSequence: legacy.sequence,
@@ -41,11 +42,11 @@ func (e *CodexEngine) ParseLogMetrics(logContent string, verbose bool) LogMetric
 }
 
 // parseCodexToolCallsWithSequence extracts tool call information from Codex log lines and returns tool name
-func (e *CodexEngine) parseCodexToolCallsWithSequence(line string, toolCallMap map[string]*ToolCallInfo) string {
+func parseCodexToolCallsWithSequence(line string, toolCallMap map[string]*ToolCallInfo) string {
 	name := normalizeCodexToolName(codexLegacyToolName(line))
 	if name == "" {
 		if command := codexLegacyExecCommand(line); command != "" {
-			name = "bash_" + ShortenCommand(command)
+			name = "bash_" + shortenCommand(command)
 		}
 	}
 	if name == "" {
@@ -119,7 +120,7 @@ func codexLegacyCommandOutputSize(lines []string, index int) int {
 
 // extractOutputSizeFromResult extracts output size from success/failure result lines
 // Returns the character count of the output content if found, 0 otherwise
-func (e *CodexEngine) extractOutputSizeFromResult(line string, lines []string, currentIndex int) int {
+func extractOutputSizeFromResult(line string, lines []string, currentIndex int) int {
 	// Check if this is a success or failure line
 	if codexLegacyResultPattern.FindStringSubmatch(codexLegacyPayload(line)) == nil {
 		return 0
@@ -134,7 +135,7 @@ func (e *CodexEngine) extractOutputSizeFromResult(line string, lines []string, c
 	// }
 
 	if result, _, found := codexLegacyResultJSON(lines, currentIndex); found {
-		return e.extractOutputSizeFromJSON(string(result))
+		return extractOutputSizeFromJSON(string(result))
 	}
 	return 0
 }
@@ -155,13 +156,13 @@ func codexLegacyResultJSON(lines []string, currentIndex int) (json.RawMessage, i
 }
 
 // extractOutputSizeFromJSON extracts the output size from a Codex result JSON block
-func (e *CodexEngine) extractOutputSizeFromJSON(jsonStr string) int {
+func extractOutputSizeFromJSON(jsonStr string) int {
 	// Try to parse as proper JSON first
 	var result map[string]any
 	if err := json.Unmarshal([]byte(jsonStr), &result); err != nil {
 		// If JSON parsing fails, fallback to simple string extraction
 		codexLogsLog.Printf("Failed to parse JSON result, using fallback: %v", err)
-		return e.extractOutputSizeFromJSONFallback(jsonStr)
+		return extractOutputSizeFromJSONFallback(jsonStr)
 	}
 
 	// Extract content array
@@ -196,7 +197,7 @@ func (e *CodexEngine) extractOutputSizeFromJSON(jsonStr string) int {
 
 // extractOutputSizeFromJSONFallback is a fallback method for extracting output size
 // when proper JSON parsing fails
-func (e *CodexEngine) extractOutputSizeFromJSONFallback(jsonStr string) int {
+func extractOutputSizeFromJSONFallback(jsonStr string) int {
 	// For simple extraction without full JSON parsing, look for "text" fields in content array
 	// Format: {"content": [{"text": "...", "type": "text"}], "isError": false}
 
@@ -256,24 +257,4 @@ func parseCodexGroupedCount(value string) (int, bool) {
 	}
 	count, err := strconv.Atoi(strings.ReplaceAll(value, ",", ""))
 	return count, err == nil && float64(count) <= 9007199254740991
-}
-
-// GetLogParserScriptId returns the JavaScript script name for parsing Codex logs
-func (e *CodexEngine) GetLogParserScriptId() string {
-	return "parse_codex_log"
-}
-
-// GetErrorDetectionScriptId returns the JavaScript script name for detecting
-// post-run agent errors from the host runner (including invalid/unsupported model names).
-func (e *CodexEngine) GetErrorDetectionScriptId() string {
-	return "detect_agent_errors"
-}
-
-// GetInternalLogsDir returns the host-runner path of the directory containing Codex CLI's own
-// tracing/diagnostic log files ($CODEX_HOME/logs). Codex CLI writes this output (controlled by
-// RUST_LOG) to files rather than to stdout/stderr, so a bare non-zero exit code with no console
-// output can still have a diagnosable error recorded there. The error detection step tails the
-// most recently modified log file under this directory into the step log on failure.
-func (e *CodexEngine) GetInternalLogsDir() string {
-	return strings.TrimSuffix(constants.TmpMcpConfigLogsDir, "/")
 }

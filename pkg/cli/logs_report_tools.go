@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/agentlogs"
 	"github.com/github/gh-aw/pkg/timeutil"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 // ToolUsageStatsBase contains the identity and metrics shared by tool usage summaries.
@@ -179,7 +179,7 @@ func buildToolUsageSummary(processedRuns []ProcessedRun) []ToolUsageSummary {
 		})
 
 		for _, toolCall := range metrics.ToolCalls {
-			displayKey := workflow.PrettifyToolName(toolCall.Name)
+			displayKey := agentlogs.PrettifyToolName(toolCall.Name)
 
 			// Filter out invalid tool names
 			if !isValidToolName(displayKey) {

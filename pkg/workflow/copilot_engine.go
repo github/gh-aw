@@ -5,7 +5,6 @@
 //   - copilot_engine_installation.go: Installation workflow generation
 //   - copilot_engine_execution.go: Execution workflow and runtime configuration
 //   - copilot_engine_tools.go: Tool permissions, arguments, and error patterns
-//   - copilot_logs.go: Log parsing, metrics extraction, and log management
 //   - copilot_mcp.go: MCP server configuration rendering
 //   - copilot_participant_steps.go: Copilot CLI participant steps
 //
@@ -179,17 +178,23 @@ func (e *CopilotEngine) GetHarnessScriptName() string {
 
 // RenderMCPConfig is implemented in copilot_mcp.go
 
-// ParseLogMetrics is implemented in copilot_logs.go
+// GetLogParserScriptId returns the JavaScript script name for parsing Copilot logs
+func (e *CopilotEngine) GetLogParserScriptId() string {
+	return "parse_copilot_log"
+}
 
-// extractToolCallSizes is implemented in copilot_logs.go
+// GetErrorDetectionScriptId returns the JavaScript script name for detecting agent errors
+// from the agent stdio log. The script runs on the host runner after the AWF container exits,
+// allowing it to write GITHUB_OUTPUT values that are not accessible inside the container.
+func (e *CopilotEngine) GetErrorDetectionScriptId() string {
+	return "detect_agent_errors"
+}
 
-// processToolCalls is implemented in copilot_logs.go
-
-// parseCopilotToolCallsWithSequence is implemented in copilot_logs.go
-
-// GetLogParserScriptId is implemented in copilot_logs.go
-
-// GetLogFileForParsing is implemented in copilot_logs.go
+// GetLogFileForParsing returns the log directory for Copilot CLI logs
+// Copilot writes detailed debug logs to /tmp/gh-aw/sandbox/agent/logs/
+func (e *CopilotEngine) GetLogFileForParsing() string {
+	return constants.TmpSandboxAgentLogsDir
+}
 
 // GetFirewallLogsCollectionStep returns steps for collecting firewall logs and copying session state files
 func (e *CopilotEngine) GetFirewallLogsCollectionStep(workflowData *WorkflowData) []GitHubActionStep {

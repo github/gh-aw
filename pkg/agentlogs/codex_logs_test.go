@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"strings"
@@ -12,7 +12,6 @@ import (
 )
 
 func TestCodexParseLogMetricsWithOutputSize(t *testing.T) {
-	engine := NewCodexEngine()
 
 	// Sample log with tool call and result
 	logContent := `[2025-08-31T12:37:33] tool time.get_current_time({"timezone":"UTC"})
@@ -28,7 +27,7 @@ func TestCodexParseLogMetricsWithOutputSize(t *testing.T) {
 }
 [2025-08-31T12:37:33] tokens used: 1000`
 
-	metrics := engine.ParseLogMetrics(logContent, true)
+	metrics := Lookup("codex")(logContent, true)
 
 	// Verify tool calls were tracked
 	require.Len(t, metrics.ToolCalls, 1, "Expected 1 tool call")
@@ -45,7 +44,6 @@ func TestCodexParseLogMetricsWithOutputSize(t *testing.T) {
 }
 
 func TestCodexParseLogMetricsMultipleToolsWithOutputSizes(t *testing.T) {
-	engine := NewCodexEngine()
 
 	// Sample log with multiple tool calls and results
 	logContent := `[2025-08-31T12:37:47] thinking
@@ -73,7 +71,7 @@ func TestCodexParseLogMetricsMultipleToolsWithOutputSizes(t *testing.T) {
 }
 [2025-08-31T12:38:20] tokens used: 5000`
 
-	metrics := engine.ParseLogMetrics(logContent, true)
+	metrics := Lookup("codex")(logContent, true)
 
 	// Verify tool calls were tracked
 	require.Len(t, metrics.ToolCalls, 2, "Expected 2 tool calls")
@@ -98,13 +96,11 @@ func TestCodexParseLogMetricsMultipleToolsWithOutputSizes(t *testing.T) {
 }
 
 func TestCodexParseLogMetricsNoOutputSize(t *testing.T) {
-	engine := NewCodexEngine()
-
 	// Log with tool call but no result (e.g., still running or failed without output)
 	logContent := `[2025-08-31T12:37:33] tool time.get_current_time({"timezone":"UTC"})
 [2025-08-31T12:37:33] tokens used: 1000`
 
-	metrics := engine.ParseLogMetrics(logContent, true)
+	metrics := Lookup("codex")(logContent, true)
 
 	// Verify tool call was tracked
 	require.Len(t, metrics.ToolCalls, 1, "Expected 1 tool call")
@@ -115,7 +111,6 @@ func TestCodexParseLogMetricsNoOutputSize(t *testing.T) {
 }
 
 func TestCodexParseLogMetricsWithFailure(t *testing.T) {
-	engine := NewCodexEngine()
 
 	// Log with tool call that fails with output
 	logContent := `[2025-08-31T12:37:33] tool api.call_endpoint({"url":"https://example.com"})
@@ -131,7 +126,7 @@ func TestCodexParseLogMetricsWithFailure(t *testing.T) {
 }
 [2025-08-31T12:37:34] tokens used: 500`
 
-	metrics := engine.ParseLogMetrics(logContent, true)
+	metrics := Lookup("codex")(logContent, true)
 
 	// Verify tool call was tracked
 	require.Len(t, metrics.ToolCalls, 1, "Expected 1 tool call")
@@ -145,7 +140,6 @@ func TestCodexParseLogMetricsWithFailure(t *testing.T) {
 }
 
 func TestCodexExtractOutputSizeFromJSON(t *testing.T) {
-	engine := NewCodexEngine()
 
 	tests := []struct {
 		name         string
@@ -209,14 +203,13 @@ func TestCodexExtractOutputSizeFromJSON(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := engine.extractOutputSizeFromJSON(tt.jsonStr)
+			result := extractOutputSizeFromJSON(tt.jsonStr)
 			assert.Equal(t, tt.expectedSize, result, "Output size should match expected")
 		})
 	}
 }
 
 func TestCodexExtractOutputSizeFromResult(t *testing.T) {
-	engine := NewCodexEngine()
 
 	tests := []struct {
 		name         string
@@ -282,14 +275,13 @@ func TestCodexExtractOutputSizeFromResult(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := engine.extractOutputSizeFromResult(tt.lines[tt.lineIndex], tt.lines, tt.lineIndex)
+			result := extractOutputSizeFromResult(tt.lines[tt.lineIndex], tt.lines, tt.lineIndex)
 			assert.Equal(t, tt.expectedSize, result, "Output size should match expected")
 		})
 	}
 }
 
 func TestCodexParseLogMetricsMaxOutputSize(t *testing.T) {
-	engine := NewCodexEngine()
 
 	// Log with same tool called multiple times with different output sizes
 	logContent := `[2025-08-31T12:37:33] tool api.fetch({"id":"1"})
@@ -327,7 +319,7 @@ func TestCodexParseLogMetricsMaxOutputSize(t *testing.T) {
 }
 [2025-08-31T12:37:35] tokens used: 2000`
 
-	metrics := engine.ParseLogMetrics(logContent, true)
+	metrics := Lookup("codex")(logContent, true)
 
 	// Verify tool call was tracked with correct count
 	require.Len(t, metrics.ToolCalls, 1, "Expected 1 unique tool")
@@ -342,7 +334,6 @@ func TestCodexParseLogMetricsMaxOutputSize(t *testing.T) {
 }
 
 func TestCodexParseLogMetricsBashCommand(t *testing.T) {
-	engine := NewCodexEngine()
 
 	// Log with bash command execution
 	logContent := `[2025-08-31T12:37:33] exec ls -la in /tmp
@@ -358,7 +349,7 @@ func TestCodexParseLogMetricsBashCommand(t *testing.T) {
 }
 [2025-08-31T12:37:33] tokens used: 500`
 
-	metrics := engine.ParseLogMetrics(logContent, true)
+	metrics := Lookup("codex")(logContent, true)
 
 	// Verify bash command was tracked
 	require.Len(t, metrics.ToolCalls, 1, "Expected 1 tool call for bash")
@@ -372,13 +363,12 @@ func TestCodexParseLogMetricsBashCommand(t *testing.T) {
 }
 
 func TestCodexExtractOutputSizeFromJSONFallback(t *testing.T) {
-	engine := NewCodexEngine()
 
 	// Test fallback extraction with slightly malformed JSON that can still be parsed
 	jsonStr := `{"content": [{"text": "fallback test", "type": "text"}]`
 
 	// First try normal extraction (should fail and trigger fallback)
-	result := engine.extractOutputSizeFromJSON(jsonStr)
+	result := extractOutputSizeFromJSON(jsonStr)
 
 	// Fallback should still extract the text
 	assert.Positive(t, result, "Fallback should extract some text")
@@ -398,7 +388,7 @@ echo example succeeded in 2ms:
 example
 tokens used
 1,234`
-	metrics := NewCodexEngine().ParseLogMetrics(log, false)
+	metrics := Lookup("codex")(log, false)
 	assert.Equal(t, 1234, metrics.TokenUsage)
 	require.Len(t, metrics.ToolCalls, 3)
 	tools := make(map[string]ToolCallInfo)
@@ -419,7 +409,7 @@ api.fetch({}) success in 2ms:
 {
   "content": [{"text": "total_tokens: 123\n] thinking\n] tool api.fake({})"}]
 }`
-	metrics := NewCodexEngine().ParseLogMetrics(log, false)
+	metrics := Lookup("codex")(log, false)
 	assert.Zero(t, metrics.TokenUsage)
 	assert.Zero(t, metrics.Turns)
 	require.Len(t, metrics.ToolCalls, 1)

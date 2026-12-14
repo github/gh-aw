@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"os"
@@ -31,8 +31,7 @@ func TestCopilotTokenCountWithRealLog(t *testing.T) {
 		t.Fatalf("Failed to read log file: %v", err)
 	}
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(string(logContent), false)
+	metrics := Lookup("copilot")(string(logContent), false)
 
 	// The log contains 50 API responses with the following token counts:
 	// Sum of all total_tokens values = 2,484,450 tokens

@@ -1,4 +1,4 @@
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"
@@ -11,16 +11,16 @@ import (
 	"github.com/github/gh-aw/pkg/typeutil"
 )
 
-var claudeLogsLog = logger.New("workflow:claude_logs")
+var claudeLogsLog = logger.New("agentlogs:claude_logs")
 
-// ParseLogMetrics implements engine-specific log parsing for Claude
-func (e *ClaudeEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
+// parseClaude implements engine-specific log parsing for Claude
+func parseClaude(logContent string, verbose bool) LogMetrics {
 	claudeLogsLog.Printf("Parsing Claude log metrics: %d bytes", len(logContent))
-	entries := e.parseClaudeLogEntries(logContent, verbose)
+	entries := parseClaudeLogEntries(logContent, verbose)
 	if hasClaudeResultEntry(entries) {
-		return e.extractClaudeMetricsFromEntries(entries, verbose)
+		return extractClaudeMetricsFromEntries(entries, verbose)
 	}
-	metrics := e.extractClaudeMetricsFromEntries(entries, verbose)
+	metrics := extractClaudeMetricsFromEntries(entries, verbose)
 	var maxTokenUsage int
 
 	// Process line by line for error counting and fallback parsing
@@ -37,9 +37,9 @@ func (e *ClaudeEngine) ParseLogMetrics(logContent string, verbose bool) LogMetri
 			jsonMetrics := ExtractJSONMetrics(line, verbose)
 			if jsonMetrics.TokenUsage > 0 || jsonMetrics.EstimatedCost > 0 {
 				// Check if this is a Claude result payload with aggregated costs
-				if e.isClaudeResultPayload(line) {
+				if isClaudeResultPayload(line) {
 					// For Claude result payloads, use the aggregated values directly
-					if resultMetrics := e.extractClaudeResultMetrics(line); resultMetrics.TokenUsage > 0 || resultMetrics.EstimatedCost > 0 || resultMetrics.Turns > 0 {
+					if resultMetrics := extractClaudeResultMetrics(line); resultMetrics.TokenUsage > 0 || resultMetrics.EstimatedCost > 0 || resultMetrics.Turns > 0 {
 						metrics.TokenUsage = resultMetrics.TokenUsage
 						metrics.EstimatedCost = resultMetrics.EstimatedCost
 						metrics.Turns = resultMetrics.Turns
@@ -68,7 +68,7 @@ func (e *ClaudeEngine) ParseLogMetrics(logContent string, verbose bool) LogMetri
 }
 
 // isClaudeResultPayload checks if the JSON line is a Claude result payload with type: "result"
-func (e *ClaudeEngine) isClaudeResultPayload(line string) bool {
+func isClaudeResultPayload(line string) bool {
 	trimmed := strings.TrimSpace(line)
 	if !strings.HasPrefix(trimmed, "{") || !strings.HasSuffix(trimmed, "}") {
 		return false
@@ -89,7 +89,7 @@ func (e *ClaudeEngine) isClaudeResultPayload(line string) bool {
 }
 
 // extractClaudeResultMetrics extracts metrics from Claude result payload
-func (e *ClaudeEngine) extractClaudeResultMetrics(line string) LogMetrics {
+func extractClaudeResultMetrics(line string) LogMetrics {
 	claudeLogsLog.Print("Extracting metrics from Claude result payload")
 	var metrics LogMetrics
 
@@ -135,7 +135,7 @@ func (e *ClaudeEngine) extractClaudeResultMetrics(line string) LogMetrics {
 	return metrics
 }
 
-func (e *ClaudeEngine) parseClaudeLogEntries(logContent string, verbose bool) []map[string]any {
+func parseClaudeLogEntries(logContent string, verbose bool) []map[string]any {
 	// Array records can be pretty-printed or separated by newlines. Reuse
 	// one decoder rather than retrying the whole log one line at a time.
 	input := strings.TrimLeft(logContent, " \t\r\n")
@@ -161,7 +161,7 @@ func (e *ClaudeEngine) parseClaudeLogEntries(logContent string, verbose bool) []
 			}
 		}
 	}
-	logEntries = e.parseClaudeMixedLogEntries(logContent, verbose, logEntries)
+	logEntries = parseClaudeMixedLogEntries(logContent, verbose, logEntries)
 	if len(logEntries) == 0 {
 		if verbose {
 			fmt.Fprintf(os.Stderr, "No valid JSON entries found in Claude log\n")
@@ -174,7 +174,7 @@ func (e *ClaudeEngine) parseClaudeLogEntries(logContent string, verbose bool) []
 	return logEntries
 }
 
-func (e *ClaudeEngine) parseClaudeMixedLogEntries(logContent string, verbose bool, logEntries []map[string]any) []map[string]any {
+func parseClaudeMixedLogEntries(logContent string, verbose bool, logEntries []map[string]any) []map[string]any {
 	lines := strings.FieldsFunc(logContent, func(r rune) bool { return r == '\n' })
 	for i := 0; i < len(lines); i++ {
 		if i < 0 || i >= len(lines) {
@@ -251,7 +251,7 @@ func parseClaudeJSONEntry(trimmedLine string, verbose bool) (map[string]any, boo
 	return jsonEntry, true
 }
 
-func (e *ClaudeEngine) extractClaudeMetricsFromEntries(logEntries []map[string]any, verbose bool) LogMetrics {
+func extractClaudeMetricsFromEntries(logEntries []map[string]any, verbose bool) LogMetrics {
 	var metrics LogMetrics
 	toolCallMap := make(map[string]*ToolCallInfo) // Track tool calls across entries
 	toolIDs := make(map[string]string)
@@ -262,7 +262,7 @@ func (e *ClaudeEngine) extractClaudeMetricsFromEntries(logEntries []map[string]a
 		sessionID, _ := typeutil.LookupString(entry, "session_id")
 		parentID, _ := typeutil.LookupString(entry, "parent_tool_use_id")
 		context := sessionID + "\x00" + parentID + "\x00"
-		switch e.claudeEntryType(entry) {
+		switch claudeEntryType(entry) {
 		case "result":
 			if parentID != "" {
 				continue
@@ -270,11 +270,11 @@ func (e *ClaudeEngine) extractClaudeMetricsFromEntries(logEntries []map[string]a
 			if sessions[sessionID] == nil {
 				sessions[sessionID] = &LogMetrics{}
 			}
-			e.applyClaudeResultEntry(sessions[sessionID], entry, verbose)
+			applyClaudeResultEntry(sessions[sessionID], entry, verbose)
 		case "assistant":
-			currentSequence = append(currentSequence, e.claudeAssistantSequence(entry, toolCallMap, toolIDs, context)...)
+			currentSequence = append(currentSequence, claudeAssistantSequence(entry, toolCallMap, toolIDs, context)...)
 		case "user":
-			e.claudeUserToolResults(entry, toolCallMap, toolIDs, context)
+			claudeUserToolResults(entry, toolCallMap, toolIDs, context)
 		}
 	}
 	for _, snapshot := range sessions {
@@ -283,7 +283,7 @@ func (e *ClaudeEngine) extractClaudeMetricsFromEntries(logEntries []map[string]a
 		metrics.Turns += snapshot.Turns
 	}
 
-	FinalizeToolCallsAndSequence(&metrics, toolCallMap, currentSequence)
+	finalizeToolCallsAndSequence(&metrics, toolCallMap, currentSequence)
 	claudeLogsLog.Printf("Parsed %d log entries: tokens=%d, cost=$%.4f, turns=%d, tool_types=%d",
 		len(logEntries), metrics.TokenUsage, metrics.EstimatedCost, metrics.Turns, len(metrics.ToolCalls))
 	if verbose && len(metrics.ToolSequences) > 0 {
@@ -297,7 +297,7 @@ func (e *ClaudeEngine) extractClaudeMetricsFromEntries(logEntries []map[string]a
 	return metrics
 }
 
-func (e *ClaudeEngine) claudeEntryType(entry map[string]any) string {
+func claudeEntryType(entry map[string]any) string {
 	typeStr, _ := typeutil.LookupString(entry, "type")
 	return typeStr
 }
@@ -311,7 +311,7 @@ func hasClaudeResultEntry(entries []map[string]any) bool {
 	return false
 }
 
-func (e *ClaudeEngine) applyClaudeResultEntry(metrics *LogMetrics, entry map[string]any, verbose bool) {
+func applyClaudeResultEntry(metrics *LogMetrics, entry map[string]any, verbose bool) {
 	if totalCost, exists := entry["total_cost_usd"]; exists {
 		if cost := typeutil.ConvertToFloat(totalCost); cost > 0 {
 			metrics.EstimatedCost = cost
@@ -339,7 +339,7 @@ func (e *ClaudeEngine) applyClaudeResultEntry(metrics *LogMetrics, entry map[str
 	}
 }
 
-func (e *ClaudeEngine) claudeAssistantSequence(entry map[string]any, toolCallMap map[string]*ToolCallInfo, toolIDs map[string]string, context string) []string {
+func claudeAssistantSequence(entry map[string]any, toolCallMap map[string]*ToolCallInfo, toolIDs map[string]string, context string) []string {
 	messageMap, ok := entry["message"].(map[string]any)
 	if !ok {
 		return nil
@@ -348,10 +348,10 @@ func (e *ClaudeEngine) claudeAssistantSequence(entry map[string]any, toolCallMap
 	if !ok {
 		return nil
 	}
-	return e.parseToolCallsWithSequence(contentArray, toolCallMap, toolIDs, context)
+	return parseToolCallsWithSequence(contentArray, toolCallMap, toolIDs, context)
 }
 
-func (e *ClaudeEngine) claudeUserToolResults(entry map[string]any, toolCallMap map[string]*ToolCallInfo, toolIDs map[string]string, context string) {
+func claudeUserToolResults(entry map[string]any, toolCallMap map[string]*ToolCallInfo, toolIDs map[string]string, context string) {
 	messageMap, ok := entry["message"].(map[string]any)
 	if !ok {
 		return
@@ -360,11 +360,11 @@ func (e *ClaudeEngine) claudeUserToolResults(entry map[string]any, toolCallMap m
 	if !ok {
 		return
 	}
-	e.parseToolCallsWithSequence(contentArray, toolCallMap, toolIDs, context)
+	parseToolCallsWithSequence(contentArray, toolCallMap, toolIDs, context)
 }
 
 // parseToolCallsWithSequence extracts tool call information from Claude log content array and returns sequence
-func (e *ClaudeEngine) parseToolCallsWithSequence(contentArray []any, toolCallMap map[string]*ToolCallInfo, toolIDs map[string]string, context string) []string {
+func parseToolCallsWithSequence(contentArray []any, toolCallMap map[string]*ToolCallInfo, toolIDs map[string]string, context string) []string {
 	var sequence []string
 
 	for _, contentItem := range contentArray {
@@ -384,21 +384,21 @@ func (e *ClaudeEngine) parseToolCallsWithSequence(contentArray []any, toolCallMa
 			if id != "" && toolIDs[context+id] != "" {
 				continue
 			}
-			if prettifiedName, ok := e.recordClaudeToolUse(contentMap, toolCallMap); ok {
+			if prettifiedName, ok := recordClaudeToolUse(contentMap, toolCallMap); ok {
 				sequence = append(sequence, prettifiedName)
 				if id != "" {
 					toolIDs[context+id] = prettifiedName
 				}
 			}
 		case "tool_result":
-			e.recordClaudeToolResult(contentMap, toolCallMap, toolIDs, context)
+			recordClaudeToolResult(contentMap, toolCallMap, toolIDs, context)
 		}
 	}
 
 	return sequence
 }
 
-func (e *ClaudeEngine) recordClaudeToolUse(contentMap map[string]any, toolCallMap map[string]*ToolCallInfo) (string, bool) {
+func recordClaudeToolUse(contentMap map[string]any, toolCallMap map[string]*ToolCallInfo) (string, bool) {
 	nameStr, ok := typeutil.LookupString(contentMap, "name")
 	if !ok {
 		return "", false
@@ -406,12 +406,12 @@ func (e *ClaudeEngine) recordClaudeToolUse(contentMap map[string]any, toolCallMa
 	prettifiedName := PrettifyToolName(nameStr)
 	if nameStr == "Bash" {
 		if commandStr, ok := typeutil.LookupStringPath(contentMap, "input", "command"); ok {
-			prettifiedName = "bash_" + ShortenCommand(commandStr)
+			prettifiedName = "bash_" + shortenCommand(commandStr)
 		}
 	}
 	inputSize := 0
 	if input, exists := contentMap["input"]; exists {
-		inputSize = e.estimateInputSize(input)
+		inputSize = estimateInputSize(input)
 	}
 	if toolInfo, exists := toolCallMap[prettifiedName]; exists {
 		toolInfo.CallCount++
@@ -430,7 +430,7 @@ func (e *ClaudeEngine) recordClaudeToolUse(contentMap map[string]any, toolCallMa
 	return prettifiedName, true
 }
 
-func (e *ClaudeEngine) recordClaudeToolResult(contentMap map[string]any, toolCallMap map[string]*ToolCallInfo, toolIDs map[string]string, context string) {
+func recordClaudeToolResult(contentMap map[string]any, toolCallMap map[string]*ToolCallInfo, toolIDs map[string]string, context string) {
 	id, ok := typeutil.LookupString(contentMap, "tool_use_id")
 	if !ok {
 		return
@@ -439,7 +439,7 @@ func (e *ClaudeEngine) recordClaudeToolResult(contentMap map[string]any, toolCal
 	if toolInfo == nil {
 		return
 	}
-	outputSize := e.estimateInputSize(contentMap["content"])
+	outputSize := estimateInputSize(contentMap["content"])
 	if contentStr, ok := typeutil.LookupString(contentMap, "content"); ok {
 		outputSize = len(contentStr) / 4
 	}
@@ -449,7 +449,7 @@ func (e *ClaudeEngine) recordClaudeToolResult(contentMap map[string]any, toolCal
 }
 
 // estimateInputSize estimates the input size in tokens from a tool input object
-func (e *ClaudeEngine) estimateInputSize(input any) int {
+func estimateInputSize(input any) int {
 	// Convert input to JSON string to get approximate size
 	inputJSON, err := json.Marshal(input)
 	if err != nil {

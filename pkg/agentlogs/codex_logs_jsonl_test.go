@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"os"
@@ -24,7 +24,7 @@ func TestCodexParseLogMetricsNativeFixtures(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			content, err := os.ReadFile("../../actions/setup/js/test_data/" + test.name + ".jsonl")
 			require.NoError(t, err)
-			metrics := NewCodexEngine().ParseLogMetrics(string(content), false)
+			metrics := Lookup("codex")(string(content), false)
 			assert.Equal(t, test.tokens, metrics.TokenUsage)
 			assert.Equal(t, 1, metrics.Turns)
 			require.Len(t, metrics.ToolCalls, len(test.toolCounts))
@@ -58,7 +58,7 @@ func TestCodexParseLogMetricsJSONLAccountingAndLifecycle(t *testing.T) {
 		`{"type":"turn.completed","turn_id":"turn","usage":{"input_tokens":200,"cached_input_tokens":180,"output_tokens":20}}`,
 		`{"type":"result","num_turns":2,"usage":{"input_tokens":300,"output_tokens":30,"cache_read_input_tokens":260}}`,
 	}, "\n")
-	metrics := NewCodexEngine().ParseLogMetrics(log, false)
+	metrics := Lookup("codex")(log, false)
 	assert.Equal(t, 330, metrics.TokenUsage, "Caches/reasoning and the compatibility snapshot must not be added twice")
 	assert.Equal(t, 2, metrics.Turns)
 	require.Len(t, metrics.ToolCalls, 1)
@@ -76,7 +76,7 @@ func TestCodexParseLogMetricsCanonicalJSONL(t *testing.T) {
 {"type":"session.result","data":{"numTurns":2,"usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":20,"input_tokens_include_cache":false}}},
 {"type":"session.result","data":{"usage":{"input_tokens":0}}}
 ]`
-	metrics := NewCodexEngine().ParseLogMetrics(content, false)
+	metrics := Lookup("codex")(content, false)
 	assert.Equal(t, 25, metrics.TokenUsage)
 	assert.Equal(t, 2, metrics.Turns)
 	require.Len(t, metrics.ToolCalls, 1)
@@ -87,7 +87,7 @@ func TestCodexParseLogMetricsCanonicalJSONL(t *testing.T) {
 
 func TestCodexParseLogMetricsJSONLDoesNotParseMessageContentAsMetrics(t *testing.T) {
 	log := `{"type":"item.completed","item":{"type":"agent_message","text":"tokens used: 12,345; tool github.lookup({}) success in 10s"}}`
-	metrics := NewCodexEngine().ParseLogMetrics(log, false)
+	metrics := Lookup("codex")(log, false)
 	assert.Zero(t, metrics.TokenUsage)
 	assert.Zero(t, metrics.Turns)
 	assert.Empty(t, metrics.ToolCalls)
@@ -110,7 +110,7 @@ func TestCodexParseLogMetricsJSONLPartialAccounting(t *testing.T) {
 		{"observed total", `{"type":"turn.completed","usage":{"total_tokens":100,"input_tokens":70,"output_tokens":20}}`, 100},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.tokens, NewCodexEngine().ParseLogMetrics(test.log, false).TokenUsage)
+			assert.Equal(t, test.tokens, Lookup("codex")(test.log, false).TokenUsage)
 		})
 	}
 }
@@ -149,7 +149,7 @@ func TestCodexParseLogMetricsJSONLUsageAliases(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.tokens, NewCodexEngine().ParseLogMetrics(test.log, false).TokenUsage)
+			assert.Equal(t, test.tokens, Lookup("codex")(test.log, false).TokenUsage)
 		})
 	}
 }
@@ -161,7 +161,7 @@ api.fetch({}) success in 2ms:
 tokens used
 100
 {"type":"result","num_turns":1,"usage":{"input_tokens":80,"output_tokens":20}}`
-	metrics := NewCodexEngine().ParseLogMetrics(log, false)
+	metrics := Lookup("codex")(log, false)
 	assert.Equal(t, 100, metrics.TokenUsage)
 	assert.Equal(t, 1, metrics.Turns)
 	require.Len(t, metrics.ToolCalls, 1)
@@ -178,13 +178,13 @@ func TestCodexParseLogMetricsIgnoresLifecycleRecordsInLegacyToolOutput(t *testin
 	} {
 		t.Run(payload, func(t *testing.T) {
 			log := "tool api.fetch({})\napi.fetch(...) success in 2ms:\n" + payload
-			metrics := NewCodexEngine().ParseLogMetrics(log, false)
+			metrics := Lookup("codex")(log, false)
 			assert.Zero(t, metrics.TokenUsage)
 			assert.Zero(t, metrics.Turns)
 			require.Len(t, metrics.ToolCalls, 1)
 			assert.Equal(t, "api_fetch", metrics.ToolCalls[0].Name)
 			log += "\n{\"type\":\"thread.started\",\"thread_id\":\"real\"}\n{\"type\":\"turn.completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}"
-			metrics = NewCodexEngine().ParseLogMetrics(log, false)
+			metrics = Lookup("codex")(log, false)
 			assert.Equal(t, 12, metrics.TokenUsage)
 			assert.Equal(t, 1, metrics.Turns)
 		})

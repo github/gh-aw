@@ -1,13 +1,13 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"testing"
 )
 
 func TestClaudeEngine_ParseLogMetrics_Basic(t *testing.T) {
-	engine := NewClaudeEngine()
+	decode := Lookup("claude")
 
 	tests := []struct {
 		name          string
@@ -68,7 +68,7 @@ Line 5`,
 					}
 				}()
 
-				metrics := engine.ParseLogMetrics(tt.logContent, tt.verbose)
+				metrics := decode(tt.logContent, tt.verbose)
 
 				// Basic validation - should return valid struct
 				if metrics.TokenUsage < 0 {
@@ -83,7 +83,7 @@ Line 5`,
 }
 
 func TestClaudeEngine_ParseLogMetrics_WithDuration(t *testing.T) {
-	engine := NewClaudeEngine()
+	decode := Lookup("claude")
 
 	// Test Claude log with tool calls and duration information
 	claudeLogWithDuration := `[
@@ -139,7 +139,7 @@ func TestClaudeEngine_ParseLogMetrics_WithDuration(t *testing.T) {
   }
 ]`
 
-	metrics := engine.ParseLogMetrics(claudeLogWithDuration, false)
+	metrics := decode(claudeLogWithDuration, false)
 
 	// Verify basic metrics
 	if metrics.EstimatedCost != 0.005 {
@@ -183,7 +183,7 @@ func TestClaudeEngine_ParseLogMetrics_WithDuration(t *testing.T) {
 }
 
 func TestClaudeEngine_ParseLogMetrics_BashWithoutCommandUsesFallbackName(t *testing.T) {
-	engine := NewClaudeEngine()
+	decode := Lookup("claude")
 
 	claudeLog := `[
   {
@@ -203,7 +203,7 @@ func TestClaudeEngine_ParseLogMetrics_BashWithoutCommandUsesFallbackName(t *test
   }
 ]`
 
-	metrics := engine.ParseLogMetrics(claudeLog, false)
+	metrics := decode(claudeLog, false)
 
 	if len(metrics.ToolCalls) != 1 {
 		t.Fatalf("Expected 1 tool call, got %d", len(metrics.ToolCalls))
@@ -215,7 +215,7 @@ func TestClaudeEngine_ParseLogMetrics_BashWithoutCommandUsesFallbackName(t *test
 }
 
 // func TestClaudeEngine_ParseLogMetrics_WithInputSizes(t *testing.T) {
-// 	engine := NewClaudeEngine()
+// 	decode := Lookup("claude")
 
 // 	// Test Claude log with tool calls that have varying input sizes
 // 	claudeLogWithInputSizes := `[
@@ -263,7 +263,7 @@ func TestClaudeEngine_ParseLogMetrics_BashWithoutCommandUsesFallbackName(t *test
 //   }
 // ]`
 
-// 	metrics := engine.ParseLogMetrics(claudeLogWithInputSizes, false)
+// 	metrics := decode(claudeLogWithInputSizes, false)
 
 // 	// Verify tool calls were parsed
 // 	if len(metrics.ToolCalls) != 2 {
@@ -291,7 +291,7 @@ func TestClaudeEngine_ParseLogMetrics_BashWithoutCommandUsesFallbackName(t *test
 // }
 
 func TestCodexEngine_ParseLogMetrics_Basic(t *testing.T) {
-	engine := NewCodexEngine()
+	decode := Lookup("codex")
 
 	tests := []struct {
 		name          string
@@ -352,7 +352,7 @@ Line 5`,
 					}
 				}()
 
-				metrics := engine.ParseLogMetrics(tt.logContent, tt.verbose)
+				metrics := decode(tt.logContent, tt.verbose)
 
 				// Basic validation - should return valid struct
 				if metrics.TokenUsage < 0 {
@@ -365,42 +365,4 @@ Line 5`,
 			}()
 		})
 	}
-}
-
-func TestCompiler_SetFileTracker_Simple(t *testing.T) {
-	// Create compiler
-	compiler := NewCompiler()
-
-	// Initial state should have nil tracker
-	if compiler.fileTracker != nil {
-		t.Errorf("Expected initial fileTracker to be nil")
-	}
-
-	// Create mock tracker
-	mockTracker := &SimpleMockFileTracker{}
-
-	// Set tracker
-	compiler.SetFileTracker(mockTracker)
-
-	// Verify tracker was set
-	if compiler.fileTracker != mockTracker {
-		t.Errorf("Expected tracker to be set")
-	}
-
-	// Set to nil
-	compiler.SetFileTracker(nil)
-
-	// Verify tracker is nil
-	if compiler.fileTracker != nil {
-		t.Errorf("Expected tracker to be nil after setting to nil")
-	}
-}
-
-// SimpleMockFileTracker is a basic implementation for testing
-type SimpleMockFileTracker struct {
-	tracked []string
-}
-
-func (s *SimpleMockFileTracker) TrackCreated(filePath string) {
-	s.tracked = append(s.tracked, filePath)
 }

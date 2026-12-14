@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"
@@ -11,8 +11,7 @@ import (
 )
 
 func TestPiEngine_ParseLogMetrics_Empty(t *testing.T) {
-	engine := NewPiEngine()
-	metrics := engine.ParseLogMetrics("", false)
+	metrics := Lookup("pi")("", false)
 
 	assert.Equal(t, 0, metrics.Turns, "Empty log should have 0 turns")
 	assert.Equal(t, 0, metrics.TokenUsage, "Empty log should have 0 token usage")
@@ -20,42 +19,35 @@ func TestPiEngine_ParseLogMetrics_Empty(t *testing.T) {
 }
 
 func TestPiEngine_ParseLogMetrics_NonJSON(t *testing.T) {
-	engine := NewPiEngine()
-	metrics := engine.ParseLogMetrics("not json at all\nmore text", false)
+	metrics := Lookup("pi")("not json at all\nmore text", false)
 
 	assert.Equal(t, 0, metrics.Turns, "Non-JSON log should have 0 turns")
 	assert.Equal(t, 0, metrics.TokenUsage, "Non-JSON log should have 0 token usage")
 }
 
 func TestPiEngine_ParseLogMetrics_AssistantTurns(t *testing.T) {
-	engine := NewPiEngine()
-
 	lines := []string{
 		toJSON(map[string]any{"type": "assistant", "content": "I will help you.", "delta": false}),
 		toJSON(map[string]any{"type": "assistant", "content": "Here is the result.", "delta": false}),
 	}
 	logContent := strings.Join(lines, "\n")
 
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("pi")(logContent, false)
 	assert.Equal(t, 2, metrics.Turns, "Should count 2 non-delta assistant messages as turns")
 }
 
 func TestPiEngine_ParseLogMetrics_DeltaNotCounted(t *testing.T) {
-	engine := NewPiEngine()
-
 	lines := []string{
 		toJSON(map[string]any{"type": "assistant", "content": "part 1", "delta": true}),
 		toJSON(map[string]any{"type": "assistant", "content": " part 2", "delta": true}),
 	}
 	logContent := strings.Join(lines, "\n")
 
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("pi")(logContent, false)
 	assert.Equal(t, 0, metrics.Turns, "Delta assistant messages should not count as turns")
 }
 
 func TestPiEngine_ParseLogMetrics_ToolCalls(t *testing.T) {
-	engine := NewPiEngine()
-
 	lines := []string{
 		toJSON(map[string]any{"type": "tool_use", "tool_name": "bash", "tool_id": "t1"}),
 		toJSON(map[string]any{"type": "tool_use", "tool_name": "read_file", "tool_id": "t2"}),
@@ -63,7 +55,7 @@ func TestPiEngine_ParseLogMetrics_ToolCalls(t *testing.T) {
 	}
 	logContent := strings.Join(lines, "\n")
 
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("pi")(logContent, false)
 
 	toolMap := make(map[string]int)
 	for _, tc := range metrics.ToolCalls {
@@ -74,8 +66,6 @@ func TestPiEngine_ParseLogMetrics_ToolCalls(t *testing.T) {
 }
 
 func TestPiEngine_ParseLogMetrics_TokenUsage(t *testing.T) {
-	engine := NewPiEngine()
-
 	lines := []string{
 		toJSON(map[string]any{
 			"type": "result",
@@ -88,13 +78,11 @@ func TestPiEngine_ParseLogMetrics_TokenUsage(t *testing.T) {
 	}
 	logContent := strings.Join(lines, "\n")
 
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("pi")(logContent, false)
 	assert.Equal(t, 1000, metrics.TokenUsage, "Token usage should sum input + output tokens")
 }
 
 func TestPiEngine_ParseLogMetrics_FullConversation(t *testing.T) {
-	engine := NewPiEngine()
-
 	lines := []string{
 		toJSON(map[string]any{"type": "init", "model": "pi-3", "session_id": "sess-1"}),
 		toJSON(map[string]any{"type": "assistant", "content": "Let me check the code.", "delta": false}),
@@ -112,7 +100,7 @@ func TestPiEngine_ParseLogMetrics_FullConversation(t *testing.T) {
 
 	logContent := strings.Join(lines, "\n")
 
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("pi")(logContent, false)
 	assert.Equal(t, 2, metrics.Turns, "Should count 2 assistant turns")
 	assert.Equal(t, 400, metrics.TokenUsage, "Should sum 300 + 100 tokens")
 	assert.Len(t, metrics.ToolCalls, 1, "Should have 1 distinct tool")

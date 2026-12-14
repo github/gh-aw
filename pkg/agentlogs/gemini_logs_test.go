@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"testing"
@@ -9,14 +9,12 @@ import (
 )
 
 func TestGeminiEngineParseLogMetrics(t *testing.T) {
-	engine := NewGeminiEngine()
-
 	t.Run("parses metrics from json lines", func(t *testing.T) {
 		logContent := `not-json
 {"response":"first response","stats":{"models":{"model-a":{"input_tokens":10,"output_tokens":5}},"tools":{"bash":{},"github.search":{}}}}
 {"response":"","stats":{"models":{"model-a":{"input_tokens":1,"output_tokens":1}},"tools":{"bash":{}}}}`
 
-		metrics := engine.ParseLogMetrics(logContent, false)
+		metrics := Lookup("gemini")(logContent, false)
 
 		assert.Equal(t, 1, metrics.Turns)
 		assert.Equal(t, 17, metrics.TokenUsage)
@@ -27,11 +25,22 @@ func TestGeminiEngineParseLogMetrics(t *testing.T) {
 	})
 
 	t.Run("returns zero metrics for empty input", func(t *testing.T) {
-		metrics := engine.ParseLogMetrics("", false)
+		metrics := Lookup("gemini")("", false)
 		assert.Equal(t, LogMetrics{
 			Turns:      0,
 			TokenUsage: 0,
 			ToolCalls:  []ToolCallInfo{},
 		}, metrics)
 	})
+}
+
+// toolCallCountsByName converts a slice of ToolCallInfo into a map of tool name to call count.
+// Used across engine-level log parsing tests.
+func toolCallCountsByName(toolCalls []ToolCallInfo) map[string]int {
+	counts := make(map[string]int, len(toolCalls))
+	for _, toolCall := range toolCalls {
+		counts[toolCall.Name] = toolCall.CallCount
+	}
+
+	return counts
 }

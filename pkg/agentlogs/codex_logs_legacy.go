@@ -1,4 +1,4 @@
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"
@@ -19,7 +19,7 @@ type codexLegacyMetricsState struct {
 	execTools       map[string]string
 }
 
-func (e *CodexEngine) parseCodexLegacyMetrics(content string) codexLegacyMetricsState {
+func parseCodexLegacyMetrics(content string) codexLegacyMetricsState {
 	state := codexLegacyMetricsState{
 		tools: make(map[string]*ToolCallInfo), execTools: make(map[string]string),
 	}
@@ -33,8 +33,8 @@ func (e *CodexEngine) parseCodexLegacyMetrics(content string) codexLegacyMetrics
 			continue
 		}
 		state.observeThinking(line)
-		state.observeInvocation(e, line)
-		skipThrough = state.observeResult(e, line, lines, index)
+		state.observeInvocation(line)
+		skipThrough = state.observeResult(line, lines, index)
 		state.observeTokens(line, codexLogLine(lines, index+1))
 	}
 	return state
@@ -57,8 +57,8 @@ func (state *codexLegacyMetricsState) observeThinking(line string) {
 	}
 }
 
-func (state *codexLegacyMetricsState) observeInvocation(engine *CodexEngine, line string) {
-	if name := engine.parseCodexToolCallsWithSequence(line, state.tools); name != "" {
+func (state *codexLegacyMetricsState) observeInvocation(line string) {
+	if name := parseCodexToolCallsWithSequence(line, state.tools); name != "" {
 		state.sequence = append(state.sequence, name)
 		state.lastToolName = name
 		if command := codexLegacyExecCommand(line); command != "" {
@@ -67,7 +67,7 @@ func (state *codexLegacyMetricsState) observeInvocation(engine *CodexEngine, lin
 	}
 }
 
-func (state *codexLegacyMetricsState) observeResult(engine *CodexEngine, line string, lines []string, index int) int {
+func (state *codexLegacyMetricsState) observeResult(line string, lines []string, index int) int {
 	match := codexLegacyResultPattern.FindStringSubmatch(codexLegacyPayload(line))
 	if len(match) == 0 {
 		return index
@@ -77,7 +77,7 @@ func (state *codexLegacyMetricsState) observeResult(engine *CodexEngine, line st
 		if duration, err := time.ParseDuration(codexRegexpGroup(match, 3) + codexRegexpGroup(match, 4)); err == nil {
 			info.MaxDuration = max(info.MaxDuration, duration)
 		}
-		size := engine.extractOutputSizeFromResult(line, lines, index)
+		size := extractOutputSizeFromResult(line, lines, index)
 		if _, commandResult := state.execTools[target]; commandResult && size == 0 {
 			size = codexLegacyCommandOutputSize(lines, index)
 		}

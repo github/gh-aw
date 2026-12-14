@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/github/gh-aw/pkg/agentlogs"
 	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -433,8 +434,6 @@ func hasUsefulFallbackMetrics(metrics LogMetrics) bool {
 }
 
 func inferBestEngineMetricsFromContent(logContent string) (LogMetrics, string) {
-	registry := workflow.GetGlobalEngineRegistry()
-	engineIDs := registry.GetSupportedEngines()
 	const (
 		// Prioritize selecting parsers that recover turn count first (primary signal for audit quality),
 		// then token usage, then tool call shape.
@@ -446,12 +445,9 @@ func inferBestEngineMetricsFromContent(logContent string) (LogMetrics, string) {
 	var bestEngineID string
 	bestScore := -1
 
-	for _, engineID := range engineIDs {
-		engine, err := registry.GetEngine(engineID)
-		if err != nil {
-			continue
-		}
-		metrics := engine.ParseLogMetrics(logContent, false)
+	for _, engineID := range agentlogs.EngineIDs() {
+		decode := agentlogs.Lookup(engineID)
+		metrics := decode(logContent, false)
 		score := metrics.TokenUsage + (metrics.Turns * fallbackTurnsWeight) + (len(metrics.ToolCalls) * fallbackToolCallsWeight)
 		if score > bestScore {
 			bestScore = score

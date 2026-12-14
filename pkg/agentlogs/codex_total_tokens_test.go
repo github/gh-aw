@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"testing"
@@ -23,7 +23,7 @@ func TestCodexParseLogMetricsLegacyTokenSnapshots(t *testing.T) {
 		{"invalid grouping", "tokens used: 12,34", 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			assert.Equal(t, test.tokens, NewCodexEngine().ParseLogMetrics(test.log, false).TokenUsage)
+			assert.Equal(t, test.tokens, Lookup("codex")(test.log, false).TokenUsage)
 		})
 	}
 }

@@ -1,6 +1,6 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"testing"
@@ -87,8 +87,7 @@ func TestCopilotTokenCountAccumulation(t *testing.T) {
 2025-09-26T11:13:18.501Z [DEBUG] }
 2025-09-26T11:13:18.502Z [DEBUG] Workflow completed`
 
-	engine := NewCopilotEngine()
-	metrics := engine.ParseLogMetrics(logContent, false)
+	metrics := Lookup("copilot")(logContent, false)
 
 	// The token count should be the sum of both responses
 	// Response 1: 1613 tokens

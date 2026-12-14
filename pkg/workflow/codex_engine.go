@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -30,12 +29,6 @@ const detectionSchemaFilePath = "/tmp/gh-aw/threat-detection/detection_schema.js
 // of scraping the log stream, eliminating false parse_error warnings from noisy
 // SSE/tracing output.
 const detectionResultFilePath = "/tmp/gh-aw/threat-detection/detection_result.json"
-
-// Pre-compiled regexes for Codex log parsing (performance optimization)
-var (
-	codexToolCallOldFormat = regexp.MustCompile(`\] tool ([^(]+)\(`)
-	codexToolCallNewFormat = regexp.MustCompile(`^tool ([^(]+)\(`)
-)
 
 // CodexEngine represents the Codex agentic engine
 type CodexEngine struct {
@@ -598,10 +591,22 @@ func (e *CodexEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActi
 
 // renderCodexMCPConfig is implemented in codex_mcp.go
 
-// ParseLogMetrics is implemented in codex_logs.go
+// GetLogParserScriptId returns the JavaScript script name for parsing Codex logs
+func (e *CodexEngine) GetLogParserScriptId() string {
+	return "parse_codex_log"
+}
 
-// parseCodexToolCallsWithSequence is implemented in codex_logs.go
+// GetErrorDetectionScriptId returns the JavaScript script name for detecting
+// post-run agent errors from the host runner (including invalid/unsupported model names).
+func (e *CodexEngine) GetErrorDetectionScriptId() string {
+	return "detect_agent_errors"
+}
 
-// updateMostRecentToolWithDuration is implemented in codex_logs.go
-
-// GetLogParserScriptId is implemented in codex_logs.go
+// GetInternalLogsDir returns the host-runner path of the directory containing Codex CLI's own
+// tracing/diagnostic log files ($CODEX_HOME/logs). Codex CLI writes this output (controlled by
+// RUST_LOG) to files rather than to stdout/stderr, so a bare non-zero exit code with no console
+// output can still have a diagnosable error recorded there. The error detection step tails the
+// most recently modified log file under this directory into the step log on failure.
+func (e *CodexEngine) GetInternalLogsDir() string {
+	return strings.TrimSuffix(constants.TmpMcpConfigLogsDir, "/")
+}

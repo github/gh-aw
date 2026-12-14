@@ -1,10 +1,12 @@
 //go:build !integration
 
-package workflow
+package agentlogs
 
 import (
 	"reflect"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestParseClaudeArrayRecords(t *testing.T) {
@@ -18,7 +20,7 @@ func TestParseClaudeArrayRecords(t *testing.T) {
 		"mixed recovery": first + "\n[bad]\nnot JSON\n" + `{"type":"second"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := NewClaudeEngine().parseClaudeLogEntries(log, false)
+			got := parseClaudeLogEntries(log, false)
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("got %#v, want %#v", got, want)
 			}
@@ -33,7 +35,7 @@ func TestParseClaudeArrayRecordsPreserveEarlierBatches(t *testing.T) {
 		{"id": "a", "nested": map[string]any{"value": "original"}},
 		{"id": "b"}, {"id": "c"}, {"id": "d"}, {"id": "e"}, {"id": "f"},
 	}
-	got := NewClaudeEngine().parseClaudeLogEntries(log, false)
+	got := parseClaudeLogEntries(log, false)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %#v, want %#v", got, want)
 	}
@@ -47,8 +49,8 @@ func TestParseClaudeArrayRecordsVerbose(t *testing.T) {
 		{`[{"type":"first"}]`, "Extracted 1 JSON entries from mixed format Claude log\n"},
 	} {
 		t.Run(tt.log, func(t *testing.T) {
-			got := captureStderrOutput(t, func() {
-				NewClaudeEngine().parseClaudeLogEntries(tt.log, true)
+			got := testutil.CaptureStderr(t, func() {
+				parseClaudeLogEntries(tt.log, true)
 			})
 			if got != tt.want {
 				t.Fatalf("stderr = %q, want %q", got, tt.want)

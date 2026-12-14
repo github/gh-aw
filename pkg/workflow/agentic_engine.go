@@ -51,8 +51,7 @@ type GitHubActionStep []string
 //   MCPConfigProvider (MCP servers - optional)
 //   └── RenderMCPConfig()
 //
-//   LogParser (log analysis - optional)
-//   ├── ParseLogMetrics()
+//   LogParser (workflow script metadata)
 //   ├── GetLogParserScriptId()
 //   └── GetLogFileForParsing()
 //
@@ -272,12 +271,8 @@ type MCPConfigProvider interface {
 	RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error
 }
 
-// LogParser handles parsing and analyzing engine logs
-// Engines can optionally implement this to provide detailed log parsing
+// LogParser supplies script metadata for workflow log processing and error detection.
 type LogParser interface {
-	// ParseLogMetrics extracts metrics from engine-specific log content
-	ParseLogMetrics(logContent string, verbose bool) LogMetrics
-
 	// GetLogParserScriptId returns the name of the JavaScript script to parse logs for this engine
 	GetLogParserScriptId() string
 
@@ -547,12 +542,6 @@ func (e *BaseEngine) GetAPMTarget() string {
 // upload should override this method.
 func (e *BaseEngine) GetPreBundleSteps(workflowData *WorkflowData) []GitHubActionStep {
 	return []GitHubActionStep{}
-}
-
-// ParseLogMetrics provides a default no-op implementation for log parsing
-// Engines can override this to provide detailed log parsing and metrics extraction
-func (e *BaseEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
-	return LogMetrics{}
 }
 
 // GetLogParserScriptId returns empty string by default (no JavaScript parser)

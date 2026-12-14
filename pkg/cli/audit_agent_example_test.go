@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/testutil"
-	"github.com/github/gh-aw/pkg/workflow"
 )
 
 // TestAgentFriendlyOutputExample demonstrates the new agent-friendly output format
@@ -41,7 +40,7 @@ func TestAgentFriendlyOutputExample(t *testing.T) {
 	metrics := LogMetrics{
 		TokenUsage: 45000,
 		Turns:      12,
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{
 				Name:          "github_search_repositories",
 				CallCount:     8,

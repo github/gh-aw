@@ -1,4 +1,4 @@
-package workflow
+package agentlogs
 
 import (
 	"encoding/json"
@@ -7,7 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 )
 
-var piLogsLog = logger.New("workflow:pi_logs")
+var piLogsLog = logger.New("agentlogs:pi_logs")
 
 type piLogEvent struct {
 	Type           string           `json:"type"`
@@ -23,8 +23,8 @@ type piLogEvent struct {
 	Entry          map[string]any   `json:"entry,omitempty"`
 }
 
-// ParseLogMetrics handles both legacy flat logs and Pi's v3 streaming events.
-func (e *PiEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
+// parsePi handles both legacy flat logs and Pi's v3 streaming events.
+func parsePi(logContent string, verbose bool) LogMetrics {
 	piLogsLog.Printf("Parsing Pi log metrics: log_size=%d bytes, verbose=%v", len(logContent), verbose)
 	state := newPiMetricState()
 	for line := range strings.SplitSeq(logContent, "\n") {
@@ -43,6 +43,6 @@ func (e *PiEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
 		toolMap[name] = &ToolCallInfo{Name: name, CallCount: count}
 	}
 	metrics := LogMetrics{EstimatedCost: state.cost, ToolCalls: []ToolCallInfo{}}
-	FinalizeToolMetrics(FinalizeToolMetricsOptions{Metrics: &metrics, ToolCallMap: toolMap, Turns: state.turns, TokenUsage: state.tokens})
+	finalizeToolMetrics(finalizeToolMetricsOptions{Metrics: &metrics, ToolCallMap: toolMap, Turns: state.turns, TokenUsage: state.tokens})
 	return metrics
 }
