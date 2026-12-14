@@ -59,8 +59,6 @@ imports:
   - shared/hippo-memory.md
   - shared/reporting.md
   - shared/otlp.md
-features:
-  gh-aw-detection: true
 evals:
   - id: hippo_learn_executed
     question: Did the agent run hippo-memory's learn and sleep commands on recent git commits?

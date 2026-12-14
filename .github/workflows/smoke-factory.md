@@ -38,8 +38,6 @@ safe-outputs:
     close-older-key: smoke-factory
     labels: [automation, testing, "backlog:smoke-tests"]
 timeout-minutes: 15
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

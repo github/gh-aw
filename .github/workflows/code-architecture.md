@@ -44,9 +44,6 @@ max-turns: 60
 max-daily-ai-credits: 10000
 timeout-minutes: 30
 tracker-id: code-architecture
-features:
-  gh-aw-detection: true
-
 imports:
   - shared/otlp.md
   - shared/reporting.md

@@ -56,7 +56,6 @@ imports:
   - shared/reporting.md
 features:
   system-prompt: lazy
-  gh-aw-detection: false
 ---
 
 # Guard Policy Smoke Test: all/merged (most restrictive)

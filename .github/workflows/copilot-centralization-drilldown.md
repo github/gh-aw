@@ -167,7 +167,6 @@ evals:
     question: Was a draft workflow, issue, or template artifact created for the centralization opportunity?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # Copilot Centralization Drilldown

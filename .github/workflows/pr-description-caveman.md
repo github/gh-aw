@@ -16,7 +16,6 @@ permissions:
 
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 
 strict: true
 tools:

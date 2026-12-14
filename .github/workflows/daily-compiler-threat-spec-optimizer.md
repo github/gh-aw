@@ -74,7 +74,6 @@ tools:
 tracker-id: daily-compiler-threat-spec-optimizer
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: threat_coverage_analyzed
     question: Did the agent reconcile compiler threat coverage with W3C specification-driven detection rules?

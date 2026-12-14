@@ -39,9 +39,6 @@ max-turns: 50
 max-daily-ai-credits: 10000
 timeout-minutes: 20
 tracker-id: code-contracts
-features:
-  gh-aw-detection: true
-
 imports:
   - shared/otlp.md
   - shared/reporting.md

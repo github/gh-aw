@@ -108,8 +108,6 @@ safe-outputs:
     run-success: "✅ [{workflow_name}]({run_url}) finished. See its coverage ledger and compatibility report for the reviewed scope."
     run-failure: "🔬 [{workflow_name}]({run_url}) {status}. A partial report may be available; complete compatibility coverage is not established."
 timeout-minutes: 10
-features:
-  gh-aw-detection: true
 evals:
   - id: analysis-completed
     question: Did the agent enumerate all pages of pinned-window commits and merged PRs, account for every relevant changed file with reviewed evidence or an explicit justified exclusion, and resolve all missing or oversized evidence before claiming complete coverage? Answer NO when coverage is partial.

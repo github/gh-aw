@@ -109,7 +109,6 @@ evals:
     question: Did the agent create a report with spending projections and supporting evidence?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 # Daily Spending Forecast

@@ -71,7 +71,6 @@ imports:
   - shared/otlp.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: cache_logs_analyzed
     question: Did the agent analyze agentic workflow logs for cache misses and misconfigured caches?
