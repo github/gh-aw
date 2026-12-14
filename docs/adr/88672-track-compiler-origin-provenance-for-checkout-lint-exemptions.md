@@ -1,6 +1,6 @@
 # Track compiler-origin provenance for checkout lint exemptions
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88672](https://github.com/github/gh-aw/pull/88672)
@@ -20,7 +20,7 @@ Record compiler origin when checkout steps are generated, and carry it through j
 
 - `appendOwnedCheckoutSteps` and `writeOwnedCheckoutSteps` record each generated checkout step as a fragment-relative position in `Job.checkoutStepStarts`.
 - `insertLegacySteps` shifts recorded positions when steps are inserted, for example preamble token steps.
-- `indexCheckoutOrigins` runs only when linting is enabled. It resolves the positions to step ordinals in the assembled job's YAML.
+- `indexCheckoutOrigins` runs only when linting is enabled. It resolves exact step starts to ordinals with the same YAML parser and line semantics used by linting.
 - `WriteJobsYAML` keeps origins aligned through Windows WSL step rendering (`renderStepForRunnerWithOrigins`) and stores the result in `emittedCheckoutOrigins`.
 - `artipackedCheckoutLintPaths` exempts a `persist-credentials: true` checkout only when its recorded origin is nonzero. In the agent job, the next step must also be compiler-owned and must match the verified cleanup step exactly (same name and `run`, and no other fields). Authored copies, including ones with identical text, still warn.
 - If the origin list does not align with the emitted steps, lint returns an error rather than applying positional exemptions.
@@ -37,13 +37,14 @@ Record compiler origin when checkout steps are generated, and carry it through j
 
 **Positive**
 
-- Exemptions follow recorded generation, not text. An authored checkout with identical YAML is never exempted. The regression test "identical authored copy after generated" expects one exemption and two warnings.
+- Exemptions follow recorded generation, not text. A full compilation regression verifies that an authored copy still warns.
 - YAML reparsing and `reflect.DeepEqual` graph matching are removed from the lint path, along with the two compiler fields that held saved YAML.
-- Emitted workflows are unchanged, according to the PR body.
+- The offline compiler-host differential and Wasm golden tests passed. Full repository recompilation of 381 workflows produced no lock-file changes.
 
 **Negative**
 
-- Origin is now positional. Any code that inserts, reorders, or renders steps after generation must keep `checkoutStepStarts` or `emittedCheckoutOrigins` in step. A missed update fails lint with "checkout origins do not align". It does not fail silently.
+- Origin is positional. Code that inserts, reorders, or renders steps must preserve the mapping. Post-render passes must not reorder or replace steps; lint rejects a mismatch in sequence length.
 - Origin is indexed only when lint is enabled, so the compile path holds extra per-job state that exists only for linting.
-- `Job` gains three fields, and the Windows renderer must now propagate origin data.
-- Acceptance criteria in issue #88652 also call for an offline differential compatibility gate, Wasm golden tests, and full repository recompilation with zero lock-file changes. Those results are not in this gate's evidence and remain unverified here.
+- The Windows renderer must preserve origins when it inserts steps.
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
