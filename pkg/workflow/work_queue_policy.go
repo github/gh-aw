@@ -3,10 +3,10 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
-	"slices"
 )
 
 const workQueueWorkerRunName = workqueueslice.WorkerRunName
