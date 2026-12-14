@@ -103,6 +103,20 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
 }
 
+func TestBundledDetectionGeminiSetupIsRepeatable(t *testing.T) {
+	c := NewCompiler()
+	env := map[string]string{"LANG": "C"}
+	data := &WorkflowData{AI: "gemini", EngineConfig: &EngineConfig{ID: "gemini", Env: env}}
+	run := c.newDetectionEngineRun(data, NewGeminiEngine(), bundledDetection)
+
+	first := run.detectionSetupData(data, c.pinServices())
+	second := run.detectionSetupData(data, c.pinServices())
+
+	require.Equal(t, env, run.Env, "generated bindings must stay out of the run's environment")
+	require.Contains(t, first.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"], `"allowed":["LANG"]`)
+	require.Equal(t, first.EngineConfig.Env, second.EngineConfig.Env)
+}
+
 func TestBundledDetectionOverrideMatrix(t *testing.T) {
 	for _, main := range bundledDetectionEngineIDs {
 		for _, detector := range bundledDetectionEngineIDs {

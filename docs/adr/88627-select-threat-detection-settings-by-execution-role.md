@@ -28,7 +28,7 @@ Constraints from the linked issue (#88610):
 2. **Build every detection run through one constructor.** `Compiler.newDetectionEngineRun(data, engine, path)` builds an `EngineRun` for both `inlineDetection` and `bundledDetection`. The `EngineRun` type gains a `phase`, a `detectorPath`, and detector-only fields. Shared renderers still receive a `WorkflowData`, but it is projected from the run by `detectionSetupData` and `detectionRenderData` and is not cloned from the main workflow.
 3. **List inherited and overridden settings explicitly.**
    - Inherited: the selected AWF sandbox baseline, cache-miss guardrails, default AI-credit pricing, and blocked domains from the resolved network policy. Model aliases, API target, and engine environment overrides are inherited only when the detector uses the same engine. The legacy bundled path retains the sandbox version without emitting legacy firewall arguments.
-   - Overridden: fixed detector egress, tools limited to `bash`, no main-agent mounts or MCP servers, detector-specific retry and model settings, and Pi provider-prefix stripping. The detector's prepared environment bindings determine Gemini's run-step allowlist.
+   - Overridden: fixed detector egress, detector-specific tools (`bash` and, for bundled Gemini, `edit`), no main-agent mounts or MCP servers, detector-specific retry and model settings, and Pi provider-prefix stripping. The detector's prepared environment bindings determine Gemini's run-step allowlist.
 
 ## Alternatives Considered
 
@@ -42,7 +42,7 @@ Constraints from the linked issue (#88610):
 
 - Inline and bundled detection share one constructor. Duplicated setup for budgets, harness retries, network grants, model resolution, and API target inheritance is removed from both execution paths.
 - The detection role is explicit. Role selection no longer depends on whether safe outputs are configured.
-- Tests state the role directly (`IsDetectionRun: true`) and cover a main agent with no safe outputs. Environment-map merging returns copies, so detector setup no longer mutates the main engine's `EngineConfig.Env`.
+- Tests state the role directly (`IsDetectionRun: true`) and cover a main agent with no safe outputs. Environment bindings are copied at the render boundary so setup cannot change either the authored overrides or the next projection of the same run.
 - Recompiling repository workflows produced zero lock-file changes.
 
 **Negative**

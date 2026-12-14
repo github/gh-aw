@@ -190,7 +190,7 @@ func (run *EngineRun) detectionSetupData(data *WorkflowData, pins actionPinServi
 		return d
 	}
 	config := *run.detectorConfig
-	config.Env = run.Env
+	config.Env = maps.Clone(run.Env)
 	config.HarnessMaxRetries = run.HarnessMaxRetries
 	d.EngineConfig = &config
 	d.Tools = make(map[string]any, len(run.Tools))
