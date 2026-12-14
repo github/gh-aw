@@ -194,7 +194,7 @@ Body
 
 	// Plugin resolution reads the compiler context directly and returns the cancellation error.
 	pluginData := &WorkflowData{
-		Plugins: []string{"octo-org/canceled-plugin@v1"},
+		Slices: testPluginSlices("octo-org/canceled-plugin@v1"),
 	}
 	err = c.resolveFrontmatterPluginRefs(pluginData)
 	require.ErrorIs(t, err, context.Canceled)

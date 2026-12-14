@@ -256,8 +256,8 @@ func (e *CodexEngine) GetPostConfigPluginInstallationSteps(workflowData *Workflo
 	}
 	commandName := e.codexCommandName(workflowData)
 	var steps []GitHubActionStep
-	for index, plugin := range workflowData.Plugins {
-		parsed := parseSkillRefSpec(plugin)
+	for index, ref := range workflowData.Slices.Plugins.References {
+		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {
 			continue
 		}

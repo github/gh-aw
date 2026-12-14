@@ -1719,7 +1719,7 @@ The following exported types were verified against source (`pkg/workflow/*.go`) 
 | `ContinualExperimentConfig`, `ExperimentDecisionConfig` | struct | Experiment configuration |
 | `DriveMemoryConfig`, `DriveMemoryEntry`, `DriveMemoryToolConfig`, `MemoryValidationConfig` | struct | Drive memory and memory validation |
 | `LedgerCompactionConfig`, `LedgerConfig`, `LedgerToolConfig`, `RepoMemoryLedgerCompactionConfig`, `RepoMemoryLedgerConfig` | struct | Ledger and repo-memory ledger configuration |
-| `EnginePluginsDefinition`, `PluginReference` | struct | Engine plugin definitions |
+| `EnginePluginsDefinition` | struct | Engine plugin definitions |
 | `PluginInstallationProvider` | interface | Engine-specific plugin installation |
 | `PostConfigPluginInstallationProvider` | interface | Installs plugin state after runtime configuration is written |
 | `GHAWManifestDetectionPolicy` | struct | Effective threat-detection compiler policy recorded in the manifest independently of jobs |

@@ -1310,8 +1310,8 @@ func TestCodexEnginePluginConfig(t *testing.T) {
 
 	t.Run("keeps plugins enabled when one is declared", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:    "test-workflow",
-			Plugins: []string{"octo-org/example@main"},
+			Name:   "test-workflow",
+			Slices: testPluginSlices("octo-org/example@main"),
 		}
 		var yaml strings.Builder
 		if err := renderCodexMCPConfigForTest(t, engine, &yaml, map[string]any{}, nil, workflowData); err != nil {

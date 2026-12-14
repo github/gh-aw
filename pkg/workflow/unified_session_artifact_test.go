@@ -115,7 +115,7 @@ func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 			assert.Contains(t, paths, "/tmp/gh-aw/aw-prompts/system.txt")
 			assert.Contains(t, paths, agentExecutionExitCodePath)
 			assert.NotContains(t, paths, pluginInstallationsPath)
-			data.Plugins = []string{"org/plugin@" + testPluginSHA}
+			data.Slices.Plugins = testPluginSlices("org/plugin@" + testPluginSHA).Plugins
 			assert.Contains(t, compiler.collectArtifactPaths(data, engine, constants.AgentStdioLogPath, nil), pluginInstallationsPath)
 		})
 	}

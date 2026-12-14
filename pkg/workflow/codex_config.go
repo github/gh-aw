@@ -89,7 +89,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *WorkflowData, mcpTools []s
 			},
 		},
 		Overrides:      make(map[string]any),
-		DisablePlugins: workflowData == nil || len(workflowData.Plugins) == 0,
+		DisablePlugins: !isPluginsEnabled(workflowData),
 	}
 	features := map[string]any{"plugins": !config.DisablePlugins}
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {

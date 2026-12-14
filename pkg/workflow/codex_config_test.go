@@ -577,7 +577,7 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 		Name:         "plugins-order",
 		AI:           "codex",
 		EngineConfig: &EngineConfig{ID: "codex"},
-		Plugins:      []string{"octo-org/agent-plugin@" + testPluginSHA},
+		Slices:       testPluginSlices("octo-org/agent-plugin@" + testPluginSHA),
 	}
 	var generated strings.Builder
 	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, false)
