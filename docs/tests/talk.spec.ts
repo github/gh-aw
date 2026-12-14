@@ -1796,6 +1796,18 @@ test("each slide's Evidence button opens its bundled excerpt with a code-view pe
   for (const [heading, title, href, src] of EVIDENCE_PERMALINKS) {
     await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
+    // Builds may reveal evidence step by step, so take every remaining in-slide step (never past the slide) before indexing.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const deck = CracktroDeck.deck()!;
+          const [done, total] = deck.state().steps ?? [0, 0];
+          for (let k = done; k < total && deck.step(1); k++);
+          const [now, last] = deck.state().steps ?? [0, 0];
+          return now >= last;
+        })
+      )
+      .toBe(true);
     const slide = page.locator(".slide.active");
     const node = slide.getByRole("button", { name: `Show evidence: ${title}`, exact: true }).first();
     let trigger = node;

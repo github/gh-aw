@@ -59,7 +59,7 @@
       "name": "Durable execution",
       "compiler_warning": "engine.durable",
       "docs": ["/reference/engines/"],
-      "cracktro": [{ "slide": "Durable execution", "badge": "request-continuation" }]
+      "cracktro": [{ "slide": "Resume the session, not the side effects", "badge": "durable" }]
     },
     {
       "id": "gateway-dispatch",

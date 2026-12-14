@@ -2224,6 +2224,7 @@
 
   /* --- durable execution: a restart sieve; only the session history passes the checkpoint wall, edits and tool calls stop, config comes fresh --- */
   .dur { --lg: #d2a8ff; }
+  .dur .slide-head h2 { font-size: 76px; }
   .dur-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
   .dur-svg { left: 110px; top: 290px; width: 1700px; height: 600px; opacity: 0; }
   .active .dur-svg, .active .dur-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d, .3s); }
