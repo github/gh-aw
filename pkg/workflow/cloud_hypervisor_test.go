@@ -69,11 +69,11 @@ func TestMicroVMRunnerGuard(t *testing.T) {
 	enclave := cloudHypervisorEnclaveWorkflowData(true, false)
 	enclave.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	enclave.RunsOn = "runs-on: self-hosted"
-	for _, pin := range []string{"v0.29.26", "v0.29.29", "latest", "v0.30.0-rc.1"} {
+	for _, pin := range []string{"v0.29.26", "v0.29.29", "v0.29.30", "latest", "v0.30.0-rc.1"} {
 		enclave.Slices.Sandbox.Agent.Version = pin
 		err := validateCloudHypervisorEnclaves(enclave)
 		require.ErrorContains(t, err, "self-hosted cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor")
-		require.ErrorContains(t, err, "newer than v0.29.29")
+		require.ErrorContains(t, err, "newer than v0.29.30")
 		guard := strings.Join(generateMicroVMRunnerGuard(enclave), "\n")
 		assert.Contains(t, guard, "if: runner.environment != 'github-hosted'")
 		assert.Contains(t, guard, "exit 1")
