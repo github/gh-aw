@@ -25,18 +25,18 @@ func (c *Compiler) validateBundledDetectionEngine(data *WorkflowData) error {
 		return fmt.Errorf("safe-outputs.threat-detection.engine %q: %w", id, err)
 	}
 	config := resolveExternalDetectorEngineConfig(data, id)
-	if slices.Contains([]string{"claude", "codex", "gemini"}, id) && config.Command != "" {
+	if builtinEnginePolicies[id].detection.rejectCommand && config.Command != "" {
 		return fmt.Errorf("bundled %s detection does not yet support engine.command; remove the custom detector command or explicitly select a supported detector without a custom command", id)
 	}
-	if id == "agy" {
+	switch builtinEngine(id).(type) {
+	case *AgyEngine:
 		if config.Command != "" {
 			return errors.New("bundled agy detection does not yet support engine.command; use the verified default installation or select an explicit copilot, claude, or codex detector")
 		}
 		if err := validateAgyEngineConfig(config, budgets.Config{}); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
-	}
-	if id == "pi" {
+	case *PiEngine:
 		if err := validatePiJSONConfig(config.Config); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}

@@ -19,7 +19,8 @@ import (
 
 func (c *Compiler) buildPrepareDetectionEngineConfigForExternalDetectorStep(data *WorkflowData) []string {
 	engineID := c.getExternalThreatDetectionEngineID(data)
-	if engineID != "codex" {
+	codexEngine, ok := builtinEngine(engineID).(*CodexEngine)
+	if !ok {
 		if threatLog.Enabled() {
 			threatLog.Printf("Skipping Codex config preparation: detection engine is %q", engineID)
 		}
@@ -36,8 +37,7 @@ func (c *Compiler) buildPrepareDetectionEngineConfigForExternalDetectorStep(data
 	if arcDind {
 		codexLogsDir = path.Join(codexHomeDir, "logs")
 	}
-	detectionData := bundledDetectorSetupWithPins(data, "codex", c.detectorPinNotices())
-	codexEngine := NewCodexEngine()
+	detectionData := bundledDetectorSetupWithPins(data, engineID, c.detectorPinNotices())
 	// Reuse the agent job's provider endpoint resolution so detection never pins
 	// Codex at a non-OpenAI api-proxy ingress (e.g. the Anthropic port 10001,
 	// which rejects Codex requests with 403 "Credentials for Anthropic ... are
@@ -309,9 +309,9 @@ func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
 	}
 
 	// Preserve Pi fallback on the legacy inline path.
-	if engineID == "pi" {
-		threatLog.Print("Normalizing pi engine to copilot for threat detection")
-		return "copilot"
+	if fallback := builtinEnginePolicies[engineID].detection.inlineFallback; fallback != "" {
+		threatLog.Printf("Normalizing %s engine to %s for threat detection", engineID, fallback)
+		return fallback
 	}
 
 	// Legacy inline detection normalizes custom engines using the definition
@@ -418,22 +418,17 @@ func (c *Compiler) buildExternalDetectorPathSetup(data *EngineRun, engineID stri
 		threatLog.Print("ARC/DinD topology detected, staging threat detection inputs on shared volume")
 		setup.hostSetup = `bash "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_arc_dind.sh" stage`
 		setup.commandPrefix = `export PATH="${RUNNER_TEMP}/gh-aw/bin:$PATH" && `
-		if engineID == "codex" {
+		if _, ok := builtinEngine(engineID).(*CodexEngine); ok {
 			setup.commandPrefix += `export CODEX_HOME="` + externalDetectorCodexRuntimeHome(true, false) + `" && `
 		}
 	}
-	if engineID == "codex" && NewCodexEngine().ResolveLLMProvider(data) == LLMProviderGitHub {
-		setup.commandPrefix += codexBYOKAPIKeyExport() + " && "
+	if export := builtinEnginePolicies[engineID].detection.githubKeyExport; export != "" {
+		if provider, ok := resolveWorkflowEngineProvider(data, engineID); ok && provider == LLMProviderGitHub {
+			setup.commandPrefix += export + " && "
+		}
 		return setup
 	}
-	if engineID == "claude" && NewClaudeEngine().ResolveLLMProvider(data) == LLMProviderGitHub {
-		setup.commandPrefix += claudeCopilotAPIKeyExport() + " && "
-		return setup
-	}
-	if engineID != "copilot" {
-		return setup
-	}
-	if isArcDindTopology(data) {
+	if _, ok := builtinEngine(engineID).(*CopilotEngine); !ok || isArcDindTopology(data) {
 		return setup
 	}
 	setup.commandPrefix = `export PATH="${RUNNER_TEMP}/gh-aw/bin:$PATH" && `
@@ -676,6 +671,9 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	}
 
 	threatDetectionData := c.newDetectionEngineRun(data, engine, bundledDetection)
+	// The bundled launcher selects its protocol by ID, even if an import
+	// replaced the workflow's runtime adapter under that same ID.
+	builtin := builtinEngine(engineID)
 	imported, importedHarness := engine.(*BehaviorDefinedEngine)
 	importedHarness = importedHarness && !isThreatDetectionCapableEngineID(engineID)
 	if importedHarness {
@@ -693,7 +691,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 			}
 		}
 	}
-	if engineID == "claude" {
+	if _, ok := builtin.(*ClaudeEngine); ok {
 		coreSecretVarNames = claudeSecretEnvVarNames(threatDetectionData)
 	}
 	excludeEnvVarNames := ComputeAWFExcludeEnvVarNames(threatDetectionData, coreSecretVarNames)
@@ -712,7 +710,8 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	if importedHarness && imported.usesUniversalLLMConsumer() && imported.resolveBackend(threatDetectionData) == UniversalLLMBackendCopilot {
 		npmPathSetup += ` && export OPENAI_API_KEY="$` + constants.CopilotBYOKDummyAPIKeyEnvVar + `"`
 	}
-	if engineID == "codex" && (isCodexAzureOIDC(threatDetectionData) || isCodexOpenAIWIF(threatDetectionData)) {
+	codex, isCodex := builtin.(*CodexEngine)
+	if isCodex && (isCodexAzureOIDC(threatDetectionData) || isCodexOpenAIWIF(threatDetectionData)) {
 		npmPathSetup += " && " + codexOIDCReflectionGuard(threatDetectionData.EngineConfig.Auth.Provider)
 	}
 
@@ -723,7 +722,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	// ${RUNNER_TEMP}/gh-aw/bin/ directory on the host when required. The paired
 	// command prefix prepends that staged bin dir to PATH in the AWF container.
 	pathSetup := c.buildExternalDetectorPathSetup(threatDetectionData, engineID)
-	codexGitHubProvider := engineID == "codex" && NewCodexEngine().ResolveLLMProvider(threatDetectionData) == LLMProviderGitHub
+	codexGitHubProvider := isCodex && codex.ResolveLLMProvider(threatDetectionData) == LLMProviderGitHub
 	if codexGitHubProvider {
 		catalogSetup := buildExternalDetectorCodexCatalogSetup(threatDetectionData, isArcDindTopology(threatDetectionData), threatDetectionData.codexDetectorAWFSandbox)
 		if pathSetup.hostSetup != "" {
@@ -848,7 +847,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	// threat-detect without interpolating user-controlled prompt text into a command.
 	steps = append(steps, c.buildThreatDetectionContextEnvVars(data, continueOnError, continueOnErrorExpr)...)
 	steps = append(steps, "          GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}\n")
-	if engineID == "copilot" {
+	if _, ok := builtin.(*CopilotEngine); ok {
 		inputDir := threatDetectionData.PromptPath
 		if isArcDindTopology(threatDetectionData) {
 			inputDir = strings.ReplaceAll(rewriteArcDindPath(inputDir), "${RUNNER_TEMP}", "${{ runner.temp }}")
@@ -903,7 +902,8 @@ func codexOIDCReflectionGuard(provider string) string {
 // This AWF release has private /tmp and preserves its required control-plane mounts
 // when a Docker filesystem.allowWrite policy narrows the workspace and host aliases.
 func useCodexDetectorAWFSandbox(data *WorkflowData, engineID string) bool {
-	return engineID == "codex" && awfVersionAtLeast(getFirewallConfig(data), "v0.29.22")
+	_, ok := builtinEngine(engineID).(*CodexEngine)
+	return ok && awfVersionAtLeast(getFirewallConfig(data), "v0.29.22")
 }
 
 const detectorCandidateDir = constants.GhAwRootDirShell + "/threat-detection-candidate"

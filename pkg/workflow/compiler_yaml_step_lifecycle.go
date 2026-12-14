@@ -78,21 +78,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 
 	// Model - explicit config or runtime env var via vars context
 	modelConfigured := data.Model != ""
-	var modelEnvVar string
-	if !modelConfigured {
-		switch engineID {
-		case "copilot":
-			modelEnvVar = constants.EnvVarModelAgentCopilot
-		case "claude":
-			modelEnvVar = constants.EnvVarModelAgentClaude
-		case "codex":
-			modelEnvVar = constants.EnvVarModelAgentCodex
-		case "custom":
-			modelEnvVar = constants.EnvVarModelAgentCustom
-		default:
-			modelEnvVar = constants.EnvVarModelAgentCustom
-		}
-	}
+	policy := builtinEnginePolicies[engineID]
 
 	// Agent version - use the actual installation version (includes defaults)
 	agentVersion := getInstallationVersion(data, engine, c.engineRegistry)
@@ -174,24 +160,17 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: \"%s\"\n", infoModel)
 		// When the model expression resolves empty, the harness uses GH_AW_MODEL_FALLBACK.
 		// Publish the same fallback so activation checks the model the harness will use.
-		if containsExpression(data.Model) && !isModelRoutingUnconditional(data) {
-			if fallback := mainAgentModelFallbackExpression(engineID); fallback != "" {
-				writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_FALLBACK: %s\n", fallback)
-			}
+		if policy.agentVar != "" && containsExpression(data.Model) && !isModelRoutingUnconditional(data) {
+			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_FALLBACK: %s\n", policy.modelFallbackExpression(policy.agentVar))
 		}
 	} else {
 		// Use the engine's default model as fallback when neither explicit model nor
 		// model variable is configured, so the run details show "agent" rather than "(none)".
 		defaultModel := getDefaultAgentModel(engineID)
-		defaultModelOverrideVar := getDefaultModelOverrideVar(engineID)
-		if defaultModel != "" && defaultModelOverrideVar != "" {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %s\n", compilerenv.BuildModelOverrideExpression(modelEnvVar, defaultModelOverrideVar, defaultModel))
-		} else if defaultModel != "" {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: ${{ vars.%s || '%s' }}\n", modelEnvVar, defaultModel)
-		} else if defaultModelOverrideVar != "" {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %s\n", compilerenv.BuildModelOverrideExpressionEmptyFallback(modelEnvVar, defaultModelOverrideVar))
+		if override := getDefaultModelOverrideVar(engineID); override != "" {
+			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %s\n", compilerenv.BuildModelOverrideExpression(policy.agentVar, override, defaultModel))
 		} else {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: ${{ vars.%s || '' }}\n", modelEnvVar)
+			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: ${{ vars.%s || '%s' }}\n", constants.EnvVarModelAgentCustom, defaultModel)
 		}
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_VERSION: \"%s\"\n", version)
@@ -311,19 +290,21 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 }
 
 func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool, cache *ActionCache) {
-	if len(data.SubAgentModels) == 0 || (engineID != "pi" && engineID != "copilot" && engineID != "claude" && engineID != "codex") {
+	routing := builtinEnginePolicies[engineID].routing
+	if len(data.SubAgentModels) == 0 || routing.defaultProvider == "" {
 		return
 	}
 	declarations := make([]map[string]any, 0, len(data.SubAgentModels))
-	provider := "github-copilot"
-	switch engineID {
-	case "pi":
+	provider := copilotRoutingNamespace
+	if routing.modelConfig {
 		provider = piSubagentProvider(piConfiguredProvider(data))
 		if provider == "copilot" {
-			provider = "github-copilot"
+			provider = copilotRoutingNamespace
 		}
-	case "claude", "codex":
-		provider = claudeCodexSubagentProvider(data, engineID)
+	} else if native := routing.nativeProvider(); native != "" {
+		if resolved := resolveEngineLLMProviderFromModel(data, native); resolved != LLMProviderGitHub {
+			provider = string(resolved)
+		}
 	}
 	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
 	variants := data.Slices.Experiments.Variants()
@@ -339,7 +320,7 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 		var patterns []string
 		if isReservedRouterModelName(agent.Model) {
 			patterns = []string{}
-		} else if engineID == "claude" || engineID == "codex" {
+		} else if routing.nativeProvider() != "" {
 			patterns = expandSubagentModelPatternsWith(agent.Model, data, provider, func(model string) string {
 				return stripSubagentProviderPrefix(model, provider)
 			})
@@ -357,23 +338,6 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 		panic(fmt.Sprintf("BUG: cannot encode sub-agent model declarations: %v", err))
 	}
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_INFO_SUB_AGENT_MODELS", string(encoded)))
-}
-
-// claudeCodexSubagentProvider returns the pattern provider for Claude and Codex sub-agent
-// declarations: the provider the engine is provisioned for, since their sub-agents never
-// open another credential route.
-func claudeCodexSubagentProvider(data *WorkflowData, engineID string) string {
-	defaultProvider := LLMProviderAnthropic
-	if engineID == "codex" {
-		defaultProvider = LLMProviderOpenAI
-	}
-	// resolveEngineLLMProviderFromModel returns a normalized LLMProvider (aliases such as
-	// "copilot" already map to LLMProviderGitHub), whose pattern provider is "github-copilot".
-	provider := string(resolveEngineLLMProviderFromModel(data, defaultProvider))
-	if provider == string(LLMProviderGitHub) {
-		return "github-copilot"
-	}
-	return provider
 }
 
 // stripSubagentProviderPrefix removes a `<provider>/` prefix that names the engine's provider,

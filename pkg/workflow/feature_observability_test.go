@@ -70,6 +70,43 @@ Check authored env precedence over compiler-injected OTLP keys.
 	assert.Contains(t, compiled.Env["GH_AW_OTLP_ENDPOINTS"], "https://imported-metrics.example.com/v1/metrics")
 }
 
+func TestCompileObservability_EmptyMetricsURLParity(t *testing.T) {
+	const workflow = `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+`
+	const endpoint = `observability:
+  otlp:
+    endpoint:
+      url: https://trace.example.com/v1/traces
+      metrics-url: ''
+`
+	for _, source := range []string{"main", "imported"} {
+		t.Run(source, func(t *testing.T) {
+			dir := t.TempDir()
+			frontmatter := endpoint
+			if source == "imported" {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\n"+endpoint+"---\n"), 0600))
+				frontmatter = "imports:\n  - ./shared.md\n"
+			}
+			workflowPath := filepath.Join(dir, "workflow.md")
+			require.NoError(t, os.WriteFile(workflowPath, []byte(workflow+frontmatter+"---\n\nRecord telemetry.\n"), 0600))
+
+			require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+			lockBytes, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
+			require.NoError(t, err)
+
+			var compiled struct {
+				Env map[string]string `yaml:"env"`
+			}
+			require.NoError(t, yaml.Unmarshal(lockBytes, &compiled))
+			assert.JSONEq(t, `[{"url":"https://trace.example.com/v1/traces","metrics_url":""}]`, compiled.Env["GH_AW_OTLP_ENDPOINTS"])
+		})
+	}
+}
+
 func TestCompileObservability_ImportedGitHubAppAuth(t *testing.T) {
 	t.Run("credential-based github-app imported from shared workflow and suppressed in dry run", func(t *testing.T) {
 		dir := t.TempDir()

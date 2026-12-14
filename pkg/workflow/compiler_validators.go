@@ -560,11 +560,12 @@ func (c *Compiler) shouldEmitPiThreatDetectionAuthWarning(workflowData *Workflow
 		}
 		detectionEnv = threatDetection.EngineConfig.Env
 	}
-	if configuredEngineID != "pi" || c.getThreatDetectionEngineID(workflowData) != "copilot" {
+	fallback := builtinEnginePolicies[configuredEngineID].detection.inlineFallback
+	if fallback == "" || c.getThreatDetectionEngineID(workflowData) != fallback {
 		return false
 	}
 
-	effectiveEnv := mergeThreatDetectionEngineEnv(workflowData, c.getThreatDetectionEngineID(workflowData), detectionEnv)
+	effectiveEnv := mergeThreatDetectionEngineEnv(workflowData, fallback, detectionEnv)
 	if strings.TrimSpace(effectiveEnv[constants.CopilotGitHubToken]) != "" {
 		return false
 	}
@@ -596,7 +597,7 @@ func (c *Compiler) emitCustomEngineThreatDetectionWarning(workflowData *Workflow
 	}
 
 	configuredEngineID := ResolveEngineID(workflowData)
-	if configuredEngineID == "" || configuredEngineID == detectionEngineID || configuredEngineID == "pi" || isThreatDetectionCapableEngineID(configuredEngineID) {
+	if configuredEngineID == "" || configuredEngineID == detectionEngineID || isThreatDetectionCapableEngineID(configuredEngineID) {
 		return
 	}
 	// An engine definition that declares its own detection engine ships a working default.

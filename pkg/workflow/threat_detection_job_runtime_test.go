@@ -5,6 +5,7 @@ package workflow
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,10 +18,41 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDetectionExecutionDecisionCoverage(t *testing.T) {
+	// This checks decision completeness, not conformance. The behavior tests
+	// exercise the detector's actual inheritance, overrides, and isolation.
+	// Override includes selective inheritance, such as keeping blocked domains
+	// without granting the agent's allowed domains. Decide per key, not per slice.
+	inherit := []string{"env", "runner", "token-broker", "max-turn-cache-misses", "docker-image-pull-policy"}
+	override := []string{
+		"environment", "runs-on", "timeout-minutes",
+		"engine", "model", "models", "connectors", "network", "sandbox", "tools", "checkout",
+		"excluded-env", "runtimes", "max-turns", "max-runs", "max-ai-credits",
+	}
+	exclude := []string{
+		"container", "services", "experiments",
+		"model-routing", "ambient-folders", "skip-if-decision", "max-tool-denials", "max-tool-calls",
+		"mcp-servers", "mcp-scripts", "tools.timeout", "tools.startup-timeout", "lsp", "tools.lsp",
+		"tools.cache-memory", "tools.drive-memory", "tools.comment-memory", "tools.repo-memory",
+		"tools.ledger", "tools.work-queue", "enclaves", "skills", "plugins",
+	}
+	var execution []string
+	for _, entry := range authoredWorkflowFields {
+		for key := range strings.FieldsSeq(entry.keys) {
+			// Image pulls still live in the mixed workflow policy slice.
+			if entry.domain == "execution" || key == "docker-image-pull-policy" {
+				execution = append(execution, key)
+			}
+		}
+	}
+	assert.ElementsMatch(t, execution, slices.Concat(inherit, override, exclude),
+		"every execution setting needs exactly one detection decision: inherit, override or exclude")
+}
+
 func TestDetectionEngineRunInheritance(t *testing.T) {
 	c := NewCompiler()
 	for _, path := range []detectionPath{inlineDetection, bundledDetection} {
-		for _, engine := range []CodingAgentEngine{NewCopilotEngine(), NewClaudeEngine()} {
+		for _, engine := range []CodingAgentEngine{NewCopilotEngine(), NewClaudeEngine(), NewCodexEngine()} {
 			name := map[detectionPath]string{inlineDetection: "inline", bundledDetection: "bundled"}[path]
 			t.Run(name+"/"+engine.GetID(), func(t *testing.T) {
 				data := &WorkflowData{

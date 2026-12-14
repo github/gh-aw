@@ -26,14 +26,15 @@ func NewGeminiEngine() *GeminiEngine {
 			experimental:     false,
 			ghSkillAgentName: "gemini-cli",
 			capabilities: EngineCapabilities{
-				ToolsAllowlist:       true,
-				MCP:                  true,
-				WebFetchFallback:     true,
-				MaxTurns:             true,
-				MaxContinuations:     false, // Gemini CLI does not support --max-autopilot-continues-style continuation mode
-				WebSearch:            false,
-				NativeAgentFile:      false, // Gemini does not support agent file natively; the compiler prepends the agent file content to prompt.txt
-				BashCommandAllowlist: true,  // Gemini enforces tools.bash allowlist via tools.core: [run_shell_command(cmd)]
+				ToolsAllowlist:         true,
+				MCP:                    true,
+				MCPGatewayTopologyHost: true,
+				WebFetchFallback:       true,
+				MaxTurns:               true,
+				MaxContinuations:       false, // Gemini CLI does not support --max-autopilot-continues-style continuation mode
+				WebSearch:              false,
+				NativeAgentFile:        false, // Gemini does not support agent file natively; the compiler prepends the agent file content to prompt.txt
+				BashCommandAllowlist:   true,  // Gemini enforces tools.bash allowlist via tools.core: [run_shell_command(cmd)]
 			},
 			dedicatedLLMGatewayPort: constants.GeminiLLMGatewayPort,
 		},
@@ -42,6 +43,13 @@ func NewGeminiEngine() *GeminiEngine {
 
 func (e *GeminiEngine) UsesWebFetchFallback(data *EngineRun) bool {
 	return isFirewallEnabled(data)
+}
+
+func configureGeminiDetection(run *EngineRun, _ *WorkflowData) {
+	run.Tools.Bash = &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}
+	run.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
+	// Preserve the upstream API target while forcing the CLI through AWF.
+	run.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, run)
 }
 
 // GetModelEnvVarName returns the native environment variable name that the Gemini CLI uses
