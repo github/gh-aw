@@ -637,7 +637,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 		}
 
 		pluginInstallSteps := getEnginePluginInstallationStepsWithPins(engine, data, pins)
-		for i, ref := range data.PluginReferences {
+		for i, ref := range data.Slices.Plugins.References {
 			if ref.GitHubApp == nil {
 				continue
 			}

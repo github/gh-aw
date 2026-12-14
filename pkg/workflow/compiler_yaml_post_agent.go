@@ -40,7 +40,7 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 	if hasSandboxedAgentRunSteps(data) {
 		paths = append(paths, sandboxedRunStepEventArtifact)
 	}
-	if len(data.Plugins) > 0 {
+	if data.Slices.Plugins.Enabled() {
 		paths = append(paths, pluginInstallationsPath)
 	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
