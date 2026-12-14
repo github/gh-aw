@@ -145,7 +145,7 @@ func TestEngineReleaseCooldownCacheDoesNotSerializeLookups(t *testing.T) {
 			c.engineReleaseCache = cache
 			c.engineReleaseClient = client
 			c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC) }
-			data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{Version: version}}
+			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", Version: version}}
 			assert.ErrorContains(t, c.validateEngineReleaseCooldown(data, "workflow.md"), "3-day cooldown")
 		}
 		for range 8 {
