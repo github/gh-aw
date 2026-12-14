@@ -196,12 +196,12 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 			name: "firewall enabled with explicit version",
 			data: &WorkflowData{
 				Name: "my-workflow",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v1.2.3-awf",
 					},
-				},
+				}},
 			},
 			expectedVersion: "v1.2.3-awf",
 		},
@@ -209,11 +209,11 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 			name: "firewall enabled with default version",
 			data: &WorkflowData{
 				Name: "my-workflow",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 					},
-				},
+				}},
 			},
 			expectedVersion: string(constants.DefaultFirewallVersion),
 		},
@@ -221,17 +221,17 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 			name: "sandbox agent version overrides firewall version",
 			data: &WorkflowData{
 				Name: "my-workflow",
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-					},
-				},
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						Type:    SandboxTypeAWF,
-						Version: "v9.9.9-awf",
-					},
-				}},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
+						},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							Type:    SandboxTypeAWF,
+							Version: "v9.9.9-awf",
+						},
+					}},
 			},
 			expectedVersion: "v9.9.9-awf",
 		},
@@ -239,11 +239,11 @@ func TestGenerateSetupStepIncludesAWFVersion(t *testing.T) {
 			name: "firewall disabled does not inject GH_AW_INFO_AWF_VERSION",
 			data: &WorkflowData{
 				Name: "my-workflow",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: false,
 					},
-				},
+				}},
 			},
 			expectNoAWFLine: true,
 		},

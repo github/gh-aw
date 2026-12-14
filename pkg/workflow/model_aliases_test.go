@@ -133,10 +133,10 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
 				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
 					ModelPolicy: modelpolicy.Resolved{
 						Aliases: MergeImportedModelAliases(nil, nil),
 					},
@@ -173,10 +173,10 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
 				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
 					ModelPolicy: modelpolicy.Resolved{
 						Aliases: MergeImportedModelAliases(imported, custom),
 					},
@@ -209,9 +209,9 @@ func TestBuildAWFConfigJSON_ModelsSection(t *testing.T) {
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				},
+				}},
 			},
 		}
 

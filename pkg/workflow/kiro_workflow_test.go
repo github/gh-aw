@@ -43,7 +43,7 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 	require.NoError(t, err)
 	data := &WorkflowData{
 		Model: "kiro/auto", EngineConfig: &EngineConfig{},
-		NetworkPermissions: &NetworkPermissions{Allowed: []string{}},
+		Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{}}},
 	}
 	domains := domainSet(t, engine.allowedDomains(data))
 	for _, host := range []string{
@@ -70,12 +70,12 @@ func TestKiroNetworkDefaultsExcludeOptionalVendorServices(t *testing.T) {
 			assert.False(t, awfDomainAllowsHost(rule, host), "rule %q must not allow optional host %q", rule, host)
 		}
 	}
-	data.NetworkPermissions.Allowed = []string{"kiro-vendor"}
+	data.Slices.Network.Allowed = []string{"kiro-vendor"}
 	optedIn := domainSet(t, engine.allowedDomains(data))
 	for _, host := range vendorDomains {
 		assert.Contains(t, optedIn, host, "vendor hosts must remain available through explicit opt-in")
 	}
-	data.NetworkPermissions.Allowed = telemetry
+	data.Slices.Network.Allowed = telemetry
 	telemetryOptedIn := domainSet(t, engine.allowedDomains(data))
 	for _, host := range telemetry {
 		assert.Contains(t, telemetryOptedIn, host, "telemetry must remain available through explicit opt-in")

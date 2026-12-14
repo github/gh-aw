@@ -288,12 +288,12 @@ func (e *BehaviorDefinedEngine) allowedDomains(workflowData *WorkflowData) strin
 				panic(fmt.Sprintf("BUG: invalid model %q reached domain computation (should have been caught by validation): %v", model, err))
 			}
 		}
-		return mergeDomainsWithNetworkToolsAndRuntimes(defaults, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+		return mergeDomainsWithNetworkToolsAndRuntimes(defaults, &workflowData.Slices.Network, workflowData.Tools, workflowData.Runtimes)
 	}
 	if e.usesUniversalLLMConsumer() && workflowData != nil && workflowData.EngineConfig != nil {
-		return mustGetAllowedDomainsForEngineWithModel(engineName, workflowData.Model, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+		return mustGetAllowedDomainsForEngineWithModel(engineName, workflowData.Model, &workflowData.Slices.Network, workflowData.Tools, workflowData.Runtimes)
 	}
-	return GetAllowedDomainsForEngine(engineName, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+	return GetAllowedDomainsForEngine(engineName, &workflowData.Slices.Network, workflowData.Tools, workflowData.Runtimes)
 }
 
 func (e *BehaviorDefinedEngine) buildConfigFileStep() GitHubActionStep {

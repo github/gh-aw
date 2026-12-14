@@ -109,9 +109,9 @@ func TestCopilotExecutionStep_ContainsExitCodeAnnotation(t *testing.T) {
 			name: "firewall command",
 			wd: &WorkflowData{
 				Name: "firewall",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				},
+				}},
 			},
 		},
 	}

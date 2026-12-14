@@ -55,25 +55,14 @@ func decodeImportedNetwork(section any) (network.Config, error) {
 	return cfg, nil
 }
 
-func networkSliceValue(networkPermissions *NetworkPermissions) network.Config {
-	if networkPermissions == nil {
-		return network.Config{}
-	}
-	return networkPermissions.Clone()
-}
-
 // appendNetworkAllowedDomains records cross-feature domain additions (such as
-// OTLP endpoint hostnames) on both the network slice and the legacy
-// WorkflowData.NetworkPermissions compatibility copy until 02f removes the copy.
+// OTLP endpoint hostnames) on the resolved network slice without mutating
+// shared slice backing arrays.
 func appendNetworkAllowedDomains(workflowData *WorkflowData, domains ...string) {
 	if workflowData == nil || len(domains) == 0 {
 		return
 	}
 	workflowData.Slices.Network = workflowData.Slices.Network.WithAddedAllowedDomains(domains...)
-	if workflowData.NetworkPermissions == nil {
-		workflowData.NetworkPermissions = &NetworkPermissions{}
-	}
-	workflowData.NetworkPermissions.Allowed = append(workflowData.NetworkPermissions.Allowed, domains...)
 }
 
 func networkDecodeErrorField(err error) string {

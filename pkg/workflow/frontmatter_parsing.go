@@ -40,10 +40,6 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 
 func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, runtimes.Config, error) {
 	frontmatterTypesLog.Printf("Parsing frontmatter config with %d fields", len(frontmatter))
-	networkCfg, err := decodeMainNetwork(frontmatter)
-	if err != nil {
-		return nil, runtimes.Config{}, err
-	}
 	runtimesCfg, err := decodeMainRuntimes(frontmatter)
 	if err != nil {
 		return nil, runtimes.Config{}, err
@@ -67,10 +63,6 @@ func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, run
 	config, err := decodeFrontmatterConfig(normalized)
 	if err != nil {
 		return nil, runtimes.Config{}, err
-	}
-	if networkCfg.ExplicitlyDefined {
-		cfg := networkCfg
-		config.Network = &cfg
 	}
 	if runtimesCfg.Enabled() {
 		config.RuntimesTyped = runtimesConfigFromSlice(runtimesCfg)

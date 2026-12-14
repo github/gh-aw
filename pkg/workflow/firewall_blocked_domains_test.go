@@ -17,13 +17,13 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"defaults", "github"},
 				Blocked: []string{"tracker.example.com", "analytics.example.com"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -48,12 +48,12 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"defaults", "github"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -74,13 +74,13 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"defaults", "github"},
 				Blocked: []string{"python"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -116,13 +116,13 @@ func TestFirewallBlockedDomainsInClaudeEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"defaults"},
 				Blocked: []string{"tracker.example.com"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewClaudeEngine()
@@ -146,13 +146,13 @@ func TestFirewallBlockedDomainsInCodexEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "codex",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"defaults"},
 				Blocked: []string{"tracker.example.com"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCodexEngine()

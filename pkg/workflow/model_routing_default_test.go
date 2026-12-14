@@ -94,9 +94,8 @@ func TestCompileDefaultModelRouting_RuntimeIncompatibleUnchanged(t *testing.T) {
 
 	t.Run("legacy-security runtime stays excluded", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-			Slices:             FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables}}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables}}},
 		}
 		require.Nil(t, modelRoutingRuntimeCompatibility(data), "AWF routes the runc legacy-security runtime explicitly")
 		require.NotEmpty(t, defaultModelRoutingIneligibility(data))

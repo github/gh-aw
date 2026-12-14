@@ -18,12 +18,12 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"copilot"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -77,13 +77,13 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"copilot"},
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Args:    []string{"--custom-arg", "value", "--another-flag"},
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -116,12 +116,12 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Args:    []string{"--message", "hello world", "--path", "/some/path with spaces"},
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -146,11 +146,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -176,11 +176,11 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -208,12 +208,12 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: customVersion,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -239,12 +239,12 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: "v0.25.42",
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -268,12 +268,12 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					SSLBump: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -293,13 +293,12 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-			Tools:  map[string]any{"github": map[string]any{}},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
+			Tools: map[string]any{"github": map[string]any{}},
 		}
 
 		engine := NewCopilotEngine()
@@ -387,13 +386,13 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   true,
 					AllowURLs: []string{"https://github.com/githubnext/*", "https://api.github.com/repos/*"},
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -422,13 +421,13 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   false, // SSL Bump disabled
 					AllowURLs: []string{"https://github.com/githubnext/*"},
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()

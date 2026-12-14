@@ -21,10 +21,10 @@ func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 		t.Run(map[bool]string{false: "inline", true: "external"}[external], func(t *testing.T) {
 			agent := "registry.example.com/agent:v1@sha256:" + strings.Repeat("b", 64)
 			data := &WorkflowData{
-				AI:                 "codex",
-				SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				AI:          "codex",
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				Slices: FeatureSlices{
+					Network:        NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
 					Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 						Runtime: AgentRuntimeCloudHypervisor,
@@ -357,14 +357,14 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			Tools: map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
 			},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
-			},
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Type: SandboxTypeAWF,
-				},
-			}},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
+				}, Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Type: SandboxTypeAWF,
+					},
+				}},
 		}
 
 		steps := compiler.buildPullAWFContainersStep(data)
@@ -798,9 +798,9 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 	}
 	data := &WorkflowData{
 		AI: "copilot",
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: version},
-		},
+		}},
 		ContainerPinMappings: containerPins,
 	}
 
@@ -835,10 +835,10 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 func TestBuildThreatDetectionContainerImagesRequiresPinnedOptionalRoles(t *testing.T) {
 	const version = "1.2.3"
 	data := &WorkflowData{
-		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: version},
-		},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: version},
+			}, Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		ContainerPinMappings: map[string]string{
 			defaultAWFImageForRole(awfImageRoleSquid, version): "mirror.example.com/awf/squid:" + version +
 				"@sha256:" + strings.Repeat("a", 64),

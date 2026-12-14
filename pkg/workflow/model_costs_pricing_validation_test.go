@@ -38,7 +38,7 @@ func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 			Input:  3.0,
 			Output: 15.0,
 		})
-		data.NetworkPermissions = &NetworkPermissions{
+		data.Slices.Network = NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 				Version: "v0.27.42",
@@ -71,7 +71,7 @@ func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 			Input:  3.0,
 			Output: 15.0,
 		})
-		data.NetworkPermissions = &NetworkPermissions{
+		data.Slices.Network = NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 				Version: string(constants.AWFDefaultAiCreditsPricingMinVersion),

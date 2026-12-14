@@ -265,7 +265,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 		allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
 		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
-				workflowData.NetworkPermissions,
+				&workflowData.Slices.Network,
 				workflowData.Tools,
 				workflowData.Runtimes,
 			)

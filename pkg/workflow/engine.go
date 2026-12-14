@@ -195,8 +195,8 @@ type EngineAuthConfig struct {
 //
 // Ecosystem identifiers in the Allowed list are expanded to their corresponding domain lists.
 // See GetAllowedDomains() for the list of supported ecosystem identifiers.
-// NetworkPermissions is an alias for network.Config kept for compatibility across
-// compiler and CLI readers until 02f switches them directly onto workflowData.Slices.Network.
+// NetworkPermissions is an alias for network.Config kept for exported domain
+// helper signatures and tests.
 type NetworkPermissions = network.Config
 
 // HostedWebPolicy is an alias for network.HostedWebPolicy.

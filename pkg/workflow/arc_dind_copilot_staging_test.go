@@ -86,10 +86,9 @@ network:
 		steps := engine.GetInstallationSteps(&WorkflowData{
 			Name:         "test",
 			EngineConfig: &EngineConfig{ID: "custom"},
-			Slices:       FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		})
 		if strings.Contains(strings.Join(flattenSteps(steps), "\n"), copilotStagingStepName) {
 			t.Fatal("behavior-defined workflow must not stage the Copilot CLI")

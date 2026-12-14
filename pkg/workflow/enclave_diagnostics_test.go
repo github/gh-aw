@@ -21,7 +21,7 @@ import (
 func publicDiagnosticsWorkflowData() *WorkflowData {
 	data := enclaveWorkflowData(false, true, 0, 180)
 	data.Slices.Sandbox.Agent.Version = enclaveDiagnosticsRelease
-	data.NetworkPermissions.Firewall.Version = enclaveDiagnosticsRelease
+	data.Slices.Network.Firewall.Version = enclaveDiagnosticsRelease
 	data.Slices.Sandbox.Agent.EnclaveDebugPublic = new(true)
 	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{{Repo: "github/gh-aw-firewall", Sensitivity: "public"}}
 	data.Slices.Enclaves.Entries[0].MaxInvocations = 1
@@ -95,7 +95,7 @@ func TestEnclaveDiagnosticsWrapperHelperReleaseBoundary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := enclaveWorkflowData(false, true, 0, 180)
 			data.Slices.Sandbox.Agent.Version = tc.version
-			data.NetworkPermissions.Firewall.Version = tc.version
+			data.Slices.Network.Firewall.Version = tc.version
 			step := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), data), "\n")
 			assert.Equal(t, tc.helper, strings.Contains(step, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, step, "--rootless")

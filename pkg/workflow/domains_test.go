@@ -1258,9 +1258,9 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 	t.Run("unions with explicit engine domain set", func(t *testing.T) {
 		data := &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed: []string{"copilot", "example.com"},
-			},
+			}},
 			SafeOutputs: &SafeOutputsConfig{
 				AllowedDomains: []string{"extra-domain.com"},
 			},
@@ -1344,8 +1344,8 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 		} {
 			t.Run(test.name, func(t *testing.T) {
 				data := &WorkflowData{
-					NetworkPermissions: &NetworkPermissions{Allowed: test.network},
-					SafeOutputs:        &SafeOutputsConfig{AllowedDomains: test.outputs},
+					Slices:      FeatureSlices{Network: NetworkPermissions{Allowed: test.network}},
+					SafeOutputs: &SafeOutputsConfig{AllowedDomains: test.outputs},
 				}
 				result, err := compiler.computeExpandedAllowedDomainsForSanitization(data)
 				require.NoError(t, err)

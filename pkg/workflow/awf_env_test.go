@@ -385,9 +385,9 @@ func TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression(t *test
 			ID: "claude",
 			// MaxAICredits is zero (not set in frontmatter) to trigger runtime expression injection.
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 		// IsDetectionRun is false by default — this is a main-agent run.
 	}
 
@@ -434,8 +434,8 @@ func TestHostRuntimeTmpEnvLegacyAWFFallback(t *testing.T) {
 	} {
 		t.Run(version.value, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}}},
 			}
 			for _, phase := range []*WorkflowData{data, buildThreatDetectionWorkflowData(data, "copilot")} {
 				command := BuildAWFCommand(AWFCommandConfig{WorkflowData: phase, EngineName: "copilot", EngineCommand: "run-agent", LogFile: "/tmp/agent.log"})

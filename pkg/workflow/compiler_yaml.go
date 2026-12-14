@@ -195,7 +195,7 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	if isWorkQueueEnabled(data) && isWorkQueueWorker(data) {
 		onSection = injectWorkQueueClaimIntoOnYAML(onSection)
 	}
-	onSection = injectNetworkAllowedIntoOnYAML(onSection, data.NetworkPermissions)
+	onSection = injectNetworkAllowedIntoOnYAML(onSection, data.Slices.Network)
 	onSection = UnquoteYAMLTopLevelKey(onSection, "on")
 	yaml.WriteString(onSection)
 	yaml.WriteString("\n\n")

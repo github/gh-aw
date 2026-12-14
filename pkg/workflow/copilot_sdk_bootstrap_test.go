@@ -262,7 +262,7 @@ if (!sdk.bootstrapFixture || relative !== "relative helper") throw new Error("ES
 			}
 			require.Contains(t, string(run(probeCommand)), "isolated SDK loaded")
 
-			data.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+			data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 			sandboxStep := flattenStepText(NewCopilotEngine().GetExecutionSteps(data, "/tmp/gh-aw/test.log"))
 			require.Contains(t, sandboxStep, `--mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro"`)
 			require.Contains(t, sandboxStep, nodePathSetupCommandForCopilotSDK)
