@@ -1,9 +1,7 @@
 package workflow
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -47,12 +45,6 @@ func checkMaxField(toolName string, maxPtr *string) error {
 	}
 	return nil
 }
-
-var safeOutputsMaxOrder = func() []safeOutputHandlerDescriptor {
-	handlers := slices.Clone(safeOutputHandlers)
-	slices.SortFunc(handlers, func(a, b safeOutputHandlerDescriptor) int { return cmp.Compare(a.maxOrder, b.maxOrder) })
-	return handlers
-}()
 
 // validateSafeOutputsMax validates that all max fields in safe-outputs configs hold valid values.
 // Valid values are positive integers (n > 0) or -1 (unlimited per spec).

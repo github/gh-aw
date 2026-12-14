@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"slices"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
@@ -21,63 +23,74 @@ type safeOutputHandlerDescriptor struct {
 	promptOrder       int
 }
 
+var (
+	safeOutputHandlers      []safeOutputHandlerDescriptor
+	safeOutputHandlersByKey map[string]safeOutputHandlerDescriptor
+	safeOutputsMaxOrder     []safeOutputHandlerDescriptor
+	safeOutputsPromptOrder  []safeOutputHandlerDescriptor
+	typedSafeOutputFields   map[string]*safeOutputBinding
+	safeOutputFieldMapping  map[string]string
+)
+
 // The table order preserves authorization error and token-step ordering. The
 // two ranks preserve the independent max-validation and prompt-list orders.
-var safeOutputHandlers = []safeOutputHandlerDescriptor{
-	orderedSafeOutput(addSecurityAdvisoryCommentHandler, 4, 2),
-	orderedSafeOutput(createSecurityAdvisoryHandler, 23, 1),
-	orderedSafeOutput(createIssueHandler, 18, 4),
-	orderedSafeOutput(createAgentSessionHandler, 13, 11),
-	orderedSafeOutput(createDiscussionHandler, 16, 8),
-	orderedSafeOutput(updateDiscussionHandler, 46, 9),
-	orderedSafeOutput(closeDiscussionHandler, 10, 10),
-	orderedSafeOutput(closeIssueHandler, 11, 6),
-	orderedSafeOutput(closePullRequestHandler, 12, 13),
-	orderedSafeOutput(markReadyHandler, 28, 15),
-	orderedSafeOutput(approveRunHandler, 29, 16),
-	orderedSafeOutput(dismissPullRequestReviewHandler, 25, 17),
-	orderedSafeOutput(addCommentHandler, 1, 3),
-	orderedSafeOutput(createPullRequestHandler, 22, 12),
-	orderedSafeOutput(createPullRequestReviewCommentHandler, 21, 18),
-	orderedSafeOutput(submitPullRequestReviewHandler, 44, 19),
-	orderedSafeOutput(replyToPullRequestReviewCommentHandler, 39, 20),
-	orderedSafeOutput(resolvePullRequestReviewThreadHandler, 40, 21),
-	orderedSafeOutput(createCodeScanningAlertHandler, 15, 31),
-	orderedSafeOutput(autofixCodeScanningAlertHandler, 8, 32),
-	orderedSafeOutput(createCheckRunHandler, 14, 33),
-	orderedSafeOutput(addLabelsHandler, 2, 22),
-	orderedSafeOutput(removeLabelsHandler, 35, 23),
-	orderedSafeOutput(replaceLabelHandler, 38, 24),
-	orderedSafeOutput(addReviewerHandler, 3, 25),
-	orderedSafeOutput(assignMilestoneHandler, 5, 26),
-	orderedSafeOutput(assignToAgentHandler, 6, 27),
-	orderedSafeOutput(assignToUserHandler, 7, 28),
-	orderedSafeOutput(unassignFromUserHandler, 45, 29),
-	orderedSafeOutput(createIssueArtifactHandler, 17, 5),
-	orderedSafeOutput(updateIssueHandler, 47, 7),
-	orderedSafeOutput(updatePullRequestHandler, 49, 14),
-	orderedSafeOutput(mergePullRequestHandler, 30, 0),
-	orderedSafeOutput(pushToPullRequestBranchHandler, 34, 30),
-	orderedSafeOutput(uploadAssetHandler, 52, 34),
-	orderedSafeOutput(uploadArtifactHandler, 51, 0),
-	orderedSafeOutput(uploadCodeCoverageHandler, 53, 35),
-	orderedSafeOutput(updateReleaseHandler, 50, 36),
-	orderedSafeOutput(updateProjectHandler, 48, 37),
-	orderedSafeOutput(createProjectHandler, 20, 38),
-	orderedSafeOutput(createProjectStatusUpdateHandler, 19, 39),
-	orderedSafeOutput(linkSubIssueHandler, 27, 40),
-	orderedSafeOutput(hideCommentHandler, 26, 41),
-	orderedSafeOutput(dispatchWorkflowHandler, 24, 0),
-	orderedSafeOutput(dispatchRepositoryHandler, 54, 0),
-	orderedSafeOutput(callWorkflowHandler, 9, 0),
-	orderedSafeOutput(reportMissingToolHandler, 32, 45),
-	orderedSafeOutput(reportMissingDataHandler, 31, 46),
-	orderedSafeOutput(setIssueStatusHandler, 41, 42),
-	orderedSafeOutput(setIssueTypeHandler, 42, 43),
-	orderedSafeOutput(setIssueFieldHandler, 43, 44),
-	orderedSafeOutput(noopHandler, 33, 49),
-	orderedSafeOutput(reportIncompleteHandler, 36, 47),
-	orderedSafeOutput(requestContinuationHandler, 37, 48),
+func builtinSafeOutputHandlers() []safeOutputHandlerDescriptor {
+	return []safeOutputHandlerDescriptor{
+		orderedSafeOutput(addSecurityAdvisoryCommentHandler, 4, 2),
+		orderedSafeOutput(createSecurityAdvisoryHandler, 23, 1),
+		orderedSafeOutput(createIssueHandler, 18, 4),
+		orderedSafeOutput(createAgentSessionHandler, 13, 11),
+		orderedSafeOutput(createDiscussionHandler, 16, 8),
+		orderedSafeOutput(updateDiscussionHandler, 46, 9),
+		orderedSafeOutput(closeDiscussionHandler, 10, 10),
+		orderedSafeOutput(closeIssueHandler, 11, 6),
+		orderedSafeOutput(closePullRequestHandler, 12, 13),
+		orderedSafeOutput(markReadyHandler, 28, 15),
+		orderedSafeOutput(approveRunHandler, 29, 16),
+		orderedSafeOutput(dismissPullRequestReviewHandler, 25, 17),
+		orderedSafeOutput(addCommentHandler, 1, 3),
+		orderedSafeOutput(createPullRequestHandler, 22, 12),
+		orderedSafeOutput(createPullRequestReviewCommentHandler, 21, 18),
+		orderedSafeOutput(submitPullRequestReviewHandler, 44, 19),
+		orderedSafeOutput(replyToPullRequestReviewCommentHandler, 39, 20),
+		orderedSafeOutput(resolvePullRequestReviewThreadHandler, 40, 21),
+		orderedSafeOutput(createCodeScanningAlertHandler, 15, 31),
+		orderedSafeOutput(autofixCodeScanningAlertHandler, 8, 32),
+		orderedSafeOutput(createCheckRunHandler, 14, 33),
+		orderedSafeOutput(addLabelsHandler, 2, 22),
+		orderedSafeOutput(removeLabelsHandler, 35, 23),
+		orderedSafeOutput(replaceLabelHandler, 38, 24),
+		orderedSafeOutput(addReviewerHandler, 3, 25),
+		orderedSafeOutput(assignMilestoneHandler, 5, 26),
+		orderedSafeOutput(assignToAgentHandler, 6, 27),
+		orderedSafeOutput(assignToUserHandler, 7, 28),
+		orderedSafeOutput(unassignFromUserHandler, 45, 29),
+		orderedSafeOutput(createIssueArtifactHandler, 17, 5),
+		orderedSafeOutput(updateIssueHandler, 47, 7),
+		orderedSafeOutput(updatePullRequestHandler, 49, 14),
+		orderedSafeOutput(mergePullRequestHandler, 30, 0),
+		orderedSafeOutput(pushToPullRequestBranchHandler, 34, 30),
+		orderedSafeOutput(uploadAssetHandler, 52, 34),
+		orderedSafeOutput(uploadArtifactHandler, 51, 0),
+		orderedSafeOutput(uploadCodeCoverageHandler, 53, 35),
+		orderedSafeOutput(updateReleaseHandler, 50, 36),
+		orderedSafeOutput(updateProjectHandler, 48, 37),
+		orderedSafeOutput(createProjectHandler, 20, 38),
+		orderedSafeOutput(createProjectStatusUpdateHandler, 19, 39),
+		orderedSafeOutput(linkSubIssueHandler, 27, 40),
+		orderedSafeOutput(hideCommentHandler, 26, 41),
+		orderedSafeOutput(dispatchWorkflowHandler, 24, 0),
+		orderedSafeOutput(dispatchRepositoryHandler, 54, 0),
+		orderedSafeOutput(callWorkflowHandler, 9, 0),
+		orderedSafeOutput(reportMissingToolHandler, 32, 45),
+		orderedSafeOutput(reportMissingDataHandler, 31, 46),
+		orderedSafeOutput(setIssueStatusHandler, 41, 42),
+		orderedSafeOutput(setIssueTypeHandler, 42, 43),
+		orderedSafeOutput(setIssueFieldHandler, 43, 44),
+		orderedSafeOutput(noopHandler, 33, 49),
+		orderedSafeOutput(reportIncompleteHandler, 36, 47),
+		orderedSafeOutput(requestContinuationHandler, 37, 48),
+	}
 }
 
 func orderedSafeOutput(handler safeOutputHandlerDescriptor, maxOrder, promptOrder int) safeOutputHandlerDescriptor {
@@ -86,20 +99,21 @@ func orderedSafeOutput(handler safeOutputHandlerDescriptor, maxOrder, promptOrde
 	return handler
 }
 
-var safeOutputHandlersByKey map[string]safeOutputHandlerDescriptor
-
 func init() {
-	// Handler builders consult this index for per-handler App tokens.
+	// Implicit handler defaults consult the table at compile time, not at initialization.
+	safeOutputHandlers = builtinSafeOutputHandlers()
 	safeOutputHandlersByKey = buildSafeOutputHandlersByKey()
-}
-
-var typedSafeOutputFields = func() map[string]*safeOutputBinding {
-	fields := make(map[string]*safeOutputBinding, len(safeOutputHandlers))
+	safeOutputsMaxOrder = slices.Clone(safeOutputHandlers)
+	slices.SortFunc(safeOutputsMaxOrder, func(a, b safeOutputHandlerDescriptor) int { return a.maxOrder - b.maxOrder })
+	safeOutputsPromptOrder = slices.Clone(safeOutputHandlers)
+	slices.SortFunc(safeOutputsPromptOrder, func(a, b safeOutputHandlerDescriptor) int { return a.promptOrder - b.promptOrder })
+	typedSafeOutputFields = make(map[string]*safeOutputBinding, len(safeOutputHandlers))
+	safeOutputFieldMapping = make(map[string]string, len(safeOutputHandlers))
 	for _, handler := range safeOutputHandlers {
-		fields[handler.StructField] = handler.typed
+		typedSafeOutputFields[handler.StructField] = handler.typed
+		safeOutputFieldMapping[handler.StructField] = handler.ToolName
 	}
-	return fields
-}()
+}
 
 func buildSafeOutputHandlersByKey() map[string]safeOutputHandlerDescriptor {
 	result := make(map[string]safeOutputHandlerDescriptor, typeutil.SafeAllocationCapacity(len(safeOutputHandlers), 1))
@@ -112,17 +126,6 @@ func buildSafeOutputHandlersByKey() map[string]safeOutputHandlerDescriptor {
 		}
 	}
 	return result
-}
-
-func buildSafeOutputFieldMapping() map[string]string {
-	mapping := make(map[string]string)
-	for _, handler := range safeOutputHandlers {
-		if handler.ToolName == "" {
-			continue
-		}
-		mapping[handler.StructField] = handler.ToolName
-	}
-	return mapping
 }
 
 func getSafeOutputHandlerByKey(key string) (safeOutputHandlerDescriptor, bool) {

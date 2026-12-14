@@ -8,11 +8,6 @@ import (
 // ========================================
 // Safe Output State Inspection
 // ========================================
-//
-// safeOutputFieldMapping maps SafeOutputsConfig struct field names to their tool names.
-// This map is used by imports, prompt generation, and other metadata operations.
-var safeOutputFieldMapping = buildSafeOutputFieldMapping()
-
 func defaultReportIncompleteCreateIssue(config *SafeOutputsConfig) string {
 	withoutConnectors := *config
 	withoutConnectors.Scripts = maps.Clone(config.Scripts)

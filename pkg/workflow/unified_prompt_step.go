@@ -1,10 +1,8 @@
 package workflow
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -544,12 +542,6 @@ func sharedToolBudget(family string, names []string, max *string) string {
 	}
 	return fmt.Sprintf("%s [%s](max:%s total)", family, strings.Join(names, ", "), maxValue)
 }
-
-var safeOutputsPromptOrder = func() []safeOutputHandlerDescriptor {
-	handlers := slices.Clone(safeOutputHandlers)
-	slices.SortFunc(handlers, func(a, b safeOutputHandlerDescriptor) int { return cmp.Compare(a.promptOrder, b.promptOrder) })
-	return handlers
-}()
 
 func appendStaticSafeOutputTools(tools []string, cfg *SafeOutputsConfig, diagnostics bool) []string {
 	for _, h := range safeOutputsPromptOrder {
