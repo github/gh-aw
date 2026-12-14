@@ -15,18 +15,19 @@ func TestHandlerRegistryDomainComposition(t *testing.T) {
 		registry map[string]handlerBuilder
 		wantKeys []string
 	}{
-		{name: "issueHandlerRegistry", registry: issueHandlerRegistry, wantKeys: []string{"create_issue", "create_issue_artifact", "close_issue", "update_issue", "link_sub_issue", "set_issue_type", "set_issue_status", "set_issue_field", "add_labels", "remove_labels", "replace_label", "assign_milestone"}},
-		{name: "discussionHandlerRegistry", registry: discussionHandlerRegistry, wantKeys: []string{"create_discussion", "close_discussion", "update_discussion"}},
-		{name: "pullRequestHandlerRegistry", registry: pullRequestHandlerRegistry, wantKeys: []string{"create_pull_request", "push_to_pull_request_branch", "update_pull_request", "merge_pull_request", "close_pull_request", "add_reviewer", "dismiss_pull_request_review", "submit_pull_request_review", "resolve_pull_request_review_thread", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"}},
 		{name: "workflowHandlerRegistry", registry: workflowHandlerRegistry, wantKeys: []string{"create_security_advisory", "create_code_scanning_alert", "create_check_run", "dispatch_workflow", "dispatch_repository", "call_workflow", "autofix_code_scanning_alert", "upload_code_coverage", "upload_asset", "upload_artifact"}},
 		{name: "projectHandlerRegistry", registry: projectHandlerRegistry, wantKeys: []string{"create_project", "update_project", "create_project_status_update"}},
-		{name: "assignmentHandlerRegistry", registry: assignmentHandlerRegistry, wantKeys: []string{"assign_to_agent", "assign_to_user", "unassign_from_user", "create_agent_session"}},
-		{name: "commentHandlerRegistry", registry: commentHandlerRegistry, wantKeys: []string{"add_security_advisory_comment", "add_comment", "hide_comment"}},
+		{name: "assignmentHandlerRegistry", registry: assignmentHandlerRegistry, wantKeys: []string{"create_agent_session"}},
+		{name: "commentHandlerRegistry", registry: commentHandlerRegistry, wantKeys: []string{"add_security_advisory_comment"}},
 		{name: "releaseHandlerRegistry", registry: releaseHandlerRegistry, wantKeys: []string{"update_release"}},
 		{name: "diagnosticHandlerRegistry", registry: diagnosticHandlerRegistry, wantKeys: []string{"report_missing_tool", "report_missing_data", "noop", "report_incomplete", "request_continuation", "create_report_incomplete_issue"}},
 	}
 
-	wantAll := map[string]struct{}{"mark_pull_request_as_ready_for_review": {}, "approve_workflow_run": {}}
+	wantAll := make(map[string]struct{})
+	for _, handler := range typedSafeOutputHandlers {
+		require.NotContains(t, wantAll, handler.ToolName)
+		wantAll[handler.ToolName] = struct{}{}
+	}
 	for _, domain := range domains {
 		t.Run(domain.name, func(t *testing.T) {
 			gotKeys := sortedHandlerKeys(domain.registry)
@@ -77,10 +78,50 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 		parsed := reflect.ValueOf(cfg).Elem().FieldByIndex(field.Index)
 		require.False(t, parsed.IsNil(), key)
 		require.Same(t, parsed.Elem().FieldByName("BaseSafeOutputConfig").Addr().Interface(), h.typed.base(cfg))
-		require.Contains(t, computeEnabledToolNames(&WorkflowData{SafeOutputs: cfg}), h.ToolName)
+		_, enabled := computeEnabledToolNames(&WorkflowData{SafeOutputs: cfg})[h.ToolName]
+		require.Equal(t, key != "merge-pull-request", enabled, key)
+		// Default diagnostics would otherwise start the manager on their own.
+		only := SafeOutputsConfigFromKeys([]string{key})
+		wantManager := true
+		switch key {
+		case "dismiss-pull-request-review", "add-reviewer", "assign-milestone", "assign-to-user", "unassign-from-user", "replace-label":
+			wantManager = false
+		}
+		require.Equal(t, wantManager, hasHandlerManagerTypes(&WorkflowData{SafeOutputs: only}), key)
+		sections := buildSafeOutputsSections(cfg, nil, nil)
+		require.NotEmpty(t, sections, key)
+		require.Equal(t, enabled, strings.Contains(sections[0].Content, toolWithMaxBudget(h.ToolName, h.typed.base(cfg).Max)), key)
 		require.NotNil(t, handlerRegistry[h.ToolName](cfg))
 	}
-	require.ElementsMatch(t, []string{"MarkPullRequestAsReadyForReview", "ApproveWorkflowRun"}, fields)
+	require.ElementsMatch(t, []string{
+		"AddComments", "AddLabels", "AddReviewer", "ApproveWorkflowRun", "AssignMilestone",
+		"AssignToAgent", "AssignToUser", "CloseDiscussions", "CloseIssues", "ClosePullRequests",
+		"CreateDiscussions", "CreateIssueArtifact", "CreateIssues", "CreatePullRequestReviewComments",
+		"CreatePullRequests", "DismissPullRequestReview", "HideComment", "LinkSubIssue",
+		"MarkPullRequestAsReadyForReview", "MergePullRequest", "PushToPullRequestBranch",
+		"RemoveLabels", "ReplaceLabel", "ReplyToPullRequestReviewComment",
+		"ResolvePullRequestReviewThread", "SetIssueField", "SetIssueStatus", "SetIssueType",
+		"SubmitPullRequestReview", "UnassignFromUser", "UpdateDiscussions", "UpdateIssues",
+		"UpdatePullRequests",
+	}, fields)
+}
+
+func TestTypedSafeOutputReviewAlias(t *testing.T) {
+	cfg := NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+		"dismiss-review": map[string]any{
+			"staged":          true,
+			"required-labels": []any{"triaged"},
+			"github-app":      map[string]any{"app-id": "123", "private-key": "${{ secrets.REVIEW_KEY }}"},
+		},
+	}})
+	h, ok := getSafeOutputHandlerByKey("dismiss-review")
+	require.True(t, ok)
+	require.Equal(t, "dismiss-pull-request-review", h.Key)
+	perms := computeSafeOutputHandlerPermissions(cfg, h)
+	require.NotNil(t, perms)
+	require.Equal(t, map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}, perms.permissions)
+	runtime := handlerRegistry["dismiss_pull_request_review"](cfg)
+	require.Equal(t, "${{ steps.dismiss-pull-request-review-app-token.outputs.token }}", runtime["github-token"])
 }
 
 func TestPullRequestRequiredAuthorExpressionsUseJSONTemplating(t *testing.T) {
@@ -92,7 +133,7 @@ func TestPullRequestRequiredAuthorExpressionsUseJSONTemplating(t *testing.T) {
 
 	for _, key := range []string{"push_to_pull_request_branch", "update_pull_request"} {
 		t.Run(key, func(t *testing.T) {
-			handlerConfig := pullRequestHandlerRegistry[key](config)
+			handlerConfig := handlerRegistry[key](config)
 			value, ok := handlerConfig["required_author"].(templatableJSONExpression)
 			if !ok {
 				t.Fatalf("required_author has type %T, want templatableJSONExpression", handlerConfig["required_author"])

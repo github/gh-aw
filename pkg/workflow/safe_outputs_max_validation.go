@@ -46,6 +46,15 @@ func checkMaxField(toolName string, maxPtr *string) error {
 	return nil
 }
 
+func validateTypedMax(cfg *SafeOutputsConfig, handlers ...safeOutputHandlerDescriptor) error {
+	for _, h := range handlers {
+		if err := h.typed.validate(cfg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // validateSafeOutputsMax validates that all max fields in safe-outputs configs hold valid values.
 // Valid values are positive integers (n > 0) or -1 (unlimited per spec).
 // 0 and other negative values are rejected.
@@ -62,40 +71,20 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 
 	safeOutputsMaxValidationLog.Print("Validating safe-outputs max fields")
 
-	if config.AddComments != nil {
-		if err := checkMaxField("add_comment", config.AddComments.Max); err != nil {
-			return err
-		}
-	}
-	if config.AddLabels != nil {
-		if err := checkMaxField("add_labels", config.AddLabels.Max); err != nil {
-			return err
-		}
-	}
-	if config.AddReviewer != nil {
-		if err := checkMaxField("add_reviewer", config.AddReviewer.Max); err != nil {
-			return err
-		}
+	if err := validateTypedMax(config,
+		addCommentHandler, addLabelsHandler, addReviewerHandler,
+	); err != nil {
+		return err
 	}
 	if config.AddSecurityAdvisoryComment != nil {
 		if err := checkMaxField("add_security_advisory_comment", config.AddSecurityAdvisoryComment.Max); err != nil {
 			return err
 		}
 	}
-	if config.AssignMilestone != nil {
-		if err := checkMaxField("assign_milestone", config.AssignMilestone.Max); err != nil {
-			return err
-		}
-	}
-	if config.AssignToAgent != nil {
-		if err := checkMaxField("assign_to_agent", config.AssignToAgent.Max); err != nil {
-			return err
-		}
-	}
-	if config.AssignToUser != nil {
-		if err := checkMaxField("assign_to_user", config.AssignToUser.Max); err != nil {
-			return err
-		}
+	if err := validateTypedMax(config,
+		assignMilestoneHandler, assignToAgentHandler, assignToUserHandler,
+	); err != nil {
+		return err
 	}
 	if config.AutofixCodeScanningAlert != nil {
 		if err := checkMaxField("autofix_code_scanning_alert", config.AutofixCodeScanningAlert.Max); err != nil {
@@ -107,20 +96,10 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 			return err
 		}
 	}
-	if config.CloseDiscussions != nil {
-		if err := checkMaxField("close_discussion", config.CloseDiscussions.Max); err != nil {
-			return err
-		}
-	}
-	if config.CloseIssues != nil {
-		if err := checkMaxField("close_issue", config.CloseIssues.Max); err != nil {
-			return err
-		}
-	}
-	if config.ClosePullRequests != nil {
-		if err := checkMaxField("close_pull_request", config.ClosePullRequests.Max); err != nil {
-			return err
-		}
+	if err := validateTypedMax(config,
+		closeDiscussionHandler, closeIssueHandler, closePullRequestHandler,
+	); err != nil {
+		return err
 	}
 	if config.CreateAgentSessions != nil {
 		if err := checkMaxField("create_agent_session", config.CreateAgentSessions.Max); err != nil {
@@ -137,26 +116,10 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 			return err
 		}
 	}
-	if config.CreateDiscussions != nil {
-		if err := checkMaxField("create_discussion", config.CreateDiscussions.Max); err != nil {
-			return err
-		}
-	}
-	if config.CreateIssueArtifact != nil {
-		if err := config.CreateIssueArtifact.artifactSizeParseError; err != nil {
-			return err
-		}
-		if err := checkMaxField("create_issue_artifact", config.CreateIssueArtifact.Max); err != nil {
-			return err
-		}
-	}
-	if config.CreateIssues != nil {
-		if config.CreateIssues.artifactSizeParseError != nil {
-			return config.CreateIssues.artifactSizeParseError
-		}
-		if err := checkMaxField("create_issue", config.CreateIssues.Max); err != nil {
-			return err
-		}
+	if err := validateTypedMax(config,
+		createDiscussionHandler, createIssueArtifactHandler, createIssueHandler,
+	); err != nil {
+		return err
 	}
 	if config.CreateProjectStatusUpdates != nil {
 		if err := checkMaxField("create_project_status_update", config.CreateProjectStatusUpdates.Max); err != nil {
@@ -168,15 +131,10 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 			return err
 		}
 	}
-	if config.CreatePullRequestReviewComments != nil {
-		if err := checkMaxField("create_pull_request_review_comment", config.CreatePullRequestReviewComments.Max); err != nil {
-			return err
-		}
-	}
-	if config.CreatePullRequests != nil {
-		if err := checkMaxField("create_pull_request", config.CreatePullRequests.Max); err != nil {
-			return err
-		}
+	if err := validateTypedMax(config,
+		createPullRequestReviewCommentHandler, createPullRequestHandler,
+	); err != nil {
+		return err
 	}
 	if config.CreateSecurityAdvisory != nil {
 		if err := checkMaxField("create_security_advisory", config.CreateSecurityAdvisory.Max); err != nil {
@@ -188,32 +146,11 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 			return err
 		}
 	}
-	if config.DismissPullRequestReview != nil {
-		if err := checkMaxField("dismiss_pull_request_review", config.DismissPullRequestReview.Max); err != nil {
-			return err
-		}
-	}
-	if config.HideComment != nil {
-		if err := checkMaxField("hide_comment", config.HideComment.Max); err != nil {
-			return err
-		}
-	}
-	if config.LinkSubIssue != nil {
-		if err := checkMaxField("link_sub_issue", config.LinkSubIssue.Max); err != nil {
-			return err
-		}
-	}
-	for _, handler := range typedSafeOutputHandlers {
-		if base := handler.typed.base(config); base != nil {
-			if err := checkMaxField(handler.ToolName, base.Max); err != nil {
-				return err
-			}
-		}
-	}
-	if config.MergePullRequest != nil {
-		if err := checkMaxField("merge_pull_request", config.MergePullRequest.Max); err != nil {
-			return err
-		}
+	if err := validateTypedMax(config,
+		dismissPullRequestReviewHandler, hideCommentHandler, linkSubIssueHandler, markReadyHandler,
+		approveRunHandler, mergePullRequestHandler,
+	); err != nil {
+		return err
 	}
 	if config.MissingData != nil {
 		if err := checkMaxField("report_missing_data", config.MissingData.Max); err != nil {
@@ -230,15 +167,10 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 			return err
 		}
 	}
-	if config.PushToPullRequestBranch != nil {
-		if err := checkMaxField("push_to_pull_request_branch", config.PushToPullRequestBranch.Max); err != nil {
-			return err
-		}
-	}
-	if config.RemoveLabels != nil {
-		if err := checkMaxField("remove_labels", config.RemoveLabels.Max); err != nil {
-			return err
-		}
+	if err := validateTypedMax(config,
+		pushToPullRequestBranchHandler, removeLabelsHandler,
+	); err != nil {
+		return err
 	}
 	if config.ReportIncomplete != nil {
 		if err := checkMaxField("report_incomplete", config.ReportIncomplete.Max); err != nil {
@@ -253,68 +185,23 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 			}
 		}
 	}
-	if config.ReplaceLabel != nil {
-		if err := checkMaxField("replace_label", config.ReplaceLabel.Max); err != nil {
-			return err
-		}
-	}
-	if config.ReplyToPullRequestReviewComment != nil {
-		if err := checkMaxField("reply_to_pull_request_review_comment", config.ReplyToPullRequestReviewComment.Max); err != nil {
-			return err
-		}
-	}
-	if config.ResolvePullRequestReviewThread != nil {
-		if err := checkMaxField("resolve_pull_request_review_thread", config.ResolvePullRequestReviewThread.Max); err != nil {
-			return err
-		}
-	}
-	if config.SetIssueStatus != nil {
-		if err := checkMaxField("set_issue_status", config.SetIssueStatus.Max); err != nil {
-			return err
-		}
-	}
-	if config.SetIssueType != nil {
-		if err := checkMaxField("set_issue_type", config.SetIssueType.Max); err != nil {
-			return err
-		}
-	}
-	if config.SetIssueField != nil {
-		if err := checkMaxField("set_issue_field", config.SetIssueField.Max); err != nil {
-			return err
-		}
-	}
-	if config.SubmitPullRequestReview != nil {
-		if err := checkMaxField("submit_pull_request_review", config.SubmitPullRequestReview.Max); err != nil {
-			return err
-		}
-	}
-	if config.UnassignFromUser != nil {
-		if err := checkMaxField("unassign_from_user", config.UnassignFromUser.Max); err != nil {
-			return err
-		}
-	}
-	if config.UpdateDiscussions != nil {
-		if err := checkMaxField("update_discussion", config.UpdateDiscussions.Max); err != nil {
-			return err
-		}
-	}
-	if config.UpdateIssues != nil {
-		if config.UpdateIssues.artifactSizeParseError != nil {
-			return config.UpdateIssues.artifactSizeParseError
-		}
-		if err := checkMaxField("update_issue", config.UpdateIssues.Max); err != nil {
-			return err
-		}
+	if err := validateTypedMax(config,
+		replaceLabelHandler, replyToPullRequestReviewCommentHandler,
+		resolvePullRequestReviewThreadHandler, setIssueStatusHandler, setIssueTypeHandler,
+		setIssueFieldHandler, submitPullRequestReviewHandler, unassignFromUserHandler,
+		updateDiscussionHandler, updateIssueHandler,
+	); err != nil {
+		return err
 	}
 	if config.UpdateProjects != nil {
 		if err := checkMaxField("update_project", config.UpdateProjects.Max); err != nil {
 			return err
 		}
 	}
-	if config.UpdatePullRequests != nil {
-		if err := checkMaxField("update_pull_request", config.UpdatePullRequests.Max); err != nil {
-			return err
-		}
+	if err := validateTypedMax(config,
+		updatePullRequestHandler,
+	); err != nil {
+		return err
 	}
 	if config.UpdateRelease != nil {
 		if err := checkMaxField("update_release", config.UpdateRelease.Max); err != nil {

@@ -249,55 +249,10 @@ func computeSafeOutputHandlerPermissions(safeOutputs *SafeOutputsConfig, handler
 		return permissions
 	}
 
-	permissions = NewPermissions()
-	switch handler.Key {
-	case "close-issue", "create-issue", "link-sub-issue", "replace-label", "assign-milestone", "set-issue-status":
-		permissions.Set(PermissionIssues, PermissionRead)
-	case "close-pull-request", "resolve-pull-request-review-thread",
-		"create-pull-request-review-comment", "submit-pull-request-review":
-		permissions.Set(PermissionPullRequests, PermissionRead)
-	case "close-discussion", "create-discussion":
-		permissions.Set(PermissionDiscussions, PermissionRead)
-	case "create-project-status-update":
-		permissions.Set(PermissionOrganizationProj, PermissionRead)
-	case "add-comment":
-		if addCommentTargetsEnabled(safeOutputs.AddComments) {
-			permissions.Set(PermissionIssues, PermissionRead)
-		}
-	case "hide-comment":
-		permissions.Set(PermissionIssues, PermissionRead)
-		permissions.Set(PermissionPullRequests, PermissionRead)
-		if safeOutputs.HideComment.Discussions != nil && *safeOutputs.HideComment.Discussions {
-			permissions.Set(PermissionDiscussions, PermissionRead)
-		}
-	case "merge-pull-request":
-		permissions.Set(PermissionPullRequests, PermissionRead)
-		permissions.Set(PermissionContents, PermissionRead)
-		permissions.Set(PermissionChecks, PermissionRead)
-		permissions.Set(PermissionAdministration, PermissionRead)
+	if handler.Key == "create-project-status-update" {
+		return stagedReads(PermissionOrganizationProj)
 	}
-
-	switch handler.Key {
-	case "add-labels", "remove-labels", "replace-label", "update-issue",
-		"update-pull-request", "assign-to-agent", "assign-to-user", "unassign-from-user",
-		"add-reviewer", "create-pull-request-review-comment",
-		"reply-to-pull-request-review-comment", "dismiss-pull-request-review",
-		"resolve-pull-request-review-thread",
-		"submit-pull-request-review", "set-issue-type", "set-issue-status", "set-issue-field":
-		field, _ := safeOutputPointerFieldValue(safeOutputs, handler.StructField)
-		config := field.Elem()
-		labels := config.FieldByName("RequiredLabels")
-		titlePrefix := config.FieldByName("RequiredTitlePrefix")
-		author := config.FieldByName("RequiredAuthor")
-		if (labels.IsValid() && labels.Len() > 0) || (titlePrefix.IsValid() && titlePrefix.String() != "") || (author.IsValid() && author.String() != "") {
-			permissions.Set(PermissionIssues, PermissionRead)
-		}
-	}
-
-	if len(permissions.permissions) == 0 {
-		return nil
-	}
-	return permissions
+	return nil
 }
 
 func buildMentionResolutionPermissions(safeOutputs *SafeOutputsConfig) *Permissions {
