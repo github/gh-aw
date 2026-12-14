@@ -50,18 +50,7 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 			})
 		},
 	},
-	{
-		Key:         "create-issue",
-		StructField: "CreateIssues",
-		ToolName:    "create_issue",
-		NewConfig:   func() any { return &CreateIssuesConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateIssues") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
+	createIssueHandler,
 	{
 		Key:         "create-agent-session",
 		Aliases:     []string{"create-agent-task"},
@@ -75,168 +64,20 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 			return NewPermissionsIssuesWrite()
 		},
 	},
-	{
-		Key:         "create-discussion",
-		StructField: "CreateDiscussions",
-		ToolName:    "create_discussion",
-		NewConfig:   func() any { return &CreateDiscussionsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateDiscussions") {
-				return nil
-			}
-			return NewPermissionsIssuesWriteDiscussionsWrite()
-		},
-	},
-	{
-		Key:         "update-discussion",
-		StructField: "UpdateDiscussions",
-		ToolName:    "update_discussion",
-		NewConfig:   func() any { return &UpdateDiscussionsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "UpdateDiscussions") {
-				return nil
-			}
-			return NewPermissionsDiscussionsWrite()
-		},
-	},
-	{
-		Key:         "close-discussion",
-		StructField: "CloseDiscussions",
-		ToolName:    "close_discussion",
-		NewConfig:   func() any { return &CloseDiscussionsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CloseDiscussions") {
-				return nil
-			}
-			return NewPermissionsDiscussionsWrite()
-		},
-	},
-	{
-		Key:         "close-issue",
-		StructField: "CloseIssues",
-		ToolName:    "close_issue",
-		NewConfig:   func() any { return &CloseIssuesConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CloseIssues") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "close-pull-request",
-		StructField: "ClosePullRequests",
-		ToolName:    "close_pull_request",
-		NewConfig:   func() any { return &ClosePullRequestsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "ClosePullRequests") {
-				return nil
-			}
-			return NewPermissionsPRWrite()
-		},
-	},
+	createDiscussionHandler,
+	updateDiscussionHandler,
+	closeDiscussionHandler,
+	closeIssueHandler,
+	closePullRequestHandler,
 	markReadyHandler,
 	approveRunHandler,
-	{
-		Key:         "dismiss-pull-request-review",
-		Aliases:     []string{"dismiss-review"},
-		StructField: "DismissPullRequestReview",
-		ToolName:    "dismiss_pull_request_review",
-		NewConfig:   func() any { return &DismissPullRequestReviewConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "DismissPullRequestReview") {
-				return nil
-			}
-			return NewPermissionsPRWrite()
-		},
-	},
-	{
-		Key:         "add-comment",
-		StructField: "AddComments",
-		ToolName:    "add_comment",
-		NewConfig:   func() any { return &AddCommentsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "AddComments") {
-				return nil
-			}
-			return buildAddCommentPermissions(safeOutputs.AddComments)
-		},
-	},
-	{
-		Key:         "create-pull-request",
-		StructField: "CreatePullRequests",
-		ToolName:    "create_pull_request",
-		NewConfig:   func() any { return &CreatePullRequestsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreatePullRequests") {
-				return nil
-			}
-			if getFallbackAsIssue(safeOutputs.CreatePullRequests) {
-				permissions := NewPermissionsContentsWriteIssuesWritePRWrite()
-				if safeOutputs.CreatePullRequests.AllowWorkflows {
-					permissions.Set(PermissionWorkflows, PermissionWrite)
-				}
-				return permissions
-			}
-			permissions := NewPermissionsContentsWritePRWrite()
-			if safeOutputs.CreatePullRequests.AllowWorkflows {
-				permissions.Set(PermissionWorkflows, PermissionWrite)
-			}
-			// close-older-pull-requests requires issues: write to add closing comments
-			if isCloseOlderPullRequestsEnabled(safeOutputs.CreatePullRequests) {
-				permissions.Set(PermissionIssues, PermissionWrite)
-			}
-			return permissions
-		},
-	},
-	{
-		Key:         "create-pull-request-review-comment",
-		StructField: "CreatePullRequestReviewComments",
-		ToolName:    "create_pull_request_review_comment",
-		NewConfig:   func() any { return &CreatePullRequestReviewCommentsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreatePullRequestReviewComments") {
-				return nil
-			}
-			return NewPermissionsPRWrite()
-		},
-	},
-	{
-		Key:         "submit-pull-request-review",
-		StructField: "SubmitPullRequestReview",
-		ToolName:    "submit_pull_request_review",
-		NewConfig:   func() any { return &SubmitPullRequestReviewConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "SubmitPullRequestReview") {
-				return nil
-			}
-			return NewPermissionsPRWrite()
-		},
-	},
-	{
-		Key:         "reply-to-pull-request-review-comment",
-		StructField: "ReplyToPullRequestReviewComment",
-		ToolName:    "reply_to_pull_request_review_comment",
-		NewConfig:   func() any { return &ReplyToPullRequestReviewCommentConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "ReplyToPullRequestReviewComment") {
-				return nil
-			}
-			return NewPermissionsPRWrite()
-		},
-	},
-	{
-		Key:         "resolve-pull-request-review-thread",
-		StructField: "ResolvePullRequestReviewThread",
-		ToolName:    "resolve_pull_request_review_thread",
-		NewConfig:   func() any { return &ResolvePullRequestReviewThreadConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "ResolvePullRequestReviewThread") {
-				return nil
-			}
-			return NewPermissionsPRWrite()
-		},
-	},
+	dismissPullRequestReviewHandler,
+	addCommentHandler,
+	createPullRequestHandler,
+	createPullRequestReviewCommentHandler,
+	submitPullRequestReviewHandler,
+	replyToPullRequestReviewCommentHandler,
+	resolvePullRequestReviewThreadHandler,
 	{
 		Key:         "create-code-scanning-alert",
 		StructField: "CreateCodeScanningAlerts",
@@ -276,178 +117,19 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 			return NewPermissionsChecksWrite()
 		},
 	},
-	{
-		Key:         "add-labels",
-		StructField: "AddLabels",
-		ToolName:    "add_labels",
-		NewConfig:   func() any { return &AddLabelsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "AddLabels") {
-				return nil
-			}
-			return buildAddLabelsPermissions(safeOutputs.AddLabels)
-		},
-	},
-	{
-		Key:         "remove-labels",
-		StructField: "RemoveLabels",
-		ToolName:    "remove_labels",
-		NewConfig:   func() any { return &RemoveLabelsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "RemoveLabels") {
-				return nil
-			}
-			return buildRemoveLabelsPermissions(safeOutputs.RemoveLabels)
-		},
-	},
-	{
-		Key:         "replace-label",
-		StructField: "ReplaceLabel",
-		ToolName:    "replace_label",
-		NewConfig:   func() any { return &ReplaceLabelConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "ReplaceLabel") {
-				return nil
-			}
-			return NewPermissionsIssuesWritePRWrite()
-		},
-	},
-	{
-		Key:         "add-reviewer",
-		StructField: "AddReviewer",
-		ToolName:    "add_reviewer",
-		NewConfig:   func() any { return &AddReviewerConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "AddReviewer") {
-				return nil
-			}
-			return NewPermissionsPRWrite()
-		},
-	},
-	{
-		Key:         "assign-milestone",
-		StructField: "AssignMilestone",
-		ToolName:    "assign_milestone",
-		NewConfig:   func() any { return &AssignMilestoneConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "AssignMilestone") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "assign-to-agent",
-		StructField: "AssignToAgent",
-		ToolName:    "assign_to_agent",
-		NewConfig:   func() any { return &AssignToAgentConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "AssignToAgent") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "assign-to-user",
-		StructField: "AssignToUser",
-		ToolName:    "assign_to_user",
-		NewConfig:   func() any { return &AssignToUserConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "AssignToUser") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "unassign-from-user",
-		StructField: "UnassignFromUser",
-		ToolName:    "unassign_from_user",
-		NewConfig:   func() any { return &UnassignFromUserConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "UnassignFromUser") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "create-issue-artifact",
-		StructField: "CreateIssueArtifact",
-		ToolName:    "create_issue_artifact",
-		NewConfig:   func() any { return &CreateIssueArtifactConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateIssueArtifact") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "update-issue",
-		StructField: "UpdateIssues",
-		ToolName:    "update_issue",
-		NewConfig:   func() any { return &UpdateIssuesConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "UpdateIssues") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "update-pull-request",
-		StructField: "UpdatePullRequests",
-		ToolName:    "update_pull_request",
-		NewConfig:   func() any { return &UpdatePullRequestsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "UpdatePullRequests") {
-				return nil
-			}
-			if safeOutputs.UpdatePullRequests.UpdateBranch != nil && *safeOutputs.UpdatePullRequests.UpdateBranch {
-				return NewPermissionsContentsWritePRWrite()
-			}
-			return NewPermissionsPRWrite()
-		},
-	},
-	{
-		Key:         "merge-pull-request",
-		StructField: "MergePullRequest",
-		ToolName:    "merge_pull_request",
-		NewConfig:   func() any { return &MergePullRequestConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "MergePullRequest") {
-				return nil
-			}
-			permissions := NewPermissionsContentsWritePRWrite()
-			// Branch-policy check requirements are discovered at runtime.
-			permissions.Set(PermissionChecks, PermissionRead)
-			return permissions
-		},
-	},
-	{
-		Key:         "push-to-pull-request-branch",
-		StructField: "PushToPullRequestBranch",
-		ToolName:    "push_to_pull_request_branch",
-		NewConfig:   func() any { return &PushToPullRequestBranchConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "PushToPullRequestBranch") {
-				return nil
-			}
-			permissions := NewPermissions()
-			if getPushFallbackAsPullRequest(safeOutputs.PushToPullRequestBranch) {
-				permissions.Merge(NewPermissionsContentsWritePRWrite())
-			} else {
-				permissions.Merge(NewPermissionsContentsWrite())
-				permissions.Set(PermissionPullRequests, PermissionRead)
-			}
-			if safeOutputs.PushToPullRequestBranch.AllowWorkflows {
-				permissions.Set(PermissionWorkflows, PermissionWrite)
-			}
-			return permissions
-		},
-	},
+	addLabelsHandler,
+	removeLabelsHandler,
+	replaceLabelHandler,
+	addReviewerHandler,
+	assignMilestoneHandler,
+	assignToAgentHandler,
+	assignToUserHandler,
+	unassignFromUserHandler,
+	createIssueArtifactHandler,
+	updateIssueHandler,
+	updatePullRequestHandler,
+	mergePullRequestHandler,
+	pushToPullRequestBranchHandler,
 	{
 		Key:         "upload-asset",
 		StructField: "UploadAssets",
@@ -512,33 +194,8 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 			return NewPermissionsOrganizationProjWrite()
 		},
 	},
-	{
-		Key:         "link-sub-issue",
-		StructField: "LinkSubIssue",
-		ToolName:    "link_sub_issue",
-		NewConfig:   func() any { return &LinkSubIssueConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "LinkSubIssue") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "hide-comment",
-		StructField: "HideComment",
-		ToolName:    "hide_comment",
-		NewConfig:   func() any { return &HideCommentConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "HideComment") {
-				return nil
-			}
-			if safeOutputs.HideComment.Discussions != nil && *safeOutputs.HideComment.Discussions {
-				return NewPermissionsIssuesWriteDiscussionsWrite()
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
+	linkSubIssueHandler,
+	hideCommentHandler,
 	{
 		Key:         "dispatch-workflow",
 		StructField: "DispatchWorkflow",
@@ -577,42 +234,9 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 		ToolName:    "report_missing_data",
 		Builtin:     true,
 	},
-	{
-		Key:         "set-issue-status",
-		StructField: "SetIssueStatus",
-		ToolName:    "set_issue_status",
-		NewConfig:   func() any { return &SetIssueStatusConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "SetIssueStatus") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "set-issue-type",
-		StructField: "SetIssueType",
-		ToolName:    "set_issue_type",
-		NewConfig:   func() any { return &SetIssueTypeConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "SetIssueType") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "set-issue-field",
-		StructField: "SetIssueField",
-		ToolName:    "set_issue_field",
-		NewConfig:   func() any { return &SetIssueFieldConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "SetIssueField") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
+	setIssueStatusHandler,
+	setIssueTypeHandler,
+	setIssueFieldHandler,
 	{
 		Key:         "noop",
 		StructField: "NoOp",

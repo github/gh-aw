@@ -1,12 +1,24 @@
 package workflow
 
-// assignmentHandlerRegistry contains assignment and agent session handler builders.
-var assignmentHandlerRegistry = map[string]handlerBuilder{
-	"assign_to_agent": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.AssignToAgent == nil {
-			return nil
+var assignToAgentHandler = staticSafeOutput[AssignToAgentConfig]{
+	key: "assign-to-agent", fieldName: "AssignToAgent", toolName: "assign_to_agent",
+	field: func(cfg *SafeOutputsConfig) **AssignToAgentConfig { return &cfg.AssignToAgent },
+	base:  (*AssignToAgentConfig).safeOutputBase,
+	parse: (*Compiler).parseAssignToAgentConfig,
+	outputs: map[string]string{
+		"assign_to_agent_assigned":               "assign_to_agent_assigned",
+		"assign_to_agent_assignment_errors":      "assign_to_agent_assignment_errors",
+		"assign_to_agent_assignment_error_count": "assign_to_agent_assignment_error_count",
+	},
+	constraints: assignToAgentConstraints,
+	repoTarget:  (*AssignToAgentConfig).repoTarget,
+	permissions: func(c *AssignToAgentConfig, staged bool) *Permissions {
+		if staged {
+			return stagedFilterReads(len(c.RequiredLabels) > 0)
 		}
-		c := cfg.AssignToAgent
+		return NewPermissionsIssuesWrite()
+	},
+	build: func(_ *SafeOutputsConfig, c *AssignToAgentConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("name", c.DefaultAgent).
@@ -28,11 +40,23 @@ var assignmentHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"assign_to_user": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.AssignToUser == nil {
-			return nil
+}.descriptor()
+
+var assignToUserHandler = staticSafeOutput[AssignToUserConfig]{
+	key: "assign-to-user", fieldName: "AssignToUser", toolName: "assign_to_user",
+	field:           func(cfg *SafeOutputsConfig) **AssignToUserConfig { return &cfg.AssignToUser },
+	base:            (*AssignToUserConfig).safeOutputBase,
+	parse:           (*Compiler).parseAssignToUserConfig,
+	managerOptional: true,
+	outputs:         map[string]string{"assign_to_user_assigned": "assigned"},
+	repoTarget:      (*AssignToUserConfig).repoTarget,
+	permissions: func(c *AssignToUserConfig, staged bool) *Permissions {
+		if staged {
+			return stagedFilterReads(c.hasIssueFilters())
 		}
-		c := cfg.AssignToUser
+		return NewPermissionsIssuesWrite()
+	},
+	build: func(_ *SafeOutputsConfig, c *AssignToUserConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddStringSlice("allowed", c.Allowed).
@@ -46,11 +70,22 @@ var assignmentHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"unassign_from_user": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.UnassignFromUser == nil {
-			return nil
+}.descriptor()
+
+var unassignFromUserHandler = staticSafeOutput[UnassignFromUserConfig]{
+	key: "unassign-from-user", fieldName: "UnassignFromUser", toolName: "unassign_from_user",
+	field:           func(cfg *SafeOutputsConfig) **UnassignFromUserConfig { return &cfg.UnassignFromUser },
+	base:            (*UnassignFromUserConfig).safeOutputBase,
+	parse:           (*Compiler).parseUnassignFromUserConfig,
+	managerOptional: true,
+	repoTarget:      (*UnassignFromUserConfig).repoTarget,
+	permissions: func(c *UnassignFromUserConfig, staged bool) *Permissions {
+		if staged {
+			return stagedFilterReads(c.hasIssueFilters())
 		}
-		c := cfg.UnassignFromUser
+		return NewPermissionsIssuesWrite()
+	},
+	build: func(_ *SafeOutputsConfig, c *UnassignFromUserConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddStringSlice("allowed", c.Allowed).
@@ -64,6 +99,9 @@ var assignmentHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
+}.descriptor()
+
+var assignmentHandlerRegistry = map[string]handlerBuilder{
 	"create_agent_session": func(cfg *SafeOutputsConfig) map[string]any {
 		if cfg.CreateAgentSessions == nil {
 			return nil

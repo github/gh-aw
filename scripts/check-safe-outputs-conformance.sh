@@ -456,24 +456,16 @@ from pathlib import Path
 
 schema = json.loads(Path("pkg/parser/schemas/main_workflow_schema.json").read_text())
 structs = {}
-handler_fields = {}
+handler_fields = set()
 
 for path in Path("pkg/workflow").glob("*.go"):
     if path.name.endswith("_test.go"):
         continue
     content = path.read_text()
+    if path.name == "safe_output_handlers.go" or "staticSafeOutput[" in content:
+        handler_fields.update(re.findall(r'\b(?:StructField|fieldName):\s*"(\w+)"', content))
     for match in re.finditer(r"(?ms)^type\s+(\w+)\s+struct\s*\{(.*?)^\}", content):
         structs[match.group(1)] = match.group(2)
-
-handlers = Path("pkg/workflow/safe_output_handlers.go").read_text()
-handler_key = None
-for line in handlers.splitlines():
-    key_match = re.search(r'Key:\s*"([^"]+)"', line)
-    if key_match:
-        handler_key = key_match.group(1)
-    field_match = re.search(r'StructField:\s*"([^"]+)"', line)
-    if field_match and handler_key:
-        handler_fields[field_match.group(1)] = handler_key
 
 compiler_populated_fields = {
     "safe-outputs.call-workflow.workflow_files",

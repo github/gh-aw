@@ -55,9 +55,6 @@ func handlerSupportsPerHandlerGitHubAppToken(handlerKey string) bool {
 // Each entry is keyed by the handler name used in GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG
 // and returns a config map (nil means the handler is disabled).
 var handlerRegistry = mergeHandlerMaps(
-	issueHandlerRegistry,
-	discussionHandlerRegistry,
-	pullRequestHandlerRegistry,
 	workflowHandlerRegistry,
 	projectHandlerRegistry,
 	assignmentHandlerRegistry,

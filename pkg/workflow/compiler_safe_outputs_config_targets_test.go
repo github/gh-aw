@@ -220,7 +220,7 @@ func TestMarshalSafeOutputsConfigPreservesTemplatableExpressionOperators(t *test
 }
 
 func TestSetIssueStatusTargetExpressionIsSerializedAsOneJSONValue(t *testing.T) {
-	config := issueHandlerRegistry["set_issue_status"](&SafeOutputsConfig{
+	config := handlerRegistry["set_issue_status"](&SafeOutputsConfig{
 		SetIssueStatus: &SetIssueStatusConfig{
 			Target:     "${{ inputs.issue_target }}",
 			AllowClose: true,

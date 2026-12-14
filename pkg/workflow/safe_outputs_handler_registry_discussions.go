@@ -1,12 +1,21 @@
 package workflow
 
-// discussionHandlerRegistry contains discussion lifecycle handler builders.
-var discussionHandlerRegistry = map[string]handlerBuilder{
-	"create_discussion": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CreateDiscussions == nil {
-			return nil
+var createDiscussionHandler = staticSafeOutput[CreateDiscussionsConfig]{
+	key: "create-discussion", fieldName: "CreateDiscussions", toolName: "create_discussion",
+	field:       func(cfg *SafeOutputsConfig) **CreateDiscussionsConfig { return &cfg.CreateDiscussions },
+	base:        (*CreateDiscussionsConfig).safeOutputBase,
+	parse:       (*Compiler).parseCreateDiscussionsConfig,
+	constraints: createDiscussionConstraints,
+	repoTarget: func(c *CreateDiscussionsConfig) *repoTargetConfig {
+		return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
+	},
+	permissions: func(_ *CreateDiscussionsConfig, staged bool) *Permissions {
+		if staged {
+			return stagedReads(PermissionDiscussions)
 		}
-		c := cfg.CreateDiscussions
+		return NewPermissionsIssuesWriteDiscussionsWrite()
+	},
+	build: func(cfg *SafeOutputsConfig, c *CreateDiscussionsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("category", c.Category).
@@ -27,11 +36,22 @@ var discussionHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"close_discussion": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CloseDiscussions == nil {
-			return nil
+}.descriptor()
+
+var closeDiscussionHandler = staticSafeOutput[CloseDiscussionsConfig]{
+	key: "close-discussion", fieldName: "CloseDiscussions", toolName: "close_discussion",
+	field:       func(cfg *SafeOutputsConfig) **CloseDiscussionsConfig { return &cfg.CloseDiscussions },
+	base:        (*CloseDiscussionsConfig).safeOutputBase,
+	parse:       (*Compiler).parseCloseDiscussionsConfig,
+	constraints: closeDiscussionConstraints,
+	repoTarget:  (*CloseDiscussionsConfig).repoTarget,
+	permissions: func(_ *CloseDiscussionsConfig, staged bool) *Permissions {
+		if staged {
+			return stagedReads(PermissionDiscussions)
 		}
-		c := cfg.CloseDiscussions
+		return NewPermissionsDiscussionsWrite()
+	},
+	build: func(_ *SafeOutputsConfig, c *CloseDiscussionsConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("target", c.Target).
@@ -44,11 +64,22 @@ var discussionHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"update_discussion": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.UpdateDiscussions == nil {
+}.descriptor()
+
+var updateDiscussionHandler = staticSafeOutput[UpdateDiscussionsConfig]{
+	key: "update-discussion", fieldName: "UpdateDiscussions", toolName: "update_discussion",
+	field:       func(cfg *SafeOutputsConfig) **UpdateDiscussionsConfig { return &cfg.UpdateDiscussions },
+	base:        (*UpdateDiscussionsConfig).safeOutputBase,
+	parse:       (*Compiler).parseUpdateDiscussionsConfig,
+	constraints: updateDiscussionConstraints,
+	repoTarget:  (*UpdateDiscussionsConfig).repoTarget,
+	permissions: func(_ *UpdateDiscussionsConfig, staged bool) *Permissions {
+		if staged {
 			return nil
 		}
-		c := cfg.UpdateDiscussions
+		return NewPermissionsDiscussionsWrite()
+	},
+	build: func(cfg *SafeOutputsConfig, c *UpdateDiscussionsConfig) map[string]any {
 		builder := newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("target", c.Target)
@@ -71,4 +102,4 @@ var discussionHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-}
+}.descriptor()

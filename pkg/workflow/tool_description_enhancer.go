@@ -13,47 +13,8 @@ var toolDescriptionEnhancerLog = logger.New("workflow:tool_description_enhancer"
 type toolConstraintBuilder func(*SafeOutputsConfig) []string
 
 var toolConstraintBuilders = map[string]toolConstraintBuilder{
-	"create_issue": func(safeOutputs *SafeOutputsConfig) []string { return createIssueConstraints(safeOutputs.CreateIssues) },
-	"set_issue_status": func(safeOutputs *SafeOutputsConfig) []string {
-		return setIssueStatusConstraints(safeOutputs.SetIssueStatus)
-	},
-	"set_issue_field": func(safeOutputs *SafeOutputsConfig) []string {
-		return setIssueFieldConstraints(safeOutputs.SetIssueField)
-	},
 	"create_agent_session": func(safeOutputs *SafeOutputsConfig) []string {
 		return createAgentSessionConstraints(safeOutputs.CreateAgentSessions)
-	},
-	"create_discussion": func(safeOutputs *SafeOutputsConfig) []string {
-		return createDiscussionConstraints(safeOutputs.CreateDiscussions)
-	},
-	"close_discussion": func(safeOutputs *SafeOutputsConfig) []string {
-		return closeDiscussionConstraints(safeOutputs.CloseDiscussions)
-	},
-	"update_discussion": func(safeOutputs *SafeOutputsConfig) []string {
-		return updateDiscussionConstraints(safeOutputs.UpdateDiscussions)
-	},
-	"close_issue": func(safeOutputs *SafeOutputsConfig) []string { return closeIssueConstraints(safeOutputs.CloseIssues) },
-	"close_pull_request": func(safeOutputs *SafeOutputsConfig) []string {
-		return closePullRequestConstraints(safeOutputs.ClosePullRequests)
-	},
-	"add_comment": func(safeOutputs *SafeOutputsConfig) []string { return addCommentConstraints(safeOutputs.AddComments) },
-	"create_pull_request": func(safeOutputs *SafeOutputsConfig) []string {
-		return createPullRequestConstraints(safeOutputs.CreatePullRequests)
-	},
-	"create_pull_request_review_comment": func(safeOutputs *SafeOutputsConfig) []string {
-		return createPullRequestReviewCommentConstraints(safeOutputs.CreatePullRequestReviewComments)
-	},
-	"submit_pull_request_review": func(safeOutputs *SafeOutputsConfig) []string {
-		return submitPullRequestReviewConstraints(safeOutputs.SubmitPullRequestReview)
-	},
-	"reply_to_pull_request_review_comment": func(safeOutputs *SafeOutputsConfig) []string {
-		return replyToPullRequestReviewCommentConstraints(safeOutputs.ReplyToPullRequestReviewComment)
-	},
-	"dismiss_pull_request_review": func(safeOutputs *SafeOutputsConfig) []string {
-		return dismissPullRequestReviewConstraints(safeOutputs.DismissPullRequestReview)
-	},
-	"resolve_pull_request_review_thread": func(safeOutputs *SafeOutputsConfig) []string {
-		return resolvePullRequestReviewThreadConstraints(safeOutputs.ResolvePullRequestReviewThread)
 	},
 	"create_code_scanning_alert": func(safeOutputs *SafeOutputsConfig) []string {
 		return createCodeScanningAlertConstraints(safeOutputs.CreateCodeScanningAlerts)
@@ -61,45 +22,11 @@ var toolConstraintBuilders = map[string]toolConstraintBuilder{
 	"create_check_run": func(safeOutputs *SafeOutputsConfig) []string {
 		return createCheckRunConstraints(safeOutputs.CreateCheckRun)
 	},
-	"add_labels": func(safeOutputs *SafeOutputsConfig) []string { return addLabelsConstraints(safeOutputs.AddLabels) },
-	"remove_labels": func(safeOutputs *SafeOutputsConfig) []string {
-		return removeLabelsConstraints(safeOutputs.RemoveLabels)
-	},
-	"replace_label": func(safeOutputs *SafeOutputsConfig) []string {
-		return replaceLabelConstraints(safeOutputs.ReplaceLabel)
-	},
-	"add_reviewer": func(safeOutputs *SafeOutputsConfig) []string { return addReviewerConstraints(safeOutputs.AddReviewer) },
-	"update_issue": func(safeOutputs *SafeOutputsConfig) []string { return updateIssueConstraints(safeOutputs.UpdateIssues) },
-	"create_issue_artifact": func(safeOutputs *SafeOutputsConfig) []string {
-		return buildConstraints(safeOutputs.CreateIssueArtifact, func(config *CreateIssueArtifactConfig, constraints *[]string) {
-			appendTargetConstraint(constraints, config.Target)
-			appendMaxConstraint(constraints, config.Max, "Maximum %d artifact(s) can be created.")
-			*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes.", config.MaxSize))
-			if len(config.AllowedTypes) > 0 {
-				*constraints = append(*constraints, "Allowed artifact types: "+strings.Join(config.AllowedTypes, ", ")+".")
-			}
-		})
-	},
-	"update_pull_request": func(safeOutputs *SafeOutputsConfig) []string {
-		return updatePullRequestConstraints(safeOutputs.UpdatePullRequests)
-	},
-	"push_to_pull_request_branch": func(safeOutputs *SafeOutputsConfig) []string {
-		return pushToPullRequestBranchConstraints(safeOutputs.PushToPullRequestBranch)
-	},
 	"upload_asset": func(safeOutputs *SafeOutputsConfig) []string { return uploadAssetConstraints(safeOutputs.UploadAssets) },
 	"update_release": func(safeOutputs *SafeOutputsConfig) []string {
 		return updateReleaseConstraints(safeOutputs.UpdateRelease)
 	},
 	"report_missing_tool": func(safeOutputs *SafeOutputsConfig) []string { return missingToolConstraints(safeOutputs.MissingTool) },
-	"link_sub_issue": func(safeOutputs *SafeOutputsConfig) []string {
-		return linkSubIssueConstraints(safeOutputs.LinkSubIssue)
-	},
-	"assign_milestone": func(safeOutputs *SafeOutputsConfig) []string {
-		return assignMilestoneConstraints(safeOutputs.AssignMilestone)
-	},
-	"assign_to_agent": func(safeOutputs *SafeOutputsConfig) []string {
-		return assignToAgentConstraints(safeOutputs.AssignToAgent)
-	},
 	"update_project": func(safeOutputs *SafeOutputsConfig) []string {
 		return updateProjectConstraints(safeOutputs.UpdateProjects)
 	},
@@ -637,5 +564,16 @@ func createProjectStatusUpdateConstraints(config *CreateProjectStatusUpdateConfi
 	return buildConstraints(config, func(config *CreateProjectStatusUpdateConfig, constraints *[]string) {
 		appendMaxConstraint(constraints, config.Max, "Maximum %d status update(s) can be created.")
 		appendStringConstraint(constraints, config.Project, "Configured project URL for project/token setup; each status update still requires its own project field: %q.")
+	})
+}
+
+func createIssueArtifactConstraints(cfg *CreateIssueArtifactConfig) []string {
+	return buildConstraints(cfg, func(config *CreateIssueArtifactConfig, constraints *[]string) {
+		appendTargetConstraint(constraints, config.Target)
+		appendMaxConstraint(constraints, config.Max, "Maximum %d artifact(s) can be created.")
+		*constraints = append(*constraints, fmt.Sprintf("Maximum artifact body size: %d UTF-8 bytes.", config.MaxSize))
+		if len(config.AllowedTypes) > 0 {
+			*constraints = append(*constraints, "Allowed artifact types: "+strings.Join(config.AllowedTypes, ", ")+".")
+		}
 	})
 }

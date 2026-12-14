@@ -34,6 +34,25 @@ func TestTypedSafeOutputOrder(t *testing.T) {
 	require.Contains(t, sections[0].Content, "mark_pull_request_as_ready_for_review(max:2), approve_workflow_run(max:3)")
 }
 
+func TestTypedSafeOutputMaxAcrossFamilies(t *testing.T) {
+	cfg := NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+		"create-issue":          map[string]any{"max": 0},
+		"create-issue-artifact": map[string]any{"max-size": "bad-size", "max": 0},
+		"create-discussion":     map[string]any{"max": 0},
+		"create-check-run":      map[string]any{"max": 0},
+		"add-reviewer":          map[string]any{"max": 0},
+	}})
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.add-reviewer: max")
+	cfg.AddReviewer = nil
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.create-check-run: max")
+	cfg.CreateCheckRun = nil
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.create-discussion: max")
+	cfg.CreateDiscussions = nil
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.create-issue-artifact.max-size:")
+	cfg.CreateIssueArtifact = nil
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.create-issue: max")
+}
+
 func TestValidateSafeOutputsMax(t *testing.T) {
 	t.Run("nil config is valid", func(t *testing.T) {
 		err := validateSafeOutputsMax(nil)
