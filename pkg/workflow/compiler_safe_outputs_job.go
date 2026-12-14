@@ -112,7 +112,7 @@ func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(job *Job, data *Workflo
 	job.Steps = append(job.Steps, c.buildSafeOutputsSetupSteps(data)...)
 	job.Steps = append(job.Steps, c.buildSafeOutputsDownloadSteps(data, agentArtifactPrefix)...)
 	if !isWorkQueueEnabled(data) && usesPatchesAndCheckouts(data.SafeOutputs) {
-		job.appendOwnedCheckoutSteps(c.buildSharedPRCheckoutSteps(data))
+		c.appendSharedPRCheckoutSteps(job, data)
 	}
 	controls, err := c.buildWorkQueueControlProcessingStep(data)
 	if err != nil {
@@ -121,7 +121,7 @@ func (c *Compiler) buildSafeOutputsSetupAndDownloadSteps(job *Job, data *Workflo
 	job.Steps = append(job.Steps, controls...)
 	if isWorkQueueEnabled(data) && usesPatchesAndCheckouts(data.SafeOutputs) {
 		consolidatedSafeOutputsJobLog.Print("Adding shared checkout step for PR operations after claim reconciliation")
-		job.appendOwnedCheckoutSteps(c.buildSharedPRCheckoutSteps(data))
+		c.appendSharedPRCheckoutSteps(job, data)
 	}
 
 	// Configure GH_HOST for GHES/GHEC compatibility.

@@ -33,7 +33,7 @@ func (c *Compiler) generateOTLPTelemetrySteps(yaml *strings.Builder, data *Workf
 	}
 }
 
-func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData, origins *[]checkoutStepRange) (*CheckoutManager, bool, error) {
+func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *WorkflowData, origins *[]stepFragmentPosition) (*CheckoutManager, bool, error) {
 	c.generateOTLPTelemetrySteps(yaml, data)
 
 	// Add pre-steps before checkout and the subsequent built-in steps in this agent job.
@@ -88,7 +88,7 @@ func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *
 // as job outputs (runner v2.308+). Minting here makes the token available as
 // steps.checkout-app-token-{index}.outputs.token within the same job, just like the
 // github-mcp-app-token pattern.
-func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool, origins *[]checkoutStepRange) {
+func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder, data *WorkflowData, checkoutMgr *CheckoutManager, needsCheckout bool, origins *[]stepFragmentPosition) {
 	// When the default workspace checkout is not emitted, its app-token minting step
 	// must be skipped too: nothing references the token, so minting it would grant an
 	// unused token despite the user's explicit opt-out.

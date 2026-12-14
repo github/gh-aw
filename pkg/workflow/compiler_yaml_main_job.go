@@ -6,7 +6,7 @@ import (
 
 // generateMainJobSteps generates the complete sequence of steps for the main agent execution job
 // This is the heart of the workflow, orchestrating all steps from checkout through AI execution to artifact upload
-func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowData, origins *[]checkoutStepRange) error {
+func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowData, origins *[]stepFragmentPosition) error {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.Name)
 	if err := prepareDetectionCheckoutStepIDs(data); err != nil {
 		return err

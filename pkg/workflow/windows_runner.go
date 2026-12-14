@@ -62,7 +62,7 @@ func isWindowsWSLRunner(runsOn string) bool {
 	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(runsOn), "runs-on:")) == "windows-latest"
 }
 
-func renderStepForRunnerWithOrigins(jobYAML, runsOn, jobName string, origins []bool) (string, []bool) {
+func renderStepForRunnerWithOrigins(jobYAML, runsOn, jobName string, origins []int) (string, []int) {
 	if !isWindowsWSLRunner(runsOn) {
 		return jobYAML, origins
 	}
@@ -84,12 +84,12 @@ func renderStepForRunnerWithOrigins(jobYAML, runsOn, jobName string, origins []b
 		return jobYAML, renderedOrigins
 	}
 	if renderedOrigins != nil {
-		renderedOrigins = slices.Insert(renderedOrigins, 0, false)
+		renderedOrigins = slices.Insert(renderedOrigins, 0, 0)
 	}
 	return jobYAML[:headerEnd] + windowsWSLBootstrapStep + renderedSteps, renderedOrigins
 }
 
-func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, origins []bool) (string, bool, []bool) {
+func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, origins []int) (string, bool, []int) {
 	var steps []string
 	var currentStep strings.Builder
 	for _, line := range strings.SplitAfter(stepsYAML, "\n") {
@@ -109,13 +109,17 @@ func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, orig
 	}
 
 	var renderedSteps strings.Builder
-	var renderedOrigins []bool
+	var renderedOrigins []int
 	// If the renderer's physical boundaries disagree with the parsed sequence,
 	// leave provenance unavailable so final lint reports the mismatch.
 	trackOrigins := origins != nil && len(origins) == len(steps)
+	line := 1
 	for i, step := range steps {
 		if trackOrigins {
-			renderedOrigins = append(renderedOrigins, origins[i]) //nolint:uncheckedsliceindex // The lengths match above.
+			origin := origins[i] //nolint:uncheckedsliceindex // The lengths match above.
+			trackOrigins = origin == 0 || origin == line
+			renderedOrigins = append(renderedOrigins, origin)
+			line += strings.Count(step, "\n")
 		}
 		step = rewriteWindowsSetupActionPath(step)
 		step = rewriteWindowsActionTempPath(step)
@@ -124,11 +128,14 @@ func renderWindowsSteps(stepsYAML string, jobEnvironmentVariables []string, orig
 			renderedSteps.WriteString(step)
 			renderedSteps.WriteString(windowsWSLNodeBootstrapStep(nodeSetupID))
 			if trackOrigins {
-				renderedOrigins = append(renderedOrigins, false)
+				renderedOrigins = append(renderedOrigins, 0)
 			}
 			continue
 		}
 		renderedSteps.WriteString(renderWindowsPOSIXRunStep(step, jobEnvironmentVariables))
+	}
+	if !trackOrigins {
+		renderedOrigins = nil
 	}
 	return renderedSteps.String(), true, renderedOrigins
 }

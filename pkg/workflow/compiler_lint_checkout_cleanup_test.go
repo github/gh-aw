@@ -53,15 +53,15 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler(WithLint(true))
-			var generated strings.Builder
-			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{
-				Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{Path: tc.path, CleanGitCredentials: true}}}},
-			}, nil)
-			require.NoError(t, err)
-			block := generated.String()
+			manager := NewCheckoutManager([]*CheckoutConfig{{Path: tc.path, CleanGitCredentials: true}})
+			steps := manager.GenerateDefaultCheckoutStep(false, "", compiler.getActionPin)
+			steps = append(steps, manager.GenerateAdditionalCheckoutSteps(compiler.getActionPin)...)
 			if tc.old != "" {
-				block = strings.Replace(block, tc.old, tc.replacement, 1)
+				for i, step := range steps {
+					steps[i] = strings.Replace(step, tc.old, tc.replacement, 1)
+				}
 			}
+			block := strings.Join(steps, "")
 			job := tc.job
 			if job == "" {
 				job = "agent"
@@ -73,7 +73,7 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			if tc.noProvenance {
 				assembled.Steps = append(assembled.Steps, block)
 			} else {
-				assembled.appendOwnedCheckoutSteps([]string{block})
+				assembled.appendOwnedCheckoutSteps(steps)
 			}
 			assembled.Steps = append(assembled.Steps, tc.after)
 			source := renderCheckoutLintTestJob(t, compiler, assembled)
@@ -116,7 +116,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			}
 			compiler := NewCompiler()
 			var generated strings.Builder
-			var origins []checkoutStepRange
+			var origins []stepFragmentPosition
 			_, _, err := compiler.generateInitialAndCheckoutSteps(&generated, &WorkflowData{Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: configs}}}, &origins)
 			require.NoError(t, err)
 			block := generated.String()
@@ -125,7 +125,7 @@ func TestCompilerLintVerifiedCleanupMultiRepo(t *testing.T) {
 			}
 			require.Equal(t, 3, strings.Count(block, "persist-credentials: true"))
 			require.Equal(t, 3, strings.Count(block, "verify_git_credentials.sh"))
-			job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", Steps: []string{block}, checkoutStepRanges: origins}
+			job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest", Steps: []string{block}, checkoutStepStarts: origins}
 			graph, err := actions.Parse([]byte(renderCheckoutLintTestJob(t, compiler, job)))
 			require.NoError(t, err)
 			exempt, err := compiler.artipackedCheckoutLintPaths(graph)
@@ -188,8 +188,13 @@ Maintain the repository.
 	unlinted, err := os.ReadFile(lockPath)
 	require.NoError(t, err)
 	require.Equal(t, string(lock), string(unlinted), "lint filtering must not alter runtime YAML")
-	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ncheckout: false\ntools:\n  github: false\n---\nNo checkout.\n"), 0o600))
+	authored := "pre-steps:\n  - name: Checkout repository (gh-aw default)\n    uses: " + compiler.getActionPin("actions/checkout") +
+		"\n    with:\n      persist-credentials: true\n"
+	require.NoError(t, os.WriteFile(path, []byte(strings.Replace(source, "tools:\n", authored+"tools:\n", 1)), 0o600))
 	compiler.lint = true
+	require.NoError(t, compiler.CompileWorkflow(path))
+	require.Equal(t, 1, compiler.GetWarningCount(), "the authored checkout copy still warns")
+	require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\ncheckout: false\ntools:\n  github: false\n---\nNo checkout.\n"), 0o600))
 	require.NoError(t, compiler.CompileWorkflow(path))
 	job, ok = compiler.jobManager.GetJob("agent")
 	require.True(t, ok)

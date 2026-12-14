@@ -19,7 +19,7 @@ func (c *Compiler) artipackedCheckoutLintPaths(graph *actions.Workflow) (map[str
 			continue
 		}
 		assembled, ok := c.jobManager.GetJob(string(job.ID))
-		if !ok || len(assembled.checkoutStepRanges) == 0 {
+		if !ok || len(assembled.checkoutStepStarts) == 0 {
 			continue
 		}
 		owned := assembled.emittedCheckoutOrigins
@@ -30,7 +30,7 @@ func (c *Compiler) artipackedCheckoutLintPaths(graph *actions.Workflow) (map[str
 		}
 		for i, step := range job.Steps {
 			raw, ok := step.(actions.RawStep)
-			if !owned[i] || !ok { //nolint:uncheckedsliceindex // The sequence lengths match.
+			if owned[i] == 0 || !ok { //nolint:uncheckedsliceindex // The sequence lengths match.
 				continue
 			}
 			uses, _ := raw.Fields["uses"].(string)
@@ -39,7 +39,7 @@ func (c *Compiler) artipackedCheckoutLintPaths(graph *actions.Workflow) (map[str
 				continue
 			}
 			if job.ID == actions.JobID(constants.AgentJobName) &&
-				(!checkoutWithinCleanupDiscovery(with) || i+1 >= len(owned) || !owned[i+1] || !isVerifiedCheckoutCleanup(job.Steps[i+1])) { //nolint:uncheckedsliceindex // The next step is checked against both sequence lengths.
+				(!checkoutWithinCleanupDiscovery(with) || i+1 >= len(owned) || owned[i+1] == 0 || !isVerifiedCheckoutCleanup(job.Steps[i+1])) { //nolint:uncheckedsliceindex // The next step is checked against both sequence lengths.
 				continue
 			}
 			paths[fmt.Sprintf("jobs.%s.steps[%d].with.persist-credentials", job.ID, i)] = struct{}{}
