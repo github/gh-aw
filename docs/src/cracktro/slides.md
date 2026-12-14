@@ -1945,7 +1945,7 @@ ranked: 2026-12-06
 why: Memorability: repeats BYOK's engine/provider-swap message right next to it; slogan title rather than a finding.
 fix: Side-by-side race / strike-out in a Code ↔ consequence split: diff the two front-matter lines while the guardrail layers stay lit; title 'Two lines swap the agent; the guardrails don't move'.
 
-### Bring your own key {#bring-your-own-key}
+### Your key reaches the proxy, never the agent {#bring-your-own-key}
 
 #### Notes
 
@@ -1953,18 +1953,30 @@ illustrative
 
 #### Summary
 
-Bring your own key separates the workflow, engine, model, provider endpoint, credential and bill: keys stay in repository secrets or keyless OIDC, only the AWF API proxy holds them, and the provider account behind the credential pays for inference.
+With bring your own key, the credential travels from a repository secret or keyless OIDC token through the Actions job to the AWF API proxy and stops there: the agent container gets only a dummy key, the proxy adds the real one to each model call, and the provider account behind the key pays for inference.
 
 #### Keywords
 
-BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, COPILOT_PROVIDER_WIRE_API, engine.env, model-provider, COPILOT_PROVIDER_WIRE_MODEL, OpenAI-compatible, router, gateway, LLM gateway, vendor-neutral, myrouter, MYROUTER_API_KEY, endpoint, allow-list, Anthropic, ANTHROPIC_API_KEY, copilot-requests, COPILOT_GITHUB_TOKEN, OIDC, workload identity federation, WIF, engine.auth, id-token, API proxy, AWF, credentials, secrets, gh aw secrets set, billing, AI Credits, inference, show evidence
+BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, engine.env, engine.auth, OpenAI-compatible, router, gateway, vendor-neutral, myrouter, endpoint, OIDC, keyless, id-token, API proxy, AWF, sidecar, dummy key, agent container, sandbox, credentials, secrets, billing, who pays, inference, Actions minutes, show evidence
 
 #### Captions
 
-- Can we run agentic workflows on our own model provider and our own contract?
-- Yes. The workflow, engine and model stay separate from the provider endpoint, the credential and the bill.
-- So where does the key live, and does the agent ever see it?
-- It lives in repository secrets or comes from keyless OIDC. Only the API proxy holds it, and the account behind the key pays.
+- Bring your own key raises one question: where does the key go?
+- It starts as a repository secret, or a keyless OIDC token minted for the run.
+- The Actions job hands it to the AWF API proxy, a sidecar outside the sandbox.
+- The agent never gets it. Its container holds only a dummy key, and the proxy adds the real one to each model call.
+- The provider account behind the key pays for inference, while Actions minutes stay with the repository owner.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey, reveal
+techniques: flow-diagram, custom:key-token-path
+composition: single
+animation: staged-transition
+devices: annotation, highlight, evidence-drill
+continuity: one key token travels the same five-node path each step; the sandbox wall stays put so the stop reads as the Peak
 
 #### Rank
 
