@@ -39,8 +39,8 @@ var modelRoutingEngineNativeProviders = map[string]string{
 }
 
 func modelRoutingAliasMap(data *WorkflowData) map[string][]string {
-	if data != nil && len(data.ModelMappings) > 0 {
-		return data.ModelMappings
+	if data != nil && len(data.Slices.ModelPolicy.Aliases) > 0 {
+		return data.Slices.ModelPolicy.Aliases
 	}
 	return getBuiltinOnlyAliasMap()
 }
@@ -50,7 +50,7 @@ func workflowProviderModelIDs(data *WorkflowData, provider string) map[string]an
 	if data == nil {
 		return nil
 	}
-	providers, ok := data.ModelCosts["providers"].(map[string]any)
+	providers, ok := data.Slices.ModelPolicy.Costs["providers"].(map[string]any)
 	if !ok {
 		return nil
 	}

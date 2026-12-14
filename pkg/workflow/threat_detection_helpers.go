@@ -413,7 +413,7 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
 	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.
-	if engineID != detectionEngineID && len(data.ModelMappings[data.Model]) > 0 {
+	if engineID != detectionEngineID && len(data.Slices.ModelPolicy.Aliases[data.Model]) > 0 {
 		return ""
 	}
 	if engineID == detectionEngineID || (isThreatDetectionCapableEngineID(detectionEngineID) &&

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -117,8 +118,12 @@ func TestEngineFallbackModelsValidation(t *testing.T) {
 
 func TestEngineFallbackAliases(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig:  &EngineConfig{ID: "copilot", FallbackModels: []string{"recovery", "last"}},
-		ModelMappings: map[string][]string{"recovery": {"openai/secondary", "anthropic/backup"}},
+		EngineConfig: &EngineConfig{ID: "copilot", FallbackModels: []string{"recovery", "last"}},
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Aliases: map[string][]string{"recovery": {"openai/secondary", "anthropic/backup"}},
+			},
+		},
 	}
 	require.Equal(t, []LLMProvider{LLMProviderGitHub, LLMProviderOpenAI, LLMProviderAnthropic}, fallbackModelProviders(data))
 }
@@ -342,7 +347,7 @@ func TestEngineFallbackModelsWithAutomaticPrimaryAndAutoRetryRejection(t *testin
 			data := &WorkflowData{
 				Model:              tc.model,
 				EngineConfig:       &EngineConfig{ID: tc.engineID, FallbackModels: tc.fallbacks},
-				ModelMappings:      tc.mappings,
+				Slices:             FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: tc.mappings}},
 				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 			}
 			err := validateEngineFallbackModels(data)

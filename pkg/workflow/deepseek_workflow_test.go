@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -889,10 +890,10 @@ func TestDeepSeekHarnessTierSelectorCompilerWiring(t *testing.T) {
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 
 	data := &WorkflowData{
-		Name:          "DeepSeek Tier Selector",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "deepseek-harness", Version: def.Version, ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		Name:         "DeepSeek Tier Selector",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "deepseek-harness", Version: def.Version, ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")

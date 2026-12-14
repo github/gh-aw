@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
@@ -652,15 +653,6 @@ func TestBuildThreatDetectionWorkflowDataPropagatesImageOverrides(t *testing.T) 
 }
 
 func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
-	modelCosts := map[string]any{
-		"providers": map[string]any{
-			"openai": map[string]any{
-				"models": map[string]any{
-					"reporting-model": map[string]any{"cost": map[string]any{"input": "0.000001"}},
-				},
-			},
-		},
-	}
 	modelCostOverrides := map[string]any{
 		"providers": map[string]any{
 			"openai": map[string]any{
@@ -671,28 +663,27 @@ func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
 		},
 	}
 	data := &WorkflowData{
-		AI:                 "codex",
-		ModelCosts:         modelCosts,
-		ModelCostOverrides: modelCostOverrides,
+		AI: "codex",
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Costs: modelCostOverrides,
+			},
+		},
 	}
 
 	detectionData := buildThreatDetectionWorkflowData(data, "")
-	if !reflect.DeepEqual(detectionData.ModelCosts, modelCosts) {
-		t.Fatal("detection workflow should inherit reporting model costs")
-	}
-	if !reflect.DeepEqual(detectionData.ModelCostOverrides, modelCostOverrides) {
+	if !reflect.DeepEqual(detectionData.Slices.ModelPolicy.Costs, modelCostOverrides) {
 		t.Fatal("detection workflow should inherit authored model cost overrides")
 	}
 	if got := extractModelCostProviders(detectionData); !reflect.DeepEqual(got, modelCostOverrides["providers"]) {
 		t.Fatalf("detection proxy providers = %#v, want authored overrides %#v", got, modelCostOverrides["providers"])
 	}
 
-	reportingOnly := buildThreatDetectionWorkflowData(&WorkflowData{
-		AI:         "codex",
-		ModelCosts: modelCosts,
+	withoutCosts := buildThreatDetectionWorkflowData(&WorkflowData{
+		AI: "codex",
 	}, "")
-	if got := extractModelCostProviders(reportingOnly); got != nil {
-		t.Fatalf("reporting-only model costs must not become proxy providers: %#v", got)
+	if got := extractModelCostProviders(withoutCosts); got != nil {
+		t.Fatalf("absent model costs must not become proxy providers: %#v", got)
 	}
 }
 

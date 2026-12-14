@@ -87,29 +87,27 @@ type WorkflowData struct {
 	EngineConfig                   *EngineConfig   // Extended engine configuration
 	sandboxedRunStepSections       map[string]bool // Step sections containing run steps sandboxed by step-level network/sandbox
 	sandboxedRunStepCounter        int
-	engineDefinition               *EngineDefinition        // Per-workflow metadata, retained across batch compiler registry resets
-	webFetchFallback               bool                     // Resolved engine preference for MCP detection and manifest generation
-	AgentFile                      string                   // Path to custom agent file (from imports)
-	AgentImportSpec                string                   // Original import specification for agent file (e.g., "owner/repo/path@ref")
-	RepositoryImports              []string                 // Repository-only imports (format: "owner/repo@ref") for .github folder merging
-	Slices                         FeatureSlices            // resolved per-feature slice configurations
-	TopLevelGitHubApp              *GitHubAppConfig         // top-level github-app fallback for all nested github-app token minting operations
-	Jobs                           map[string]any           // custom job configurations with dependencies
-	AgentJobNeeds                  []string                 // resolved direct dependencies of the agent job
-	Cache                          string                   // cache configuration
-	NeedsTextOutput                bool                     // whether the workflow uses ${{ needs.task.outputs.text }}
-	NetworkPermissions             *NetworkPermissions      // parsed network permissions
-	SandboxConfig                  *SandboxConfig           // parsed sandbox configuration (AWF or SRT)
-	SafeOutputs                    *SafeOutputsConfig       // output configuration for automatic output routes
-	SafeOutputsInputEnvVars        map[string]string        // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
-	LabelNames                     []string                 // label names that must match for pull_request_target labeled events (on.labels)
-	IssueStatusFilter              *IssueStatusFilterConfig // captured issues.status_changed transition filters
-	CacheMemoryConfig              *CacheMemoryConfig       // parsed cache-memory configuration
-	DriveMemoryConfig              *DriveMemoryConfig       // parsed drive-memory configuration
-	CommentMemoryConfig            *CommentMemoryConfig     // parsed tools.comment-memory configuration
-	RepoMemoryConfig               *RepoMemoryConfig        // parsed repo-memory configuration
-	AdaptiveRouting                bool
-	AutoModelRouting               *AutoModelRoutingOutcome        // outcome of normalizing an authored main-agent model: auto / copilot/auto value
+	engineDefinition               *EngineDefinition               // Per-workflow metadata, retained across batch compiler registry resets
+	webFetchFallback               bool                            // Resolved engine preference for MCP detection and manifest generation
+	AgentFile                      string                          // Path to custom agent file (from imports)
+	AgentImportSpec                string                          // Original import specification for agent file (e.g., "owner/repo/path@ref")
+	RepositoryImports              []string                        // Repository-only imports (format: "owner/repo@ref") for .github folder merging
+	Slices                         FeatureSlices                   // resolved per-feature slice configurations
+	TopLevelGitHubApp              *GitHubAppConfig                // top-level github-app fallback for all nested github-app token minting operations
+	Jobs                           map[string]any                  // custom job configurations with dependencies
+	AgentJobNeeds                  []string                        // resolved direct dependencies of the agent job
+	Cache                          string                          // cache configuration
+	NeedsTextOutput                bool                            // whether the workflow uses ${{ needs.task.outputs.text }}
+	NetworkPermissions             *NetworkPermissions             // parsed network permissions
+	SandboxConfig                  *SandboxConfig                  // parsed sandbox configuration (AWF or SRT)
+	SafeOutputs                    *SafeOutputsConfig              // output configuration for automatic output routes
+	SafeOutputsInputEnvVars        map[string]string               // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
+	LabelNames                     []string                        // label names that must match for pull_request_target labeled events (on.labels)
+	IssueStatusFilter              *IssueStatusFilterConfig        // captured issues.status_changed transition filters
+	CacheMemoryConfig              *CacheMemoryConfig              // parsed cache-memory configuration
+	DriveMemoryConfig              *DriveMemoryConfig              // parsed drive-memory configuration
+	CommentMemoryConfig            *CommentMemoryConfig            // parsed tools.comment-memory configuration
+	RepoMemoryConfig               *RepoMemoryConfig               // parsed repo-memory configuration
 	Runtimes                       map[string]any                  // runtime version overrides from frontmatter
 	ToolsTimeout                   string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ToolsStartupTimeout            string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
@@ -142,12 +140,6 @@ type WorkflowData struct {
 	ExperimentsStorage             ExperimentStorageMode           // "cache", "repo" (default), or opt-in "broker"; controls experiment persistence
 	ExperimentsBrokerURL           string                          // Optional literal broker endpoint
 	KnownActionCredentialEnvVars   map[string]struct{}             // env vars for clean_known_action_credentials.sh; keyed by GH_AW_CLEAN_* names; nil when no known credential-leaking actions are detected
-	ModelMappings                  map[string][]string             // merged model alias map (builtins + imported workflow aliases + main frontmatter overrides, in priority order); emitted to AWF config JSON as apiProxy.models for both agent and detection jobs
-	ModelCosts                     map[string]any                  // explicit frontmatter model overlays used for reporting
-	ModelCostOverrides             map[string]any                  // explicit frontmatter/import pricing overlays sent to AWF as apiProxy.providers overrides
-	ModelPolicyAllowed             []string                        // merged models.allowed policy list (union across imports + main frontmatter)
-	ModelPolicyBlocked             []string                        // merged models.blocked policy list (union across imports + main frontmatter)
-	DefaultAiCreditsPricing        *AiCreditsPricingConfig         // fallback per-token pricing from frontmatter models.default-ai-credits-pricing; used by AWF API proxy for unrecognized models
 	ActionPinMappings              map[string]string               // action-pin redirect table from aw.json action_pins: maps "owner/repo@version" → "owner/repo@version"
 	ActionPinPrefixes              map[string]string               // repository-prefix redirects from aw.json action_pin_prefixes
 	ActionPinSourceVersions        map[string]string               // inline labels for frontmatter steps already pinned by SHA

@@ -144,12 +144,12 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 			}
 		}
 	}
-	for _, model := range data.ModelPolicyAllowed {
+	for _, model := range data.Slices.ModelPolicy.Allowed {
 		if isReservedRouterModelName(model) {
 			return modelList("models.allowed", model)
 		}
 	}
-	for _, model := range data.ModelPolicyBlocked {
+	for _, model := range data.Slices.ModelPolicy.Blocked {
 		if isReservedRouterModelName(model) {
 			return modelList("models.blocked", model)
 		}
@@ -187,8 +187,8 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 }
 
 func validateRouterModelAliases(data *WorkflowData, modelList func(string, string) error) error {
-	keys := make([]string, 0, len(data.ModelMappings))
-	for key := range data.ModelMappings {
+	keys := make([]string, 0, len(data.Slices.ModelPolicy.Aliases))
+	for key := range data.Slices.ModelPolicy.Aliases {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
@@ -197,7 +197,7 @@ func validateRouterModelAliases(data *WorkflowData, modelList func(string, strin
 			return NewValidationError("models."+key, key, "router and the router/* namespace are reserved and cannot be defined as model aliases",
 				"Rename the alias. To route the main agent, set model: router (or router/economy, router/balanced, router/robust).")
 		}
-		for _, entry := range data.ModelMappings[key] {
+		for _, entry := range data.Slices.ModelPolicy.Aliases[key] {
 			if isReservedRouterModelName(entry) {
 				return modelList("models."+displayKey(key), entry)
 			}

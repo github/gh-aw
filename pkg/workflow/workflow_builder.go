@@ -144,7 +144,6 @@ func (c *Compiler) buildInitialWorkflowData(
 	if err := wrapModelPolicyError(engineSetup.modelPolicy.ValidatePolicy()); err != nil {
 		return nil, err
 	}
-	syncModelPolicyCompatFields(workflowData, engineSetup.modelPolicy)
 	c.emitModelPolicyWarnings(engineSetup.modelPolicy.Warnings)
 
 	return workflowData, nil
