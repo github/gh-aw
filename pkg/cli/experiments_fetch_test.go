@@ -94,6 +94,17 @@ experiments:
 	}, loadWorkflowMeta("trial", false).variants)
 }
 
+func TestExperimentLoadersIgnoreInvalidFrontmatter(t *testing.T) {
+	const source = "---\ntracker-id: short\nexperiments:\n  style: [concise, detailed]\n---\n# Workflow\n"
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.MkdirAll(getWorkflowsDir(), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(getWorkflowsDir(), "ci-coach.md"), []byte(source), 0o600))
+	installExperimentFetchFakeGH(t, source, "")
+
+	assert.Empty(t, loadLocalExperimentConfigs("cicoach"))
+	assert.Empty(t, loadRemoteExperimentConfigs("octo/repo", "cicoach"))
+}
+
 func TestLoadRemoteExperimentConfigsResolvesWorkflowFilename(t *testing.T) {
 	argsLog := installExperimentFetchFakeGH(t, `---
 experiments:

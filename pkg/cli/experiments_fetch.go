@@ -264,6 +264,11 @@ func isSafeRemoteExperimentName(experimentName string) bool {
 }
 
 func parseExperimentFrontmatter(frontmatter map[string]any, source string) experimentFrontmatterResult {
+	// Invalid workflows must not filter historical counts against current variants.
+	if _, err := workflow.ParseFrontmatterConfig(frontmatter); err != nil {
+		experimentsLog.Printf("Failed to parse frontmatter config from %s: %v", source, err)
+		return experimentFrontmatterResult{}
+	}
 	cfg, err := experiments.Decode(frontmatter[experiments.FieldName])
 	if err != nil {
 		experimentsLog.Printf("Failed to parse experiments from %s: %v", source, err)
