@@ -29,7 +29,7 @@ func TestClaudeWebFetchOnlyAllowedTools(t *testing.T) {
 		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderAnthropic},
 	}
-	_, _, allowed := NewClaudeEngine().buildClaudeCliArgs(data, "/tmp/log")
+	_, _, allowed := NewClaudeEngine().buildClaudeCliArgs(NewMainEngineRun(data), "/tmp/log")
 	assert.Contains(t, strings.Split(allowed, ","), "WebFetch")
 	assert.Contains(t, strings.Split(allowed, ","), "mcp__web-fetch__web_fetch")
 	assert.NotContains(t, strings.Split(allowed, ","), "")
@@ -45,10 +45,10 @@ func TestClaudeScopedMemoryPermissions(t *testing.T) {
 	assert.Contains(t, allowed, "Edit(//tmp/gh-aw/cache-memory/**)")
 	assert.NotContains(t, allowed, "Write(")
 	assert.NotContains(t, allowed, "MultiEdit(")
-	assert.Equal(t, []string{"AskUserQuestion", "WebFetch", "WebSearch", "Write", "MultiEdit", "NotebookEdit"}, claudeDisabledTools(data, allowed))
-	assert.NotContains(t, claudeDisabledTools(data, allowed), "Edit")
+	assert.Equal(t, []string{"AskUserQuestion", "WebFetch", "WebSearch", "Write", "MultiEdit", "NotebookEdit"}, claudeDisabledTools(NewMainEngineRun(data), allowed))
+	assert.NotContains(t, claudeDisabledTools(NewMainEngineRun(data), allowed), "Edit")
 	for _, tool := range []string{"Write", "MultiEdit", "NotebookEdit"} {
-		assert.Contains(t, claudeDisabledTools(data, allowed), tool)
+		assert.Contains(t, claudeDisabledTools(NewMainEngineRun(data), allowed), tool)
 	}
 }
 
@@ -64,7 +64,7 @@ func TestClaudeEditorGrantsAreIndependent(t *testing.T) {
 		{name: "all explicit editors", allowed: "Edit,Write,MultiEdit,NotebookEdit"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			denied := claudeDisabledTools(&WorkflowData{}, tt.allowed)
+			denied := claudeDisabledTools(NewMainEngineRun(&WorkflowData{}), tt.allowed)
 			for _, tool := range []string{"Edit", "Write", "MultiEdit", "NotebookEdit"} {
 				if strings.Contains(","+tt.allowed+",", ","+tool+",") || tool == "Edit" && strings.Contains(tt.allowed, "Edit(") {
 					assert.NotContains(t, denied, tool)

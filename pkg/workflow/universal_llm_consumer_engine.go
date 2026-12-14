@@ -118,7 +118,7 @@ func (e *UniversalLLMConsumerEngine) resolveBackend(input engineInput) Universal
 	return backend
 }
 
-func (e *UniversalLLMConsumerEngine) GetUniversalRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *UniversalLLMConsumerEngine) GetUniversalRequiredSecretNames(workflowData engineInput) []string {
 	return e.getUniversalRequiredSecretNamesForBackend(workflowData, e.resolveBackend(workflowData))
 }
 
@@ -176,7 +176,7 @@ func (e *UniversalLLMConsumerEngine) GetUniversalSecretValidationStep(workflowDa
 	})
 }
 
-func (e *UniversalLLMConsumerEngine) ApplyUniversalProviderEnv(env map[string]string, workflowData *WorkflowData, firewallEnabled bool) {
+func (e *UniversalLLMConsumerEngine) ApplyUniversalProviderEnv(env map[string]string, workflowData engineInput, firewallEnabled bool) {
 	e.applyUniversalProviderEnvForBackend(env, workflowData, firewallEnabled, e.resolveBackend(workflowData))
 }
 
@@ -264,7 +264,7 @@ type UniversalCLIEngineExecutionConfig struct {
 //
 //nolint:largefunc // Keeps universal engine setup in generated execution order.
 func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
-	workflowData *WorkflowData,
+	workflowData *EngineRun,
 	logFile string,
 	cfg UniversalCLIEngineExecutionConfig,
 ) []GitHubActionStep {

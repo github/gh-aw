@@ -105,7 +105,7 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 			}
 
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName: "copilot", Run: NewMainEngineRun(detectionData),
+				EngineName: "copilot", Run: detectionData,
 			})
 			require.NoError(t, err)
 			var config map[string]any
@@ -795,12 +795,12 @@ func TestExtractEngineConfig_ModelRouting(t *testing.T) {
 
 func TestCopilotModelRoutingDoesNotEmitCompileTimeModel(t *testing.T) {
 	env := make(map[string]string)
-	(&CopilotEngine{}).addCopilotModelEnv(env, &WorkflowData{
+	(&CopilotEngine{}).addCopilotModelEnv(env, NewMainEngineRun(&WorkflowData{
 		Model: "small",
 		EngineConfig: &EngineConfig{
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"},
 		},
-	}, true, "GH_AW_MODEL")
+	}), true, "GH_AW_MODEL")
 
 	require.NotContains(t, env, "COPILOT_MODEL")
 }
@@ -875,7 +875,7 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 			}
 			detectionData := bundledDetectorSetup(data, tc.detectionEngineID)
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName: tc.detectionEngineID, Run: NewMainEngineRun(detectionData),
+				EngineName: tc.detectionEngineID, Run: detectionData,
 			})
 			require.NoError(t, err)
 			var config map[string]any

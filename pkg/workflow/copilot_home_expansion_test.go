@@ -110,7 +110,7 @@ func TestBuildCopilotSettingsSetup_UsesHomeExpansion(t *testing.T) {
 // XDG_CONFIG_HOME (the Copilot CLI relies on it to locate ~/.copilot) even
 // when there are no MCP servers, but skip the MCP-specific export.
 func TestBuildCopilotMCPConfigExport_NoMCPServers(t *testing.T) {
-	got := buildCopilotMCPConfigExport(&WorkflowData{Name: "no-mcp"})
+	got := buildCopilotMCPConfigExport(NewMainEngineRun(&WorkflowData{Name: "no-mcp"}))
 
 	assert.Contains(t, got, `export XDG_CONFIG_HOME="$HOME"`,
 		"XDG_CONFIG_HOME must always be exported (Copilot CLI uses it to find ~/.copilot):\n%s", got)
@@ -158,7 +158,7 @@ func TestBuildCopilotMCPConfigExport_WithMCPServers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			require.True(t, HasMCPServers(tt.wd), "test precondition: HasMCPServers should be true")
 
-			got := buildCopilotMCPConfigExport(tt.wd)
+			got := buildCopilotMCPConfigExport(NewMainEngineRun(tt.wd))
 			assert.Contains(t, got, `export XDG_CONFIG_HOME="$HOME"`,
 				"XDG_CONFIG_HOME must be exported under $HOME:\n%s", got)
 			assert.Contains(t, got, `export GH_AW_MCP_CONFIG="$HOME/.copilot/mcp-config.json"`,
@@ -294,10 +294,10 @@ var homeValuesUnderTest = []struct {
 // through bash with different HOME values and verifies the resulting
 // environment variables resolve to the correct $HOME-based paths.
 func TestBashIntegration_MCPConfigExport(t *testing.T) {
-	exportBlock := buildCopilotMCPConfigExport(&WorkflowData{
+	exportBlock := buildCopilotMCPConfigExport(NewMainEngineRun(&WorkflowData{
 		Name:  "with-mcp",
 		Tools: map[string]any{"github": map[string]any{}},
-	})
+	}))
 
 	for _, hv := range homeValuesUnderTest {
 		t.Run(hv.name, func(t *testing.T) {
@@ -320,7 +320,7 @@ func TestBashIntegration_MCPConfigExport(t *testing.T) {
 // has no MCP servers, GH_AW_MCP_CONFIG is unset (the export is skipped) while
 // XDG_CONFIG_HOME is still set.
 func TestBashIntegration_MCPConfigExport_NoMCP(t *testing.T) {
-	exportBlock := buildCopilotMCPConfigExport(&WorkflowData{Name: "no-mcp"})
+	exportBlock := buildCopilotMCPConfigExport(NewMainEngineRun(&WorkflowData{Name: "no-mcp"}))
 
 	script := exportBlock +
 		"echo \"XDG=$XDG_CONFIG_HOME\"\n" +

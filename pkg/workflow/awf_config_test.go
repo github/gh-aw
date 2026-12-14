@@ -1776,7 +1776,7 @@ func TestBuildAWFConfigJSON_ProxiedEngineTransportDoesNotGrantDirectModelAPI(t *
 			}
 			allowedDomains := GetAllowedDomainsForEngine(tt.engine, &network, nil, nil)
 			if tt.engine == constants.ClaudeEngine {
-				allowedDomains = NewClaudeEngine().claudeAllowedDomains(&WorkflowData{Slices: FeatureSlices{Network: network}}, actionPinServices{})
+				allowedDomains = NewClaudeEngine().claudeAllowedDomains(NewMainEngineRun(&WorkflowData{Slices: FeatureSlices{Network: network}}), actionPinServices{})
 			}
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     string(tt.engine),
@@ -1893,7 +1893,7 @@ func TestExtractModelCostProviders(t *testing.T) {
 				},
 			},
 		}
-		got := extractModelCostProviders(workflowData)
+		got := extractModelCostProviders(NewMainEngineRun(workflowData))
 		require.NotNil(t, got)
 		got["openai"] = map[string]any{}
 
@@ -1912,7 +1912,7 @@ func TestExtractModelCostProviders(t *testing.T) {
 				},
 			},
 		}
-		assert.Nil(t, extractModelCostProviders(workflowData))
+		assert.Nil(t, extractModelCostProviders(NewMainEngineRun(workflowData)))
 	})
 }
 
@@ -2634,10 +2634,9 @@ func TestBuildAWFCommand_ResolvesMaxAICreditsFromEnv(t *testing.T) {
 				LogFile:                    "/tmp/gh-aw/agent-stdio.log",
 				AllowedDomains:             "github.com,api.github.com",
 				ResolveMaxAICreditsFromEnv: true,
-				Run: NewMainEngineRun(&WorkflowData{
-					IsDetectionRun: tt.isDetection,
-					IsEvalsRun:     tt.isEvals,
-					EngineConfig:   &EngineConfig{ID: "copilot"},
+				Run: testRun(testRunPhase(tt.isDetection, tt.isEvals), &WorkflowData{
+
+					EngineConfig: &EngineConfig{ID: "copilot"},
 					Slices: FeatureSlices{Network: NetworkPermissions{
 						Firewall: &FirewallConfig{Enabled: true},
 					}},
@@ -2682,7 +2681,7 @@ func TestBuildAWFCommand_RuntimeMaxAICredits(t *testing.T) {
 				runnerTemp := t.TempDir()
 				require.NoError(t, os.MkdirAll(filepath.Join(runnerTemp, "gh-aw"), 0o755))
 				script := buildAWFConfigFileSetup(AWFCommandConfig{
-					Run: NewMainEngineRun(&WorkflowData{IsDetectionRun: component.detection, IsEvalsRun: component.evals}),
+					Run: testRun(testRunPhase(component.detection, component.evals), &WorkflowData{}),
 				}, `{"apiProxy":{"maxRuns":1}}`)
 				script, _, found := strings.Cut(script, "\ncp ")
 				require.True(t, found, "omit the shared artifact copy from the runtime fixture")
@@ -2968,7 +2967,7 @@ func TestBuildAWFTopologyAttachList(t *testing.T) {
 			}},
 		}
 
-		targets := buildAWFTopologyAttachList(workflowData)
+		targets := buildAWFTopologyAttachList(NewMainEngineRun(workflowData))
 		assert.Equal(t, []string{"awmg-mcpg"}, targets)
 	})
 
@@ -2985,7 +2984,7 @@ func TestBuildAWFTopologyAttachList(t *testing.T) {
 			}},
 		}
 
-		targets := buildAWFTopologyAttachList(workflowData)
+		targets := buildAWFTopologyAttachList(NewMainEngineRun(workflowData))
 		assert.Equal(t, []string{"awmg-mcpg", "awmg-cli-proxy"}, targets)
 	})
 }

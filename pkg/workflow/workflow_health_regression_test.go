@@ -30,7 +30,7 @@ func TestGeminiShellLiteralEngineEnvironment(t *testing.T) {
 		}},
 		Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"EXCLUDED"}}},
 	}
-	step := engine.generateGeminiSettingsStep(data)
+	step := engine.generateGeminiSettingsStep(NewMainEngineRun(data))
 	var parsed []struct {
 		Env map[string]string `yaml:"env"`
 	}
@@ -81,7 +81,7 @@ func TestGeminiShellEnvironmentAgentOverrides(t *testing.T) {
 					"AGENT_ONLY":     "literal",
 				}}}},
 			}
-			allowed := engine.geminiShellEnvironment(data)
+			allowed := engine.geminiShellEnvironment(NewMainEngineRun(data))
 			if tt.allowed {
 				require.Equal(t, []string{"SETTING"}, allowed)
 			} else {

@@ -48,7 +48,7 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 				}
 			case "copilot":
 				assert.False(t, data.BashDisabled)
-				args := NewCopilotEngine().computeCopilotToolArguments(data)
+				args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(data))
 				for _, grant := range tt.grants {
 					assert.Contains(t, args, grant)
 				}

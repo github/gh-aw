@@ -21,7 +21,11 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 	return collectDockerImagesWithPins(tools, workflowData, actionMode, actionPinServices{})
 }
 
-func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
+func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowData, actionMode ActionMode, pins actionPinServices) []string {
+	return collectRunDockerImages(tools,workflowData.engineSettings(),workflowData,actionMode,pins)
+}
+
+func collectRunDockerImages(tools map[string]any, workflowData *EngineRun, inventory *WorkflowData, actionMode ActionMode, pins actionPinServices) []string { //nolint:largefunc // Existing image collection remains centralized.
 	var images []string
 	imageSet := make(map[string]struct{}) // Use a set to avoid duplicates
 	var authoritativeAWFImages []string
@@ -50,7 +54,7 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 			}
 		}
 	}
-	if workflowData != nil && enclaveGitHubDelegationEnabled(workflowData) {
+	if workflowData != nil && workflowData.Slices.Enclaves.GitHubDelegationEnabled() {
 		image := "ghcr.io/github/github-mcp-server:" + string(constants.DefaultGitHubMCPServerVersion)
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)
@@ -203,7 +207,7 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
 	if workflowData != nil && (workflowData.Slices.LSP.MCPEnabled() || workflowData.Slices.LSP.StructuralDiffs) {
-		pinned := workflowData.isolatedLSPImage()
+		pinned := inventory.isolatedLSPImage()
 		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
 		image, _, _ := strings.Cut(pinned, "@")
 		imagePins = mergeDockerImagePins(imagePins, []GHAWManifestContainer{{Image: image, PinnedImage: pinned}})
@@ -211,9 +215,9 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 
 	// Store pinned image refs and full pin info in WorkflowData so they can be
 	// included in the compiled lock file header and gh-aw-manifest for auditability.
-	if workflowData != nil {
-		workflowData.DockerImages = mergeDockerImages(workflowData.DockerImages, pinnedImages)
-		workflowData.DockerImagePins = mergeDockerImagePins(workflowData.DockerImagePins, imagePins)
+	if inventory != nil {
+		inventory.DockerImages = mergeDockerImages(inventory.DockerImages, pinnedImages)
+		inventory.DockerImagePins = mergeDockerImagePins(inventory.DockerImagePins, imagePins)
 	}
 
 	return pinnedImages
@@ -228,7 +232,7 @@ func applyContainerPins(images []string, workflowData *WorkflowData) ([]string, 
 	return applyContainerPinsWithPins(images, workflowData, actionPinServices{})
 }
 
-func applyContainerPinsWithPins(images []string, workflowData *WorkflowData, pins actionPinServices) ([]string, []GHAWManifestContainer) {
+func applyContainerPinsWithPins(images []string, workflowData engineInput, pins actionPinServices) ([]string, []GHAWManifestContainer) {
 	result := make([]string, 0, len(images))
 	pinsOut := make([]GHAWManifestContainer, 0, len(images))
 

@@ -501,7 +501,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *EngineRun, claudeCom
 }
 
 func (e *ClaudeEngine) claudeAllowedDomains(data *EngineRun, pins actionPinServices) string {
-	domains, ok := pins.cachedAllowedDomains(data)
+	domains, ok := data.cachedAllowedDomains()
 	if !ok {
 		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
 	}

@@ -607,7 +607,7 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	tests := []struct {
 		name     string
-		generate func(*WorkflowData, actionPinServices) GitHubActionStep
+		generate func(engineInput, actionPinServices) GitHubActionStep
 	}{
 		{name: "workflow setup for detection and evals", generate: generateNodeJsSetupStepForWorkflowWithPins},
 		{name: "default setup", generate: generateNodeJsSetupStepWithPins},

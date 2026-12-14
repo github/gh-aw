@@ -129,14 +129,14 @@ func TestModelEnvVarInjectionForDetectionJob(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
-				Name:           "test-detection",
-				EngineConfig:   &EngineConfig{ID: tt.engine},
-				IsDetectionRun: true,
+			workflowData := testRun(runPhaseDetection, &WorkflowData{
+				Name:         "test-detection",
+				EngineConfig: &EngineConfig{ID: tt.engine},
+
 				Tools: map[string]any{
 					"bash": []any{"cat", "grep"},
 				},
-			}
+			})
 
 			// Get the engine
 			engine, err := GetGlobalEngineRegistry().GetEngine(tt.engine)
@@ -186,14 +186,14 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 	}
 
 	t.Run("unset model uses GH_AW_MODEL_EVALS_CLAUDE fallback", func(t *testing.T) {
-		workflowData := &WorkflowData{
+		workflowData := testRun(runPhaseEvals, &WorkflowData{
 			Name:         "test-evals-claude",
 			EngineConfig: &EngineConfig{ID: "claude"},
-			IsEvalsRun:   true,
+
 			Tools: map[string]any{
 				"bash": []any{"echo"},
 			},
-		}
+		})
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/evals.log")
 		var stepsStr strings.Builder
@@ -215,15 +215,15 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 	})
 
 	t.Run("expression model uses evals fallback env", func(t *testing.T) {
-		workflowData := &WorkflowData{
+		workflowData := testRun(runPhaseEvals, &WorkflowData{
 			Name:         "test-evals-expression-claude",
 			EngineConfig: &EngineConfig{ID: "claude"},
-			IsEvalsRun:   true,
-			Model:        "${{ inputs.model }}",
+
+			Model: "${{ inputs.model }}",
 			Tools: map[string]any{
 				"bash": []any{"echo"},
 			},
-		}
+		})
 
 		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/evals-expression.log")
 		var stepsStr strings.Builder
@@ -421,15 +421,15 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
+			workflowData := testRun(testRunPhase(tt.detection, false), &WorkflowData{
 				Name:         "test-workflow",
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Tools: map[string]any{
 					"bash": []any{"echo"},
 				},
-				IsDetectionRun: tt.detection,
-				Slices:         FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
-			}
+
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
+			})
 
 			engine, err := GetGlobalEngineRegistry().GetEngine("copilot")
 			if err != nil {
@@ -633,7 +633,7 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 // for Copilot use the native COPILOT_MODEL environment variable.
 func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 	t.Setenv(compilerenv.DefaultDetectionModel, "")
-	workflowData := &WorkflowData{
+	workflowData := testRun(runPhaseDetection, &WorkflowData{
 		Name: "test-detection-expression-model",
 
 		Model: "${{ inputs.model }}",
@@ -643,8 +643,7 @@ func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 		Tools: map[string]any{
 			"bash": []any{"cat", "grep"},
 		},
-		IsDetectionRun: true,
-	}
+	})
 
 	engine, err := GetGlobalEngineRegistry().GetEngine("copilot")
 	if err != nil {

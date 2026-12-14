@@ -502,7 +502,7 @@ func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *EngineRun, pins
 	if workflowRunPhase(workflowData) == runPhaseDetection {
 		return threatDetectionAllowedDomains(string(constants.CopilotEngine), workflowData)
 	}
-	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+	allowedDomains, ok := workflowData.cachedAllowedDomains()
 	if !ok {
 		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
 	}

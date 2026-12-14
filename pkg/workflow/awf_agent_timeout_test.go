@@ -79,14 +79,14 @@ func TestResolveAWFAgentTimeoutMinutesNeverBelowStepTimeout(t *testing.T) {
 		data := &WorkflowData{
 			TimeoutMinutes: "timeout-minutes: 60",
 		}
-		assert.Equal(t, 60, resolveAWFAgentTimeoutMinutes(data, firewall))
+		assert.Equal(t, 60, resolveAWFAgentTimeoutMinutes(NewMainEngineRun(data), firewall))
 	})
 
 	t.Run("omitted when the step timeout is an expression", func(t *testing.T) {
 		data := &WorkflowData{
 			TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}",
 		}
-		assert.Zero(t, resolveAWFAgentTimeoutMinutes(data, firewall))
+		assert.Zero(t, resolveAWFAgentTimeoutMinutes(NewMainEngineRun(data), firewall))
 	})
 }
 
@@ -106,19 +106,19 @@ func TestResolveAWFAgentTimeoutMinutesUsesEffectiveStepTimeout(t *testing.T) {
 					}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime}}},
 			}
 
-			assert.Equal(t, 30, resolveAWFAgentTimeoutMinutes(data, firewall))
+			assert.Equal(t, 30, resolveAWFAgentTimeoutMinutes(NewMainEngineRun(data), firewall))
 
 			expression := "${{ fromJSON(vars.AGENT_TIMEOUT || '30') }}"
 			data.TimeoutMinutes = "timeout-minutes: " + expression
-			assert.Zero(t, resolveAWFAgentTimeoutMinutes(data, firewall))
-			assert.Equal(t, expression, awfRuntimeAgentTimeoutExpression(data))
+			assert.Zero(t, resolveAWFAgentTimeoutMinutes(NewMainEngineRun(data), firewall))
+			assert.Equal(t, expression, awfRuntimeAgentTimeoutExpression(NewMainEngineRun(data)))
 		})
 	}
 
 	t.Run("step default is independent of the compiler environment", func(t *testing.T) {
 		t.Setenv(compilerenv.DefaultTimeoutMinutes, "45")
 		firewall := &FirewallConfig{Enabled: true, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}
-		assert.Equal(t, 20, resolveAWFAgentTimeoutMinutes(&WorkflowData{}, firewall))
+		assert.Equal(t, 20, resolveAWFAgentTimeoutMinutes(NewMainEngineRun(&WorkflowData{}), firewall))
 	})
 }
 
@@ -155,7 +155,7 @@ func TestBuildAWFConfigJSON_AgentTimeoutThreatDetection(t *testing.T) {
 			jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     "copilot",
 				AllowedDomains: "github.com",
-				Run:            NewMainEngineRun(detection),
+				Run:            detection,
 			})
 			require.NoError(t, err)
 			got, present := awfConfigAgentTimeout(t, jsonStr)

@@ -195,7 +195,8 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 		return
 	}
 
-	steps := getEngineExecutionStepsWithPins(engine, NewMainEngineRun(data), logFile, c.pinServices())
+	pins:=c.pinServices()
+steps := getEngineExecutionStepsWithPins(engine, newMainEngineRun(data,pins), logFile, pins)
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil && c.compileState.durableExecutionPlan != nil {
 		steps = c.compileState.durableExecutionPlan.ExecutionSteps
 	}

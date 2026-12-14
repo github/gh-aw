@@ -114,7 +114,7 @@ func TestAgyCompilerSelectionAndRestrictions(t *testing.T) {
 
 func TestAgyExperimentalDiagnosticIsInformational(t *testing.T) {
 	compiler := NewCompiler()
-	engine, _, err := compiler.resolveEngineRuntimeConfig("agy", &EngineConfig{ID: "agy"}, budgets.Config{})
+	engine, err := compiler.resolveEngineRuntimeConfig("agy", &EngineConfig{ID: "agy"}, budgets.Config{})
 	require.NoError(t, err)
 	assert.True(t, engine.IsExperimental())
 	assert.Zero(t, compiler.GetWarningCount())
@@ -138,7 +138,7 @@ func TestAgyInstallationDoesNotMutateOptionalConfiguration(t *testing.T) {
 			if tt.data != nil && tt.data.EngineConfig != nil {
 				version = tt.data.EngineConfig.Version
 			}
-			steps := engine.GetInstallationSteps(tt.data)
+			steps := engine.GetInstallationSteps(NewMainEngineRun(tt.data))
 			require.NotEmpty(t, steps)
 			assert.Equal(t, GenerateNodeJsSetupStep(), steps[0])
 			if tt.data != nil {

@@ -82,7 +82,7 @@ func TestGeminiEngineInstallation(t *testing.T) {
 			Name: "test-workflow",
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 		require.NotEmpty(t, steps, "Should generate installation steps")
 
 		// Should have at least: Node.js setup + Install Gemini
@@ -112,7 +112,7 @@ func TestGeminiEngineInstallation(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 		assert.Empty(t, steps, "Should skip installation when custom command is specified")
 	})
 
@@ -122,7 +122,7 @@ func TestGeminiEngineInstallation(t *testing.T) {
 			EngineConfig: &EngineConfig{},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 		assert.Equal(t, string(constants.DefaultGeminiVersion), workflowData.EngineConfig.Version)
 		assert.Contains(t, stepsToString(steps), "npm install -g @google/gemini-cli@"+string(constants.DefaultGeminiVersion))
 	})
@@ -135,7 +135,7 @@ func TestGeminiEngineInstallation(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 		assert.Equal(t, "0.62.0", workflowData.EngineConfig.Version)
 		assert.Contains(t, stepsToString(steps), "npm install -g @google/gemini-cli@0.62.0")
 		assert.NotContains(t, stepsToString(steps), "@google/gemini-cli@"+string(constants.DefaultGeminiVersion))
@@ -152,7 +152,7 @@ func TestGeminiEngineInstallation(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 		require.NotEmpty(t, steps, "Should generate installation steps")
 
 		// Should include AWF installation step
@@ -519,7 +519,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			Name:  "test-workflow",
 			Tools: map[string]any{},
 		}
-		step := engine.generateGeminiSettingsStep(workflowData)
+		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
 
 		assert.Contains(t, content, "Write Gemini Config", "Should have correct step name")
@@ -534,7 +534,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			Name:  "test-workflow",
 			Tools: map[string]any{},
 		}
-		step := engine.generateGeminiSettingsStep(workflowData)
+		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
 
 		assert.Contains(t, content, "if [ -f", "Should check for existing settings.json")
@@ -549,7 +549,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 				"bash": []any{"grep", "git"},
 			},
 		}
-		step := engine.generateGeminiSettingsStep(workflowData)
+		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
 
 		assert.Contains(t, content, "run_shell_command(grep)", "Should include run_shell_command(grep) for bash grep")
@@ -564,7 +564,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 				"edit": map[string]any{},
 			},
 		}
-		step := engine.generateGeminiSettingsStep(workflowData)
+		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
 
 		assert.Contains(t, content, "write_file", "Should include write_file for edit tool")
@@ -576,7 +576,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			Name:  "test-workflow",
 			Tools: map[string]any{},
 		}
-		step := engine.generateGeminiSettingsStep(workflowData)
+		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
 
 		// The JSON value must be single-quoted so YAML doesn't treat it as an object
@@ -590,7 +590,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 				"web-fetch": nil,
 			},
 		}
-		step := engine.generateGeminiSettingsStep(workflowData)
+		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
 
 		assert.Contains(t, content, "web_fetch", "Should include web_fetch in tools.core when web-fetch is specified")
@@ -601,7 +601,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 			Name:  "test-workflow",
 			Tools: map[string]any{},
 		}
-		step := engine.generateGeminiSettingsStep(workflowData)
+		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
 
 		assert.NotContains(t, content, "web_fetch", "Should not include web_fetch in tools.core when web-fetch is not specified")
@@ -623,7 +623,7 @@ func TestGenerateGeminiSettingsStep(t *testing.T) {
 				NoOp: &NoOpConfig{},
 			},
 		}
-		step := engine.generateGeminiSettingsStep(workflowData)
+		step := engine.generateGeminiSettingsStep(NewMainEngineRun(workflowData))
 		content := strings.Join(step, "\n")
 
 		assert.Contains(t, content, "run_shell_command(echo)", "Should include original restricted bash command")
@@ -657,12 +657,12 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	t.Run("isGeminiVertexWIF returns true when auth type is github-oidc and provider is gcp with required fields", func(t *testing.T) {
 		wd := makeVertexWIFData("my-project", "us-central1")
-		assert.True(t, isGeminiVertexWIF(wd), "Should detect Vertex WIF")
+		assert.True(t, isGeminiVertexWIF(NewMainEngineRun(wd)), "Should detect Vertex WIF")
 	})
 
 	t.Run("isGeminiVertexWIF returns false when no auth", func(t *testing.T) {
 		wd := &WorkflowData{Name: "test"}
-		assert.False(t, isGeminiVertexWIF(wd), "Should not detect WIF when no auth")
+		assert.False(t, isGeminiVertexWIF(NewMainEngineRun(wd)), "Should not detect WIF when no auth")
 	})
 
 	t.Run("isGeminiVertexWIF returns false when provider is not gcp", func(t *testing.T) {
@@ -675,7 +675,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 				},
 			},
 		}
-		assert.False(t, isGeminiVertexWIF(wd), "Should not detect WIF when provider is not gcp")
+		assert.False(t, isGeminiVertexWIF(NewMainEngineRun(wd)), "Should not detect WIF when provider is not gcp")
 	})
 
 	t.Run("isGeminiVertexWIF returns false when required fields are missing", func(t *testing.T) {
@@ -689,7 +689,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 				},
 			},
 		}
-		assert.False(t, isGeminiVertexWIF(wd), "Should not detect WIF when required fields are missing")
+		assert.False(t, isGeminiVertexWIF(NewMainEngineRun(wd)), "Should not detect WIF when required fields are missing")
 	})
 
 	t.Run("GEMINI_API_KEY not required when Vertex WIF is configured", func(t *testing.T) {
@@ -782,7 +782,7 @@ func TestGeminiEngineWithExpressionVersion(t *testing.T) {
 		},
 	}
 
-	installSteps := engine.GetInstallationSteps(workflowData)
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	// Find the npm install step
 	var installStep string
@@ -826,7 +826,7 @@ func TestGeminiEngineWithVersion(t *testing.T) {
 		},
 	}
 
-	installSteps := engine.GetInstallationSteps(workflowData)
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	var installStep string
 	for _, step := range installSteps {
@@ -857,7 +857,7 @@ func TestGeminiEngineWithoutVersion(t *testing.T) {
 		EngineConfig: &EngineConfig{},
 	}
 
-	installSteps := engine.GetInstallationSteps(workflowData)
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	// EngineConfig.Version must be normalized to the default version.
 	if workflowData.EngineConfig.Version != string(constants.DefaultGeminiVersion) {

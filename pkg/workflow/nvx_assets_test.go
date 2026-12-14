@@ -42,7 +42,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 			require.NoError(t, exec.Command("bash", "-n", "-c", hostCommand).Run())
 
 			var installation strings.Builder
-			for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+			for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
@@ -53,7 +53,7 @@ func TestNVXGuestCommandAssets(t *testing.T) {
 func TestNVXCopilotGuestAssetSelectionIsCompilerControlled(t *testing.T) {
 	data := validNVXWorkflowData()
 	var installation strings.Builder
-	for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
 	assert.Contains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC: musl")
@@ -61,7 +61,7 @@ func TestNVXCopilotGuestAssetSelectionIsCompilerControlled(t *testing.T) {
 	data = validNVXWorkflowData()
 	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	installation.Reset()
-	for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
 	assert.NotContains(t, installation.String(), "GH_AW_COPILOT_GUEST_LIBC")
@@ -100,11 +100,11 @@ func TestNVXNpmEngineAssets(t *testing.T) {
 			data := validNVXWorkflowData()
 			data.EngineConfig.ID = engine.GetID()
 			var installation strings.Builder
-			for _, step := range engine.GetInstallationSteps(data) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, installation.String(), `--prefix "${RUNNER_TEMP}/gh-aw/engine-cli"`)
-			assert.Contains(t, GetMicroVMNpmCLIPathSetup(data), "/gh-aw/engine-cli/bin")
+			assert.Contains(t, GetMicroVMNpmCLIPathSetup(NewMainEngineRun(data)), "/gh-aw/engine-cli/bin")
 		})
 	}
 }
@@ -137,7 +137,7 @@ func TestNVXBehaviorDefinedNpmEngineAssets(t *testing.T) {
 			data.EngineConfig.ID = definition.ID
 			data.EngineConfig.Version = "2.3.4"
 			var installation strings.Builder
-			for _, step := range engine.GetInstallationSteps(data) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				installation.WriteString(strings.Join(step, "\n"))
 			}
 			assert.Contains(t, installation.String(), `--prefix "${RUNNER_TEMP}/gh-aw/engine-cli"`)

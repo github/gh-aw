@@ -80,7 +80,7 @@ func TestPrivilegedAWFEnvironmentPreservation(t *testing.T) {
 	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX, AgentRuntimeDockerSudoIptables} {
 		t.Run(string(runtime), func(t *testing.T) {
 			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}}}
-			prefix := GetAWFCommandPrefix(data)
+			prefix := GetAWFCommandPrefix(NewMainEngineRun(data))
 			assert.Contains(t, prefix, `--preserve-env="$(compgen -e | paste -sd, -)"`)
 			assert.NotContains(t, prefix, "sudo -E")
 
@@ -720,7 +720,7 @@ func TestGetAWFCommandPrefixNetworkIsolation(t *testing.T) {
 				},
 			}},
 		}
-		cmd := GetAWFCommandPrefix(workflowData)
+		cmd := GetAWFCommandPrefix(NewMainEngineRun(workflowData))
 		assert.Equal(t, "awf", cmd, "Should return rootless 'awf' for the default docker runtime profile")
 		assert.NotContains(t, cmd, "sudo", "Should not contain sudo for the default docker runtime profile")
 	})
@@ -736,7 +736,7 @@ func TestGetAWFCommandPrefixNetworkIsolation(t *testing.T) {
 				},
 			}},
 		}
-		cmd := GetAWFCommandPrefix(workflowData)
+		cmd := GetAWFCommandPrefix(NewMainEngineRun(workflowData))
 		assert.Equal(t, "awf", cmd, "Should return 'awf' (no sudo) for the default docker runtime profile")
 	})
 
@@ -745,7 +745,7 @@ func TestGetAWFCommandPrefixNetworkIsolation(t *testing.T) {
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "copilot"},
 		}
-		cmd := GetAWFCommandPrefix(workflowData)
+		cmd := GetAWFCommandPrefix(NewMainEngineRun(workflowData))
 		assert.Equal(t, "awf", cmd, "Should return 'awf' (no sudo) when there is no sandbox config")
 	})
 
@@ -760,7 +760,7 @@ func TestGetAWFCommandPrefixNetworkIsolation(t *testing.T) {
 				},
 			}},
 		}
-		cmd := GetAWFCommandPrefix(workflowData)
+		cmd := GetAWFCommandPrefix(NewMainEngineRun(workflowData))
 		assert.Equal(t, constants.AWFLegacySecurityCommand, cmd)
 	})
 
@@ -787,7 +787,7 @@ func TestGetAWFCommandPrefixNetworkIsolation(t *testing.T) {
 				},
 			}},
 		}
-		cmd := GetAWFCommandPrefix(workflowData)
+		cmd := GetAWFCommandPrefix(NewMainEngineRun(workflowData))
 		assert.Equal(t, "custom-awf", cmd, "Custom command should take precedence over the runtime profile command")
 	})
 }

@@ -516,7 +516,7 @@ func TestBuildThreatDetectionAWFConfigCACert(t *testing.T) {
 			}
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName: engineName,
-				Run:        NewMainEngineRun(detectionData),
+				Run:        detectionData,
 			})
 			if err != nil {
 				t.Fatalf("BuildAWFConfigJSON() error = %v", err)
@@ -572,7 +572,7 @@ func TestBuildThreatDetectionAWFConfigTargets(t *testing.T) {
 			detectionData := newDetectionBase(data, tt.detectionEngine, actionPinServices{})
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName: tt.detectionEngine,
-				Run:        NewMainEngineRun(detectionData),
+				Run:        detectionData,
 			})
 			if err != nil {
 				t.Fatalf("BuildAWFConfigJSON() error = %v", err)
@@ -775,9 +775,9 @@ func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
 		t.Fatalf("detection proxy providers = %#v, want authored overrides %#v", got, modelCostOverrides["providers"])
 	}
 
-	withoutCosts := buildThreatDetectionWorkflowData(&WorkflowData{
+	withoutCosts := newDetectionBase(&WorkflowData{
 		EngineConfig: &EngineConfig{ID: "codex"},
-	}, "")
+	}, "",actionPinServices{})
 	if got := extractModelCostProviders(withoutCosts); got != nil {
 		t.Fatalf("absent model costs must not become proxy providers: %#v", got)
 	}
@@ -859,7 +859,7 @@ func TestBuildThreatDetectionAWFConfigUsesContainerPinMappings(t *testing.T) {
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		Run:            NewMainEngineRun(newDetectionBase(data, "", actionPinServices{})),
+		Run:            newDetectionBase(data, "", actionPinServices{}),
 	})
 	if err != nil {
 		t.Fatalf("BuildAWFConfigJSON() error = %v", err)

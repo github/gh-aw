@@ -42,19 +42,19 @@ func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 
 	t.Run("sets default detection expression for detection runs", func(t *testing.T) {
 		env := map[string]string{}
-		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
-			IsDetectionRun: true,
-			EngineConfig:   &EngineConfig{ID: "copilot"},
-		})
+		applyDefaultMaxAICreditsEnvToMap(env, testRun(runPhaseDetection, &WorkflowData{
+
+			EngineConfig: &EngineConfig{ID: "copilot"},
+		}))
 		assert.Equal(t, compilerenv.BuildDefaultDetectionMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10)), env[awfMaxAICreditsVarName])
 	})
 
 	t.Run("sets default evals expression for evals runs", func(t *testing.T) {
 		env := map[string]string{}
-		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
-			IsEvalsRun:   true,
+		applyDefaultMaxAICreditsEnvToMap(env, testRun(runPhaseEvals, &WorkflowData{
+
 			EngineConfig: &EngineConfig{ID: "copilot"},
-		})
+		}))
 		assert.Equal(t, compilerenv.BuildDefaultEvalsMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10)), env[awfMaxAICreditsVarName])
 	})
 
@@ -315,14 +315,14 @@ func TestOTLPEnvExcludedFromAWFSandboxes(t *testing.T) {
 			}
 			for _, phase := range []struct {
 				name string
-				data *WorkflowData
+				data *EngineRun
 			}{
-				{name: "agent", data: data},
+				{name: "agent", data: NewMainEngineRun(data)},
 				{name: "detection", data: newDetectionBase(data, "copilot", actionPinServices{})},
 			} {
 				t.Run(phase.name, func(t *testing.T) {
 					excluded := ComputeAWFExcludeEnvVarNames(phase.data, []string{"COPILOT_GITHUB_TOKEN"})
-					args := BuildAWFArgs(AWFCommandConfig{Run: NewMainEngineRun(phase.data), ExcludeEnvVarNames: excluded})
+					args := BuildAWFArgs(AWFCommandConfig{Run: phase.data, ExcludeEnvVarNames: excluded})
 					assert.Contains(t, args, "--env-all")
 					for _, name := range otlpSandboxExcludedEnvVarNames {
 						if tt.want {
@@ -378,7 +378,7 @@ func TestComputeAWFExcludeEnvVarNamesDetectsSecretExpressionsAcrossSources(t *te
 // TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression verifies that
 // a standard (non-detection) main-agent run emits the main-agent credits expression
 // (vars.GH_AW_DEFAULT_MAX_AI_CREDITS) and not the detection-specific one, so a future
-// refactor that accidentally sets IsDetectionRun on main-agent data will be caught.
+// refactor that accidentally selects the detection phase on main-agent data will be caught.
 func TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
@@ -389,7 +389,6 @@ func TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression(t *test
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
 		}},
-		// IsDetectionRun is false by default — this is a main-agent run.
 	}
 
 	engine := NewClaudeEngine()
@@ -408,15 +407,15 @@ func TestHostRuntimeTmpEnvExcludedFromAWFSandboxes(t *testing.T) {
 	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
 	for _, phase := range []struct {
 		name string
-		data *WorkflowData
+		data *EngineRun
 	}{
-		{name: "agent", data: data},
+		{name: "agent", data: NewMainEngineRun(data)},
 		{name: "detection", data: newDetectionBase(data, "copilot", actionPinServices{})},
 	} {
 		t.Run(phase.name, func(t *testing.T) {
 			for _, input := range [][]string{{"COPILOT_GITHUB_TOKEN"}, {"COPILOT_GITHUB_TOKEN", "TMPDIR"}} {
 				excluded := ComputeAWFExcludeEnvVarNames(phase.data, input)
-				joined := strings.Join(BuildAWFArgs(AWFCommandConfig{Run: NewMainEngineRun(phase.data), ExcludeEnvVarNames: excluded}), " ")
+				joined := strings.Join(BuildAWFArgs(AWFCommandConfig{Run: phase.data, ExcludeEnvVarNames: excluded}), " ")
 				for _, name := range []string{"TMPDIR", "GH_AW_RUNTIME_TMP_DIR", "GH_AW_RUNTIME_TMP_ID"} {
 					assert.Equal(t, 1, strings.Count(joined, "--exclude-env "+name+" "), name)
 				}
@@ -438,8 +437,8 @@ func TestHostRuntimeTmpEnvLegacyAWFFallback(t *testing.T) {
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}}},
 			}
-			for _, phase := range []*WorkflowData{data, newDetectionBase(data, "copilot", actionPinServices{})} {
-				command := BuildAWFCommand(AWFCommandConfig{Run: NewMainEngineRun(phase), EngineName: "copilot", EngineCommand: "run-agent", LogFile: "/tmp/agent.log"})
+			for _, phase := range []*EngineRun{NewMainEngineRun(data), newDetectionBase(data, "copilot", actionPinServices{})} {
+				command := BuildAWFCommand(AWFCommandConfig{Run: phase, EngineName: "copilot", EngineCommand: "run-agent", LogFile: "/tmp/agent.log"})
 				fallback := "unset TMPDIR GH_AW_RUNTIME_TMP_DIR GH_AW_RUNTIME_TMP_ID; run-agent"
 				if version.old {
 					assert.Contains(t, command, fallback)

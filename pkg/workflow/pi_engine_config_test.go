@@ -72,14 +72,14 @@ func TestPiEngineDefaultMCPExposure(t *testing.T) {
 			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "pi", Config: test.config}}
 			require.NoError(t, validatePiJSONConfig(test.config))
 			env := make(map[string]string)
-			NewPiEngine().applyPiConfigEnv(env, data)
+			NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(data))
 			assert.JSONEq(t, test.want, env["GH_AW_PI_CONFIG"])
 			assert.Equal(t, test.config, data.EngineConfig.Config, "defaulting must not mutate authored configuration")
 		})
 	}
 	t.Run("no engine config", func(t *testing.T) {
 		env := make(map[string]string)
-		NewPiEngine().applyPiConfigEnv(env, &WorkflowData{})
+		NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(&WorkflowData{}))
 		assert.JSONEq(t, `{"mcp":{"exposure":"direct"}}`, env["GH_AW_PI_CONFIG"])
 	})
 }
@@ -139,7 +139,7 @@ func TestPiEngineNativeProvidersAndFederation(t *testing.T) {
 func TestPiEngineSessionAndBareArguments(t *testing.T) {
 	engine := NewPiEngine()
 	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "pi", Bare: true, Config: `{"session":{"enabled":true,"id":"run-1"}}`}}
-	args := engine.buildPiArgs(data)
+	args := engine.buildPiArgs(NewMainEngineRun(data))
 	assert.NotContains(t, args, "--no-session")
 	assert.Contains(t, args, "--session-id")
 	assert.Contains(t, args, "--no-context-files")
@@ -171,7 +171,7 @@ func TestPiEngineToolPolicyAndRPC(t *testing.T) {
 	assert.Contains(t, rendered, "pi_rpc_driver.cjs")
 	assert.Contains(t, rendered, "GH_AW_MAX_TOOL_CALLS: 20")
 	assert.Contains(t, rendered, "GH_AW_PI_TOOL_POLICY")
-	assert.Contains(t, piToolPolicyJSON(data), `"bash":["echo"]`)
+	assert.Contains(t, piToolPolicyJSON(NewMainEngineRun(data)), `"bash":["echo"]`)
 }
 
 func TestPiEngineToolPolicyAllowsMountedCLIs(t *testing.T) {
@@ -182,10 +182,10 @@ func TestPiEngineToolPolicyAllowsMountedCLIs(t *testing.T) {
 		ParsedTools:  NewTools(tools),
 		SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
-	policy := piToolPolicyJSON(data)
+	policy := piToolPolicyJSON(NewMainEngineRun(data))
 	assert.Contains(t, policy, `"safeoutputs:*"`)
 	assert.Equal(t, []string{"echo"}, data.ParsedTools.Bash.AllowedCommands, "the workflow allowlist must not be mutated")
 
 	data.ParsedTools.Bash.AllowedCommands = []string{"*"}
-	assert.NotContains(t, piToolPolicyJSON(data), "safeoutputs:*", "unrestricted bash needs no mounted CLI entries")
+	assert.NotContains(t, piToolPolicyJSON(NewMainEngineRun(data)), "safeoutputs:*", "unrestricted bash needs no mounted CLI entries")
 }

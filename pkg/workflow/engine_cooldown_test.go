@@ -114,7 +114,7 @@ func TestEngineCooldownInstalls(t *testing.T) {
 					if days == 3 {
 						data.EngineConfig.Cooldown = nil
 					}
-					steps := engine.GetInstallationSteps(data)
+					steps := engine.GetInstallationSteps(NewMainEngineRun(data))
 					var installs int
 					for _, step := range steps {
 						content := strings.Join(step, "\n")
@@ -137,7 +137,7 @@ func TestEngineCooldownInstalls(t *testing.T) {
 			EngineConfig: &EngineConfig{ID: "copilot", Version: "${{ inputs.engine-version }}", Cooldown: &days, CopilotSDK: true},
 			Slices:       FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}}},
 		}
-		content := stepsToString(NewCopilotEngine().GetInstallationSteps(data))
+		content := stepsToString(NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)))
 		assert.Contains(t, content, fmt.Sprintf("--cooldown-days %d", days))
 		assert.Contains(t, content, `"${ENGINE_VERSION}"`)
 		assert.Contains(t, content, copilotSDKNodeProject.installCommand(), "the SDK uses the locked npm project")

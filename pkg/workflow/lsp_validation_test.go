@@ -129,7 +129,7 @@ func TestValidateJavaLSPProvisioning(t *testing.T) {
 				require.Len(t, steps, 1)
 			} else {
 				require.Empty(t, steps)
-				require.Equal(t, "copilot", prependJavaLSPPath(data, "copilot"))
+				require.Equal(t, "copilot", prependJavaLSPPath(NewMainEngineRun(data), "copilot"))
 			}
 		})
 	}

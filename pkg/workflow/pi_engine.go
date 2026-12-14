@@ -344,15 +344,6 @@ func (e *PiEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pi
 	hasDeferredDefaultAlias := workflowData.Model == "" && len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 && isFirewallEnabled(workflowData) && !modelCatalogDisabled
 	if workflowData.Model == "" && !hasDeferredDefaultAlias {
 		withModel := *workflowData
-		// Preserve the per-compile allowed-domains cache hit across the model-only copy.
-		if cached, ok := pins.cachedAllowedDomains(workflowData); ok {
-			pins.allowedDomains = func(d *WorkflowData) (string, bool) {
-				if d == &withModel {
-					return cached, true
-				}
-				return "", false
-			}
-		}
 		if len(workflowData.Slices.ModelPolicy.Aliases[""]) > 0 {
 			// On unsandboxed or model-catalog: false compatibility paths, keep the first authored default entry.
 			withModel.Model = workflowData.Slices.ModelPolicy.Aliases[""][0]
@@ -682,7 +673,7 @@ touch %s
 }
 
 func (e *PiEngine) piAllowedDomains(workflowData *EngineRun, modelConfigured bool, pins actionPinServices) string {
-	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+	allowedDomains, ok := workflowData.cachedAllowedDomains()
 	if !ok {
 		model := ""
 		if modelConfigured {

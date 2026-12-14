@@ -19,7 +19,7 @@ func TestDockerEnclaveSetupPreservesLegacyConfig(t *testing.T) {
 			config, err := BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data), EngineName: "copilot"})
 			require.NoError(t, err)
 			require.NotContains(t, config, `"enclaveDebugPublic"`)
-			steps := strings.Join(generateAWFInstallationStepForWorkflow(version, data), "\n")
+			steps := strings.Join(generateAWFInstallationStepForWorkflow(version, NewMainEngineRun(data)), "\n")
 			require.NotContains(t, steps, "Docker enclave storage helper")
 			require.Contains(t, steps, "--rootless")
 		})

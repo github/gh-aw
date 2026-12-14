@@ -258,7 +258,7 @@ func TestCopilotDynamicWorkflowsSettings(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var settings copilotSettings
-			require.NoError(t, json.Unmarshal([]byte(buildCopilotSettingsContent(tt.data)), &settings))
+			require.NoError(t, json.Unmarshal([]byte(buildCopilotSettingsContent(NewMainEngineRun(tt.data))), &settings))
 			assert.Equal(t, tt.want, settings.EnabledFeatureFlags["EXTENSIONS"])
 			assert.False(t, settings.BuiltInAgents["rubberDuck"])
 		})
@@ -300,7 +300,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 					data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 				}
 				engine := NewCopilotEngine()
-				args, _ := engine.buildCopilotArgs(data)
+				args, _ := engine.buildCopilotArgs(NewMainEngineRun(data))
 				argString := strings.Join(args, " ")
 				step := strings.Join(engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/test.log")[0], "\n")
 				assert.Contains(t, step, `"EXTENSIONS":`+strconv.FormatBool(setting.want))
@@ -314,7 +314,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 					assert.NotContains(t, argString, "--allow-tool workflow")
 				}
 				if mode.sdk {
-					_, serverArgs := engine.buildCopilotBaseCommand(data, args, "driver")
+					_, serverArgs := engine.buildCopilotBaseCommand(NewMainEngineRun(data), args, "driver")
 					var decoded []string
 					require.NoError(t, json.Unmarshal([]byte(serverArgs), &decoded))
 					assert.Contains(t, strings.Join(decoded, " "), "--"+map[bool]string{true: "allow", false: "deny"}[setting.want]+"-tool workflow")

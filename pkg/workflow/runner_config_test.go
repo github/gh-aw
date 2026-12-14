@@ -86,6 +86,6 @@ func TestGetRunnerTopology(t *testing.T) {
 		wd := &WorkflowData{
 			Slices: FeatureSlices{Runner: runner.Config{Topology: "arc-dind"}},
 		}
-		assert.Equal(t, runner.TopologyArcDind, getRunnerTopology(wd))
+		assert.Equal(t, runner.TopologyArcDind, getRunnerTopology(NewMainEngineRun(wd)))
 	})
 }

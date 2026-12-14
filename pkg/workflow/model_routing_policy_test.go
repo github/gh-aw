@@ -286,7 +286,7 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 		sdkAnthropic := routedPolicyWorkflowData("copilot", "", nil, nil, nil)
 		sdkAnthropic.EngineConfig.CopilotSDK = true
 		sdkAnthropic.EngineConfig.LLMProvider = LLMProviderAnthropic
-		require.Equal(t, []string{"/v1/messages"}, modelRoutingEngineEndpointsForWorkflow("copilot", sdkAnthropic))
+		require.Equal(t, []string{"/v1/messages"}, modelRoutingEngineEndpointsForWorkflow("copilot", NewMainEngineRun(sdkAnthropic)))
 
 		for _, tc := range []struct {
 			api  string
@@ -482,7 +482,7 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 			if len(cap.EffortMinVersions) > 0 {
 				data := routedPolicyWorkflowData(engine, "", nil, nil, nil)
 				data.EngineConfig.Version = "0.0.1"
-				got := modelRoutingEngineSupportedEffortsForWorkflow(engine, data)
+				got := modelRoutingEngineSupportedEffortsForWorkflow(engine, NewMainEngineRun(data))
 				for effort := range cap.EffortMinVersions {
 					require.False(t, slices.Contains(got, effort), "version 0.0.1 must exclude version-gated effort %q", effort)
 				}

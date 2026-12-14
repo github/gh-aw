@@ -157,7 +157,7 @@ func TestDeepSeekSampleProviderExecution(t *testing.T) {
 			assert.Contains(t, execution, "AWF_REFLECT_ENABLED: 1")
 			assert.Contains(t, execution, "DSH_TELEMETRY_DISABLED: 1")
 			assert.Contains(t, execution, "deepseek-harness_harness.cjs")
-			installation := strings.Join(flattenSteps(engine.GetInstallationSteps(data)), "\n")
+			installation := strings.Join(flattenSteps(engine.GetInstallationSteps(NewMainEngineRun(data))), "\n")
 			assert.Contains(t, installation, "@deepseek-ai/dsh@0.2.0-rc.2")
 			assert.Contains(t, installation, "dsh --version")
 		})

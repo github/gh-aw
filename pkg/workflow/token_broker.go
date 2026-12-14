@@ -75,7 +75,8 @@ func tokenBrokerRequestEnabled(input engineInput) bool {
 	return data != nil && data.Slices.TokenBroker.CopilotRequest
 }
 
-func usesTokenBrokerTasks(data *WorkflowData) bool {
+func usesTokenBrokerTasks(input engineInput) bool {
+data:=engineSettings(input)
 	if data == nil || !data.Slices.TokenBroker.CopilotTask || data.SafeOutputs == nil {
 		return false
 	}
@@ -218,14 +219,14 @@ func renderTokenBrokerRequestStep(scriptPin, condition string) []string {
 	return step
 }
 
-func (c *Compiler) buildTokenBrokerInvalidationStep(data *WorkflowData) []string {
+func (c *Compiler) buildTokenBrokerInvalidationStep(data engineInput) []string {
 	if !usesTokenBrokerInference(data) && !usesTokenBrokerTasks(data) {
 		return nil
 	}
 	return c.buildBrokerInvalidationStep(data)
 }
 
-func (c *Compiler) buildBrokerInvalidationStep(data *WorkflowData) []string {
+func (c *Compiler) buildBrokerInvalidationStep(data engineInput) []string {
 	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), usesTokenBrokerGitHubTool(data) || usesTokenBrokerSafeOutputs(data))
 }
 

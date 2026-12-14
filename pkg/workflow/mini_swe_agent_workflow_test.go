@@ -131,7 +131,7 @@ func TestMiniSweAgentSampleExecution(t *testing.T) {
 	assert.True(t, def.Experimental)
 	assert.False(t, engine.GetCapabilities().MCP)
 	assert.True(t, engine.GetCapabilities().MaxTurns)
-	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 		assert.NotContains(t, strings.Join(step, "\n"), "pip install")
 		assert.NotContains(t, strings.Join(step, "\n"), "minisweagent")
 	}

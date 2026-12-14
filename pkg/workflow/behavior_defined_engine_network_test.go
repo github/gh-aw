@@ -79,7 +79,7 @@ func TestBehaviorDefinedEngineDirectProviderDomainsRemainAvailable(t *testing.T)
 		EngineConfig: &EngineConfig{ID: "direct-provider"},
 		Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: []string{}}},
 	}
-	assert.Contains(t, domainSet(t, engine.allowedDomains(data)), "api.openai.com")
+	assert.Contains(t, domainSet(t, engine.allowedDomains(NewMainEngineRun(data))), "api.openai.com")
 }
 
 func TestNativeEngineVendorOptInPreservesMCPGatewayProxyCompatibility(t *testing.T) {
@@ -155,7 +155,7 @@ func emittedAWFAllowedDomains(t *testing.T, engine *BehaviorDefinedEngine, data 
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     engine.GetID(),
 		Run:            NewMainEngineRun(data),
-		AllowedDomains: engine.allowedDomains(data),
+		AllowedDomains: engine.allowedDomains(NewMainEngineRun(data)),
 	})
 	require.NoError(t, err)
 

@@ -34,7 +34,7 @@ func TestCopilotSDKCompanionCLIPin(t *testing.T) {
 			data := &WorkflowData{Name: "sdk-companion-cli-pin", EngineConfig: &tt.config}
 			engine := NewCopilotEngine()
 			var lines []string
-			for _, step := range engine.GetInstallationSteps(data) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 				lines = append(lines, step...)
 			}
 			require.Contains(t, strings.Join(lines, "\n"), `install_copilot_cli.sh" `+tt.wantPin+" --")
@@ -69,7 +69,7 @@ func TestCopilotEngineWithVersion(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	// EngineConfig.Version must remain as the user-specified value.
 	if workflowData.EngineConfig.Version != customVersion {
@@ -234,7 +234,7 @@ func TestCopilotEngineWithExpressionVersion(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	// EngineConfig.Version must remain as the expression value.
 	if workflowData.EngineConfig.Version != expressionVersion {
@@ -317,7 +317,7 @@ func TestCopilotEngineWithVersionAndByokFeature(t *testing.T) {
 		}}},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	var installStep string
 	for _, step := range steps {

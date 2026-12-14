@@ -92,8 +92,6 @@ func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 		for _, data := range []*WorkflowData{
 			{},
 			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{}}}},
-			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}}, IsDetectionRun: true},
-			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}}, IsEvalsRun: true},
 		} {
 			compiler := NewCompiler()
 			compiler.SetBatchMode(batch)

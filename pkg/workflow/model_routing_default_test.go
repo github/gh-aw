@@ -125,7 +125,7 @@ func TestModelRoutingDockerSocketExposingMount(t *testing.T) {
 		t.Run(mount, func(t *testing.T) {
 			agent := &AgentSandboxConfig{Mounts: []string{mount}}
 			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: agent}}}
-			got := modelRoutingDockerSocketExposingMount(data, agent)
+			got := modelRoutingDockerSocketExposingMount(NewMainEngineRun(data), agent)
 			if exposed {
 				require.Equal(t, mount, got)
 			} else {
@@ -137,7 +137,7 @@ func TestModelRoutingDockerSocketExposingMount(t *testing.T) {
 	t.Run("mounts are not emitted for cloud-hypervisor", func(t *testing.T) {
 		agent := &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor, Mounts: []string{"/var/run:/docker-run:ro"}}
 		data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: agent}}}
-		require.Empty(t, modelRoutingDockerSocketExposingMount(data, agent))
+		require.Empty(t, modelRoutingDockerSocketExposingMount(NewMainEngineRun(data), agent))
 	})
 }
 

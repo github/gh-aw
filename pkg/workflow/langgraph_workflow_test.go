@@ -36,7 +36,7 @@ func runPipInstallationStep(t *testing.T, engine *BehaviorDefinedEngine) string 
 	t.Helper()
 	install := engine.pipInstallation()
 	require.NotNil(t, install)
-	rendered := engine.buildPipInstallationSteps(install, &WorkflowData{})
+	rendered := engine.buildPipInstallationSteps(install, NewMainEngineRun(&WorkflowData{}))
 	require.NotEmpty(t, rendered)
 	var steps []struct {
 		Run string            `yaml:"run"`
@@ -85,7 +85,7 @@ func TestLangGraphSampleExecution(t *testing.T) {
 	assert.Contains(t, args, "workflow's requested incomplete output instead.")
 	assert.Contains(t, args, "If already complete, do not repeat any safe output")
 	var installation strings.Builder
-	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 		installation.WriteString(strings.Join(step, "\n") + "\n")
 	}
 	assert.Contains(t, installation.String(), "--require-hashes")

@@ -42,7 +42,7 @@ func TestDefaultCopilotReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 		}
 		compiler := NewCompiler()
 		var main strings.Builder
-		for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+		for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 			main.WriteString(strings.Join(step, "\n"))
 		}
 		for name, content := range map[string]string{
@@ -147,7 +147,7 @@ func TestReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 	data := releasePinnedWorkflowData()
 	compiler := NewCompiler()
 	var main strings.Builder
-	for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		main.WriteString(strings.Join(step, "\n"))
 	}
 	detection := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")

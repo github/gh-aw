@@ -499,9 +499,7 @@ func (e *BaseEngine) GetLogFileForParsing() string {
 
 // GetRequiredSecretNames returns an empty list by default
 // Engines must override this to specify their required secrets
-func (e *BaseEngine) GetRequiredSecretNames(input engineInput) []string {
-	workflowData := engineSettings(input)
-
+func (e *BaseEngine) GetRequiredSecretNames(_ engineInput) []string {
 	return []string{}
 }
 

@@ -48,7 +48,7 @@ func TestCheckoutWorkflowsUseBashCapableEngine(t *testing.T) {
 				"checkout workflow requires shell access")
 			if name != "avenger" {
 				require.Equal(t, "codex", engineID, "retain the Codex engine")
-				config, err := NewCodexEngine().buildNativeConfig(data, nil)
+				config, err := NewCodexEngine().buildNativeConfig(NewMainEngineRun(data), nil)
 				require.NoError(t, err)
 				features := config.Defaults["features"].(map[string]any)
 				require.Equal(t, true, features["shell_tool"])

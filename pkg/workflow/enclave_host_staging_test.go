@@ -94,7 +94,7 @@ func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	data.Slices.Sandbox.Agent.HostGitHubToken = "${{ secrets.HOST_STAGING_TOKEN }}"
 	data.EngineConfig = &EngineConfig{ID: "copilot"}
 	env := map[string]string{}
-	addCliProxyGHTokenToEnv(env, data)
+	addCliProxyGHTokenToEnv(env, NewMainEngineRun(data))
 	assert.Equal(t, "${{ secrets.HOST_STAGING_TOKEN }}", env["GH_TOKEN"])
 	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), "GH_TOKEN")
 	command := BuildAWFCommand(AWFCommandConfig{
@@ -117,12 +117,9 @@ func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	output, err = cmd.CombinedOutput()
 	require.NoError(t, err)
 	assert.Empty(t, output)
-	for _, detection := range []bool{false, true} {
-		copied := *data
-		copied.IsDetectionRun = detection
-		copied.IsEvalsRun = !detection
+	for _, phase := range []string{runPhaseDetection,runPhaseEvals} {
 		env = map[string]string{}
-		addCliProxyGHTokenToEnv(env, &copied)
+		addCliProxyGHTokenToEnv(env, NewMainEngineRun(&copied))
 		assert.NotContains(t, env, "GH_TOKEN")
 	}
 }
@@ -331,11 +328,11 @@ func TestDockerEnclaveInstallationWrapperReleaseBoundary(t *testing.T) {
 			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 			data.Slices.Sandbox.Agent.Version = tc.version
 			data.Slices.Network.Firewall.Version = tc.version
-			setup := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), data), "\n")
+			setup := strings.Join(generateAWFInstallationStepForWorkflow(getAWFVersionForSetup(data), NewMainEngineRun(data)), "\n")
 			assert.Equal(t, tc.helper, strings.Contains(setup, "Install authenticated Docker enclave storage helper"))
 			assert.Contains(t, setup, "Install AWF binary")
 			assert.Contains(t, setup, "--rootless")
-			assert.NotContains(t, GetAWFCommandPrefix(data), "sudo")
+			assert.NotContains(t, GetAWFCommandPrefix(NewMainEngineRun(data)), "sudo")
 			if tc.helper {
 				assert.Contains(t, setup, "enclave-storage-helper.py probe")
 				expectedVersion := tc.version

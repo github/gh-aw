@@ -89,16 +89,7 @@ type actionPinServices struct {
 	recordGeneratedRef      func(string)
 	recordResolutionFailure func(GHAWManifestResolutionFailure)
 	compiledVersion         string
-	allowedDomains          func(*EngineRun) (string, bool)
-}
-
-func (p actionPinServices) cachedAllowedDomains(input engineInput) (string, bool) {
-	data := engineSettings(input)
-
-	if p.allowedDomains == nil {
-		return "", false
-	}
-	return p.allowedDomains(data)
+	allowedDomains          func(*WorkflowData) (string, bool)
 }
 
 func (p actionPinServices) effectiveCache() *ActionCache {
@@ -111,8 +102,8 @@ func (p actionPinServices) effectiveCache() *ActionCache {
 	return nil
 }
 
-func (p actionPinServices) pinContext(data *WorkflowData) *actionpins.PinContext {
-	pinCtx := data.pinContext(p)
+func (p actionPinServices) pinContext(data engineInput) *actionpins.PinContext {
+	pinCtx := engineSettings(data).pinContext(p)
 	if pinCtx != nil {
 		pinCtx.Ctx = ctxutil.OrBackground(p.ctx)
 	}

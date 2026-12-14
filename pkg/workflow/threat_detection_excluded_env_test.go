@@ -34,9 +34,9 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			}
 			detector := bundledDetectorSetup(data, "copilot")
 			policies := make(map[string][]string)
-			for phase, context := range map[string]*WorkflowData{"agent": data, "detection": detector} {
+			for phase, context := range map[string]*EngineRun{"agent": NewMainEngineRun(data), "detection": detector} {
 				excluded := ComputeAWFExcludeEnvVarNames(context, []string{"COPILOT_GITHUB_TOKEN"})
-				args := BuildAWFArgs(AWFCommandConfig{Run: NewMainEngineRun(context), ExcludeEnvVarNames: excluded})
+				args := BuildAWFArgs(AWFCommandConfig{Run: context, ExcludeEnvVarNames: excluded})
 				for i, arg := range args {
 					if arg == "--exclude-env" {
 						policies[phase] = append(policies[phase], args[i+1])

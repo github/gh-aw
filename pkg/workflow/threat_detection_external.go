@@ -199,8 +199,7 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 		detectionData.Tools["github"] = map[string]any{"mode": "gh-proxy"}
 	}
 
-	images := collectDockerImagesWithPins(map[string]any{}, detectionData, c.actionMode, pins)
-	mergeDetectionDockerInventory(data, detectionData)
+	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.actionMode, pins)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
 		return nil
@@ -223,11 +222,6 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 		}
 	}
 	return steps
-}
-
-func mergeDetectionDockerInventory(data, detectionData *WorkflowData) {
-	data.DockerImages = mergeDockerImages(data.DockerImages, detectionData.DockerImages)
-	data.DockerImagePins = mergeDockerImagePins(data.DockerImagePins, detectionData.DockerImagePins)
 }
 
 // getThreatDetectionEngineID returns the effective engine ID for the detection job.
@@ -798,7 +792,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	steps = append(steps, c.buildThreatDetectionContextEnvVars(data, continueOnError, continueOnErrorExpr)...)
 	steps = append(steps, "          GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}\n")
 	if engineID == "copilot" {
-		inputDir := run.PromptPath
+		inputDir := threatDetectionData.PromptPath
 		if isArcDindTopology(threatDetectionData) {
 			inputDir = strings.ReplaceAll(rewriteArcDindPath(inputDir), "${RUNNER_TEMP}", "${{ runner.temp }}")
 		}

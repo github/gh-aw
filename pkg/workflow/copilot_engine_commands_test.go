@@ -345,11 +345,10 @@ func TestCopilotEngineNoAskUser(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
-				Name:           "test-workflow",
-				EngineConfig:   tt.engineConfig,
-				IsDetectionRun: tt.detection,
-			}
+			workflowData := testRun(testRunPhase(tt.detection, false), &WorkflowData{
+				Name:         "test-workflow",
+				EngineConfig: tt.engineConfig,
+			})
 
 			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 			if len(steps) == 0 {

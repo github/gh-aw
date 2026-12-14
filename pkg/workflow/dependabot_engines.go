@@ -16,28 +16,24 @@ var dependabotEnginesLog = logger.New("workflow:dependabot_engines")
 // general npx validation surface. Existing command dependencies retain precedence.
 func (c *Compiler) extractEnginePackages(data *WorkflowData, ecosystem string) []string {
 	var packages []string
-	c.forEachManifestEngine(data, func(engine *WorkflowData) {
+	c.forEachManifestEngine(data, func(engine *EngineRun) {
 		packages = append(packages, c.extractMainEnginePackages(engine, ecosystem)...)
 	})
 	return packages
 }
 
-func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*WorkflowData)) {
+func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineRun)) {
 	if data == nil {
 		return
 	}
-	visit(data)
+	visit(data.engineSettings())
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		engineID := c.manifestDetectionEngineID(data)
 		dependabotEnginesLog.Printf("Including detection engine for manifest: engineID=%s", engineID)
 		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
 			visit(bundledDetectorSetup(data, engineID))
 		} else {
-			config := resolveExternalDetectorEngineConfig(data, engineID)
-			resetDetectionEngineTaskSettings(config)
-			visit(&WorkflowData{
-				EngineConfig: config,
-			})
+			visit(newDetectorSetup(data,engineID,inlineDetection,c.pinServices()))
 		}
 	}
 }
@@ -57,7 +53,8 @@ func (c *Compiler) manifestDetectionEngineID(data *WorkflowData) string {
 	return resolver.getThreatDetectionEngineID(data)
 }
 
-func (c *Compiler) resolveManifestEngine(data *WorkflowData) (string, *EngineDefinition) {
+func (c *Compiler) resolveManifestEngine(input engineInput) (string, *EngineDefinition) {
+data:=engineSettings(input)
 	engineID := ResolveEngineID(data)
 	if engineID == "" {
 		return "", nil
@@ -76,7 +73,7 @@ func (c *Compiler) resolveManifestEngine(data *WorkflowData) (string, *EngineDef
 	return runtimeID, def
 }
 
-func (c *Compiler) extractMainEnginePackages(data *WorkflowData, ecosystem string) []string {
+func (c *Compiler) extractMainEnginePackages(data *EngineRun, ecosystem string) []string {
 	runtimeID, def := c.resolveManifestEngine(data)
 	var packages []string
 	if data.EngineConfig == nil || data.EngineConfig.Command == "" {
@@ -104,7 +101,7 @@ func (c *Compiler) engineInstallationForManifest(def *EngineDefinition, runtimeI
 	}
 	return &EngineInstallationDefinition{
 		PackageManager: "npm", PackageName: name,
-		Version: getVersionForSetup(&WorkflowData{EngineConfig: &EngineConfig{ID: runtimeID}}, c.engineRegistry),
+		Version: getVersionForSetup(&EngineRun{EngineConfig: &EngineConfig{ID: runtimeID}}, c.engineRegistry),
 	}
 }
 
@@ -133,7 +130,7 @@ func enginePackageForManifest(install *EngineInstallationDefinition, config *Eng
 	return install.PackageName + separator + version
 }
 
-func extractCopilotSDKPackages(data *WorkflowData, ecosystem string) []string {
+func extractCopilotSDKPackages(data engineInput, ecosystem string) []string {
 	// Reuse SDK installation selection (including inline/language drivers).
 	// engine.version controls the CLI, not the independently pinned SDK.
 	spec := selectCopilotSDKInstallSpec(data)

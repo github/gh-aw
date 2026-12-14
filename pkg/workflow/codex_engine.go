@@ -500,7 +500,7 @@ mkdir -p "$CODEX_HOME/logs"
 }
 
 func (e *CodexEngine) codexAllowedDomains(workflowData *EngineRun, pins actionPinServices) string {
-	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+	allowedDomains, ok := workflowData.cachedAllowedDomains()
 	if !ok {
 		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
 	}

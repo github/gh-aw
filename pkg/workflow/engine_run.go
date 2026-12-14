@@ -54,6 +54,12 @@ type EngineRun struct {
 	ServicePortExpressions string
 	ValidateAWFConfig bool
 	ActionPinMappings map[string]string
+	ActionPinPrefixes map[string]string
+	ActionPinSourceVersions map[string]string
+	StrictMode bool
+	AllowActionRefs bool
+	GHES bool
+	allowedDomains *string
 	ContainerPinMappings map[string]string
 	admissionOutputs bool
 	creditExpression string
@@ -108,6 +114,8 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		Permissions:data.Permissions, Triggers:data.Triggers, TimeoutMinutes:data.TimeoutMinutes,
 		Jobs:data.Jobs, RunsOn:data.RunsOn, Container:data.Container, ServicePortExpressions:data.ServicePortExpressions,
 		ValidateAWFConfig:data.ValidateAWFConfig, ActionPinMappings:data.ActionPinMappings, ContainerPinMappings:data.ContainerPinMappings,
+		StrictMode:data.StrictMode,AllowActionRefs:data.AllowActionRefs,GHES:data.GHES,
+		ActionPinPrefixes:data.ActionPinPrefixes, ActionPinSourceVersions:data.ActionPinSourceVersions,
 		SkipQuestions:s.SkipIfDecision.Questions, admissionOutputs:admissionBudgetOutputsEnabled(data),
 		Slices:engineRunSlices{
 			ModelPolicy:s.ModelPolicy, Network:s.Network, Sandbox:s.Sandbox, Budgets:s.Budgets,
@@ -123,9 +131,16 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 
 // NewMainEngineRun projects execution grants after tool defaults and MCP setup.
 func NewMainEngineRun(data *WorkflowData) *EngineRun {
+	return newMainEngineRun(data,actionPinServices{})
+}
+
+func newMainEngineRun(data *WorkflowData,pins actionPinServices) *EngineRun {
 	run:=data.engineSettings()
 	if run==nil{return nil}
 	run.Tools=data.engineVisibleTools()
+	if pins.allowedDomains!=nil {
+		if domains,ok:=pins.allowedDomains(data);ok {run.allowedDomains=&domains}
+	}
 	run.Slices.Network=data.Slices.Network.Clone()
 	run.Slices.Sandbox=data.Slices.Sandbox.Clone()
 	run.SkipQuestions=slices.Clone(run.SkipQuestions)
@@ -134,6 +149,11 @@ func NewMainEngineRun(data *WorkflowData) *EngineRun {
 	if data.SafeOutputs!=nil{
 		run.safeOutputEnv=map[string]string{}
 		applySafeOutputEnvToMap(run.safeOutputEnv,data)
+	}
+
+	func (run *EngineRun) cachedAllowedDomains()(string,bool){
+		if run==nil || run.allowedDomains==nil{return "",false}
+		return *run.allowedDomains,true
 	}
 	if data.EngineConfig!=nil{
 		cfg:=*data.EngineConfig

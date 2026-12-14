@@ -347,12 +347,12 @@ func TestClaudePluginInstallation(t *testing.T) {
 	})
 
 	t.Run("loads plugin directories through --plugin-dir", func(t *testing.T) {
-		args, _, _ := engine.buildClaudeCliArgs(&WorkflowData{
+		args, _, _ := engine.buildClaudeCliArgs(NewMainEngineRun(&WorkflowData{
 			Slices: testPluginSlices(
 				"octo-org/agent-plugin@"+testPluginSHA,
 				"octo-org/agent-plugins/plugins/example@"+testPluginSHA,
 			),
-		}, "log.txt")
+		}), "log.txt")
 
 		joined := strings.Join(args, " ")
 		assert.Contains(t, joined, "--plugin-dir ./.gh-aw-plugins/plugin-0")
@@ -360,7 +360,7 @@ func TestClaudePluginInstallation(t *testing.T) {
 	})
 
 	t.Run("adds no plugin flags without plugins", func(t *testing.T) {
-		args, _, _ := engine.buildClaudeCliArgs(&WorkflowData{}, "log.txt")
+		args, _, _ := engine.buildClaudeCliArgs(NewMainEngineRun(&WorkflowData{}), "log.txt")
 		assert.NotContains(t, strings.Join(args, " "), "--plugin-dir")
 	})
 }

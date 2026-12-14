@@ -354,7 +354,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.NoError(t, err)
 	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
-	settings := buildCopilotSettingsContent(data)
+	settings := buildCopilotSettingsContent(NewMainEngineRun(data))
 	require.Contains(t, settings, `"command":"custom-yaml"`)
 	require.Contains(t, settings, `"command":"pyright-langserver"`)
 	require.NotContains(t, settings, `".yaml"`)

@@ -287,7 +287,7 @@ func TestCodexEngine(t *testing.T) {
 	}
 
 	// Test installation steps
-	steps := engine.GetInstallationSteps(&WorkflowData{})
+	steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{}))
 	// Secret validation is now in the activation job; installation has Node.js setup + Install Codex = 2 steps
 	expectedStepCount := 2
 	if len(steps) != expectedStepCount {
@@ -372,7 +372,7 @@ func TestCodexEngineWithVersion(t *testing.T) {
 	engine := NewCodexEngine()
 
 	// Test installation steps without version (should use pinned default version)
-	stepsNoVersion := engine.GetInstallationSteps(&WorkflowData{})
+	stepsNoVersion := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{}))
 	foundNoVersionInstall := false
 	expectedPackage := fmt.Sprintf("@openai/codex@%s", constants.DefaultCodexVersion)
 	for _, step := range stepsNoVersion {
@@ -395,7 +395,7 @@ func TestCodexEngineWithVersion(t *testing.T) {
 	workflowData := &WorkflowData{
 		EngineConfig: engineConfig,
 	}
-	stepsWithVersion := engine.GetInstallationSteps(workflowData)
+	stepsWithVersion := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	foundVersionInstall := false
 	for _, step := range stepsWithVersion {
 		for _, line := range step {
@@ -420,14 +420,14 @@ func TestCodexEngineStableReleaseInstallation(t *testing.T) {
 				configuredVersion = ""
 			}
 			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex", Version: configuredVersion}}
-			steps := NewCodexEngine().GetInstallationSteps(data)
+			steps := NewCodexEngine().GetInstallationSteps(NewMainEngineRun(data))
 			require.Len(t, steps, 2)
 			assert.Contains(t, strings.Join(steps[0], "\n"), "Setup Node.js")
 			assert.Contains(t, strings.Join(steps[1], "\n"), "npm install -g @openai/codex@"+version)
 			assert.Contains(t, strings.Join(steps[1], "\n"), "NPM_CONFIG_IGNORE_SCRIPTS: 'true'")
 			assert.Contains(t, strings.Join(steps[1], "\n"), "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
 
-			microVM := strings.Join(generateCodexMicroVMCLIInstallStep(data), "\n")
+			microVM := strings.Join(generateCodexMicroVMCLIInstallStep(NewMainEngineRun(data)), "\n")
 			assert.Contains(t, microVM, `npm install --ignore-scripts --prefix "${RUNNER_TEMP}/gh-aw/engine-cli" @openai/codex@`+version)
 			assert.Contains(t, microVM, `ln -sf "../node_modules/.bin/codex" "${RUNNER_TEMP}/gh-aw/engine-cli/bin/codex"`)
 			assert.Contains(t, microVM, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
@@ -724,9 +724,9 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
-				Name:           "test-workflow",
-				IsDetectionRun: tt.isDetectionRun,
+			workflowData := testRun(testRunPhase(tt.isDetectionRun, false), &WorkflowData{
+				Name: "test-workflow",
+
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Allowed: []string{"defaults"},
 					Firewall: &FirewallConfig{
@@ -736,7 +736,7 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 				Tools: map[string]any{
 					"bash": []any{"*"},
 				},
-			}
+			})
 
 			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 			if len(steps) == 0 {
@@ -792,9 +792,9 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 func TestCodexEngineDetectionRunChainsSchemaWriteBeforeCodexWithoutAWF(t *testing.T) {
 	engine := NewCodexEngine()
 
-	workflowData := &WorkflowData{
-		Name:           "test-workflow",
-		IsDetectionRun: true,
+	workflowData := testRun(runPhaseDetection, &WorkflowData{
+		Name: "test-workflow",
+
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Allowed: []string{"defaults"},
 			Firewall: &FirewallConfig{
@@ -804,7 +804,7 @@ func TestCodexEngineDetectionRunChainsSchemaWriteBeforeCodexWithoutAWF(t *testin
 		Tools: map[string]any{
 			"bash": []any{"*"},
 		},
-	}
+	})
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 	if len(steps) == 0 {
@@ -844,7 +844,7 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{
+			workflowData := testRun(testRunPhase(tt.isDetectionRun, tt.isEvalsRun), &WorkflowData{
 				Name: "test-workflow",
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Allowed: []string{"defaults"},
@@ -855,9 +855,7 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 				Tools: map[string]any{
 					"bash": []any{"echo"},
 				},
-				IsDetectionRun: tt.isDetectionRun,
-				IsEvalsRun:     tt.isEvalsRun,
-			}
+			})
 
 			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 			if len(steps) == 0 {
@@ -1258,7 +1256,7 @@ func TestCodexEngineSkipInstallationWithCommand(t *testing.T) {
 	workflowData := &WorkflowData{
 		EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-codex"},
 	}
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	if len(steps) != 0 {
 		t.Errorf("Expected 0 installation steps when command is specified, got %d", len(steps))
@@ -1512,7 +1510,7 @@ func TestCodexEngineWithExpressionVersion(t *testing.T) {
 		},
 	}
 
-	installSteps := engine.GetInstallationSteps(workflowData)
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	// Find the npm install step
 	var installStep string

@@ -204,7 +204,7 @@ if (!sdk.bootstrapFixture || relative !== "relative helper") throw new Error("ES
 			var install []struct {
 				Run string `yaml:"run"`
 			}
-			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(buildCopilotSDKInstallStep(data), "\n")), &install))
+			require.NoError(t, yaml.Unmarshal([]byte(strings.Join(buildCopilotSDKInstallStep(NewMainEngineRun(data)), "\n")), &install))
 			require.Len(t, install, 1)
 			require.Contains(t, install[0].Run, copilotSDKNodeInstallCommand)
 			// Bind the fixture lock with local tarballs so npm ci runs offline.

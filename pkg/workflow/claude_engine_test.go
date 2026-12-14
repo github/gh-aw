@@ -42,7 +42,7 @@ func TestClaudeEngine(t *testing.T) {
 
 	// Test installation steps (should have 2 steps: Node.js setup + install;
 	// secret validation is now in the activation job via GetSecretValidationStep)
-	installSteps := engine.GetInstallationSteps(&WorkflowData{})
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{}))
 	if len(installSteps) != 2 {
 		t.Errorf("Expected 2 installation steps for Claude (Node.js setup + install), got %d", len(installSteps))
 	}
@@ -300,7 +300,7 @@ func TestClaudeEngineAllowedDomainsFollowEffectiveTarget(t *testing.T) {
 	engine := NewClaudeEngine()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			domains := strings.Split(engine.claudeAllowedDomains(tt.data, actionPinServices{}), ",")
+			domains := strings.Split(engine.claudeAllowedDomains(NewMainEngineRun(tt.data), actionPinServices{}), ",")
 			assert.Equal(t, tt.wantAPI, slices.Contains(domains, "api.anthropic.com"))
 			assert.NotContains(t, domains, "anthropic.com")
 			if tt.wantTarget != "" {
@@ -338,7 +338,7 @@ func TestClaudeEngineDoesNotSetGatewayURLWithoutFirewall(t *testing.T) {
 		}},
 	}
 
-	assert.NotContains(t, engine.buildClaudeCommandEnv(workflowData), "ANTHROPIC_BASE_URL")
+	assert.NotContains(t, engine.buildClaudeCommandEnv(NewMainEngineRun(workflowData)), "ANTHROPIC_BASE_URL")
 }
 
 func TestClaudeEngineAllowsMountedMCPCLICommandsInRestrictedBash(t *testing.T) {
@@ -670,7 +670,7 @@ func TestClaudeEngineWithVersion(t *testing.T) {
 
 	// Check installation steps for custom version
 	// Secret validation is now in the activation job; installation has Node.js setup + install = 2 steps
-	installSteps := engine.GetInstallationSteps(workflowData)
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	if len(installSteps) != 2 {
 		t.Fatalf("Expected 2 installation steps (Node.js setup + install), got %d", len(installSteps))
 	}
@@ -1011,7 +1011,7 @@ func TestClaudeEngineSkipInstallationWithCommand(t *testing.T) {
 	workflowData := &WorkflowData{
 		EngineConfig: &EngineConfig{Command: "/usr/local/bin/custom-claude"},
 	}
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 	if len(steps) != 0 {
 		t.Errorf("Expected 0 installation steps when command is specified, got %d", len(steps))
@@ -1083,7 +1083,7 @@ func TestClaudeEngineWithExpressionVersion(t *testing.T) {
 	}
 
 	// Expression version must use env var injection in the install step
-	installSteps := engine.GetInstallationSteps(workflowData)
+	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	// Expect: Node.js setup step + install step
 	if len(installSteps) != 2 {
 		t.Fatalf("Expected 2 installation steps, got %d", len(installSteps))

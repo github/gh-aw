@@ -15,6 +15,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func testRun(phase string, data *WorkflowData) *EngineRun {
+	run := NewMainEngineRun(data)
+	run.phase = phase
+	return run
+}
+
+func testRunPhase(detection, evals bool) string {
+	if detection {return runPhaseDetection}
+	if evals {return runPhaseEvals}
+	return runPhaseAgent
+}
+
 func TestResolveEngineID(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -33,13 +45,7 @@ func TestResolveEngineID(t *testing.T) {
 			},
 			want: "copilot",
 		},
-		{
-			name: "fallback to ai",
-			workflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: "claude"},
-			},
-			want: "claude",
-		},
+		
 		{
 			name:         "empty when unavailable",
 			workflowData: &WorkflowData{},
@@ -67,7 +73,7 @@ func TestApplyEngineHarnessRetryEnv(t *testing.T) {
 			},
 		}
 
-		applyEngineHarnessRetryEnv(env, workflowData)
+		applyEngineHarnessRetryEnv(env, NewMainEngineRun(workflowData))
 
 		assert.Equal(t, "6", env["GH_AW_HARNESS_MAX_RETRIES"])
 		assert.Equal(t, "10000", env["GH_AW_HARNESS_INITIAL_DELAY_MS"])
@@ -87,7 +93,7 @@ func TestApplyEngineHarnessRetryEnv(t *testing.T) {
 			},
 		}
 
-		applyEngineHarnessRetryEnv(env, workflowData)
+		applyEngineHarnessRetryEnv(env, NewMainEngineRun(workflowData))
 		applyEngineAndAgentEnv(env, workflowData, nil)
 
 		assert.Equal(t, "90000", env["GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS"])
@@ -270,7 +276,7 @@ exec "$@"
 			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDockerSudoIptables},
 		}},
 	}
-	awfCommand := strings.Replace(GetAWFCommandPrefix(workflowData), "/usr/local/bin/awf", fakeAWF, 1)
+	awfCommand := strings.Replace(GetAWFCommandPrefix(NewMainEngineRun(workflowData)), "/usr/local/bin/awf", fakeAWF, 1)
 	hostPath := strings.Join([]string{selectedRubyBin, commandBin, "/usr/bin", "/bin"}, ":")
 	securePath := strings.Join([]string{secureBin, "/usr/bin", "/bin"}, ":")
 	shellCmd := fmt.Sprintf(
@@ -762,7 +768,7 @@ func TestApplyEngineVersionEnv(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := map[string]string{}
-			applyEngineVersionEnv(env, tt.workflowData)
+			applyEngineVersionEnv(env, NewMainEngineRun(tt.workflowData))
 			got, set := env["GH_AW_ENGINE_VERSION"]
 			if set != tt.wantSet {
 				t.Errorf("expected GH_AW_ENGINE_VERSION to be set=%v, got set=%v", tt.wantSet, set)

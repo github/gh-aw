@@ -91,11 +91,9 @@ func TestSkipIfDecisionQuestionLimit(t *testing.T) {
 func TestSkipIfDecisionEngineEnv(t *testing.T) {
 	for _, phase := range []string{"agent", "detection", "evals"} {
 		t.Run(phase, func(t *testing.T) {
-			data := &WorkflowData{
-				Slices:         FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Is @reports/progress.md complete?"}}},
-				IsDetectionRun: phase == "detection",
-				IsEvalsRun:     phase == "evals",
-			}
+			data := testRun(phase, &WorkflowData{
+				Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Is @reports/progress.md complete?"}}},
+			})
 			env := map[string]string{}
 			applyEngineCwdEnv(env, data)
 			applyEngineAndAgentEnv(env, data, nil)
@@ -274,17 +272,16 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 					}
 					engine, err := NewBehaviorDefinedEngine(definition)
 					require.NoError(t, err)
-					data := &WorkflowData{
-						Name:           "declarative",
-						WorkflowID:     "declarative",
-						EngineConfig:   &EngineConfig{ID: definition.ID},
-						IsDetectionRun: phase == "detection",
-						IsEvalsRun:     phase == "evals",
+					data := testRun(phase, &WorkflowData{
+						Name:         "declarative",
+						WorkflowID:   "declarative",
+						EngineConfig: &EngineConfig{ID: definition.ID},
+
 						Slices: FeatureSlices{Network: NetworkPermissions{
 							Allowed:  []string{"defaults"},
 							Firewall: &FirewallConfig{Enabled: true},
 						}},
-					}
+					})
 					if phase == "empty" {
 						data.Slices.SkipIfDecision = skipifdecision.Config{Questions: []string{}}
 					} else if phase != "absent" {
@@ -304,7 +301,7 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 						require.Contains(t, execution, "GH_AW_SKIP_IF_DECISION:")
 						require.Contains(t, execution, "AWF_REFLECT_ENABLED: 1")
 						require.Contains(t, execution, "awf --config")
-						installation := engine.GetInstallationSteps(data)
+						installation := engine.GetInstallationSteps(NewMainEngineRun(data))
 						require.Contains(t, strings.Join(installation[0], "\n"), "Setup Node.js")
 					} else {
 						require.NotContains(t, execution, "shell_harness.cjs")

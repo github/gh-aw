@@ -287,18 +287,18 @@ func TestExtractAPITargetAuthHeader(t *testing.T) {
 	}
 
 	t.Run("returns authHeader for openai provider", func(t *testing.T) {
-		result := extractAPITargetAuthHeader(makeWorkflowData("openai", "api-key"), "openai")
+		result := extractAPITargetAuthHeader(NewMainEngineRun(makeWorkflowData("openai", "api-key")), "openai")
 		assert.Equal(t, "api-key", result)
 	})
 
 	t.Run("returns authHeader for anthropic provider", func(t *testing.T) {
-		result := extractAPITargetAuthHeader(makeWorkflowData("anthropic", "x-custom-header"), "anthropic")
+		result := extractAPITargetAuthHeader(NewMainEngineRun(makeWorkflowData("anthropic", "x-custom-header")), "anthropic")
 		assert.Equal(t, "x-custom-header", result)
 	})
 
 	t.Run("returns empty string when sandbox config is absent", func(t *testing.T) {
 		wd := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}
-		assert.Empty(t, extractAPITargetAuthHeader(wd, "openai"))
+		assert.Empty(t, extractAPITargetAuthHeader(NewMainEngineRun(wd), "openai"))
 	})
 
 	t.Run("returns empty string when provider is absent", func(t *testing.T) {
@@ -309,7 +309,7 @@ func TestExtractAPITargetAuthHeader(t *testing.T) {
 				},
 			}},
 		}
-		assert.Empty(t, extractAPITargetAuthHeader(wd, "openai"))
+		assert.Empty(t, extractAPITargetAuthHeader(NewMainEngineRun(wd), "openai"))
 	})
 
 	t.Run("returns empty string for nil WorkflowData", func(t *testing.T) {
@@ -322,7 +322,7 @@ func TestExtractAPITargetAuthHeader(t *testing.T) {
 				Agent: &AgentSandboxConfig{},
 			}},
 		}
-		assert.Empty(t, extractAPITargetAuthHeader(wd, "openai"))
+		assert.Empty(t, extractAPITargetAuthHeader(NewMainEngineRun(wd), "openai"))
 	})
 }
 
@@ -356,7 +356,7 @@ func TestExtractAPIBasePath(t *testing.T) {
 					},
 				},
 			}
-			result := extractAPIBasePath(workflowData, "OPENAI_BASE_URL")
+			result := extractAPIBasePath(NewMainEngineRun(workflowData), "OPENAI_BASE_URL")
 			assert.Equal(t, tt.expected, result, "Extracted base path should match expected value")
 		})
 	}
@@ -368,7 +368,7 @@ func TestExtractAPIBasePath(t *testing.T) {
 
 	t.Run("returns empty string when engine config is nil", func(t *testing.T) {
 		workflowData := &WorkflowData{EngineConfig: nil}
-		result := extractAPIBasePath(workflowData, "OPENAI_BASE_URL")
+		result := extractAPIBasePath(NewMainEngineRun(workflowData), "OPENAI_BASE_URL")
 		assert.Empty(t, result, "Should return empty string when engine config is nil")
 	})
 
@@ -378,7 +378,7 @@ func TestExtractAPIBasePath(t *testing.T) {
 				Env: map[string]string{"OTHER_VAR": "value"},
 			},
 		}
-		result := extractAPIBasePath(workflowData, "OPENAI_BASE_URL")
+		result := extractAPIBasePath(NewMainEngineRun(workflowData), "OPENAI_BASE_URL")
 		assert.Empty(t, result, "Should return empty string when env var not set")
 	})
 }
@@ -641,7 +641,7 @@ func TestGetCopilotAPITarget(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := GetCopilotAPITarget(tt.workflowData)
+			result := GetCopilotAPITarget(NewMainEngineRun(tt.workflowData))
 			assert.Equal(t, tt.expected, result, "GetCopilotAPITarget should return expected hostname")
 		})
 	}
@@ -929,7 +929,7 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 			}
 			config := AWFCommandConfig{
 				EngineName:     "copilot",
-				AllowedDomains: NewCopilotEngine().buildCopilotAllowedDomains(data, actionPinServices{}),
+				AllowedDomains: NewCopilotEngine().buildCopilotAllowedDomains(NewMainEngineRun(data), actionPinServices{}),
 				Run:            NewMainEngineRun(data),
 			}
 			jsonStr, err := BuildAWFConfigJSON(config)
@@ -1411,7 +1411,7 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 						assert.Equal(t, sanitizerDomains, repeated)
 					}
 
-					steps := getEngineExecutionStepsWithPins(NewGeminiEngine(), data, "test.log", compiler.pinServices())
+					steps := getEngineExecutionStepsWithPins(NewGeminiEngine(), NewMainEngineRun(data), "test.log", compiler.pinServices())
 					require.Len(t, steps, 2)
 					stepContent := strings.Join(steps[1], "\n")
 

@@ -826,9 +826,7 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 
-func (c *Compiler) cachedAllowedDomains(input engineInput) (string, bool) {
-	data := engineSettings(input)
-
+func (c *Compiler) cachedAllowedDomains(data *WorkflowData) (string, bool) {
 	if c == nil || data == nil || c.compileState.allowedDomainsData != data {
 		return "", false
 	}

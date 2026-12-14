@@ -34,7 +34,7 @@ func TestPiSystemPromptSetupFailsClosed(t *testing.T) {
 		{"success", "true && ", "true", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			command := NewPiEngine().buildPiCommand(data, "pi", nil, tc.setup, false)
+			command := NewPiEngine().buildPiCommand(NewMainEngineRun(data), "pi", nil, tc.setup, false)
 			_, command, found := strings.Cut(command, tc.setup)
 			require.True(t, found)
 			runtime := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
@@ -82,13 +82,13 @@ func TestPiEngine_SystemPromptSetupGatesLaunch(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "pi", Bare: true},
 		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
-	legacy := e.buildPiCommand(data, "stub_pi", nil, "", false)
+	legacy := e.buildPiCommand(NewMainEngineRun(data), "stub_pi", nil, "", false)
 	assert.Contains(t, legacy, "--append-system-prompt /tmp/gh-aw/aw-prompts/system.txt")
 	assert.NotContains(t, legacy, "GH_AW_SYSTEM_PROMPT_MODE")
 	data.Slices.WorkflowPolicy.Features = map[string]any{systemPromptFeature: "lazy"}
-	modelSetup, _ := e.buildPiModelsJSONSetup(data, universalLLMBackendProfile{}, UniversalLLMBackendCopilot, nil, true, true, false)
+	modelSetup, _ := e.buildPiModelsJSONSetup(NewMainEngineRun(data), universalLLMBackendProfile{}, UniversalLLMBackendCopilot, nil, true, true, false)
 	require.NotEmpty(t, modelSetup)
-	command := e.buildPiCommand(data, "stub_pi", nil, modelSetup, false)
+	command := e.buildPiCommand(NewMainEngineRun(data), "stub_pi", nil, modelSetup, false)
 	command = strings.ReplaceAll(command, `"$GH_AW_NODE_EXEC"`, "stub_node")
 	const stubs = `
 mkdir() { :; }
@@ -214,7 +214,7 @@ stub_pi() {
 				selection = "${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}"
 			}
 			data.Slices.WorkflowPolicy.Features = map[string]any{systemPromptFeature: selection}
-			script := engine.buildPiCommand(data, "stub_pi", engine.buildPiArgs(data), `( exit "$MODEL_STATUS" ) && `, false)
+			script := engine.buildPiCommand(NewMainEngineRun(data), "stub_pi", engine.buildPiArgs(NewMainEngineRun(data)), `( exit "$MODEL_STATUS" ) && `, false)
 			script = strings.ReplaceAll(script, `"$GH_AW_NODE_EXEC"`, "stub_node")
 			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-o", "pipefail", "-c", stubs+script)
 			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GITHUB_WORKSPACE=.", "RUNNER_TEMP=/runner", "GH_AW_NODE_BIN=/bin/bash",
@@ -460,12 +460,12 @@ func TestPiEngineAzureOIDCUsesKeylessOpenAIGateway(t *testing.T) {
 	}
 
 	engine := NewPiEngine()
-	assert.True(t, isPiAzureOIDC(data))
+	assert.True(t, isPiAzureOIDC(NewMainEngineRun(data)))
 	assert.NotContains(t, engine.GetRequiredSecretNames(data), "CODEX_API_KEY")
 	assert.NotContains(t, engine.GetRequiredSecretNames(data), "OPENAI_API_KEY")
 
 	profile := piProviderProfile(data)
-	env := engine.buildPiExecutionEnv(data, profile, resolvePiBackend(data), true, true, true)
+	env := engine.buildPiExecutionEnv(NewMainEngineRun(data), profile, resolvePiBackend(data), true, true, true)
 	assert.NotContains(t, env, "CODEX_API_KEY")
 	assert.NotContains(t, env, "OPENAI_API_KEY")
 	assert.Equal(t, "azure", env["GH_AW_PI_AZURE_OIDC_AUTH"])
@@ -478,7 +478,7 @@ func TestPiEngineAzureOIDCUsesKeylessOpenAIGateway(t *testing.T) {
 
 	otherProvider := *data
 	otherProvider.Model = "anthropic/claude-sonnet-4"
-	assert.False(t, isPiAzureOIDC(&otherProvider))
+	assert.False(t, isPiAzureOIDC(NewMainEngineRun(&otherProvider)))
 	assert.Contains(t, engine.GetRequiredSecretNames(&otherProvider), "ANTHROPIC_API_KEY")
 }
 
@@ -528,7 +528,7 @@ func TestPiEngine_GetInstallationSteps_NoCustomCommand(t *testing.T) {
 		Name:         "test-workflow",
 		EngineConfig: &EngineConfig{ID: "pi"},
 	}
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	assert.NotEmpty(t, steps, "Installation steps should not be empty")
 
 	// The steps should reference @earendil-works/pi-coding-agent
@@ -558,20 +558,20 @@ func TestPiEngine_GetInstallationSteps_WithCustomCommand(t *testing.T) {
 		Name:         "test-workflow",
 		EngineConfig: &EngineConfig{ID: "pi", Command: "/custom/pi"},
 	}
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	assert.Empty(t, steps, "Installation steps should be skipped when custom command is set")
 }
 
 func TestPiEngine_GetInstallationSteps_CustomCommandWithExtensions(t *testing.T) {
 	engine := NewPiEngine()
-	steps := engine.GetInstallationSteps(&WorkflowData{
+	steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
 		Name: "test-workflow",
 		EngineConfig: &EngineConfig{
 			ID:         "pi",
 			Command:    "/custom/pi",
 			Extensions: []string{"@pi/web-search"},
 		},
-	})
+	}))
 	stepContent := strings.Join(flattenSteps(steps), "\n")
 
 	assert.Contains(t, stepContent, "/custom/pi install @pi/web-search")
@@ -587,7 +587,7 @@ func TestPiEngine_GetInstallationSteps_WithExtensions(t *testing.T) {
 			Extensions: []string{"@pi/web-search", "@pi/file-browser"},
 		},
 	}
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 	require.NotEmpty(t, steps, "Steps should not be empty with extensions")
 
 	// Find extension install steps

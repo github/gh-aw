@@ -70,7 +70,7 @@ func TestPipInstallationWithoutRequirementsKeepsCustomSteps(t *testing.T) {
 	def := pipEngineDefinition(t, `      []`)
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 		assert.NotContains(t, strings.Join(step, "\n"), "pip install")
 	}
 	assert.NotContains(t, strings.Join(engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "py"}), "/tmp/log")[0], "\n"), "GH_AW_PYTHON_PACKAGES")
@@ -136,7 +136,7 @@ func TestPipInstallationRendering(t *testing.T) {
 
 	data := &WorkflowData{EngineConfig: &EngineConfig{Version: "1.3.0"}}
 	var installation strings.Builder
-	for _, step := range engine.GetInstallationSteps(data) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n") + "\n")
 	}
 	rendered := installation.String()
@@ -175,7 +175,7 @@ func TestSharedPythonEnginesUseHashLockedInstallation(t *testing.T) {
 			engineImport := strings.Index(execution, test.firstImport)
 			require.True(t, target >= 0 && target < shim && shim < engineImport, "activate the shim from the isolated target before importing the engine")
 			var installation strings.Builder
-			for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+			for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 				installation.WriteString(strings.Join(step, "\n") + "\n")
 			}
 			rendered := installation.String()

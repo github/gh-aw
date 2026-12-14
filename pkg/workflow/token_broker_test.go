@@ -364,7 +364,7 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 
 func TestTokenBrokerDetectionInheritance(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
-		detection := buildThreatDetectionWorkflowData(&WorkflowData{
+		detection := newDetectionBase(&WorkflowData{
 			Slices: FeatureSlices{
 				TokenBroker: tokenbroker.Resolved{
 					CopilotRequest: enabled,
@@ -372,7 +372,7 @@ func TestTokenBrokerDetectionInheritance(t *testing.T) {
 				},
 			},
 			EngineConfig: &EngineConfig{ID: "claude"},
-		}, "copilot")
+		}, "copilot",actionPinServices{})
 		assert.Equal(t, enabled, detection.Slices.TokenBroker.Enabled())
 		assert.Equal(t, enabled, detection.Slices.TokenBroker.CopilotRequest)
 		assert.Equal(t, enabled, detection.Slices.TokenBroker.CopilotTask)

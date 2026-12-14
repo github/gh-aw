@@ -53,7 +53,7 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 				EngineConfig: &EngineConfig{ID: "claude"},
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}
-			env := engine.buildClaudeCommandEnv(data)
+			env := engine.buildClaudeCommandEnv(NewMainEngineRun(data))
 			assert.Equal(t, "github", env["GH_AW_LLM_PROVIDER"])
 			assert.Equal(t, "claude-haiku-4.5", env["ANTHROPIC_MODEL"])
 			assert.NotContains(t, env, "ANTHROPIC_API_KEY")
@@ -88,7 +88,7 @@ func TestClaudeCopilotNativeModelIDs(t *testing.T) {
 	} {
 		t.Run(test.input, func(t *testing.T) {
 			env := map[string]string{}
-			applyClaudeModelEnvVars(env, &WorkflowData{Model: test.input})
+			applyClaudeModelEnvVars(env, NewMainEngineRun(&WorkflowData{Model: test.input}))
 			assert.Equal(t, test.expected, env["ANTHROPIC_MODEL"])
 		})
 	}

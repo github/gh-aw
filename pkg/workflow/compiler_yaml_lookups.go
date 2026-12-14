@@ -20,18 +20,15 @@ var gitDescribeSHAPattern = regexp.MustCompile(`-\d+-g([0-9a-f]+)$`)
 // It mirrors getInstallationVersion but derives the engine ID from data fields (not from a
 // CodingAgentEngine object), allowing it to be called in contexts where the engine object
 // is not available (e.g. compiler_yaml_step_generation.go).
-func getVersionForSetup(data *WorkflowData, registry *EngineRegistry) string {
+func getVersionForSetup(input engineInput, registry *EngineRegistry) string {
+data:=engineSettings(input)
 	if data == nil {
 		return ""
 	}
 	if data.EngineConfig != nil && data.EngineConfig.Version != "" {
 		return data.EngineConfig.Version
 	}
-	engineID := ""
-	if data.EngineConfig != nil && data.EngineConfig.ID != "" {
-		engineID = data.EngineConfig.ID
-
-	}
+	engineID:=ResolveEngineID(data)
 	switch engineID {
 	case string(constants.CopilotEngine):
 		return getDefaultCopilotCLIVersion(data)
@@ -93,7 +90,8 @@ func getAWFVersionForSetup(input engineInput) string {
 
 // getInstallationVersion returns the version that will be installed for the given engine.
 // This matches the logic in BuildStandardNpmEngineInstallSteps.
-func getInstallationVersion(data *WorkflowData, engine CodingAgentEngine, registry *EngineRegistry) string {
+func getInstallationVersion(input engineInput, engine CodingAgentEngine, registry *EngineRegistry) string {
+data:=engineSettings(input)
 	engineID := engine.GetID()
 	compilerYamlLookupsLog.Printf("Getting installation version for engine: %s", engineID)
 
@@ -127,7 +125,7 @@ func getInstallationVersion(data *WorkflowData, engine CodingAgentEngine, regist
 	}
 }
 
-func getDefaultCopilotCLIVersion(data *WorkflowData) string {
+func getDefaultCopilotCLIVersion(data engineInput) string {
 	if usesDefaultCopilotSDKNPM(data) {
 		return string(constants.DefaultCopilotSDKNPMCLIVersion)
 	}
@@ -311,7 +309,8 @@ func (c *Compiler) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID
 	return ""
 }
 
-func copilotSDKInstallVersion(data *WorkflowData) string {
+func copilotSDKInstallVersion(input engineInput) string {
+data:=engineSettings(input)
 	if selectDefaultCopilotSDKInstallSpec(data).npm == nil {
 		return string(constants.DefaultCopilotSDKVersion)
 	}

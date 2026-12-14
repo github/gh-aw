@@ -235,8 +235,8 @@ func TestCopilotGeneratedHarnessCommandSupportsSpacedRunnerPaths(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			commandName, _ := engine.resolveCopilotCommand(tc.workflowData, true)
-			command := copilotBinaryPathSetup + "\n" + engine.buildCopilotExecPrefix(tc.workflowData, commandName)
+			commandName, _ := engine.resolveCopilotCommand(NewMainEngineRun(tc.workflowData), true)
+			command := copilotBinaryPathSetup + "\n" + engine.buildCopilotExecPrefix(NewMainEngineRun(tc.workflowData), commandName)
 			cmd := exec.Command("bash", "-c", command)
 			cmd.Env = append(os.Environ(),
 				"GH_AW_NODE_BIN="+nodePath,
@@ -284,11 +284,11 @@ func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
 					EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: sdk},
 					Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}},
 				}
-				commandName, _ := engine.resolveCopilotCommand(data, true)
+				commandName, _ := engine.resolveCopilotCommand(NewMainEngineRun(data), true)
 				invocation := buildAWFInvocationCommand(buildAWFCommandScriptInput{
-					awfCommand:          GetAWFCommandPrefix(data),
+					awfCommand:          GetAWFCommandPrefix(NewMainEngineRun(data)),
 					awfArgs:             BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}),
-					shellWrappedCommand: WrapCommandInShell(engine.buildCopilotExecPrefix(data, commandName)),
+					shellWrappedCommand: WrapCommandInShell(engine.buildCopilotExecPrefix(NewMainEngineRun(data), commandName)),
 					logFile:             filepath.Join(t.TempDir(), "agent.log"),
 				})
 
@@ -345,7 +345,7 @@ set -o pipefail
 				}
 				require.Equal(t, want, args)
 
-				oldScript := strings.Replace(script, GetAWFCommandPrefix(data),
+				oldScript := strings.Replace(script, GetAWFCommandPrefix(NewMainEngineRun(data)),
 					`sudo --preserve-env /usr/bin/env PATH="$PATH" /usr/local/bin/awf`, 1)
 				oldCmd := exec.Command("bash", "--noprofile", "--norc", "-c", oldScript)
 				oldCmd.Env = cmd.Env

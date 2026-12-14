@@ -61,7 +61,7 @@ func TestFactorySampleExecution(t *testing.T) {
 		Slices:       FeatureSlices{ExcludedEnv: excludedenv.Config{Names: factoryExcludedEnv}},
 	}
 	var installation strings.Builder
-	for _, step := range engine.GetInstallationSteps(data) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(data)) {
 		installation.WriteString(strings.Join(step, "\n"))
 	}
 	assert.Contains(t, installation.String(), "@factory/cli@"+def.Version)

@@ -146,6 +146,10 @@ func (d *WorkflowData) PinContext() *actionpins.PinContext {
 }
 
 func (d *WorkflowData) pinContext(pins actionPinServices) *actionpins.PinContext {
+	return d.engineSettings().pinContext(pins)
+}
+
+func (d *EngineRun) pinContext(pins actionPinServices) *actionpins.PinContext {
 	if d == nil {
 		return nil
 	}

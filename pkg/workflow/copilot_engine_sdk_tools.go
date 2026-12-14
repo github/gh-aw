@@ -167,7 +167,7 @@ func extractCopilotAllowedTools(args []string) []string {
 
 func buildCopilotSDKToolConfig(workflowData *EngineRun, toolArgs []string) copilotSDKToolConfig {
 	if workflowData == nil {
-		workflowData = &WorkflowData{}
+		workflowData = &EngineRun{}
 	}
 	maxToolCalls := workflowData.Slices.Budgets.MaxToolCalls
 	dynamicWorkflows := dynamicWorkflowsEnabled(NewCopilotEngine(), workflowData.EngineConfig)

@@ -17,9 +17,9 @@ func TestAWFNativeFallbackModels(t *testing.T) {
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}
 			require.NoError(t, validateEngineFallbackModels(data))
-			require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(data))
+			require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(NewMainEngineRun(data)))
 			env := map[string]string{}
-			applyEngineHarnessRetryEnv(env, data)
+			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.NotContains(t, env, "GH_AW_NATIVE_FALLBACK_MODELS")
 			require.NotContains(t, env, "GH_AW_FALLBACK_MODELS")
 			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: id, Run: NewMainEngineRun(data)})
@@ -61,7 +61,7 @@ func TestAWFNativeFallbackGates(t *testing.T) {
 			}
 			require.Error(t, validateEngineFallbackModels(data))
 			env := map[string]string{}
-			applyEngineHarnessRetryEnv(env, data)
+			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.NotContains(t, env, "GH_AW_FALLBACK_MODELS")
 			require.NotContains(t, env, "GH_AW_NATIVE_FALLBACK_MODELS")
 			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
@@ -76,10 +76,10 @@ func TestAWFNativeFallbackProviderPrefixes(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "codex", FallbackModels: []string{"openai/secondary", "last"}},
 		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
-	require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(data))
+	require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(NewMainEngineRun(data)))
 	data.EngineConfig.ID = "gemini"
 	data.EngineConfig.FallbackModels = []string{"google/secondary", "gemini/last"}
-	require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(data))
+	require.Equal(t, []string{"secondary", "last"}, nativeAWFFallbackModels(NewMainEngineRun(data)))
 	data.EngineConfig.FallbackModels = []string{"anthropic/last"}
 	require.Error(t, validateEngineFallbackModels(data))
 }

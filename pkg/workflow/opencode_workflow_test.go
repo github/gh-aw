@@ -52,7 +52,7 @@ func TestOpenCodeSampleInstallationAndCapabilities(t *testing.T) {
 		Model:        "copilot/auto",
 		EngineConfig: &EngineConfig{Version: def.Version},
 	}
-	steps := strings.Join(flattenSteps(engine.GetInstallationSteps(data)), "\n")
+	steps := strings.Join(flattenSteps(engine.GetInstallationSteps(NewMainEngineRun(data))), "\n")
 	assert.Contains(t, steps, "@opencode/cli@"+def.Version)
 	assert.Contains(t, steps, "NPM_CONFIG_MIN_RELEASE_AGE: '3'")
 	assert.Contains(t, steps, "opencode --version")

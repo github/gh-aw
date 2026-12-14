@@ -437,7 +437,7 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 			if data == nil {
 				data = &WorkflowData{}
 			}
-			installSteps := NewClaudeEngine().GetInstallationSteps(data)
+			installSteps := NewClaudeEngine().GetInstallationSteps(NewMainEngineRun(data))
 			installStep := strings.Join(installSteps[0], "\n")
 			if !strings.Contains(installStep, "node-version: '"+tt.version+"'") {
 				t.Errorf("expected Node version %q in Claude installation step:\n%s", tt.version, installStep)
@@ -459,7 +459,7 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 func TestEngineInstallationStepsHonorNodeRuntimeOverrides(t *testing.T) {
 	tests := []struct {
 		name            string
-		getSteps        func(*WorkflowData) []GitHubActionStep
+		getSteps        func(*EngineRun) []GitHubActionStep
 		expectNodeSetup bool
 	}{
 		{name: "Claude", getSteps: NewClaudeEngine().GetInstallationSteps, expectNodeSetup: true},
@@ -475,7 +475,7 @@ func TestEngineInstallationStepsHonorNodeRuntimeOverrides(t *testing.T) {
 				Name:   tt.name,
 				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/setup-node", ActionVersion: "v1", Version: "24.22.1"}}}},
 			}
-			steps := tt.getSteps(data)
+			steps := tt.getSteps(NewMainEngineRun(data))
 
 			var setupNodeStep GitHubActionStep
 			for _, step := range steps {

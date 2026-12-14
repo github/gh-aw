@@ -94,7 +94,7 @@ func TestCloudHypervisorEnclaveInstallerPreservesChecksums(t *testing.T) {
 			agent := data.Slices.Sandbox.Agent
 			agent.Runtime = runtime
 			agent.ChecksumsSHA256 = strings.Repeat("a", 64)
-			step := strings.Join(generateAWFInstallationStepForWorkflow("v0.30.0", data), "\n")
+			step := strings.Join(generateAWFInstallationStepForWorkflow("v0.30.0", NewMainEngineRun(data)), "\n")
 			assert.Contains(t, step, `install_awf_binary.sh" v0.30.0 --checksums-sha256 `+agent.ChecksumsSHA256)
 			assert.NotContains(t, step, "--rootless")
 			assert.Equal(t, runtime, agent.Runtime)
@@ -443,7 +443,7 @@ func TestCloudHypervisorHomeGitExclude(t *testing.T) {
 				},
 			}}},
 	}
-	script := buildCloudHypervisorFilesystemMkdirScript(workflowData)
+	script := buildCloudHypervisorFilesystemMkdirScript(NewMainEngineRun(workflowData))
 	require.NotEmpty(t, script)
 
 	t.Run("not a git repository", func(t *testing.T) {

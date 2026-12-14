@@ -54,17 +54,14 @@ func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPa
 	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		id := c.getThreatDetectionEngineID(data)
-		detector := &WorkflowData{EngineConfig: resolveExternalDetectorEngineConfig(data, id)}
+		detector := newDetectorSetup(data,id,inlineDetection,c.pinServices())
 		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
 			detector = bundledDetectorSetup(data, id)
-		} else {
-			resetDetectionEngineTaskSettings(detector.EngineConfig)
 		}
-		detector.stringSource = data.stringSource
 		if ResolveEngineID(data) == id {
 			detector.engineDefinition = data.engineDefinition
 		}
-		if err := c.validateEngineReleaseCooldown(detector, markdownPath); err != nil {
+		if err := c.validateRunReleaseCooldown(detector, markdownPath,data.stringSource); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -78,7 +75,8 @@ type engineReleaseTarget struct {
 	endpoint    string
 }
 
-func (c *Compiler) engineReleaseTarget(data *WorkflowData) (engineReleaseTarget, bool) {
+func (c *Compiler) engineReleaseTarget(input engineInput) (engineReleaseTarget, bool) {
+data:=engineSettings(input)
 	id := ResolveEngineID(data)
 	def := data.engineDefinition
 	if def == nil && c.engineCatalog != nil {
@@ -150,7 +148,10 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if data == nil {
 		return nil
 	}
-	days := resolveEngineCooldownDays(data)
+	return c.validateRunReleaseCooldown(data.engineSettings(),markdownPath,data.stringSource)
+}
+func (c *Compiler) validateRunReleaseCooldown(data *EngineRun,markdownPath string,offline bool) error{
+days := resolveEngineCooldownDays(data)
 	if days == 0 || (data.EngineConfig != nil && data.EngineConfig.Command != "") {
 		return nil
 	}
@@ -162,7 +163,7 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if c.engineReleaseNow != nil {
 		now = c.engineReleaseNow()
 	}
-	metadata := c.engineReleaseMetadata(target, now, data.stringSource)
+	metadata := c.engineReleaseMetadata(target, now, offline)
 	if c.ctx != nil && c.ctx.Err() != nil {
 		return c.ctx.Err()
 	}

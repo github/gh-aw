@@ -35,7 +35,8 @@ func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpToo
 	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, safeOutputsInputEnvVars, actionPinServices{})
 }
 
-func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error { //nolint:largefunc // Existing setup generation preserves emitted step ordering.
+func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, input engineInput, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error { //nolint:largefunc // Existing setup generation preserves emitted step ordering.
+	workflowData, main:=input.(*WorkflowData)
 	for _, name := range mcpTools {
 		config, ok := tools[name].(map[string]any)
 		if !ok {
@@ -59,9 +60,16 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 	}
 	yaml.WriteString("      - name: Start MCP Gateway\n")
 	yaml.WriteString("        id: start-mcp-gateway\n")
-	ensureDefaultMCPGatewayConfig(workflowData)
-	gatewayConfig := workflowData.Slices.Sandbox.MCP
-	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
+	var mcpEnvVars map[string]string
+	if main {
+		ensureDefaultMCPGatewayConfig(workflowData)
+		mcpEnvVars = collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
+	} else {
+		run:=engineSettings(input)
+		mcpEnvVars=map[string]string{"CODEX_HOME":codexHome(run)}
+		applyOptionalEngineToolTimeouts(mcpEnvVars,run)
+	}
+	gatewayConfig := engineSettings(input).Slices.Sandbox.MCP
 	stepEnvVars := maps.Clone(mcpEnvVars)
 	stepEnvVars["DEBUG"] = mcpDebugEnv
 	customGatewayEnvNames := sanitizedGatewayEnvNames(gatewayConfig.Env)
@@ -78,12 +86,12 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 		yaml.WriteString("          mkdir -p /tmp/gh-aw/mcp-logs/playwright\n")
 		yaml.WriteString("          chmod 777 /tmp/gh-aw/mcp-logs/playwright\n")
 	}
-	port, domain, payloadDir, payloadPathPrefix, payloadSizeThreshold := resolveMCPGatewayValues(workflowData, gatewayConfig)
+	port, domain, payloadDir, payloadPathPrefix, payloadSizeThreshold := resolveMCPGatewayValues(input, gatewayConfig)
 	githubToolRaw, hasGitHub := tools["github"]
 	githubTool, _ := githubToolRaw.(map[string]any)
 	if err := writeMCPGatewayExports(yaml, writeMCPGatewayExportsOptions{
 		engine:               engine,
-		workflowData:         workflowData,
+		workflowData:         input,
 		gatewayConfig:        gatewayConfig,
 		tools:                tools,
 		hasGitHub:            hasGitHub,
@@ -98,7 +106,7 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 	}
 	containerCmd := buildMCPGatewayContainerCommand(buildMCPGatewayContainerCommandOptions{
 		engine:                  engine,
-		workflowData:            workflowData,
+		workflowData:            input,
 		gatewayConfig:           gatewayConfig,
 		mcpEnvVars:              mcpEnvVars,
 		payloadDir:              payloadDir,
@@ -120,6 +128,9 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 	cmdWithExpandableVars := buildDockerCommandWithExpandableVars(containerCmd)
 	yaml.WriteString("          export MCP_GATEWAY_DOCKER_COMMAND=" + cmdWithExpandableVars + "\n")
 	yaml.WriteString("          \n")
+	if !main {
+		return renderCodexGatewayConfig(yaml,nil,nil,nil,gatewayRuntimeConfig(engineSettings(input),nil),pins)
+	}
 	return renderEngineMCPConfigWithPins(engine, yaml, tools, mcpTools, workflowData, pins)
 }
 
@@ -214,7 +225,8 @@ func isReservedMCPGatewayEnvVar(name string) bool {
 	return strings.HasPrefix(name, mcpGatewayReservedEnvPrefix)
 }
 
-func resolveMCPGatewayValues(workflowData *WorkflowData, gatewayConfig *sandbox.MCPConfig) (int, string, string, string, int) {
+func resolveMCPGatewayValues(input engineInput, gatewayConfig *sandbox.MCPConfig) (int, string, string, string, int) {
+workflowData:=engineSettings(input)
 	port := gatewayConfig.Port
 	if port == 0 {
 		port = int(DefaultMCPGatewayPort)
@@ -243,7 +255,7 @@ func resolveMCPGatewayValues(workflowData *WorkflowData, gatewayConfig *sandbox.
 // writeMCPGatewayExportsOptions holds configuration for writeMCPGatewayExports.
 type writeMCPGatewayExportsOptions struct {
 	engine               CodingAgentEngine
-	workflowData         *WorkflowData
+	workflowData         engineInput
 	gatewayConfig        *sandbox.MCPConfig
 	tools                map[string]any
 	hasGitHub            bool
@@ -257,7 +269,7 @@ type writeMCPGatewayExportsOptions struct {
 
 func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOptions) error { //nolint:largefunc // Existing export generation keeps related runtime variables together.
 	engine := opts.engine
-	workflowData := opts.workflowData
+	workflowData := engineSettings(opts.workflowData)
 	gatewayConfig := opts.gatewayConfig
 	tools := opts.tools
 	hasGitHub := opts.hasGitHub
@@ -429,7 +441,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 // buildMCPGatewayContainerCommandOptions holds configuration for buildMCPGatewayContainerCommand.
 type buildMCPGatewayContainerCommandOptions struct {
 	engine                  CodingAgentEngine
-	workflowData            *WorkflowData
+	workflowData            engineInput
 	gatewayConfig           *sandbox.MCPConfig
 	mcpEnvVars              map[string]string
 	payloadDir              string
@@ -444,7 +456,7 @@ type buildMCPGatewayContainerCommandOptions struct {
 
 func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions) string { //nolint:largefunc // Existing docker command assembly keeps flag ordering stable.
 	engine := opts.engine
-	workflowData := opts.workflowData
+	workflowData := engineSettings(opts.workflowData)
 	gatewayConfig := opts.gatewayConfig
 	mcpEnvVars := opts.mcpEnvVars
 	payloadDir := opts.payloadDir

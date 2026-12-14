@@ -103,7 +103,7 @@ func (e *GeminiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 		SecretNames: []string{"GEMINI_API_KEY"},
 		EngineName:  "Gemini CLI",
 		DocsURL:     "https://geminicli.com/docs/get-started/authentication/",
-		Skip:        isGeminiVertexWIF,
+		Skip:        func(w *WorkflowData)bool{return isGeminiVertexWIF(w.engineSettings())},
 	})
 }
 
@@ -267,7 +267,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 	if firewallEnabled {
 		// Get allowed domains: prefer the pre-warmed per-compile cache to avoid
 		// re-running the expensive map+sort operation.
-		allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+		allowedDomains, ok := workflowData.cachedAllowedDomains()
 		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
 				&workflowData.Slices.Network,

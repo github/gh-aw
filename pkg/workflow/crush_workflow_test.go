@@ -83,9 +83,9 @@ func TestCrushSampleProviderExecution(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
 	assert.True(t, engine.GetCapabilities().MCP)
-	assert.Contains(t, strings.Join(flattenSteps(engine.GetInstallationSteps(&WorkflowData{
+	assert.Contains(t, strings.Join(flattenSteps(engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
 		Name: "Crush", EngineConfig: &EngineConfig{Version: def.Version},
-	})), "\n"), "@charmland/crush@0.98.1")
+	}))), "\n"), "@charmland/crush@0.98.1")
 	var unexpectedSelectorCalls atomic.Int32
 	unexpectedSelector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		unexpectedSelectorCalls.Add(1)

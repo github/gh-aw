@@ -200,13 +200,13 @@ func TestBehaviorDefinedEngineCustomCommandWithHarnessInstallsNode(t *testing.T)
 	engine, err := NewBehaviorDefinedEngine(newHarnessEngineDefinition())
 	require.NoError(t, err)
 
-	steps := engine.GetInstallationSteps(&WorkflowData{
+	steps := engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{
 		Name:         "test",
 		EngineConfig: &EngineConfig{Command: "/custom/testharness"},
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
 		}},
-	})
+	}))
 	stepContent := strings.Join(flattenSteps(steps), "\n")
 
 	assert.Contains(t, stepContent, "Setup Node.js")

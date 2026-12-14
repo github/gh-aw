@@ -80,7 +80,7 @@ func TestPiSubagentArgumentsAreIsolated(t *testing.T) {
 		Tools: map[string]any{"bash": false, "edit": false},
 	}
 	env := make(map[string]string)
-	NewPiEngine().applyPiConfigEnv(env, data)
+	NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(data))
 	args := env["GH_AW_PI_SUBAGENT_ARGS"]
 	require.Contains(t, args, `"--no-session"`)
 	require.Contains(t, args, `"--no-context-files"`)
@@ -97,7 +97,7 @@ func TestPiDurableSubagentsRemainEphemeral(t *testing.T) {
 		Tools:        map[string]any{},
 	}
 	env := make(map[string]string)
-	NewPiEngine().applyPiConfigEnv(env, data)
+	NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(data))
 	require.Contains(t, env["GH_AW_PI_SUBAGENT_ARGS"], `"--no-session"`)
 	require.NotContains(t, env["GH_AW_PI_SUBAGENT_ARGS"], "durable-sessions")
 	require.NotNil(t, data.EngineConfig.Durable, "child isolation must not disable parent continuation")
