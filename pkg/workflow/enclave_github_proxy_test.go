@@ -79,7 +79,7 @@ func TestEnclaveGitHubMCPGatewayConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"github"}, config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"].Servers)
 
 	generatedServers := make(map[string]struct{})
-	for _, server := range data.ManifestInventory().Servers {
+	for _, server := range data.manifestInventory() {
 		generatedServers[server.Name] = struct{}{}
 	}
 	for agentID, policy := range config.AgentPolicies {

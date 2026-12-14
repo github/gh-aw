@@ -233,8 +233,7 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 		OTLPHeaders:  primaryOTLP.Headers,
 	}
 	if enclaveGitHubDelegationEnabled(workflowData) {
-		inventory := workflowData.ManifestInventory()
-		manifestServers := inventory.Servers
+		manifestServers := workflowData.manifestInventory()
 		primaryServers := make([]string, 0, len(manifestServers))
 		for _, server := range manifestServers {
 			primaryServers = append(primaryServers, server.Name)
@@ -263,7 +262,7 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 			config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"] = enclaveGitHubMCPAgentPolicy(workflowData)
 		}
 		if primaryGitHubEnabled {
-			tools, _ := collectGitHubMCPManifestTools(inventory.Tools["github"])
+			tools, _ := collectGitHubMCPManifestTools(workflowData.effectiveTools().GitHub.toMap())
 			config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"] = MCPGatewayAgentPolicy{
 				Servers: primaryServers,
 				Tools:   map[string][]string{"github": tools},

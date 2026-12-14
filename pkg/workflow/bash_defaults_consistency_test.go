@@ -103,7 +103,7 @@ func TestBashDefaultsConsistency(t *testing.T) {
 
 			// Get results from both engines
 			claudeResult := claudeEngine.computeAllowedClaudeToolsStringWithDynamicWorkflows(claudeTools, tt.safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
-			copilotResult := copilotEngine.computeCopilotToolArguments(copilotTools, tt.safeOutputs, nil, workflowData)
+			copilotResult := copilotEngine.computeCopilotToolArguments(workflowData)
 
 			t.Logf("Claude tools after defaults: %+v", claudeTools)
 			t.Logf("Copilot tools after defaults: %+v", copilotTools)

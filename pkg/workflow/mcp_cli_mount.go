@@ -193,25 +193,18 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 	return servers
 }
 
-func buildCLIWorkflowDataForMounts(workflowData *WorkflowData, tools map[string]any, safeOutputs *SafeOutputsConfig, mcpScripts *MCPScriptsConfig) *WorkflowData {
-	if workflowData == nil {
-		workflowData = &WorkflowData{}
+func mountedCLICommands(data *WorkflowData, tools map[string]any) []string {
+	commands := getMCPCLIServerNames(data)
+	for i := range commands {
+		commands[i] += ":*"
 	}
-
-	copied := *workflowData
-	if copied.Tools == nil {
-		copied.Tools = tools
+	if isPlaywrightCLIMode(tools) {
+		commands = append(commands, "playwright-cli:*")
 	}
-	if copied.SafeOutputs == nil {
-		copied.SafeOutputs = safeOutputs
+	if isGitHubCLIModeEnabled(data) {
+		commands = append(commands, "gh:*")
 	}
-	if !copied.Slices.MCPScripts.Enabled() && mcpScripts != nil {
-		copied.Slices.MCPScripts = *mcpScripts
-	}
-	if copied.ParsedTools == nil && copied.Tools != nil {
-		copied.ParsedTools = NewTools(copied.Tools)
-	}
-	return &copied
+	return commands
 }
 
 // hasBashRestrictedAllowlist reports true when tools contains an explicit, finite bash
@@ -237,7 +230,7 @@ func hasBashRestrictedAllowlist(tools map[string]any) bool {
 	return true
 }
 
-func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map[string]any { //nolint:largefunc // Existing shell wrapper logic preserves command rewriting order.
+func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map[string]any {
 	if workflowData == nil {
 		return nil
 	}
@@ -246,63 +239,13 @@ func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map
 		return tools
 	}
 
-	servers := getMCPCLIServerNames(workflowData)
-	needsPlaywrightCLI := isPlaywrightCLIMode(tools)
-	needsGitHubCLI := isGitHubCLIModeEnabled(workflowData)
-
-	if len(servers) == 0 && !needsPlaywrightCLI && !needsGitHubCLI {
-		return tools
-	}
-
-	bashCommands, ok := tools["bash"].([]any)
-	if !ok || len(bashCommands) == 0 {
-		return tools
-	}
-
-	augmentedBash := bashCommands
-	for _, server := range servers {
-		command := server + ":*"
-		exists := false
-		for _, allowed := range augmentedBash {
-			if allowedStr, ok := allowed.(string); ok && allowedStr == command {
-				exists = true
-				break
-			}
-		}
-		if !exists {
-			augmentedBash = append(augmentedBash, command)
+	bashCommands := tools["bash"].([]any)
+	for _, command := range mountedCLICommands(workflowData, tools) {
+		if !slices.Contains(bashCommands, any(command)) {
+			bashCommands = append(bashCommands, command)
 		}
 	}
-
-	// When playwright is configured in CLI mode, playwright-cli must be executable.
-	// Automatically add it to the restricted bash allowlist so the agent can invoke it.
-	// This injection only applies when bash is restricted (explicit allowlist); when bash
-	// is unrestricted (nil or wildcard), playwright-cli is already accessible without
-	// explicit allowlisting.
-	if needsPlaywrightCLI {
-		const playwrightCLICommand = "playwright-cli:*"
-		if !slices.ContainsFunc(augmentedBash, func(v any) bool {
-			s, ok := v.(string)
-			return ok && s == playwrightCLICommand
-		}) {
-			augmentedBash = append(augmentedBash, playwrightCLICommand)
-		}
-	}
-
-	// When GitHub CLI mode is enabled (tools.github.mode: gh-proxy), GitHub access
-	// happens through the pre-authenticated gh binary. Ensure restricted bash
-	// allowlists can invoke it.
-	if needsGitHubCLI {
-		const ghCLICommand = "gh:*"
-		if !slices.ContainsFunc(augmentedBash, func(v any) bool {
-			s, ok := v.(string)
-			return ok && s == ghCLICommand
-		}) {
-			augmentedBash = append(augmentedBash, ghCLICommand)
-		}
-	}
-
-	tools["bash"] = augmentedBash
+	tools["bash"] = bashCommands
 	return tools
 }
 

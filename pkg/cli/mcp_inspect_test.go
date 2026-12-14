@@ -481,6 +481,21 @@ func TestDisplayServerCapabilities_WithoutPrompts(t *testing.T) {
 	}
 }
 
+func TestBuildFrontmatterFromWorkflowDataExcludesGitHubCLI(t *testing.T) {
+	doc, err := aw.Parse("---\ntools:\n  github:\n    mode: gh-proxy\n---\nPrompt\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := &workflow.WorkflowData{
+		SourceDocument: doc,
+		ParsedTools:    workflow.NewTools(doc.Frontmatter["tools"].(map[string]any)),
+	}
+	frontmatter := buildFrontmatterFromWorkflowData(data)
+	if _, found := frontmatter["tools"].(map[string]any)["github"]; found {
+		t.Fatal("gh-proxy must not be inspected as a GitHub MCP backend")
+	}
+}
+
 func TestBuildFrontmatterFromWorkflowData_UsesSourceDocument(t *testing.T) {
 	t.Parallel()
 	doc, err := aw.Parse("---\non: workflow_dispatch\nmcp-scripts:\n  helper:\n    description: test\n    run: echo hi\nmcp-servers:\n  stale:\n    url: https://stale.example.com\n---\nPrompt\n")

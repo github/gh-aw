@@ -234,7 +234,7 @@ func (e *CopilotEngine) getExecutionSteps(workflowData *WorkflowData, logFile st
 		env["COPILOT_GITHUB_TOKEN"] = tokenBrokerCopilotRequestOutput
 	}
 
-	return []GitHubActionStep{e.buildCopilotExecutionStep(workflowData, command, env)}
+	return []GitHubActionStep{e.buildCopilotExecutionStep(workflowData, command, env, copilotToolArgs)}
 }
 
 // buildCopilotArgs builds the Copilot CLI argument list based on workflow configuration.
@@ -267,7 +267,7 @@ func (e *CopilotEngine) buildCopilotArgs(workflowData *WorkflowData) ([]string, 
 		copilotExecLog.Printf("Enabling autopilot mode with max-autopilot-continues=%d", maxCont)
 		copilotArgs = append(copilotArgs, "--autopilot", "--max-autopilot-continues", strconv.Itoa(maxCont))
 	}
-	toolArgs := e.computeCopilotToolArguments(workflowData.engineVisibleTools(), workflowData.SafeOutputs, &workflowData.Slices.MCPScripts, workflowData)
+	toolArgs := e.computeCopilotToolArguments(workflowData)
 	return e.buildCopilotFeatureArgs(workflowData, copilotArgs, toolArgs), toolArgs
 }
 
@@ -749,11 +749,11 @@ func (e *CopilotEngine) addCopilotSDKStepEnv(env map[string]string, workflowData
 	}
 }
 
-func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *WorkflowData, command string, env map[string]string) GitHubActionStep {
+func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *WorkflowData, command string, env map[string]string, toolArgs []string) GitHubActionStep {
 	// Generate the step for Copilot CLI execution
 	stepLines := []string{"      - name: " + copilotExecutionStepName, "        id: agentic_execution"}
 	// Add tool arguments comment before the run section
-	toolArgsComment := e.generateCopilotToolArgumentsComment(workflowData.engineVisibleTools(), workflowData.SafeOutputs, &workflowData.Slices.MCPScripts, workflowData, "        ")
+	toolArgsComment := generateCopilotToolArgumentsComment(toolArgs, "        ")
 	if toolArgsComment != "" {
 		for line := range strings.SplitSeq(strings.TrimSuffix(toolArgsComment, "\n"), "\n") {
 			stepLines = append(stepLines, strings.TrimSuffix(line, "\r"))

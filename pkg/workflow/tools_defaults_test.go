@@ -79,9 +79,9 @@ func TestEffectiveToolProjections(t *testing.T) {
 		{Name: "docs", Tools: []string{"search"}},
 		{Name: "github", Tools: []string{"issue_read"}, ToolsSource: "allowed"},
 		{Name: "web-fetch", Tools: []string{"web_fetch"}},
-	}, data.ManifestInventory().Servers)
+	}, data.manifestInventory())
 	visible["docs"].(map[string]any)["allowed"].([]any)[0] = "changed"
-	require.Equal(t, []string{"search"}, data.ManifestInventory().Servers[0].Tools)
+	require.Equal(t, []string{"search"}, data.manifestInventory()[0].Tools)
 }
 
 func TestEffectiveGitHubProjections(t *testing.T) {
@@ -107,8 +107,9 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 				data = compiler.dryRunWorkflowData(data)
 			}
 			setup := data.gatewaySetupServers()
-			inventory := data.ManifestInventory()
-			for _, tools := range []map[string]any{data.engineVisibleTools(), setup.tools, inventory.Tools} {
+			inventory := data.manifestInventory()
+			declarations, _ := data.ManifestMCPDeclarations()
+			for _, tools := range []map[string]any{data.engineVisibleTools(), setup.tools, declarations} {
 				github, ok := tools["github"]
 				require.Equal(t, tc.enabled, ok)
 				if ok {
@@ -117,11 +118,11 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 			}
 			if tc.enabled {
 				require.Equal(t, []string{"github"}, setup.names)
-				require.Len(t, inventory.Servers, 1)
-				require.Equal(t, "github", inventory.Servers[0].Name)
+				require.Len(t, inventory, 1)
+				require.Equal(t, "github", inventory[0].Name)
 			} else {
 				require.Empty(t, setup.names)
-				require.Empty(t, inventory.Servers)
+				require.Empty(t, inventory)
 			}
 		})
 	}
@@ -201,7 +202,7 @@ Read issues.
 	require.Contains(t, lock, `"min-integrity": "$GITHUB_MCP_GUARD_MIN_INTEGRITY"`)
 	require.Contains(t, lock, `GITHUB_MCP_GUARD_MIN_INTEGRITY: ${{ steps.determine-automatic-lockdown.outputs.min_integrity }}`)
 	require.Contains(t, lock, `GITHUB_MCP_GUARD_REPOS: ${{ steps.determine-automatic-lockdown.outputs.repos }}`)
-	require.Contains(t, (&CopilotEngine{}).computeCopilotToolArguments(data.Tools, nil, nil, data), "github(issue_read)")
+	require.Contains(t, (&CopilotEngine{}).computeCopilotToolArguments(data), "github(issue_read)")
 }
 
 func TestEffectiveToolsPreserveCustomHTTPGitHub(t *testing.T) {

@@ -21,29 +21,23 @@ func workQueueMCPToolNames(data *WorkflowData) []string {
 	return tools
 }
 
-// ToolInventory pairs normalized lock metadata with the resolved declarations
-// needed by mcp inspect, which also needs connection details and imported servers.
-type ToolInventory struct {
-	Servers            []GHAWManifestMCPServer
-	Tools              map[string]any
-	ResolvedMCPServers map[string]any
+// ManifestMCPDeclarations supplies mcp inspect with connection details that
+// must not be included in the normalized lock-file inventory.
+func (data *WorkflowData) ManifestMCPDeclarations() (tools, servers map[string]any) {
+	tools = data.effectiveTools().ToMap()
+	if !primaryGitHubMCPEnabled(data) {
+		delete(tools, "github")
+	}
+	servers = make(map[string]any, len(data.ResolvedMCPServers))
+	copyToolValues(servers, data.ResolvedMCPServers)
+	return tools, servers
 }
 
-func (data *WorkflowData) ManifestInventory() ToolInventory {
+func (data *WorkflowData) manifestInventory() []GHAWManifestMCPServer {
 	if data == nil {
-		return ToolInventory{Servers: []GHAWManifestMCPServer{}}
+		return []GHAWManifestMCPServer{}
 	}
 	setup := data.gatewaySetupServers()
-	servers := make(map[string]any, len(data.ResolvedMCPServers))
-	copyToolValues(servers, data.ResolvedMCPServers)
-	return ToolInventory{
-		Servers:            collectMCPServersForManifest(data, setup),
-		Tools:              setup.tools,
-		ResolvedMCPServers: servers,
-	}
-}
-
-func collectMCPServersForManifest(data *WorkflowData, setup gatewayServers) []GHAWManifestMCPServer {
 	serversByName := make(map[string]GHAWManifestMCPServer)
 	add := func(name string, tools []string) {
 		name = strings.TrimSpace(name)

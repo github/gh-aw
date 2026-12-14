@@ -336,13 +336,10 @@ func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[s
 		return frontmatter
 	}
 
-	inventory := workflowData.ManifestInventory()
-	if len(inventory.Tools) > 0 {
-		frontmatter["tools"] = inventory.Tools
-	}
-
-	if len(inventory.ResolvedMCPServers) > 0 {
-		frontmatter["mcp-servers"] = inventory.ResolvedMCPServers
+	tools, servers := workflowData.ManifestMCPDeclarations()
+	frontmatter["tools"] = tools
+	if len(servers) > 0 {
+		frontmatter["mcp-servers"] = servers
 	} else {
 		// No mcp-servers defined in main workflow or any import; remove any stale key so
 		// ExtractMCPConfigurations falls through to check tools for built-in MCP tools.
