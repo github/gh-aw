@@ -54,6 +54,22 @@ func TestSizeAliasRouting(t *testing.T) {
 		require.NotContains(t, compiled.lock, "secrets.OPENAI_API_KEY")
 	})
 
+	t.Run("Windows forwards staged roles to the WSL launcher", func(t *testing.T) {
+		source := routerValueBase + "runs-on: windows-latest\nengine: copilot\nmodel: gpt-5.4\n---\nMain.\n" + fmt.Sprintf(child, "medium")
+		compiled := compileDefaultRoutingSource(t, source)
+		require.NoError(t, compiled.err)
+		steps := lockJobs(t, compiled.lock)["agent"]["steps"].([]any)
+		for _, raw := range steps {
+			step := raw.(map[string]any)
+			if step["name"] == copilotExecutionStepName {
+				require.Equal(t, "pwsh", step["shell"])
+				require.Contains(t, step["run"], "'GH_AW_ROUTED_SIZE_ALIASES'")
+				return
+			}
+		}
+		t.Fatal("no Copilot CLI launch step")
+	})
+
 	t.Run("same-engine detection inherits the original size only", func(t *testing.T) {
 		compiled := compileDefaultRoutingSource(t, routerValueBase+"engine: copilot\nmodel: large\n---\nReport.\n")
 		objective, _ := routedObjective(t, compiled)

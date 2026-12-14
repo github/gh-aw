@@ -1,8 +1,8 @@
 # ADR-88717: Route Size Aliases Through Router Levels for Main Agents and Sub-Agents
 
 **Date:** 2026-12-14
-**Status:** Draft
-**Deciders:** SivaKesava1 (PR author); pending review
+**Status:** Accepted
+**Deciders:** SivaKesava1 (PR author)
 **Pull Request:** #88717
 **Related Issue:** #88710 (closed by this PR)
 
@@ -17,8 +17,6 @@ Issue #88710 notes that sub-agent routing and the lightweight-first `economy` fa
 - **Staging limits:** routed sub-agent roles share a 16-role sidecar cap and AWF role-count and payload limits.
 - **Eligibility:** `auto` routing is narrower (GitHub-only, per code comments), so size aliases need their own eligibility check that reuses the sidecar's provider and version gates.
 
-Not verified in this draft: test results, the contents of the `model_aliases.json` changes, and the reference-doc wording.
-
 ## Decision
 
 Map unshadowed, unparameterized built-in size aliases to router levels:
@@ -32,7 +30,7 @@ Map unshadowed, unparameterized built-in size aliases to router levels:
 Apply the mapping in two places:
 
 - **Main agents:** `applySizeAliasRouting` in `pkg/workflow/model_router_value.go` tentatively routes eligible main models. It validates the choice and restores the authored alias if validation fails. Eligible routing then uses the existing main-agent routing startup contract.
-- **Inline sub-agents:** `implicitRoutedInlineSubAgentsWithCache` in `pkg/workflow/model_routing_subagents.go` admits size-alias prompts for startup classification, next to `auto` prompts. Existing `auto` slots are kept first. Size-alias sub-agents fill the remaining slots in filename order. At launch, they resolve through the shared sub-agent selector.
+- **Inline sub-agents:** Explicit router values take priority over `auto`, then size aliases fill remaining slots in filename order. Only size aliases that the compiler admits and the host stages within the final role and payload limits use the shared sub-agent selector. If the capable proxy cannot reach the router, tier fallback still follows the selected level.
 
 Routing is skipped, and legacy resolution is kept, when any of these is true: `model-routing: false`, `engine.fallback-models` is set, `models.small`/`medium`/`large` is shadowed, the alias carries query parameters (for example `small?effort=low`), or enclaves are enabled.
 
@@ -57,5 +55,6 @@ The authored alias is kept in `CopilotModelRoutingConfig.sizeAlias`. Pi backend 
 
 - **Cost and behavior shift:** `large` sub-agents move from Sonnet-tier to `router/robust`, which may select Opus-class models. Workflows that want balanced cost must change to `medium`.
 - **More compiler and launch complexity:** there are new rollback paths, a staging-slot ordering rule under the 16-role cap, and fallback-chain changes. These add test surface.
-- **Large generated diff:** about 380 compiled `.lock.yml` files embed the model catalogue and change with it.
-- **Repo workflows need review:** existing workflows such as `smoke-copilot-small`, and `large` sub-agent uses, must be checked for intended behavior.
+- **Workflow updates:** Compiled workflows embed the built-in aliases and are regenerated. Workflows intended to stay at balanced cost use `medium`, and legacy smokes explicitly opt out.
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
