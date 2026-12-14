@@ -4683,11 +4683,15 @@ check_fresh_review_snapshot() {
         failed=1
     fi
     # RFS-004: no-cache last read before publication
-    if ! grep -qE 'cache-control.*no-cache' "$snapshot"; then
+    if ! sed -n '/^  async function assertFresh()/,/^  }/p' "$snapshot" | grep -qE 'cache-control.*no-cache'; then
         log_high "TYPE-029: Pull request is not reread with no-cache semantics before publication (RFS-004)"
         failed=1
     fi
-    if [ ! -f "$buffer" ] || ! grep -q 'assertPublishable()' "$buffer"; then
+    if ! sed -n '/^  async function assertPublishable()/,/^  }/p' "$snapshot" | grep -qF 'await assertFresh();'; then
+        log_high "TYPE-029: Publication check does not reread snapshot freshness (RFS-004)"
+        failed=1
+    fi
+    if [ ! -f "$buffer" ] || ! sed -n '/^    async function writeReviewWithRetry(/,/^    }/p' "$buffer" | grep -qF 'await snapshot.assertPublishable();'; then
         log_high "TYPE-029: Review buffer does not verify snapshot freshness before publication (RFS-004)"
         failed=1
     fi
@@ -4725,6 +4729,7 @@ check_fresh_review_snapshot
 echo "Running TYPE-030: comment_memory Code-Fence Marker..."
 check_comment_memory_code_fence() {
     local helpers="actions/setup/js/comment_memory_helpers.cjs"
+    local writer="actions/setup/js/comment_memory.cjs"
     local setup="actions/setup/js/setup_comment_memory_files.cjs"
     local failed=0
 
@@ -4733,6 +4738,10 @@ check_comment_memory_code_fence() {
         return
     fi
     if ! grep -qE 'function buildCodeFenceOpener' "$helpers" || ! grep -qF '${tag}:${memoryId}' "$helpers"; then
+        log_high "TYPE-030: Managed comment memory discovery does not use a gh-aw-comment-memory:<memory_id> code fence"
+        failed=1
+    fi
+    if [ ! -f "$writer" ] || ! sed -n '/^function buildCollapsedMemorySection(/,/^}/p' "$writer" | grep -qF 'type: "code_block", language: `${memoryTag}:${memoryID}`'; then
         log_high "TYPE-030: Managed comment memory is not written as a gh-aw-comment-memory:<memory_id> code fence"
         failed=1
     fi
