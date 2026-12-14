@@ -125,7 +125,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 	}
 
 	// MCP gateway agent ID is always a secret when MCP servers are present.
-	if HasMCPServers(workflowData) {
+	if HasMCPServers(workflowData) || enclavesEnabled(workflowData) {
 		addUnique("MCP_GATEWAY_AGENT_ID")
 	}
 	if enclavesEnabled(workflowData) {
@@ -229,7 +229,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 // AWF needs the gateway key on the host to prepare enclaves. ComputeAWFExcludeEnvVarNames
 // keeps it out of the agent container.
 func addEnclaveGatewayKeyToEnv(env map[string]string, workflowData *WorkflowData) {
-	if enclavesEnabled(workflowData) {
+	if enclavesEnabled(workflowData) && isFirewallEnabled(workflowData) && awfSupportsExcludeEnv(getFirewallConfig(workflowData)) {
 		env["MCP_GATEWAY_API_KEY"] = "${{ steps.start-mcp-gateway.outputs.gateway-api-key }}"
 	}
 }

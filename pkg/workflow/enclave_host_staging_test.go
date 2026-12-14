@@ -89,8 +89,11 @@ func TestExplicitEnclaveImageManifestRemainsAuthoritative(t *testing.T) {
 }
 
 func TestEnclaveGatewayKeyInExecutionStep(t *testing.T) {
+	behaviorEngine, err := NewBehaviorDefinedEngine(newHarnessEngineDefinition())
+	require.NoError(t, err)
 	for _, engine := range []CodingAgentEngine{
 		NewCodexEngine(), NewCopilotEngine(), NewClaudeEngine(), NewGeminiEngine(), NewPiEngine(), NewAgyEngine(),
+		behaviorEngine,
 	} {
 		t.Run(engine.GetID(), func(t *testing.T) {
 			for _, enabled := range []bool{true, false} {
@@ -106,6 +109,7 @@ func TestEnclaveGatewayKeyInExecutionStep(t *testing.T) {
 				if enabled {
 					assert.Contains(t, execution, `MCP_GATEWAY_API_KEY: ${{ steps.start-mcp-gateway.outputs.gateway-api-key }}`)
 					assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_API_KEY")
+					assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_AGENT_ID")
 				} else {
 					assert.NotContains(t, execution, "MCP_GATEWAY_API_KEY")
 				}
@@ -115,16 +119,30 @@ func TestEnclaveGatewayKeyInExecutionStep(t *testing.T) {
 }
 
 func TestEnclaveGatewayKeyInUniversalCLI(t *testing.T) {
-	data := enclaveWorkflowData(true, false, 30, 0)
-	steps := (&UniversalLLMConsumerEngine{}).BuildCLIEngineExecutionSteps(data, "/tmp/agent.log", UniversalCLIEngineExecutionConfig{
-		DefaultCommandName: "test-cli",
-		EngineConstant:     constants.CopilotEngine,
-		StepName:           "Execute test CLI",
-	})
-	require.Len(t, steps, 1)
-	execution := strings.Join(steps[0], "\n")
-	assert.Contains(t, execution, `MCP_GATEWAY_API_KEY: ${{ steps.start-mcp-gateway.outputs.gateway-api-key }}`)
-	assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_API_KEY")
+	for _, enabled := range []bool{true, false} {
+		data := enclaveWorkflowData(enabled, false, 30, 0)
+		data.EngineConfig = &EngineConfig{Env: map[string]string{
+			"CACHE_KEY":  "cache-v1",
+			"SECRET_KEY": "${{ secrets.EXAMPLE }}",
+		}}
+		steps := (&UniversalLLMConsumerEngine{}).BuildCLIEngineExecutionSteps(data, "/tmp/agent.log", UniversalCLIEngineExecutionConfig{
+			DefaultCommandName: "test-cli",
+			EngineConstant:     constants.CopilotEngine,
+			StepName:           "Execute test CLI",
+		})
+		require.Len(t, steps, 1)
+		execution := strings.Join(steps[0], "\n")
+		assert.Contains(t, execution, "CACHE_KEY: cache-v1")
+		assert.NotContains(t, execution, "--exclude-env CACHE_KEY")
+		if enabled {
+			assert.Contains(t, execution, `MCP_GATEWAY_API_KEY: ${{ steps.start-mcp-gateway.outputs.gateway-api-key }}`)
+			assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_API_KEY")
+			assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_AGENT_ID")
+			assert.Contains(t, execution, "--exclude-env SECRET_KEY")
+		} else {
+			assert.NotContains(t, execution, "MCP_GATEWAY_API_KEY")
+		}
+	}
 }
 
 func TestEnclaveHostCredentialIsolation(t *testing.T) {

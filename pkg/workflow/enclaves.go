@@ -189,6 +189,12 @@ func validateEnclavesConfig(workflowData *WorkflowData) error {
 		enclavesLog.Print("Rejecting enclaves: AWF network isolation is not enabled")
 		return errors.New("enclaves requires AWF network isolation; enable the agent sandbox with a network-isolated runtime such as sandbox.agent.runtime: docker")
 	}
+	if !isFirewallEnabled(workflowData) {
+		return errors.New("enclaves requires the AWF firewall; enable network.firewall or remove its false setting")
+	}
+	if !awfSupportsExcludeEnv(getFirewallConfig(workflowData)) {
+		return fmt.Errorf("enclaves requires AWF %s or newer to exclude gateway credentials from the agent; update sandbox.agent.version", constants.AWFExcludeEnvMinVersion)
+	}
 	if err := workflowData.Slices.Enclaves.Validate(); err != nil {
 		return err
 	}

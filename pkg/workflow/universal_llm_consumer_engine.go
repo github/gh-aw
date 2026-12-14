@@ -314,7 +314,8 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 
 		var excludeEnv []string
 		if enclavesEnabled(workflowData) {
-			excludeEnv = ComputeAWFExcludeEnvVarNames(workflowData, allowedSecrets)
+			profile := getUniversalLLMBackendProfile(e.resolveBackend(workflowData), hasCopilotRequestsWritePermission(workflowData))
+			excludeEnv = ComputeAWFExcludeEnvVarNames(workflowData, profile.coreSecretNames)
 		}
 		command = BuildAWFCommand(AWFCommandConfig{
 			ExcludeEnvVarNames: excludeEnv,

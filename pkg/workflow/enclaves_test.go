@@ -144,6 +144,77 @@ func TestValidateEnclavesRequiresNetworkIsolation(t *testing.T) {
 	assert.Contains(t, err.Error(), "requires AWF network isolation")
 }
 
+func TestEnclaveGatewayRequiresAWFExclusion(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		firewall    bool
+		version     string
+		errContains string
+	}{
+		{"firewall disabled", false, "", "enclaves requires the AWF firewall"},
+		{"old version", true, "v0.25.2", "enclaves requires AWF v0.25.3 or newer"},
+		{"unknown version", true, "custom-branch", "enclaves requires AWF v0.25.3 or newer"},
+		{"minimum version", true, "v0.25.3", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := enclaveWorkflowData(true, false, 30, 0)
+			data.Slices.Network.Firewall.Enabled = tc.firewall
+			data.Slices.Network.Firewall.Version = tc.version
+			err := validateEnclavesConfig(data)
+			env := map[string]string{}
+			addEnclaveGatewayKeyToEnv(env, data)
+			if tc.errContains != "" {
+				require.ErrorContains(t, err, tc.errContains)
+				assert.NotContains(t, env, "MCP_GATEWAY_API_KEY")
+			} else {
+				require.NoError(t, err)
+				assert.Contains(t, env, "MCP_GATEWAY_API_KEY")
+			}
+		})
+	}
+}
+
+func TestCompileEnclaveRejectsUnsafeAWF(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		network     string
+		version     string
+		errContains string
+	}{
+		{"firewall disabled", "  firewall: false", "latest", "Unknown property: firewall"},
+		{"old version", "  allowed: [defaults]", "v0.25.2", "enclaves requires AWF v0.25.3 or newer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "enclave.md")
+			content := `---
+on: workflow_dispatch
+strict: false
+network:
+` + tc.network + `
+engine: copilot
+sandbox:
+  agent:
+    id: awf
+    version: ` + tc.version + `
+enclaves:
+  - script:
+    repos:
+      - repo: octo-org/private-service
+        sensitivity: confidential
+    timeout: 45
+---
+Run the enclave.
+`
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+			compiler := NewCompiler()
+			compiler.SetSkipValidation(true)
+			require.ErrorContains(t, compiler.CompileWorkflow(path), tc.errContains)
+			_, err := os.Stat(stringutil.MarkdownToLockFile(path))
+			require.True(t, os.IsNotExist(err))
+		})
+	}
+}
+
 func TestValidateEnclavesRejectsDuplicateTypes(t *testing.T) {
 	data := enclaveWorkflowData(true, false, 30, 0)
 	data.Slices.Enclaves.Entries = append(data.Slices.Enclaves.Entries, &EnclaveConfig{
