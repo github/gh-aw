@@ -114,7 +114,21 @@ func TestCompilerWorkerOrderedMerge(t *testing.T) {
 		t.Chdir(t.TempDir())
 		for _, path := range paths {
 			key := strings.ToUpper(strings.TrimSuffix(path, ".md")) + "_TOKEN"
-			writeWorkflowFile(t, ".", path, "---\non: workflow_dispatch\nengine: copilot\nstrict: true\nenv:\n  TOKEN: ${{ secrets."+key+" }}\n---\nRun the task.\n")
+			writeWorkflowFile(t, ".", path, `---
+on: workflow_dispatch
+engine: copilot
+strict: true
+jobs:
+  helper:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check configuration
+        env:
+          TOKEN: ${{ secrets.`+key+` }}
+        run: echo "ok"
+---
+Run the task.
+`)
 		}
 		c := newHostContractCompiler(t, "file", paths[0])
 		c.SetRepositorySlug("")
@@ -236,6 +250,7 @@ func TestCompilerWorkerFailureReplay(t *testing.T) {
 func TestCompilerWorkerLockChange(t *testing.T) {
 	t.Chdir(t.TempDir())
 	parent := NewCompiler()
+	parent.SetQuiet(true)
 	parent.PrepareWorkerBatch()
 	writeWorkflowFile(t, ".", "a.lock.yml", "GH_AW_NAME_0123456789abcdef_EOF")
 	w := parent.CloneForWorker()
