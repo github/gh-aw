@@ -58,6 +58,12 @@ func (c *ActionCache) FreezePinView() {
 	c.newestEntryKeys = nil
 }
 
+func (c *ActionCache) frozenPinView() map[string]ActionCacheEntry {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.frozenPins
+}
+
 // pinEntriesLocked requires at least a read lock.
 func (c *ActionCache) pinEntriesLocked() map[string]ActionCacheEntry {
 	if c.frozenPins != nil {
@@ -573,6 +579,13 @@ func (c *ActionCache) setActionMetadata(repo, version, sha string, metadata *act
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	existing := c.Entries[key]
+	// A metadata fetch can finish after a tag moved, or use a GHES override.
+	// Only explicit pin resolution may replace a different live SHA.
+	if metadata != nil && existing.SHA != "" && existing.SHA != sha {
+		actionCacheLog.Printf("Skipping metadata for %s: fetched SHA differs from cached pin", key)
+		return false
+	}
 	// Check if there are existing entries with the same repo+SHA but different version
 	for existingKey, entry := range c.Entries {
 		if entry.Repo == repo && entry.SHA == sha && entry.Version != version {
@@ -595,7 +608,6 @@ func (c *ActionCache) setActionMetadata(repo, version, sha string, metadata *act
 	// Preserve previously-cached inputs only when the SHA is unchanged. If the SHA
 	// changes (e.g. for a moving tag that now points to a new commit), drop any
 	// existing inputs so they stay consistent with the pinned commit.
-	existing := c.Entries[key]
 	var inputs map[string]*ActionYAMLInput
 	var description string
 	var releasedAt *time.Time

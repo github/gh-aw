@@ -115,8 +115,8 @@ func (r *ActionResolver) MarkCompilerGeneratedActionsAsUsed() {
 	}
 }
 
-// ResolveSHA resolves the SHA for a given action@version using GitHub CLI
-// Returns the SHA and an error if resolution fails
+// ResolveSHA resolves a given action@version once per run. Concurrent callers
+// sharing a resolver must share the batch's cancellation lifetime.
 func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (string, error) {
 	cacheKey := formatActionCacheKey(repo, version)
 	// Check both successful and failed resolutions inside the flight so a late
