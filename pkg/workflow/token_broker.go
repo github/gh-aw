@@ -220,7 +220,8 @@ func (c *Compiler) buildTokenBrokerInvalidationStep(input engineInput) []string 
 	return c.buildBrokerInvalidationStep(data)
 }
 
-func (c *Compiler) buildBrokerInvalidationStep(data engineInput) []string {
+func (c *Compiler) buildBrokerInvalidationStep(input engineInput) []string {
+	data := engineSettings(input)
 	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), usesTokenBrokerGitHubTool(data) || data.brokerSafeOutputs)
 }
 
