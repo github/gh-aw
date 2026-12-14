@@ -240,7 +240,7 @@ func (e *CopilotEngine) getExecutionSteps(workflowData *WorkflowData, logFile st
 // buildCopilotArgs builds the Copilot CLI argument list based on workflow configuration.
 func (e *CopilotEngine) buildCopilotArgs(workflowData *WorkflowData) ([]string, []string) {
 	sandboxEnabled := isFirewallEnabled(workflowData)
-	isDetectionJob := isDetectionRun(workflowData)
+	isDetectionJob := workflowRunPhase(workflowData) == runPhaseDetection
 	copilotArgs := e.buildCopilotBaseArgs(sandboxEnabled)
 
 	copilotArgs = append(copilotArgs, "--disable-builtin-mcps")
@@ -340,14 +340,14 @@ func buildCopilotMkdirCommands(copilotArgs []string) string {
 }
 
 func getCopilotModelEnvVar(workflowData *WorkflowData) string {
-	if workflowRunPhase(workflowData) == runPhaseEvals {
+	switch workflowRunPhase(workflowData) {
+	case runPhaseEvals:
 		return constants.EnvVarModelEvalsCopilot
-	}
-	isDetectionJob := isDetectionRun(workflowData)
-	if isDetectionJob {
+	case runPhaseDetection:
 		return constants.EnvVarModelDetectionCopilot
+	default:
+		return constants.EnvVarModelAgentCopilot
 	}
-	return constants.EnvVarModelAgentCopilot
 }
 
 func getCopilotTimeoutValue(workflowData *WorkflowData) string {
@@ -689,7 +689,7 @@ func (e *CopilotEngine) addCopilotModelEnv(env map[string]string, workflowData *
 	if modelConfigured {
 		if containsExpression(workflowData.Model) {
 			fallbackModel := constants.CopilotBYOKDefaultModel
-			if isDetectionRun(workflowData) {
+			if workflowRunPhase(workflowData) == runPhaseDetection {
 				catalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
 				fallbackModel = compilerenv.ResolveDefaultDetectionModel(builtinDetectionModel(e, catalogDisabled))
 			}
@@ -761,9 +761,7 @@ func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *WorkflowData, co
 	// This is a security measure to prevent exposing unnecessary secrets to the AWF container
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
-	if enclavesEnabled(workflowData) {
-		filteredEnv["MCP_GATEWAY_API_KEY"] = "${{ steps.start-mcp-gateway.outputs.gateway-api-key }}"
-	}
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
 	// fallback expression that is always allowed when cli-proxy is enabled)
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)

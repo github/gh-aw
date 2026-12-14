@@ -200,6 +200,52 @@ func TestValidateFeatureConfig(t *testing.T) {
 	}
 }
 
+func TestCodexDaybreakBlueAWFVersionWarning(t *testing.T) {
+	t.Setenv("GH_AW_FEATURES", "")
+	tests := []struct {
+		name        string
+		version     string
+		apiProxy    string
+		provider    LLMProvider
+		enabled     bool
+		wantWarning bool
+	}{
+		{name: "default AWF pin", enabled: true, wantWarning: true},
+		{name: "unsupported API proxy override", version: "v0.29.30", apiProxy: "ghcr.io/example/api-proxy:v0.29.29", enabled: true, wantWarning: true},
+		{name: "newer AWF pin", version: "v0.29.30", enabled: true},
+		{name: "feature disabled", enabled: false},
+		{name: "GitHub inference", provider: LLMProviderGitHub, enabled: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			features := map[string]any{}
+			if tt.enabled {
+				features["codex-daybreak-blue"] = true
+			}
+			data := &WorkflowData{
+				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: tt.provider, Features: features},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}},
+					Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{}}},
+				},
+			}
+			if tt.apiProxy != "" {
+				data.Slices.Sandbox.Agent.Images[awfImageRoleAPIProxy] = tt.apiProxy
+			}
+
+			compiler := NewCompiler()
+			err := compiler.validateFeatureConfig(data, "test.md")
+			require.NoError(t, err)
+			if tt.wantWarning {
+				assert.Equal(t, 1, compiler.GetWarningCount())
+			} else {
+				assert.Zero(t, compiler.GetWarningCount())
+			}
+		})
+	}
+}
+
 func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 	tests := []struct {
 		name            string

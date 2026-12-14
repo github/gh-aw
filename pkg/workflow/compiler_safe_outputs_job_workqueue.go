@@ -108,7 +108,7 @@ func (c *Compiler) buildWorkQueueControlProcessingStep(data *WorkflowData) ([]st
 	names := workQueueControlWorkflows(data)
 	config := map[string]any{"work_queue_enabled": true, "work_queue_workflows": names, "aw_context_workflows": names}
 	if data.SafeOutputs != nil && data.SafeOutputs.DispatchWorkflow != nil {
-		config = handlerRegistry["dispatch_workflow"](data.SafeOutputs)
+		config = dispatchWorkflowHandler.typed.build(data.SafeOutputs)
 		config["work_queue_workflows"] = names
 		config["aw_context_workflows"] = names
 	}

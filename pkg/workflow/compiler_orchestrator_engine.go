@@ -663,6 +663,9 @@ func (c *Compiler) runPostEngineValidations(
 	importsResult *parser.ImportsResult,
 	strict bool,
 ) (network.Config, sandbox.Config, error) {
+	if err := validateEngineFeatures(engineConfig); err != nil {
+		return networkSlice, sandboxSlice, err
+	}
 	sandboxConfig := &sandboxSlice
 	networkSlice = enableFirewallByDefaultForCopilot(engineSetting, networkSlice, sandboxConfig)
 	networkSlice = enableFirewallByDefaultForClaude(engineSetting, networkSlice, sandboxConfig)

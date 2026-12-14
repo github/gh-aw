@@ -2,8 +2,7 @@ package workflow
 
 import "github.com/github/gh-aw/pkg/stringutil"
 
-// A binding keeps the concrete field and its decoder paired. StructField remains
-// a metadata key for legacy callers, never a reflective lookup for these rows.
+// A binding keeps the concrete field and its decoder paired.
 type safeOutputBinding struct {
 	enabled         func(*SafeOutputsConfig) bool
 	base            func(*SafeOutputsConfig) *BaseSafeOutputConfig
@@ -143,14 +142,6 @@ func (s staticSafeOutput[T]) descriptor() safeOutputHandlerDescriptor {
 		}
 	}
 	return handler
-}
-
-// Consumers order the same rows differently. Keep their historical sequences
-// explicit so extraction, validation and prompts retain their historical order.
-func (c *Compiler) decodeTypedSafeOutputs(cfg *SafeOutputsConfig, raw map[string]any, handlers ...safeOutputHandlerDescriptor) {
-	for _, handler := range handlers {
-		handler.typed.decode(c, cfg, raw)
-	}
 }
 
 func (c *BaseSafeOutputConfig) safeOutputBase() *BaseSafeOutputConfig { return c }

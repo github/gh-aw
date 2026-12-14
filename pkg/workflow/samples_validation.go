@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"strings"
 	"sync"
 
@@ -208,21 +207,6 @@ func validateSafeOutputsSamples(config *SafeOutputsConfig) error {
 func extractBaseSafeOutputConfig(config *SafeOutputsConfig, fieldName string) *BaseSafeOutputConfig {
 	if binding := typedSafeOutputFields[fieldName]; binding != nil {
 		return binding.base(config)
-	}
-	field, ok := safeOutputPointerFieldValue(config, fieldName)
-	if !ok || field.IsNil() {
-		return nil
-	}
-	elem := field.Elem()
-	if elem.Kind() != reflect.Struct {
-		return nil
-	}
-	baseField := elem.FieldByName("BaseSafeOutputConfig")
-	if !baseField.IsValid() || !baseField.CanAddr() {
-		return nil
-	}
-	if base, ok := baseField.Addr().Interface().(*BaseSafeOutputConfig); ok {
-		return base
 	}
 	return nil
 }

@@ -1,9 +1,10 @@
 package workflow
 
 import (
-	"reflect"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 )
 
@@ -18,89 +19,99 @@ type safeOutputHandlerDescriptor struct {
 	NewConfig         func() any
 	PermissionBuilder func(*SafeOutputsConfig) *Permissions
 	typed             *safeOutputBinding
-}
-
-var safeOutputHandlers = []safeOutputHandlerDescriptor{
-	addSecurityAdvisoryCommentHandler,
-	createSecurityAdvisoryHandler,
-	createIssueHandler,
-	createAgentSessionHandler,
-	createDiscussionHandler,
-	updateDiscussionHandler,
-	closeDiscussionHandler,
-	closeIssueHandler,
-	closePullRequestHandler,
-	markReadyHandler,
-	approveRunHandler,
-	dismissPullRequestReviewHandler,
-	addCommentHandler,
-	createPullRequestHandler,
-	createPullRequestReviewCommentHandler,
-	submitPullRequestReviewHandler,
-	replyToPullRequestReviewCommentHandler,
-	resolvePullRequestReviewThreadHandler,
-	createCodeScanningAlertHandler,
-	autofixCodeScanningAlertHandler,
-	createCheckRunHandler,
-	addLabelsHandler,
-	removeLabelsHandler,
-	replaceLabelHandler,
-	addReviewerHandler,
-	assignMilestoneHandler,
-	assignToAgentHandler,
-	assignToUserHandler,
-	unassignFromUserHandler,
-	createIssueArtifactHandler,
-	updateIssueHandler,
-	updatePullRequestHandler,
-	mergePullRequestHandler,
-	pushToPullRequestBranchHandler,
-	uploadAssetHandler,
-	uploadArtifactHandler,
-	uploadCodeCoverageHandler,
-	updateReleaseHandler,
-	updateProjectHandler,
-	createProjectHandler,
-	createProjectStatusUpdateHandler,
-	linkSubIssueHandler,
-	hideCommentHandler,
-	dispatchWorkflowHandler,
-	dispatchRepositoryHandler,
-	callWorkflowHandler,
-	reportMissingToolHandler,
-	reportMissingDataHandler,
-	setIssueStatusHandler,
-	setIssueTypeHandler,
-	setIssueFieldHandler,
-	noopHandler,
-	reportIncompleteHandler,
-	requestContinuationHandler,
-	{
-		Key:         "threat-detection",
-		StructField: "ThreatDetection",
-	},
+	maxOrder          int
+	promptOrder       int
 }
 
 var (
+	safeOutputHandlers      []safeOutputHandlerDescriptor
 	safeOutputHandlersByKey map[string]safeOutputHandlerDescriptor
-	typedSafeOutputHandlers []safeOutputHandlerDescriptor
-	typedSafeOutputFields   = make(map[string]*safeOutputBinding)
+	safeOutputsMaxOrder     []safeOutputHandlerDescriptor
+	safeOutputsPromptOrder  []safeOutputHandlerDescriptor
+	typedSafeOutputFields   map[string]*safeOutputBinding
+	safeOutputFieldMapping  map[string]string
 )
 
-// Build indexes after the table: runtime builders consult the key index when
-// resolving per-handler App tokens. Keep legacy consumers on the same rows.
+// The table order preserves authorization error and token-step ordering. The
+// two ranks preserve the independent max-validation and prompt-list orders.
+func builtinSafeOutputHandlers() []safeOutputHandlerDescriptor {
+	return []safeOutputHandlerDescriptor{
+		orderedSafeOutput(addSecurityAdvisoryCommentHandler, 4, 2),
+		orderedSafeOutput(createSecurityAdvisoryHandler, 23, 1),
+		orderedSafeOutput(createIssueHandler, 18, 4),
+		orderedSafeOutput(createAgentSessionHandler, 13, 11),
+		orderedSafeOutput(createDiscussionHandler, 16, 8),
+		orderedSafeOutput(updateDiscussionHandler, 46, 9),
+		orderedSafeOutput(closeDiscussionHandler, 10, 10),
+		orderedSafeOutput(closeIssueHandler, 11, 6),
+		orderedSafeOutput(closePullRequestHandler, 12, 13),
+		orderedSafeOutput(markReadyHandler, 28, 15),
+		orderedSafeOutput(approveRunHandler, 29, 16),
+		orderedSafeOutput(dismissPullRequestReviewHandler, 25, 17),
+		orderedSafeOutput(addCommentHandler, 1, 3),
+		orderedSafeOutput(createPullRequestHandler, 22, 12),
+		orderedSafeOutput(createPullRequestReviewCommentHandler, 21, 18),
+		orderedSafeOutput(submitPullRequestReviewHandler, 44, 19),
+		orderedSafeOutput(replyToPullRequestReviewCommentHandler, 39, 20),
+		orderedSafeOutput(resolvePullRequestReviewThreadHandler, 40, 21),
+		orderedSafeOutput(createCodeScanningAlertHandler, 15, 31),
+		orderedSafeOutput(autofixCodeScanningAlertHandler, 8, 32),
+		orderedSafeOutput(createCheckRunHandler, 14, 33),
+		orderedSafeOutput(addLabelsHandler, 2, 22),
+		orderedSafeOutput(removeLabelsHandler, 35, 23),
+		orderedSafeOutput(replaceLabelHandler, 38, 24),
+		orderedSafeOutput(addReviewerHandler, 3, 25),
+		orderedSafeOutput(assignMilestoneHandler, 5, 26),
+		orderedSafeOutput(assignToAgentHandler, 6, 27),
+		orderedSafeOutput(assignToUserHandler, 7, 28),
+		orderedSafeOutput(unassignFromUserHandler, 45, 29),
+		orderedSafeOutput(createIssueArtifactHandler, 17, 5),
+		orderedSafeOutput(updateIssueHandler, 47, 7),
+		orderedSafeOutput(updatePullRequestHandler, 49, 14),
+		orderedSafeOutput(mergePullRequestHandler, 30, 0),
+		orderedSafeOutput(pushToPullRequestBranchHandler, 34, 30),
+		orderedSafeOutput(uploadAssetHandler, 52, 34),
+		orderedSafeOutput(uploadArtifactHandler, 51, 0),
+		orderedSafeOutput(uploadCodeCoverageHandler, 53, 35),
+		orderedSafeOutput(updateReleaseHandler, 50, 36),
+		orderedSafeOutput(updateProjectHandler, 48, 37),
+		orderedSafeOutput(createProjectHandler, 20, 38),
+		orderedSafeOutput(createProjectStatusUpdateHandler, 19, 39),
+		orderedSafeOutput(linkSubIssueHandler, 27, 40),
+		orderedSafeOutput(hideCommentHandler, 26, 41),
+		orderedSafeOutput(dispatchWorkflowHandler, 24, 0),
+		orderedSafeOutput(dispatchRepositoryHandler, 54, 0),
+		orderedSafeOutput(callWorkflowHandler, 9, 0),
+		orderedSafeOutput(reportMissingToolHandler, 32, 45),
+		orderedSafeOutput(reportMissingDataHandler, 31, 46),
+		orderedSafeOutput(setIssueStatusHandler, 41, 42),
+		orderedSafeOutput(setIssueTypeHandler, 42, 43),
+		orderedSafeOutput(setIssueFieldHandler, 43, 44),
+		orderedSafeOutput(noopHandler, 33, 49),
+		orderedSafeOutput(reportIncompleteHandler, 36, 47),
+		orderedSafeOutput(requestContinuationHandler, 37, 48),
+	}
+}
+
+func orderedSafeOutput(handler safeOutputHandlerDescriptor, maxOrder, promptOrder int) safeOutputHandlerDescriptor {
+	handler.maxOrder = maxOrder
+	handler.promptOrder = promptOrder
+	return handler
+}
+
 func init() {
+	// Implicit handler defaults consult the table at compile time, not at initialization.
+	safeOutputHandlers = builtinSafeOutputHandlers()
 	safeOutputHandlersByKey = buildSafeOutputHandlersByKey()
+	safeOutputsMaxOrder = slices.Clone(safeOutputHandlers)
+	slices.SortFunc(safeOutputsMaxOrder, func(a, b safeOutputHandlerDescriptor) int { return a.maxOrder - b.maxOrder })
+	safeOutputsPromptOrder = slices.Clone(safeOutputHandlers)
+	slices.SortFunc(safeOutputsPromptOrder, func(a, b safeOutputHandlerDescriptor) int { return a.promptOrder - b.promptOrder })
+	typedSafeOutputFields = make(map[string]*safeOutputBinding, len(safeOutputHandlers))
+	safeOutputFieldMapping = make(map[string]string, len(safeOutputHandlers))
 	for _, handler := range safeOutputHandlers {
-		if handler.typed == nil {
-			continue
-		}
-		typedSafeOutputHandlers = append(typedSafeOutputHandlers, handler)
 		typedSafeOutputFields[handler.StructField] = handler.typed
-		handlerRegistry[handler.ToolName] = handler.typed.build
-		if handler.typed.constraints != nil {
-			toolConstraintBuilders[handler.ToolName] = handler.typed.constraints
-		}
+		safeOutputFieldMapping[handler.StructField] = handler.ToolName
 	}
 }
 
@@ -117,17 +128,6 @@ func buildSafeOutputHandlersByKey() map[string]safeOutputHandlerDescriptor {
 	return result
 }
 
-func buildSafeOutputFieldMapping() map[string]string {
-	mapping := make(map[string]string)
-	for _, handler := range safeOutputHandlers {
-		if handler.ToolName == "" {
-			continue
-		}
-		mapping[handler.StructField] = handler.ToolName
-	}
-	return mapping
-}
-
 func getSafeOutputHandlerByKey(key string) (safeOutputHandlerDescriptor, bool) {
 	handler, ok := safeOutputHandlersByKey[key]
 	if !ok {
@@ -136,139 +136,33 @@ func getSafeOutputHandlerByKey(key string) (safeOutputHandlerDescriptor, bool) {
 	return handler, ok
 }
 
-func safeOutputPointerFieldValue(config *SafeOutputsConfig, fieldName string) (reflect.Value, bool) {
-	if config == nil {
-		return reflect.Value{}, false
-	}
-
-	value := reflect.ValueOf(config)
-	if value.Kind() != reflect.Pointer || value.IsNil() {
-		return reflect.Value{}, false
-	}
-
-	field := value.Elem().FieldByName(fieldName)
-	if !field.IsValid() || field.Kind() != reflect.Pointer {
-		return reflect.Value{}, false
-	}
-
-	return field, true
+func lookupSafeOutputTool(name string) (safeOutputHandlerDescriptor, bool) {
+	handler, ok := safeOutputHandlersByKey[stringutil.NormalizeIdentifierToHyphens(name)]
+	return handler, ok && handler.ToolName == name
 }
 
 func hasSafeOutputFieldSet(config *SafeOutputsConfig, fieldName string) bool {
-	if binding := typedSafeOutputFields[fieldName]; binding != nil {
-		return binding.enabled(config)
-	}
-	field, ok := safeOutputPointerFieldValue(config, fieldName)
-	return ok && !field.IsNil()
+	binding := typedSafeOutputFields[fieldName]
+	return binding != nil && binding.enabled(config)
 }
 
 func setSafeOutputField(config *SafeOutputsConfig, fieldName string, value any) bool {
-	if binding := typedSafeOutputFields[fieldName]; binding != nil {
-		return binding.set(config, value)
-	}
-	field, ok := safeOutputPointerFieldValue(config, fieldName)
-	if !ok {
-		return false
-	}
-
-	newValue := reflect.ValueOf(value)
-	if !newValue.IsValid() || !newValue.Type().AssignableTo(field.Type()) {
-		safeOutputHandlerLog.Printf("Cannot set safe-output field %s: value not assignable to field type", fieldName)
-		return false
-	}
-
-	field.Set(newValue)
-	return true
+	binding := typedSafeOutputFields[fieldName]
+	return binding != nil && binding.set(config, value)
 }
 
-// getHandlerGitHubApp extracts the GitHubApp from the handler config at the given
-// SafeOutputsConfig field. For legacy rows it first looks for a direct GitHubApp
-// field, then falls back to the embedded BaseSafeOutputConfig.GitHubApp. Returns
-// nil if the field is absent, the handler is not configured, or no GitHubApp is set.
 func getHandlerGitHubApp(config *SafeOutputsConfig, fieldName string) *GitHubAppConfig {
-	if binding := typedSafeOutputFields[fieldName]; binding != nil {
-		if base := binding.base(config); base != nil {
-			return base.GitHubApp
-		}
-		return nil
+	if base := extractBaseSafeOutputConfig(config, fieldName); base != nil {
+		return base.GitHubApp
 	}
-	field, ok := safeOutputPointerFieldValue(config, fieldName)
-	if !ok || field.IsNil() {
-		return nil
-	}
-	inner := field.Elem()
-	if !inner.IsValid() || inner.Kind() != reflect.Struct {
-		return nil
-	}
-	// Try direct GitHubApp field (for structs with an explicit GitHubApp field)
-	appField := inner.FieldByName("GitHubApp")
-	if !appField.IsValid() {
-		// Fall back to embedded BaseSafeOutputConfig.GitHubApp
-		baseField := inner.FieldByName("BaseSafeOutputConfig")
-		if !baseField.IsValid() || baseField.Kind() != reflect.Struct {
-			return nil
-		}
-		appField = baseField.FieldByName("GitHubApp")
-	}
-	if !appField.IsValid() || appField.IsNil() {
-		return nil
-	}
-	app, ok := appField.Interface().(*GitHubAppConfig)
-	if !ok || app == nil {
-		return nil
-	}
-	return app
+	return nil
 }
 
-// getHandlerGitHubToken extracts the GitHub token from the handler config at the
-// given SafeOutputsConfig field. For legacy rows it first looks for a direct
-// GitHubToken field, then falls back to the embedded BaseSafeOutputConfig.GitHubToken.
-// Returns an empty string if no handler token is set.
 func getHandlerGitHubToken(config *SafeOutputsConfig, fieldName string) string {
-	if binding := typedSafeOutputFields[fieldName]; binding != nil {
-		if base := binding.base(config); base != nil {
-			return base.GitHubToken
-		}
-		return ""
+	if base := extractBaseSafeOutputConfig(config, fieldName); base != nil {
+		return base.GitHubToken
 	}
-	field, ok := safeOutputPointerFieldValue(config, fieldName)
-	if !ok || field.IsNil() {
-		return ""
-	}
-	inner := field.Elem()
-	if !inner.IsValid() || inner.Kind() != reflect.Struct {
-		return ""
-	}
-	tokenField := inner.FieldByName("GitHubToken")
-	if !tokenField.IsValid() {
-		baseField := inner.FieldByName("BaseSafeOutputConfig")
-		if !baseField.IsValid() || baseField.Kind() != reflect.Struct {
-			return ""
-		}
-		tokenField = baseField.FieldByName("GitHubToken")
-	}
-	if !tokenField.IsValid() || tokenField.Kind() != reflect.String {
-		return ""
-	}
-	return tokenField.String()
-}
-
-func mergeSafeOutputFieldIfNil(result, imported *SafeOutputsConfig, fieldName string) {
-	if binding := typedSafeOutputFields[fieldName]; binding != nil {
-		binding.merge(result, imported)
-		return
-	}
-	resultField, ok := safeOutputPointerFieldValue(result, fieldName)
-	if !ok || !resultField.IsNil() {
-		return
-	}
-
-	importedField, ok := safeOutputPointerFieldValue(imported, fieldName)
-	if !ok || importedField.IsNil() {
-		return
-	}
-
-	resultField.Set(importedField)
+	return ""
 }
 
 func handlerStaging(config *SafeOutputsConfig, fieldName string) (*TemplatableBool, bool) {
@@ -278,53 +172,10 @@ func handlerStaging(config *SafeOutputsConfig, fieldName string) (*TemplatableBo
 		}
 		return nil, binding.enabled(config)
 	}
-	field, ok := safeOutputPointerFieldValue(config, fieldName)
-	if !ok || field.IsNil() {
-		return nil, false
-	}
-	return safeOutputHandlerStaged(field), true
+	return nil, false
 }
 
 func isSafeOutputHandlerEnabledAndUnstaged(safeOutputs *SafeOutputsConfig, fieldName string) bool {
 	staged, enabled := handlerStaging(safeOutputs, fieldName)
 	return enabled && !isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), staged)
-}
-
-func safeOutputHandlerStaged(field reflect.Value) *TemplatableBool {
-	if !field.IsValid() || field.IsNil() {
-		return nil
-	}
-
-	elem := field.Elem()
-	if !elem.IsValid() || elem.Kind() != reflect.Struct {
-		return nil
-	}
-
-	if staged := elem.FieldByName("Staged"); staged.IsValid() {
-		if value, ok := templatableBoolFromReflectValue(staged); ok {
-			return value
-		}
-	}
-
-	baseConfig := elem.FieldByName("BaseSafeOutputConfig")
-	if !baseConfig.IsValid() || baseConfig.Kind() != reflect.Struct {
-		return nil
-	}
-
-	staged := baseConfig.FieldByName("Staged")
-	if value, ok := templatableBoolFromReflectValue(staged); ok {
-		return value
-	}
-	return nil
-}
-
-func templatableBoolFromReflectValue(value reflect.Value) (*TemplatableBool, bool) {
-	if !value.IsValid() {
-		return nil, false
-	}
-	if value.Kind() != reflect.Pointer || value.IsNil() {
-		return nil, false
-	}
-	typed, ok := value.Interface().(*TemplatableBool)
-	return typed, ok
 }

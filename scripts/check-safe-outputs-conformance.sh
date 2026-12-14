@@ -456,14 +456,15 @@ from pathlib import Path
 
 schema = json.loads(Path("pkg/parser/schemas/main_workflow_schema.json").read_text())
 structs = {}
-handler_fields = set()
+# Threat detection is a policy config, not a row in the built-in handler table.
+handler_fields = {"ThreatDetection"}
 
 for path in Path("pkg/workflow").glob("*.go"):
     if path.name.endswith("_test.go"):
         continue
     content = path.read_text()
-    if path.name == "safe_output_handlers.go" or "staticSafeOutput[" in content:
-        handler_fields.update(re.findall(r'\b(?:StructField|fieldName):\s*"(\w+)"', content))
+    if "staticSafeOutput[" in content:
+        handler_fields.update(re.findall(r'\bfieldName:\s*"(\w+)"', content))
     for match in re.finditer(r"(?ms)^type\s+(\w+)\s+struct\s*\{(.*?)^\}", content):
         structs[match.group(1)] = match.group(2)
 

@@ -484,7 +484,9 @@ func TestInsertPreStepsAfterSetupBeforeCheckout(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := insertPreStepsAtEarliestBoundary(tt.steps, tt.preSteps, false)
+			job := Job{Steps: tt.steps}
+			job.insertPreStepsAtEarliestBoundary(tt.preSteps, false)
+			got := job.Steps
 			if !slices.Equal(got, tt.want) {
 				t.Fatalf("insertPreStepsAtEarliestBoundary() mismatch\nwant:\n%q\ngot:\n%q", tt.want, got)
 			}
@@ -507,7 +509,9 @@ func TestInsertSetupStepsAtStart(t *testing.T) {
 		"        run: echo setup",
 	}
 
-	got := insertSetupStepsAtStart(steps, setupSteps)
+	job := Job{Steps: steps}
+	job.insertLegacySteps(0, setupSteps)
+	got := job.Steps
 	want := []string{
 		"      - name: Setup extension",
 		"        run: echo setup",

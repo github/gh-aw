@@ -98,9 +98,8 @@ func TestCopilotEngineExecutionSteps(t *testing.T) {
 		t.Errorf("Expected --disable-builtin-mcps flag in command, got:\n%s", stepContent)
 	}
 
-	// Test that --no-ask-user IS present for detection jobs (SafeOutputs == nil)
 	if !strings.Contains(stepContent, "--no-ask-user") {
-		t.Errorf("Expected --no-ask-user to be present for detection jobs, got:\n%s", stepContent)
+		t.Errorf("Expected --no-ask-user to be present for the agent, got:\n%s", stepContent)
 	}
 
 	// Test that mkdir commands are present for --add-dir directories
