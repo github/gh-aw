@@ -259,6 +259,7 @@ func (e *ClaudeEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 		allowedSecrets = append(allowedSecrets, "AWF_AUTH_DATABRICKS_HOST", "AWF_AUTH_DATABRICKS_CLIENT_ID", "AWF_AUTH_OIDC_AUDIENCE")
 	}
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 
 	// Inject GH_TOKEN for CLI proxy (added after filtering since it uses a special
 	// fallback expression that is always allowed when cli-proxy is enabled)
