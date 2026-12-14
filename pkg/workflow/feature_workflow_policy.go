@@ -93,18 +93,11 @@ func (c *Compiler) workflowPolicyOptions() workflowpolicy.Options {
 	}
 }
 
-func (c *Compiler) resolveMainWorkflowPolicy(mainCfg workflowpolicy.Config) workflowpolicy.Resolved {
-	return workflowpolicy.Resolve(mainCfg, nil, c.workflowPolicyOptions())
-}
-
 // resolveEngineStagePolicy decodes only the policy fields needed by engine setup
 // and strict frontmatter validations (strict and features), so engine-only
 // inspection (ResolveEffectiveEngineConfig / ResolveEffectiveEngineID) is not
 // blocked by unrelated malformed policy fields such as docker-image-pull-policy.
 func (c *Compiler) resolveEngineStagePolicy(frontmatter map[string]any) (strict bool, features map[string]any) {
-	if frontmatter == nil {
-		return c.resolveMainWorkflowPolicy(workflowpolicy.Config{}).Strict(), nil
-	}
 	strict = c.resolveMainStrictMode(frontmatter)
 	if cfg, err := workflowpolicy.Decode(workflowpolicy.Section{Features: frontmatter["features"]}); err == nil {
 		features = cfg.Features
@@ -115,15 +108,11 @@ func (c *Compiler) resolveEngineStagePolicy(frontmatter map[string]any) (strict 
 // resolveMainStrictMode resolves effective strict mode for early pre-import
 // frontmatter validation through the workflowpolicy slice.
 func (c *Compiler) resolveMainStrictMode(frontmatter map[string]any) bool {
-	var rawStrict any
-	if frontmatter != nil {
-		rawStrict = frontmatter["strict"]
-	}
-	cfg, err := workflowpolicy.Decode(workflowpolicy.Section{Strict: rawStrict})
+	cfg, err := workflowpolicy.Decode(workflowpolicy.Section{Strict: frontmatter["strict"]})
 	if err != nil {
 		return true
 	}
-	return c.resolveMainWorkflowPolicy(cfg).Strict()
+	return workflowpolicy.Resolve(cfg, nil, c.workflowPolicyOptions()).Strict()
 }
 
 func (c *Compiler) workflowStrict(data *WorkflowData) bool {

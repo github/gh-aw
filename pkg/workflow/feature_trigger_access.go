@@ -19,25 +19,11 @@ func (c *Compiler) resolveTriggerAccess(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	var onSection, userRateLimit any
-	if frontmatter != nil {
-		onSection = frontmatter["on"]
-		userRateLimit = frontmatter["user-rate-limit"]
-	}
-	mainCfg, err := triggeraccess.Decode(onSection, userRateLimit)
+	mainCfg, err := triggeraccess.Decode(frontmatter["on"], frontmatter["user-rate-limit"])
 	if err != nil {
 		return err
 	}
-	// Non-workflow Markdown imports may declare arbitrary non-mapping `on:` metadata
-	// (such as `on: true`); ignore non-mapping values on imports while still decoding
-	// every imported `on.bots` through triggeraccess.DecodeBots.
-	importedBots, err := decodeImportedSections(importsResult, "on", func(section any) ([]string, error) {
-		onMap, ok := section.(map[string]any)
-		if !ok {
-			return nil, nil
-		}
-		return triggeraccess.DecodeBots(onMap)
-	})
+	importedBots, err := decodeImportedOnMappings(importsResult, triggeraccess.DecodeBots)
 	if err != nil {
 		return err
 	}

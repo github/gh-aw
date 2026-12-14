@@ -284,13 +284,19 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
 
-		// computeWorkflowHash calls the parsed-content path when RawMarkdown is
-		// available (fast path), falling back to a disk read otherwise.
+		frontmatter, body := data.FrontmatterYAML, data.RawMarkdown
+		if doc := data.SourceDocument; doc != nil && doc.Location.FrontmatterStart > 0 {
+			frontmatter = strings.Join(doc.Location.FrontmatterLines, "\n")
+			body = strings.TrimSpace(doc.Markdown)
+		}
+		// The parser's map-based hash APIs need only the resolved inline policy.
+		hashSettings := map[string]any{"inlined-imports": data.Slices.WorkflowPolicy.InlinedImports}
+		// Direct callers may supply frontmatter without the Markdown body.
 		computeWorkflowHash := func(
 			fromParsed func() (string, error),
 			fromFile func() (string, error),
 		) (string, error) {
-			if data.RawMarkdown != "" {
+			if body != "" {
 				return fromParsed()
 			}
 			compilerYamlLog.Printf("RawMarkdown not set; falling back to reading file from disk: %s", markdownPath)
@@ -299,10 +305,10 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 
 		hash, err := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromParsedContent(data.FrontmatterYAML, data.RawMarkdown, data.RawFrontmatter, baseDir, cache, parser.DefaultFileReader)
+				return parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, hashSettings, baseDir, cache, parser.DefaultFileReader)
 			},
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, data.RawFrontmatter, cache, parser.DefaultFileReader)
+				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, hashSettings, cache, parser.DefaultFileReader)
 			},
 		)
 		if err != nil {
@@ -312,7 +318,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		compilerYamlLog.Printf("Computed frontmatter hash: %s", hash)
 
 		if adaptiveActive {
-			frontmatter, body := data.FrontmatterYAML, data.RawMarkdown
+			routingFrontmatter, routingBody := frontmatter, body
 			if body == "" {
 				content, err := parser.DefaultFileReader(markdownPath)
 				if err != nil {
@@ -322,12 +328,12 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 				if err != nil {
 					return "", nil, nil, fmt.Errorf("reading workflow frontmatter %q for routing generation hash: %w", markdownPath, err)
 				}
-				frontmatter, body = strings.Join(source.FrontmatterLines, "\n"), source.Markdown
+				routingFrontmatter, routingBody = strings.Join(source.FrontmatterLines, "\n"), source.Markdown
 			}
 			rHash, rErr := parser.ComputeRoutingFrontmatterHash(
-				frontmatter,
-				body,
-				data.RawFrontmatter,
+				routingFrontmatter,
+				routingBody,
+				hashSettings,
 				data.ImportedFiles,
 				data.routingHashImports,
 				baseDir,
@@ -345,7 +351,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		// by the frontmatter hash. This enables stale-check: full detection.
 		bHash, bErr := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeBodyHashFromParsedContent(data.RawMarkdown, data.FrontmatterYAML, baseDir, parser.DefaultFileReader)
+				return parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, parser.DefaultFileReader)
 			},
 			func() (string, error) {
 				return parser.ComputeBodyHashFromFile(markdownPath)

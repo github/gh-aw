@@ -5,7 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 func (state *importBFSState) extractImportFields(content []byte, item importQueueItem) error {
@@ -53,11 +57,22 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 		return fmt.Errorf("import %q: %w", item.importPath, err)
 	}
 
-	// Phase 4: Validate imported env conflicts.
-	if err := validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath); err != nil {
-		return err
-	}
+	return validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath)
+}
 
+// validateImportedEnvConflicts rejects duplicate top-level env keys across two
+// imported Markdown workflows; only the main workflow may override imported values.
+func validateImportedEnvConflicts(seen map[string]string, fm map[string]any, importPath string) error {
+	envMap, ok := fm["env"].(map[string]any)
+	if !ok || len(envMap) == 0 {
+		return nil
+	}
+	for _, key := range sliceutil.SortedKeys(envMap) {
+		if prevPath, exists := seen[key]; exists {
+			return fmt.Errorf("env variable %q is defined in multiple imports: %q and %q; remove the duplicate definition from one of the imports, or move it to the main workflow to override imported values", key, prevPath, importPath)
+		}
+		seen[key] = importPath
+	}
 	return nil
 }
 
@@ -133,6 +148,18 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 	}
 	return origFm, imported, nil
 }
+
+func computeImportRelPath(fullPath, importPath string) string {
+	normalizedFullPath := filepath.ToSlash(fullPath)
+	if idx := strings.LastIndex(normalizedFullPath, "/.github/"); idx >= 0 {
+		return normalizedFullPath[idx+1:] // +1 to skip the leading slash
+	}
+	if strings.HasPrefix(normalizedFullPath, constants.GithubDir) {
+		return normalizedFullPath
+	}
+	return importPath
+}
+
 func (acc *importAccumulator) collectActionPinSourceVersions(content []byte) {
 	acc.addActionPinSourceVersions(ActionPinSourceVersions(content))
 }

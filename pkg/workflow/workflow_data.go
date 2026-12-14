@@ -1,14 +1,20 @@
 package workflow
 
 import (
+	"fmt"
+
 	actionpins "github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/goccy/go-yaml"
 )
 
 var workflowDataLog = logger.New("workflow:workflow_data")
 
+// WorkflowData holds resolved workflow settings. Programmatic callers providing
+// authored frontmatter for validation should set SourceDocument (including for
+// decoded-only input) or supply FrontmatterYAML when no document is available.
 type WorkflowData struct {
 	RepoProtectedFilesExclude      []string     // Repository-root path globs from aw.json, additive to handler exclusions
 	SourceDocument                 *aw.Document // Authored source before preprocessing, import merging, or defaults
@@ -97,7 +103,7 @@ type WorkflowData struct {
 	AllowActionRefs                bool                            // if true, unresolved action refs are warnings instead of errors
 	ValidateAWFConfig              bool                            // if true, validate generated AWF config JSON against schema (set by --validate)
 	ParsedFrontmatter              *FrontmatterConfig              // parsed typed frontmatter configuration (always populated after parsing)
-	RawFrontmatter                 map[string]any                  // raw parsed frontmatter map (for passing to hash functions without re-parsing)
+	RawFrontmatter                 map[string]any                  // mutable compatibility map for remaining trigger readers
 	ResolvedMCPServers             map[string]any                  // fully merged mcp-servers from main workflow and all imports (for mcp inspect)
 	ActionMode                     ActionMode                      // action mode for workflow compilation (dev, release, script)
 	HasExplicitGitHubTool          bool                            // true if tools.github was explicitly configured in frontmatter
@@ -116,6 +122,27 @@ type WorkflowData struct {
 	ActionPinSourceVersions        map[string]string               // inline labels for frontmatter steps already pinned by SHA
 	ContainerPinMappings           map[string]string               // container-pin redirect table from aw.json container_pins: maps source image → replacement image
 	GHES                           bool                            // select action versions compatible with GitHub Enterprise Server
+}
+
+// authoredFrontmatter is read-only. Without a source document, prefer the
+// self-contained YAML with imported constant aliases resolved, if available.
+// Decode the YAML before scanning so quoted and folded scalars are preserved.
+func (d *WorkflowData) authoredFrontmatter() (map[string]any, error) {
+	if d.SourceDocument != nil {
+		return d.SourceDocument.Frontmatter, nil
+	}
+	text := d.ResolvedFrontmatterYAML
+	if text == "" {
+		text = d.FrontmatterYAML
+	}
+	if text == "" {
+		return nil, nil
+	}
+	var fields map[string]any
+	if err := yaml.Unmarshal([]byte(text), &fields); err != nil {
+		return nil, fmt.Errorf("decoding authored frontmatter for validation: %w", err)
+	}
+	return fields, nil
 }
 
 // PinContext returns an actionpins.PinContext backed by this WorkflowData's
