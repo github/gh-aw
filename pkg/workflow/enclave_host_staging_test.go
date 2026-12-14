@@ -119,7 +119,7 @@ func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	assert.Empty(t, output)
 	for _, phase := range []string{runPhaseDetection,runPhaseEvals} {
 		env = map[string]string{}
-		addCliProxyGHTokenToEnv(env, NewMainEngineRun(&copied))
+		addCliProxyGHTokenToEnv(env, testRun(phase,data))
 		assert.NotContains(t, env, "GH_TOKEN")
 	}
 }

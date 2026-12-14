@@ -350,7 +350,7 @@ func TestCopilotEngineNoAskUser(t *testing.T) {
 				EngineConfig: tt.engineConfig,
 			})
 
-			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
 			if len(steps) == 0 {
 				t.Fatal("Expected at least one step")
 			}

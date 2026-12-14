@@ -738,7 +738,7 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 				},
 			})
 
-			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
+			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
 			if len(steps) == 0 {
 				t.Fatal("Expected execution step")
 			}
@@ -806,7 +806,7 @@ func TestCodexEngineDetectionRunChainsSchemaWriteBeforeCodexWithoutAWF(t *testin
 		},
 	})
 
-	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
+	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
 	if len(steps) == 0 {
 		t.Fatal("Expected execution step")
 	}
@@ -857,7 +857,7 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 				},
 			})
 
-			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
+			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
 			if len(steps) == 0 {
 				t.Fatal("Expected execution step")
 			}

@@ -453,7 +453,6 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 			{name: "custom checkout", data: &WorkflowData{CustomSteps: "      - uses: actions/checkout@v4\n"}},
 		} {
 			t.Run(engineID+"/"+tt.name, func(t *testing.T) {
-				ResolveEngineID(tt.data) = engineID
 				if tt.data.EngineConfig == nil {
 					tt.data.EngineConfig = &EngineConfig{}
 				}

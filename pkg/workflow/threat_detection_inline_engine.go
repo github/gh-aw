@@ -208,5 +208,8 @@ func (c *Compiler) generateDetectorCodexSetup(yaml *strings.Builder, codex *Code
 	step,err:=codex.renderConfigurationStep(run,nil,false)
 	if err!=nil{return err}
 	for _,line:=range step{yaml.WriteString(line+"\n")}
-	return generateMCPGatewaySetupWithPins(yaml,nil,nil,codex,run,false,nil,pins)
+	env:=map[string]string{"CODEX_HOME":codexHome(run)}
+	applyOptionalEngineToolTimeouts(env,run)
+	if err:=writeGatewayBootstrap(yaml,run,nil,codex,nil,nil,env,nil,pins);err!=nil{return err}
+	return renderCodexGatewayConfig(yaml,nil,nil,nil,gatewayRuntimeConfig(run,nil),pins)
 }

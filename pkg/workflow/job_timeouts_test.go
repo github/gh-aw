@@ -248,7 +248,6 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "dynamic enclave workflow",
 			build: func(engineID string) *WorkflowData {
 				data := dynamicEnclaveWorkflowData()
-				ResolveEngineID(data) = engineID
 				data.EngineConfig = &EngineConfig{ID: engineID}
 				data.TimeoutMinutes = "timeout-minutes: 25"
 				return data

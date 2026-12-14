@@ -161,7 +161,7 @@ func TestAllAgentExecutionSteps_ContainExitCodeAnnotation(t *testing.T) {
 		{
 			name: "universal CLI",
 			steps: (&UniversalLLMConsumerEngine{}).BuildCLIEngineExecutionSteps(
-				workflowData,
+				NewMainEngineRun(workflowData),
 				"/tmp/gh-aw/test.log",
 				UniversalCLIEngineExecutionConfig{
 					DefaultCommandName: "test-cli",

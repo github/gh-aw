@@ -145,7 +145,7 @@ func TestModelEnvVarInjectionForDetectionJob(t *testing.T) {
 			}
 
 			// Get execution steps
-			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/detection.log")
+			steps := engine.GetExecutionSteps(workflowData, "/tmp/detection.log")
 
 			// Convert steps to string for analysis
 			var stepsStr strings.Builder
@@ -195,7 +195,7 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 			},
 		})
 
-		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/evals.log")
+		steps := engine.GetExecutionSteps(workflowData, "/tmp/evals.log")
 		var stepsStr strings.Builder
 		for _, step := range steps {
 			for _, line := range step {
@@ -225,7 +225,7 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 			},
 		})
 
-		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/evals-expression.log")
+		steps := engine.GetExecutionSteps(workflowData, "/tmp/evals-expression.log")
 		var stepsStr strings.Builder
 		for _, step := range steps {
 			for _, line := range step {
@@ -436,7 +436,7 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 				t.Fatalf("Failed to get engine: %v", err)
 			}
 
-			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
+			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
 
 			var stepsStr strings.Builder
 			for _, step := range steps {
@@ -650,7 +650,7 @@ func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 		t.Fatalf("Failed to get engine: %v", err)
 	}
 
-	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/detection.log")
+	steps := engine.GetExecutionSteps(workflowData, "/tmp/detection.log")
 
 	var stepsStr strings.Builder
 	for _, step := range steps {

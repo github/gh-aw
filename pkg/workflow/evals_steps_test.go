@@ -78,7 +78,6 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex", "pi", "custom"} {
 		t.Run(engine, func(t *testing.T) {
 			data := evalsTestData()
-			ResolveEngineID(data) = engine
 			data.Model = "unrelated-agent-model"
 			data.EngineConfig = &EngineConfig{ID: engine, Command: "custom-command", HarnessScript: "custom.cjs", Agent: "custom-agent"}
 			compiler := NewCompiler()

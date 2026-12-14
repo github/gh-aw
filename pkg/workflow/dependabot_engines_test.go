@@ -98,7 +98,6 @@ func TestDependabotDetectionEngineDependencies(t *testing.T) {
 	assert.Equal(t, []NpmDependency{{Name: "@anthropic-ai/claude-code", Version: "2.0.0"}},
 		c.collectNpmDependencies([]*WorkflowData{data}))
 	data.SafeOutputs.ThreatDetection = &ThreatDetectionConfig{}
-	ResolveEngineID(data) = "pi"
 	data.EngineConfig = &EngineConfig{ID: "pi", Version: "4.0.0"}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@earendil-works/pi-coding-agent", Version: "4.0.0"},

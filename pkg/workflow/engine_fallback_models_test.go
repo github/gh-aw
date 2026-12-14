@@ -208,7 +208,7 @@ func TestCodexHasNoImplicitFallbackModel(t *testing.T) {
 			EngineConfig: &EngineConfig{ID: "codex"},
 			Model:        "${{ vars.POISON_PRIMARY }}",
 		})
-		env := NewCodexEngine().buildCodexExecutionEnv(NewMainEngineRun(data), false, true, phase.modelVar)
+		env := NewCodexEngine().buildCodexExecutionEnv(data, false, true, phase.modelVar)
 		require.Equal(t, data.Model, env[phase.modelVar])
 		require.Equal(t, "${{ vars."+phase.modelVar+" || vars.GH_AW_DEFAULT_MODEL_CODEX || '' }}", env[constants.EnvVarModelFallback])
 	}

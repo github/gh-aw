@@ -272,7 +272,7 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 					}
 					engine, err := NewBehaviorDefinedEngine(definition)
 					require.NoError(t, err)
-					data := testRun(phase, &WorkflowData{
+					data := &WorkflowData{
 						Name:         "declarative",
 						WorkflowID:   "declarative",
 						EngineConfig: &EngineConfig{ID: definition.ID},
@@ -281,14 +281,16 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 							Allowed:  []string{"defaults"},
 							Firewall: &FirewallConfig{Enabled: true},
 						}},
-					})
+					}
 					if phase == "empty" {
 						data.Slices.SkipIfDecision = skipifdecision.Config{Questions: []string{}}
 					} else if phase != "absent" {
 						data.Slices.SkipIfDecision = skipifdecision.Config{Questions: []string{"Is @context/task.md complete?"}}
 					}
-					steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/test.log")
+					run:=testRun(phase,data)
+					steps := engine.GetExecutionSteps(run, "/tmp/test.log")
 					if durable {
+						if phase==runPhaseDetection || phase==runPhaseEvals {data.Slices.SkipIfDecision=skipifdecision.Config{}}
 						data.EngineConfig.Durable = &DurableConfig{RetentionDays: 7}
 						plan, err := engine.GetDurableExecutionPlan(data, "/tmp/test.log")
 						require.NoError(t, err)
@@ -301,7 +303,7 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 						require.Contains(t, execution, "GH_AW_SKIP_IF_DECISION:")
 						require.Contains(t, execution, "AWF_REFLECT_ENABLED: 1")
 						require.Contains(t, execution, "awf --config")
-						installation := engine.GetInstallationSteps(NewMainEngineRun(data))
+						installation := engine.GetInstallationSteps(run)
 						require.Contains(t, strings.Join(installation[0], "\n"), "Setup Node.js")
 					} else {
 						require.NotContains(t, execution, "shell_harness.cjs")
