@@ -563,16 +563,14 @@ func TestCodexEngineExecutionAddsMountedMCPCLIPathSetup(t *testing.T) {
 	engine := NewCodexEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		ParsedTools: &ToolsConfig{
-			CLIProxy: true,
-		},
-		Tools: map[string]any{
-			"bash": []any{"echo"},
+		ParsedTools: NewTools(map[string]any{
+			"cli-proxy": true,
+			"bash":      []any{"echo"},
 			"my-mcp-cli": map[string]any{
 				"command": "node",
 				"args":    []any{"index.js"},
 			},
-		},
+		}),
 		Slices: FeatureSlices{Network: NetworkPermissions{
 			Allowed: []string{"defaults"},
 			Firewall: &FirewallConfig{
