@@ -121,7 +121,18 @@ func TestConnectorAzureBrokerPhaseIsolation(t *testing.T) {
 				require.NotContains(t, output, "${{ secrets."+secret)
 				require.NotContains(t, output, "steps."+connectorAppStepID(secret)+".outputs.token")
 			}
-			agent, err := json.Marshal(workflow.Jobs["agent"].Steps)
+			// The writer identity may reach the agent job only as the reader broker's
+			// runtime peer list (host-side step env, never forwarded to AWF).
+			agentSteps := workflow.Jobs["agent"].Steps
+			for _, step := range agentSteps {
+				if env, ok := step["env"].(map[string]any); ok {
+					if peers, ok := env["GH_AW_AZURE_PEER_IDS"]; ok {
+						require.Equal(t, tc.writer && tc.reader, peers == "${{ vars.writer_ID }}")
+						delete(env, "GH_AW_AZURE_PEER_IDS")
+					}
+				}
+			}
+			agent, err := json.Marshal(agentSteps)
 			require.NoError(t, err)
 			require.NotContains(t, string(agent), "vars.writer_ID")
 			require.Equal(t, tc.reader, strings.Contains(string(agent), connectorAzureMount(connectorAppSecret("tracker", "reader"))))
@@ -556,7 +567,28 @@ func TestConnectorAzureBrokerAgentID(t *testing.T) {
 		require.Equal(t, 2, strings.Count(output, "GH_AW_AZURE_AGENT_ID: \"\"\n"))
 		require.Equal(t, 2, strings.Count(output, "GH_AW_AZURE_AGENT_ID_REQUIRED: \"false\"\n"))
 		require.NotContains(t, output, "GH_AW_AZURE_AGENT_ID_REQUIRED: \"true\"")
-		require.NotContains(t, output, "GH_AW_AZURE_PEER_IDS")
+	})
+
+	t.Run("plain mode brokers still receive opposite tier client IDs", func(t *testing.T) {
+		output, err := compile(t, nil)
+		require.NoError(t, err)
+		var workflow struct {
+			Jobs map[string]struct{ Steps []map[string]any }
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(output), &workflow))
+		peers := map[string]string{}
+		for jobID, job := range workflow.Jobs {
+			for _, step := range job.Steps {
+				if run, _ := step["run"].(string); strings.HasSuffix(strings.TrimSpace(run), "connector_azure_oidc.cjs\" start") {
+					env, _ := step["env"].(map[string]any)
+					peers[jobID], _ = env["GH_AW_AZURE_PEER_IDS"].(string)
+				}
+			}
+		}
+		require.Equal(t, map[string]string{
+			"agent":        "${{ vars.writer_ID }}",
+			"safe_outputs": "${{ vars.reader_ID }}",
+		}, peers)
 	})
 
 	for _, tc := range []struct {

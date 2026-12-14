@@ -88,6 +88,7 @@ describe("trusted connector Entra exchange", () => {
       { GH_AW_AZURE_AGENT_ID: "00000000-0000-0000-0000-0000000000a1", GH_AW_AZURE_AGENT_ID_REQUIRED: "true", GH_AW_AZURE_PEER_IDS: "00000000-0000-0000-0000-0000000000B9, 00000000-0000-0000-0000-0000000000A1" },
     ],
     ["blueprint resolved equal to an opposite-tier identity", { GH_AW_AZURE_AGENT_ID: "00000000-0000-0000-0000-0000000000a1", GH_AW_AZURE_AGENT_ID_REQUIRED: "true", GH_AW_AZURE_PEER_IDS: env.GH_AW_AZURE_CLIENT_ID }],
+    ["plain client resolved equal to an opposite-tier identity", { GH_AW_AZURE_PEER_IDS: ` ${env.GH_AW_AZURE_CLIENT_ID.toUpperCase()} ` }],
     ["oversized peer list", { GH_AW_AZURE_PEER_IDS: "x".repeat(16385) }],
   ])("rejects %s before minting", (_name, extra) => {
     const fetchImpl = vi.fn();

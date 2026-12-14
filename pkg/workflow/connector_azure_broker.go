@@ -42,12 +42,10 @@ func (c *compilation) connectorAzureBrokerSteps(data *WorkflowData, phase string
 	var steps []string
 	var peers []string
 	if !teardown {
-		readers, writers, agentIdentity := c.connectorAzureTierIdentities(data)
-		if agentIdentity {
-			peers = writers
-			if phase == "safe-output" {
-				peers = readers
-			}
+		readers, writers := c.connectorAzureTierIdentities(data)
+		peers = writers
+		if phase == "safe-output" {
+			peers = readers
 		}
 	}
 	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
@@ -227,8 +225,8 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 }
 
 // connectorAzureTierIdentities returns the raw reader and writer Azure identity
-// values (client and agent IDs) and whether any connector uses Entra Agent ID.
-func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string, agentIdentity bool) {
+// values (client and agent IDs).
+func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string) {
 	readerSet, writerSet := map[string]string{}, map[string]string{}
 	add := func(set map[string]string, id string) {
 		// Only UUIDs or vars references; never forward other expressions (e.g. secrets) to another job.
@@ -240,7 +238,6 @@ func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers,
 		add(set, azure.ClientID)
 		if azure.AgentID != "" {
 			add(set, azure.AgentID)
-			agentIdentity = true
 		}
 	}
 	if data.Engine != nil && data.Engine.Auth != nil {
@@ -275,7 +272,7 @@ func (c *compilation) connectorAzureTierIdentities(data *WorkflowData) (readers,
 	for _, key := range sliceutil.SortedKeys(writerSet) {
 		writers = append(writers, writerSet[key])
 	}
-	return readers, writers, agentIdentity
+	return readers, writers
 }
 
 // addAzureIdentities records both the federated client and, when set, the
