@@ -31,7 +31,7 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 	})
 
 	t.Run("host preflight step", func(t *testing.T) {
-		step := generateCloudHypervisorHostPreflightStep()
+		step := generateCloudHypervisorHostPreflightStep(nil)
 		require.NotEmpty(t, step)
 		content := strings.Join(step, "\n")
 		assert.Contains(t, content, "Check host eligibility for cloud-hypervisor")
@@ -67,10 +67,76 @@ func TestMicroVMRunnerGuard(t *testing.T) {
 		})
 	}
 	enclave := cloudHypervisorEnclaveWorkflowData(true, false)
-	enclave.Slices.Network.Firewall.Version = "v0.29.26"
-	guard := strings.Join(generateMicroVMRunnerGuard(enclave), "\n")
-	assert.Contains(t, guard, "if: runner.environment != 'github-hosted'")
-	assert.Contains(t, guard, "Cloud Hypervisor enclaves require a GitHub-hosted")
+	enclave.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+	enclave.RunsOn = "runs-on: self-hosted"
+	for _, pin := range []string{"v0.29.26", "v0.29.29", "latest", "v0.30.0-rc.1"} {
+		enclave.Slices.Sandbox.Agent.Version = pin
+		require.ErrorContains(t, validateCloudHypervisorEnclaves(enclave), "newer than v0.29.29")
+		guard := strings.Join(generateMicroVMRunnerGuard(enclave), "\n")
+		assert.Contains(t, guard, "if: runner.environment != 'github-hosted'")
+		assert.Contains(t, guard, "exit 1")
+	}
+	enclave.Slices.Sandbox.Agent.Version = "v0.30.0"
+	require.NoError(t, validateCloudHypervisorEnclaves(enclave))
+	assert.Empty(t, generateMicroVMRunnerGuard(enclave))
+	enclave.Slices.Sandbox.Agent.Command = "custom-awf"
+	require.ErrorContains(t, validateCloudHypervisorEnclaves(enclave), "sandbox.agent.command")
+	assert.Contains(t, strings.Join(generateMicroVMRunnerGuard(enclave), "\n"), "exit 1")
+}
+
+func TestCompileSelfHostedCloudHypervisorServer(t *testing.T) {
+	// Synthetic newer pin: only AWF can accept the requested self-hosted profile.
+	var images strings.Builder
+	for _, role := range []string{"squid", "agent", "api-proxy", "router", "enclave-mcp-server"} {
+		fmt.Fprintf(&images, "      %s: ghcr.io/example/%s:0.30.0@sha256:%s\n", role, role, strings.Repeat("b", 64))
+	}
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+runs-on: [self-hosted, linux, x64, awf-kvm]
+network:
+  allowed: [defaults]
+sandbox:
+  agent:
+    runtime: cloud-hypervisor
+    version: v0.30.0
+    images:
+`+images.String()+`enclaves:
+  - server:
+      image: ghcr.io/example/api@sha256:`+strings.Repeat("a", 64)+`
+      port: 3000
+      healthcheck: /health
+      sensitivity: trusted
+---
+Check the server health.
+`)
+	assert.NotContains(t, lock, "Check microVM runner compatibility")
+	assert.Contains(t, lock, "Check host eligibility for cloud-hypervisor\n        run: bash")
+	assert.Contains(t, lock, "Grant runner access to KVM\n        if: runner.environment == 'github-hosted'")
+	assert.Contains(t, lock, constants.AWFCloudHypervisorCommand)
+	assert.Contains(t, lock, "--cloud-hypervisor-self-hosted")
+	assert.Contains(t, lock, `"${awf_runner_args[@]}"`)
+	assert.Contains(t, lock, "cloud_hypervisor_setup_bundle.sh")
+	assert.NotContains(t, lock, "cloud_hypervisor_setup_enclave_artifacts.sh")
+	assert.Contains(t, lock, "enclave_http_request")
+}
+
+func TestCloudHypervisorRunnerScripts(t *testing.T) {
+	for _, tc := range []struct{ script, environment, arch, want string }{
+		{"kvm_access", "self-hosted", "X64", "Skipping hosted KVM ACL setup"},
+		{"host_preflight", "github-hosted", "X64", "ImageOS"},
+		{"host_preflight", "self-hosted", "ARM64", "requires x86_64"},
+		{"host_preflight", "unknown", "X64", "known Actions runner environment"},
+	} {
+		cmd := exec.Command("bash", "../../actions/setup/sh/cloud_hypervisor_"+tc.script+".sh")
+		cmd.Env = []string{"RUNNER_ENVIRONMENT=" + tc.environment, "RUNNER_OS=Linux", "RUNNER_ARCH=" + tc.arch}
+		out, err := cmd.CombinedOutput()
+		if tc.script == "kvm_access" {
+			require.NoError(t, err)
+		} else {
+			require.Error(t, err)
+		}
+		assert.Contains(t, string(out), tc.want)
+	}
 }
 
 func TestCompileSelfHostedMicroVMPrimary(t *testing.T) {

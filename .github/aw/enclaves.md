@@ -56,7 +56,15 @@ enclaves:
 
 ## Experimental Cloud Hypervisor runtime
 
-`enclaves[].runtime: cloud-hypervisor` is an experimental preview for static script and agent enclaves on GitHub-hosted Ubuntu x86_64 KVM runners. Set `sandbox.agent.version: v0.28.47` or newer; the older default AWF version does not support this executor. Configuration and behavior may change without deprecation. Unsupported hosts, artifacts, or configurations fail closed without fallback to Docker or another runtime.
+`enclaves[].runtime: cloud-hypervisor` is an experimental preview. Unsupported hosts, artifacts, or configurations fail closed without Docker fallback.
+
+AWF through `v0.29.29` does **not** support self-hosted enclaves. The `v0.29.26` self-hosted minimum applies only to primary agents. Pin a newer verified `sandbox.agent.version` that explicitly supports self-hosted enclaves. Do not use `latest` or `sandbox.agent.command`. AWF must accept the self-hosted profile.
+
+Run directly on a dedicated Ubuntu 24.04 x86_64 host, not in a container or ARC/DinD. Provide usable `/dev/kvm` and `/dev/net/tun`, writable cgroup v2 (`cpu`, `memory`, `pids`), Landlock, non-interactive sudo, `gh`, `rsync`, and local rootful Docker Engine with Compose v2 sharing the runner filesystem.
+
+Starting with AWF `v0.29.29`, set `sandbox.agent.runtime: cloud-hypervisor` and use matching enclave runtimes. Static agent enclaves with a VM primary remain restricted to the experimental acceptance fixture. For a two-VM HTTP server, use a single `enclaves[].server` with `server.runtime: cloud-hypervisor` (default), a digest-pinned Linux/amd64 image and MCPG `v0.5.20` or newer. Allow memory for both VMs and disk for two sparse `rootfs.ext4` copies. Access the server through `enclave_http_request`.
+
+### Legacy GitHub-hosted Docker primary with VM repository enclaves (AWF `v0.28.47`–`v0.29.28`)
 
 Set the entry-level `runtime: cloud-hypervisor` on every enclave entry; omitted `runtime` and `docker` retain Docker execution and cannot be mixed with VM entries. The compiler enables the AWF preview and stages release-attested enclave artifacts without selecting a VM runtime for the primary agent or changing its mounts or TTY.
 

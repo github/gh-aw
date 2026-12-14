@@ -6,10 +6,20 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/semverutil"
 )
 
 func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
 	return workflowData != nil && workflowData.Slices.Enclaves.HasCloudHypervisor()
+}
+
+const selfHostedEnclaveRequirement = "Cloud Hypervisor enclaves require a GitHub-hosted Ubuntu x86_64 KVM runner or a dedicated self-hosted runner with a verified AWF release newer than v0.29.29 that supports self-hosted enclaves. Omit sandbox.agent.command and pin sandbox.agent.version."
+
+// AWF through v0.29.29 rejects enclaves on its self-hosted profile. For newer
+// pins, require AWF itself to accept the profile rather than assuming support.
+func canAttemptSelfHostedEnclaves(data *WorkflowData) bool {
+	return hasCloudHypervisorEnclaves(data) && isCloudHypervisorRuntime(data) && supportsSelfHostedMicroVM(data) &&
+		semverutil.Compare(getAWFImageTag(getFirewallConfig(data)), "v0.29.29") > 0
 }
 
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
@@ -37,10 +47,13 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 		return nil
 	}
 	if isArcDindTopology(workflowData) {
-		return errors.New("enclaves cloud-hypervisor runtime is incompatible with runner.topology: arc-dind; use GitHub-hosted Ubuntu x86_64 KVM runners")
+		return errors.New("enclaves cloud-hypervisor runtime is incompatible with runner.topology: arc-dind; run directly on an Ubuntu x86_64 KVM host")
 	}
-	if explicitlySelfHostedRunner(workflowData) || workflowData.Container != "" {
-		return errors.New("enclaves cloud-hypervisor runtime requires a GitHub-hosted Ubuntu x86_64 KVM runner; run the job directly on the host without container or use Docker enclaves")
+	if workflowData.Container != "" {
+		return errors.New("enclaves cloud-hypervisor runtime requires running directly on the host without container")
+	}
+	if explicitlySelfHostedRunner(workflowData) && !canAttemptSelfHostedEnclaves(workflowData) {
+		return errors.New(selfHostedEnclaveRequirement)
 	}
 	if isCliProxyNeeded(workflowData) {
 		return errors.New("enclaves cloud-hypervisor runtime is incompatible with tools.github.mode: gh-proxy and integrity-reactions; remove those settings")

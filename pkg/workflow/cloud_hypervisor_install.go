@@ -19,21 +19,21 @@ func generateCloudHypervisorKVMAccessStep() GitHubActionStep {
 	})
 }
 
-func generateCloudHypervisorHostPreflightStep() GitHubActionStep {
+func generateCloudHypervisorHostPreflightStep(data *WorkflowData) GitHubActionStep {
 	cloudHypervisorInstallLog.Print("Generating cloud-hypervisor host eligibility preflight step")
-	return GitHubActionStep([]string{
-		"      - name: Check host eligibility for cloud-hypervisor",
-		"        if: runner.environment == 'github-hosted'",
-		`        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_host_preflight.sh"`,
-	})
+	step := GitHubActionStep{"      - name: Check host eligibility for cloud-hypervisor"}
+	if !canAttemptSelfHostedEnclaves(data) {
+		step = append(step, "        if: runner.environment == 'github-hosted'")
+	}
+	return append(step, `        run: bash "${RUNNER_TEMP}/gh-aw/actions/cloud_hypervisor_host_preflight.sh"`)
 }
 
 // Labels and runner groups do not always identify the actual runner at compile time.
 func generateMicroVMRunnerGuard(data *WorkflowData) GitHubActionStep {
 	var reason string
 	switch {
-	case hasCloudHypervisorEnclaves(data):
-		reason = "Cloud Hypervisor enclaves require a GitHub-hosted Ubuntu x86_64 KVM runner."
+	case hasCloudHypervisorEnclaves(data) && !canAttemptSelfHostedEnclaves(data):
+		reason = selfHostedEnclaveRequirement
 	case !isCloudHypervisorRuntime(data) && !isNVXRuntime(data):
 		return nil
 	case getAgentConfig(data).Command != "":
@@ -79,7 +79,7 @@ func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *Wor
 	}
 
 	steps = append(steps, generateCloudHypervisorKVMAccessStep())
-	steps = append(steps, generateCloudHypervisorHostPreflightStep())
+	steps = append(steps, generateCloudHypervisorHostPreflightStep(workflowData))
 	steps = append(steps, generateCloudHypervisorBundleSetupStep(getAWFVersionForSetup(workflowData)))
 	// Server VMs use the primary bundle and the pinned OCI image, not repository executor rootfs images.
 	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Slices.Enclaves.Server() == nil {
