@@ -14,6 +14,29 @@ import (
 
 var piLog = logger.New("workflow:pi_engine")
 
+type piBackendMapping struct {
+	provider      LLMProvider
+	gatewaySecret string
+	modelAliases  []string
+}
+
+var piBackendMappings = map[UniversalLLMBackend]piBackendMapping{
+	UniversalLLMBackendCopilot:   {LLMProviderGitHub, "COPILOT_GITHUB_TOKEN", []string{"github-copilot"}},
+	UniversalLLMBackendAnthropic: {LLMProviderAnthropic, "ANTHROPIC_API_KEY", nil},
+	UniversalLLMBackendCodex:     {LLMProviderOpenAI, "CODEX_API_KEY", nil},
+	piBackendGoogle:              {"google", "GEMINI_API_KEY", []string{"google", "gemini"}},
+}
+
+var piBackendAliases = func() map[string]UniversalLLMBackend {
+	aliases := make(map[string]UniversalLLMBackend)
+	for backend, mapping := range piBackendMappings {
+		for _, alias := range mapping.modelAliases {
+			aliases[alias] = backend
+		}
+	}
+	return aliases
+}()
+
 // PiEngine represents the Pi AI coding agent.
 // Pi is a provider-agnostic agentic coding assistant that communicates via stdin/stdout
 // and emits a streaming JSONL log for structured event capture.  When engine.model uses
@@ -80,15 +103,14 @@ func resolvePiBackend(workflowData *WorkflowData) UniversalLLMBackend {
 		return UniversalLLMBackendCopilot
 	}
 	if workflowData.EngineConfig.LLMProvider != "" {
-		switch normalizeLLMProvider(string(workflowData.EngineConfig.LLMProvider)) {
-		case LLMProviderGitHub:
-			return UniversalLLMBackendCopilot
-		case LLMProviderAnthropic:
-			return UniversalLLMBackendAnthropic
-		case LLMProviderOpenAI:
-			return UniversalLLMBackendCodex
-		case "google", "gemini":
-			return piBackendGoogle
+		provider := normalizeLLMProvider(string(workflowData.EngineConfig.LLMProvider))
+		if backend, ok := piBackendAliases[string(provider)]; ok {
+			return backend
+		}
+		for backend, mapping := range piBackendMappings {
+			if mapping.provider == provider {
+				return backend
+			}
 		}
 	}
 	model := workflowData.Model
@@ -101,11 +123,7 @@ func resolvePiBackend(workflowData *WorkflowData) UniversalLLMBackend {
 	}
 	// "github-copilot" is Pi CLI's internal name for GitHub Copilot.  Accept it as
 	// an alias so workflows can use either "copilot/..." or "github-copilot/...".
-	backend, err := resolveBackendWithAliases(model, map[string]UniversalLLMBackend{
-		"github-copilot": UniversalLLMBackendCopilot,
-		"google":         piBackendGoogle,
-		"gemini":         piBackendGoogle,
-	})
+	backend, err := resolveBackendWithAliases(model, piBackendAliases)
 	if err != nil {
 		piLog.Printf("Could not resolve backend for Pi model %q, defaulting to copilot: %v", model, err)
 		return UniversalLLMBackendCopilot
@@ -128,16 +146,10 @@ func extractPiModelID(model string) string {
 // GH_AW_LLM_PROVIDER convention (see llm_provider.go). This is distinct from
 // piConfiguredProvider, which returns Pi-CLI-specific provider identifiers.
 func piReflectProviderName(backend UniversalLLMBackend) string {
-	switch backend {
-	case UniversalLLMBackendAnthropic:
-		return string(LLMProviderAnthropic)
-	case UniversalLLMBackendCodex:
-		return string(LLMProviderOpenAI)
-	case piBackendGoogle:
-		return "google"
-	default:
-		return string(LLMProviderGitHub)
+	if mapping, ok := piBackendMappings[backend]; ok {
+		return string(mapping.provider)
 	}
+	return string(piBackendMappings[UniversalLLMBackendCopilot].provider)
 }
 
 func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend UniversalLLMBackend, workflowData *WorkflowData) string {
@@ -148,18 +160,12 @@ func resolvePiGatewaySecretEnvVar(profile universalLLMBackendProfile, backend Un
 		return profile.coreSecretNames[0] //nolint:uncheckedsliceindex // len(profile.coreSecretNames) is checked above.
 	}
 
-	switch backend {
-	case UniversalLLMBackendAnthropic:
-		return "ANTHROPIC_API_KEY"
-	case UniversalLLMBackendCodex:
-		return "CODEX_API_KEY"
-	case piBackendGoogle:
-		return "GEMINI_API_KEY"
-	default:
-		// copilot-requests: write intentionally leaves coreSecretNames empty and
-		// uses COPILOT_GITHUB_TOKEN=${{ github.token }} instead.
-		return "COPILOT_GITHUB_TOKEN"
+	// copilot-requests: write intentionally leaves coreSecretNames empty and
+	// uses COPILOT_GITHUB_TOKEN=${{ github.token }} instead.
+	if mapping, ok := piBackendMappings[backend]; ok {
+		return mapping.gatewaySecret
 	}
+	return piBackendMappings[UniversalLLMBackendCopilot].gatewaySecret
 }
 
 // GetRequiredSecretNames returns the list of secrets required by the Pi engine.
