@@ -89,7 +89,12 @@ func TestExplicitEnclaveImageManifestRemainsAuthoritative(t *testing.T) {
 }
 
 func TestEnclaveGatewayKeyInExecutionStep(t *testing.T) {
-	behaviorEngine, err := NewBehaviorDefinedEngine(newHarnessEngineDefinition())
+	behaviorEngine, err := NewBehaviorDefinedEngine(&EngineDefinition{
+		ID: "testengine",
+		Behaviors: &EngineBehaviorDefinition{
+			Execution: &EngineExecutionDefinition{CommandName: "test-cli", StepName: "Execute test CLI"},
+		},
+	})
 	require.NoError(t, err)
 	for _, engine := range []CodingAgentEngine{
 		NewCodexEngine(), NewCopilotEngine(), NewClaudeEngine(), NewGeminiEngine(), NewPiEngine(), NewAgyEngine(),
