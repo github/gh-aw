@@ -152,7 +152,7 @@ func (c *Compiler) validateStrictFirewall(engineID string, networkPermissions *N
 
 			if ecosystem != "" {
 				// This domain belongs to a known ecosystem but was not specified as an ecosystem identifier
-				// In strict mode, we suggest using ecosystem identifiers instead
+				// In strict mode, offer ecosystem identifiers as a broader alternative
 				ecosystemDomainsNotAsIdentifiers = append(ecosystemDomainsNotAsIdentifiers, domainSuggestion{domain: domain, ecosystem: ecosystem})
 			} else {
 				// This is a truly custom domain (not part of any known ecosystem) - allowed in strict mode
@@ -169,7 +169,7 @@ func (c *Compiler) validateStrictFirewall(engineID string, networkPermissions *N
 				suggestions = append(suggestions, fmt.Sprintf("'%s' → '%s'", ds.domain, ds.ecosystem))
 			}
 
-			infoMsg := "recommend using ecosystem identifiers instead of individual domain names for better maintainability: " + strings.Join(suggestions, ", ")
+			infoMsg := "ecosystem identifiers are an optional alternative for maintainability, but may grant broader network access to additional domains and subdomains; keep individual domains for narrower access: " + strings.Join(suggestions, ", ")
 
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr(infoMsg))
 		}

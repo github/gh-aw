@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -280,7 +281,9 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 		if compiler.GetWarningCount() != 0 {
 			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
 		}
-		if !strings.Contains(output, "recommend using ecosystem identifiers") ||
+		if !strings.Contains(output, "ecosystem identifiers are an optional alternative") ||
+			!strings.Contains(output, "may grant broader network access to additional domains and subdomains") ||
+			!strings.Contains(output, "keep individual domains for narrower access") ||
 			!strings.Contains(output, "'pypi.org'") ||
 			!strings.Contains(output, "'python'") {
 			t.Errorf("Expected informational ecosystem guidance in stderr, got: %q", output)
@@ -304,7 +307,7 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 				t.Errorf("Expected no error for individual ecosystem domains in strict mode, got: %v", err)
 			}
 		})
-		if !strings.Contains(output, "recommend using ecosystem identifiers") {
+		if !strings.Contains(output, "ecosystem identifiers are an optional alternative") {
 			t.Errorf("Expected informational ecosystem guidance in stderr, got: %q", output)
 		}
 		if strings.Contains(output, "strict mode:") {
@@ -312,6 +315,44 @@ func TestValidateStrictFirewall_EcosystemSuggestions(t *testing.T) {
 		}
 		if !strings.Contains(output, "'files.pythonhosted.org' → 'python', 'pypi.org' → 'python'") {
 			t.Errorf("Expected informational ecosystem guidance to include both python suggestions, got: %q", output)
+		}
+	})
+
+	t.Run("github raw host remains narrow despite broader ecosystem suggestion", func(t *testing.T) {
+		compiler := NewCompiler()
+		compiler.strictMode = true
+		networkPerms := &NetworkPermissions{
+			Allowed:  []string{"raw.githubusercontent.com"},
+			Firewall: &FirewallConfig{Enabled: true},
+		}
+
+		output := testutil.CaptureStderr(t, func() {
+			if err := compiler.validateStrictFirewall("copilot", networkPerms, nil); err != nil {
+				t.Errorf("Expected raw GitHub host to be allowed, got: %v", err)
+			}
+		})
+		for _, want := range []string{
+			"'raw.githubusercontent.com' → 'github'",
+			"optional alternative",
+			"may grant broader network access to additional domains and subdomains",
+			"keep individual domains for narrower access",
+		} {
+			if !strings.Contains(output, want) {
+				t.Errorf("Expected %q in informational guidance, got: %q", want, output)
+			}
+		}
+		if !slices.Equal(networkPerms.Allowed, []string{"raw.githubusercontent.com"}) {
+			t.Errorf("Expected unchanged allowed domains, got: %v", networkPerms.Allowed)
+		}
+		narrow := GetAllowedDomains(networkPerms)
+		bundle := GetAllowedDomains(&NetworkPermissions{Allowed: []string{"github"}})
+		for _, domain := range []string{"*.githubusercontent.com", "github.com"} {
+			if slices.Contains(narrow, domain) || !slices.Contains(bundle, domain) {
+				t.Errorf("Expected %q only in GitHub bundle: narrow=%v bundle=%v", domain, narrow, bundle)
+			}
+		}
+		if compiler.GetWarningCount() != 0 {
+			t.Errorf("Expected no warnings for informational ecosystem guidance, got %d", compiler.GetWarningCount())
 		}
 	})
 
