@@ -68,6 +68,19 @@ func TestActionsASTOrderedStepSlots(t *testing.T) {
 	require.Equal(t, got.Steps, again.Steps)
 }
 
+func TestActionsASTEmptySlotPreservesLegacyAliases(t *testing.T) {
+	jm := NewJobManager()
+	require.NoError(t, jm.AddJob(&Job{
+		Name: "build", RunsOn: "runs-on: ubuntu-latest",
+		Steps:     []string{"      - run: &script echo ready\n", "      - run: *script\n"},
+		stepSlots: []jobStepSlot{{name: "unused", before: 1}},
+		Actions:   &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
+	}))
+	require.NoError(t, jm.resolveActions())
+	job, _ := jm.GetJob("build")
+	require.Equal(t, "      - run: &script echo ready\n      - run: *script\n      - run: echo last\n", strings.Join(job.Steps, ""))
+}
+
 func TestActionsASTStepSlotRejectsForwardReference(t *testing.T) {
 	jm := NewJobManager()
 	consumer := actions.RunStep{Run: "echo ok", StepOptions: actions.StepOptions{

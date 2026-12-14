@@ -122,6 +122,9 @@ func jobToActions(original *Job) (*actions.Job, error) {
 	// Index in emission order so output references see their real producers.
 	start := 0
 	for _, slot := range original.stepSlots {
+		if len(slot.steps) == 0 {
+			continue
+		}
 		if slot.before < start || slot.before > len(original.Steps) {
 			return nil, fmt.Errorf("job %q has invalid step slot %q at fragment %d", name, slot.name, slot.before)
 		}
