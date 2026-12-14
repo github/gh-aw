@@ -27,7 +27,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 		{name: "no provenance", job: "safe_outputs", warnings: 1},
 		{name: "identical authored copy after generated", job: "safe_outputs", provenance: true, duplicate: true, warnings: 2, exemptions: 1},
 		{name: "Windows inserts WSL bootstrap and Node steps", job: "safe_outputs",
-			before:     "      - uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567\n",
+			before:     "      - name: Set up Node\n        uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567\n",
 			provenance: true, duplicate: true, windows: true, warnings: 2, exemptions: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -56,7 +56,7 @@ func TestCompilerLintRetainedCheckoutException(t *testing.T) {
 			require.NoError(t, err)
 			exempt, err := compiler.artipackedCheckoutLintPaths(graph)
 			require.NoError(t, err)
-			require.Len(t, exempt, tc.exemptions)
+			require.Len(t, exempt, tc.exemptions, "checkout origin positions before rendering: %v; after rendering: %v", job.checkoutOrigins, job.emittedCheckoutOrigins)
 			runner, err := workflowlint.New(workflowlint.ArtipackedRule())
 			require.NoError(t, err)
 			diagnostics, err := runner.Run(context.Background(), workflowlint.Input{Workflow: graph})
