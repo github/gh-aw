@@ -154,7 +154,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 func TestWorkflowDataAuthoredKeys(t *testing.T) {
 	raw, err := os.ReadFile("../parser/schemas/main_workflow_schema.json")
 	require.NoError(t, err)
-	var schema workflowOwnershipSchema
+	var schema map[string]any
 	require.NoError(t, json.Unmarshal(raw, &schema))
 	owners := make(map[string]string)
 	for field, entry := range authoredWorkflowFields {
@@ -162,26 +162,28 @@ func TestWorkflowDataAuthoredKeys(t *testing.T) {
 		keys := strings.Fields(entry.keys)
 		assert.NotEmpty(t, keys, field)
 		for _, key := range keys {
-			assert.True(t, schema.declaresPath(strings.Split(key, ".")), "%s claims unknown workflow key %s", field, key)
+			assert.True(t, schemaDeclaresWorkflowKey(schema, strings.Split(key, ".")), "%s claims unknown workflow key %s", field, key)
 			assert.NotContains(t, owners, key, "%s already owned by %s, also claimed by %s", key, owners[key], field)
 			owners[key] = field
 		}
 	}
 }
 
-type workflowOwnershipSchema struct {
-	Properties map[string]workflowOwnershipSchema
-	OneOf      []workflowOwnershipSchema
-}
-
-func (s workflowOwnershipSchema) declaresPath(path []string) bool {
+func schemaDeclaresWorkflowKey(node any, path []string) bool {
 	if len(path) == 0 {
+		allowed, isBoolean := node.(bool)
+		return !isBoolean || allowed
+	}
+	schema, ok := node.(map[string]any)
+	if !ok {
+		return false
+	}
+	properties, _ := schema["properties"].(map[string]any)
+	if child, ok := properties[path[0]]; ok && schemaDeclaresWorkflowKey(child, path[1:]) {
 		return true
 	}
-	if child, ok := s.Properties[path[0]]; ok && child.declaresPath(path[1:]) {
-		return true
-	}
-	return slices.ContainsFunc(s.OneOf, func(branch workflowOwnershipSchema) bool {
-		return branch.declaresPath(path)
+	alternatives, _ := schema["oneOf"].([]any)
+	return slices.ContainsFunc(alternatives, func(branch any) bool {
+		return schemaDeclaresWorkflowKey(branch, path)
 	})
 }
