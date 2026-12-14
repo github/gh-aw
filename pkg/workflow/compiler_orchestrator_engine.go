@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -24,6 +25,7 @@ type engineSetupResult struct {
 	engineSetting string
 	model         string
 	engineConfig  *EngineConfig
+	mainEngine    decodedMainEngine
 	agenticEngine CodingAgentEngine
 	networkSlice  network.Config
 	sandboxSlice  sandbox.Config
@@ -44,6 +46,16 @@ type engineSetupResult struct {
 // - Sandbox configuration
 // - Strict mode validations
 func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, cleanPath string, content []byte, markdownDir string) (*engineSetupResult, error) {
+	return c.setupEngineAndImportsWithConnectors(result, cleanPath, content, markdownDir, nil)
+}
+
+func (c *Compiler) setupEngineAndImportsWithConnectors(
+	result *parser.FrontmatterResult,
+	cleanPath string,
+	content []byte,
+	markdownDir string,
+	connectorConfigs map[string]*WorkflowConnector,
+) (*engineSetupResult, error) {
 	orchestratorEngineLog.Printf("Setting up engine and processing imports")
 	mainStrict, mainFeatures := c.resolveEngineStagePolicy(result.Frontmatter)
 	mainModelPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
@@ -51,20 +63,21 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err != nil {
 		return nil, err
 	}
-	engineSetting, engineConfig, model, err := c.extractAndValidateEngineConfig(result.Frontmatter, mainModelPolicy.Model, mainStrict)
+	mainEngine, err := c.decodeAndValidateMainEngine(result.Frontmatter, mainModelPolicy, connectorConfigs, mainStrict)
 	if err != nil {
 		return nil, err
 	}
+	engineSetting, engineConfig, model := mainEngine.setting, mainEngine.config, mainEngine.model
 	mainNetwork, err := decodeMainNetwork(result.Frontmatter)
 	if err != nil {
 		return nil, err
 	}
 	preMergeNetwork := network.ApplyDefault(mainNetwork)
-	if err := c.runStrictFrontmatterValidations(result.Frontmatter, &preMergeNetwork, mainStrict, mainFeatures); err != nil {
+	if err := c.runStrictFrontmatterValidations(result.Frontmatter, &preMergeNetwork, mainEngine, mainStrict, mainFeatures); err != nil {
 		return nil, err
 	}
 	engineSetting, engineConfig = c.applyEngineOverride(engineSetting, engineConfig)
-	engineSetting, engineConfig = c.injectBuiltinEngineImportIfNeeded(result.Frontmatter, engineSetting, engineConfig)
+	engineSetting, engineConfig, selectsEngine := c.injectBuiltinEngineImportIfNeeded(result.Frontmatter, mainEngine.isStringForm, mainEngine.selectsEngine, engineSetting, engineConfig)
 	if err := c.validateEarlyEngineSetting(result.Frontmatter, engineSetting, engineConfig); err != nil {
 		return nil, c.formatUnknownEngineError(result, cleanPath, content, err)
 	}
@@ -76,7 +89,17 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err != nil {
 		return nil, err
 	}
-	engineSetting, engineConfig, model, importedEngineDefinitions, err := c.resolveEngineFromIncludesAndImports(result, markdownDir, importsResult, engineSetting, engineConfig, model)
+	importedSummary := extractImportedEngineSummary(importsResult.Frontmatters)
+	engineSetting, engineConfig, model, importedEngineDefinitions, err := c.resolveEngineFromIncludesAndImports(
+		result,
+		markdownDir,
+		importedSummary.engines,
+		selectsEngine,
+		mainEngine.disablesModelRouting,
+		engineSetting,
+		engineConfig,
+		model,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +107,8 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err != nil {
 		return nil, err
 	}
-	modelChoiceDeclared := declaresModelOrRoutingChoice(result.Frontmatter, model, importedEngineDefinitions, importsResult.MergedEngineModel, importsResult.EngineModelChoiceDeclared, modelPolicy)
+	mergedImportedModel, importedModelChoice := foldImportedEngineModelPreferences(importedSummary.perImportPrefs, modelPolicy.ImportFacts)
+	modelChoiceDeclared := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, model, importedEngineDefinitions, mergedImportedModel, importedModelChoice, modelPolicy)
 	var engineMaxTurns string
 	if engineConfig != nil {
 		engineMaxTurns = engineConfig.deprecatedMaxTurns
@@ -94,7 +118,9 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		engineConfig:              engineConfig,
 		model:                     model,
 		engineSetting:             engineSetting,
-		importsResult:             importsResult,
+		importedMCPToolTimeout:    importedSummary.mcpToolTimeout,
+		importedMCPSessionTimeout: importedSummary.mcpSessionTimeout,
+		importedModel:             mergedImportedModel,
 		importedEngineDefinitions: importedEngineDefinitions,
 	})
 	model, err = applyRouterModelValue(engineConfig, model, modelPolicy.RouterShortlist)
@@ -123,6 +149,7 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		engineSetting:       engineSetting,
 		model:               model,
 		engineConfig:        engineConfig,
+		mainEngine:          mainEngine,
 		agenticEngine:       agenticEngine,
 		networkSlice:        networkSlice,
 		sandboxSlice:        sandboxSlice,
@@ -134,17 +161,25 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	}, nil
 }
 
-func (c *Compiler) extractAndValidateEngineConfig(frontmatter map[string]any, topLevelModel string, strict bool) (string, *EngineConfig, string, error) {
-	setting, config, model := c.extractEngineConfig(frontmatter, topLevelModel)
+func (c *Compiler) decodeAndValidateMainEngine(
+	frontmatter map[string]any,
+	mainModelPolicy modelpolicy.Config,
+	connectorConfigs map[string]*WorkflowConnector,
+	strict bool,
+) (decodedMainEngine, error) {
+	decoded := c.decodeMainEngine(frontmatter, mainModelPolicy.Model)
+	if err := applyWorkflowConnectorInference(&decoded, frontmatter["env"], mainModelPolicy, connectorConfigs); err != nil {
+		return decodedMainEngine{}, err
+	}
 	if err := c.withStrictMode(strict, func() error {
-		return validateEngineCooldown(config)
+		return validateEngineCooldown(decoded.config)
 	}); err != nil {
-		return "", nil, "", err
+		return decodedMainEngine{}, err
 	}
-	if err := c.validateAndRegisterInlineEngineConfig(config); err != nil {
-		return "", nil, "", err
+	if err := c.validateAndRegisterInlineEngineConfig(decoded.config); err != nil {
+		return decodedMainEngine{}, err
 	}
-	return setting, config, model, nil
+	return decoded, nil
 }
 
 func (c *Compiler) formatUnknownEngineError(result *parser.FrontmatterResult, cleanPath string, content []byte, err error) error {
@@ -218,7 +253,7 @@ func (c *Compiler) validateAndRegisterInlineEngineConfig(engineConfig *EngineCon
 	return nil
 }
 
-func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, strict bool, features map[string]any) error {
+func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, networkPermissions *NetworkPermissions, mainEngine decodedMainEngine, strict bool, features map[string]any) error {
 	return c.withStrictMode(strict, func() error {
 		orchestratorEngineLog.Printf("Performing strict mode validation (strict=%v)", c.strictMode)
 		if err := c.validateStrictMode(frontmatter, networkPermissions, features); err != nil {
@@ -227,14 +262,14 @@ func (c *Compiler) runStrictFrontmatterValidations(frontmatter map[string]any, n
 		}
 		validations := []struct {
 			name string
-			fn   func(map[string]any) error
+			fn   func() error
 		}{
-			{name: "Env secrets", fn: c.validateEarlyEnvSecrets},
-			{name: "Steps secrets", fn: c.validateStepsSecrets},
-			{name: "Step shell scripts", fn: c.validateStepShellScripts},
+			{name: "Env secrets", fn: func() error { return c.validateEarlyEnvSecretsForEngine(frontmatter, mainEngine) }},
+			{name: "Steps secrets", fn: func() error { return c.validateStepsSecrets(frontmatter) }},
+			{name: "Step shell scripts", fn: func() error { return c.validateStepShellScripts(frontmatter) }},
 		}
 		for _, validation := range validations {
-			if err := validation.fn(frontmatter); err != nil {
+			if err := validation.fn(); err != nil {
 				orchestratorEngineLog.Printf("%s validation failed: %v", validation.name, err)
 				return err
 			}
@@ -266,18 +301,18 @@ func (c *Compiler) applyEngineOverride(engineSetting string, engineConfig *Engin
 	return c.engineOverride, engineConfig
 }
 
-func (c *Compiler) injectBuiltinEngineImportIfNeeded(frontmatter map[string]any, engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig) {
-	if c.engineOverride != "" || !isStringFormEngine(frontmatter) || engineSetting == "" {
-		return engineSetting, engineConfig
+func (c *Compiler) injectBuiltinEngineImportIfNeeded(frontmatter map[string]any, isStringForm, selectsEngine bool, engineSetting string, engineConfig *EngineConfig) (string, *EngineConfig, bool) {
+	if c.engineOverride != "" || !isStringForm || engineSetting == "" {
+		return engineSetting, engineConfig, selectsEngine
 	}
 	builtinPath := builtinEnginePath(engineSetting)
 	if !parser.BuiltinVirtualFileExists(builtinPath) {
-		return engineSetting, engineConfig
+		return engineSetting, engineConfig, selectsEngine
 	}
 	orchestratorEngineLog.Printf("Injecting builtin engine import: %s", builtinPath)
 	addImportToFrontmatter(frontmatter, builtinPath)
 	delete(frontmatter, "engine")
-	return "", nil
+	return "", nil, false
 }
 
 func (c *Compiler) processEngineImportsAndMerge(
@@ -347,7 +382,9 @@ func scanImportedMarkdownFiles(importedFiles []string, markdownDir string, impor
 func (c *Compiler) resolveEngineFromIncludesAndImports(
 	result *parser.FrontmatterResult,
 	markdownDir string,
-	importsResult *parser.ImportsResult,
+	importedEngines []string,
+	selectsEngine bool,
+	mainDisablesModelRouting bool,
 	engineSetting string,
 	engineConfig *EngineConfig,
 	model string,
@@ -358,7 +395,7 @@ func (c *Compiler) resolveEngineFromIncludesAndImports(
 		orchestratorEngineLog.Printf("Failed to expand includes for engines: %v", err)
 		return "", nil, "", nil, fmt.Errorf("failed to expand includes for engines: %w", err)
 	}
-	allEngines := append(importsResult.MergedEngines, includedEngines...)
+	allEngines := slices.Concat(importedEngines, includedEngines)
 	orchestratorEngineLog.Printf("Validating single engine specification")
 	finalEngineSetting, err := c.validateSingleEngineSpecification(engineSetting, allEngines)
 	if err != nil {
@@ -373,11 +410,11 @@ func (c *Compiler) resolveEngineFromIncludesAndImports(
 			return "", nil, "", nil, fmt.Errorf("failed to register engine definition from included file: %w", err)
 		}
 	}
-	engineConfig, model, err = c.mergeImportedEngineConfig(result.Frontmatter, allEngines, engineConfig, model)
+	engineConfig, model, err = c.mergeImportedEngineConfig(selectsEngine, allEngines, engineConfig, model)
 	if err != nil {
 		return "", nil, "", nil, err
 	}
-	engineConfig = c.mergeImportedModelRoutingConfigs(engineConfig, allEngines, mainEngineDisablesModelRouting(result.Frontmatter))
+	engineConfig = c.mergeImportedModelRoutingConfigs(engineConfig, allEngines, mainDisablesModelRouting)
 	if engineSetting == "" {
 		defaultEngine := c.engineRegistry.GetDefaultEngine()
 		engineSetting = defaultEngine.GetID()
@@ -390,17 +427,6 @@ func (c *Compiler) resolveEngineFromIncludesAndImports(
 		orchestratorEngineLog.Printf("Normalized engineConfig.ID from engineSetting: %s", engineSetting)
 	}
 	return engineSetting, engineConfig, model, allEngines, nil
-}
-
-// mainEngineDisablesModelRouting reports whether the main workflow sets the
-// explicit `engine.model-routing: false` opt-out.
-func mainEngineDisablesModelRouting(frontmatter map[string]any) bool {
-	engineObj, ok := frontmatter["engine"].(map[string]any)
-	if !ok {
-		return false
-	}
-	disabled, ok := normalizedEngineObject(engineObj)["model-routing"].(bool)
-	return ok && !disabled
 }
 
 // mergeImportedModelRoutingConfigs merges imported routing objects into the
@@ -473,7 +499,7 @@ func (c *Compiler) mergeImportedModelRoutingConfigs(engineConfig *EngineConfig, 
 // re-applied on top of it; otherwise imported settings such as `engine.auth` would be
 // silently dropped.
 func (c *Compiler) mergeImportedEngineConfig(
-	frontmatter map[string]any,
+	selectsEngine bool,
 	allEngines []string,
 	engineConfig *EngineConfig,
 	model string,
@@ -485,7 +511,7 @@ func (c *Compiler) mergeImportedEngineConfig(
 		return engineConfig, model, nil
 	}
 	overrideConfig := engineConfig
-	if engineConfig != nil && frontmatterSelectsEngine(frontmatter) {
+	if engineConfig != nil && selectsEngine {
 		overrideConfig = nil
 	}
 	if engineConfig != nil && overrideConfig == nil {
@@ -519,45 +545,6 @@ func (c *Compiler) mergeImportedEngineConfig(
 	return importedConfig, model, nil
 }
 
-// frontmatterSelectsEngine reports whether the main workflow frontmatter actually
-// selects an engine. A string `engine:` value, or an object carrying `id` or
-// `runtime`, is a selection. An absent `engine:` key, or a preference-only object
-// (only `model`/`mcp` keys, mirroring isModelOnlyEngineJSON), is not: the engine
-// then comes from an import and the frontmatter config only carries overrides.
-func frontmatterSelectsEngine(frontmatter map[string]any) bool {
-	engine, hasEngine := frontmatter["engine"]
-	if !hasEngine {
-		return false
-	}
-	engineObj, ok := engine.(map[string]any)
-	if !ok {
-		return true
-	}
-	return !isPreferenceOnlyEngineObject(engineObj)
-}
-
-// isPreferenceOnlyEngineObject reports whether an `engine:` object only expresses
-// model/MCP preferences without selecting an engine. It mirrors the semantics of
-// isModelOnlyEngineJSON used when validating included engine specifications.
-func isPreferenceOnlyEngineObject(engineObj map[string]any) bool {
-	if _, hasID := engineObj["id"]; hasID {
-		return false
-	}
-	if _, hasRuntime := engineObj["runtime"]; hasRuntime {
-		return false
-	}
-	hasPreference := false
-	for k := range engineObj {
-		switch k {
-		case "model", "mcp":
-			hasPreference = true
-		default:
-			return false
-		}
-	}
-	return hasPreference
-}
-
 // applyMainWorkflowEngineOverrides copies non-budget overrides declared by the
 // main workflow (cooldown and preference-only `engine.mcp` settings) onto an
 // engine config extracted from an import. Budget limits are resolved separately
@@ -583,7 +570,9 @@ type engineImportDefaultsOptions struct {
 	engineConfig              *EngineConfig
 	model                     string
 	engineSetting             string
-	importsResult             *parser.ImportsResult
+	importedMCPToolTimeout    string
+	importedMCPSessionTimeout string
+	importedModel             string
 	importedEngineDefinitions []string
 }
 
@@ -597,16 +586,16 @@ func (c *Compiler) applyEngineImportDefaults(opts engineImportDefaultsOptions) (
 	if engineConfig == nil {
 		engineConfig = &EngineConfig{ID: opts.engineSetting}
 	}
-	if engineConfig.MCPToolTimeout == "" && opts.importsResult.MergedEngineMCPToolTimeout != "" {
-		engineConfig.MCPToolTimeout = opts.importsResult.MergedEngineMCPToolTimeout
+	if engineConfig.MCPToolTimeout == "" && opts.importedMCPToolTimeout != "" {
+		engineConfig.MCPToolTimeout = opts.importedMCPToolTimeout
 		orchestratorEngineLog.Printf("Applied engine.mcp.tool-timeout from import: %s", engineConfig.MCPToolTimeout)
 	}
-	if engineConfig.MCPSessionTimeout == "" && opts.importsResult.MergedEngineMCPSessionTimeout != "" {
-		engineConfig.MCPSessionTimeout = opts.importsResult.MergedEngineMCPSessionTimeout
+	if engineConfig.MCPSessionTimeout == "" && opts.importedMCPSessionTimeout != "" {
+		engineConfig.MCPSessionTimeout = opts.importedMCPSessionTimeout
 		orchestratorEngineLog.Printf("Applied engine.mcp.session-timeout from import: %s", engineConfig.MCPSessionTimeout)
 	}
-	if model == "" && opts.importsResult.MergedEngineModel != "" {
-		model = opts.importsResult.MergedEngineModel
+	if model == "" && opts.importedModel != "" {
+		model = opts.importedModel
 		orchestratorEngineLog.Printf("Applied model preference from import: %s", model)
 	}
 	if engineConfig.Version == "" && engineConfig.ID != "" {
@@ -769,18 +758,6 @@ func shouldScanImportedMarkdown(importFilePath string) bool {
 		return false
 	}
 	return !strings.HasPrefix(importFilePath, parser.BuiltinPathPrefix)
-}
-
-// isStringFormEngine reports whether the "engine" field in the given frontmatter is a
-// plain string (e.g. "engine: copilot"), as opposed to an object with an "id" or
-// "runtime" sub-key.
-func isStringFormEngine(frontmatter map[string]any) bool {
-	engine, exists := frontmatter["engine"]
-	if !exists {
-		return false
-	}
-	_, isString := engine.(string)
-	return isString
 }
 
 // addImportToFrontmatter appends importPath to the "imports" slice in frontmatter.

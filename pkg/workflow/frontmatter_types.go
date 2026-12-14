@@ -52,13 +52,8 @@ type FrontmatterConfig struct {
 	Description string `json:"description,omitempty"`
 	// Intent captures the durable outcome the workflow exists to achieve
 	// (why it exists), as opposed to Description (what it does).
-	Intent string `json:"intent,omitempty"`
-	Emoji  string `json:"emoji,omitempty"` // Optional emoji to represent the workflow visually
-	// Engine accepts both a plain string engine name (e.g. "copilot") and an object-style
-	// configuration (e.g. {id: copilot, max-continuations: 2}).  Using any prevents
-	// JSON unmarshal failures when the engine is an object, which would otherwise cause
-	// ParseFrontmatterConfig to return nil and break features that depend on it (e.g. OTLP).
-	Engine                      any                          `json:"engine,omitempty"`
+	Intent                      string                       `json:"intent,omitempty"`
+	Emoji                       string                       `json:"emoji,omitempty"` // Optional emoji to represent the workflow visually
 	Source                      string                       `json:"source,omitempty"`
 	SourceSHA                   string                       `json:"source-sha,omitempty"`
 	Redirect                    string                       `json:"redirect,omitempty"`

@@ -287,11 +287,6 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		return fmt.Errorf("failed to expand token validation includes in %s: %w", file, err)
 	}
 	// Scan compiler-resolved configuration rather than unrelated shared files.
-	for _, section := range imports.MergedEngines {
-		if err := scanDoctorTokenSection(section, names, environments); err != nil {
-			return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
-		}
-	}
 	for _, imported := range imports.Frontmatters {
 		if env, ok := imported.Frontmatter["env"].(map[string]any); ok {
 			if err := scanDoctorTokenValues(env, "env", names, environments); err != nil {
@@ -308,8 +303,15 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
 			}
 		}
-		for _, sectionKey := range []string{"steps", "pre-steps", "pre-agent-steps", "post-steps", "mcp-servers", "observability", "secret-masking", "checkout", "safe-outputs", "jobs", "services"} {
+		for _, sectionKey := range []string{"engine", "steps", "pre-steps", "pre-agent-steps", "post-steps", "mcp-servers", "observability", "secret-masking", "checkout", "safe-outputs", "jobs", "services"} {
 			if section, ok := imported.Frontmatter[sectionKey]; ok {
+				if engine, ok := section.(map[string]any); sectionKey == "engine" && ok {
+					_, hasID := engine["id"]
+					_, hasRuntime := engine["runtime"]
+					if !hasID && !hasRuntime {
+						continue
+					}
+				}
 				if err := scanDoctorTokenValues(section, sectionKey, names, environments); err != nil {
 					if sectionKey == "safe-outputs" {
 						return fmt.Errorf("failed to inspect resolved safe-output token configuration in %s: %w", file, err)

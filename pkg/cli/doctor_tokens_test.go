@@ -239,6 +239,37 @@ MCP
 	assert.Equal(t, []string{"IMPORTED_GITHUB_TOKEN", "IMPORTED_MCP_TOKEN", "LSP_TOKEN"}, names)
 }
 
+func TestDoctorTokensDiscoverImportedEngine(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-engine.md\n  - shared-pref.md\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-engine.md"), []byte(`---
+engine:
+  id: copilot
+  env:
+    COPILOT_GITHUB_TOKEN: ${{ secrets.IMPORTED_ENGINE_TOKEN }}
+    CUSTOM_PAT: ${{ secrets.ENGINE_EXTRA_CRED }}
+---
+Shared engine
+`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-pref.md"), []byte(`---
+engine:
+  model: gpt-5-mini
+  env:
+    COPILOT_GITHUB_TOKEN: ${{ secrets.UNUSED_ENGINE_TOKEN }}
+  mcp:
+    tool-timeout: 2m
+---
+Shared pref
+`), 0600))
+
+	names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ENGINE_EXTRA_CRED", "IMPORTED_ENGINE_TOKEN"}, names)
+}
+
 func TestDoctorTokensDiscoverImportedObservability(t *testing.T) {
 	t.Parallel()
 

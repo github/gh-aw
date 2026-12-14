@@ -45,12 +45,10 @@ func TestFindUnknownConfiguredModels(t *testing.T) {
 				Blocked: []string{"anthropic/claude-sonnet-4.6"},
 			},
 		},
-		RawFrontmatter: map[string]any{
-			"engine": map[string]any{
-				"models": map[string]any{
-					"default":   "large",
-					"supported": []any{"gpt-5.4?effort=high", "${{ inputs.model }}", "missing-engine-model"},
-				},
+		EngineConfig: &workflow.EngineConfig{
+			Models: workflow.ModelSelection{
+				Default:   "large",
+				Supported: []string{"gpt-5.4?effort=high", "${{ inputs.model }}", "missing-engine-model"},
 			},
 		},
 	}
