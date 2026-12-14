@@ -9,6 +9,10 @@ This guide covers adding a new safe output type to process AI agent outputs in J
 
 ## Implementation Steps
 
+Register each built-in handler once in the typed table in `pkg/workflow/safe_output_handlers.go`. Its row owns config decoding, limits, permissions, runtime configuration, and prompt metadata. The coverage test checks authored config fields and embedded static MCP tool schemas against this table.
+
+Custom safe jobs, inline scripts, and custom actions use their own extension paths. Dispatch and call handlers register runtime configuration in the table, but generate their per-target MCP tools separately.
+
 ### 1. Update JSON Schema (`schemas/agent-output.json`)
 
 Add object definition in `$defs` section:

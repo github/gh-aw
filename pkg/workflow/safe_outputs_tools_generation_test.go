@@ -346,9 +346,8 @@ func TestAddRepoParameterIfNeededClosePullRequestWithAllowedRepos(t *testing.T) 
 }
 
 func TestRepoTargetAccessorsMatchHandlerMetadata(t *testing.T) {
-	accessors := getRepoTargetAccessors()
 	for _, handler := range safeOutputHandlers {
-		if !isRepoTargetHandler(handler) {
+		if handler.typed.repoTarget == nil {
 			continue
 		}
 
@@ -362,9 +361,7 @@ func TestRepoTargetAccessorsMatchHandlerMetadata(t *testing.T) {
 			output.FieldByName("AllowedRepos").Set(reflect.ValueOf([]string{handler.ToolName + "/allowed"}))
 			output.FieldByName("TargetRepoSlug").SetString(handler.ToolName + "/target")
 
-			accessor, ok := accessors[handler.ToolName]
-			require.True(t, ok, "repo target handler must have an accessor")
-			targetConfig := accessor(config)
+			targetConfig := handler.typed.repoTarget(config)
 			require.NotNil(t, targetConfig)
 			assert.Equal(t, []string{handler.ToolName + "/allowed"}, targetConfig.allowedRepos)
 			assert.Equal(t, handler.ToolName+"/target", targetConfig.targetRepoSlug)

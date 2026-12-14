@@ -1,7 +1,9 @@
 package workflow
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -46,14 +48,11 @@ func checkMaxField(toolName string, maxPtr *string) error {
 	return nil
 }
 
-func validateTypedMax(cfg *SafeOutputsConfig, handlers ...safeOutputHandlerDescriptor) error {
-	for _, h := range handlers {
-		if err := h.typed.validate(cfg); err != nil {
-			return err
-		}
-	}
-	return nil
-}
+var safeOutputsMaxOrder = func() []safeOutputHandlerDescriptor {
+	handlers := slices.Clone(safeOutputHandlers)
+	slices.SortFunc(handlers, func(a, b safeOutputHandlerDescriptor) int { return cmp.Compare(a.maxOrder, b.maxOrder) })
+	return handlers
+}()
 
 // validateSafeOutputsMax validates that all max fields in safe-outputs configs hold valid values.
 // Valid values are positive integers (n > 0) or -1 (unlimited per spec).
@@ -69,28 +68,10 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 
 	safeOutputsMaxValidationLog.Print("Validating safe-outputs max fields")
 
-	if err := validateTypedMax(config,
-		addCommentHandler, addLabelsHandler, addReviewerHandler,
-		addSecurityAdvisoryCommentHandler, assignMilestoneHandler, assignToAgentHandler,
-		assignToUserHandler, autofixCodeScanningAlertHandler, callWorkflowHandler,
-		closeDiscussionHandler, closeIssueHandler, closePullRequestHandler,
-		createAgentSessionHandler, createCheckRunHandler, createCodeScanningAlertHandler,
-		createDiscussionHandler, createIssueArtifactHandler, createIssueHandler,
-		createProjectStatusUpdateHandler, createProjectHandler, createPullRequestReviewCommentHandler,
-		createPullRequestHandler, createSecurityAdvisoryHandler, dispatchWorkflowHandler,
-		dismissPullRequestReviewHandler, hideCommentHandler, linkSubIssueHandler,
-		markReadyHandler, approveRunHandler, mergePullRequestHandler,
-		reportMissingDataHandler, reportMissingToolHandler, noopHandler,
-		pushToPullRequestBranchHandler, removeLabelsHandler, reportIncompleteHandler,
-		requestContinuationHandler, replaceLabelHandler, replyToPullRequestReviewCommentHandler,
-		resolvePullRequestReviewThreadHandler, setIssueStatusHandler, setIssueTypeHandler,
-		setIssueFieldHandler, submitPullRequestReviewHandler, unassignFromUserHandler,
-		updateDiscussionHandler, updateIssueHandler, updateProjectHandler,
-		updatePullRequestHandler, updateReleaseHandler, uploadArtifactHandler,
-		uploadAssetHandler, uploadCodeCoverageHandler,
-		dispatchRepositoryHandler,
-	); err != nil {
-		return err
+	for _, handler := range safeOutputsMaxOrder {
+		if err := handler.typed.validate(config); err != nil {
+			return err
+		}
 	}
 	safeOutputsMaxValidationLog.Print("Safe-outputs max fields validation passed")
 	return nil

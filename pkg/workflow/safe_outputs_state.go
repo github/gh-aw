@@ -49,7 +49,7 @@ func hasEnabledSafeOutput(safeOutputs *SafeOutputsConfig, includeBuiltin bool) b
 		return true
 	}
 
-	for _, handler := range typedSafeOutputHandlers {
+	for _, handler := range safeOutputHandlers {
 		if handler.typed.enabled(safeOutputs) && (includeBuiltin || !safeOutputHandlerBuiltin(safeOutputs, handler)) {
 			return true
 		}

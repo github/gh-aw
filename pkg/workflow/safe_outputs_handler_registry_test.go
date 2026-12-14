@@ -8,14 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestHandlerRegistryDomainComposition(t *testing.T) {
-	seen := map[string]bool{"create_report_incomplete_issue": true}
-	for _, h := range typedSafeOutputHandlers {
-		require.NotContains(t, seen, h.ToolName)
-		seen[h.ToolName] = true
-		require.Contains(t, handlerRegistry, h.ToolName)
+func runtimeSafeOutputBuilder(name string) handlerBuilder {
+	for key, builder := range runtimeSafeOutputBuilders {
+		if key == name {
+			return builder
+		}
 	}
-	require.Len(t, handlerRegistry, len(seen))
+	return nil
 }
 
 func TestTypedSafeOutputCoverage(t *testing.T) {
@@ -27,17 +26,31 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 	for _, tool := range tools {
 		schemas[tool.Name]++
 	}
-	var fields []string
-	for _, h := range typedSafeOutputHandlers {
-		fields = append(fields, h.StructField)
-		field, ok := reflect.TypeFor[SafeOutputsConfig]().FieldByName(h.StructField)
+	configType := reflect.TypeFor[SafeOutputsConfig]()
+	fields, toolNames := map[string]bool{}, map[string]bool{}
+	maxOrders, promptOrders := map[int]bool{}, map[int]bool{}
+	for _, h := range safeOutputHandlers {
+		require.NotContains(t, fields, h.StructField)
+		require.NotContains(t, toolNames, h.ToolName)
+		fields[h.StructField], toolNames[h.ToolName] = true, true
+		require.Positive(t, h.maxOrder, h.Key)
+		require.NotContains(t, maxOrders, h.maxOrder, h.Key)
+		maxOrders[h.maxOrder] = true
+		if h.promptOrder != 0 {
+			require.NotContains(t, promptOrders, h.promptOrder, h.Key)
+			promptOrders[h.promptOrder] = true
+		}
+		field, ok := configType.FieldByName(h.StructField)
 		require.True(t, ok, h.StructField)
+		require.Equal(t, reflect.Pointer, field.Type.Kind(), h.StructField)
 		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		require.Equal(t, key, h.Key)
 		require.Equal(t, strings.ReplaceAll(key, "-", "_"), h.ToolName)
 		dynamic := key == "dispatch-workflow" || key == "dispatch-repository" || key == "call-workflow"
+		require.Equal(t, dynamic || key == "merge-pull-request", h.typed.runtimeOnly, key)
 		if !dynamic {
 			require.Equal(t, 1, schemas[h.ToolName], h.ToolName)
+			delete(schemas, h.ToolName)
 		}
 		raw := map[string]any{"max": 3}
 		if key == "dispatch-repository" {
@@ -58,7 +71,7 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 			wantManager = false
 		}
 		require.Equal(t, wantManager, hasHandlerManagerTypes(&WorkflowData{SafeOutputs: only}), key)
-		require.NotNil(t, handlerRegistry[h.ToolName](cfg), key)
+		require.NotNil(t, h.typed.build(cfg), key)
 		if key == "dispatch-repository" {
 			require.Nil(t, h.typed.base(cfg))
 			continue
@@ -71,23 +84,18 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 		require.NotEmpty(t, sections, key)
 		require.Equal(t, enabled && key != "upload-artifact", strings.Contains(sections[0].Content, toolWithMaxBudget(h.ToolName, h.typed.base(cfg).Max)), key)
 	}
-	require.ElementsMatch(t, []string{
-		"AddComments", "AddLabels", "AddReviewer", "ApproveWorkflowRun", "AssignMilestone",
-		"AssignToAgent", "AssignToUser", "CloseDiscussions", "CloseIssues", "ClosePullRequests",
-		"CreateDiscussions", "CreateIssueArtifact", "CreateIssues", "CreatePullRequestReviewComments",
-		"CreatePullRequests", "DismissPullRequestReview", "HideComment", "LinkSubIssue",
-		"MarkPullRequestAsReadyForReview", "MergePullRequest", "PushToPullRequestBranch",
-		"RemoveLabels", "ReplaceLabel", "ReplyToPullRequestReviewComment",
-		"ResolvePullRequestReviewThread", "SetIssueField", "SetIssueStatus", "SetIssueType",
-		"SubmitPullRequestReview", "UnassignFromUser", "UpdateDiscussions", "UpdateIssues",
-		"UpdatePullRequests",
-		"AddSecurityAdvisoryComment", "CreateSecurityAdvisory", "CreateAgentSessions",
-		"CreateCodeScanningAlerts", "AutofixCodeScanningAlert", "CreateCheckRun",
-		"UploadAssets", "UploadArtifact", "UploadCodeCoverage", "UpdateRelease",
-		"UpdateProjects", "CreateProjects", "CreateProjectStatusUpdates", "DispatchWorkflow",
-		"DispatchRepository", "CallWorkflow", "MissingTool", "MissingData", "NoOp",
-		"ReportIncomplete", "RequestContinuation",
-	}, fields)
+	// Memory tool schemas are configured outside SafeOutputsConfig.
+	require.Equal(t, map[string]int{"ledger_append": 1, "ledger_request_compaction": 1, "push_repo_memory": 1}, schemas)
+	var metadataKeys []string
+	for field := range configType.Fields() {
+		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		if key == "" || key == "-" || fields[field.Name] {
+			continue
+		}
+		metadataKeys = append(metadataKeys, key)
+	}
+	require.ElementsMatch(t, safeOutputMetadataKeys, metadataKeys,
+		"authored fields must belong to a built-in handler or be explicit non-handler metadata")
 }
 
 func TestTypedSafeOutputDispatchAndReportAliases(t *testing.T) {
@@ -97,11 +105,11 @@ func TestTypedSafeOutputDispatchAndReportAliases(t *testing.T) {
 		"dispatch_repository": map[string]any{"notify": map[string]any{"event_type": "notify", "max": 2}},
 	}})
 	require.Nil(t, cfg.MissingTool)
-	require.Equal(t, 3, handlerRegistry["report_missing_data"](cfg)["max"])
+	require.Equal(t, 3, reportMissingDataHandler.typed.build(cfg)["max"])
 	require.Equal(t, "dispatch-repository", safeOutputHandlersByKey["dispatch_repository"].Key)
 	require.Equal(t, map[string]any{"tools": map[string]any{"notify": map[string]any{
 		"event_type": "notify", "max": 2,
-	}}}, handlerRegistry["dispatch_repository"](cfg))
+	}}}, dispatchRepositoryHandler.typed.build(cfg))
 	require.Contains(t, buildSafeOutputsSections(cfg, nil, nil)[0].Content, "notify(max:2), report_missing_data(max:3)")
 }
 
@@ -119,7 +127,7 @@ func TestTypedSafeOutputReviewAlias(t *testing.T) {
 	perms := h.PermissionBuilder(cfg)
 	require.NotNil(t, perms)
 	require.Equal(t, map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}, perms.permissions)
-	runtime := handlerRegistry["dismiss_pull_request_review"](cfg)
+	runtime := dismissPullRequestReviewHandler.typed.build(cfg)
 	require.Equal(t, "${{ steps.dismiss-pull-request-review-app-token.outputs.token }}", runtime["github-token"])
 }
 
@@ -132,7 +140,7 @@ func TestPullRequestRequiredAuthorExpressionsUseJSONTemplating(t *testing.T) {
 
 	for _, key := range []string{"push_to_pull_request_branch", "update_pull_request"} {
 		t.Run(key, func(t *testing.T) {
-			handlerConfig := handlerRegistry[key](config)
+			handlerConfig := runtimeSafeOutputBuilder(key)(config)
 			value, ok := handlerConfig["required_author"].(templatableJSONExpression)
 			if !ok {
 				t.Fatalf("required_author has type %T, want templatableJSONExpression", handlerConfig["required_author"])
@@ -237,8 +245,8 @@ func TestHandlerRegistryBuilders(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			builder, exists := handlerRegistry[tt.name]
-			if !exists {
+			builder := runtimeSafeOutputBuilder(tt.name)
+			if builder == nil {
 				t.Fatalf("handler %q not found", tt.name)
 			}
 			if got := builder(&SafeOutputsConfig{}); got != nil {
@@ -252,14 +260,13 @@ func TestHandlerRegistryBuilders(t *testing.T) {
 }
 
 func TestAssignToAgentHandlerIncludesRequiredLabels(t *testing.T) {
-	builder := handlerRegistry["assign_to_agent"]
 	config := &SafeOutputsConfig{
 		AssignToAgent: &AssignToAgentConfig{
 			RequiredLabels: []string{"copilot-ready"},
 		},
 	}
 
-	got := builder(config)
+	got := assignToAgentHandler.typed.build(config)
 
 	if !reflect.DeepEqual(got["required_labels"], []string{"copilot-ready"}) {
 		t.Fatalf("required_labels = %v, want [copilot-ready]", got["required_labels"])
@@ -273,7 +280,7 @@ func TestHideCommentHasNoFilterConfig(t *testing.T) {
 			t.Fatalf("hide-comment advertises unsupported filter %s", field)
 		}
 	}
-	config := handlerRegistry["hide_comment"](&SafeOutputsConfig{HideComment: &HideCommentConfig{}})
+	config := hideCommentHandler.typed.build(&SafeOutputsConfig{HideComment: &HideCommentConfig{}})
 	for _, key := range []string{"required_labels", "required_title_prefix"} {
 		if _, exists := config[key]; exists {
 			t.Fatalf("hide-comment serializes unsupported filter %s", key)
@@ -380,8 +387,8 @@ func TestResolveApproveWorkflowRunGitHubToken(t *testing.T) {
 				t.Fatalf("resolveApproveWorkflowRunGitHubToken() = %q, want %q", got, tt.want)
 			}
 			tt.cfg.ApproveWorkflowRun = tt.config
-			require.Equal(t, tt.want, handlerRegistry["approve_workflow_run"](tt.cfg)["github-token"])
+			require.Equal(t, tt.want, approveRunHandler.typed.build(tt.cfg)["github-token"])
 		})
 	}
-	require.NotContains(t, handlerRegistry["approve_workflow_run"](&SafeOutputsConfig{ApproveWorkflowRun: &ApproveWorkflowRunConfig{}}), "github-token")
+	require.NotContains(t, approveRunHandler.typed.build(&SafeOutputsConfig{ApproveWorkflowRun: &ApproveWorkflowRunConfig{}}), "github-token")
 }
