@@ -328,10 +328,10 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 
 	// ── Models section (nested under apiProxy per AWF config schema) ──────────
 	// Keep engine.model-catalog: false self-contained on gh-aw by omitting apiProxy.models.
-	if config.WorkflowData != nil && len(config.WorkflowData.ModelMappings) > 0 &&
+	if config.WorkflowData != nil && len(config.WorkflowData.Slices.ModelPolicy.Aliases) > 0 &&
 		(config.WorkflowData.EngineConfig == nil || !config.WorkflowData.EngineConfig.ModelCatalogDisabled) {
-		apiProxy.Models = config.WorkflowData.ModelMappings
-		awfConfigLog.Printf("Models section: %d alias entries", len(config.WorkflowData.ModelMappings))
+		apiProxy.Models = config.WorkflowData.Slices.ModelPolicy.Aliases
+		awfConfigLog.Printf("Models section: %d alias entries", len(config.WorkflowData.Slices.ModelPolicy.Aliases))
 	}
 	allowedModels, disallowedModels := resolveModelPolicyForAWFConfig(config.WorkflowData)
 	if isModelRoutingEnabled(config.WorkflowData) {
@@ -654,7 +654,7 @@ func extractDefaultAiCreditsPricing(workflowData *WorkflowData) *AiCreditsPricin
 	if workflowData == nil {
 		return nil
 	}
-	p := workflowData.DefaultAiCreditsPricing
+	p := workflowData.Slices.ModelPolicy.DefaultPricing
 	if p == nil {
 		return nil
 	}
@@ -668,12 +668,12 @@ func extractDefaultAiCreditsPricing(workflowData *WorkflowData) *AiCreditsPricin
 }
 
 func extractModelCostProviders(workflowData *WorkflowData) map[string]any {
-	if workflowData == nil || len(workflowData.ModelCostOverrides) == 0 {
+	if workflowData == nil || len(workflowData.Slices.ModelPolicy.Costs) == 0 {
 		return nil
 	}
-	providers, ok := workflowData.ModelCostOverrides["providers"].(map[string]any)
+	providers, ok := workflowData.Slices.ModelPolicy.Costs["providers"].(map[string]any)
 	if !ok {
-		awfConfigLog.Printf("API proxy: authored models.providers has unexpected type %T; skipping provider overlay", workflowData.ModelCostOverrides["providers"])
+		awfConfigLog.Printf("API proxy: authored models.providers has unexpected type %T; skipping provider overlay", workflowData.Slices.ModelPolicy.Costs["providers"])
 		return nil
 	}
 	if len(providers) == 0 {

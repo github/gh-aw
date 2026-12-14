@@ -18,6 +18,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -729,10 +730,10 @@ func TestCrushTierSelectorCompilerIntegration(t *testing.T) {
 	require.NoError(t, err)
 
 	data := &WorkflowData{
-		Name:          "Crush Auto",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "crush", Version: def.Version, ModelCatalogDisabled: true},
-		ModelMappings: map[string][]string{"auto": {"copilot/gpt-5.6-luna"}},
+		Name:         "Crush Auto",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "crush", Version: def.Version, ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"auto": {"copilot/gpt-5.6-luna"}}}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	require.NotEmpty(t, steps)

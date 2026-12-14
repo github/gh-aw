@@ -280,7 +280,7 @@ func defaultModelRoutingIneligibility(data *WorkflowData) string {
 	if config := data.EngineConfig; config != nil && config.ModelRouting == nil && !config.ModelRoutingDisabled && data.Model != "" {
 		return "a model is configured"
 	}
-	if len(data.ModelMappings[""]) > 0 {
+	if len(data.Slices.ModelPolicy.Aliases[""]) > 0 {
 		return "a default model alias is configured"
 	}
 	if !apiProxySupportsRoutingFallback(data) {

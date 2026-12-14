@@ -151,13 +151,13 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	delete(detectionData.Slices.Sandbox.Agent.Images, awfImageRoleRouter)
 	if sameThreatDetectionEngine(data, engineID) {
 		detectionData.Slices.Sandbox.Agent.Targets = cloneAgentAPITargets(data)
-		detectionData.ModelMappings = data.ModelMappings
+		detectionData.Slices.ModelPolicy.Aliases = data.Slices.ModelPolicy.Aliases
 		if usesConnectorInference(data) {
 			disabled := "false"
 			detectionData.Slices.Sandbox.Agent.ModelFallback = &disabled
 		}
 	} else {
-		detectionData.ModelMappings = MergeImportedModelAliases(nil, nil)
+		detectionData.Slices.ModelPolicy.Aliases = MergeImportedModelAliases(nil, nil)
 	}
 
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil {
@@ -168,7 +168,7 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	if len(detectionData.Slices.Sandbox.Agent.Images) == 0 {
 		detectionData.Slices.Sandbox.Agent.Images = buildThreatDetectionContainerImagesWithPins(detectionData, pins)
 	}
-	detectionData.ModelCosts, detectionData.ModelCostOverrides = data.ModelCosts, data.ModelCostOverrides
+	detectionData.Slices.ModelPolicy.Costs = data.Slices.ModelPolicy.Costs
 	return detectionData
 }
 
@@ -264,10 +264,12 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 	}
 
 	images := collectDockerImagesWithPins(map[string]any{}, detectionData, c.actionMode, pins)
+	mergeDetectionDockerInventory(data, detectionData)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
 		return nil
 	}
+
 	threatLog.Printf("Pre-pulling %d AWF container image(s) for detection job", len(images))
 
 	var b strings.Builder
@@ -285,6 +287,11 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 		}
 	}
 	return steps
+}
+
+func mergeDetectionDockerInventory(data, detectionData *WorkflowData) {
+	data.DockerImages = mergeDockerImages(data.DockerImages, detectionData.DockerImages)
+	data.DockerImagePins = mergeDockerImagePins(data.DockerImagePins, detectionData.DockerImagePins)
 }
 
 // getThreatDetectionEngineID returns the effective engine ID for the detection job.
@@ -712,7 +719,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	threatDetectionData.Model = resolvedDetectionModel
 	// Propagate default AI credits pricing so the detection AWF config includes
 	// apiProxy.defaultAiCreditsPricing when the main workflow configures it.
-	threatDetectionData.DefaultAiCreditsPricing = data.DefaultAiCreditsPricing
+	threatDetectionData.Slices.ModelPolicy.DefaultPricing = data.Slices.ModelPolicy.DefaultPricing
 
 	threatDetectionData.NetworkPermissions = &NetworkPermissions{ExplicitlyDefined: true}
 	if data.NetworkPermissions != nil {

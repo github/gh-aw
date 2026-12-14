@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -307,7 +308,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 	t.Run("authored models default alias is preserved instead of synthesizing auto", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:               "test-pi-authored-default-alias",
-			ModelMappings:      map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}},
+			Slices:             FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}}}},
 			EngineConfig:       &EngineConfig{ID: "pi"},
 			ParsedTools:        NewTools(map[string]any{}),
 			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
@@ -322,7 +323,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 		// Compatibility paths (model-catalog: false or unsandboxed) keep the first authored default entry.
 		catalogFalse := &WorkflowData{
 			Name:               "test-pi-default-alias-no-catalog",
-			ModelMappings:      map[string][]string{"": {"copilot/gpt-4o"}},
+			Slices:             FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"": {"copilot/gpt-4o"}}}},
 			EngineConfig:       &EngineConfig{ID: "pi", ModelCatalogDisabled: true},
 			ParsedTools:        NewTools(map[string]any{}),
 			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
@@ -332,7 +333,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 		// Built-in RPC driver also receives the resolved model file when models[""] is deferred.
 		rpcDefault := &WorkflowData{
 			Name:               "test-pi-default-alias-rpc",
-			ModelMappings:      map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}},
+			Slices:             FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}}}},
 			EngineConfig:       &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs"},
 			ParsedTools:        NewTools(map[string]any{}),
 			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
@@ -1009,7 +1010,7 @@ func TestPiEngine_GetExecutionSteps_AliasModelResolvedAtRuntime(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:               "test-pi-alias",
 				Model:              tt.model,
-				ModelMappings:      BuiltinModelAliases(),
+				Slices:             FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: BuiltinModelAliases()}},
 				EngineConfig:       &EngineConfig{ID: "pi"},
 				ParsedTools:        NewTools(map[string]any{}),
 				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},

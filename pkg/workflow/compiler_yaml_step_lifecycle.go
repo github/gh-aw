@@ -277,8 +277,8 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		}
 	}
 	// Pass explicit frontmatter model overlays to activation and AWF.
-	if len(data.ModelCosts) > 0 {
-		if modelCostsJSON, err := json.Marshal(data.ModelCosts); err == nil {
+	if len(data.Slices.ModelPolicy.Costs) > 0 {
+		if modelCostsJSON, err := json.Marshal(data.Slices.ModelPolicy.Costs); err == nil {
 			// Escape single quotes for YAML single-quoted scalar safety
 			escapedModelCostsJSON := strings.ReplaceAll(string(modelCostsJSON), "'", "''")
 			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_COSTS: '%s'\n", escapedModelCostsJSON)

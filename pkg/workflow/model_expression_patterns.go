@@ -20,7 +20,7 @@ func expandSubagentModelPatterns(request string, data *WorkflowData, provider st
 func expandSubagentModelPatternsWith(request string, data *WorkflowData, provider string, normalize func(string) string) []string {
 	model, _, _ := strings.Cut(request, "?")
 	if !isExpression(model) {
-		return expandModelPatterns(normalize(request), data.ModelMappings, provider)
+		return expandModelPatterns(normalize(request), data.Slices.ModelPolicy.Aliases, provider)
 	}
 	expression, _ := actionslanguageservice.WrappedExpression(model)
 	path, _ := actionslanguageservice.Reference(expression)
@@ -29,7 +29,7 @@ func expandSubagentModelPatternsWith(request string, data *WorkflowData, provide
 		if len(path) == len(prefix)+1 && referenceHasPrefix(path, prefix) {
 			name := path[len(prefix)]
 			for _, candidate := range data.Experiments[name] {
-				for _, pattern := range expandModelPatterns(normalize(candidate), data.ModelMappings, provider) {
+				for _, pattern := range expandModelPatterns(normalize(candidate), data.Slices.ModelPolicy.Aliases, provider) {
 					if !slices.Contains(patterns, pattern) {
 						patterns = append(patterns, pattern)
 					}

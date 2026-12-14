@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 // Keep credential classification separate from named-secret extraction, which
@@ -92,7 +93,13 @@ func (c *Compiler) validateEngineEnvSecretsWithModels(frontmatter map[string]any
 			engineSetting, engineConfig, model := c.ExtractEngineConfig(frontmatter)
 			allowedEnvVarKeys := c.getEngineBaseEnvVarKeys(engineSetting)
 			if engineConfig != nil && len(engineConfig.FallbackModels) > 0 {
-				data := &WorkflowData{EngineConfig: engineConfig, Model: model, ModelMappings: models}
+				data := &WorkflowData{
+					EngineConfig: engineConfig,
+					Model:        model,
+					Slices: FeatureSlices{
+						ModelPolicy: modelpolicy.Resolved{Aliases: models},
+					},
+				}
 				strictModeValidationLog.Printf("Adding fallback provider secret keys to engine.env allowlist for engine=%s", engineSetting)
 				for _, name := range fallbackProviderSecretNames(data) {
 					allowedEnvVarKeys[name] = struct{}{}
@@ -113,7 +120,7 @@ func (c *Compiler) validateResolvedEngineEnvSecrets(ctx *workflowBuildContext) e
 		cfg := ctx.workflowData.EngineConfig
 		if frontmatterDeclaresImports(ctx.frontmatter.Frontmatter) || (cfg != nil && len(cfg.FallbackModels) > 0) {
 			// Top-level env was already checked before imports were merged.
-			if err := c.validateEngineEnvSecretsWithModels(ctx.frontmatter.Frontmatter, ctx.workflowData.ModelMappings); err != nil {
+			if err := c.validateEngineEnvSecretsWithModels(ctx.frontmatter.Frontmatter, ctx.workflowData.Slices.ModelPolicy.Aliases); err != nil {
 				return err
 			}
 		}

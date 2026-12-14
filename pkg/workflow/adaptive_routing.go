@@ -51,7 +51,7 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 
 func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
-		data.AdaptiveRouting &&
+		data.Slices.ModelPolicy.AdaptiveRouting &&
 		!data.DryRun &&
 		!data.Slices.WorkflowPolicy.UseSamples &&
 		!data.IsDetectionRun &&
@@ -170,7 +170,6 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 		}
 	}
 	data.Slices.ModelPolicy.AdaptiveRouting = true
-	data.AdaptiveRouting = true
 	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil
 }

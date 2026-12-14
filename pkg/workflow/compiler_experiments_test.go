@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	experimentsslice "github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -261,8 +262,12 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Experiments:    map[string][]string{"subagent_model": {"small", "large"}},
-				ModelMappings:  map[string][]string{"small": {"copilot/gpt-5-mini"}, "large": {"copilot/gpt-5.4"}},
+				Experiments: map[string][]string{"subagent_model": {"small", "large"}},
+				Slices: FeatureSlices{
+					ModelPolicy: modelpolicy.Resolved{
+						Aliases: map[string][]string{"small": {"copilot/gpt-5-mini"}, "large": {"copilot/gpt-5.4"}},
+					},
+				},
 				SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: test.model}},
 			}
 			var generated strings.Builder

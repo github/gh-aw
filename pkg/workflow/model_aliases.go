@@ -237,7 +237,7 @@ func applyModelAliasOverridesEnv(env map[string]string, envVar string, data *Wor
 	if data == nil {
 		return
 	}
-	overrides := workflowModelAliasOverrides(data.ModelMappings)
+	overrides := workflowModelAliasOverrides(data.Slices.ModelPolicy.Aliases)
 	if len(overrides) == 0 {
 		return
 	}

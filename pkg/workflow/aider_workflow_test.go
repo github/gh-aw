@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -331,10 +332,10 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 
 	data := &WorkflowData{
-		Name:          "Aider Tier Selector",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "aider", Version: aiderDef.Version, ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		Name:         "Aider Tier Selector",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "aider", Version: aiderDef.Version, ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
 	aiderSteps := aiderEngine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	aiderExec := strings.Join(aiderSteps[len(aiderSteps)-1], "\n")
@@ -343,10 +344,10 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 
 	// Non-opted-in declarative engines remain unchanged.
 	otherData := &WorkflowData{
-		Name:          "Other Declarative",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "testharness", ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		Name:         "Other Declarative",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "testharness", ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
 	otherSteps := otherEngine.GetExecutionSteps(otherData, "/tmp/gh-aw/agent-stdio.log")
 	otherExec := strings.Join(otherSteps[len(otherSteps)-1], "\n")

@@ -911,6 +911,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 
 	// Add secret redaction step BEFORE any artifact uploads
 	// This ensures all artifacts are scanned for secrets before being uploaded
+	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for redaction")
 	c.generateDurableFileStage(yaml, data)
 	redactionSources := yaml.String()
 	if data.Slices.LSP.StructuralDiffs {

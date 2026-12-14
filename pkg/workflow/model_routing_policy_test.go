@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,8 +26,12 @@ func routedPolicyWorkflowData(engine, awfVersion string, allowed, blocked, candi
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: candidates},
 		},
 		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: awfVersion}},
-		ModelPolicyAllowed: allowed,
-		ModelPolicyBlocked: blocked,
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Allowed: allowed,
+				Blocked: blocked,
+			},
+		},
 	}
 }
 
@@ -303,7 +308,7 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 	t.Run("engine.model-catalog false omits apiProxy.models", func(t *testing.T) {
 		data := &WorkflowData{
 			EngineConfig:       &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
-			ModelMappings:      BuiltinModelAliases(),
+			Slices:             FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: BuiltinModelAliases()}},
 			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 		}
 		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})

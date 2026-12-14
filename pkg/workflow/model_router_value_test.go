@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -521,7 +522,11 @@ func TestValidateRouterModelValuePlacement_ReservedAliasNamespace(t *testing.T) 
 	for _, alias := range []string{"router/economy", "Router/Economy"} {
 		t.Run(alias, func(t *testing.T) {
 			err := validateRouterModelValuePlacement(&WorkflowData{
-				ModelMappings: map[string][]string{alias: {}},
+				Slices: FeatureSlices{
+					ModelPolicy: modelpolicy.Resolved{
+						Aliases: map[string][]string{alias: {}},
+					},
+				},
 			})
 			require.ErrorContains(t, err, "router and the router/* namespace are reserved and cannot be defined as model aliases")
 		})

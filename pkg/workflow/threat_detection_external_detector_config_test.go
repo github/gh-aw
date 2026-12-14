@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
@@ -39,9 +40,13 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 							"ANTHROPIC_CUSTOM_HEADERS": "X-Provider: main-only",
 						},
 					},
-					ModelMappings: map[string][]string{
-						"sonnet":     {"main-only-model"},
-						"main-alias": {"main-only-model"},
+					Slices: FeatureSlices{
+						ModelPolicy: modelpolicy.Resolved{
+							Aliases: map[string][]string{
+								"sonnet":     {"main-only-model"},
+								"main-alias": {"main-only-model"},
+							},
+						},
 					},
 					SafeOutputs: &SafeOutputsConfig{
 						ThreatDetection: &ThreatDetectionConfig{
@@ -65,10 +70,10 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 				if detectionData.EngineConfig.APITarget != "" {
 					t.Fatal("main API target must not cross engine identities")
 				}
-				if strings.Contains(strings.Join(detectionData.ModelMappings["sonnet"], ","), "main-only-model") {
+				if strings.Contains(strings.Join(detectionData.Slices.ModelPolicy.Aliases["sonnet"], ","), "main-only-model") {
 					t.Fatal("main model alias must not cross engine identities")
 				}
-				if len(detectionData.ModelMappings["sonnet"]) == 0 {
+				if len(detectionData.Slices.ModelPolicy.Aliases["sonnet"]) == 0 {
 					t.Fatal("built-in detection aliases must remain available")
 				}
 				for name, build := range map[string]func(*WorkflowData) []string{
@@ -357,8 +362,12 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		data := &WorkflowData{
 			AI:    "copilot",
 			Model: "haiku",
-			ModelMappings: map[string][]string{
-				"haiku": {"copilot/claude-haiku-4.5"},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Aliases: map[string][]string{
+						"haiku": {"copilot/claude-haiku-4.5"},
+					},
+				},
 			},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
@@ -402,9 +411,13 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		data := &WorkflowData{
 			AI:    "copilot",
 			Model: "custom-model",
-			DefaultAiCreditsPricing: &AiCreditsPricingConfig{
-				Input:  3.0,
-				Output: 15.0,
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					DefaultPricing: &AiCreditsPricingConfig{
+						Input:  3.0,
+						Output: 15.0,
+					},
+				},
 			},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},

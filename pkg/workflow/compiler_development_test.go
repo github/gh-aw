@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,8 +56,10 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 				Cache: &memory.CacheConfig{Caches: []memory.CacheEntry{{ID: "default"}}},
 				Drive: &memory.DriveConfig{Drives: []memory.DriveEntry{{ID: "default"}}},
 			},
+			ModelPolicy: modelpolicy.Resolved{
+				AdaptiveRouting: true,
+			},
 		},
-		AdaptiveRouting:   true,
 		Tools:             map[string]any{"github": true},
 		ParsedTools:       &Tools{GitHub: &GitHubToolConfig{}},
 		CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
@@ -76,11 +79,11 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.False(t, result.Slices.Commands.Label.RemoveLabel)
 	assert.False(t, result.Slices.ActivationChecks.ReportBlockedVersionEnabled())
 	assert.True(t, result.Slices.ActivationChecks.UpdateCheckEnabled())
-	assert.False(t, result.AdaptiveRouting)
+	assert.False(t, result.Slices.ModelPolicy.AdaptiveRouting)
 	assert.False(t, isWorkQueueEnabled(result))
 	assert.Empty(t, result.RunName)
 	assert.Equal(t, workQueueWorkerRunName, data.RunName)
-	assert.True(t, data.AdaptiveRouting)
+	assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
 	assert.True(t, result.ParsedTools.GitHub.ReadOnly)
 	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
 	assert.True(t, result.Slices.Memory.Cache.Caches[0].RestoreOnly)
