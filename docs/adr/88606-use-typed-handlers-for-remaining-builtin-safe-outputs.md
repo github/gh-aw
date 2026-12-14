@@ -1,6 +1,6 @@
 # Use typed handlers for the remaining built-in safe outputs
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88606](https://github.com/github/gh-aw/pull/88606)
@@ -16,9 +16,9 @@ Those families still spread their behavior across reflection descriptors in `pkg
 
 Register the remaining built-in handlers as typed `staticSafeOutput[T]` bindings in the same table. This covers project, project status update, release update, code scanning alert, autofix, check run, security advisory and advisory comment, agent session, asset, artifact and coverage uploads, `dispatch-workflow`, `dispatch-repository`, `call-workflow`, `noop`, `report-missing-tool`, `report-missing-data`, `report-incomplete`, and `request-continuation`.
 
-Delete each migrated handler's legacy descriptor, runtime registry entry, and manual extraction branch. Remove the merged `handlerRegistry`; only the `create_report_incomplete_issue` builder remains in that map. Extend the binding with the hooks these built-ins need (`enabled`, `authorization`, `builtin`, `omitFromKeys`, and `implicit`) so enablement, authorization, and implicit defaults come from the same row.
+Delete each migrated handler's legacy descriptor, runtime registry entry, and manual extraction branch. Keep the derived `create_report_incomplete_issue` builder in the legacy registry. Extend the binding so enablement, authorization, and implicit defaults come from the same row. Keep the isolated pre-mutation authorization decode intact.
 
-Keep repository dispatch's per-target MCP tools outside static enablement and schema matching. Keep custom jobs, inline scripts, and JavaScript handlers outside the table, as issue #88601 requires.
+Keep workflow dispatch, repository dispatch, and workflow calls on typed runtime config builders while leaving their per-target MCP tools outside static enablement and schema matching. Keep custom jobs, inline scripts, and JavaScript handlers unchanged, as issue #88601 requires. Retiring the remaining legacy scaffolding is a separate decision.
 
 ## Alternatives considered
 
@@ -31,7 +31,7 @@ Keep repository dispatch's per-target MCP tools outside static enablement and sc
 **Positive**
 
 - Each built-in handler's aliases, parsing, permissions, runtime config, and validation sit in one typed row.
-- The merged handler registry and the manual extraction branches for these families are removed, which reduces duplicate sources of truth.
+- The duplicate registry entries and manual extraction branches for these families are removed.
 - The PR author reports that all 381 workflows recompile with no lock-file changes.
 
 **Negative**
@@ -39,3 +39,5 @@ Keep repository dispatch's per-target MCP tools outside static enablement and sc
 - The generic binding gains more hooks, which makes `staticSafeOutput[T]` harder to read.
 - Repository dispatch and custom outputs still use separate paths, so the table is not the only mechanism.
 - Decode, validation, and prompt order depend on ordered handler lists that must keep their historical sequences. Regressions in that order show up in tests, not in the structure.
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
