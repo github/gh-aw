@@ -22,26 +22,6 @@ const activationMetadataChunkSize = 16000
 const activationMetadataFile = "${{ runner.temp }}/gh-aw-markdown-metadata.json"
 const awInfoStepEnvAnchor = "        id: generate_aw_info\n        env:\n"
 
-// Use the authored spelling, not re-serialized YAML. Direct callers may supply
-// only the parsed text or a path instead of a source document.
-func (data *WorkflowData) hashSource(markdownPath string, cache *parser.ImportCache) (string, string, error) {
-	if doc := data.SourceDocument; doc != nil && doc.Location.FrontmatterStart > 0 {
-		return strings.Join(doc.Location.FrontmatterLines, "\n"), strings.TrimSpace(doc.Markdown), nil
-	}
-	if data.RawMarkdown != "" || data.FrontmatterYAML != "" {
-		return data.FrontmatterYAML, data.RawMarkdown, nil
-	}
-	content, err := parser.DefaultFileReader(markdownPath)
-	if err != nil {
-		return "", "", err
-	}
-	source, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(filepath.Dir(markdownPath), cache))
-	if err != nil {
-		return "", "", err
-	}
-	return strings.Join(source.FrontmatterLines, "\n"), source.Markdown, nil
-}
-
 // Embed after job construction so rewritten prompt sources are included. Only
 // the step generating run info reads the catalog, and it needs no callee
 // repository token. Repository agent records are omitted: activation recovers
@@ -304,12 +284,33 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
 
-		frontmatter, body, err := data.hashSource(markdownPath, cache)
-		if err != nil {
-			return "", nil, nil, fmt.Errorf("workflow YAML generation requires a stable frontmatter hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, err)
+		frontmatter, body := data.FrontmatterYAML, data.RawMarkdown
+		if doc := data.SourceDocument; doc != nil && doc.Location.FrontmatterStart > 0 {
+			frontmatter = strings.Join(doc.Location.FrontmatterLines, "\n")
+			body = strings.TrimSpace(doc.Markdown)
 		}
-		inlined := data.Slices.WorkflowPolicy.InlinedImports
-		hash, err := parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, inlined, baseDir, cache, parser.DefaultFileReader)
+		// The parser's map-based hash APIs need only the resolved inline policy.
+		hashSettings := map[string]any{"inlined-imports": data.Slices.WorkflowPolicy.InlinedImports}
+		// Direct callers may supply frontmatter without the Markdown body.
+		computeWorkflowHash := func(
+			fromParsed func() (string, error),
+			fromFile func() (string, error),
+		) (string, error) {
+			if body != "" {
+				return fromParsed()
+			}
+			compilerYamlLog.Printf("RawMarkdown not set; falling back to reading file from disk: %s", markdownPath)
+			return fromFile()
+		}
+
+		hash, err := computeWorkflowHash(
+			func() (string, error) {
+				return parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, hashSettings, baseDir, cache, parser.DefaultFileReader)
+			},
+			func() (string, error) {
+				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, hashSettings, cache, parser.DefaultFileReader)
+			},
+		)
 		if err != nil {
 			return "", nil, nil, fmt.Errorf("workflow YAML generation requires a stable frontmatter hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, err)
 		}
@@ -317,10 +318,22 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		compilerYamlLog.Printf("Computed frontmatter hash: %s", hash)
 
 		if adaptiveActive {
+			routingFrontmatter, routingBody := frontmatter, body
+			if body == "" {
+				content, err := parser.DefaultFileReader(markdownPath)
+				if err != nil {
+					return "", nil, nil, fmt.Errorf("reading workflow %q for routing generation hash: %w", markdownPath, err)
+				}
+				source, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(baseDir, cache))
+				if err != nil {
+					return "", nil, nil, fmt.Errorf("reading workflow frontmatter %q for routing generation hash: %w", markdownPath, err)
+				}
+				routingFrontmatter, routingBody = strings.Join(source.FrontmatterLines, "\n"), source.Markdown
+			}
 			rHash, rErr := parser.ComputeRoutingFrontmatterHash(
-				frontmatter,
-				body,
-				inlined,
+				routingFrontmatter,
+				routingBody,
+				hashSettings,
 				data.ImportedFiles,
 				data.routingHashImports,
 				baseDir,
@@ -336,7 +349,14 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 
 		// Compute body hash to cover changes to the markdown body that are not captured
 		// by the frontmatter hash. This enables stale-check: full detection.
-		bHash, bErr := parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, parser.DefaultFileReader)
+		bHash, bErr := computeWorkflowHash(
+			func() (string, error) {
+				return parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, parser.DefaultFileReader)
+			},
+			func() (string, error) {
+				return parser.ComputeBodyHashFromFile(markdownPath)
+			},
+		)
 		if bErr != nil {
 			if adaptiveActive {
 				return "", nil, nil, fmt.Errorf("computing workflow body hash %q for routing generation: %w", markdownPath, bErr)

@@ -303,7 +303,9 @@ func TestValidateSecretsSerializationDecodedFrontmatter(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.strictMode = true
 	err := compiler.validateSecretsSerializationExpressions(&WorkflowData{
-		FrontmatterYAML: "env:\n  ALL_SECRETS: '${{ format(''{0}'', toJSON(secrets)) }}'\n",
+		SourceDocument: &aw.Document{Frontmatter: map[string]any{
+			"env": map[string]any{"ALL_SECRETS": "${{ format('{0}', toJSON(secrets)) }}"},
+		}},
 	})
 	require.ErrorContains(t, err, "secrets serialization")
 }

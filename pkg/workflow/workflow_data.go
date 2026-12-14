@@ -12,6 +12,9 @@ import (
 
 var workflowDataLog = logger.New("workflow:workflow_data")
 
+// WorkflowData holds resolved workflow settings. Programmatic callers providing
+// authored frontmatter for validation should set SourceDocument (including for
+// decoded-only input) or supply FrontmatterYAML when no document is available.
 type WorkflowData struct {
 	RepoProtectedFilesExclude      []string         // Repository-root path globs from aw.json, additive to handler exclusions
 	SourceDocument                 *aw.Document     // Authored source before preprocessing, import merging, or defaults
