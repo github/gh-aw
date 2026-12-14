@@ -10,7 +10,36 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
+	for _, external := range []bool{false, true} {
+		t.Run(map[bool]string{false: "inline", true: "external"}[external], func(t *testing.T) {
+			agent := "registry.example.com/agent:v1@sha256:" + strings.Repeat("b", 64)
+			data := &WorkflowData{
+				AI:                 "codex",
+				SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				Features:           map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
+				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+					Runtime: AgentRuntimeCloudHypervisor,
+					Images: map[string]string{
+						awfImageRoleSquid: testPinnedSquid, awfImageRoleAgent: agent, awfImageRoleAPIProxy: testPinnedAPIProxy,
+					},
+				}},
+			}
+			require.NoError(t, validateSandboxAgentImages(data))
+			primary := collectDockerImages(nil, data, ActionModeRelease)
+			assert.NotContains(t, primary, agent, "Cloud Hypervisor primary boots from its bundle")
+			steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+			assert.Contains(t, steps, agent, "detection runs the configured Docker agent")
+			assert.Contains(t, data.DockerImages, agent)
+			assert.Contains(t, data.DockerImagePins, GHAWManifestContainer{Image: agent})
+		})
+	}
+}
 
 func TestDockerImagePullPolicySteps(t *testing.T) {
 	var step strings.Builder
