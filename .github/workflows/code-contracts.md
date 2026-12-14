@@ -56,7 +56,20 @@ env:
   CODE_CONTRACTS_EXTRA_EXTS: ""
 
 tools:
-  bash: true
+  bash:
+    - "cat:*"
+    - "ls:*"
+    - "find:*"
+    - "grep:*"
+    - "rg:*"
+    - "head:*"
+    - "tail:*"
+    - "wc:*"
+    - "git log:*"
+    - "git grep:*"
+    - "git show:*"
+    - "git ls-files:*"
+    - "git status:*"
 
 safe-outputs:
   create-issue:
@@ -91,11 +104,11 @@ steps:
         exit 1
       fi
 
-      # 2. Collect files in open PRs and open + recent closed issues (including code-architecture for cross-workflow dedupe).
-      gh pr list --state open --limit 100 --json files --jq '.[].files[].path' 2>/dev/null | sort -u > /tmp/gh-aw/agent/busy_pr_files.txt || true
-      gh issue list --label code-contracts --state open --limit 100 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/open_issues.json 2>/dev/null || echo '[]' > /tmp/gh-aw/agent/open_issues.json
-      gh issue list --label code-contracts --state closed --limit 100 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/closed_issues.json 2>/dev/null || echo '[]' > /tmp/gh-aw/agent/closed_issues.json
-      gh issue list --label code-architecture --state open --limit 50 --json number,title,state,body > /tmp/gh-aw/agent/open_arch_issues.json 2>/dev/null || echo '[]' > /tmp/gh-aw/agent/open_arch_issues.json
+      # 2. Collect files in open PRs and open + recent closed issues (fail closed on API errors so dedupe/busy checks stay sound).
+      gh pr list --state open --limit 100 --json files --jq '.[].files[].path' | sort -u > /tmp/gh-aw/agent/busy_pr_files.txt
+      gh issue list --label code-contracts --state open --limit 100 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/open_issues.json
+      gh issue list --label code-contracts --state closed --limit 100 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/closed_issues.json
+      gh issue list --label code-architecture --state open --limit 50 --json number,title,state,body > /tmp/gh-aw/agent/open_arch_issues.json
 
       # 3. Run deterministic, language-agnostic slice selection (2 to 5 files) with independent visit tracking.
       python3 - <<'PY' > /tmp/gh-aw/agent/slice.json

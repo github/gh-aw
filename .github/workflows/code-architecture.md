@@ -59,7 +59,20 @@ env:
   CODE_ARCHITECTURE_EXTRA_EXTS: ""
 
 tools:
-  bash: true
+  bash:
+    - "cat:*"
+    - "ls:*"
+    - "find:*"
+    - "grep:*"
+    - "rg:*"
+    - "head:*"
+    - "tail:*"
+    - "wc:*"
+    - "git log:*"
+    - "git grep:*"
+    - "git show:*"
+    - "git ls-files:*"
+    - "git status:*"
 
 safe-outputs:
   create-issue:
@@ -78,28 +91,29 @@ steps:
       restore-keys: |
         code-architecture-state-
 
-  - name: Build structural fact sheet for one central type or module boundary
-    id: select
+  - name: Collect open issue and PR state
     env:
       GH_TOKEN: ${{ github.token }}
-      MANUAL_MODE: ${{ github.event.inputs.mode }}
-      MANUAL_TARGET: ${{ github.event.inputs.target }}
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/agent /tmp/gh-aw/state
-
       COMMIT_COUNT=$(git rev-list --count --first-parent HEAD)
       if [ "$COMMIT_COUNT" -lt 2 ]; then
         echo "ERROR: Shallow checkout detected (only $COMMIT_COUNT commit visible); full history is required." >&2
         exit 1
       fi
+      gh issue list --label code-architecture --state open --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/open_arch.json
+      gh issue list --label code-architecture --state closed --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/closed_arch.json
+      gh issue list --label code-contracts --state open --limit 50 --json number,title,state,body > /tmp/gh-aw/agent/open_contracts.json
+      gh pr list --state open --limit 100 --json files --jq '.[].files[].path' | sort -u > /tmp/gh-aw/agent/busy_pr_files.txt
 
-      # Collect open & recent issues across BOTH code-architecture and code-contracts for dedupe.
-      gh issue list --label code-architecture --state open --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/open_arch.json 2>/dev/null || echo '[]' > /tmp/gh-aw/agent/open_arch.json
-      gh issue list --label code-architecture --state closed --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/closed_arch.json 2>/dev/null || echo '[]' > /tmp/gh-aw/agent/closed_arch.json
-      gh issue list --label code-contracts --state open --limit 50 --json number,title,state,body > /tmp/gh-aw/agent/open_contracts.json 2>/dev/null || echo '[]' > /tmp/gh-aw/agent/open_contracts.json
-      gh pr list --state open --limit 100 --json files --jq '.[].files[].path' 2>/dev/null | sort -u > /tmp/gh-aw/agent/busy_pr_files.txt || true
-
+  - name: Build structural fact sheet for one central type or module boundary
+    id: select
+    env:
+      MANUAL_MODE: ${{ github.event.inputs.mode }}
+      MANUAL_TARGET: ${{ github.event.inputs.target }}
+    run: |
+      set -euo pipefail
       python3 - <<'PY' > /tmp/gh-aw/agent/factsheet.json
       import json, math, os, re, subprocess, time
       from collections import Counter, defaultdict
@@ -321,7 +335,7 @@ steps:
               for fn in fields if field_reparsed[fn]
           ][:10]
 
-          # Go method receiver check (receiver-less methods & narrow-use methods on this type).
+          # Go method receiver check (handles multi-line signatures and one-line bodies accurately).
           method_total, method_unused_recv = 0, 0
           narrow_methods_sample = []
           method_re = re.compile(rf"^func\s+\(([A-Za-z_]\w*)\s+\*?{re.escape(name)}\)\s+([A-Za-z_]\w*)\(")
@@ -334,12 +348,26 @@ steps:
                   method_total += 1
                   recv, mname = mm.group(1), mm.group(2)
                   body = []
-                  depth = l.count("{") - l.count("}")
-                  for bl in lines[i + 1:i + 150]:
-                      if depth <= 0:
-                          break
-                      body.append(bl)
-                      depth += bl.count("{") - bl.count("}")
+                  depth = 0
+                  opened = False
+                  for bl in lines[i:i + 151]:
+                      if not opened:
+                          brace = bl.find("{")
+                          if brace == -1:
+                              continue
+                          opened = True
+                          after = bl[brace + 1:]
+                          depth = 1 + after.count("{") - after.count("}")
+                          body.append(after)
+                          if depth <= 0:
+                              break
+                      else:
+                          body.append(bl)
+                          depth += bl.count("{") - bl.count("}")
+                          if depth <= 0:
+                              break
+                  if not opened:
+                      continue
                   body_txt = "\n".join(body)
                   if not re.search(rf"\b{re.escape(recv)}\b", body_txt):
                       method_unused_recv += 1
