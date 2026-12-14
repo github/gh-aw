@@ -35,10 +35,6 @@ func (e *frontmatterConfigError) Unwrap() error {
 // a structured configuration with better error handling.
 func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, error) {
 	frontmatterTypesLog.Printf("Parsing frontmatter config with %d fields", len(frontmatter))
-	experimentsCfg, err := decodeMainExperiments(frontmatter)
-	if err != nil {
-		return nil, err
-	}
 	if value, exists := frontmatter["tracker-id"]; exists {
 		if _, ok := value.(string); !ok {
 			frontmatterTypesLog.Printf("Invalid tracker-id type: %T", value)
@@ -62,7 +58,6 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	if err := validateParsedFrontmatterConfig(config, frontmatter); err != nil {
 		return nil, err
 	}
-	config.ExperimentConfigs = experimentsCfg.Experiments
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s", config.Name)
 	return config, nil
 }

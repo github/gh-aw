@@ -669,7 +669,7 @@ var experimentalFeatureChecks = []struct {
 	{"drive-memory", func(w *WorkflowData) bool {
 		return w.Slices.Memory.Drive != nil && len(w.Slices.Memory.Drive.Drives) > 0
 	}},
-	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.ExperimentConfigs) }},
+	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.Slices.Experiments.Experiments) }},
 	{"issue-intent", hasIssueIntentEnabled},
 }
 
@@ -813,10 +813,10 @@ func (c *Compiler) validateResourcesAndDispatches(workflowData *WorkflowData, ma
 // shouldWarnSparseInteractionCells reports whether the compiler should emit a
 // sparse-cell interaction warning.
 func shouldWarnSparseInteractionCells(workflowData *WorkflowData) bool {
-	if workflowData == nil || len(workflowData.Experiments) <= 1 {
+	if workflowData == nil || len(workflowData.Slices.Experiments.Experiments) <= 1 {
 		return false
 	}
-	return hasWeightedTrafficExperiment(workflowData.ExperimentConfigs)
+	return hasWeightedTrafficExperiment(workflowData.Slices.Experiments.Experiments)
 }
 
 // hasWeightedTrafficExperiment returns true when any declared experiment config

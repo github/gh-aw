@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,14 +138,14 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageRepo,
-		Experiments: map[string][]string{
-			"prompt_style": {"concise", "detailed"},
-		},
+		Name:       "Test Workflow",
+		WorkflowID: "my-workflow",
+		AI:         "copilot",
+		RunsOn:     "runs-on: ubuntu-latest",
+		Slices: FeatureSlices{Experiments: experiments.Config{
+			Storage:     experiments.StorageRepo,
+			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
+		}},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -172,14 +173,14 @@ func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageRepo,
-		Experiments: map[string][]string{
-			"prompt_style": {"concise", "detailed"},
-		},
+		Name:       "Test Workflow",
+		WorkflowID: "my-workflow",
+		AI:         "copilot",
+		RunsOn:     "runs-on: ubuntu-latest",
+		Slices: FeatureSlices{Experiments: experiments.Config{
+			Storage:     experiments.StorageRepo,
+			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
+		}},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -200,14 +201,14 @@ func TestBuildPushExperimentsStateJob_CacheStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageCache,
-		Experiments: map[string][]string{
-			"prompt_style": {"concise", "detailed"},
-		},
+		Name:       "Test Workflow",
+		WorkflowID: "my-workflow",
+		AI:         "copilot",
+		RunsOn:     "runs-on: ubuntu-latest",
+		Slices: FeatureSlices{Experiments: experiments.Config{
+			Storage:     experiments.StorageCache,
+			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
+		}},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -222,12 +223,11 @@ func TestBuildPushExperimentsStateJob_NoExperiments(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageRepo,
-		Experiments:        map[string][]string{},
+		Name:       "Test Workflow",
+		WorkflowID: "my-workflow",
+		AI:         "copilot",
+		RunsOn:     "runs-on: ubuntu-latest",
+		Slices:     FeatureSlices{Experiments: experiments.Config{Storage: experiments.StorageRepo}},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)

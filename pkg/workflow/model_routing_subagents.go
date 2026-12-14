@@ -516,9 +516,9 @@ func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
 		if isReservedRouterModelName(agent.model) {
 			routed = append(routed, agent)
 		}
-		for name, variants := range data.Experiments {
-			if slices.ContainsFunc(variants, isReservedRouterModelName) &&
-				RewriteExperimentsReferenceForDownstreamJobs(agent.model, map[string][]string{name: variants}) != agent.model {
+		for name, exp := range data.Slices.Experiments.Experiments {
+			if slices.ContainsFunc(exp.Variants, isReservedRouterModelName) &&
+				RewriteExperimentsReferenceForDownstreamJobs(agent.model, map[string][]string{name: exp.Variants}) != agent.model {
 				return NewValidationError("sub-agent model", agent.model, "router values are not supported as sub-agent experiment variants",
 					"Declare a literal router value or use concrete model variants.")
 			}
