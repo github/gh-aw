@@ -28,6 +28,7 @@ func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, p
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
 	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
 	return []GitHubActionStep{
 		GitHubActionStep(FormatStepWithCommandAndEnv(step, wrapAgentExecutionCommand(command), filteredEnv)),

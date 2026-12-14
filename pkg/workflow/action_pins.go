@@ -451,8 +451,34 @@ func getCachedActionPinWithPins(repo string, input engineInput, pins actionPinSe
 	return resolveCachedActionPin(repo, pinCtx, pins.effectiveCache())
 }
 
+// The implicit version selected below is resolved a second time by actionpins.
+// Keep that lookup on the same snapshot, including the embedded version fallback.
+type frozenPinResolver struct {
+	pins     map[string]ActionCacheEntry
+	resolver *ActionResolver
+}
+
+func (r frozenPinResolver) ResolveSHA(_ context.Context, repo, version string) (string, error) {
+	key := formatActionCacheKey(repo, version)
+	r.resolver.MarkCacheKeyAsUsed(key)
+	if entry, ok := r.pins[key]; ok {
+		return entry.SHA, nil
+	}
+	if sha, ok := lookupEmbeddedActionPin(repo, version); ok {
+		return sha, nil
+	}
+	return "", fmt.Errorf("no pre-batch pin for %s", key)
+}
+
 func resolveCachedActionPin(repo string, pinCtx *actionpins.PinContext, cache *ActionCache) string {
 	if pinCtx != nil && pinCtx.Resolver != nil && cache != nil {
+		if pins := cache.frozenPinView(); pins != nil {
+			if resolver, ok := pinCtx.Resolver.(*ActionResolver); ok {
+				frozen := *pinCtx
+				frozen.Resolver = frozenPinResolver{pins: pins, resolver: resolver}
+				pinCtx = &frozen
+			}
+		}
 		latestEmbedded, hasEmbedded := getLatestActionPinByRepo(repo)
 		newestVersion := semverutil.ParseVersion(latestEmbedded.Version)
 		version := latestEmbedded.Version

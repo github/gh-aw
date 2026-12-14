@@ -290,6 +290,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 	engineCommand := fmt.Sprintf("%s run %s %s", commandName, shellJoinArgs(cliArgs), promptArg)
 	engineCommand = getWorkspaceCommandPrefixFor(workflowData.EngineConfig) + engineCommand
 
+	allowedSecrets := e.GetUniversalRequiredSecretNames(workflowData)
 	firewallEnabled := isFirewallEnabled(workflowData)
 	var command string
 	if firewallEnabled {
@@ -317,13 +318,19 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			engineCommandWithPath = fmt.Sprintf("%s && %s", mcpCLIPath, engineCommandWithPath)
 		}
 
+		var excludeEnv []string
+		if enclavesEnabled(workflowData) {
+			profile := getUniversalLLMBackendProfile(e.resolveBackend(workflowData), hasCopilotRequestsWritePermission(workflowData))
+			excludeEnv = ComputeAWFExcludeEnvVarNames(workflowData, profile.coreSecretNames)
+		}
 		command = BuildAWFCommand(AWFCommandConfig{
-			EngineName:     cfg.DefaultCommandName,
-			EngineCommand:  engineCommandWithPath,
-			LogFile:        logFile,
-			Run:            workflowData,
-			UsesTTY:        false,
-			AllowedDomains: allowedDomains,
+			ExcludeEnvVarNames: excludeEnv,
+			EngineName:         cfg.DefaultCommandName,
+			EngineCommand:      engineCommandWithPath,
+			LogFile:            logFile,
+			Run:                workflowData,
+			UsesTTY:            false,
+			AllowedDomains:     allowedDomains,
 		})
 	} else if cfg.WriteTimestamp {
 		command = fmt.Sprintf("set -o pipefail\nexport no_proxy=\"${NO_PROXY:-}\"\nprintf '%%s' \"$(date +%%s%%3N)\" > %s\n%s 2>&1 | tee -a %s",
@@ -382,8 +389,8 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		"      - name: " + cfg.StepName,
 		"        id: agentic_execution",
 	}
-	allowedSecrets := e.GetUniversalRequiredSecretNames(workflowData)
 	filteredEnv := FilterEnvForSecrets(env, allowedSecrets)
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	stepLines = FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv)
 
 	steps = append(steps, GitHubActionStep(stepLines))
