@@ -5,6 +5,7 @@ package workflow
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +17,30 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDetectionExecutionSettingCoverage(t *testing.T) {
+	// Override includes selective inheritance, such as keeping blocked domains
+	// without granting the agent's allowed domains. Decide per key, not per slice.
+	inherit := []string{"runner", "token-broker", "max-turn-cache-misses"}
+	override := []string{
+		"engine", "model", "models", "connectors", "network", "sandbox", "tools", "checkout",
+		"excluded-env", "runtimes", "max-turns", "max-runs", "max-ai-credits",
+	}
+	exclude := []string{
+		"model-routing", "ambient-folders", "skip-if-decision", "max-tool-denials", "max-tool-calls",
+		"mcp-servers", "mcp-scripts", "tools.timeout", "tools.startup-timeout", "lsp", "tools.lsp",
+		"tools.cache-memory", "tools.drive-memory", "tools.comment-memory", "tools.repo-memory",
+		"tools.ledger", "tools.work-queue", "enclaves", "skills", "plugins",
+	}
+	var execution []string
+	for _, entry := range authoredWorkflowFields {
+		if entry.domain == "execution" {
+			execution = append(execution, strings.Fields(entry.keys)...)
+		}
+	}
+	assert.ElementsMatch(t, execution, slices.Concat(inherit, override, exclude),
+		"every execution setting needs exactly one detection decision: inherit, override or exclude")
+}
 
 func TestDetectionEngineRunInheritance(t *testing.T) {
 	c := NewCompiler()

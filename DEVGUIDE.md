@@ -1092,7 +1092,14 @@ root fields against the original [caps](docs/adr/87484-add-hub-struct-field-coun
 | `ImportsResult` | 69 | 18 / 18 |
 | `importAccumulator` | 69 | 15 / 15 |
 
-Lower the matching cap when removing fields. The audit found two engine
+`WorkflowData` now uses `TestWorkflowDataFieldOwnership` instead of a cap.
+Classify each field (including individual `Slices` members) as an authored
+setting, provenance, or a derived value. For each execution key, record whether
+detection inherits, overrides, or excludes it in `TestDetectionExecutionSettingCoverage`.
+Only remove entries from the awaiting-eviction list and its baseline.
+For the other structs, lower the matching cap when removing fields.
+
+The audit found two engine
 capability checks re-decoding the main settings. Both now use the typed main
 engine, leaving no raw frontmatter fallback for builders. Raw access belongs at
 the boundaries: parsing, normalization, schema checks, import discovery,
