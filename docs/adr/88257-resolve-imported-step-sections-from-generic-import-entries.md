@@ -1,7 +1,7 @@
 # ADR-88257: Resolve Imported Step Sections from Generic Import Entries
 
 **Date**: 2026-12-14\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #88251](https://github.com/github/gh-aw/issues/88251), [PR #88257](https://github.com/github/gh-aw/pull/88257), [ADR-88157](88157-resolve-imported-jobs-and-services-from-ordered-imports.md)
 
@@ -30,7 +30,7 @@ The forces are:
 4. **Share one flatten-and-convert path.** `CollectImportedMarkdownSteps` flattens a section and rejects non-list values. `prepareImportedSteps` applies sandboxed `run` expansion, typed conversion, and action pinning. Both replace code that was duplicated per section.
 5. **Delete the merged fields and their builders.** Remove the five fields from `ImportsResult` and the matching builders from `importAccumulator`. Also remove `extractOrderedStepFields`, `appendYAMLBuilderField`, and `marshalCopilotSetupStepsYAML`. Lower the caps to `maxImportsResultFields` 29 → 24 and `maxImportAccumulatorFields` 26 → 21.
 6. **Update the callers.** `validateCheckoutPersistCredentials` takes `*parser.ImportsResult` instead of a merged YAML string. `scanDoctorImportedTokens` scans step sections from Markdown frontmatters and copilot-setup steps from YAML imports. The post-steps codemod reads imported post-steps through `CollectImportedMarkdownSteps`.
-7. **Preserve ordered step values across alias resolution.** When alias resolution re-marshals frontmatter before input substitution, `handleStandardImportItem` restores the original `steps`, `pre-agent-steps`, and `post-steps` values from `item.frontmatter`. This keeps quoted `${{ github.aw.import-inputs.* }}` conditions as strings.
+7. **Preserve ordered step values across alias resolution.** When alias resolution re-marshals frontmatter before input substitution, `handleStandardImportItem` restores the original `steps`, `pre-agent-steps`, and `post-steps` values from `item.frontmatter`. This keeps quoted `${{ github.aw.import-inputs.* }}` conditions as strings. `pre-steps` stays on the same prepared frontmatter path used by the former breadth-first builder.
 
 ## Alternatives Considered
 
@@ -50,9 +50,10 @@ The forces are:
 
 - Callers must pick the correct view. Using encounter order for `steps` instead of dependency order would silently change output. Tests reduce this risk but do not remove it.
 - Hand-built `ImportsResult` values leave `DependencyOrder` at zero, so `FrontmattersInDependencyOrder()` falls back to slice order. Tests that build results manually must set the field when they depend on dependency order.
-- Lock-file output and the Wasm golden tests named in issue #88251 are not verified by this draft. The author must confirm them before the ADR moves from Draft to Accepted.
 
 **References:**
 
 - [Issue #88251](https://github.com/github/gh-aw/issues/88251)
 - [PR #88257](https://github.com/github/gh-aw/pull/88257)
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
