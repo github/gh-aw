@@ -508,6 +508,16 @@ func (c *Compiler) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
 	return len(c.buildInstallAWFForExternalDetectorStep(data)) > 0
 }
 
+// Bundled setup starts with the main Node pin before merged overrides are
+// applied. Keep this installation-only input out of detector network grants.
+func bundledDetectorInstallSteps(engine CodingAgentEngine, detector, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	install := *detector
+	if version := data.Slices.Runtimes.Main["node"].Version; version != "" {
+		install.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: version}}
+	}
+	return getEngineInstallationStepsWithPins(engine, &install, pins)
+}
+
 // buildInstallDetectionEngineForExternalDetectorStep installs the selected detection
 // engine in the external detector path so threat-detect can invoke the engine binary.
 func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
@@ -527,7 +537,7 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 	}
 
 	pins := c.pinServices()
-	installSteps := getEngineInstallationStepsWithPins(engine, threatDetectionData, pins)
+	installSteps := bundledDetectorInstallSteps(engine, threatDetectionData, data, pins)
 	filteredInstallSteps := make([]GitHubActionStep, 0, len(installSteps))
 	for _, step := range installSteps {
 		if isAWFBinaryInstallStep(step) {
