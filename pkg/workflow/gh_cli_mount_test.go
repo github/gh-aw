@@ -131,17 +131,19 @@ func TestChrootModeInAWFContainer(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			Slices: FeatureSlices{Network: NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
 				},
-			}},
-			// Explicitly set AWF sandbox type
-			Slices: FeatureSlices{Sandbox: SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					ID: "awf",
+				// Explicitly set AWF sandbox type
+				Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						ID: "awf",
+					},
 				},
-			}},
+			},
 		}
 
 		engine := NewCopilotEngine()
