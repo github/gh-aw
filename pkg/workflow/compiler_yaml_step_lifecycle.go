@@ -293,8 +293,8 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 			writeFormattedYAML(yaml, "          GH_AW_INFO_FEATURES: '%s'\n", escapedFeaturesJSON)
 		}
 	}
-	if len(data.Skills) > 0 {
-		if skillsJSON, err := json.Marshal(data.Skills); err == nil {
+	if specs := data.Slices.Skills.Specs(); len(specs) > 0 {
+		if skillsJSON, err := json.Marshal(specs); err == nil {
 			escapedSkillsJSON := strings.ReplaceAll(string(skillsJSON), "'", "''")
 			writeFormattedYAML(yaml, "          GH_AW_INFO_SKILLS: '%s'\n", escapedSkillsJSON)
 		} else {

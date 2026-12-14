@@ -36,8 +36,6 @@ type WorkflowData struct {
 	ResolvedDependencyFiles        []string          // canonical local dependency paths captured during protected verification
 	ImportedMetadataDocuments      map[string]string // compiler-resolved raw imports for JSON metadata generation
 	routingHashImports             []parser.RoutingHashImport
-	Skills                         []string // skill specs from frontmatter (owner/repo@sha or owner/repo/skill/path@sha)
-	SkillReferences                []SkillReference
 	ImportedMarkdown               string   // Only imports WITH inputs (for compile-time substitution)
 	ImportPaths                    []string // Import file paths for runtime-import macro generation (imports without inputs)
 	PromptImports                  []parser.PromptImportEntry

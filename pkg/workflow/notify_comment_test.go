@@ -288,7 +288,7 @@ func TestConclusionJobRunsForSkillInstallFailures(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		AI:          "copilot",
-		Skills:      []string{"owner/repo/skills/example@deadbeef"},
+		Slices:      testSkillSlices("owner/repo/skills/example@deadbeef"),
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 

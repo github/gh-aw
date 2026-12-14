@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
@@ -266,7 +267,7 @@ func TestCompilerMarkdownMetadataManifest(t *testing.T) {
 		RawMarkdown:            "## agent: `inline`\n---\nmodel: large\ntools: [Read]\n---\nBody",
 		CompiledPromptMarkdown: []string{"## skill: `dynamic`\n---\ndescription: __GH_AW_EXPR_TEST__\n---\nBody"},
 		MainWorkflowMarkdown:   "{{#runtime-import .github/agents/import.txt}}",
-		Skills:                 []string{"guidance"},
+		Slices:                 FeatureSlices{Skills: skills.Config{References: []skills.Reference{{Skill: "guidance"}}}},
 	}
 
 	manifest := c.collectMarkdownMetadata(data)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
 // compiler_activation_steps contains activation job step generation helpers.
@@ -220,7 +221,7 @@ func frontmatterSkillStepName(skill string, stepNumber int) string {
 }
 
 func (c *Compiler) addActivationSkillInstallSteps(ctx *activationJobBuildContext) {
-	skillRefs := activationSkillReferences(ctx.data)
+	skillRefs := ctx.data.Slices.Skills.References
 	if len(skillRefs) == 0 {
 		return
 	}
@@ -241,27 +242,12 @@ func (c *Compiler) addActivationSkillInstallSteps(ctx *activationJobBuildContext
 	c.addActivationSkillFailureCollectionStep(ctx)
 }
 
-func activationSkillReferences(data *WorkflowData) []SkillReference {
-	skillRefs := append([]SkillReference(nil), data.SkillReferences...)
-	if len(skillRefs) > 0 || len(data.Skills) == 0 {
-		return skillRefs
-	}
-	skillRefs = make([]SkillReference, 0, len(data.Skills))
-	for _, skill := range data.Skills {
-		if strings.TrimSpace(skill) == "" {
-			continue
-		}
-		skillRefs = append(skillRefs, SkillReference{Skill: skill})
-	}
-	return skillRefs
-}
-
 func (c *Compiler) addActivationSkillUpgradeStep(ctx *activationJobBuildContext) {
 	ctx.steps = append(ctx.steps, "      - name: Upgrade gh CLI for frontmatter skills\n")
 	ctx.steps = append(ctx.steps, fmt.Sprintf("        run: bash \"${RUNNER_TEMP}/gh-aw/actions/ensure_gh_cli_min_version.sh\" \"%s\"\n", constants.GhSkillsMinVersion))
 }
 
-func (c *Compiler) addActivationSingleSkillInstallStep(ctx *activationJobBuildContext, skillRef SkillReference, stepNumber int, engineID, skillInstallAgentName, skillDir string) {
+func (c *Compiler) addActivationSingleSkillInstallStep(ctx *activationJobBuildContext, skillRef skills.Reference, stepNumber int, engineID, skillInstallAgentName, skillDir string) {
 	tokenExpr := c.resolveFrontmatterSkillToken(ctx, skillRef, stepNumber)
 	ctx.steps = append(ctx.steps, fmt.Sprintf("      - name: %s\n", frontmatterSkillStepName(skillRef.Skill, stepNumber)))
 	ctx.steps = append(ctx.steps, "        env:\n")
@@ -277,7 +263,7 @@ func (c *Compiler) addActivationSingleSkillInstallStep(ctx *activationJobBuildCo
 	ctx.steps = append(ctx.steps, generateGitHubScriptWithRequire("install_frontmatter_skills.cjs"))
 }
 
-func (c *Compiler) resolveFrontmatterSkillToken(ctx *activationJobBuildContext, skillRef SkillReference, stepNumber int) string {
+func (c *Compiler) resolveFrontmatterSkillToken(ctx *activationJobBuildContext, skillRef skills.Reference, stepNumber int) string {
 	tokenExpr := c.resolveActivationToken(ctx.data)
 	if skillRef.GitHubToken != "" {
 		tokenExpr = skillRef.GitHubToken
