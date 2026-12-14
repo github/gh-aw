@@ -109,7 +109,7 @@ func TestValidateReleaseChecksumPins(t *testing.T) {
 	t.Parallel()
 	require.NoError(t, NewCompiler().validateReleaseIntegrityPins(releasePinnedWorkflowData()))
 	defaultEngine := releasePinnedWorkflowData()
-	defaultEngine.EngineConfig.ID = ""
+	defaultEngine.EngineConfig.ID = NewCompiler().engineRegistry.GetDefaultEngine().GetID()
 	defaultEngine.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{
 		Version: "1.0.100", ChecksumsSHA256: testEngineChecksumsPin,
 	}

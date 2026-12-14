@@ -21,7 +21,7 @@ func systemPromptMode(input engineInput) string {
 	if data == nil {
 		return ""
 	}
-	mode, _ := data.Slices.WorkflowPolicy.Features[systemPromptFeature].(string)
+	mode, _ := data.features[systemPromptFeature].(string)
 	return mode
 }
 

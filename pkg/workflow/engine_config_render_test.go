@@ -90,7 +90,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 	// Verify the config step is present in the output.
 	assert.Contains(t, result, configStepName, "config step name should appear in YAML output")
 
-	// Verify step ordering: the config step must appear before the Copilot execution step.
+	// The config step must appear before the execution step.
 	configIdx := strings.Index(result, configStepName)
 	execIdx := strings.Index(result, "config-renderer-exec")
 	require.GreaterOrEqual(t, configIdx, 0, "config step should be present in output")
@@ -99,7 +99,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 		"engine config step must appear before the AI execution step")
 }
 
-// TestGenerateMainJobSteps_NoConfigSteps verifies that when config steps is nil
+// TestGenerateMainJobSteps_NoConfigSteps verifies that when config steps are nil
 // the YAML output is unaffected (no spurious steps or errors).
 func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 	compiler := NewCompiler()

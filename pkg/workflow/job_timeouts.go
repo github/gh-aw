@@ -92,7 +92,7 @@ func resolveExecutionStepTimeoutValue(data *EngineRun) string {
 // expression.
 func awfEnforcedAgentTimeoutMinutes(input engineInput) int {
 	data := engineSettings(input)
-	if data == nil || workflowRunPhase(data) == runPhaseDetection || data.Slices.WorkflowPolicy.UseSamples || !isFirewallEnabled(data) {
+	if data == nil || workflowRunPhase(data) == runPhaseDetection || data.skipTimeoutHeadroom || !isFirewallEnabled(data) {
 		return 0
 	}
 	return resolveAWFAgentTimeoutMinutes(data, getFirewallConfig(data))

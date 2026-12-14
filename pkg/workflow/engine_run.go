@@ -18,7 +18,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
@@ -63,6 +62,8 @@ type EngineRun struct {
 	ContainerPinMappings           map[string]string
 	admissionOutputs               bool
 	creditExpression               string
+	skipTimeoutHeadroom            bool
+	features                       map[string]any
 	otlpEnabled                    bool
 	promptIsolation                string
 	SkipQuestions                  []string
@@ -71,22 +72,21 @@ type EngineRun struct {
 }
 
 type engineRunSlices struct {
-	ModelPolicy    modelpolicy.Resolved
-	Network        NetworkPermissions
-	Sandbox        SandboxConfig
-	Budgets        budgets.Config
-	Enclaves       enclaves.Config
-	ExcludedEnv    excludedenv.Config
-	Experiments    experiments.Config
-	LSP            lsp.Resolved
-	MCPScripts     mcpscripts.Config
-	Memory         memory.Config
-	Plugins        plugins.Config
-	Runner         runner.Config
-	Runtimes       runtimes.Resolved
-	TokenBroker    tokenbroker.Resolved
-	WorkflowPolicy workflowpolicy.Resolved
-	WorkQueue      workqueueslice.Resolved
+	ModelPolicy modelpolicy.Resolved
+	Network     NetworkPermissions
+	Sandbox     SandboxConfig
+	Budgets     budgets.Config
+	Enclaves    enclaves.Config
+	ExcludedEnv excludedenv.Config
+	Experiments experiments.Config
+	LSP         lsp.Resolved
+	MCPScripts  mcpscripts.Config
+	Memory      memory.Config
+	Plugins     plugins.Config
+	Runner      runner.Config
+	Runtimes    runtimes.Resolved
+	TokenBroker tokenbroker.Resolved
+	WorkQueue   workqueueslice.Resolved
 }
 
 // Shared policy checks run during workflow validation as well as rendering.
@@ -125,11 +125,12 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		StrictMode: data.StrictMode, AllowActionRefs: data.AllowActionRefs, GHES: data.GHES,
 		ActionPinPrefixes: data.ActionPinPrefixes, ActionPinSourceVersions: data.ActionPinSourceVersions,
 		SkipQuestions: s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
+		features: s.WorkflowPolicy.Features, skipTimeoutHeadroom: s.WorkflowPolicy.UseSamples,
 		Slices: engineRunSlices{
 			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
 			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments, LSP: s.LSP,
 			MCPScripts: s.MCPScripts, Memory: s.Memory, Plugins: s.Plugins, Runner: s.Runner,
-			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkflowPolicy: s.WorkflowPolicy, WorkQueue: s.WorkQueue,
+			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkQueue: s.WorkQueue,
 		},
 	}
 	run.Slices.ModelPolicy.AdaptiveRouting = adaptiveRoutingActive(data)
@@ -262,10 +263,11 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 		Jobs:         data.Jobs, Permissions: data.Permissions, TimeoutMinutes: "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
 		ContainerPinMappings: maps.Clone(data.ContainerPinMappings), admissionOutputs: admissionBudgetOutputsEnabled(data),
 		Slices: engineRunSlices{
-			Sandbox:        SandboxConfig{Agent: agent},
-			Network:        NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
-			WorkflowPolicy: data.Slices.WorkflowPolicy, TokenBroker: data.Slices.TokenBroker, Runner: data.Slices.Runner,
+			Sandbox:     SandboxConfig{Agent: agent},
+			Network:     NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
+			TokenBroker: data.Slices.TokenBroker, Runner: data.Slices.Runner,
 		},
+		features: data.Slices.WorkflowPolicy.Features,
 	}
 	if fw := run.Slices.Network.Firewall; fw != nil {
 		agent.Version = fw.Version

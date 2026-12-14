@@ -73,7 +73,6 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 				if line != "" {
 					steps = append(steps, line+"\n")
 				}
-
 			}
 		} else {
 			threatLog.Printf("Failed to generate MCP setup for Codex detection; OpenAI proxy configuration may be incomplete: %v", err)
@@ -204,7 +203,7 @@ func (c *Compiler) generateDetectorCodexSetup(yaml *strings.Builder, codex *Code
 	pins := c.pinServices()
 	run.Slices.Sandbox = sandboxWithGatewayDefaults(run)
 	images := collectRunDockerImages(nil, run, inventory, c.actionMode, pins)
-	generateDownloadDockerImagesStep(yaml, images, string(run.Slices.WorkflowPolicy.DockerImagePullPolicy))
+	generateDownloadDockerImagesStep(yaml, images, dockerImagePullPolicy(inventory))
 	step, err := codex.renderConfigurationStep(run, nil, false)
 	if err != nil {
 		return err

@@ -221,6 +221,8 @@ on: push
 
 	// Should default to copilot
 	assert.Equal(t, "copilot", result.engineSetting)
+	require.NotNil(t, result.engineConfig)
+	assert.Equal(t, result.engineSetting, result.engineConfig.ID)
 }
 
 func TestSetupEngineAndImports_DefaultMaxTurnsFromEnv(t *testing.T) {
