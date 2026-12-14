@@ -73,7 +73,7 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 	if config.Run != nil && workflowRunPhase(config.Run) == runPhaseDetection {
 		// Apply the detector policy after engine-specific domain assembly so
 		// custom targets and tool defaults cannot expand the emitted allow-list.
-		config.AllowedDomains = threatDetectionAllowedDomains(config.EngineName, config.Run)
+		config.AllowedDomains = threatDetectionAllowedDomains(config.EngineName)
 	}
 	awfHelpersLog.Printf("Building AWF command for engine: %s", config.EngineName)
 	if err := validateAWFCommandConfig(config); err != nil {

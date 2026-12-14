@@ -178,7 +178,6 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 	days := 7
 	data.EngineConfig.Cooldown = &days
 	c := NewCompiler()
-	assert.Contains(t, strings.Join(c.buildDetectionEngineExecutionStep(data), ""), "--cooldown-days 0")
 	assert.Contains(t, strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), ""), "--cooldown-days 0")
 	assert.NotContains(t, strings.Join(evalsDecisionSteps(c, data), ""), "--cooldown-days")
 	cloned := cloneThreatDetectionEngineConfig(nil, "copilot", &EngineConfig{ID: "pi", Cooldown: &days})

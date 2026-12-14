@@ -1,6 +1,6 @@
 ---
 emoji: "🔎"
-description: Daily analysis of detection jobs to identify misconfigured workflows and compare performance between regular runs and runs using the gh-aw detection feature
+description: Daily analysis of detection job execution, failures, and performance
 on:
   schedule:
     - cron: "05 23 * * *" # Offset from other nightly scheduled workflows
@@ -42,7 +42,9 @@ evals:
 
 # Detection Analysis Report
 
-You are the Detection Analysis Agent. Your goal is to analyze the last 24 hours of agentic workflow runs, identify misconfigured workflows related to the `gh-aw-detection` feature, and produce a comparison chart between regular runs and detection-enabled runs.
+You are the Detection Analysis Agent. Your goal is to analyze the last 24 hours of agentic workflow runs, identify detection failures, and compare runs with a detection job against runs without one. Classify each run from its own execution evidence, preserving historical records.
+
+Read the report, no-op, chart, and historical-trending sections below before publishing. Publish the evidence-backed comparison as a discussion using the configured safe-output; call `noop` when the window contains no runs. Mark new metrics `classification_version: 2`. Preserve existing history entries exactly: never relabel or aggregate old feature-flag groups with the new job-presence groups.
 
 ## Current Context
 
@@ -51,9 +53,9 @@ You are the Detection Analysis Agent. Your goal is to analyze the last 24 hours 
 
 ## 📊 Detection Comparison Chart
 
-Generate a comparison chart showing how detection-enabled runs differ from regular runs:
+Generate a comparison chart for runs with and without a detection job. Report skipped, cancelled, custom-only, and unknown runs separately:
 
-1. **Detection Feature Comparison**: A side-by-side grouped bar chart with two groups — "Regular Runs" (`gh-aw-detection: false`, i.e. the feature was explicitly opted out) and "Detection Runs" (`gh-aw-detection` enabled, which is the default when the flag is absent) — plotting these metrics for each group:
+1. **Detection Job Comparison**: A side-by-side grouped bar chart with "No Detection Job" and "Detection Job Present", plotting these metrics for each group:
    - Total run count (left y-axis)
    - Success rate % (right y-axis, line overlay)
    - Average token usage (secondary chart or annotation)
@@ -70,7 +72,7 @@ Upload the chart using the `upload_asset` safe-output tool with the absolute pat
 
 {{#runtime-import? shared/aw-logs-24h-fetch-prompt.md}}
 
-Each run's `aw_info.json` contains `features["gh-aw-detection"]` (boolean), `status`, `total_tokens`, and `engine_id`. Use `features.gh-aw-detection` directly — do not infer detection status from `.lock.yml` files. Note that the key is only present when the workflow sets it explicitly; when it is missing, detection is **enabled** (the default).
+Use `aw_info.json` for the run's compiler version, engine, and authored features, and `run_summary.json` plus detection artifacts for execution evidence. `features.gh-aw-detection` is deprecated and ignored by current compilers. On older pinned locks, `false` selected inline detection; it never meant detection was disabled. Never classify a run solely from this flag or from today's workflow source.
 
 Each run's `run_summary.json` contains `job_details`, an array of `{name, conclusion, steps: [{name, status, conclusion}]}` for every GitHub Actions job in the run (e.g. `agent`, `detection`, `activation`). Use this for step-level failure attribution in Rule 3 below.
 
@@ -78,21 +80,18 @@ Each run's `run_summary.json` contains `job_details`, an array of `{name, conclu
 
 In a single pass over the run directories at `/tmp/gh-aw/aw-mcp/logs`, classify and aggregate all runs:
 
-**Classify each run** using `features.gh-aw-detection` from `aw_info.json`. The `gh-aw-detection` feature is **enabled by default**, so an absent or unset value means detection is enabled:
-- **Detection-enabled**: value is `true`, absent, or unset
-- **Regular**: value is explicitly `false`
+**Classify each run** from its recorded jobs and artifacts:
+- **Detection job present**: a detection job exists in complete `job_details`, including skipped or cancelled jobs. Record its execution status separately; presence does not prove a scan completed.
+- **No detection job**: a complete job listing establishes that no detection job was generated. This can be intentional (`threat-detection: false`, `enabled: false`, or no applicable safe outputs).
+- **Unknown**: job evidence is missing or incomplete. Exclude these runs from the comparison and report their count.
 
-Collect per-run: `workflow_name`, `status`, `total_tokens`, `engine_id`, `detection_enabled`, and (from `run_summary.json.job_details`) the `agent` job's `conclusion` and the `detection` job's `conclusion`.
+Record the detector implementation separately when evidence supports it: bundled, historical inline, custom-only, or unknown. Use recorded step names, structured verdicts, execution evidence, and the run's pinned compiler/lock revision if needed. A `detection.log` filename alone does not identify the implementation. Do not treat skipped detection, missing verdicts, or tool errors as clean results.
 
-**Flag a workflow as misconfigured** when any of the following apply:
-1. `gh-aw-detection: false` on a workflow with >3 total runs in the last 7 days
-2. Run has detection enabled **and** the `detection` job in `job_details` itself has a failing `conclusion` (e.g. `failure`) — i.e. the detection job actually ran and a detection-specific step errored. Use `job_details` to attribute the failure precisely:
-   - Look up the `agent` and `detection` jobs by name in `job_details`.
-   - If the `agent` job is absent from `job_details` or has `conclusion: "skipped"`/`"cancelled"` (consistent with `TokenUsage: 0` and `ErrorCount: 0` in the run summary), the agent job never executed — this is **not** a detection-step failure; do not flag under rule 2 (it may indicate a trigger/permission issue worth noting separately, but is out of scope for this rule).
-   - Only flag rule 2 when the `detection` job (or a step within it) itself shows a failing conclusion in `job_details`. This job-level conclusion is the sole signal for rule 2 — do not fall back to `TokenUsage`/`ErrorCount` heuristics, which cannot distinguish a detection-step failure from an agent job that never started.
-3. Workflow alternates between detection-enabled and detection-disabled within the 24h window
+Collect per-run: `workflow_name`, `status`, `total_tokens`, `engine_id`, `detection_job_present`, `detector_implementation`, and the agent/detection job conclusions. For chart compatibility, `regular_*` metrics now mean confirmed **no detection job**, and `detection_*` mean **detection job present**. Include `classification_version: 2` in new metrics.
 
-Do **not** flag a workflow merely because it lacks an explicit `gh-aw-detection: true` entry — that is the default configuration for most workflows and is not a misconfiguration.
+**Investigate a workflow** when its detection job or one of its steps fails, or conclusion reports a detection warning/failure despite a successful job. Distinguish threat findings from missing/malformed verdicts, harness failures, and preparation failures. If the agent never executed, report that separately rather than attributing it to detection. Explain changes in detector presence or implementation using each run's recorded configuration before calling them misconfiguration.
+
+Do not flag the presence, absence, or value of `features.gh-aw-detection` as a detection failure. A deprecated declaration may be recommended for removal, but it does not disable detection.
 
 For each misconfigured workflow, record: `workflow_name`, `misconfiguration_type`, `run_count`, `example_run_id`, `recommended_fix`.
 
@@ -100,6 +99,8 @@ For each misconfigured workflow, record: `workflow_name`, `misconfiguration_type
 
 ```json
 {
+  "classification_version": 2,
+  "unknown_runs": <count>,
   "regular_runs": <count>,
   "detection_runs": <count>,
   "regular_success_rate": <percent>,
@@ -111,6 +112,8 @@ For each misconfigured workflow, record: `workflow_name`, `misconfiguration_type
   "misconfigured_count": <count>
 }
 ```
+
+<!-- instruction-prefix-end -->
 
 ### Step 5 — Generate Chart
 
@@ -137,8 +140,9 @@ Publish a discussion using the configured safe-output. Structure the body as:
 ### Summary
 - Window evaluated: last 24 full hours (UTC)
 - Total runs analyzed: N
-- Detection-enabled runs: N (X%)
-- Regular runs: N (Y%)
+- Detection job present: N (X%), including skipped/cancelled counts
+- No detection job: N (Y%)
+- Unknown classification: N
 - Misconfigured workflows found: N
 
 > [!WARNING] if any misconfigured workflows were found, else > [!NOTE]
@@ -200,10 +204,12 @@ mkdir -p /tmp/gh-aw/cache-memory/trending/detection-metrics
 Read `/tmp/gh-aw/python/data/metrics.json` and append one JSON line to `/tmp/gh-aw/cache-memory/trending/detection-metrics/history.jsonl`:
 
 ```json
-{"timestamp": "<ISO-8601 UTC>", "regular_runs": N, "detection_runs": N, "regular_success_rate": X.X, "detection_success_rate": X.X, "regular_avg_tokens": X, "detection_avg_tokens": X, "misconfigured_count": N}
+{"timestamp": "<ISO-8601 UTC>", "classification_version": 2, "unknown_runs": N, "regular_runs": N, "detection_runs": N, "regular_success_rate": X.X, "detection_success_rate": X.X, "regular_avg_tokens": X, "detection_avg_tokens": X, "misconfigured_count": N}
 ```
 
-If the history file has ≥7 entries, generate a 30-day trend chart at `/tmp/gh-aw/python/charts/detection_trend.png`:
-- Line chart: `regular_runs` vs. `detection_runs` per day for the last 30 days
+Preserve existing history entries exactly. Entries without `classification_version: 2` used the old feature-flag grouping; do not relabel them, rewrite them, or aggregate them with version 2 metrics. Show them in a separately labelled legacy series if needed.
+
+If the history file has ≥7 version 2 entries, generate a 30-day trend chart at `/tmp/gh-aw/python/charts/detection_trend.png`:
+- Line chart: version 2 `regular_runs` (No Detection Job) vs. `detection_runs` (Detection Job Present) per day for the last 30 days
 - Shaded area band for the detection success rate
 - Style: seaborn whitegrid, 12×7 inches, 150 DPI

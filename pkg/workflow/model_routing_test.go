@@ -116,7 +116,6 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 			compiler := NewCompiler()
 			for path, build := range map[string]func(*WorkflowData) []string{
 				"external": compiler.buildExternalDetectorExecutionStep,
-				"inline":   compiler.buildDetectionEngineExecutionStep,
 			} {
 				t.Run(path, func(t *testing.T) {
 					steps := strings.Join(build(data), "")
@@ -883,7 +882,6 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 			compiler := NewCompiler()
 			for name, build := range map[string]func(*WorkflowData) []string{
 				"external": compiler.buildExternalDetectorExecutionStep,
-				"inline":   compiler.buildDetectionEngineExecutionStep,
 			} {
 				t.Run(name, func(t *testing.T) {
 					steps := strings.Join(build(data), "")

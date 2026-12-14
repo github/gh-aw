@@ -496,24 +496,6 @@ func TestEmbeddedDomainSets(t *testing.T) {
 		"legacy network.allowed threat-detection alias uses the single engine default definition")
 }
 
-func TestGetThreatDetectionAllowedDomains(t *testing.T) {
-	// With empty network permissions the result equals the sorted detection domains
-	result := GetThreatDetectionAllowedDomains(&NetworkPermissions{Allowed: []string{}})
-	assert.NotEmpty(t, result, "GetThreatDetectionAllowedDomains should return non-empty string")
-
-	assert.NotContains(t, result, "api.githubcopilot.com", "Detection model traffic must use the API proxy")
-
-	assert.NotContains(t, result, "registry.npmjs.org", "Detection domains must not include npm registry without opt-in")
-
-	// Must NOT include raw GitHub downloads
-	assert.NotContains(t, result, "raw.githubusercontent.com", "Detection domains must not include raw.githubusercontent.com")
-	assert.NotContains(t, result, "telemetry.enterprise.githubcopilot.com", "Detection domains must not include vendor telemetry by default")
-
-	// Must NOT include ecosystem-expansion domains (no tools/runtimes passed for detection)
-	assert.NotContains(t, result, "pypi.org", "Detection domains must not include Python ecosystem domains")
-	assert.NotContains(t, result, "archive.ubuntu.com", "Detection domains must not include Ubuntu apt domains")
-}
-
 func TestCodexDefaultDomains(t *testing.T) {
 	// Verify that expected Codex domains are present
 	expectedDomains := []string{
