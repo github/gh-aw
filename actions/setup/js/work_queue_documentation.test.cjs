@@ -31,8 +31,8 @@ function backticked(cell) {
   return [...cell.matchAll(/`([^`]+)`/g)].map(([, value]) => value);
 }
 
-describe("work-queue v5 documentation", () => {
-  it("documents the version-5 work-queue tool in the generated frontmatter reference", () => {
+describe("work-queue v6 documentation", () => {
+  it("documents the version-6 work-queue tool in the generated frontmatter reference", () => {
     const source = readRepositoryFile("docs/src/content/docs/reference/frontmatter-full.md");
     const start = source.indexOf("  # Read the version-5 activation snapshot");
     expect(start).toBeGreaterThan(-1);
@@ -44,10 +44,10 @@ describe("work-queue v5 documentation", () => {
     expect(queue).not.toMatch(/version-3|installed/i);
   });
 
-  it("keeps the specification tables in sync with the v5 replay contract", () => {
+  it("keeps the specification tables in sync with the v6 replay contract", () => {
     const spec = readRepositoryFile(specificationPath);
-    expect(PROTOCOL_VERSION).toBe(5);
-    expect(spec).toContain('{"version":5,');
+    expect(PROTOCOL_VERSION).toBe(6);
+    expect(spec).toContain('{"version":6,');
 
     for (const [kind, [required, optional]] of Object.entries(OP_FIELDS)) {
       const [, requiredCell, optionalCell] = tableRow(spec, kind);
@@ -85,7 +85,7 @@ describe("work-queue v5 documentation", () => {
     }
   });
 
-  it("describes only the v5 time-free protocol", () => {
+  it("describes only the v6 one-clock protocol", () => {
     for (const file of queueDocs) {
       const source = readRepositoryFile(file);
       const stale = source.split("\n").filter(line => REMOVED_V3.test(line));
@@ -93,8 +93,7 @@ describe("work-queue v5 documentation", () => {
     }
     const reference = readRepositoryFile(referencePath);
     expect(reference).toContain("Git-backed");
-    expect(reference).toContain("No decision reads a clock");
-    expect(readRepositoryFile(specificationPath)).toContain("replay MUST NOT read it");
+    expect(readRepositoryFile(specificationPath)).toContain("One clock.");
   });
 
   it("separates published docs and specifications from bounded agent instructions", () => {
@@ -123,7 +122,7 @@ describe("work-queue v5 documentation", () => {
       "Standalone seeding is unsupported",
       "Repository access rules are GitHub's responsibility",
       "`max_attempts`",
-      "No clocks",
+      "One clock",
     ]) {
       expect(instructions).toContain(invariant);
     }

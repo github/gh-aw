@@ -26,13 +26,14 @@ const {
   validateTracker,
   validateWork,
   workDefinition,
+  hasFailedDependency,
 } = require("./work_queue_graph.cjs");
 
-/** @type {5} */
-const PROTOCOL_VERSION = 5;
+/** @type {6} */
+const PROTOCOL_VERSION = 6;
 
 const CLAIM_CANCELLATION_REASONS = ["worker_failed", "worker_terminated", "launch_failed", "run_terminal", "run_missing", "operator"];
-const WORK_CANCELLATION_REASONS = ["attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete"];
+const WORK_CANCELLATION_REASONS = ["attempts_exhausted", "operator", "tracker_closed", "worker_contract_obsolete", "deadline_exceeded", "dependency_failed"];
 const RELEASE_REASONS = ["launch_failed", "worker_terminated", "run_terminal", "run_missing", "operator"];
 // The worker revision a dispatcher recorded for its launched run: a full Git object ID.
 const LAUNCH_REVISION = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -93,7 +94,7 @@ const LAUNCH_FIELDS = fields("LaunchRecord");
 /**
  * @typedef {{role: string, repository: string, workflow?: string, run_id?: string, run_attempt?: number}} QueueActor
  * @typedef {{id: string, kind: string, parameters: Record<string, any>}} QueueRequest
- * @typedef {{version: 5, id: string, previous: string | null, request: QueueRequest, actor: QueueActor, at: number, operations: Array<Record<string, any>>}} QueueCommit
+ * @typedef {{version: 6, id: string, previous: string | null, request: QueueRequest, actor: QueueActor, at: number, operations: Array<Record<string, any>>}} QueueCommit
  */
 
 function sha256(text) {
@@ -268,10 +269,14 @@ function authorizeOperation(commit, operation) {
   if (operation.kind === "Work" && kind !== "finish" && Object.hasOwn(operation, "continuation")) throw queueError("request_invalid", `${kind} cannot carry a continuation`);
 }
 
-/** @returns {QueueCommit} */
-function validateCommit(commit) {
+/**
+ * @param {any} commit
+ * @param {number} [version]
+ * @returns {QueueCommit}
+ */
+function validateCommit(commit, version = PROTOCOL_VERSION) {
   if (!commit || typeof commit !== "object" || Array.isArray(commit)) throw queueError("ledger_invalid", "QueueCommit must be an object");
-  if (commit.version !== PROTOCOL_VERSION) throw queueError("unsupported_protocol", "work queue protocol v5 required; run the v3 converter");
+  if (commit.version !== version) throw queueError("unsupported_protocol", "work queue protocol v6 required; the next dispatcher, producer or maintenance run converts the ledger");
   closed(commit, ...COMMIT_FIELDS, "QueueCommit");
   identity(commit.id, "commit ID");
   if (commit.previous !== null) identity(commit.previous, "predecessor");
@@ -467,6 +472,11 @@ function applyWorkCancellation(state, operation, commit) {
     const claim = state.claims.get(operation.claim_id);
     if (!claim || claim.work_id !== work.work_id || claim.state !== "cancelled") throw queueError("claim_scope_invalid", "WorkCancellation must name this Work's cancelled Claim");
   }
+  if (operation.reason === "deadline_exceeded") {
+    if (!Object.hasOwn(work, "deadline") || commit.at < work.admitted_at + work.deadline * 60000) throw queueError("request_invalid", "Work is not past its deadline");
+  } else if (operation.reason === "dependency_failed") {
+    if (!hasFailedDependency(state, work)) throw queueError("request_invalid", "Work has no cancelled predecessor");
+  }
   work.cancellation_reason = operation.reason;
   work.cancellation_commit_id = commit.id;
   setWorkState(state, work, "cancelled");
@@ -541,7 +551,7 @@ function applyOperation(state, operation, commit, ordinal, index) {
     case "Work":
       if (commit.request.kind === "finish") admitContinuation(state, commit, index);
       if (!state.works.has(operation.work_id)) {
-        const work = { ...operation, state: "available", position: { commit: ordinal, operation: index }, attempts: 0 };
+        const work = { ...operation, state: "available", position: { commit: ordinal, operation: index }, attempts: 0, admitted_at: commit.at };
         state.works.set(work.work_id, work);
         state.workCreators.set(work.work_id, commit.actor);
         trackAdmittedWork(state, work);
@@ -583,12 +593,14 @@ function applyOperation(state, operation, commit, ordinal, index) {
 }
 
 /**
- * Apply one validated commit to the projection in place. Replay never reads `at`.
+ * Apply one validated commit to the projection in place. Replay reads `at` only
+ * for Work admission and `deadline_exceeded`.
  * @param {QueueState} state
  * @param {QueueCommit} commit
+ * @param {number} [version]
  */
-function applyCommit(state, commit) {
-  validateCommit(commit);
+function applyCommit(state, commit, version = PROTOCOL_VERSION) {
+  validateCommit(commit, version);
   if (commit.operations.some(operation => operation.kind === "Checkpoint")) throw queueError("checkpoint_invalid", "a Checkpoint must be the sole first line of the log");
   if (commit.previous !== (state.tip || null)) throw queueError("ledger_invalid", "commit does not extend the causal tip");
   if (!state.tip) {
@@ -699,10 +711,12 @@ function recordEffects(effects) {
 /**
  * Restore a checkpoint into fresh mutable records (like `cloneState`), so replaying the same
  * commit objects again, or serializing them afterwards, still sees the checkpoint as written.
- * @param {QueueCommit} commit @returns {QueueState}
+ * @param {QueueCommit} commit
+ * @param {number} [version]
+ * @returns {QueueState}
  */
-function restoreCheckpointState(commit) {
-  validateCommit(commit);
+function restoreCheckpointState(commit, version = PROTOCOL_VERSION) {
+  validateCommit(commit, version);
   const invalid = message => queueError("checkpoint_invalid", message);
   if (commit.previous !== null || commit.request.kind !== "checkpoint" || commit.operations.length !== 1) throw invalid("a checkpoint must be the sole operation of a root commit");
   const operation = commit.operations[0];
@@ -717,7 +731,8 @@ function restoreCheckpointState(commit) {
   const state = newState();
   state.repository = snapshot.repository;
   for (const [id, record] of Object.entries(snapshot.works)) {
-    closed(record, ...WORK_RECORD_FIELDS, "checkpoint Work", "checkpoint_invalid");
+    const [workRecordRequired, workRecordOptional] = WORK_RECORD_FIELDS;
+    closed(record, version === 5 ? workRecordRequired.filter(field => field !== "admitted_at") : workRecordRequired, workRecordOptional, "checkpoint Work", "checkpoint_invalid");
     for (const field of ["claim_id", "completion_id", "cancellation_commit_id", "tracker_update"]) if (Object.hasOwn(record, field)) identity(record[field], field);
     if (Object.hasOwn(record, "cancellation_reason")) reason(record.cancellation_reason, WORK_CANCELLATION_REASONS, "Work");
     if (Object.hasOwn(record, "effects")) recordEffects(record.effects);
@@ -727,6 +742,7 @@ function restoreCheckpointState(commit) {
     if (record.work_id !== id || !WORK_STATES.includes(record.state) || !Number.isSafeInteger(record.attempts) || record.attempts < 0) throw invalid("checkpoint Work record is inconsistent");
     integer(record.position.commit, 0, snapshot.commits - 1, "Work position commit");
     integer(record.position.operation, 0, OPERATIONS_PER_COMMIT - 1, "Work position operation");
+    if (version !== 5) integer(record.admitted_at, 0, Number.MAX_SAFE_INTEGER, "Work admission time");
     if ((record.state === "claimed") !== Object.hasOwn(record, "claim_id") && record.state !== "completed") throw invalid("only claimed or completed Work names a Claim");
     if ((record.state === "completed") !== Object.hasOwn(record, "completion_id") || (record.state === "completed") !== Object.hasOwn(record, "effects")) throw invalid("completed Work carries its completion");
     if ((record.state === "cancelled") !== Object.hasOwn(record, "cancellation_reason")) throw invalid("cancelled Work carries its reason");
@@ -797,17 +813,18 @@ function restoreCheckpointState(commit) {
 }
 
 /**
- * Replay a v5 log in causal (file) order. A Checkpoint may only be line 1.
+ * Replay a v6 log in causal (file) order. A Checkpoint may only be line 1.
  * @param {unknown[]} transactions
+ * @param {{version?: number}} [options]
  * @returns {QueueState}
  */
-function replayTransactions(transactions) {
+function replayTransactions(transactions, { version = PROTOCOL_VERSION } = {}) {
   if (!Array.isArray(transactions)) throw queueError("ledger_invalid", "transactions must be an array");
   let state = newState();
   for (const [index, commit] of transactions.entries()) {
     // prettier-ignore
-    if (index === 0 && isCheckpointCommit(commit)) state = restoreCheckpointState(/** @type {QueueCommit} */ (commit));
-    else applyCommit(state, /** @type {QueueCommit} */ (commit));
+    if (index === 0 && isCheckpointCommit(commit)) state = restoreCheckpointState(/** @type {QueueCommit} */ (commit), version);
+    else applyCommit(state, /** @type {QueueCommit} */ (commit), version);
   }
   return projectStats(state);
 }
@@ -841,10 +858,14 @@ function parseTransactionRecords(contents) {
   return records;
 }
 
-function replayTransactionLog(contents) {
+/**
+ * @param {string} contents
+ * @param {{version?: number}} [options]
+ * @returns {QueueState}
+ */
+function replayTransactionLog(contents, { version = PROTOCOL_VERSION } = {}) {
   log.debug("ledger.replay.start");
-  const state = replayTransactions(parseTransactionRecords(contents));
-  log.debug("ledger.replay.complete", { transactions: state.transactions.length, works: state.works.size, claims: state.claims.size });
+  const state = replayTransactions(parseTransactionRecords(contents), { version });
   return state;
 }
 

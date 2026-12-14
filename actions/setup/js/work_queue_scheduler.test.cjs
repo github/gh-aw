@@ -60,3 +60,28 @@ describe("worker assignments", () => {
     expect(() => assignmentForDispatch(state, "d_missing")).toThrow(expect.objectContaining({ code: "dispatch_missing" }));
   });
 });
+
+describe("garbage collection planning", () => {
+  it("selects expired and transitively unreachable available Work of one pool only", () => {
+    const { garbageWork } = require("./work_queue_scheduler.cjs");
+    const a = h.work("a", { deadline: 1 });
+    const b = h.work("b", { depends_on: [{ kind: "work", work_id: a.work_id }] });
+    const c = h.work("c", { depends_on: [{ kind: "work", work_id: b.work_id }] });
+    const fresh = h.work("fresh", { deadline: 10 });
+    const noDeadline = h.work("plain");
+    const claimedExpired = h.work("claimed", { deadline: 1, priority: 1 });
+    const otherPool = h.work("other", { graph_id: "other", pool: "other", deadline: 1 });
+    let log = h.commit([], h.producer, "submit", { work_ids: [a, b, c, fresh, noDeadline, claimedExpired, otherPool].map(w => w.work_id) }, [a, b, c, fresh, noDeadline, claimedExpired, otherPool], 1000);
+    // Claim claimedExpired so it is in state "claimed" (must not be collected even past its deadline).
+    log = h.dispatchNext(log, { max_claims: 1, max_dispatches: 1, concurrency: 1 }).log;
+    const state = replayTransactions(log);
+    expect(state.works.get(claimedExpired.work_id).state).toBe("claimed");
+
+    expect(garbageWork(state, "default", 60999)).toEqual({ expired: [], unreachable: [] });
+    expect(garbageWork(state, "default", 61000)).toEqual({
+      expired: [a.work_id],
+      unreachable: [b.work_id, c.work_id],
+    });
+    expect(garbageWork(state, "other", 61000)).toEqual({ expired: [otherPool.work_id], unreachable: [] });
+  });
+});

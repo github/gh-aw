@@ -6,7 +6,7 @@ const { actorFromContext, policyAllowsWorker, poolEnv, readWorkQueuePolicyEnv, v
 
 const context = { repo: { owner: "octo", repo: "queue" }, runId: 4242, runAttempt: 2 };
 const env = () => ({
-  version: 5,
+  version: 6,
   pending_limit: 30,
   issues: { label: "work", title_prefix: "[work queue]", orphaned_after_days: 30 },
   effect_scope: "octo/queue",
@@ -115,7 +115,16 @@ describe("compiled policy environment", () => {
     expect(readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY: text })).toEqual(env());
     const middle = Math.floor(text.length / 2);
     expect(readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY_PARTS: "2", GH_AW_WORK_QUEUE_POLICY_0: text.slice(0, middle), GH_AW_WORK_QUEUE_POLICY_1: text.slice(middle) })).toEqual(env());
-    expect(() => readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY: '{"version":5,"version":5}' })).toThrow(expect.objectContaining({ code: "duplicate_key" }));
+    expect(() => readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY: '{"version":6,"version":6}' })).toThrow(expect.objectContaining({ code: "duplicate_key" }));
     expect(() => readWorkQueuePolicyEnv({ GH_AW_WORK_QUEUE_POLICY: JSON.stringify({ ...env(), workers: ["beta", "alpha"] }) })).toThrow(expect.objectContaining({ code: "policy_invalid" }));
+  });
+
+  it("accepts valid pool deadlines and rejects out-of-range values", () => {
+    const withDeadline = { ...env(), pools: { ...env().pools, default: { concurrency: 3, max_attempts: 3, deadline: 4320 } } };
+    expect(validatePolicyEnv(withDeadline).pools.default.deadline).toBe(4320);
+    for (const bad of [0, -1, 525601, 1.5, "3 days"]) {
+      const invalid = { ...env(), pools: { ...env().pools, default: { concurrency: 3, max_attempts: 3, deadline: bad } } };
+      expect(() => validatePolicyEnv(invalid)).toThrow(expect.objectContaining({ code: "policy_invalid" }));
+    }
   });
 });

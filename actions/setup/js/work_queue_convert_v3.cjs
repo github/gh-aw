@@ -2,7 +2,7 @@
 "use strict";
 
 const { canonical, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
-const { LEDGER_BYTES, OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
+const { CONVERSION_DEADLINE_MINUTES, LEDGER_BYTES, OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
 const { validateActor } = require("./work_queue_policy.cjs");
 const { validateWork } = require("./work_queue_graph.cjs");
 const { appendCommit, buildCommit, newRequest, newState } = require("./work_queue_replay.cjs");
@@ -21,7 +21,7 @@ function abort(message) {
  * Replay the Work ownership of a whole v3 log: from its Checkpoint when line 1 is one,
  * otherwise from the v3 genesis. Every line must parse and extend the previous line's
  * commit, and every Work event must name known Work; otherwise the conversion aborts
- * rather than writing a v5 log that silently omits pending Work. Only this module reads v3
+ * rather than writing a v6 log that silently omits pending Work. Only this module reads v3
  * fields. No time is read: neither a commit's `at` nor a v3 deadline excludes available Work.
  * @param {string[]} lines
  * @returns {Map<string, V3Entry>}
@@ -132,11 +132,11 @@ function unresolvedPredecessor(entry) {
 }
 
 /**
- * Map pending v3 Work to v5 Work operations: drop v3-only fields, carry the linked Issue,
+ * Map pending v3 Work to v6 Work operations: drop v3-only fields, carry the linked Issue,
  * and keep only Work whose pool and worker profile the compiled policy still routes.
  * A Work edge to a predecessor that completed with a verified v3 Result is satisfied and
- * dropped from `depends_on` (the v3 Result is not forwarded as a v5 result reference);
- * edges to carried Work stay. Any other predecessor can never complete in v5, so its
+ * dropped from `depends_on` (the v3 Result is not forwarded as a v6 result reference);
+ * edges to carried Work stay. Any other predecessor can never complete in v6, so its
  * dependents, and transitively theirs, are skipped with a warning each.
  * @param {Map<string, V3Entry>} tracked
  * @param {import("./work_queue_policy.cjs").PolicyEnv} policy
@@ -145,7 +145,7 @@ function unresolvedPredecessor(entry) {
 function v4WorkOperations(tracked, policy, warn) {
   const pending = [...tracked.values()].filter(entry => entry.state === "available").sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1]);
   for (const entry of tracked.values()) {
-    if (entry.state === "claimed") warn(`v3 Work ${entry.work.work_id} skipped: it is still claimed by a v3 run that cannot finish into the v5 log`);
+    if (entry.state === "claimed") warn(`v3 Work ${entry.work.work_id} skipped: it is still claimed by a v3 run that cannot finish into the v6 log`);
   }
   const workers = new Set(policy.workers);
   const carried = new Map();
@@ -154,7 +154,7 @@ function v4WorkOperations(tracked, policy, warn) {
       warn(`v3 Work ${work.work_id} skipped: pool ${work.pool} / profile ${work.worker_profile} is not configured`);
       continue;
     }
-    if (work.expires_at !== undefined) warn(`v3 Work ${work.work_id} carried without its deadline: v5 Work does not expire`);
+    if (work.expires_at !== undefined) warn(`v3 Work ${work.work_id}: its v3 deadline is replaced by the 3-day conversion deadline`);
     const backing = work.backing_issue ?? work.issue_link;
     const operation = {
       kind: "Work",
@@ -169,6 +169,7 @@ function v4WorkOperations(tracked, policy, warn) {
       ...(work.subject === undefined ? {} : { subject: work.subject }),
       ...(backing === undefined ? {} : { tracker: backing }),
       ...(work.replacement_of?.work_id === undefined ? {} : { replacement_of: { work_id: work.replacement_of.work_id } }),
+      deadline: CONVERSION_DEADLINE_MINUTES,
     };
     try {
       carried.set(operation.work_id, validateWork(operation));
@@ -198,12 +199,12 @@ function v4WorkOperations(tracked, policy, warn) {
     operations.push(satisfied.length ? { ...operation, depends_on: operation.depends_on.filter(edge => !satisfied.includes(edge)) } : operation);
   }
   const keyed = operations.filter(operation => tracked.get(operation.work_id)?.work.fairness_key).length;
-  if (keyed) warn(`${keyed} carried v3 Work item(s) dropped their fairness_key: v5 schedules each pool by priority, then FIFO`);
+  if (keyed) warn(`${keyed} carried v3 Work item(s) dropped their fairness_key: v6 schedules each pool by priority, then FIFO`);
   return operations;
 }
 
 /**
- * Build the replacement v5 log content (possibly empty, when no v3 Work is pending) for
+ * Build the replacement v6 log content (possibly empty, when no v3 Work is pending) for
  * a v3 log. Throws ledger_invalid, before any write, when the v3 log cannot be replayed completely.
  * @param {string} contents
  * @param {import("./work_queue_policy.cjs").QueueActor} actor administrator actor
@@ -227,7 +228,7 @@ function convertV3Contents(contents, actor, policy, warn, at) {
 }
 
 /**
- * One-shot conversion of a v3 queue head into a v5 log. The new content is written as a
+ * One-shot conversion of a v3 queue head into a v6 log. The new content is written as a
  * commit whose Git parent is the v3 head, so the archived v3 log stays reachable.
  * @param {{githubClient: any, owner: string, repo: string, branch?: string, actor: import("./work_queue_policy.cjs").QueueActor, policy: import("./work_queue_policy.cjs").PolicyEnv, core?: {warning?: (message: string) => void, info?: (message: string) => void}, now?: () => number}} options
  * @returns {Promise<{converted: boolean, carried?: number, sha?: string}>}
@@ -240,7 +241,7 @@ async function convertV3Ledger({ githubClient, owner, repo, branch = WORK_QUEUE_
     if (current.protocol !== 3) return { converted: false };
     const { content, commits } = convertV3Contents(current.contents, administrator, policy, warn, now());
     try {
-      const sha = await writeQueueContent({ githubClient, owner, repo, branch, parent: current.sha, treeSha: null, content, message: "work queue: convert v3 ledger to v5" });
+      const sha = await writeQueueContent({ githubClient, owner, repo, branch, parent: current.sha, treeSha: null, content, message: "work queue: convert v3 ledger to v6" });
       const carried = commits.reduce((total, commit) => total + commit.operations.length, 0);
       coreApi?.info?.(`Work queue: converted the v3 ledger; carried ${carried} available Work`);
       return { converted: true, carried, sha };

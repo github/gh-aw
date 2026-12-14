@@ -241,7 +241,7 @@ async function launchDispatch(options, policy, dispatch, allowed) {
     const destination = { owner: options.context.repo.owner, repo: options.context.repo.repo, workflow: dispatch.workflow };
     const contextWorkflows = Array.isArray(options.config?.aw_context_workflows) ? options.config.aw_context_workflows : [];
     const supportsContext = contextWorkflows.some(name => `.github/workflows/${name}${options.config?.workflow_files?.[name]}` === dispatch.workflow);
-    const inputs = { work_queue_assignment: JSON.stringify({ version: 5, dispatch_id: dispatchId }), ...(supportsContext ? awContextInput(options.context, options.core) : {}) };
+    const inputs = { work_queue_assignment: JSON.stringify({ version: 6, dispatch_id: dispatchId }), ...(supportsContext ? awContextInput(options.context, options.core) : {}) };
     try {
       const response = await postQueueDispatch(client, { ...destination, ref: options.config?.["target-ref"] || process.env.GITHUB_REF || options.context.ref }, inputs);
       launch = await launchedRunEvidence(client, destination, response);

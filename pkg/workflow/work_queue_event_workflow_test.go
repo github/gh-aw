@@ -27,7 +27,7 @@ func TestGenerateWorkQueueEventWorkflowWhenIssueMirroringIsEnabled(t *testing.T)
 	require.Contains(t, string(content), "work_queue_issue_events.cjs")
 	require.Contains(t, string(content), "github.event.comment.user.type != 'Bot'")
 	require.Contains(t, string(content), `GH_AW_WORKFLOW_ID: "agentic-workqueue"`)
-	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":5}"`)
+	require.Contains(t, string(content), `GH_AW_WORK_QUEUE_POLICY: "{\"version\":6}"`)
 }
 
 func TestGenerateWorkQueueEventWorkflowRemovesWhenIssueMirroringIsUnused(t *testing.T) {

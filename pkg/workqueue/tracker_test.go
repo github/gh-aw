@@ -68,3 +68,17 @@ func TestPolicyEnvMode(t *testing.T) {
 	env.Pools["board"] = pool
 	require.ErrorContains(t, ValidatePolicyEnv(env), "policy_invalid: pool board mode must be project when set")
 }
+
+func TestPolicyEnvDeadline(t *testing.T) {
+	settings, err := ParseSettings([]byte(`{"pools":{"daily":{"frequency":"daily"},"hourly":{"frequency":"every 1h"}}}`))
+	require.NoError(t, err)
+	env, err := BuildPolicyEnv(settings, "owner/repo", []string{"worker"})
+	require.NoError(t, err)
+	assert.Equal(t, 4320, env.Pools["daily"].Deadline)
+	assert.Zero(t, env.Pools["hourly"].Deadline)
+	require.NoError(t, ValidatePolicyEnv(env))
+	encoded, err := env.MarshalJSON()
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"daily":{"concurrency":16,"max_attempts":3,"deadline":4320}`)
+	assert.Contains(t, string(encoded), `"hourly":{"concurrency":16,"max_attempts":3}`)
+}

@@ -11,7 +11,7 @@ const { policyAllowsWorker, poolEnv } = require("./work_queue_policy.cjs");
 const { nodeId } = require("./work_queue_graph.cjs");
 const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
 
-const INTENT_VERSION = 5;
+const INTENT_VERSION = 6;
 const MAX_INTENT_BYTES = 4 * 1024 * 1024;
 const MAX_INTENTS = 256;
 const INTENT_KINDS = ["submit", "dispatch_next"];
@@ -150,7 +150,7 @@ function normalizeDispatchParameters(parameters) {
 }
 
 /**
- * Build v5 Work operations from a staged submission. Defaults: graph_id = payload
+ * Build v6 Work operations from a staged submission. Defaults: graph_id = payload
  * digest, node_key "root", pool "default", priority 3, profile =
  * the first approved worker. Replay validates the result structurally.
  * @param {{nodes: Array<Record<string, any>>}} parameters
@@ -165,7 +165,7 @@ function normalizeSubmitParameters(parameters, policy) {
     const graphId = node.graph_id ?? digest(node.payload);
     const nodeKey = node.node_key ?? "root";
     const poolName = node.pool ?? "default";
-    poolEnv(policy, poolName);
+    const deadline = poolEnv(policy, poolName).deadline;
     const profile = node.worker_profile ?? policy.workers[0];
     if (!policyAllowsWorker(policy, poolName, profile)) throw queueError("work_queue_profile_not_approved", `worker profile ${profile} is not configured for pool ${poolName}`);
     const workId = nodeId(graphId, nodeKey);
@@ -183,12 +183,13 @@ function normalizeSubmitParameters(parameters, policy) {
       ...(node.subject === undefined ? {} : { subject: node.subject }),
       ...(node.tracker === undefined ? {} : { tracker: node.tracker }),
       ...(node.replacement_of === undefined ? {} : { replacement_of: node.replacement_of }),
+      ...(deadline === undefined ? {} : { deadline }),
     };
   });
 }
 
 /**
- * Finish intents: `{"version":5,"claim_handle":"h1","outcome":"completed"|"failed"}`.
+ * Finish intents: `{"version":6,"claim_handle":"h1","outcome":"completed"|"failed"}`.
  * @param {string} filename
  * @returns {Map<string, "completed" | "failed">}
  */

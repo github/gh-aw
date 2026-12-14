@@ -13,6 +13,7 @@ const {
   cardDigest,
   claimComment,
   commentMarker,
+  duplicateComment,
   issueBody,
   issueTitle,
   markedBoardPool,
@@ -179,6 +180,12 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       result.commented++;
       return { comment, issue };
     };
+    /** @param {any} issue @param {any} work */
+    const closeDuplicate = async (issue, work) => {
+      await commentOnce({ number: issue.number, resourceId: String(issue.id) }, commentMarker(work.work_id, "duplicate"), duplicateComment(work.work_id, work.tracker.number));
+      await closeIssue(githubClient, repo, issue.number, "not_planned");
+      result.closed++;
+    };
 
     let labelled = /** @type {any[]} */ [];
     try {
@@ -189,9 +196,14 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
     // Lost-link recovery and the orphan sweep consider only Issues the projector created.
     /** @type {Map<string, any>} */
     const marked = new Map();
+    /** @type {Array<[string, any]>} */
+    const markedIssues = [];
     for (const issue of labelled) {
       const workId = markedWorkId(issue.body);
-      if (workId && !marked.has(workId) && (await byProjector(issue.user?.id))) marked.set(workId, issue);
+      if (workId && (await byProjector(issue.user?.id))) {
+        if (!marked.has(workId)) marked.set(workId, issue);
+        markedIssues.push([workId, issue]);
+      }
     }
 
     // Cards and boards are rewritten in place, so only Issues the projector (or the Actions
@@ -306,6 +318,11 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           }
           const resource = issueResource(issue, repository, id);
           await link({ kind: "TrackerLink", work_id: work.work_id, tracker: resource }, latest => !latest.works.get(work.work_id)?.tracker);
+          const linked = current.works.get(work.work_id);
+          if (linked?.tracker && linked.tracker.resource_id !== String(issue.id)) {
+            await closeDuplicate(issue, linked);
+            return;
+          }
           await syncStatus(issue, work);
           await labelCard(issue, work);
         };
@@ -406,15 +423,24 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       }
     }
 
-    // Orphan sweep: the projector's labelled open Issues whose marked Work is absent from the ledger.
-    for (const [workId, issue] of marked) {
-      if (current.works.has(workId)) continue;
-      try {
-        await commentOnce({ number: issue.number, resourceId: String(issue.id) }, commentMarker(workId, "orphaned"), orphanComment(workId));
-        await closeIssue(githubClient, repo, issue.number, "not_planned");
-        result.closed++;
-      } catch (error) {
-        warn(`Work queue orphaned Issue #${issue.number} could not be closed: ${message(error)}`);
+    // Orphan and duplicate sweep: the projector's labelled open Issues whose marked Work is absent
+    // from the ledger, or already linked to another card.
+    for (const [workId, issue] of markedIssues) {
+      const work = current.works.get(workId);
+      if (!work) {
+        try {
+          await commentOnce({ number: issue.number, resourceId: String(issue.id) }, commentMarker(workId, "orphaned"), orphanComment(workId));
+          await closeIssue(githubClient, repo, issue.number, "not_planned");
+          result.closed++;
+        } catch (error) {
+          warn(`Work queue orphaned Issue #${issue.number} could not be closed: ${message(error)}`);
+        }
+      } else if (work.tracker?.kind === "issue" && work.tracker.resource_id !== String(issue.id)) {
+        try {
+          await closeDuplicate(issue, work);
+        } catch (error) {
+          warn(`Work queue duplicate Issue #${issue.number} could not be closed: ${message(error)}`);
+        }
       }
     }
   } catch (error) {

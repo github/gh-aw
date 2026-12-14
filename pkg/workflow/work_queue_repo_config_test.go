@@ -56,7 +56,7 @@ func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
 			c, path := awQueueCompilerFixture(t, config)
 			data := awQueueDispatcherFixture()
 			policy := compileAWQueuePolicy(t, c, data, path)
-			require.Equal(t, 5, policy.Version)
+			require.Equal(t, 6, policy.Version)
 			require.Equal(t, 4096, policy.PendingLimit)
 			require.Nil(t, policy.Issues)
 			pool := policy.Pools["default"]

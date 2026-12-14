@@ -3,7 +3,7 @@ title: Work queues
 description: Native work-queue configuration, Claim-scoped tools, lifecycle rules, and operator commands.
 ---
 
-`tools.work-queue` provides a native, Git-backed queue with priority-then-FIFO scheduling and task dependencies. The protocol version 5 transaction log, `work-queue.jsonl` on the `work-queue` branch, is authoritative. Issues or a project board can mirror tasks but cannot store the queue. There is no `storage` option.
+`tools.work-queue` provides a native, Git-backed queue with priority-then-FIFO scheduling and task dependencies. The protocol version 6 transaction log, `work-queue.jsonl` on the `work-queue` branch, is authoritative. Issues or a project board can mirror tasks but cannot store the queue. There is no `storage` option.
 
 For architecture, a [minimal deployment example](/gh-aw/patterns/workqueue-ops/#deploy-a-native-queue), and lightweight alternatives, see [WorkQueueOps](/gh-aw/patterns/workqueue-ops/). The [protocol specification](/gh-aw/specs/work-queue-specification/) and the [formal model](https://github.com/github/gh-aw/blob/main/specs/work-queue/README.md) cover implementation contracts and verification.
 
@@ -19,7 +19,7 @@ The queue has no installed configuration. Every workflow that uses the queue rec
 | Completion | The worker finished its Claim; records the effects the run applied. |
 | Release | Closes a Dispatch and returns its open Claims' Work to the pool. |
 
-Work states are `available`, `claimed`, `completed`, and `cancelled`. Every cancelled Claim adds one to the Work's `attempts`; when `attempts` reaches the pool's `max_attempts`, the same commit cancels the Work with reason `attempts_exhausted`. No decision reads a clock: Work and Claims have no expiry, backoff, observation age, or deadline. [Producer backoff](#producer-backoff) only changes how often a scheduled producer submits.
+Work states are `available`, `claimed`, `completed`, and `cancelled`. Every cancelled Claim adds one to the Work's `attempts`; when `attempts` reaches the pool's `max_attempts`, the same commit cancels the Work with reason `attempts_exhausted`. Work may carry an optional `deadline` (minutes after admission) stamped from the pool's configuration; each scheduled pool dispatcher tick first collects expired (`deadline_exceeded`) and unreachable (`dependency_failed`) `available` Work before dispatching. Claims and Dispatches have no expiry, backoff, observation age, or lease. [Producer backoff](#producer-backoff) only changes how often a scheduled producer submits.
 
 Write access to the queue branch is the only authority. Each job writes as the role compiled into it (producer, dispatcher, worker, reconciler, or projector) and identifies itself with its own repository, workflow path, and run. Replay checks which role may publish each operation and that a worker settles only the Dispatch bound to its own run attempt. Agents receive a read-only snapshot, never queue-write credentials.
 
@@ -36,7 +36,8 @@ Configure the optional `work_queue` object in `.github/workflows/aw.json`. A mis
 | `pending_limit` | 4,096 | Integer 1–4,096; maximum `available` plus `claimed` Work per pool |
 | `retry.max_attempts` | 3 | Integer 1–16; Claims per Work, including the first, before `attempts_exhausted`; 1 means no retries |
 | `mode` | `"issue"` | `"issue"` or `"project"`; how pools track their Work, see [Trackers](#trackers) |
-| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `frequency`, and `mode` |
+| `deadline` | None (daily pools: `"3 days"`) | `false` or a duration such as `"3 days"`, `"12h"`, or `"2 weeks"` (1 minute to 365 days); repository default Work deadline before `gc` cancels `available` Work |
+| `pools` | One `default` pool | Up to 64 named objects overriding `concurrency`, `retry.max_attempts`, `frequency`, `mode`, and `deadline` |
 | `pools.<name>.frequency` | `"every 1h"` | [Schedule expression](/gh-aw/reference/schedule-syntax/) such as `"every 10m"`, `"hourly"`, `"daily"`, or a cron expression; when the pool's [scheduled dispatcher](#scheduled-dispatchers) runs |
 | `issues` | Disabled | Boolean or settings object; see [Issue mode](#issue-mode) |
 | `prune_claim_branches` | `false` | Boolean; remove eligible Claim branches before a [maintenance checkpoint](#recovery) |
@@ -103,7 +104,7 @@ When listed in `<mcp-clis>`, invoke tools as `work-queue work_queue_read '{}'`. 
 
 The trusted control step publishes one `dispatch_next` commit per staged request. The scheduler takes eligible Work of the pool in priority order (1 first), then submission order, while the pool has fewer non-closed Dispatches than `concurrency` and fewer than `min(max_claims, max_dispatches)` Claims were taken. Each Dispatch carries one Claim. Order and limits apply inside one pool; pools are scheduled independently. Work is eligible when every Work predecessor is `completed` and every Issue or pull request dependency has a `ready` observation; the dispatcher refreshes those observations in the same commit.
 
-For each new Dispatch the step sends one `workflow_dispatch` of the worker at the dispatcher's `target-ref` with the input `work_queue_assignment: {"version":5,"dispatch_id":"d_…"}`. A successful request is recorded as `Dispatch{started}`. A failed request releases the Dispatch with reason `launch_failed`, returning its Work to the pool; it does not fail the step.
+For each new Dispatch the step sends one `workflow_dispatch` of the worker at the dispatcher's `target-ref` with the input `work_queue_assignment: {"version":6,"dispatch_id":"d_…"}`. A successful request is recorded as `Dispatch{started}`. A failed request releases the Dispatch with reason `launch_failed`, returning its Work to the pool; it does not fail the step.
 
 ### Scheduled dispatchers
 
@@ -372,7 +373,7 @@ Events go to stderr with sanitized counts, flags, and error categories, not payl
 
 | Code | Meaning and recovery |
 | --- | --- |
-| `unsupported_protocol` | The ledger is version 3 and this job cannot convert it, or it is version 4 and must be reset ([Version 4 ledgers](#version-4-ledgers)). Run a dispatcher or maintenance first for version 3. |
+| `unsupported_protocol` | The ledger is version 3 or 5 and this job cannot convert it, or it is version 4 and must be reset ([Version 4 ledgers](#version-4-ledgers)). Run a dispatcher or maintenance first for version 3 or 5. |
 | `cas_exhausted` | The branch head changed on all 8 publication attempts. Rerun the job; publication is idempotent by request ID. |
 | `work_queue_pending_limit` | A submission would exceed the pool's `pending_limit`. |
 | `work_queue_profile_not_approved` | The Work names a worker profile that is not configured for its pool. Declare the worker with `tools.work-queue.worker: true` and recompile. |
@@ -380,6 +381,8 @@ Events go to stderr with sanitized counts, flags, and error categories, not payl
 | `work_queue_assignment_unknown` | The worker's `dispatch_id` is not in the ledger. |
 | `claim_scope_invalid`, `run_binding_conflict` | A run tried to bind or settle a Dispatch bound to another run or workflow. |
 | `attempts_exhausted` | Terminal Work cancellation after `max_attempts` cancelled Claims. Inspect the Claims' cancellation reasons before resubmitting with a new `node_key`. |
+| `deadline_exceeded` | Terminal Work cancellation published by the dispatcher `gc` state when `available` Work passes its `deadline`. |
+| `dependency_failed` | Terminal Work cancellation published by the dispatcher `gc` state when an `available` Work has a cancelled Work predecessor. |
 
 ### Diagnostic artifacts
 
@@ -387,7 +390,7 @@ The `safe_outputs` job exposes `work_queue_outcome` (`completed` when the Dispat
 
 ```json
 {
-  "version": 5,
+  "version": 6,
   "success": true,
   "status": "committed",
   "receipts": [

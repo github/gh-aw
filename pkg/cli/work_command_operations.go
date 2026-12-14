@@ -142,7 +142,7 @@ func workRunSubmitCommand(cmd *cobra.Command, _ []string) error {
 
 func workSubmitGraphCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use: "submit-graph", Short: "Atomically submit 1..256 complete v5 Work operations",
+		Use: "submit-graph", Short: "Atomically submit 1..256 complete v6 Work operations",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			data, err := workReadInput(cmd)
@@ -159,6 +159,6 @@ func workSubmitGraphCommand() *cobra.Command {
 			return workPrint(cmd, workPublicationSummary(published), fmt.Sprintf("Admitted %d graph nodes atomically", published.Operations))
 		},
 	}
-	cmd.Flags().String("file", "", "JSON array of v5 Work operations (- for stdin)")
+	cmd.Flags().String("file", "", "JSON array of v6 Work operations (- for stdin)")
 	return cmd
 }

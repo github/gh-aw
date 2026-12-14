@@ -33,7 +33,7 @@ function withEarlierAttempts(githubClient, conclusions) {
 
 function policy() {
   return {
-    version: 5,
+    version: 6,
     pending_limit: 30,
     issues: false,
     effect_scope: "owner/repo",

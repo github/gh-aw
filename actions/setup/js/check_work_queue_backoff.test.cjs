@@ -25,7 +25,7 @@ function fakeCore() {
 /** Two pending Work submitted by this workflow, and the scheduled run window. @param {string} current @param {string} previous */
 async function setup(current, previous) {
   const fake = h.fakeQueueGitHub();
-  const policy = { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } } };
+  const policy = { version: 6, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } } };
   for (const runId of [4000, 4001]) {
     await submitScheduled({ githubClient: fake.githubClient, context: scheduleContext(runId), core: fakeCore(), policy, worker: "worker", pool: "default" });
   }

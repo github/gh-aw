@@ -58,6 +58,16 @@ func DoubleSchedule(fuzzyCron string) (string, error) {
 	return formatMonthlyIntervalCron(months), nil
 }
 
+// IsDailySchedule reports whether cron (a fuzzy schedule or 5-field cron expression)
+// fires on a daily cadence.
+func IsDailySchedule(cron string) bool {
+	if IsFuzzyCron(cron) {
+		minutes, months, err := fuzzyScheduleInterval(cron)
+		return err == nil && months == 0 && minutes == 1440
+	}
+	return IsDailyCron(cron)
+}
+
 // fuzzyScheduleInterval returns the interval of a fuzzy schedule: minutes, or months for
 // FUZZY:MONTHLY_INTERVAL (exactly one is non-zero).
 func fuzzyScheduleInterval(fuzzyCron string) (minutes, months int, err error) {

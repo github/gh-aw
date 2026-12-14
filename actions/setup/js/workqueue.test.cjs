@@ -13,7 +13,7 @@ const MAINTENANCE_REF = "owner/repo/.github/workflows/agentics-maintenance.yml@r
 const context = { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {}, ref: "refs/heads/main" };
 
 function policy() {
-  return { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } } };
+  return { version: 6, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } } };
 }
 
 function fakeCore() {
@@ -65,7 +65,7 @@ describe("workqueue dispatcher", () => {
     expect(works.map(node => state.works.get(node.work_id).state)).toEqual(["claimed", "claimed", "available", "available"]);
     expect([...state.dispatches.values()].map(dispatch => dispatch.state)).toEqual(["started", "started"]);
     expect(result.success).toBe(true);
-    expect(JSON.parse(core.setOutput.mock.calls.find(([name]) => name === "work_queue_requests")[1])).toMatchObject({ version: 5, success: true, status: "committed" });
+    expect(JSON.parse(core.setOutput.mock.calls.find(([name]) => name === "work_queue_requests")[1])).toMatchObject({ version: 6, success: true, status: "committed" });
     expect(accessed.has("issues")).toBe(false);
   });
 
@@ -84,6 +84,67 @@ describe("workqueue dispatcher", () => {
     expect(stateOf(fake).works.get(h.work("a").work_id).state).toBe("claimed");
     expect(listed).toHaveBeenCalled();
     expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("issues unavailable"));
+  });
+
+  it("collects expired and unreachable Work as reconciler before dispatching live Work", async () => {
+    const x = h.work("x", { deadline: 1 });
+    const y = h.work("y", { depends_on: [{ kind: "work", work_id: x.work_id }] });
+    const z = h.work("z");
+    const log = h.commit([], h.producer, "submit", { work_ids: [x.work_id, y.work_id, z.work_id] }, [x, y, z], 1);
+    const fake = h.fakeQueueGitHub(h.ledgerText(log));
+    const core = fakeCore();
+    process.env.GH_AW_WORK_QUEUE_DISPATCHER = JSON.stringify({ pool: "default", parallel: 2, retry: 3, frequency: "every 10m" });
+
+    const result = await main({ githubClient: fake.githubClient, context, core, policy: policy() });
+    expect(result.success).toBe(true);
+    const state = stateOf(fake);
+    expect(state.works.get(x.work_id)).toMatchObject({ state: "cancelled", cancellation_reason: "deadline_exceeded" });
+    expect(state.works.get(y.work_id)).toMatchObject({ state: "cancelled", cancellation_reason: "dependency_failed" });
+    expect(state.works.get(z.work_id).state).toBe("claimed");
+    const cancels = state.transactions.filter(commit => commit.request.kind === "cancel_work");
+    expect(cancels).toHaveLength(2);
+    expect(cancels.every(commit => commit.actor.role === "reconciler")).toBe(true);
+    expect(core.info).toHaveBeenCalledWith("Work queue dispatcher: state gc");
+    expect(core.info).toHaveBeenCalledWith("Work queue dispatcher: state dispatch");
+    expect(core.info).toHaveBeenCalledWith("Work queue dispatcher: pool default (frequency every 10m); collected 1 expired, 1 unreachable; 1 dispatches");
+    expect(core.summary.addRaw).toHaveBeenCalledWith(expect.stringContaining("Work queue garbage collection: 1 expired, 1 unreachable."));
+  });
+
+  it("dispatches fresh Work with a future deadline instead of cancelling it", async () => {
+    const fresh = h.work("fresh", { deadline: 4320 });
+    const log = h.commit([], h.producer, "submit", { work_ids: [fresh.work_id] }, [fresh], Date.now());
+    const fake = h.fakeQueueGitHub(h.ledgerText(log));
+    const core = fakeCore();
+    process.env.GH_AW_WORK_QUEUE_DISPATCHER = JSON.stringify({ pool: "default", parallel: 1, retry: 3, frequency: "every 10m" });
+
+    const result = await main({ githubClient: fake.githubClient, context, core, policy: policy() });
+    expect(result.success).toBe(true);
+    expect(stateOf(fake).works.get(fresh.work_id).state).toBe("claimed");
+  });
+
+  it("warns and still dispatches when garbage collection fails", async () => {
+    const x = h.work("x", { deadline: 1 });
+    const z = h.work("z");
+    const log = h.commit([], h.producer, "submit", { work_ids: [x.work_id, z.work_id] }, [x, z], 1);
+    const fake = h.fakeQueueGitHub(h.ledgerText(log));
+    const origUpdateRef = fake.githubClient.rest.git.updateRef;
+    let failedOnce = false;
+    fake.githubClient.rest.git.updateRef = async input => {
+      if (!failedOnce) {
+        failedOnce = true;
+        const error = new Error("forbidden");
+        error.status = 403;
+        throw error;
+      }
+      return origUpdateRef(input);
+    };
+    const core = fakeCore();
+    process.env.GH_AW_WORK_QUEUE_DISPATCHER = JSON.stringify({ pool: "default", parallel: 2, retry: 3, frequency: "every 10m" });
+
+    const result = await main({ githubClient: fake.githubClient, context, core, policy: policy() });
+    expect(result.success).toBe(true);
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("Work queue garbage collection failed"));
+    expect(stateOf(fake).works.get(z.work_id).state).toBe("claimed");
   });
 
   it("uses parallel as the tick budget without replacing pool concurrency", async () => {
