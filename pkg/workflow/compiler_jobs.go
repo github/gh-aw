@@ -33,7 +33,7 @@ func (c *Compiler) isActivationJobNeeded() bool {
 // ensureDriveMemoryJobPermissions grants the preview drive and OIDC permissions only
 // to jobs containing compiler-generated drive-memory steps.
 func (c *Compiler) ensureDriveMemoryJobPermissions(data *WorkflowData) {
-	if data == nil || data.DriveMemoryConfig == nil || len(data.DriveMemoryConfig.Drives) == 0 {
+	if data == nil || data.Slices.Memory.Drive == nil || len(data.Slices.Memory.Drive.Drives) == 0 {
 		return
 	}
 	for _, job := range c.jobManager.GetAllJobs() {
@@ -630,7 +630,7 @@ func (c *Compiler) buildMemoryManagementJobs(data *WorkflowData) error {
 }
 
 func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.LedgerConfig == nil || !data.LedgerConfig.Enabled() {
+	if data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled() {
 		return "", nil
 	}
 	job, err := c.buildPushLedgerChangesJob(data, threatDetectionEnabled)
@@ -646,7 +646,7 @@ func (c *Compiler) buildPushLedgerChangesJobWrapper(data *WorkflowData, threatDe
 // buildPushRepoMemoryJobWrapper builds the push_repo_memory job if repo-memory is configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.Slices.Memory.Repo == nil || len(data.Slices.Memory.Repo.Memories) == 0 {
 		return "", nil
 	}
 
@@ -675,7 +675,7 @@ func (c *Compiler) buildPushRepoMemoryJobWrapper(data *WorkflowData, threatDetec
 // buildUpdateCacheMemoryJobWrapper builds the update_cache_memory job if cache-memory is configured.
 // Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.CacheMemoryConfig == nil || len(data.CacheMemoryConfig.Caches) == 0 {
+	if data.Slices.Memory.Cache == nil || len(data.Slices.Memory.Cache.Caches) == 0 {
 		return "", nil
 	}
 
@@ -702,7 +702,7 @@ func (c *Compiler) buildUpdateCacheMemoryJobWrapper(data *WorkflowData, threatDe
 }
 
 func (c *Compiler) buildUpdateDriveMemoryJobWrapper(data *WorkflowData, threatDetectionEnabled bool) (string, error) {
-	if data.DriveMemoryConfig == nil || len(data.DriveMemoryConfig.Drives) == 0 || !threatDetectionEnabled {
+	if data.Slices.Memory.Drive == nil || len(data.Slices.Memory.Drive.Drives) == 0 || !threatDetectionEnabled {
 		return "", nil
 	}
 	job, err := c.buildUpdateDriveMemoryJob(data, threatDetectionEnabled)

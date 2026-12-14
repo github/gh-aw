@@ -90,8 +90,8 @@ func TestDurableArtifactEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "artifact", env["GH_AW_DURABLE_STORAGE"])
 	require.Equal(t, "/tmp/gh-aw/agent/durable/pi-durable-continuable.json", env["GH_AW_DURABLE_CHECKPOINT"])
-	require.Nil(t, data.RepoMemoryConfig)
-	require.Nil(t, data.CacheMemoryConfig)
+	require.Nil(t, data.Slices.Memory.Repo)
+	require.Nil(t, data.Slices.Memory.Cache)
 }
 
 func TestCompileDurableRejectsUnsupportedEngineOrDriver(t *testing.T) {

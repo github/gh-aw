@@ -84,16 +84,6 @@ Test memory slice resolution.
 	require.Len(t, data.Slices.Memory.Ledger.Ledgers, 2)
 	assert.Equal(t, "object", data.Slices.Memory.Ledger.Ledgers[0].Schema["type"])
 
-	// Compatibility fields stay populated and aligned.
-	assert.Equal(t, data.Slices.Memory.Cache, data.CacheMemoryConfig)
-	assert.Equal(t, data.Slices.Memory.Drive, data.DriveMemoryConfig)
-	require.NotNil(t, data.CommentMemoryConfig)
-	assert.Equal(t, "42", data.CommentMemoryConfig.Target)
-	require.NotNil(t, data.RepoMemoryConfig)
-	assert.Equal(t, "memory/memory-slice", data.RepoMemoryConfig.Memories[0].BranchName)
-	require.NotNil(t, data.LedgerConfig)
-	assert.Equal(t, "object", data.LedgerConfig.Ledgers[0].Schema["type"])
-
 	// Sandbox write paths were added by the adapter.
 	require.True(t, data.Slices.Sandbox.Configured())
 	require.NotNil(t, data.Slices.Sandbox.Agent)
@@ -102,17 +92,13 @@ Test memory slice resolution.
 	assert.Contains(t, data.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/cache-memory-scratch")
 	assert.Contains(t, data.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/default")
 
-	// Dry-run updates both slice and compatibility fields without mutating original.
+	// Dry-run updates the slice without mutating the original.
 	compiler.SetDryRun(true)
 	dry := compiler.dryRunWorkflowData(data)
 	assert.True(t, dry.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.True(t, dry.Slices.Memory.Drive.Drives[0].RestoreOnly)
-	assert.True(t, dry.CacheMemoryConfig.Caches[0].RestoreOnly)
-	assert.True(t, dry.DriveMemoryConfig.Drives[0].RestoreOnly)
 	assert.False(t, data.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.False(t, data.Slices.Memory.Drive.Drives[0].RestoreOnly)
-	assert.False(t, data.CacheMemoryConfig.Caches[0].RestoreOnly)
-	assert.False(t, data.DriveMemoryConfig.Drives[0].RestoreOnly)
 }
 
 func TestResolveMemoryCrossFeatureChecks(t *testing.T) {
@@ -157,25 +143,6 @@ Test checkout vs comment-memory error precedence.
 		compiler.SetSkipValidation(true)
 		_, err := compiler.ParseWorkflowFile(workflowPath)
 		require.ErrorContains(t, err, "tools.ledger requires the workflow repository checkout and contents: read permission")
-	})
-
-	t.Run("dry-run seeds slice from compatibility fields when Slices.Memory is empty", func(t *testing.T) {
-		data := &WorkflowData{
-			ParsedFrontmatter: &FrontmatterConfig{},
-			CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
-			DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default"}}},
-		}
-		compiler := NewCompiler()
-		compiler.SetDryRun(true)
-		dry := compiler.dryRunWorkflowData(data)
-		require.NotNil(t, dry.CacheMemoryConfig)
-		require.NotNil(t, dry.DriveMemoryConfig)
-		assert.True(t, dry.CacheMemoryConfig.Caches[0].RestoreOnly)
-		assert.True(t, dry.DriveMemoryConfig.Drives[0].RestoreOnly)
-		assert.True(t, dry.Slices.Memory.Cache.Caches[0].RestoreOnly)
-		assert.True(t, dry.Slices.Memory.Drive.Drives[0].RestoreOnly)
-		assert.False(t, data.CacheMemoryConfig.Caches[0].RestoreOnly)
-		assert.False(t, data.DriveMemoryConfig.Drives[0].RestoreOnly)
 	})
 
 	t.Run("repo-memory reserved branch error preserves WorkflowValidationError", func(t *testing.T) {

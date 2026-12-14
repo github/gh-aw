@@ -55,8 +55,8 @@ func InspectEffectiveAuthorization(data *WorkflowData) []AuthorizationRoute {
 				}
 			}
 		}
-		if base == commentMemoryHandlerKey && data.CommentMemoryConfig != nil {
-			staged = staged || templatableBoolIsTrue(data.CommentMemoryConfig.Staged)
+		if base == commentMemoryHandlerKey && data.Slices.Memory.Comment != nil {
+			staged = staged || data.Slices.Memory.Comment.IsStaged()
 		}
 		routes = append(routes, AuthorizationRoute{
 			Name: name, Executor: executor, Coverage: coverage, Authorization: requirement,
