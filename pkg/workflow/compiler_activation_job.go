@@ -504,14 +504,14 @@ func onSectionHasAnyTrigger(onSection string, triggers ...string) bool {
 	}
 	if onValue, ok := parsed["on"]; ok {
 		for _, trigger := range triggers {
-			if frontmatterHasTrigger(onValue, trigger) {
+			if containsTrigger(onValue, trigger) {
 				return true
 			}
 		}
 		return false
 	}
 	for _, trigger := range triggers {
-		if frontmatterHasTrigger(parsed, trigger) {
+		if containsTrigger(parsed, trigger) {
 			return true
 		}
 	}

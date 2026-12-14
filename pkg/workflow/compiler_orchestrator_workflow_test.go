@@ -2262,7 +2262,7 @@ func TestExtractDispatchItemNumber(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := summarizeTriggers(tt.frontmatter).HasDispatchItemNumber
-			assert.Equal(t, tt.want, got, "extractDispatchItemNumber() mismatch")
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }

@@ -660,7 +660,7 @@ func TestFrontmatterHasTrigger(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := frontmatterHasTrigger(tt.onVal, tt.trigger)
+			got := containsTrigger(tt.onVal, tt.trigger)
 			assert.Equal(t, tt.expected, got)
 		})
 	}

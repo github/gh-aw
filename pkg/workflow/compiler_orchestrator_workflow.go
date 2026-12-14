@@ -688,8 +688,12 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	// Apply pull request stack filter (default: latest stacked PR only)
 	c.applyPullRequestStackFilter(workflowData, frontmatter)
 
-	// Apply label filter if specified
-	c.applyLabelFilter(workflowData, onMap)
+	// Inline slash commands can add labeled to existing event types. Their
+	// filters were captured from the merged events during command lowering.
+	if !workflowData.Slices.Commands.Slash.Enabled() {
+		workflowData.Triggers.labelFilters = decodeLabelFilters(onMap)
+	}
+	c.applyLabelFilter(workflowData)
 
 	// Resolve activation hooks (on.steps, on.permissions, on.restore-memory, on.needs)
 	// after workflow steps have run so action pinning sees the same shared cache state

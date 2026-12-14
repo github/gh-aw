@@ -22,6 +22,7 @@ type TriggerSummary struct {
 	pullRequestTargetWarned bool
 	headSHAExpression       string
 	LabelNames              []string
+	labelFilters            []labelFilter
 	IssueStatusFilter       *IssueStatusFilterConfig
 }
 
@@ -67,21 +68,28 @@ func summarizeTriggers(frontmatter map[string]any) TriggerSummary {
 	on, present := frontmatter["on"]
 	mapping, _ := on.(map[string]any)
 	t := TriggerSummary{
-		Names:             TriggerNames(on),
-		hasOn:             present,
-		dispatchOnly:      isWorkflowDispatchOnlyTrigger(on),
-		safeEventsOnly:    hasOnlySafeOnMapEvents(mapping),
-		headSHAExpression: headSHAExpressionForTrigger(on),
-		LabelNames:        parseOptionalStringSliceField(mapping["labels"], "on.labels"),
-		callInputs:        triggerInputs(mapping["workflow_call"]),
-		dispatchInputs:    triggerInputs(mapping["workflow_dispatch"]),
+		Names:          TriggerNames(on),
+		hasOn:          present,
+		safeEventsOnly: hasOnlySafeOnMapEvents(mapping),
+		LabelNames:     parseOptionalStringSliceField(mapping["labels"], "on.labels"),
+		callInputs:     triggerInputs(mapping["workflow_call"]),
+		dispatchInputs: triggerInputs(mapping["workflow_dispatch"]),
 	}
 	_, t.HasDispatchItemNumber = t.dispatchInputs["item_number"]
-	t.hasPullRequest, t.hasPullRequestTarget = extractPullRequestEventPresenceFromOnField(on)
-	// Role gating historically inspects only maps; the workflow_run guard also
-	// recognizes scalar shorthand, but not lists.
-	_, t.workflowRun = mapping["workflow_run"]
-	t.workflowRun = t.workflowRun || on == "workflow_run"
+	t.hasPullRequest = slices.Contains(t.Names, "pull_request")
+	t.hasPullRequestTarget = slices.Contains(t.Names, "pull_request_target")
+	// Only scalar and mapping forms participate in enclave dispatch-only
+	// checks, the workflow_run guard, and head-SHA selection.
+	if _, scalar := on.(string); scalar || mapping != nil {
+		t.dispatchOnly = len(t.Names) == 1 && t.Names[0] == "workflow_dispatch"
+		t.workflowRun = slices.Contains(t.Names, "workflow_run")
+		switch {
+		case t.workflowRun:
+			t.headSHAExpression = "${{ github.event.workflow_run.head_sha }}"
+		case t.hasPullRequest || t.hasPullRequestTarget:
+			t.headSHAExpression = "${{ github.event.pull_request.head.sha }}"
+		}
+	}
 	if t.hasPullRequestTarget {
 		trigger, _ := mapping["pull_request_target"].(map[string]any)
 		t.target = decodePullRequestTargetPolicy(trigger, on == "pull_request_target")

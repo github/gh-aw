@@ -160,6 +160,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 
 	// Convert merged events to YAML
 	data.Triggers.Names = TriggerNames(commandEventsMap)
+	data.Triggers.labelFilters = decodeLabelFilters(commandEventsMap)
 	addDisplayImportedSkipSearchGates(commandEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": commandEventsMap}, yaml.IndentSequence(true))
 	if err != nil {

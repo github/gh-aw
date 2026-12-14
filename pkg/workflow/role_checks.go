@@ -74,11 +74,6 @@ func (c *Compiler) needsRoleCheck(data *WorkflowData) bool {
 
 // hasSafeEventsOnly checks if the workflow uses only safe events that don't require permission checks
 func (c *Compiler) hasSafeEventsOnly(data *WorkflowData) bool {
-	// If user explicitly specified "roles: all", skip permission checks
-	if data.Slices.TriggerAccess.RolesAreAll() {
-		return true
-	}
-
 	// Preserve existing behavior where skip-if-match and skip-if-no-match
 	// (authored or imported) are treated as non-safe by role checks, even
 	// though imported search gates no longer patch frontmatter["on"].

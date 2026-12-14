@@ -110,21 +110,6 @@ func resolveEnclaves(frontmatter map[string]any) (enclaves.Config, error) {
 	return decodeSection(frontmatter, enclaves.FieldName, enclaves.Decode)
 }
 
-// isWorkflowDispatchOnlyTrigger reports whether the raw frontmatter "on" value
-// declares only workflow_dispatch with no other triggers or on.* options.
-func isWorkflowDispatchOnlyTrigger(onVal any) bool {
-	switch triggers := onVal.(type) {
-	case string:
-		return triggers == "workflow_dispatch"
-	case map[string]any:
-		if len(triggers) == 1 {
-			_, ok := triggers["workflow_dispatch"]
-			return ok
-		}
-	}
-	return false
-}
-
 func enclaveGitHubMCPAgentPolicy(workflowData *WorkflowData) MCPGatewayAgentPolicy {
 	repos := make([]string, 0)
 	tools := enclaves.DefaultAgentGitHubTools()

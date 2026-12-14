@@ -653,6 +653,13 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 }
 
 func TestHeadSHAExpressionForTrigger(t *testing.T) {
+	headSHAExpressionForTrigger := func(on any) string {
+		return summarizeTriggers(map[string]any{"on": on}).headSHAExpression
+	}
+	t.Run("workflow_run takes precedence and list triggers do not supply a head SHA", func(t *testing.T) {
+		assert.Equal(t, "${{ github.event.workflow_run.head_sha }}", headSHAExpressionForTrigger(map[string]any{"workflow_run": nil, "pull_request": nil}))
+		assert.Empty(t, headSHAExpressionForTrigger([]any{"pull_request"}))
+	})
 	t.Run("workflow_run map trigger returns workflow_run head_sha expression", func(t *testing.T) {
 		onField := map[string]any{
 			"workflow_run": map[string]any{"workflows": []any{"CI"}},

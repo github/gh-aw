@@ -303,85 +303,32 @@ func extractStackMaxStackFromMap(onMap map[string]any) (int, bool) {
 	return 0, false
 }
 
-// applyLabelFilter applies label name filter conditions for labeled/unlabeled triggers
-// Supports "names: []string" to filter which label changes trigger the workflow
-func (c *Compiler) applyLabelFilter(data *WorkflowData, onMap map[string]any) {
-	filtersLog.Print("Applying label filter")
+type labelFilter struct {
+	event              string
+	names              []string
+	labeled, unlabeled bool
+}
 
-	if onMap == nil {
-		return
+func decodeLabelFilters(on map[string]any) []labelFilter {
+	var filters []labelFilter
+	for _, event := range []string{"issues", "pull_request", "discussion"} {
+		config, _ := on[event].(map[string]any)
+		if config["__gh_aw_native_label_filter__"] == true {
+			continue
+		}
+		names := normalizeStringOrStringSlice(config["names"])
+		types := parseStringSliceAny(config["types"], filtersLog)
+		labeled, unlabeled := slices.Contains(types, "labeled"), slices.Contains(types, "unlabeled")
+		if len(names) > 0 && (labeled || unlabeled) {
+			filters = append(filters, labelFilter{event: event, names: names, labeled: labeled, unlabeled: unlabeled})
+		}
 	}
+	return filters
+}
 
-	// Check both issues, pull_request, and discussion sections for labeled/unlabeled with names
-	eventSections := []struct {
-		eventName    string
-		eventValue   any
-		eventNameStr string // For condition checks
-	}{
-		{"issues", onMap["issues"], "issues"},
-		{"pull_request", onMap["pull_request"], "pull_request"},
-		{"discussion", onMap["discussion"], "discussion"},
-	}
-
+func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 	var labelConditions []ConditionNode
-
-	for _, section := range eventSections {
-		if section.eventValue == nil {
-			continue
-		}
-
-		// Check if the section is an object with types and names
-		sectionMap, isSectionMap := section.eventValue.(map[string]any)
-		if !isSectionMap {
-			continue
-		}
-
-		// Check for "types" field
-		typesValue, hasTypes := sectionMap["types"]
-		if !hasTypes {
-			continue
-		}
-
-		// Convert types to []string
-		types := parseStringSliceAny(typesValue, filtersLog)
-		hasLabeled := false
-		hasUnlabeled := false
-		for _, t := range types {
-			if t == "labeled" {
-				hasLabeled = true
-			}
-			if t == "unlabeled" {
-				hasUnlabeled = true
-			}
-		}
-
-		if !hasLabeled && !hasUnlabeled {
-			continue
-		}
-
-		// Check if this section uses native GitHub Actions label filtering
-		// (indicated by __gh_aw_native_label_filter__ marker)
-		if nativeFilterValue, hasNativeFilter := sectionMap["__gh_aw_native_label_filter__"]; hasNativeFilter {
-			if usesNativeFilter, ok := nativeFilterValue.(bool); ok && usesNativeFilter {
-				// Skip applying job condition filtering for this section
-				// as it uses native GitHub Actions label filtering
-				filtersLog.Printf("Skipping label filter for %s: using native GitHub Actions label filtering", section.eventName)
-				continue
-			}
-		}
-
-		// Check for "names" field
-		namesValue, hasNames := sectionMap["names"]
-		if !hasNames {
-			continue
-		}
-
-		// Convert names to []string, handling both string and array formats
-		labelNames := normalizeStringOrStringSlice(namesValue)
-		if len(labelNames) == 0 {
-			continue
-		}
-
+	for _, filter := range data.Triggers.labelFilters {
 		// Build condition for this event section
 		// The condition should be:
 		// (event_name != 'issues' OR action != 'labeled' OR label.name in names) AND
@@ -389,7 +336,7 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData, onMap map[string]any) {
 
 		// For each label name, create a condition
 		var labelNameConditions []ConditionNode
-		for _, labelName := range labelNames {
+		for _, labelName := range filter.names {
 			labelNameConditions = append(labelNameConditions, BuildEquals(
 				BuildPropertyAccess("github.event.label.name"),
 				BuildStringLiteral(labelName),
@@ -407,11 +354,11 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData, onMap map[string]any) {
 		// Build conditions for labeled and unlabeled
 		var sectionCondition ConditionNode
 
-		if hasLabeled && hasUnlabeled {
+		if filter.labeled && filter.unlabeled {
 			// Both labeled and unlabeled: check for either action
 			notThisEvent := BuildNotEquals(
 				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral(section.eventNameStr),
+				BuildStringLiteral(filter.event),
 			)
 
 			notLabeledAction := BuildNotEquals(
@@ -433,11 +380,11 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData, onMap map[string]any) {
 					Right: labelNameMatch,
 				},
 			}
-		} else if hasLabeled {
+		} else if filter.labeled {
 			// Only labeled
 			notThisEvent := BuildNotEquals(
 				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral(section.eventNameStr),
+				BuildStringLiteral(filter.event),
 			)
 
 			notLabeledAction := BuildNotEquals(
@@ -453,11 +400,11 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData, onMap map[string]any) {
 					Right: labelNameMatch,
 				},
 			}
-		} else if hasUnlabeled {
+		} else if filter.unlabeled {
 			// Only unlabeled
 			notThisEvent := BuildNotEquals(
 				BuildPropertyAccess("github.event_name"),
-				BuildStringLiteral(section.eventNameStr),
+				BuildStringLiteral(filter.event),
 			)
 
 			notUnlabeledAction := BuildNotEquals(
