@@ -152,15 +152,12 @@ func validateGitHubGuardPolicy(tools *Tools, workflowName string) error {
 		return nil
 	}
 
-	// Default allowed-repos to "all" when not specified
-	if !hasRepos {
-		toolsValidationLog.Printf("Defaulting allowed-repos (repos) to 'all' in guard policy for workflow: %s", workflowName)
-		github.AllowedRepos = GitHubReposScope{"all"}
-	}
-
-	// Validate repos format
-	if err := validateReposScope(github.AllowedRepos, workflowName); err != nil {
-		return err
+	// The gateway defaults omitted repos to "all". Do not turn that default
+	// into an explicit override for the automatic lockdown step.
+	if hasRepos {
+		if err := validateReposScope(github.AllowedRepos, workflowName); err != nil {
+			return err
+		}
 	}
 
 	// Validate min-integrity field (required when repos is set)

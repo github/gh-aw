@@ -265,7 +265,7 @@ func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data
 		return nil
 	}
 
-	if !isCopilotToolValueEnabled(data.Tools, "web-search") {
+	if data.effectiveTools().WebSearch == nil {
 		return nil
 	}
 	message := "Copilot's native 'web-search' tool is unavailable because offline BYOK mode disables web tools (COPILOT_OFFLINE=true)"
@@ -278,12 +278,8 @@ func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data
 }
 
 // validateWebSearchSupport validates that web-search tool is only used with engines that support this feature
-func (c *Compiler) validateWebSearchSupport(tools map[string]any, engine CodingAgentEngine) {
-	// Check if web-search tool is requested
-	_, hasWebSearch := tools["web-search"]
-
-	if !hasWebSearch {
-		// No web-search specified, no validation needed
+func (c *Compiler) validateWebSearchSupport(tools *Tools, engine CodingAgentEngine) {
+	if tools.WebSearch == nil && !tools.isDisabled("web-search") {
 		return
 	}
 	if engine.GetID() == string(constants.CopilotEngine) {
@@ -327,22 +323,22 @@ func (c *Compiler) validateBareModeSupport(engineConfig *EngineConfig, engine Co
 //
 // Engines that do not map these configurations to their own CLI syntax silently ignore them,
 // creating the dangerous illusion of restriction where none exists.
-func (c *Compiler) validateBashCommandAllowlistSupport(tools map[string]any, engine CodingAgentEngine) error {
+func (c *Compiler) validateBashCommandAllowlistSupport(tools *Tools, engine CodingAgentEngine) error {
 	capabilities := engine.GetCapabilities()
 	if capabilities.BashCommandAllowlist {
 		return nil
 	}
-	if !HasBashExplicitRestriction(tools) {
+	if !tools.Bash.restricted() {
 		return nil
 	}
-	if capabilities.BashDisable && hasBashFullyDisabled(tools) {
+	if capabilities.BashDisable && tools.bashRefused() {
 		// The engine cannot enforce a per-command allowlist, but tools.bash here requests a
 		// complete refusal of all bash commands (bash: false, or bash: []), which the engine
 		// can honor directly (e.g. Codex's features.shell_tool=false), so this is safe to allow.
 		agentValidationLog.Printf("Engine %s fully disables bash instead of enforcing an allowlist", engine.GetID())
 		return nil
 	}
-	if hasBashFullyDisabled(tools) {
+	if tools.bashRefused() {
 		return fmt.Errorf("engine '%s' cannot disable bash: tools.bash: false and tools.bash: [] cannot be enforced. "+
 			"Remove the tools.bash restriction or switch to an engine that supports disabling bash (copilot, claude, gemini, or codex)", engine.GetID())
 	}
@@ -363,55 +359,15 @@ func (c *Compiler) validateBashCommandAllowlistSupport(tools map[string]any, eng
 // This function is used for compile-time validation and by the `gh aw fix` codemods.
 // See hasBashRestrictedAllowlist for the variant used in MCP CLI command injection.
 func HasBashExplicitRestriction(tools map[string]any) bool {
-	if tools == nil {
-		return false
-	}
-	bashConfig, hasBash := tools["bash"]
-	if !hasBash || bashConfig == nil {
-		return false
-	}
-	if asBool, ok := bashConfig.(bool); ok {
-		// bash: false disables bash (explicit restriction); bash: true allows all (unrestricted)
-		return !asBool
-	}
-	bashCommands, ok := bashConfig.([]any)
-	if !ok {
-		return false
-	}
-	// empty list explicitly allows no commands — that is a restriction
-	if len(bashCommands) == 0 {
-		return true
-	}
-	for _, cmd := range bashCommands {
-		if cmdStr, ok := cmd.(string); ok && (cmdStr == "*" || cmdStr == ":*") {
-			return false
-		}
-	}
-	return true
+	return tools["bash"] != nil && parseBashTool(tools["bash"]).restricted()
 }
 
 // hasBashFullyDisabled reports true when the tools map's bash configuration represents a
 // complete refusal of all bash commands: bash: false, or bash: [] (empty allowlist). Unlike
 // hasBashExplicitRestriction, this excludes non-empty, non-wildcard command lists, which require
 // per-command allowlist support (EngineCapabilities.BashCommandAllowlist) to enforce safely.
-// It is used to decide whether EngineCapabilities.BashDisable is sufficient to allow an explicit
-// bash restriction that would otherwise be rejected by validateBashCommandAllowlistSupport.
 func hasBashFullyDisabled(tools map[string]any) bool {
-	if tools == nil {
-		return false
-	}
-	bashConfig, hasBash := tools["bash"]
-	if !hasBash || bashConfig == nil {
-		return false
-	}
-	if asBool, ok := bashConfig.(bool); ok {
-		return !asBool
-	}
-	bashCommands, ok := bashConfig.([]any)
-	if !ok {
-		return false
-	}
-	return len(bashCommands) == 0
+	return isBashExplicitlyRefused(tools)
 }
 
 // validateWorkflowRunBranches validates workflow_run trigger requirements.

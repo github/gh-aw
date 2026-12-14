@@ -71,7 +71,7 @@ type WorkflowData struct {
 	Container                      string // container setting for the main job
 	Services                       string // services setting for the main job
 	Tools                          map[string]any
-	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)
+	ParsedTools                    *Tools              // Authoritative built-in policy; Tools is its legacy view after defaults
 	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries
 	BashDisabled                   bool                // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
 	MarkdownContent                string

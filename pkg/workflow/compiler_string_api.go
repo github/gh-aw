@@ -163,7 +163,7 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	}
 
 	// Validate that cli-proxy is not enabled while shell execution is refused
-	if err := validateCLIProxyBashCompatibility(workflowData.Tools, workflowData.Name); err != nil {
+	if err := validateCLIProxyBashCompatibility(workflowData.ParsedTools, workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 

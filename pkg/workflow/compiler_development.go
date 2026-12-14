@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -34,26 +33,14 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	result.Slices.Commands = result.Slices.Commands.DryRun()
 	result.Slices.ActivationChecks = result.Slices.ActivationChecks.DryRun()
 	result.Slices.ModelPolicy = result.Slices.ModelPolicy.DryRun()
-	result.Tools = maps.Clone(data.Tools)
-	if github, configured := result.Tools["github"]; configured && github != false {
-		config, ok := github.(map[string]any)
-		if !ok || config == nil {
-			config = make(map[string]any)
-		} else {
-			config = maps.Clone(config)
-		}
-		config["read-only"] = true
-		result.Tools["github"] = config
+	tools := *data.effectiveTools()
+	if tools.GitHub != nil {
+		github := *tools.GitHub
+		github.ReadOnly = true
+		tools.GitHub = &github
 	}
-	if data.ParsedTools != nil {
-		tools := *data.ParsedTools
-		if tools.GitHub != nil {
-			github := *tools.GitHub
-			github.ReadOnly = true
-			tools.GitHub = &github
-		}
-		result.ParsedTools = &tools
-	}
+	result.ParsedTools = &tools
+	result.Tools = tools.ToMap()
 	result.Slices.Memory = result.Slices.Memory.DryRun()
 	return &result
 }

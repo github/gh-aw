@@ -51,7 +51,6 @@ package workflow
 
 import (
 	"fmt"
-	"maps"
 	"strconv"
 	"strings"
 
@@ -113,42 +112,34 @@ var knownTools = map[string]struct{}{
 
 func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing tool parsing remains centralized.
 	toolsParserLog.Printf("Creating tools configuration from map with %d entries", len(toolsMap))
-	if toolsMap == nil {
-		return &Tools{
-			Custom: make(map[string]MCPServerConfig),
-			raw:    make(map[string]any),
-		}
-	}
-
 	tools := &Tools{
-		Custom: make(map[string]MCPServerConfig),
-		raw:    make(map[string]any),
+		Custom:      make(map[string]MCPServerConfig),
+		disabled:    collectExplicitlyDisabledTools(toolsMap),
+		passThrough: make(map[string]any),
 	}
-
-	// Copy raw map
-	maps.Copy(tools.raw, toolsMap)
 
 	// Extract and parse known tools
-	if val, exists := toolsMap["github"]; exists {
+	if val, exists := toolsMap["github"]; exists && !tools.isDisabled("github") {
 		tools.GitHub = parseGitHubTool(val)
 	}
 	if val, exists := toolsMap["bash"]; exists {
 		tools.Bash = parseBashTool(val)
 		// Check if parsing returned nil - this indicates invalid configuration
 		if tools.Bash == nil {
+			tools.invalidBash = true
 			toolsParserLog.Print("Warning: bash tool configuration is invalid (nil/anonymous syntax not supported)")
 		}
 	}
-	if val, exists := toolsMap["web-fetch"]; exists {
+	if val, exists := toolsMap["web-fetch"]; exists && !tools.isDisabled("web-fetch") {
 		tools.WebFetch = parseWebFetchTool(val)
 	}
-	if val, exists := toolsMap["web-search"]; exists {
+	if val, exists := toolsMap["web-search"]; exists && !tools.isDisabled("web-search") {
 		tools.WebSearch = parseWebSearchTool(val)
 	}
 	if val, exists := toolsMap["edit"]; exists {
 		tools.Edit = parseEditTool(val)
 	}
-	if val, exists := toolsMap["playwright"]; exists {
+	if val, exists := toolsMap["playwright"]; exists && !tools.isDisabled("playwright") {
 		tools.Playwright = parsePlaywrightTool(val)
 	}
 	if val, exists := toolsMap["agentic-workflows"]; exists {
@@ -181,24 +172,42 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 		tools.StartupTimeout = parseStartupTimeoutTool(val)
 	}
 
-	if val, exists := toolsMap["cli-proxy"]; exists {
-		if b, ok := val.(bool); ok {
-			tools.CLIProxy = b
-		} else {
-			toolsParserLog.Printf("Warning: cli-proxy must be a boolean (true/false), ignoring value: %v", val)
-		}
-	}
-
 	// Extract custom MCP tools (anything not in the known list)
-	customCount := 0
 	for name, config := range toolsMap {
+		switch name {
+		case "work-queue", "ledger", "safety-prompt":
+			tools.passThrough[name] = config
+		case "cli-proxy":
+			if enabled, ok := config.(bool); ok {
+				tools.CLIProxy = enabled
+				continue
+			}
+			if server, ok := config.(map[string]any); ok {
+				if mcp, _ := hasMCPConfig(server); mcp {
+					tools.passThrough[name] = server
+					continue
+				}
+			}
+			toolsParserLog.Printf("Warning: cli-proxy must be a boolean (true/false), ignoring value: %v", config)
+		case "edit", "web-fetch", "web-search", "playwright", "agentic-workflows":
+			// Servers shadowing built-in names have never opted into custom
+			// runtime discovery. Preserve their payload without adding setup steps.
+			if server, ok := config.(map[string]any); ok {
+				if mcp, _ := hasMCPConfig(server); mcp {
+					tools.passThrough[name] = server
+				}
+			}
+		}
 		if !setutil.Contains(knownTools, name) {
+			if _, ok := config.(map[string]any); !ok {
+				tools.passThrough[name] = config
+				continue
+			}
 			tools.Custom[name] = parseMCPServerConfig(config)
-			customCount++
 		}
 	}
 
-	toolsParserLog.Printf("Parsed tools: github=%v, bash=%v, playwright=%v, custom=%d", tools.GitHub != nil, tools.Bash != nil, tools.Playwright != nil, customCount)
+	toolsParserLog.Printf("Parsed tools: github=%v, bash=%v, playwright=%v, custom=%d", tools.GitHub != nil, tools.Bash != nil, tools.Playwright != nil, len(tools.Custom))
 	return tools
 }
 
@@ -225,6 +234,21 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		config := &GitHubToolConfig{
 			ReadOnly: true, // default to read-only for security
 		}
+		// An imported MCP server named github can shadow a built-in declaration.
+		for key, value := range configMap {
+			switch key {
+			case "allowed", "mode", "type", "version", "args", "read-only", "lockdown", "integrity-proxy",
+				"github-token", "token-broker", "toolsets", "toolset", "mounts", "allowed-repos", "repos",
+				"min-integrity", "blocked-users", "trusted-users", "approval-labels", "endorsement-reactions",
+				"disapproval-reactions", "disapproval-integrity", "endorser-min-integrity", "github-app",
+				"private-to-public-flows", "features":
+				continue
+			}
+			if config.extensions == nil {
+				config.extensions = make(map[string]any)
+			}
+			config.extensions[key] = value
+		}
 
 		for _, field := range []string{"roles", "private-repos"} {
 			if _, ok := configMap[field]; ok {
@@ -233,8 +257,8 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		}
 
 		if allowedSetting, ok := configMap["allowed"]; ok {
-			// Tool call limits are enforced by MCP guard policies; parser keeps only tool names.
-			allowedTools, _ := parseGitHubAllowedToolsAndLimits(allowedSetting)
+			allowedTools, limits := parseGitHubAllowedToolsAndLimits(allowedSetting)
+			config.toolCallLimits = limits
 			config.Allowed = make(GitHubAllowedTools, 0, len(allowedTools))
 			for _, toolName := range allowedTools {
 				config.Allowed = append(config.Allowed, GitHubToolName(toolName))
@@ -248,21 +272,23 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 			config.Type = mcpType
 		}
 
-		if version, ok := configMap["version"].(string); ok {
-			config.Version = version
+		if version := configMap["version"]; version != nil {
+			config.Version = fmt.Sprint(version)
 		}
-
-		if args, ok := configMap["args"].([]any); ok {
-			config.Args = make([]string, 0, len(args))
-			for _, item := range args {
-				if str, ok := item.(string); ok {
-					config.Args = append(config.Args, str)
-				}
-			}
+		config.Args = parseStringSliceAny(configMap["args"], toolsParserLog)
+		config.Mounts = parseStringSliceAny(configMap["mounts"], toolsParserLog)
+		if features, ok := configMap["features"].(string); ok {
+			config.Features = &features
+		}
+		if proxy, ok := configMap["integrity-proxy"].(bool); ok {
+			config.IntegrityProxy = &proxy
 		}
 
 		if readOnly, ok := configMap["read-only"].(bool); ok {
 			config.ReadOnly = readOnly
+		} else if mcp, _ := hasMCPConfig(configMap); mcp {
+			// A custom server shadowing GitHub must not inherit built-in properties.
+			config.omitReadOnly = true
 		}
 		// else: defaults to true (set above)
 
@@ -274,34 +300,21 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		// Both fields accept either a single string (coerced to a one-element slice) or an
 		// array of strings, so that users can write either `toolsets: "default"` or
 		// `toolsets: [default]`.
-		if toolset, ok := configMap["toolsets"].([]any); ok {
-			config.Toolset = make(GitHubToolsets, 0, len(toolset))
-			for _, item := range toolset {
-				if str, ok := item.(string); ok {
-					config.Toolset = append(config.Toolset, GitHubToolset(str))
-				}
-			}
-		} else if toolsetStr, ok := configMap["toolsets"].(string); ok {
-			config.Toolset = GitHubToolsets{GitHubToolset(toolsetStr)}
-			// Normalize the raw map to an array so the compiled GitHub Actions YAML
-			// always emits an array, maintaining consistent output regardless of input form.
-			configMap["toolsets"] = []any{toolsetStr}
-		} else if toolset, ok := configMap["toolset"].([]any); ok {
-			config.Toolset = make(GitHubToolsets, 0, len(toolset))
-			for _, item := range toolset {
-				if str, ok := item.(string); ok {
-					config.Toolset = append(config.Toolset, GitHubToolset(str))
-				}
-			}
-		} else if toolsetStr, ok := configMap["toolset"].(string); ok {
-			config.Toolset = GitHubToolsets{GitHubToolset(toolsetStr)}
-			// Normalize the raw map to an array so the compiled GitHub Actions YAML
-			// always emits an array, maintaining consistent output regardless of input form.
-			configMap["toolset"] = []any{toolsetStr}
+		toolsets, plural := configMap["toolsets"]
+		if !plural {
+			toolsets, config.singularToolset = configMap["toolset"]
 		}
-
+		if name, ok := toolsets.(string); ok {
+			config.Toolset = GitHubToolsets{GitHubToolset(name)}
+		} else if names := parseStringSliceAny(toolsets, toolsParserLog); names != nil {
+			config.Toolset = make(GitHubToolsets, 0, len(names))
+			for _, name := range names {
+				config.Toolset = append(config.Toolset, GitHubToolset(name))
+			}
+		}
 		if lockdown, ok := configMap["lockdown"].(bool); ok {
 			config.Lockdown = lockdown
+			config.lockdownSet = true
 		}
 
 		// Parse app configuration for GitHub App token minting
@@ -316,6 +329,9 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		if _, ok := configMap["repos"]; ok {
 			config.reposParseErr = parser.ErrRemovedGitHubRepos
 		} else if allowedRepos, ok := configMap["allowed-repos"]; ok {
+			if _, scalar := allowedRepos.(string); scalar {
+				config.scalarRepos = true
+			}
 			config.AllowedRepos, config.reposParseErr = parseGitHubReposScope(allowedRepos)
 			if config.reposParseErr != nil {
 				config.reposParseErr = fmt.Errorf("github.allowed-repos: %w", config.reposParseErr)
@@ -336,13 +352,10 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 			config.BlockedUsers = blockedUsers
 		} else if blockedUsersStr, ok := configMap["blocked-users"].(string); ok {
 			if hasExpressionMarker(blockedUsersStr) {
-				// GitHub Actions expression: store as-is; raw map retains the string for JSON rendering.
 				config.BlockedUsersExpr = blockedUsersStr
 			} else {
 				// Static comma/newline-separated string: parse at compile time.
-				parsed := parseCommaSeparatedOrNewlineList(blockedUsersStr)
-				config.BlockedUsers = parsed
-				configMap["blocked-users"] = toAnySlice(parsed) // normalize raw map for JSON rendering
+				config.BlockedUsers = parseCommaSeparatedOrNewlineList(blockedUsersStr)
 			}
 		}
 		if approvalLabels, ok := configMap["approval-labels"].([]any); ok {
@@ -356,13 +369,10 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 			config.ApprovalLabels = approvalLabels
 		} else if approvalLabelsStr, ok := configMap["approval-labels"].(string); ok {
 			if hasExpressionMarker(approvalLabelsStr) {
-				// GitHub Actions expression: store as-is; raw map retains the string for JSON rendering.
 				config.ApprovalLabelsExpr = approvalLabelsStr
 			} else {
 				// Static comma/newline-separated string: parse at compile time.
-				parsed := parseCommaSeparatedOrNewlineList(approvalLabelsStr)
-				config.ApprovalLabels = parsed
-				configMap["approval-labels"] = toAnySlice(parsed) // normalize raw map for JSON rendering
+				config.ApprovalLabels = parseCommaSeparatedOrNewlineList(approvalLabelsStr)
 			}
 		}
 		if trustedUsers, ok := configMap["trusted-users"].([]any); ok {
@@ -376,13 +386,10 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 			config.TrustedUsers = trustedUsers
 		} else if trustedUsersStr, ok := configMap["trusted-users"].(string); ok {
 			if hasExpressionMarker(trustedUsersStr) {
-				// GitHub Actions expression: store as-is; raw map retains the string for JSON rendering.
 				config.TrustedUsersExpr = trustedUsersStr
 			} else {
 				// Static comma/newline-separated string: parse at compile time.
-				parsed := parseCommaSeparatedOrNewlineList(trustedUsersStr)
-				config.TrustedUsers = parsed
-				configMap["trusted-users"] = toAnySlice(parsed) // normalize raw map for JSON rendering
+				config.TrustedUsers = parseCommaSeparatedOrNewlineList(trustedUsersStr)
 			}
 		}
 
@@ -523,13 +530,18 @@ func parsePlaywrightTool(val any) *PlaywrightToolConfig {
 		if mode, ok := configMap["mode"].(string); ok {
 			config.Mode = mode
 		}
-		if browsers, ok := configMap["browsers"].([]any); ok {
-			for _, browser := range browsers {
-				if name, ok := browser.(string); ok {
-					config.Browsers = append(config.Browsers, name)
+		config.Args = parseStringSliceAny(configMap["args"], toolsParserLog)
+		browsers := configMap["browsers"]
+		if entries, ok := browsers.([]any); ok {
+			for _, entry := range entries {
+				name, ok := entry.(string)
+				if !ok || normalizePlaywrightBrowser(name) == "" {
+					config.browserListError = invalidPlaywrightBrowser(fmt.Sprint(entry))
+					break
 				}
 			}
 		}
+		config.Browsers = parseStringSliceAny(browsers, toolsParserLog)
 
 		return config
 	}
@@ -554,8 +566,8 @@ func parseEditTool(val any) *EditToolConfig {
 	if boolVal, ok := val.(bool); ok && !boolVal {
 		return nil
 	}
-	// edit is either nil or an empty object
-	return &EditToolConfig{}
+	_, object := val.(map[string]any)
+	return &EditToolConfig{explicitTrue: val == true, object: object}
 }
 
 // parseAgenticWorkflowsTool converts raw agentic-workflows tool configuration
@@ -657,37 +669,16 @@ func parseMCPServerConfig(val any) MCPServerConfig { //nolint:largefunc // Exist
 		return config
 	}
 
-	// Parse common MCP server fields
-	if command, ok := configMap["command"].(string); ok {
-		config.Command = command
-	}
-
-	if args, ok := configMap["args"].([]any); ok {
-		config.Args = make([]string, 0, len(args))
-		for _, arg := range args {
-			if str, ok := arg.(string); ok {
-				config.Args = append(config.Args, str)
-			}
-		}
-	}
-
-	if env, ok := configMap["env"].(map[string]any); ok {
-		config.Env = make(map[string]string)
-		for k, v := range env {
-			if str, ok := v.(string); ok {
-				config.Env[k] = str
-			}
-		}
-	}
-
-	if mode, ok := configMap["mode"].(string); ok {
-		config.Mode = mode
-	}
-
-	if mcpType, ok := configMap["type"].(string); ok {
-		config.Type = mcpType
-	}
-
+	fields := MapToolConfig(configMap)
+	config.Command, _ = fields.GetString("command")
+	config.Mode, _ = fields.GetString("mode")
+	config.Type, _ = fields.GetString("type")
+	config.URL, _ = fields.GetString("url")
+	config.CACertFile, _ = fields.GetString("ca-cert-file")
+	config.Container, _ = fields.GetString("container")
+	config.Entrypoint, _ = fields.GetString("entrypoint")
+	config.Env, _ = fields.GetStringMap("env")
+	config.Headers, _ = fields.GetStringMap("headers")
 	switch version := configMap["version"].(type) {
 	case string:
 		config.Version = version
@@ -697,83 +688,33 @@ func parseMCPServerConfig(val any) MCPServerConfig { //nolint:largefunc // Exist
 		config.Version = fmt.Sprintf("%.0f", version)
 	}
 
-	if toolsets, ok := configMap["toolsets"].([]any); ok {
-		config.Toolsets = make([]string, 0, len(toolsets))
-		for _, item := range toolsets {
-			if str, ok := item.(string); ok {
-				config.Toolsets = append(config.Toolsets, str)
-			}
-		}
+	// Preserve extensions and non-string payloads the typed descriptor cannot represent.
+	lists := map[string]*[]string{
+		"args": &config.Args, "toolsets": &config.Toolsets,
+		"entrypointArgs": &config.EntrypointArgs, "mounts": &config.Mounts,
 	}
-
-	// Parse HTTP-specific fields
-	if url, ok := configMap["url"].(string); ok {
-		config.URL = url
-	}
-
-	if caCertFile, ok := configMap["ca-cert-file"].(string); ok {
-		config.CACertFile = caCertFile
-	}
-
-	if headers, ok := configMap["headers"].(map[string]any); ok {
-		config.Headers = make(map[string]string)
-		for k, v := range headers {
-			if str, ok := v.(string); ok {
-				config.Headers[k] = str
-			}
-		}
-	}
-
-	// Parse container-specific fields
-	if container, ok := configMap["container"].(string); ok {
-		config.Container = container
-	}
-
-	if entrypoint, ok := configMap["entrypoint"].(string); ok {
-		config.Entrypoint = entrypoint
-	}
-
-	if entrypointArgs, ok := configMap["entrypointArgs"].([]any); ok {
-		config.EntrypointArgs = make([]string, 0, len(entrypointArgs))
-		for _, arg := range entrypointArgs {
-			if str, ok := arg.(string); ok {
-				config.EntrypointArgs = append(config.EntrypointArgs, str)
-			}
-		}
-	}
-
-	if mounts, ok := configMap["mounts"].([]any); ok {
-		config.Mounts = make([]string, 0, len(mounts))
-		for _, mount := range mounts {
-			if str, ok := mount.(string); ok {
-				config.Mounts = append(config.Mounts, str)
-			}
-		}
-	}
-
-	// Store any unknown fields in CustomFields
-	knownFields := map[string]struct {
-	}{
-		"command":        {},
-		"args":           {},
-		"env":            {},
-		"mode":           {},
-		"type":           {},
-		"version":        {},
-		"toolsets":       {},
-		"url":            {},
-		"ca-cert-file":   {},
-		"headers":        {},
-		"container":      {},
-		"entrypoint":     {},
-		"entrypointArgs": {},
-		"mounts":         {},
-	}
-
 	for key, value := range configMap {
-		if !setutil.Contains(knownFields, key) {
-			config.CustomFields[key] = value
+		if target, found := lists[key]; found {
+			*target, _ = fields.GetStringArray(key)
+			if items, ok := value.([]any); ok && len(items) == len(*target) {
+				continue
+			}
 		}
+		switch key {
+		case "command", "mode", "type", "version", "url", "ca-cert-file", "container", "entrypoint":
+			if s, ok := value.(string); ok && s != "" {
+				continue
+			}
+		case "env":
+			if env, ok := value.(map[string]any); ok && len(env) == len(config.Env) {
+				continue
+			}
+		case "headers":
+			if headers, ok := value.(map[string]any); ok && len(headers) == len(config.Headers) {
+				continue
+			}
+		}
+		config.CustomFields[key] = value
 	}
 
 	return config

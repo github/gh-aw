@@ -1330,7 +1330,7 @@ func TestValidateCLIProxyBashCompatibility(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateCLIProxyBashCompatibility(tt.toolsMap, "test-workflow")
+			err := validateCLIProxyBashCompatibility(NewTools(tt.toolsMap), "test-workflow")
 			if tt.shouldError {
 				require.Error(t, err)
 				errorField := tt.errorField

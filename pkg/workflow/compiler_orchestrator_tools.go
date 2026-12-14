@@ -491,24 +491,24 @@ func (c *Compiler) adjustToolsForEngineCapabilities(hasTools bool, agenticEngine
 }
 
 func (c *Compiler) validateEngineToolRequirements(mainConfig *EngineConfig, agenticEngine CodingAgentEngine, tools map[string]any) error {
+	parsedTools := NewTools(tools)
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
 		for _, name := range []string{"edit", "web-fetch", "web-search"} {
-			if disabled, ok := tools[name].(bool); ok && !disabled {
+			if parsedTools.isDisabled(name) {
 				return fmt.Errorf("experimental agy cannot enforce tools.%s: false; its native permission profile enables tools inside the outer sandbox", name)
 			}
 		}
 	}
-	parsedTools := NewTools(tools)
 	if err := parsedTools.ParseError(); err != nil {
 		return err
 	}
 	if err := c.validateMaxContinuationsSupport(mainConfig, agenticEngine); err != nil {
 		return err
 	}
-	if err := c.validateBashCommandAllowlistSupport(tools, agenticEngine); err != nil {
+	if err := c.validateBashCommandAllowlistSupport(parsedTools, agenticEngine); err != nil {
 		return err
 	}
-	c.validateWebSearchSupport(tools, agenticEngine)
+	c.validateWebSearchSupport(parsedTools, agenticEngine)
 	c.validateBareModeSupport(mainConfig, agenticEngine)
 	return nil
 }
