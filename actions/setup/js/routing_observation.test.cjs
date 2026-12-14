@@ -390,6 +390,7 @@ describe("routingOutcome", () => {
     ["a threat finding cannot be charged to an unattributed pair", { pair: "unknown", detection: "threat" }, skip("unknown_evidence")],
     ["rejected output that threat detection flagged", { agentResult: "failure", detection: "threat", output: summarizeAgentOutput({ items: [], errors: ["invalid"] }) }, { outcome: "failure" }],
     ["inconclusive detection does not block a passing agent run", { detection: "inconclusive" }, { outcome: "success" }],
+    ["inconclusive detection in strict mode can skip safe outputs without vetoing a passing agent run", { detection: "inconclusive", safeOutputsResult: "skipped" }, { outcome: "success" }],
     ["inconclusive detection on a passing agent run with recovered 5xx and 429 errors", { detection: "inconclusive", proxyStatuses: [429, 503] }, { outcome: "success" }],
     ["inconclusive detection preserves unclassifiable agent failures", { agentResult: "failure", output: undefined, detection: "inconclusive" }, skip("unknown_evidence")],
     ["missing agent output", { agentResult: "failure", output: undefined }, skip("unknown_evidence")],
@@ -883,6 +884,15 @@ describe("routing.observation in the unified session", () => {
     fs.mkdirSync(path.join(fallback, "threat-detection"), { recursive: true });
     fs.writeFileSync(path.join(fallback, "threat-detection/detection_result.json"), JSON.stringify({ prompt_injection: false, secret_leak: false, malicious_patch: false, reason: "threat_detected" }));
     expect(verdicts(collect(fallback)).map(event => event.data)).toEqual([{ outcome: "success" }]);
+  });
+
+  it.each(["model-routing.jsonl", "token-usage.jsonl"])("does not attribute a threat to the selected pair when %s is truncated", file => {
+    const root = prepare(fixtures.runDir(routed.id));
+    fs.mkdirSync(path.join(root, "usage/detection"), { recursive: true });
+    fs.writeFileSync(path.join(root, "usage/detection/detection_result.json"), JSON.stringify({ job_result: "failure", conclusion: "failure", reason: "threat_detected" }));
+    expect(verdicts(collect(root)).map(event => event.data)).toEqual([{ outcome: "failure" }]);
+    fs.appendFileSync(path.join(root, PROXY_LOGS, file), "{truncated\n");
+    expect(verdicts(collect(root)).map(event => event.data)).toEqual([skip("unknown_evidence")]);
   });
 
   it("has no verdict outside the conclusion job, for an unrouted run, or when the agent made no request", () => {

@@ -16,7 +16,15 @@ const { sessionTimestamp, orderSessionSources } = require("./unified_session_ord
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
 const { estimateBaseline, projectModelConfig, resolveDeclaredSubAgentModels } = require("./routing_analytics.cjs");
-const { PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS, PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, isProtectedFirewallPath, normalizeAgentRuntimeOutcome, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
+const {
+  PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS,
+  PROTECTED_MODEL_ROUTING_LOG_PATHS,
+  PROTECTED_RECEIPT_PATHS,
+  PROTECTED_TOKEN_USAGE_PATHS,
+  isProtectedFirewallPath,
+  normalizeAgentRuntimeOutcome,
+  warningAffectsFirewallPaths,
+} = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
@@ -270,8 +278,9 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
   const agentResult = jobResults.find(event => event.data?.jobId === "agent")?.data?.result;
   const safeOutputsResult = jobResults.find(event => event.data?.jobId === "safe_outputs")?.data?.result;
   const detectionJob = jobResults.find(event => event.data?.jobId === "detection")?.data?.result;
+  const pairEvidenceIncomplete = warnings.some(event => warningAffectsFirewallPaths(event.data?.path, [...PROTECTED_MODEL_ROUTING_LOG_PATHS, ...PROTECTED_TOKEN_USAGE_PATHS]));
   return routingOutcome({
-    pair: run.pair,
+    pair: run.pair === "match" && pairEvidenceIncomplete ? "unknown" : run.pair,
     agentResult: typeof agentResult === "string" ? agentResult : undefined,
     safeOutputsResult: typeof safeOutputsResult === "string" ? safeOutputsResult : undefined,
     safeOutputsContractRejected: safeOutputsResult === "failure" && safeOutputsContractRejected(safeOutputEvidence(SAFE_OUTPUT_REPORT_PATH), safeOutputEvidence(SAFE_OUTPUT_EXECUTIONS_PATH)),
