@@ -203,11 +203,10 @@ func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *test
 		} {
 			t.Run(name+"/"+baseURL, func(t *testing.T) {
 				data := &WorkflowData{
-					AI:                 "copilot",
-					Slices:             FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}}},
-					EngineConfig:       &EngineConfig{ID: "copilot", Env: map[string]string{}},
-					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-					NetworkPermissions: &NetworkPermissions{Allowed: []string{"defaults", providerHost}},
+					AI:           "copilot",
+					EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{}},
+					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+					Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}}, Network: NetworkPermissions{Allowed: []string{"defaults", providerHost}}},
 				}
 				if baseURL != "" {
 					data.EngineConfig.Env[constants.CopilotProviderBaseURL] = baseURL
@@ -841,6 +840,9 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 			ID: "claude",
 		},
 		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyProvidersMinVersion)},
+			},
 			Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Version: string(constants.AWFAPIProxyProvidersMinVersion),
@@ -865,9 +867,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
-		},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyProvidersMinVersion)},
 		},
 	}
 

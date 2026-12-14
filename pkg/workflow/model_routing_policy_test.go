@@ -25,8 +25,8 @@ func routedPolicyWorkflowData(engine, awfVersion string, allowed, blocked, candi
 			LLMProvider:  LLMProviderGitHub,
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: candidates},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: awfVersion}},
 		Slices: FeatureSlices{
+			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: awfVersion}},
 			ModelPolicy: modelpolicy.Resolved{
 				Allowed: allowed,
 				Blocked: blocked,
@@ -307,9 +307,8 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 
 	t.Run("engine.model-catalog false omits apiProxy.models", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
-			Slices:             FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: BuiltinModelAliases()}},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			EngineConfig: &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, ModelPolicy: modelpolicy.Resolved{Aliases: BuiltinModelAliases()}},
 		}
 		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
 		require.NoError(t, err)
@@ -505,8 +504,8 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 		}
 		require.ErrorContains(t, validateModelRouting(routed, declarative), want, "tier selector alone must not enable task routing")
 		defaults := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			EngineConfig: &EngineConfig{ID: declarative, LLMProvider: LLMProviderGitHub},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
 		require.Equal(t, "unsupported engine", modelRoutingRuntimeIneligibility(defaults))
 	}
@@ -515,8 +514,8 @@ func TestModelRoutingEnginesTable(t *testing.T) {
 func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	nonRouted := func(version, imageTag string) *WorkflowData {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}}},
 		}
 		if imageTag != "" {
 			setRoutingCandidateModelsProxyImage(data, imageTag)
@@ -534,8 +533,8 @@ func TestAPIProxySupportsVersion_FeatureMatrix(t *testing.T) {
 	setRoutingCandidateModelsProxyImage(routedLatestFirewall, "0.29.22")
 
 	routedMissingPin := &WorkflowData{
-		EngineConfig:       &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "auto"}},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.99"}},
+		EngineConfig: &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "auto"}},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.99"}}},
 	}
 
 	for _, tc := range []struct {

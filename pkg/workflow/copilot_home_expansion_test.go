@@ -237,9 +237,9 @@ func TestGetExecutionSteps_NoLiteralHomeRunner(t *testing.T) {
 			name: "with firewall (sandbox) mode",
 			wd: &WorkflowData{
 				Name: "with-firewall",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				},
+				}},
 				Tools: map[string]any{"github": map[string]any{}},
 			},
 		},
@@ -385,13 +385,12 @@ func TestArcDind_ProducerConsumerHomeParity(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-		Tools:  map[string]any{"github": map[string]any{}},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 			},
-		},
+		}},
+		Tools: map[string]any{"github": map[string]any{}},
 	}
 
 	// --- Producer: "Start MCP Gateway" step ---

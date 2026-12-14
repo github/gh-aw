@@ -288,15 +288,14 @@ network:
 			workflowData, err := compiler.ParseWorkflowFile(testFile)
 			require.NoError(t, err)
 			require.NotNil(t, workflowData)
-			require.NotNil(t, workflowData.NetworkPermissions)
 
 			if len(tt.expectedAllowed) > 0 {
-				assert.Equal(t, tt.expectedAllowed, workflowData.NetworkPermissions.Allowed,
+				assert.Equal(t, tt.expectedAllowed, workflowData.Slices.Network.Allowed,
 					"Network allowed list should match expected")
 			}
 
 			if tt.expectedHasAllowed {
-				assert.NotEmpty(t, workflowData.NetworkPermissions.Allowed,
+				assert.NotEmpty(t, workflowData.Slices.Network.Allowed,
 					"Should have allowed domains")
 			}
 		})
@@ -543,7 +542,7 @@ Test content
 	// Verify all YAML sections were extracted
 	assert.NotEmpty(t, workflowData.On, "On section should be extracted")
 	assert.NotEmpty(t, workflowData.Permissions, "Permissions should be extracted")
-	assert.NotEmpty(t, workflowData.Network, "Network should be extracted")
+	assert.True(t, workflowData.Slices.Network.ExplicitlyDefined, "Network slice should be resolved")
 	assert.NotEmpty(t, workflowData.Concurrency, "Concurrency should be extracted")
 	assert.NotEmpty(t, workflowData.RunName, "RunName should be extracted")
 	assert.NotEmpty(t, workflowData.Env, "Env should be extracted")

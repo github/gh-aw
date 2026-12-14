@@ -44,10 +44,10 @@ func TestValidateBYOKProviderHostAllowlist(t *testing.T) {
 				data := &WorkflowData{
 					AI:           "copilot",
 					EngineConfig: &EngineConfig{ID: "copilot", Env: env},
-					NetworkPermissions: &NetworkPermissions{
+					Slices: FeatureSlices{Network: NetworkPermissions{
 						Allowed:  tt.allowed,
 						Firewall: &FirewallConfig{Enabled: !tt.noFirewall, Version: tt.version},
-					},
+					}},
 				}
 				compiler := NewCompiler()
 				compiler.SetStrictMode(strict)
@@ -149,10 +149,9 @@ func TestBYOKProviderHostEffectiveEnvironments(t *testing.T) {
 				agent.Env = map[string]string{"COPILOT_PROVIDER_BASE_URL": *tt.agentURL}
 			}
 			data := &WorkflowData{
-				AI:                 tt.engine,
-				EngineConfig:       &EngineConfig{ID: tt.engine, Env: map[string]string{"COPILOT_PROVIDER_BASE_URL": tt.engineURL}},
-				Slices:             FeatureSlices{Sandbox: SandboxConfig{Agent: agent}},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				AI:           tt.engine,
+				EngineConfig: &EngineConfig{ID: tt.engine, Env: map[string]string{"COPILOT_PROVIDER_BASE_URL": tt.engineURL}},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: agent}},
 			}
 			if tt.detector != nil {
 				data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: tt.detector}

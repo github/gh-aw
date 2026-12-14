@@ -235,10 +235,6 @@ func TestParseFrontmatterConfigSchemaShorthands(t *testing.T) {
 			config, err := ParseFrontmatterConfig(tt.frontmatter)
 			require.NoError(t, err)
 			require.NotNil(t, config)
-			if _, ok := tt.frontmatter["network"]; ok {
-				require.NotNil(t, config.Network)
-				assert.Equal(t, []string{"defaults"}, config.Network.Allowed)
-			}
 			if _, ok := tt.frontmatter["environment"]; ok {
 				assert.Equal(t, "production", config.Environment["name"])
 			}
@@ -247,6 +243,7 @@ func TestParseFrontmatterConfigSchemaShorthands(t *testing.T) {
 			}
 			reconstructed := config.ToMap()
 			assert.NotContains(t, reconstructed, "permissions")
+			assert.NotContains(t, reconstructed, "network")
 			assert.NotContains(t, reconstructed, "concurrency")
 			after, err := json.Marshal(tt.frontmatter)
 			require.NoError(t, err)
@@ -433,8 +430,9 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("handles network configuration", func(t *testing.T) {
+	t.Run("ignores network configuration owned by the network slice", func(t *testing.T) {
 		frontmatter := map[string]any{
+			"name": "network-workflow",
 			"network": map[string]any{
 				"allowed": []any{"github.com", "api.github.com"},
 				"firewall": map[string]any{
@@ -447,15 +445,8 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-
-		if config.Network == nil {
-			t.Fatal("Network should not be nil")
-		}
-
-		// Check that allowed domains are present
-		if len(config.Network.Allowed) != 2 {
-			t.Errorf("expected 2 allowed domains, got %d", len(config.Network.Allowed))
-		}
+		assert.Equal(t, "network-workflow", config.Name)
+		assert.NotContains(t, config.ToMap(), "network")
 	})
 
 	t.Run("ignores jobs and services without duplicating in FrontmatterConfig", func(t *testing.T) {
@@ -707,9 +698,8 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 
 	t.Run("preserves strongly-typed fields", func(t *testing.T) {
 		frontmatter := map[string]any{
-			"network": map[string]any{
-				"allowed": []any{"github.com", "api.github.com"},
-			},
+			"name":   "typed-workflow",
+			"labels": []any{"ci", "security"},
 		}
 
 		config, err := ParseFrontmatterConfig(frontmatter)
@@ -717,47 +707,11 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 			t.Fatalf("parse error: %v", err)
 		}
 
-		// Verify strongly-typed fields are populated
-		if config.Network == nil {
-			t.Error("Network should be strongly typed")
-		}
+		assert.Equal(t, []string{"ci", "security"}, config.Labels)
 
 		// Convert back and verify they're preserved
 		reconstructed := config.ToMap()
-		if reconstructed["network"] == nil {
-			t.Error("network should be preserved in ToMap")
-		}
-	})
-}
-
-// TestFrontmatterConfigTypeSafety demonstrates compile-time type safety benefits
-func TestFrontmatterConfigTypeSafety(t *testing.T) {
-	t.Run("strongly-typed Network field eliminates type assertions", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"network": map[string]any{
-				"allowed": []any{"github.com", "api.github.com"},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Old pattern required: networkMap, ok := config["network"].(map[string]any)
-		// New pattern: direct access to strongly-typed field
-		if config.Network == nil {
-			t.Fatal("Network should not be nil")
-		}
-
-		// Access allowed domains directly without type assertion
-		if len(config.Network.Allowed) != 2 {
-			t.Errorf("expected 2 allowed domains, got %d", len(config.Network.Allowed))
-		}
-
-		if config.Network.Allowed[0] != "github.com" {
-			t.Errorf("first domain should be github.com, got %s", config.Network.Allowed[0])
-		}
+		assert.Equal(t, []string{"ci", "security"}, reconstructed["labels"])
 	})
 }
 
@@ -777,11 +731,6 @@ func TestFrontmatterConfigEdgeCases(t *testing.T) {
 		if config.Name != "test" {
 			t.Errorf("name should be 'test', got %s", config.Name)
 		}
-
-		// Nil network should result in nil Network field
-		if config.Network != nil {
-			t.Error("Network should be nil when frontmatter has nil network")
-		}
 	})
 
 	t.Run("handles missing optional fields", func(t *testing.T) {
@@ -794,10 +743,9 @@ func TestFrontmatterConfigEdgeCases(t *testing.T) {
 			t.Fatalf("parse error: %v", err)
 		}
 
-		// All optional fields should be nil/empty
-		if config.Network != nil {
-			t.Error("Network should be nil for minimal config")
-		}
+		assert.Equal(t, "minimal-workflow", config.Name)
+		assert.Nil(t, config.Strict)
+		assert.Nil(t, config.Private)
 	})
 }
 
@@ -825,25 +773,7 @@ func TestFrontmatterConfigIntegration(t *testing.T) {
 		if name, ok := reconstructed["name"].(string); !ok || name != "test-workflow" {
 			t.Errorf("name should be reconstructed correctly")
 		}
-
-		if network := reconstructed["network"]; network == nil {
-			t.Error("network should be reconstructed")
-		}
-	})
-
-	t.Run("ToMap preserves network allowed-input with defaults shorthand", func(t *testing.T) {
-		config := &FrontmatterConfig{
-			Network: &NetworkPermissions{
-				Allowed:      []string{"defaults"},
-				AllowedInput: true,
-			},
-		}
-
-		reconstructed := config.ToMap()
-		networkMap, ok := reconstructed["network"].(map[string]any)
-		require.True(t, ok, "network should remain a map when allowed-input is enabled")
-		assert.Equal(t, true, networkMap["allowed-input"], "allowed-input should be preserved")
-		assert.Equal(t, []string{"defaults"}, networkMap["allowed"], "allowed list should be preserved")
+		assert.NotContains(t, reconstructed, "network", "network is owned by the network slice and omitted from FrontmatterConfig.ToMap")
 	})
 }
 

@@ -14,7 +14,7 @@ import (
 
 func cloudHypervisorEnclaveWorkflowData(script, agent bool) *WorkflowData {
 	data := enclaveWorkflowData(script, agent, 30, 120)
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveCloudHypervisorMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveCloudHypervisorMinVersion)
 	for _, enclave := range data.Slices.Enclaves.Entries {
 		enclave.Runtime = string(AgentRuntimeCloudHypervisor)
 	}
@@ -33,7 +33,7 @@ func TestValidateCloudHypervisorEnclaveVersion(t *testing.T) {
 	for _, version := range []string{"", "v0.28.11", "v0.28.37", "v0.28.46", "v0.28.47", "v0.28.48", "v0.29.28", "v0.29.29", "latest"} {
 		t.Run(version, func(t *testing.T) {
 			data := cloudHypervisorEnclaveWorkflowData(true, false)
-			data.NetworkPermissions.Firewall.Version = version
+			data.Slices.Network.Firewall.Version = version
 			err := validateEnclavesConfig(data)
 			switch version {
 			case "", "v0.29.29", "latest":
@@ -52,7 +52,7 @@ func TestValidateCloudHypervisorPrimaryEnclaveVersion(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			data := cloudHypervisorEnclaveWorkflowData(true, false)
 			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
-			data.NetworkPermissions.Firewall.Version = version
+			data.Slices.Network.Firewall.Version = version
 			err := validateEnclavesConfig(data)
 			supported := version == "v0.28.51" || version == "v0.28.52" || version == "latest"
 			if version == "" {
@@ -113,14 +113,14 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 		}, "cannot be mixed"},
 		{"ARC DinD", func(data *WorkflowData) { data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind} }, "runner.topology: arc-dind"},
 		{"self-hosted with supported primary pin", func(data *WorkflowData) {
-			data.NetworkPermissions.Firewall.Version = string(constants.AWFSelfHostedMicroVMMinVersion)
+			data.Slices.Network.Firewall.Version = string(constants.AWFSelfHostedMicroVMMinVersion)
 			data.RunsOn = "runs-on: self-hosted"
 		}, "GitHub-hosted"},
 		{"container job", func(data *WorkflowData) { data.Container = "container: ubuntu:24.04" }, "without container"},
 		{"primary sbx", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Runtime = "sbx" }, "sandbox.agent.runtime: sbx"},
 		{"primary VM", func(data *WorkflowData) {
 			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
-			data.NetworkPermissions.Firewall.Version = string(constants.AWFCloudHypervisorPrimaryEnclaveMinVersion)
+			data.Slices.Network.Firewall.Version = string(constants.AWFCloudHypervisorPrimaryEnclaveMinVersion)
 		}, ""},
 		{"primary VM with default enclave", func(data *WorkflowData) {
 			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
@@ -141,14 +141,14 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 			data.Slices.Sandbox.Agent.Args = []string{"--docker-host-path-prefix", "/shared"}
 		}, "--docker-host-path-prefix"},
 		{"firewall path prefix", func(data *WorkflowData) {
-			data.NetworkPermissions.Firewall.Args = []string{"--docker-host-path-prefix=/shared"}
+			data.Slices.Network.Firewall.Args = []string{"--docker-host-path-prefix=/shared"}
 		}, "--docker-host-path-prefix"},
 		{"script DinD", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
 		{"primary runtime argument", func(data *WorkflowData) {
 			data.Slices.Sandbox.Agent.Args = []string{"--container-runtime", "sbx"}
 		}, "requires --container-runtime docker"},
 		{"primary firewall runtime argument", func(data *WorkflowData) {
-			data.NetworkPermissions.Firewall.Args = []string{"--container-runtime=nvx"}
+			data.Slices.Network.Firewall.Args = []string{"--container-runtime=nvx"}
 		}, "requires --container-runtime docker"},
 		{"primary VM gvisor argument", func(data *WorkflowData) {
 			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
@@ -156,7 +156,7 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 		}, "requires --container-runtime cloud-hypervisor"},
 		{"primary VM custom firewall runtime argument", func(data *WorkflowData) {
 			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
-			data.NetworkPermissions.Firewall.Args = []string{"--container-runtime=custom-runtime"}
+			data.Slices.Network.Firewall.Args = []string{"--container-runtime=custom-runtime"}
 		}, "requires --container-runtime cloud-hypervisor"},
 	}
 	for _, tt := range tests {
@@ -240,7 +240,7 @@ func TestValidateCloudHypervisorAgentEnclave(t *testing.T) {
 		{"missing model", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Agent.Model = "" }, "agent.model is required"},
 		{"blank model", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Agent.Model = " " }, "agent.model is required"},
 		{"DinD", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Args = []string{"--enable-dind"} }, "--enable-dind"},
-		{"firewall DinD", func(data *WorkflowData) { data.NetworkPermissions.Firewall.Args = []string{"--enable-dind=true"} }, "--enable-dind"},
+		{"firewall DinD", func(data *WorkflowData) { data.Slices.Network.Firewall.Args = []string{"--enable-dind=true"} }, "--enable-dind"},
 		{"disabled DinD", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Args = []string{"--enable-dind=false"} }, ""},
 		{"disabled API proxy", func(data *WorkflowData) { data.Slices.Sandbox.Agent.Args = []string{"--no-enable-api-proxy"} }, "requires the API proxy"},
 		{"unimplemented engine", func(data *WorkflowData) { data.Slices.Enclaves.Entries[0].Agent.Engine = "codex" }, "not implemented"},

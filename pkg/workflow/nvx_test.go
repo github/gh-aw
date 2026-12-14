@@ -17,27 +17,27 @@ import (
 func validNVXWorkflowData() *WorkflowData {
 	return &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "copilot"},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Version: "v0.28.49"},
-		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				ID:      "awf",
-				Runtime: AgentRuntimeNVX,
-				NVX: &AgentNVXConfig{
-					PreviewEnabled:             true,
-					NetworkIsolation:           true,
-					APIProxy:                   true,
-					LayerPath:                  "${{ runner.temp }}/nvx/guest-layer",
-					OpenVMMPath:                "${{ runner.temp }}/nvx/openvmm",
-					KernelPath:                 "${{ runner.temp }}/nvx/vmlinux",
-					InitramfsPath:              "${{ runner.temp }}/nvx/initramfs.cpio.gz",
-					ArtifactManifestPath:       "${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.json",
-					ArtifactManifestBundlePath: "${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.sigstore.jsonl",
-					ContainerWorkDir:           "/workspace/build",
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Version: "v0.28.49"},
+			}, Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					ID:      "awf",
+					Runtime: AgentRuntimeNVX,
+					NVX: &AgentNVXConfig{
+						PreviewEnabled:             true,
+						NetworkIsolation:           true,
+						APIProxy:                   true,
+						LayerPath:                  "${{ runner.temp }}/nvx/guest-layer",
+						OpenVMMPath:                "${{ runner.temp }}/nvx/openvmm",
+						KernelPath:                 "${{ runner.temp }}/nvx/vmlinux",
+						InitramfsPath:              "${{ runner.temp }}/nvx/initramfs.cpio.gz",
+						ArtifactManifestPath:       "${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.json",
+						ArtifactManifestBundlePath: "${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.sigstore.jsonl",
+						ContainerWorkDir:           "/workspace/build",
+					},
 				},
-			},
-		}},
+			}},
 	}
 }
 
@@ -104,7 +104,7 @@ func TestValidateNVXRuntimeConfig(t *testing.T) {
 
 	t.Run("rejects unsupported AWF versions", func(t *testing.T) {
 		data := validNVXWorkflowData()
-		data.NetworkPermissions.Firewall.Version = "v0.28.48"
+		data.Slices.Network.Firewall.Version = "v0.28.48"
 
 		err := validateNVXRuntimeConfig(data, data.Slices.Sandbox.Agent)
 		require.Error(t, err)
@@ -175,7 +175,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 		{"host ports", func(d *WorkflowData) { d.Slices.Sandbox.Agent.AllowHostPorts = []int{8080} }},
 		{"service ports", func(d *WorkflowData) { d.ServicePortExpressions = "SERVICE_PORT: ${{ job.services.api.ports['80'] }}" }},
 		{"primary-agent enclaves", func(d *WorkflowData) { d.Slices.Enclaves = enclaves.Config{Entries: []*EnclaveConfig{{}}} }},
-		{"custom AWF arguments", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Args = []string{"--enable-host-access"} }},
+		{"custom AWF arguments", func(d *WorkflowData) { d.Slices.Network.Firewall.Args = []string{"--enable-host-access"} }},
 	}
 
 	for _, tt := range tests {

@@ -191,7 +191,7 @@ Test content
 	assert.Equal(t, "copilot", result.engineSetting)
 	assert.NotNil(t, result.engineConfig)
 	assert.NotNil(t, result.agenticEngine)
-	assert.NotNil(t, result.networkPermissions)
+	assert.NotEmpty(t, result.networkSlice.Allowed)
 	assert.NotNil(t, result.importsResult)
 }
 
@@ -991,8 +991,7 @@ network:
 	require.NotNil(t, result)
 
 	// Network permissions should be merged
-	assert.NotNil(t, result.networkPermissions)
-	assert.NotEmpty(t, result.networkPermissions.Allowed)
+	assert.NotEmpty(t, result.networkSlice.Allowed)
 }
 
 // TestSetupEngineAndImports_DefaultNetworkPermissions tests default network configuration
@@ -1021,8 +1020,7 @@ engine: copilot
 	require.NotNil(t, result)
 
 	// Should default to "defaults" ecosystem
-	assert.NotNil(t, result.networkPermissions)
-	assert.Equal(t, []string{"defaults"}, result.networkPermissions.Allowed)
+	assert.Equal(t, []string{"defaults"}, result.networkSlice.Allowed)
 }
 
 // TestSetupEngineAndImports_SandboxConfiguration tests sandbox config extraction
@@ -1134,7 +1132,8 @@ network:
 	require.NotNil(t, result)
 
 	// Firewall should be enabled by default for copilot with network restrictions
-	assert.NotNil(t, result.networkPermissions)
+	require.NotNil(t, result.networkSlice.Firewall)
+	assert.True(t, result.networkSlice.Firewall.Enabled)
 }
 
 // TestSetupEngineAndImports_ImportProcessingError tests error handling during import processing

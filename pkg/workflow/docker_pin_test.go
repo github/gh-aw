@@ -222,21 +222,21 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 
 	workflowData := &WorkflowData{
 		AI: "claude",
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{
-				Enabled: true,
-				Version: "0.28.4",
-			},
-		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				Images: map[string]string{
-					awfImageRoleSquid:    pinnedSquid,
-					awfImageRoleAgent:    pinnedAgent,
-					awfImageRoleAPIProxy: pinnedAPIProxy,
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{
+					Enabled: true,
+					Version: "0.28.4",
 				},
-			},
-		}},
+			}, Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Images: map[string]string{
+						awfImageRoleSquid:    pinnedSquid,
+						awfImageRoleAgent:    pinnedAgent,
+						awfImageRoleAPIProxy: pinnedAPIProxy,
+					},
+				},
+			}},
 		ContainerPinMappings: map[string]string{
 			constants.DefaultFirewallRegistry + "/squid:0.28.4": mappedSquid,
 			constants.DefaultAlpineImage:                        mappedAlpine,
@@ -264,18 +264,18 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 	mappedMCP := "mirror.example.com/mcp/image:v0.28.4@sha256:" + strings.Repeat("b", 64)
 	workflowData := &WorkflowData{
 		AI: "claude",
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
-		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				Images: map[string]string{
-					awfImageRoleSquid:    pinnedSquid,
-					awfImageRoleAgent:    testPinnedAgent,
-					awfImageRoleAPIProxy: testPinnedAPIProxy,
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
+			}, Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Images: map[string]string{
+						awfImageRoleSquid:    pinnedSquid,
+						awfImageRoleAgent:    testPinnedAgent,
+						awfImageRoleAPIProxy: testPinnedAPIProxy,
+					},
 				},
-			},
-		}},
+			}},
 		ContainerPinMappings: map[string]string{pinnedSquid: mappedMCP},
 	}
 	tools := map[string]any{
@@ -297,9 +297,9 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 	newData := func() *WorkflowData {
 		return &WorkflowData{
 			AI: "claude",
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
-			},
+			}},
 		}
 	}
 
@@ -340,7 +340,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("DinD pre-staging includes its helper image", func(t *testing.T) {
 		data := newData()
-		data.NetworkPermissions.Firewall.Args = []string{"--dind-pre-stage-dirs"}
+		data.Slices.Network.Firewall.Args = []string{"--dind-pre-stage-dirs"}
 
 		images := collectDockerImages(nil, data, ActionModeRelease)
 

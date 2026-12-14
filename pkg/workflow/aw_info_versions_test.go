@@ -216,7 +216,7 @@ func TestAwfVersionInAwInfo(t *testing.T) {
 			}
 
 			if tt.firewallEnabled {
-				workflowData.NetworkPermissions = &NetworkPermissions{
+				workflowData.Slices.Network = NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: tt.firewallVersion,
@@ -263,12 +263,12 @@ func TestBothVersionsInAwInfo(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 				Version: "v0.5.0",
 			},
-		},
+		}},
 	}
 
 	var yaml strings.Builder
@@ -377,17 +377,17 @@ func TestAllVersionsInAwInfo(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{
-				Enabled: true,
-				Version: "v0.5.0",
-			},
-		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			MCP: &sandbox.MCPConfig{
-				Version: "v0.0.12",
-			},
-		}},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{
+					Enabled: true,
+					Version: "v0.5.0",
+				},
+			}, Sandbox: SandboxConfig{
+				MCP: &sandbox.MCPConfig{
+					Version: "v0.0.12",
+				},
+			}},
 	}
 
 	var yaml strings.Builder

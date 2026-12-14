@@ -210,7 +210,7 @@ func TestMCPAzureOIDCGatewayGate(t *testing.T) {
 				require.NoError(t, err)
 			}
 			require.ErrorContains(t, validateOIDCPermissions(data, nil), "permissions.id-token: write")
-			data.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.25.2"}}
+			data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.25.2"}}
 			require.ErrorContains(t, validateHTTPMCPOIDCAwfVersion(data), "requires AWF")
 			data.Tools["azure"].(map[string]any)["auth"] = map[string]any{"type": "github-oidc"}
 			require.NoError(t, validateHTTPMCPAzureOIDCGateway(data), "direct GitHub OIDC must remain supported")

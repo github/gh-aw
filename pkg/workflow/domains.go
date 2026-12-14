@@ -866,7 +866,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	// Compute domains from explicit network config, tools, and runtimes to match
 	// what's provided to the actual firewall at runtime. Engine domain sets are
 	// only included when explicitly referenced in network.allowed.
-	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, data.NetworkPermissions, data.Tools, data.Runtimes)
+	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Slices.Network, data.Tools, data.Runtimes)
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.

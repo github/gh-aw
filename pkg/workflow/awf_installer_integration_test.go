@@ -246,7 +246,7 @@ func TestDockerEnclaveInstallerWrapperKeepsOrchestratorRootless(t *testing.T) {
 	for _, version := range []string{"", "v0.29.4", "v0.29.5", "v0.29.6", "v0.29.7"} {
 		t.Run(version, func(t *testing.T) {
 			data := enclaveWorkflowData(true, false, 30, 0)
-			data.NetworkPermissions.Firewall.Version = version
+			data.Slices.Network.Firewall.Version = version
 			step := strings.Join(generateAWFInstallationStepForWorkflow(version, data), "\n")
 			expectedVersion := version
 			if expectedVersion == "" {

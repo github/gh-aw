@@ -1110,9 +1110,9 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 		IgnoreIfMissing: true,
 	}
 	data := &WorkflowData{
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 		Tools: map[string]any{
 			"github": map[string]any{"mode": "gh-proxy"},
 		},
@@ -1135,7 +1135,7 @@ func TestGitHubMCPAppTokenFailsClosedForGhProxy(t *testing.T) {
 		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"cli-proxy": true}}},
 	}), "the removed features.cli-proxy flag must not enable GitHub CLI mode")
 
-	data.NetworkPermissions.Firewall.Enabled = false
+	data.Slices.Network.Firewall.Enabled = false
 	disabledSteps := (&Compiler{}).generateGitHubMCPAppTokenMintingSteps(data)
 	assert.Contains(t, strings.Join(disabledSteps, ""), "if: ${{", "skip fail-closed override when no CLI proxy starts")
 }
@@ -1273,13 +1273,14 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "integrity-reactions enables cli proxy implicitly",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
 				},
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}}},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}},
+				},
 			},
 			expected: true,
 			desc:     "integrity-reactions should implicitly enable the CLI proxy",
@@ -1287,13 +1288,14 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "gh-proxy mode and integrity reactions enabled",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
 				},
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}}},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}},
+				},
 				Tools: map[string]any{
 					"github": map[string]any{"mode": "gh-proxy"},
 				},
@@ -1304,12 +1306,12 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "tools.github.mode local disables cli proxy",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
-				},
+				}},
 				Tools: map[string]any{
 					"github": map[string]any{
 						"mode": "local",
@@ -1322,12 +1324,12 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "tools.github.mode gh-proxy enables cli proxy without legacy feature",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
-				},
+				}},
 				Tools: map[string]any{
 					"github": map[string]any{
 						"mode": "gh-proxy",
@@ -1340,13 +1342,14 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "neither flag set",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfVersion,
 					},
 				},
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}}},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}},
+				},
 			},
 			expected: false,
 			desc:     "no feature flags should not enable the CLI proxy",
@@ -1362,13 +1365,14 @@ func TestIsCliProxyNeeded_IntegrityReactionsImplicitEnable(t *testing.T) {
 		{
 			name: "integrity-reactions with old AWF version",
 			data: &WorkflowData{
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.25.16",
 					},
 				},
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}}},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"integrity-reactions": true}},
+				},
 			},
 			expected: false,
 			desc:     "integrity-reactions with old AWF version should not enable the CLI proxy",

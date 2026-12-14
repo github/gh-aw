@@ -13,6 +13,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	yamlparser "github.com/goccy/go-yaml"
@@ -161,9 +162,8 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	}
 
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil {
-		firewallCopy := *firewallConfig
-		detectionData.NetworkPermissions = &NetworkPermissions{Firewall: &firewallCopy}
-		detectionData.Slices.Sandbox.Agent.Version = firewallCopy.Version
+		detectionData.Slices.Network = network.Config{}.WithFirewall(firewallConfig)
+		detectionData.Slices.Sandbox.Agent.Version = firewallConfig.Version
 	}
 	if len(detectionData.Slices.Sandbox.Agent.Images) == 0 {
 		detectionData.Slices.Sandbox.Agent.Images = buildThreatDetectionContainerImagesWithPins(detectionData, pins)
@@ -721,9 +721,9 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	// apiProxy.defaultAiCreditsPricing when the main workflow configures it.
 	threatDetectionData.Slices.ModelPolicy.DefaultPricing = data.Slices.ModelPolicy.DefaultPricing
 
-	threatDetectionData.NetworkPermissions = &NetworkPermissions{ExplicitlyDefined: true}
-	if data.NetworkPermissions != nil {
-		threatDetectionData.NetworkPermissions.Blocked = slices.Clone(data.NetworkPermissions.Blocked)
+	threatDetectionData.Slices.Network = network.Config{
+		ExplicitlyDefined: true,
+		Blocked:           slices.Clone(data.Slices.Network.Blocked),
 	}
 	// Keep the final publication directory outside the candidate-producing shell's write policy.
 	threatDetectionData.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, engineID)

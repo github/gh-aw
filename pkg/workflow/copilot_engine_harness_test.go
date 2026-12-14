@@ -70,15 +70,15 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				Slices: FeatureSlices{Sandbox: SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID:      "awf",
-						Runtime: tt.runtime,
-					},
-				}},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID:      "awf",
+							Runtime: tt.runtime,
+						},
+					}},
 			}
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
@@ -111,9 +111,9 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				ID:      "copilot",
 				Command: "custom-copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")

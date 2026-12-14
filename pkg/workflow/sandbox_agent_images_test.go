@@ -25,16 +25,16 @@ const (
 func newImagesWorkflowData(images map[string]string) *WorkflowData {
 	return &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "copilot"},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.4"},
-		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				Type:    SandboxTypeAWF,
-				Version: "v0.28.4",
-				Images:  images,
-			},
-		}},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.4"},
+			}, Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Type:    SandboxTypeAWF,
+					Version: "v0.28.4",
+					Images:  images,
+				},
+			}},
 	}
 }
 
@@ -230,7 +230,7 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 			"--dind-stage-engine-binary-target-path=/tmp/gh-aw/bin/copilot",
 		} {
 			data := newImagesWorkflowData(fullTestImageManifest())
-			data.NetworkPermissions.Firewall.Args = []string{arg}
+			data.Slices.Network.Firewall.Args = []string{arg}
 			err := validateSandboxAgentImages(data)
 			require.Error(t, err, arg)
 			assert.Contains(t, err.Error(), awfImageRoleDindStaging, arg)
@@ -243,7 +243,7 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 	t.Run("requires AWF v0.28.4 or newer", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
 		data.Slices.Sandbox.Agent.Version = "v0.28.3"
-		data.NetworkPermissions.Firewall.Version = "v0.28.3"
+		data.Slices.Network.Firewall.Version = "v0.28.3"
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "requires AWF v0.28.4 or newer")
@@ -254,7 +254,7 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 		images[awfImageRoleRouter] = testPinnedAgent
 		data := newImagesWorkflowData(images)
 		data.Slices.Sandbox.Agent.Version = "v0.28.21"
-		data.NetworkPermissions.Firewall.Version = "v0.28.21"
+		data.Slices.Network.Firewall.Version = "v0.28.21"
 		assert.NoError(t, validateSandboxAgentImages(data))
 	})
 
@@ -263,7 +263,7 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 		images[awfImageRoleRouter] = testPinnedAgent
 		data := newImagesWorkflowData(images)
 		data.Slices.Sandbox.Agent.Version = "v0.28.20"
-		data.NetworkPermissions.Firewall.Version = "v0.28.20"
+		data.Slices.Network.Firewall.Version = "v0.28.20"
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "sandbox.agent.images.router requires AWF v0.28.21 or newer")
@@ -271,7 +271,7 @@ func TestValidateSandboxAgentImages(t *testing.T) {
 
 	t.Run("rejects conflicting SSL bump", func(t *testing.T) {
 		data := newImagesWorkflowData(fullTestImageManifest())
-		data.NetworkPermissions.Firewall.SSLBump = true
+		data.Slices.Network.Firewall.SSLBump = true
 		err := validateSandboxAgentImages(data)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "cannot be combined with SSL bump")

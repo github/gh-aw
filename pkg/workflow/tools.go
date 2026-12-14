@@ -59,7 +59,7 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 		bashExplicitlyFalse = false
 		delete(data.ExplicitlyDisabledTools, "bash")
 	}
-	data.Tools = c.applyDefaultTools(data.Tools, data.SafeOutputs, &data.Slices.Sandbox, data.NetworkPermissions)
+	data.Tools = c.applyDefaultTools(data.Tools, data.SafeOutputs, &data.Slices.Sandbox, &data.Slices.Network)
 	data.BashDisabled = isBashFullyDisabled(data.Tools, bashExplicitlyFalse)
 	data.ParsedTools = NewTools(data.Tools)
 	if err := data.ParsedTools.ParseError(); err != nil {

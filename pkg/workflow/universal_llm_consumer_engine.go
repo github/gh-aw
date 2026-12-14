@@ -298,7 +298,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		allowedDomains := mustGetAllowedDomainsForEngineWithModel(
 			cfg.EngineConstant,
 			model,
-			workflowData.NetworkPermissions,
+			&workflowData.Slices.Network,
 			workflowData.Tools,
 			workflowData.Runtimes,
 		)

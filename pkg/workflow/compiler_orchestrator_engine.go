@@ -21,16 +21,16 @@ var orchestratorEngineLog = logger.New("workflow:compiler_orchestrator_engine")
 
 // engineSetupResult holds the results of engine configuration and validation
 type engineSetupResult struct {
-	engineSetting      string
-	model              string
-	engineConfig       *EngineConfig
-	agenticEngine      CodingAgentEngine
-	networkPermissions *NetworkPermissions
-	sandboxSlice       sandbox.Config
-	modelPolicy        modelpolicy.Resolved
-	budgetsSlice       budgets.Config
-	importsResult      *parser.ImportsResult
-	configSteps        []map[string]any // steps returned by RenderConfig (may be nil)
+	engineSetting string
+	model         string
+	engineConfig  *EngineConfig
+	agenticEngine CodingAgentEngine
+	networkSlice  network.Config
+	sandboxSlice  sandbox.Config
+	modelPolicy   modelpolicy.Resolved
+	budgetsSlice  budgets.Config
+	importsResult *parser.ImportsResult
+	configSteps   []map[string]any // steps returned by RenderConfig (may be nil)
 	// modelChoiceDeclared is true when the workflow or its resolved imports choose a
 	// model or routing configuration; compiler-synthesized fallback models do not count.
 	modelChoiceDeclared bool
@@ -72,7 +72,6 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if err != nil {
 		return nil, err
 	}
-	networkPermissions := &resolvedNetwork
 	sandboxSlice, err := c.resolveSandbox(result.Frontmatter, importsResult)
 	if err != nil {
 		return nil, err
@@ -116,7 +115,7 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 	if _, ok := agenticEngine.(*AgyEngine); ok && model == "" {
 		model = constants.AgyDefaultModel
 	}
-	sandboxSlice, err = c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, networkPermissions, sandboxSlice, agenticEngine, importsResult, mainStrict)
+	networkSlice, sandboxSlice, err := c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +125,7 @@ func (c *Compiler) setupEngineAndImports(result *parser.FrontmatterResult, clean
 		model:               model,
 		engineConfig:        engineConfig,
 		agenticEngine:       agenticEngine,
-		networkPermissions:  networkPermissions,
+		networkSlice:        networkSlice,
 		sandboxSlice:        sandboxSlice,
 		modelPolicy:         modelPolicy,
 		budgetsSlice:        budgetsSlice,
@@ -675,32 +674,32 @@ func (c *Compiler) runPostEngineValidations(
 	frontmatter map[string]any,
 	engineSetting string,
 	engineConfig *EngineConfig,
-	networkPermissions *NetworkPermissions,
+	networkSlice network.Config,
 	sandboxSlice sandbox.Config,
 	agenticEngine CodingAgentEngine,
 	importsResult *parser.ImportsResult,
 	strict bool,
-) (sandbox.Config, error) {
+) (network.Config, sandbox.Config, error) {
 	sandboxConfig := &sandboxSlice
-	enableFirewallByDefaultForCopilot(engineSetting, networkPermissions, sandboxConfig)
-	enableFirewallByDefaultForClaude(engineSetting, networkPermissions, sandboxConfig)
-	enableFirewallByDefaultForPi(engineSetting, networkPermissions, sandboxConfig)
-	enableFirewallByDefaultForGemini(engineSetting, networkPermissions, sandboxConfig)
+	networkSlice = enableFirewallByDefaultForCopilot(engineSetting, networkSlice, sandboxConfig)
+	networkSlice = enableFirewallByDefaultForClaude(engineSetting, networkSlice, sandboxConfig)
+	networkSlice = enableFirewallByDefaultForPi(engineSetting, networkSlice, sandboxConfig)
+	networkSlice = enableFirewallByDefaultForGemini(engineSetting, networkSlice, sandboxConfig)
 	if engineSetting == string(constants.AgyEngine) {
-		enableFirewallByDefaultForEngine(engineSetting, networkPermissions, sandboxConfig)
+		networkSlice = enableFirewallByDefaultForEngine(engineSetting, networkSlice, sandboxConfig)
 	}
 	if err := validateMaxToolCallsConfig(engineConfig, agenticEngine); err != nil {
-		return sandboxSlice, err
+		return networkSlice, sandboxSlice, err
 	}
-	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Slices: FeatureSlices{Sandbox: sandboxSlice}, NetworkPermissions: networkPermissions}); err != nil {
-		return sandboxSlice, err
+	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Slices: FeatureSlices{Sandbox: sandboxSlice, Network: networkSlice}}); err != nil {
+		return networkSlice, sandboxSlice, err
 	}
 	err := c.withStrictMode(strict, func() error {
 		if err := validateEngineCooldown(engineConfig); err != nil {
 			return err
 		}
 		orchestratorEngineLog.Printf("Validating strict firewall (strict=%v)", c.strictMode)
-		if err := c.validateStrictFirewall(engineSetting, networkPermissions, sandboxConfig); err != nil {
+		if err := c.validateStrictFirewall(engineSetting, &networkSlice, sandboxConfig); err != nil {
 			orchestratorEngineLog.Printf("Strict firewall validation failed: %v", err)
 			return err
 		}
@@ -711,7 +710,7 @@ func (c *Compiler) runPostEngineValidations(
 			return err
 		}
 		sandboxSlice = resolvedSandbox
-		if err := c.checkNetworkSupport(agenticEngine, networkPermissions); err != nil {
+		if err := c.checkNetworkSupport(agenticEngine, &networkSlice); err != nil {
 			orchestratorEngineLog.Printf("Network support check failed: %v", err)
 			return err
 		}
@@ -727,7 +726,7 @@ func (c *Compiler) runPostEngineValidations(
 		}
 		return nil
 	})
-	return sandboxSlice, err
+	return networkSlice, sandboxSlice, err
 }
 
 func validateProtectedSessionCaptureSandbox(engine CodingAgentEngine, data *WorkflowData) error {

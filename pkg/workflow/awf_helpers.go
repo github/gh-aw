@@ -132,8 +132,7 @@ func (config AWFCommandConfig) WithCompilerActionPins(compiler *Compiler) AWFCom
 
 func shouldUseWorkflowCallNetworkAllowedInput(data *WorkflowData) bool {
 	result := data != nil &&
-		data.NetworkPermissions != nil &&
-		data.NetworkPermissions.AllowedInput &&
+		data.Slices.Network.AllowedInput &&
 		hasWorkflowCallTrigger(data.On)
 	awfHelpersLog.Printf("shouldUseWorkflowCallNetworkAllowedInput: result=%v", result)
 	return result

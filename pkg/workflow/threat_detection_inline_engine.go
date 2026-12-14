@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
 // buildDetectionEngineExecutionStep creates the engine execution step for inline threat detection.
@@ -112,16 +113,10 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	}
 	threatDetectionData.Model = resolvedDetectionModel
 	threatDetectionData.EngineConfig = detectionEngineConfig
-	var detectionFirewall *FirewallConfig
-	if threatDetectionData.NetworkPermissions != nil {
-		detectionFirewall = threatDetectionData.NetworkPermissions.Firewall
-	}
-	threatDetectionData.NetworkPermissions = &NetworkPermissions{
+	threatDetectionData.Slices.Network = network.Config{
 		ExplicitlyDefined: true,
-		Firewall:          detectionFirewall,
-	}
-	if data.NetworkPermissions != nil {
-		threatDetectionData.NetworkPermissions.Blocked = slices.Clone(data.NetworkPermissions.Blocked)
+		Blocked:           slices.Clone(data.Slices.Network.Blocked),
+		Firewall:          threatDetectionData.Slices.Network.Firewall,
 	}
 
 	var steps []string

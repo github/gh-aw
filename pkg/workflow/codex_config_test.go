@@ -128,8 +128,8 @@ func TestCodexStandaloneWebSearchProvider(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", LLMProvider: test.provider},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}, HostedWeb: test.policy},
+				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: test.provider},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}, HostedWeb: test.policy}},
 			}
 			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
@@ -533,8 +533,8 @@ func TestCodexNativeConfigValidation(t *testing.T) {
 	} {
 		t.Run(config, func(t *testing.T) {
 			_, err := NewCodexEngine().buildNativeConfig(&WorkflowData{
-				EngineConfig:       &EngineConfig{Config: config},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				EngineConfig: &EngineConfig{Config: config},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}, []string{"github"})
 			require.Error(t, err)
 		})
@@ -558,9 +558,9 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := compiler.validateCodexCompatibility(&WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", LLMProvider: test.provider},
-				Model:              test.model,
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: test.firewall}},
+				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: test.provider},
+				Model:        test.model,
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: test.firewall}}},
 			})
 			if test.wantErr == "" {
 				require.NoError(t, err)
