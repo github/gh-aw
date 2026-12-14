@@ -86,6 +86,18 @@ func (r *ActionResolver) clearResolvedUpstream() {
 	clear(r.resolvedUpstream)
 }
 
+func (r *ActionResolver) upstreamResolution(cacheKey string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.resolvedUpstream[cacheKey]
+}
+
+func (r *ActionResolver) rememberUpstreamResolution(cacheKey, sha string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.resolvedUpstream[cacheKey] = sha
+}
+
 // MarkCompilerGeneratedActionsAsUsed scans the cache for any entries matching
 // compiler-generated action repos and marks them as used. This ensures that actions
 // embedded in generated YAML (e.g., actions/cache, actions/checkout) aren't pruned
@@ -157,10 +169,7 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 		resolverLog.Printf("Resolved %s@%s from %s cache in %s: %s", repo, version, CacheFileName, time.Since(start), sha)
 		return sha, nil
 	}
-	r.mu.Lock()
-	memoizedSHA := r.resolvedUpstream[cacheKey]
-	r.mu.Unlock()
-	if memoizedSHA != "" {
+	if memoizedSHA := r.upstreamResolution(cacheKey); memoizedSHA != "" {
 		return memoizedSHA, nil
 	}
 
@@ -197,9 +206,7 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 	// Cache the result
 	resolverLog.Printf("Caching result: %s@%s → %s", repo, version, sha)
 	if r.cache.Set(repo, version, sha) {
-		r.mu.Lock()
-		r.resolvedUpstream[cacheKey] = sha
-		r.mu.Unlock()
+		r.rememberUpstreamResolution(cacheKey, sha)
 	}
 
 	return sha, nil
