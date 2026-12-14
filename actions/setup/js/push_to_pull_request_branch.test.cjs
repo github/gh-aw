@@ -3094,6 +3094,22 @@ new file mode 100644
       expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "update-ref" && args[1] === "refs/heads/feature-branch")).toBe(false);
     });
 
+    it("checks protected history for a signed bundle without regenerating the full patch", async () => {
+      const branch = "signed-compact-merge-preview";
+      createPatchFile(branch, `${BUNDLE_PREVIEW_HEADER}\n`);
+      fs.writeFileSync(canonicalBundlePath(branch), "bundle content");
+      mockExec.getExecOutput.mockImplementation(async (_cmd, args) => {
+        if (args[0] === "bundle" && args[1] === "unbundle") return { exitCode: 0, stdout: `${"a".repeat(40)} HEAD\n`, stderr: "" };
+        if (args[0] === "log" && args.includes("--name-only")) return { exitCode: 0, stdout: "package.json\0", stderr: "" };
+        if (args[0] === "diff" || args[0] === "rev-list") return { exitCode: 0, stdout: "", stderr: "" };
+        return { exitCode: 0, stdout: "remote-head\n", stderr: "" };
+      });
+      const module = await loadModule();
+      const handler = await module.main({ protected_files: ["package.json"] });
+      expect(await handler({ branch }, {})).toMatchObject({ success: false, error: expect.stringContaining("bundle modifies protected files (package.json)") });
+      expect(mockExec.getExecOutput.mock.calls.some(([, args]) => args[0] === "log" && args.includes("--patch"))).toBe(false);
+    });
+
     it("should reject patches exceeding max size", async () => {
       // Create a patch larger than 1KB
       const largePatch = "x".repeat(2 * 1024 * 1024); // 2MB

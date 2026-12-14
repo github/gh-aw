@@ -1392,7 +1392,7 @@ async function main(config = {}) {
           if (trustedBaseInValidationBase && !hasTrustedBaseState) {
             core.info("Bundle file protection uses PR head: merged ancestor is not the pinned base tip");
           }
-          if (deferBundleValidation || compactBundlePreview) {
+          if (deferBundleValidation) {
             const agentPatchStream = await exec.getExecOutput("git", ["log", "--format=", "--patch", "--binary", "--no-ext-diff", "--no-textconv", "--diff-merges=remerge", bundleRef, "--not", ...sizeHistoryExclusions], bundleGitOpts);
             const validation = validatePatch(agentPatchStream.stdout);
             if (validation.error) return validation.error;
@@ -1406,7 +1406,7 @@ async function main(config = {}) {
           // content preserved only by the bundle transport).
           {
             let bundleFiles = await getBundlePreApplyFiles(exec, bundleGitOpts, protectionBaseRef, bundleRef, validationConflictFiles);
-            if (deferBundleValidation) {
+            if (deferBundleValidation || compactBundlePreview) {
               const octopus = await exec.getExecOutput("git", ["rev-list", "--min-parents=3", bundleRef, "--not", ...agentHistoryExclusions], bundleGitOpts);
               if (octopus.stdout.trim()) {
                 trace("octo");
