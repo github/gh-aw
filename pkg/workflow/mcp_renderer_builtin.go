@@ -140,6 +140,18 @@ func ledgerMCPConfiguredEnvNames(workflowData *WorkflowData) []string {
 	return names
 }
 
+func safeOutputsMCPMounts(data *WorkflowData) []string {
+	tmpMount := constants.DefaultTmpGhAwMount
+	if usesArcDindSafeOutputsExchange(data) {
+		tmpMount = arcDindSafeOutputsExchangeDir + ":" + constants.TmpGhAwDir + ":rw"
+	}
+	mounts := []string{constants.DefaultWorkspaceMount, constants.DefaultSafeOutputsMount, tmpMount}
+	if isWorkQueueEnabled(data) {
+		mounts = append(mounts, constants.WorkQueueSnapshotMount)
+	}
+	return mounts
+}
+
 // renderSafeOutputsTOML generates Safe Outputs MCP configuration in TOML format
 // Uses containerized stdio transport in the gh-aw-node image, overriding the container's
 // default entrypoint to run the stdio MCP server script.
@@ -148,12 +160,10 @@ func (r *MCPConfigRendererUnified) renderSafeOutputsTOML(yaml *strings.Builder, 
 	yaml.WriteString("          \n")
 	yaml.WriteString("          [mcp_servers." + constants.SafeOutputsMCPServerID.String() + "]\n")
 	yaml.WriteString("          container = \"" + containerImage + "\"\n")
-	mounts := []string{constants.DefaultWorkspaceMount, constants.DefaultSafeOutputsMount, constants.DefaultTmpGhAwMount}
 	if isWorkQueueEnabled(workflowData) {
-		mounts = append(mounts, constants.WorkQueueSnapshotMount)
 		fmt.Fprintf(yaml, "          env = { GH_AW_WORK_QUEUE_ENABLED = \"true\", GH_AW_WORK_QUEUE_ROLE = %q }\n", workQueueRuntimeRole(workflowData)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
-	yaml.WriteString("          mounts = [\"" + strings.Join(mounts, "\", \"") + "\"]\n")
+	yaml.WriteString("          mounts = [\"" + strings.Join(safeOutputsMCPMounts(workflowData), "\", \"") + "\"]\n")
 	yaml.WriteString("          args = [\"-w\", \"$GITHUB_WORKSPACE\"]\n")
 	yaml.WriteString("          entrypoint = \"sh\"\n")
 	yaml.WriteString("          entrypointArgs = [\"-c\", \"sh ${RUNNER_TEMP}/gh-aw/safeoutputs/start_safe_outputs_mcp.sh\"]\n")
@@ -329,11 +339,7 @@ func renderSafeOutputsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, i
 		yaml.WriteString("                \"type\": \"stdio\",\n")
 	}
 	yaml.WriteString("                \"container\": \"" + containerImage + "\",\n")
-	mounts := []string{constants.DefaultWorkspaceMount, constants.DefaultSafeOutputsMount, constants.DefaultTmpGhAwMount}
-	if isWorkQueueEnabled(workflowData) {
-		mounts = append(mounts, constants.WorkQueueSnapshotMount)
-	}
-	yaml.WriteString("                \"mounts\": [\"" + strings.Join(mounts, "\", \"") + "\"],\n")
+	yaml.WriteString("                \"mounts\": [\"" + strings.Join(safeOutputsMCPMounts(workflowData), "\", \"") + "\"],\n")
 	yaml.WriteString("                \"args\": [\"-w\", \"\\${GITHUB_WORKSPACE}\"],\n")
 	yaml.WriteString("                \"entrypoint\": \"sh\",\n")
 	yaml.WriteString("                \"entrypointArgs\": [\"-c\", \"sh ${RUNNER_TEMP}/gh-aw/safeoutputs/start_safe_outputs_mcp.sh\"],\n")

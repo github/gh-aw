@@ -10,6 +10,25 @@ import (
 
 var arcDindLog = logger.New("workflow:arc_dind_artifacts")
 
+const arcDindSafeOutputsExchangeDir = constants.GhAwRootDirShell + "/tmp-exchange"
+
+func usesArcDindSafeOutputsExchange(data *WorkflowData) bool {
+	return data != nil && data.SafeOutputs != nil && isArcDindTopology(data)
+}
+
+// Copy only PR transports back to the runner's private temp directory so they
+// follow the usual redaction, ingestion, and artifact consolidation path.
+func writeArcDindSafeOutputsHandoff(yaml *strings.Builder) {
+	yaml.WriteString("      - name: Collect safe-output patches and bundles for ARC/DinD\n")
+	yaml.WriteString("        if: always()\n")
+	yaml.WriteString("        shell: bash\n")
+	yaml.WriteString("        run: |\n")
+	yaml.WriteString("          shopt -s nullglob\n")
+	writeArcDindArtifactLine(yaml, "          for artifact in %q/aw-?*.patch %q/aw-?*.bundle; do\n", arcDindSafeOutputsExchangeDir, arcDindSafeOutputsExchangeDir)
+	writeArcDindArtifactLine(yaml, "            bash %q file \"$artifact\" \"%s/${artifact##*/}\"\n", safeCopyScriptPath, constants.TmpGhAwDir)
+	yaml.WriteString("          done\n")
+}
+
 // rewriteTmpGhAwPathsForArcDind rewrites artifact paths that use /tmp/gh-aw/ to
 // use ${{ runner.temp }}/gh-aw/ instead, so all paths share a single root for the
 // artifact upload. This prevents upload-artifact from computing "/" as the common
