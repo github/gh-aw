@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -194,7 +195,7 @@ func TestResolveObservability_MainDisabledSkipsMalformedImport(t *testing.T) {
 	frontmatter := map[string]any{
 		"observability": map[string]any{"otlp": false},
 	}
-	workflowData := &WorkflowData{RawFrontmatter: frontmatter}
+	workflowData := &WorkflowData{}
 	imports := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{{
 			Path:        "shared/non-workflow.md",
@@ -226,19 +227,21 @@ func TestResolveObservability_IgnoresUnrelatedAndLocalOnlyImportSettings(t *test
 	assert.Equal(t, "not-an-object", otlp["workload-identity"])
 }
 
-func TestObservabilityReadersIgnoreRawFrontmatterWhenSliceUnset(t *testing.T) {
+func TestObservabilityReadersIgnoreAuthoredSourceWhenSliceUnset(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
 	data, err := compiler.ParseWorkflowString("---\nname: Telemetry\non: workflow_dispatch\nengine: copilot\n---\n\nRecord telemetry.\n", "workflow.md")
 	require.NoError(t, err)
 	data.Slices = FeatureSlices{}
 	data.Env = ""
 	data.Slices.Network = NetworkPermissions{}
-	data.RawFrontmatter["metadata"] = map[string]any{"version": "v1"}
-	data.RawFrontmatter["observability"] = map[string]any{"otlp": map[string]any{
-		"endpoint":            "https://collector.example.com/v1/traces",
-		"attributes":          map[string]any{"build": "${{ github.aw.metadata.version }}"},
-		"resource-attributes": map[string]any{"env": "prod"},
-		"github-app":          map[string]any{"audience": "https://collector.example.com"},
+	// The missing metadata reference would fail if compilation decoded the source again.
+	data.SourceDocument = &aw.Document{Frontmatter: map[string]any{
+		"observability": map[string]any{"otlp": map[string]any{
+			"endpoint":            "https://collector.example.com/v1/traces",
+			"attributes":          map[string]any{"build": "${{ github.aw.metadata.missing }}"},
+			"resource-attributes": map[string]any{"env": "prod"},
+			"github-app":          map[string]any{"audience": "https://collector.example.com"},
+		}},
 	}}
 
 	resolved := resolvedObservability(data)
@@ -254,11 +257,6 @@ func TestObservabilityReadersIgnoreRawFrontmatterWhenSliceUnset(t *testing.T) {
 	assert.Empty(t, data.Slices.Network.Allowed)
 	assert.False(t, data.Slices.Observability.IsResolved())
 
-	// Also ensure CompileToYAML does not lazily re-decode invalid raw observability frontmatter.
-	data.RawFrontmatter["observability"] = map[string]any{"otlp": map[string]any{
-		"endpoint":   "https://collector.example.com/v1/traces",
-		"attributes": map[string]any{"build": "${{ github.aw.metadata.missing }}"},
-	}}
 	compiled, err := compiler.CompileToYAML(data, "workflow.md")
 	require.NoError(t, err)
 	assert.NotContains(t, compiled, "collector.example.com")
@@ -622,7 +620,7 @@ Verify imported OTLP auth is emitted in normal jobs and omitted in claim prepara
 				compiler.SetNoEmit(true)
 				data, err := compiler.ParseWorkflowFile(workflowPath)
 				require.NoError(t, err)
-				assert.NotContains(t, data.RawFrontmatter, "observability", "imported observability must not project into RawFrontmatter")
+				assert.NotContains(t, data.SourceDocument.Frontmatter, "observability")
 
 				compiled, err := compiler.CompileToYAML(data, workflowPath)
 				require.NoError(t, err)

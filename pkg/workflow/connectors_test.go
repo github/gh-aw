@@ -380,7 +380,7 @@ func TestConnectorFileAndStringCompilationAgree(t *testing.T) {
 	require.NotNil(t, fromFile.SourceDocument)
 }
 
-func TestConnectorPreSchemaBoundaryPreservesSourceDocumentAndConsumesRawFrontmatter(t *testing.T) {
+func TestConnectorPreSchemaBoundaryResolvesConnectorsAndPreservesSourceDocument(t *testing.T) {
 	c, root := awConnectorCompiler(t)
 	c.repoConfig = &RepoConfig{GatewayDispatch: true}
 	c.repoConfigLoaded = true
@@ -406,7 +406,6 @@ func TestConnectorPreSchemaBoundaryPreservesSourceDocumentAndConsumesRawFrontmat
 			require.Contains(t, data.Connectors.Resolved, "tracker")
 			require.NotNil(t, data.Connectors.Resolved["tracker"].Agent)
 			require.Len(t, data.Connectors.WebhookSubscriptions, 1)
-			assert.NotContains(t, data.RawFrontmatter, "connectors", "connectors must be consumed during pre-build expansion")
 			require.NotNil(t, data.SourceDocument)
 			assert.Equal(t, authored.Frontmatter, data.SourceDocument.Frontmatter, "SourceDocument must remain immutable across pre-schema connector preprocessing")
 		})

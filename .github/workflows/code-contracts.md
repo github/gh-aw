@@ -18,9 +18,8 @@ on:
     query: "is:issue is:open label:code-contracts no:assignee"
     max: 5
 
-# Full history is required for 90-day churn, co-change, and 24-hour collision signals.
 checkout:
-  fetch-depth: 0
+  fetch-depth: 300
 
 concurrency:
   group: code-contracts
@@ -97,24 +96,17 @@ steps:
       set -euo pipefail
       mkdir -p /tmp/gh-aw/agent /tmp/gh-aw/state
 
-      # 1. Verify full git history is actually available (fail visibly rather than misclassifying HEAD as busy).
-      COMMIT_COUNT=$(git rev-list --count --first-parent HEAD)
-      if [ "$COMMIT_COUNT" -lt 2 ]; then
-        echo "ERROR: Shallow checkout detected (only $COMMIT_COUNT commit visible); full history is required." >&2
-        exit 1
-      fi
-
-      # 2. Collect files in open PRs and open + recent closed issues (fail closed on API errors so dedupe/busy checks stay sound).
+      # Collect files in open PRs and open + recent closed issues (fail closed on API errors so dedupe/busy checks stay sound).
       gh pr list --state open --limit 100 --json files --jq '.[].files[].path' | sort -u > /tmp/gh-aw/agent/busy_pr_files.txt
       gh issue list --label code-contracts --state open --limit 100 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/open_issues.json
       gh issue list --label code-contracts --state closed --limit 100 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/closed_issues.json
       gh issue list --label code-architecture --state open --limit 50 --json number,title,state,body > /tmp/gh-aw/agent/open_arch_issues.json
 
-      # 3. Run deterministic, language-agnostic slice selection (2 to 5 files) with independent visit tracking.
+      # Run deterministic, language-agnostic slice selection (2 to 5 files) with independent visit tracking.
       python3 - <<'PY' > /tmp/gh-aw/agent/slice.json
       import json, os, re, subprocess, time
       from collections import defaultdict
-      from datetime import datetime
+      from datetime import datetime, timezone
 
       def sh(*args):
           return subprocess.run(args, capture_output=True, text=True, check=False).stdout
@@ -195,7 +187,6 @@ steps:
               busy.update(l.strip() for l in fh if l.strip())
       except FileNotFoundError:
           pass
-      busy.update(f for f in sh("git", "log", "--since=24.hours", "--name-only", "--format=").splitlines() if f)
 
       # Cooldowns & cross-family dedupe list: keep ALL open issues (contracts + architecture) + most recent 30 closed issues.
       now = time.time()
@@ -257,30 +248,38 @@ steps:
       visited = state.get("visited", {})
       completed_runs = int(state.get("completed_runs", 0))
 
-      # 90-day git history (ignoring bot commits and mass edits >30 files) for churn, last edit, and code-only co-change.
-      log_out = sh("git", "log", "--since=90.days", "--first-parent", "--numstat", "--format=@@@%at\t%an\t%h\t%s")
+      # The shallow boundary has no parent on disk; don't count its tree as a mass addition.
+      log_out = subprocess.run(
+          ("git", "-c", "log.showRoot=false", "log", "--max-count=300", "--first-parent", "--no-renames",
+           "--numstat", "--format=%x00%ct\t%an\t%h\t%s"),
+          stdout=subprocess.PIPE, text=True, check=True,
+      ).stdout
+      history_times = []
+      commits_in_window = 0
       churn_7d = defaultdict(int)
-      commits_90d = defaultdict(int)
+      sampled_commits = defaultdict(int)
       last_edit_ts = defaultdict(int)
       cochange = defaultdict(lambda: defaultdict(int))
       cochange_samples = defaultdict(lambda: defaultdict(list))
       seven_days_ago = now - 7 * 86400
       one_day_ago = now - 86400
+      window_days = 90
 
-      for block in log_out.split("@@@")[1:]:
+      for block in log_out.split("\0")[1:]:
           lines = block.splitlines()
-          if not lines:
+          timestamp, author, sha, subj = lines[0].split("\t", 3)
+          ts = int(timestamp)
+          history_times.append(ts)
+          if ts < now - window_days * 86400:
               continue
-          parts = lines[0].split("\t")
-          ts = int(parts[0]) if parts[0].isdigit() else 0
-          author = parts[1] if len(parts) > 1 else ""
-          sha = parts[2] if len(parts) > 2 else ""
-          subj = parts[3] if len(parts) > 3 else ""
+          commits_in_window += 1
+          rows = [row.split("\t", 2) for row in lines[1:] if row]
+          if ts >= one_day_ago:
+              busy.update(cols[2] for cols in rows if len(cols) == 3)
           if "[bot]" in author.lower() or "code-contracts" in subj.lower() or "code-health" in subj.lower():
               continue
           touched = []
-          for row in lines[1:]:
-              cols = row.split("\t")
+          for cols in rows:
               if len(cols) == 3 and cols[0].isdigit() and cols[1].isdigit():
                   touched.append((cols[2], int(cols[0]) + int(cols[1])))
           if len(touched) > 30:
@@ -289,7 +288,7 @@ steps:
           for p, delta in touched:
               if p not in src_file_set:
                   continue
-              commits_90d[p] += 1
+              sampled_commits[p] += 1
               if ts > last_edit_ts[p]:
                   last_edit_ts[p] = ts
               if seven_days_ago <= ts <= one_day_ago:
@@ -305,7 +304,16 @@ steps:
                       if len(cochange_samples[b][a]) < 3:
                           cochange_samples[b][a].append(sample)
 
-      # Eligible families: not busy, not cooled, and enforce a 7-day floor between reviews (14 days if unedited).
+      oldest_sampled_ts = min(history_times)
+      history_sample = {
+          "window_days": window_days,
+          "sampled_commits": len(history_times),
+          "commits_in_window": commits_in_window,
+          "oldest_sampled_commit_at": datetime.fromtimestamp(oldest_sampled_ts, timezone.utc).isoformat(),
+          "newest_sampled_commit_at": datetime.fromtimestamp(max(history_times), timezone.utc).isoformat(),
+      }
+
+      # Apply the 14-day floor only when the sample covers the visit and shows no edits.
       eligible = {}
       for k, fs in families.items():
           if k in cooled or any(f in busy for f in fs):
@@ -316,7 +324,7 @@ steps:
               since_vis = now - last_vis
               if since_vis < 7 * 86400:
                   continue
-              if since_vis < 14 * 86400 and newest_edit <= last_vis:
+              if since_vis < 14 * 86400 and history_times[-1] <= last_vis and newest_edit <= last_vis:
                   continue
           eligible[k] = fs
 
@@ -341,7 +349,7 @@ steps:
               selected_key, selection_mode = lru[0], "lru-sweep"
 
       if not selected_key:
-          print(json.dumps({"skip": True, "reason": "all families are temporarily ineligible (busy or cooldown windows)"}))
+          print(json.dumps({"skip": True, "reason": "all families are temporarily ineligible (busy or cooldown windows)", "history_sample": history_sample}))
           raise SystemExit(0)
 
       # Record visit immediately (persisted by actions/cache/save regardless of agent outcome).
@@ -382,7 +390,8 @@ steps:
               {"path": p, "shared_commits": c, "sample_commits": co_examples[p]}
               for p, c in top_cochange
           ],
-          "commits_90d": {f: commits_90d[f] for f in slice_files},
+          "history_sample": history_sample,
+          "sampled_commits_by_file": {f: sampled_commits[f] for f in slice_files},
           "recent_items": recent_items,
       }, indent=2))
       PY

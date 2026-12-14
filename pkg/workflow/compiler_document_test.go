@@ -156,7 +156,6 @@ func TestSourceDocumentHashes(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "triage.md")
 			compiler, data := parseSourceForCompile(t, mode, source, path)
-			delete(data.RawFrontmatter, "inlined-imports")
 			switch mode {
 			case "disk fallback":
 				data.SourceDocument = nil
@@ -199,11 +198,8 @@ func TestSourceDocumentDiagnostics(t *testing.T) {
 					data.SourceDocument = nil
 					data.ResolvedFrontmatterYAML = ""
 				}
-				// Isolate the authored scan from the resolved step scan and
-				// prove its findings do not depend on the mutable map.
+				// Isolate the authored scan from the resolved step scan.
 				data.CustomSteps = ""
-				delete(data.RawFrontmatter, "env")
-				delete(data.RawFrontmatter, "steps")
 				_, err := compiler.CompileToYAML(data, path)
 				require.ErrorContains(t, err, tc.diagnostic, mode)
 				if mode == "file" {

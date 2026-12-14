@@ -103,7 +103,6 @@ type WorkflowData struct {
 	AllowActionRefs                bool                            // if true, unresolved action refs are warnings instead of errors
 	ValidateAWFConfig              bool                            // if true, validate generated AWF config JSON against schema (set by --validate)
 	ParsedFrontmatter              *FrontmatterConfig              // parsed typed frontmatter configuration (always populated after parsing)
-	RawFrontmatter                 map[string]any                  // mutable compatibility map for remaining trigger readers
 	ResolvedMCPServers             map[string]any                  // fully merged mcp-servers from main workflow and all imports (for mcp inspect)
 	ActionMode                     ActionMode                      // action mode for workflow compilation (dev, release, script)
 	HasExplicitGitHubTool          bool                            // true if tools.github was explicitly configured in frontmatter

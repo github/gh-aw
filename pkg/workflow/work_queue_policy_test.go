@@ -319,7 +319,7 @@ func TestWorkQueueRejectsStatusCommentModes(t *testing.T) {
 	require.NoError(t, validateWorkQueueConfiguration(disabled))
 }
 
-func TestWorkQueueParseBoundaryFactsIndependentOfRawFrontmatter(t *testing.T) {
+func TestWorkQueueParseBoundaryFactsIndependentOfSourceDocument(t *testing.T) {
 	tests := []struct {
 		name      string
 		source    string
@@ -358,8 +358,7 @@ func TestWorkQueueParseBoundaryFactsIndependentOfRawFrontmatter(t *testing.T) {
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 
-			// Clear RawFrontmatter to verify policy validation relies only on parse-time facts.
-			data.RawFrontmatter = nil
+			data.SourceDocument = nil
 
 			err = validateWorkQueueConfiguration(data)
 			if tc.wantError != "" {

@@ -16,8 +16,7 @@ func workQueueSubmitDisabled(data *WorkflowData) bool {
 }
 
 // captureWorkQueue decodes tools.work-queue from the merged tools map and
-// captures the narrow frontmatter facts needed for policy validation at the
-// parse boundary so validation never reads RawFrontmatter later.
+// captures the facts needed for policy validation at the parse boundary.
 func captureWorkQueue(frontmatter, tools map[string]any, triggers TriggerSummary) workqueueslice.Resolved {
 	return workqueueslice.Capture(tools, captureWorkQueueParseFacts(frontmatter, triggers))
 }

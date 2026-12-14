@@ -75,9 +75,6 @@ func TestDockerImagePullPolicySteps(t *testing.T) {
 		},
 	}
 	detectionData := buildThreatDetectionWorkflowData(data, "codex")
-	if detectionData.RawFrontmatter != nil {
-		t.Fatalf("threat detection must propagate pull policy via workflow policy slice without synthetic RawFrontmatter, got %#v", detectionData.RawFrontmatter)
-	}
 	if detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy != workflowpolicy.DockerImagePullPolicyNever {
 		t.Fatalf("detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy = %q, want %q", detectionData.Slices.WorkflowPolicy.DockerImagePullPolicy, workflowpolicy.DockerImagePullPolicyNever)
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestGradersSliceMergesPartialImportedDeclarationsWithoutMutatingRawFrontmatter(t *testing.T) {
+func TestGradersSliceMergesPartialImportedDeclarationsWithoutMutatingSource(t *testing.T) {
 	dir := t.TempDir()
 	sharedDir := filepath.Join(dir, "shared")
 	require.NoError(t, os.MkdirAll(sharedDir, 0o755))
@@ -58,8 +58,7 @@ Test.
 	assert.Equal(t, "return [{id: 'score', value: 1}]", data.Slices.Graders.Graders["operational-value"].Script)
 	assert.InDelta(t, 1.0, *data.Slices.Graders.Graders["operational-value"].Threshold, 1e-9)
 
-	// RawFrontmatter was not patched with imported graders.
-	rawGraders, ok := data.RawFrontmatter["graders"].(map[string]any)
+	rawGraders, ok := data.SourceDocument.Frontmatter["graders"].(map[string]any)
 	require.True(t, ok)
 	assert.NotContains(t, rawGraders, "trajectory-ndtw")
 }

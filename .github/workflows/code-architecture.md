@@ -22,7 +22,7 @@ on:
     max: 5
 
 checkout:
-  fetch-depth: 0
+  fetch-depth: 300
 
 concurrency:
   group: code-architecture
@@ -97,11 +97,6 @@ steps:
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/agent /tmp/gh-aw/state
-      COMMIT_COUNT=$(git rev-list --count --first-parent HEAD)
-      if [ "$COMMIT_COUNT" -lt 2 ]; then
-        echo "ERROR: Shallow checkout detected (only $COMMIT_COUNT commit visible); full history is required." >&2
-        exit 1
-      fi
       gh issue list --label code-architecture --state open --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/open_arch.json
       gh issue list --label code-architecture --state closed --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/closed_arch.json
       gh issue list --label code-contracts --state open --limit 50 --json number,title,state,body > /tmp/gh-aw/agent/open_contracts.json
@@ -117,7 +112,7 @@ steps:
       python3 - <<'PY' > /tmp/gh-aw/agent/factsheet.json
       import json, math, os, re, subprocess, time
       from collections import Counter, defaultdict
-      from datetime import datetime
+      from datetime import datetime, timezone
 
       def sh(*args):
           return subprocess.run(args, capture_output=True, text=True, check=False).stdout
@@ -202,24 +197,39 @@ steps:
       except FileNotFoundError:
           pass
 
-      # 180-day commit history for blast radius (focused commits <=40 files) and definition-file churn.
-      log_out = sh("git", "log", "--since=180.days", "--first-parent", "--numstat", "--format=@@@%at\t%an\t%h\t%s")
+      # The shallow boundary has no parent on disk; don't count its tree as a mass addition.
+      log_out = subprocess.run(
+          ("git", "-c", "log.showRoot=false", "log", "--max-count=300", "--first-parent", "--no-renames",
+           "--name-only", "--format=%x00%ct\t%an\t%h\t%s"),
+          stdout=subprocess.PIPE, text=True, check=True,
+      ).stdout
+      window_days = 180
+      history_times = []
+      commits_in_window = 0
       commits_by_file = defaultdict(list)
-      for block in log_out.split("@@@")[1:]:
+      for block in log_out.split("\0")[1:]:
           lines = block.splitlines()
-          if not lines:
+          timestamp, author, sha, subj = lines[0].split("\t", 3)
+          ts = int(timestamp)
+          history_times.append(ts)
+          if ts < now - window_days * 86400:
               continue
-          parts = lines[0].split("\t")
-          author = parts[1] if len(parts) > 1 else ""
-          sha = parts[2] if len(parts) > 2 else ""
-          subj = parts[3] if len(parts) > 3 else ""
+          commits_in_window += 1
           if "[bot]" in author.lower():
               continue
-          touched = [r.split("\t")[2] for r in lines[1:] if len(r.split("\t")) == 3 and r.split("\t")[2] in src_set]
+          touched = [p for p in lines[1:] if p in src_set]
           if 0 < len(touched) <= 40:
               rec = {"sha": sha, "files_touched": len(touched), "subject": subj[:90]}
               for p in touched:
                   commits_by_file[p].append(rec)
+
+      history_sample = {
+          "window_days": window_days,
+          "sampled_commits": len(history_times),
+          "commits_in_window": commits_in_window,
+          "oldest_sampled_commit_at": datetime.fromtimestamp(min(history_times), timezone.utc).isoformat(),
+          "newest_sampled_commit_at": datetime.fromtimestamp(max(history_times), timezone.utc).isoformat(),
+      }
 
       # Decide mode: every 3rd run uses boundary mode (unless manually overridden).
       mode = manual_mode if manual_mode in ("type", "boundary") else ("boundary" if (completed_runs % 3 == 2) else "type")
@@ -297,7 +307,7 @@ steps:
               acc_re = re.compile(rf"\b(?:{var_pat})\.{re.escape(f_name)}\b")
               write_re = re.compile(rf"\b(?:{var_pat})\.{re.escape(f_name)}\s*(?:\[[^\]]+\])?\s*(?:=[^=]|\+=|-=)|\bappend\(\s*(?:{var_pat})\.{re.escape(f_name)}\b|\b(?:{var_pat})\.{re.escape(f_name)}\.(?:push|set|delete|add)\(")
               lazy_re = re.compile(rf"(?:{var_pat})\.{re.escape(f_name)}\s*==\s*(?:nil|null|undefined)")
-              reparse_re = re.compile(rf"(?:parse|Parse|Unmarshal|New\w*Parser)\w*\([^)]*(?:{var_pat})\.{re.escape(f_name)}\b")
+              reparse_re = re.compile(rf"(?:parse|Parse|Unmarshal|New\w*Parser)\w*\([^)]{{0,1000}}?{acc_re.pattern}")
               for p, txt in file_texts.items():
                   if p == def_path:
                       continue
@@ -418,7 +428,7 @@ steps:
               "potentially_reparsed_fields": reparsed_fields,
               "reader_file_clusters": disjoint_clusters,
               "recent_definition_commits": {
-                  "count_180d": len(def_commits),
+                  "count_in_sample": len(def_commits),
                   "avg_src_files_per_commit": avg_blast,
                   "samples": def_commits[:8],
               },
@@ -526,13 +536,14 @@ steps:
                   output = build_boundary_factsheet(d)
 
       if not output:
-          print(json.dumps({"skip": True, "reason": "no eligible central type or module boundary outside 90-day cooldown"}))
+          print(json.dumps({"skip": True, "reason": "no eligible central type or module boundary outside 90-day cooldown", "history_sample": history_sample}))
           raise SystemExit(0)
 
       visited[selected_key] = int(now)
       state["completed_runs"] = completed_runs + 1
       state["visited"] = visited
       json.dump(state, open(state_path, "w"))
+      output["history_sample"] = history_sample
       print(json.dumps(output, indent=2))
       PY
       cat /tmp/gh-aw/agent/factsheet.json
