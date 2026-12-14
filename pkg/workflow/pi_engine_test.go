@@ -717,6 +717,47 @@ func TestFilterPiArgs(t *testing.T) {
 	})
 }
 
+func TestPiBackendMappings(t *testing.T) {
+	tests := []struct {
+		name     string
+		data     *WorkflowData
+		backend  UniversalLLMBackend
+		provider string
+		secret   string
+	}{
+		{"nil", nil, UniversalLLMBackendCopilot, "github", "COPILOT_GITHUB_TOKEN"},
+		{"no config", &WorkflowData{Model: "anthropic/model"}, UniversalLLMBackendCopilot, "github", "COPILOT_GITHUB_TOKEN"},
+		{"bare model", &WorkflowData{Model: "model", EngineConfig: &EngineConfig{}}, UniversalLLMBackendCopilot, "github", "COPILOT_GITHUB_TOKEN"},
+		{"copilot", &WorkflowData{Model: "copilot/model", EngineConfig: &EngineConfig{}}, UniversalLLMBackendCopilot, "github", "COPILOT_GITHUB_TOKEN"},
+		{"github-copilot alias", &WorkflowData{Model: " GITHUB-COPILOT/ ", EngineConfig: &EngineConfig{}}, UniversalLLMBackendCopilot, "github", "COPILOT_GITHUB_TOKEN"},
+		{"anthropic", &WorkflowData{Model: "anthropic/model", EngineConfig: &EngineConfig{}}, UniversalLLMBackendAnthropic, "anthropic", "ANTHROPIC_API_KEY"},
+		{"openai", &WorkflowData{Model: "openai/model", EngineConfig: &EngineConfig{}}, UniversalLLMBackendCodex, "openai", "CODEX_API_KEY"},
+		{"codex", &WorkflowData{Model: "codex/model", EngineConfig: &EngineConfig{}}, UniversalLLMBackendCodex, "openai", "CODEX_API_KEY"},
+		{"google", &WorkflowData{Model: "google/model", EngineConfig: &EngineConfig{}}, piBackendGoogle, "google", "GEMINI_API_KEY"},
+		{"gemini alias", &WorkflowData{Model: "gemini/model", EngineConfig: &EngineConfig{}}, piBackendGoogle, "google", "GEMINI_API_KEY"},
+		{"unknown", &WorkflowData{Model: "unknown/model", EngineConfig: &EngineConfig{}}, UniversalLLMBackendCopilot, "github", "COPILOT_GITHUB_TOKEN"},
+		{"invalid standard model", &WorkflowData{Model: "anthropic/", EngineConfig: &EngineConfig{}}, UniversalLLMBackendCopilot, "github", "COPILOT_GITHUB_TOKEN"},
+		{"default alias", &WorkflowData{EngineConfig: &EngineConfig{}, Slices: FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"": {"gemini/model"}}}}}, piBackendGoogle, "google", "GEMINI_API_KEY"},
+		{"github override", &WorkflowData{Model: "anthropic/model", EngineConfig: &EngineConfig{LLMProvider: "github-copilot"}}, UniversalLLMBackendCopilot, "github", "COPILOT_GITHUB_TOKEN"},
+		{"anthropic override", &WorkflowData{Model: "openai/model", EngineConfig: &EngineConfig{LLMProvider: " ANTHROPIC "}}, UniversalLLMBackendAnthropic, "anthropic", "ANTHROPIC_API_KEY"},
+		{"openai override", &WorkflowData{Model: "google/model", EngineConfig: &EngineConfig{LLMProvider: "openai"}}, UniversalLLMBackendCodex, "openai", "CODEX_API_KEY"},
+		{"google override", &WorkflowData{Model: "openai/model", EngineConfig: &EngineConfig{LLMProvider: "google"}}, piBackendGoogle, "google", "GEMINI_API_KEY"},
+		{"gemini override", &WorkflowData{Model: "openai/model", EngineConfig: &EngineConfig{LLMProvider: " GEMINI "}}, piBackendGoogle, "google", "GEMINI_API_KEY"},
+		{"unknown override", &WorkflowData{Model: "anthropic/model", EngineConfig: &EngineConfig{LLMProvider: "unknown"}}, UniversalLLMBackendAnthropic, "anthropic", "ANTHROPIC_API_KEY"},
+		{"whitespace override", &WorkflowData{Model: "openai/model", EngineConfig: &EngineConfig{LLMProvider: " "}}, UniversalLLMBackendAnthropic, "anthropic", "ANTHROPIC_API_KEY"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			backend := resolvePiBackend(tt.data)
+			assert.Equal(t, tt.backend, backend)
+			assert.Equal(t, tt.provider, piReflectProviderName(backend))
+			assert.Equal(t, tt.secret, resolvePiGatewaySecretEnvVar(universalLLMBackendProfile{}, backend, tt.data))
+		})
+	}
+	assert.Equal(t, "github", piReflectProviderName("unknown"))
+	assert.Equal(t, "COPILOT_GITHUB_TOKEN", resolvePiGatewaySecretEnvVar(universalLLMBackendProfile{}, "unknown", nil))
+}
+
 func TestResolvePiGatewaySecretEnvVar(t *testing.T) {
 	t.Run("uses first core secret when present", func(t *testing.T) {
 		profile := universalLLMBackendProfile{coreSecretNames: []string{"CUSTOM_API_KEY", "SECOND"}}
@@ -727,7 +768,24 @@ func TestResolvePiGatewaySecretEnvVar(t *testing.T) {
 		profile := universalLLMBackendProfile{}
 		assert.Equal(t, "ANTHROPIC_API_KEY", resolvePiGatewaySecretEnvVar(profile, UniversalLLMBackendAnthropic, nil))
 		assert.Equal(t, "CODEX_API_KEY", resolvePiGatewaySecretEnvVar(profile, UniversalLLMBackendCodex, nil))
+		assert.Equal(t, "GEMINI_API_KEY", resolvePiGatewaySecretEnvVar(profile, piBackendGoogle, nil))
 		assert.Equal(t, "COPILOT_GITHUB_TOKEN", resolvePiGatewaySecretEnvVar(profile, UniversalLLMBackendCopilot, nil))
+	})
+
+	t.Run("azure oidc takes precedence only for codex with firewall", func(t *testing.T) {
+		data := &WorkflowData{
+			Model:        "openai/model",
+			EngineConfig: &EngineConfig{Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "azure", AzureTenantID: "tenant", AzureClientID: "client"}},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		}
+		profile := universalLLMBackendProfile{coreSecretNames: []string{"CUSTOM_API_KEY"}}
+		assert.Equal(t, "AWF_AZURE_OIDC", resolvePiGatewaySecretEnvVar(profile, UniversalLLMBackendCodex, data))
+		assert.Equal(t, "CUSTOM_API_KEY", resolvePiGatewaySecretEnvVar(profile, UniversalLLMBackendAnthropic, data))
+		data.Slices.Network.Firewall.Enabled = false
+		assert.Equal(t, "CUSTOM_API_KEY", resolvePiGatewaySecretEnvVar(profile, UniversalLLMBackendCodex, data))
+		data.Slices.Network.Firewall.Enabled = true
+		data.Model = "anthropic/model"
+		assert.Equal(t, "CUSTOM_API_KEY", resolvePiGatewaySecretEnvVar(profile, UniversalLLMBackendCodex, data))
 	})
 }
 
