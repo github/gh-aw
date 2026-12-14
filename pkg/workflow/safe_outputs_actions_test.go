@@ -374,7 +374,7 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 	assert.Contains(t, compiler.actionResolver.GetUsedCacheKeys(), "actions/upload-artifact@"+overrideSHA)
 
 	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	cache.setActionMetadata("internal/tools", "v1", sha, "internal/tools", &actionYAMLFile{
+	cache.setActionMetadata("internal/tools", "v1", sha, &actionYAMLFile{
 		Inputs: map[string]*ActionYAMLInput{"other": {}}, Description: "Root action",
 	})
 	cache.Set("internal/tools/nested", "v1", sha)
@@ -392,24 +392,33 @@ func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
 func TestFetchAndParseActionYAMLRefreshesUsedNestedMetadata(t *testing.T) {
 	contents := base64.StdEncoding.EncodeToString([]byte("description: New schema\ninputs:\n  title:\n    required: true\n"))
 	fakeGHBin(t, "echo "+contents)
-	const repo, nested, version = "internal/tools", "internal/tools/nested", "v1"
-	const oldSHA, newSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	const repo, nested, version = "actions/upload-artifact", "actions/upload-artifact/test-subdir", "v7.0.2"
+	const oldSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	newSHA, found := lookupEmbeddedActionPin(repo, version)
+	require.True(t, found)
+	require.NotEqual(t, oldSHA, newSHA)
 	cache := NewActionCache(t.TempDir())
-	require.True(t, cache.setActionMetadata(nested, version, oldSHA, repo, &actionYAMLFile{Description: "Old schema"}))
-	cache.Set(repo, version, newSHA)
+	require.True(t, cache.setActionMetadata(nested, oldSHA, oldSHA, &actionYAMLFile{Description: "Old schema"}))
 	compiler := NewCompiler()
 	compiler.actionCache = cache
-	for range 2 {
+	for attempt := range 2 {
+		if attempt == 1 {
+			fakeGHBin(t, "exit 1")
+		}
 		compiler.actionResolver = NewActionResolver(cache)
 		config := &SafeOutputActionConfig{Uses: nested + "@" + version}
 		require.NoError(t, compiler.fetchAndParseActionYAML("nested", config, "workflow.md", &WorkflowData{}))
 		assert.Equal(t, "New schema", config.ActionDescription)
-		assert.Zero(t, cache.PruneOrphanedEntries(compiler.actionResolver.GetUsedCacheKeys()))
+		assert.Equal(t, 1-attempt, cache.PruneOrphanedEntries(compiler.actionResolver.GetUsedCacheKeys()))
 	}
-	assert.False(t, cache.setActionMetadata(nested, version, oldSHA, repo, &actionYAMLFile{Description: "Late schema"}))
-	entry, _ := cache.getEntry(nested + "@" + version)
-	assert.Equal(t, newSHA, entry.SHA)
+	assert.Contains(t, compiler.actionResolver.GetUsedCacheKeys(), nested+"@"+newSHA)
+	entry, _ := cache.getEntry(nested + "@" + newSHA)
 	assert.Equal(t, "New schema", entry.ActionDescription)
+	_, found = cache.Get(nested, version)
+	assert.False(t, found, "a metadata record must not become a nested tag pin")
+	assert.Empty(t, cache.findEntriesBySHA(nested, newSHA), "commit metadata does not verify a tag")
+	_, _, found = cache.FindAnyEntryForRepo(nested)
+	assert.False(t, found, "a metadata record must not become an implicit pin")
 }
 
 // TestBuildActionStepsEmpty verifies no steps when no actions

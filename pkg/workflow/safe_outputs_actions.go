@@ -277,10 +277,15 @@ func applyResolvedActionYAML(config *SafeOutputActionConfig, resolvedRef string,
 
 func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef string, exactMapped bool) *actionYAMLFile {
 	actionPath := metadataRef.Repo
+	metadataVersion := metadataRef.Ref
 	if metadataRef.Subdir != "" {
 		actionPath += "/" + metadataRef.Subdir
+		// Unmapped nested metadata follows the resolved base commit, not a nested tag pin.
+		if !exactMapped {
+			metadataVersion = fetchRef
+		}
 	}
-	key := formatActionCacheKey(actionPath, metadataRef.Ref)
+	key := formatActionCacheKey(actionPath, metadataVersion)
 	if c != nil && c.actionCache != nil {
 		if entry, ok := c.actionCache.getEntry(key); ok && (!gitutil.IsValidFullSHA(fetchRef) || entry.SHA == fetchRef) {
 			safeOutputActionsLog.Printf("Using cached metadata for %q (%s)", actionName, key)
@@ -300,11 +305,7 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 		safeOutputActionsLog.Printf("Warning: failed to fetch action.yml for %q (%s): %v", actionName, config.Uses, err)
 	}
 	if actionYAML != nil && c != nil && c.actionCache != nil && gitutil.IsValidFullSHA(fetchRef) {
-		pinRepo := metadataRef.Repo
-		if exactMapped {
-			pinRepo = actionPath
-		}
-		if c.actionCache.setActionMetadata(actionPath, metadataRef.Ref, fetchRef, pinRepo, actionYAML) && c.actionResolver != nil {
+		if c.actionCache.setActionMetadata(actionPath, metadataVersion, fetchRef, actionYAML) && c.actionResolver != nil {
 			c.actionResolver.MarkCacheKeyAsUsed(key)
 		}
 	}

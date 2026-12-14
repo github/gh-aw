@@ -80,7 +80,8 @@ func (r *ActionResolver) markFailed(cacheKey string) {
 	r.failedResolutions[cacheKey] = struct{}{}
 }
 
-func (r *ActionResolver) clearResolvedUpstream() {
+// ResetResolutionMemo drops successful aliases remembered for the previous batch.
+func (r *ActionResolver) ResetResolutionMemo() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	clear(r.resolvedUpstream)
@@ -170,7 +171,7 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 		return sha, nil
 	}
 	if memoizedSHA := r.upstreamResolution(cacheKey); memoizedSHA != "" {
-		return memoizedSHA, nil
+		return r.cache.restoreResolvedAlias(cacheKey, repo, version, memoizedSHA), nil
 	}
 
 	resolverLog.Printf("%s cache miss for %s@%s, checking embedded action pins", CacheFileName, repo, version)

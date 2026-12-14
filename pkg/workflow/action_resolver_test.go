@@ -136,9 +136,10 @@ func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
 	cache := NewActionCache(t.TempDir())
 	resolver := NewActionResolver(cache)
 	calls := 0
+	upstreamSHA := sha
 	resolver.lookup = func(context.Context, string, string) (string, error) {
 		calls++
-		return sha, nil
+		return upstreamSHA, nil
 	}
 	resolve := func(want string) {
 		t.Helper()
@@ -156,11 +157,25 @@ func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
 		t.Fatal("expected Save to remove the floating alias")
 	}
 	resolve(sha)
+	cache.PruneOrphanedEntries(resolver.GetUsedCacheKeys())
+	if got, ok := cache.Get(repo, "v1"); !ok || got != sha {
+		t.Fatalf("pruning lost the restored alias: %q, %t", got, ok)
+	}
 	const newerSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	cache.Set(repo, "v1", newerSHA)
 	resolve(newerSHA)
 	if calls != 1 {
 		t.Fatalf("got %d upstream calls, want 1", calls)
+	}
+	cache.Set(repo, "v1.0.0", newerSHA)
+	if err := cache.Save(); err != nil {
+		t.Fatal(err)
+	}
+	resolver.ResetResolutionMemo()
+	upstreamSHA = newerSHA
+	resolve(newerSHA)
+	if calls != 2 {
+		t.Fatalf("got %d upstream calls across two batches, want 2", calls)
 	}
 }
 

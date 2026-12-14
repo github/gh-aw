@@ -483,7 +483,7 @@ func (c *ActionCache) findEntriesBySHA(repo, sha string) []ActionCacheEntry {
 	defer c.mu.RUnlock()
 	var entries []ActionCacheEntry
 	for _, entry := range c.pinEntriesLocked() {
-		if strings.EqualFold(entry.Repo, repo) && strings.EqualFold(entry.SHA, sha) {
+		if strings.EqualFold(entry.Repo, repo) && strings.EqualFold(entry.SHA, sha) && !entry.isNestedCommitMetadata() {
 			entries = append(entries, entry)
 		}
 	}
@@ -521,8 +521,8 @@ func (c *ActionCache) FindAnyEntryForRepo(repo string) (string, ActionCacheEntry
 	entries := c.pinEntriesLocked()
 	prefix := repo + "@"
 	var best string
-	for key := range entries {
-		if key > best && strings.HasPrefix(key, prefix) {
+	for key, entry := range entries {
+		if key > best && strings.HasPrefix(key, prefix) && !entry.isNestedCommitMetadata() {
 			best = key
 		}
 	}
@@ -567,11 +567,11 @@ func (c *ActionCache) FindNewestEntryForRepo(repo string) (string, ActionCacheEn
 // is unchanged. If the SHA changes (e.g. a moving tag points to a new commit),
 // cached inputs are cleared to stay consistent with the newly-pinned commit.
 func (c *ActionCache) Set(repo, version, sha string) bool {
-	return c.setActionMetadata(repo, version, sha, repo, nil)
+	return c.setActionMetadata(repo, version, sha, nil)
 }
 
 // setActionMetadata publishes the pin and its fetched action.yml as one record.
-func (c *ActionCache) setActionMetadata(repo, version, sha, pinRepo string, metadata *actionYAMLFile) bool {
+func (c *ActionCache) setActionMetadata(repo, version, sha string, metadata *actionYAMLFile) bool {
 	if sha == "" {
 		actionCacheLog.Printf("refusing to store action pin entry with empty SHA for %s@%s; entry skipped", repo, version)
 		return false
@@ -580,19 +580,30 @@ func (c *ActionCache) setActionMetadata(repo, version, sha, pinRepo string, meta
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.setActionEntryLocked(key, repo, version, sha, metadata)
+}
+
+func (c *ActionCache) restoreResolvedAlias(key, repo, version, sha string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry, ok := c.Entries[key]; ok {
+		return entry.SHA
+	}
+	c.setActionEntryLocked(key, repo, version, sha, nil)
+	return sha
+}
+
+func (entry ActionCacheEntry) isNestedCommitMetadata() bool {
+	return (entry.Inputs != nil || entry.ActionDescription != "") &&
+		entry.Repo != gitutil.ExtractBaseRepo(entry.Repo) &&
+		gitutil.IsValidFullSHACaseInsensitive(entry.Version) && strings.EqualFold(entry.Version, entry.SHA)
+}
+
+func (c *ActionCache) setActionEntryLocked(key, repo, version, sha string, metadata *actionYAMLFile) bool {
 	existing := c.Entries[key]
-	if metadata != nil {
-		pin := existing.SHA
-		// Unmapped nested actions resolve the base repo's tag, not a separate pin.
-		if pinRepo != repo {
-			if base := c.Entries[formatActionCacheKey(pinRepo, version)].SHA; base != "" {
-				pin = base
-			}
-		}
-		if pin != "" && pin != sha {
-			actionCacheLog.Printf("Skipping metadata for %s: fetched SHA differs from cached pin", key)
-			return false
-		}
+	if metadata != nil && existing.SHA != "" && existing.SHA != sha {
+		actionCacheLog.Printf("Skipping metadata for %s: fetched SHA differs from cached pin", key)
+		return false
 	}
 	// Check if there are existing entries with the same repo+SHA but different version
 	for existingKey, entry := range c.Entries {

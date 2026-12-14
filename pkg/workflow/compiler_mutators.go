@@ -378,7 +378,7 @@ func (c *Compiler) ensureSharedActionCacheAndResolver() (*ActionCache, *ActionRe
 		logTypes.Print("Force refresh action pins: clearing existing cache once for this run")
 		c.actionCache.clearEntries()
 		if c.actionResolver != nil {
-			c.actionResolver.clearResolvedUpstream()
+			c.actionResolver.ResetResolutionMemo()
 		}
 		c.actionCacheCleared = true
 	}
