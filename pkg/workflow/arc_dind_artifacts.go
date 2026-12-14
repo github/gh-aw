@@ -10,7 +10,8 @@ import (
 
 var arcDindLog = logger.New("workflow:arc_dind_artifacts")
 
-const arcDindSafeOutputsExchangeDir = constants.GhAwRootDirShell + "/tmp-exchange"
+// Keep unredacted files outside the consolidated gh-aw artifact tree.
+const arcDindSafeOutputsExchangeDir = "${RUNNER_TEMP}/gh-aw-safeoutputs-exchange"
 
 func usesArcDindSafeOutputsExchange(data *WorkflowData) bool {
 	return data != nil && data.SafeOutputs != nil && isArcDindTopology(data)
@@ -24,8 +25,9 @@ func writeArcDindSafeOutputsHandoff(yaml *strings.Builder) {
 	yaml.WriteString("        shell: bash\n")
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          shopt -s nullglob\n")
-	writeArcDindArtifactLine(yaml, "          for artifact in %q/aw-?*.patch %q/aw-?*.bundle; do\n", arcDindSafeOutputsExchangeDir, arcDindSafeOutputsExchangeDir)
-	writeArcDindArtifactLine(yaml, "            bash %q file \"$artifact\" \"%s/${artifact##*/}\"\n", safeCopyScriptPath, constants.TmpGhAwDir)
+	writeArcDindArtifactLine(yaml, "          exchange=%q\n", arcDindSafeOutputsExchangeDir)
+	yaml.WriteString("          for artifact in \"$exchange\"/aw-?*.{patch,bundle} \"$exchange\"/claims/*/aw-?*.{patch,bundle}; do\n")
+	writeArcDindArtifactLine(yaml, "            bash %q file \"$artifact\" \"%s/${artifact#\"$exchange\"/}\"\n", safeCopyScriptPath, constants.TmpGhAwDir)
 	yaml.WriteString("          done\n")
 }
 

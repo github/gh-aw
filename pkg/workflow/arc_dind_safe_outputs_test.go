@@ -13,7 +13,7 @@ import (
 )
 
 func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
-	const exchange = "${RUNNER_TEMP}/gh-aw/tmp-exchange"
+	const exchange = "${RUNNER_TEMP}/gh-aw-safeoutputs-exchange"
 	const handoffName = "Collect safe-output patches and bundles for ARC/DinD"
 	for _, tc := range []struct {
 		name, tool, extension string
@@ -45,7 +45,7 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 			require.Contains(t, gateway, `"`+exchange+`:/tmp/gh-aw:rw"`)
 			require.NotContains(t, gateway, `"/tmp/gh-aw:/tmp/gh-aw:rw"`)
 			require.Contains(t, gateway, `mkdir -p "`+exchange+`"`)
-			require.Contains(t, gateway, `-v '"${RUNNER_TEMP}"'/gh-aw/tmp-exchange:'"${RUNNER_TEMP}"'/gh-aw/tmp-exchange:rw`)
+			require.Contains(t, gateway, `-v '"${RUNNER_TEMP}"'/gh-aw-safeoutputs-exchange:'"${RUNNER_TEMP}"'/gh-aw-safeoutputs-exchange:rw`)
 			_, roots, ok := strings.Cut(gateway, `export MCP_GATEWAY_ALLOWED_MOUNT_ROOTS="`)
 			require.True(t, ok)
 			roots, _, _ = strings.Cut(roots, `"`)
@@ -80,11 +80,11 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 			require.NoError(t, err)
 			sharedTemp := filepath.Join(dir, "shared")
 			runnerPrivate := filepath.Join(dir, "private")
-			exchangeDir := filepath.Join(sharedTemp, "gh-aw", "tmp-exchange")
+			exchangeDir := filepath.Join(sharedTemp, "gh-aw-safeoutputs-exchange")
 			require.NoError(t, os.MkdirAll(exchangeDir, 0700))
 			require.NoError(t, os.Mkdir(runnerPrivate, 0700))
 			actions := filepath.Join(sharedTemp, "gh-aw", "actions")
-			require.NoError(t, os.Mkdir(actions, 0700))
+			require.NoError(t, os.MkdirAll(actions, 0700))
 			for _, name := range []string{"safe_copy.sh", "safe_copy_lib.sh"} {
 				content, err := os.ReadFile(filepath.Join(setup, "sh", name))
 				require.NoError(t, err)
@@ -92,6 +92,9 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 			}
 			name := "aw-branch." + tc.extension
 			require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, name), []byte("patch or bundle bytes"), 0600))
+			claimDir := filepath.Join("claims", strings.Repeat("a", 64))
+			require.NoError(t, os.MkdirAll(filepath.Join(exchangeDir, claimDir), 0700))
+			require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, claimDir, name), []byte("claim-scoped transport"), 0600))
 			require.NoError(t, os.Symlink(name, filepath.Join(exchangeDir, "aw-link."+tc.extension)))
 			require.NoError(t, os.WriteFile(filepath.Join(exchangeDir, "unrelated.txt"), nil, 0600))
 			runStep := func(stepName string) {
@@ -125,6 +128,9 @@ func TestArcDindSafeOutputsArtifactHandoff(t *testing.T) {
 			content, err := os.ReadFile(matches[0])
 			require.NoError(t, err)
 			require.Equal(t, "patch or bundle bytes", string(content))
+			scoped, err := os.ReadFile(filepath.Join(sharedTemp, "gh-aw", claimDir, name))
+			require.NoError(t, err)
+			require.Equal(t, "claim-scoped transport", string(scoped))
 		})
 	}
 }
