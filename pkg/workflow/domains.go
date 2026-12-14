@@ -833,6 +833,44 @@ func (c *Compiler) cachedAllowedDomains(data *WorkflowData) (string, bool) {
 	return c.compileState.allowedDomains, true
 }
 
+// AgentFirewallDomains returns the rules emitted for the main agent, not the
+// separate threat-detection firewall. Parse the workflow with this compiler first.
+func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string, error) {
+	if data == nil {
+		return nil, nil, fmt.Errorf("workflow data is required")
+	}
+	if _, err := c.computeAllowedDomainsForFirewall(data); err != nil {
+		return nil, nil, err
+	}
+	engine, err := c.getAgenticEngine(ResolveEngineID(data))
+	if err != nil {
+		return nil, nil, err
+	}
+	var allowed string
+	switch engine := engine.(type) {
+	case *BehaviorDefinedEngine:
+		allowed, err = engine.resolveAllowedDomains(data)
+		if err != nil {
+			return nil, nil, err
+		}
+	case *CopilotEngine:
+		allowed = engine.buildCopilotAllowedDomains(data, c.pinServices())
+	case *AgyEngine:
+		allowed = engine.allowedDomains(data)
+	case *ClaudeEngine:
+		allowed = engine.claudeAllowedDomains(data, c.pinServices())
+	case *CodexEngine:
+		allowed = engine.codexAllowedDomains(data, c.pinServices())
+	case *PiEngine:
+		allowed = engine.piAllowedDomains(data, data.EngineConfig != nil && data.Model != "", c.pinServices())
+	case *GeminiEngine:
+		allowed = engine.allowedDomains(data, c.pinServices())
+	default:
+		return nil, nil, fmt.Errorf("unsupported agent firewall engine %q", engine.GetID())
+	}
+	return buildAWFAllowDomains(splitDomainList(allowed)), GetBlockedDomains(&data.Slices.Network), nil
+}
+
 // computeAllowedDomainsForFirewall computes the agent egress policy.
 // The result is cached in per-compile state after the first call so that
 // repeated calls (e.g. from the activation job, safe-outputs steps, and agent run step)

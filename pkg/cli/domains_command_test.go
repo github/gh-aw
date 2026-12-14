@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
@@ -51,6 +53,7 @@ func TestRunListDomains_WithWorkflow(t *testing.T) {
 
 	// Write a workflow file with network config
 	workflowContent := `---
+on: workflow_dispatch
 engine: copilot
 network:
   allowed:
@@ -88,6 +91,7 @@ func TestRunWorkflowDomains_JSONOutput(t *testing.T) {
 	require.NoError(t, err, "Failed to create workflows directory")
 
 	workflowContent := `---
+on: workflow_dispatch
 engine: copilot
 network:
   allowed:
@@ -126,6 +130,82 @@ network:
 	assert.Equal(t, []string{"malicious.example.com"}, detail.GetBlockedDomains())
 }
 
+func TestRunWorkflowDomainsMatchesEmittedBehaviorFirewall(t *testing.T) {
+	goose, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "shared", "goose.md"))
+	require.NoError(t, err)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "goose.md"), goose, 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "extra.md"), []byte(`---
+network:
+  allowed: [imported.example.com]
+  blocked: [blocked.example.com]
+---
+`), 0600))
+	path := filepath.Join(dir, "test.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
+permissions:
+  contents: read
+  copilot-requests: write
+engine:
+  id: goose
+model: copilot/gpt-5.4
+max-ai-credits: 5
+network:
+  allowed: []
+  blocked: [npm.pkg.github.com]
+runtimes:
+  python:
+    version: "3.12"
+imports: [goose.md, extra.md]
+---
+Run the test.
+`), 0600))
+
+	require.NoError(t, workflow.NewCompiler().CompileWorkflow(path))
+	lock, err := os.ReadFile(filepath.Join(dir, "test.lock.yml"))
+	require.NoError(t, err)
+	compiled := string(lock)
+	configEnd := strings.Index(compiled, `> "${RUNNER_TEMP}/gh-aw/awf-config.json"`)
+	require.NotEqual(t, -1, configEnd)
+	printf := `printf '%s\n' "`
+	configStart := strings.LastIndex(compiled[:configEnd], printf)
+	require.NotEqual(t, -1, configStart)
+	config := strings.ReplaceAll(compiled[configStart:configEnd], `\"`, `"`)
+	rules := func(field string) []string {
+		t.Helper()
+		match := regexp.MustCompile(`"` + field + `"\s*:\s*(\[[^\]]*\])`).FindStringSubmatch(config)
+		require.Len(t, match, 2)
+		var result []string
+		require.NoError(t, json.Unmarshal([]byte(match[1]), &result))
+		return result
+	}
+
+	oldStdout := os.Stdout
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		os.Stdout = oldStdout
+		r.Close()
+		w.Close()
+	})
+	os.Stdout = w
+	err = RunWorkflowDomains(path, true)
+	require.NoError(t, w.Close())
+	os.Stdout = oldStdout
+	require.NoError(t, err)
+	output, err := io.ReadAll(r)
+	require.NoError(t, err)
+	var detail WorkflowDomainsDetail
+	require.NoError(t, json.Unmarshal(output, &detail))
+	assert.Equal(t, "goose", detail.Engine)
+	assert.ElementsMatch(t, rules("allowDomains"), detail.AllowedDomains)
+	assert.ElementsMatch(t, rules("blockDomains"), detail.BlockedDomains)
+	assert.Subset(t, detail.AllowedDomains, []string{"github.com", "release-assets.githubusercontent.com", "imported.example.com", "pypi.org"})
+	assert.Subset(t, detail.BlockedDomains, []string{"npm.pkg.github.com", "blocked.example.com"})
+	assert.NotContains(t, detail.AllowedDomains, "api.githubcopilot.com")
+}
+
 func TestRunWorkflowDomains_TextOutput(t *testing.T) {
 	tmpDir := t.TempDir()
 	originalDir, err := os.Getwd()
@@ -138,6 +218,7 @@ func TestRunWorkflowDomains_TextOutput(t *testing.T) {
 	require.NoError(t, err, "Failed to create workflows directory")
 
 	workflowContent := `---
+on: workflow_dispatch
 engine: copilot
 network:
   allowed:
@@ -288,6 +369,7 @@ func TestExtractWorkflowDomainConfig(t *testing.T) {
 	t.Run("runtime opt-in adds only the requested ecosystem", func(t *testing.T) {
 		path := filepath.Join(tmpDir, "runtime.md")
 		require.NoError(t, os.WriteFile(path, []byte(`---
+on: workflow_dispatch
 engine: claude
 network:
   allowed: []
@@ -297,14 +379,15 @@ runtimes:
 ---
 # Test
 `), 0600))
-		_, netCfg, tools, entries := extractWorkflowDomainConfig(path)
-		domains := computeAllowedDomains("claude", netCfg, tools, entries)
+		_, domains, _, err := extractWorkflowDomainConfig(path)
+		require.NoError(t, err)
 		assert.Contains(t, domains, "pypi.org")
 		assert.NotContains(t, domains, "registry.npmjs.org")
 	})
 
 	t.Run("workflow with network config", func(t *testing.T) {
 		content := `---
+on: workflow_dispatch
 engine: claude
 network:
   allowed:
@@ -319,15 +402,17 @@ network:
 		err := os.WriteFile(path, []byte(content), 0600)
 		require.NoError(t, err, "Failed to write test file")
 
-		engineID, network, _, _ := extractWorkflowDomainConfig(path)
+		engineID, allowed, blocked, err := extractWorkflowDomainConfig(path)
+		require.NoError(t, err)
 		assert.Equal(t, "claude", engineID, "Engine should be claude")
-		require.NotNil(t, network, "Network should not be nil")
-		assert.Equal(t, []string{"github", "python"}, network.Allowed, "Allowed should match")
-		assert.Equal(t, []string{"bad.example.com"}, network.Blocked, "Blocked should match")
+		assert.Contains(t, allowed, "github.com")
+		assert.Contains(t, allowed, "pypi.org")
+		assert.Equal(t, []string{"bad.example.com"}, blocked)
 	})
 
 	t.Run("workflow with network defaults shorthand", func(t *testing.T) {
 		content := `---
+on: workflow_dispatch
 engine: copilot
 network: defaults
 ---
@@ -337,18 +422,15 @@ network: defaults
 		err := os.WriteFile(path, []byte(content), 0600)
 		require.NoError(t, err, "Failed to write test file")
 
-		engineID, netCfg, _, _ := extractWorkflowDomainConfig(path)
+		engineID, domains, _, err := extractWorkflowDomainConfig(path)
+		require.NoError(t, err)
 		assert.Equal(t, "copilot", engineID, "Engine should be copilot")
-		require.NotNil(t, netCfg, "Network should not be nil for shorthand defaults")
-		assert.Equal(t, []string{"defaults"}, netCfg.Allowed, "Allowed should expand defaults shorthand")
-		assert.True(t, netCfg.ExplicitlyDefined)
-
-		domains := computeAllowedDomains("copilot", netCfg, nil, nil)
 		assert.NotEmpty(t, domains, "Shorthand defaults should resolve default ecosystem domains")
 	})
 
 	t.Run("workflow with non-JSON legacy network.firewall scalar preserves decoded domains", func(t *testing.T) {
 		content := `---
+on: workflow_dispatch
 engine: copilot
 network:
   blocked:
@@ -362,14 +444,13 @@ network:
 		err := os.WriteFile(path, []byte(content), 0600)
 		require.NoError(t, err, "Failed to write test file")
 
-		engineID, netCfg, _, _ := extractWorkflowDomainConfig(path)
-		assert.Equal(t, "copilot", engineID)
-		require.NotNil(t, netCfg)
-		assert.Equal(t, []string{"example.com"}, netCfg.Blocked)
+		_, _, _, err = extractWorkflowDomainConfig(path)
+		require.Error(t, err)
 	})
 
 	t.Run("workflow without network config defaults to copilot", func(t *testing.T) {
 		content := `---
+on: workflow_dispatch
 engine: copilot
 ---
 # Test
@@ -378,30 +459,35 @@ engine: copilot
 		err := os.WriteFile(path, []byte(content), 0600)
 		require.NoError(t, err, "Failed to write test file")
 
-		engineID, network, _, _ := extractWorkflowDomainConfig(path)
+		engineID, allowed, _, err := extractWorkflowDomainConfig(path)
+		require.NoError(t, err)
 		assert.Equal(t, "copilot", engineID, "Engine should be copilot")
-		assert.Nil(t, network, "Network should be nil when not configured")
+		assert.NotEmpty(t, allowed, "compiler applies the default network policy")
 	})
 
-	t.Run("nonexistent file defaults to copilot", func(t *testing.T) {
-		engineID, network, _, _ := extractWorkflowDomainConfig("/nonexistent/file.md")
-		assert.Equal(t, "copilot", engineID, "Engine should default to copilot")
-		assert.Nil(t, network, "Network should be nil for nonexistent file")
-	})
-}
-
-func TestComputeAllowedDomains(t *testing.T) {
-	t.Run("copilot engine without network config", func(t *testing.T) {
-		domains := computeAllowedDomains("copilot", nil, nil, nil)
-		assert.Empty(t, domains, "Should not add default Copilot domains automatically")
+	t.Run("nonexistent file returns an error", func(t *testing.T) {
+		_, _, _, err := extractWorkflowDomainConfig(filepath.Join(tmpDir, "missing.md"))
+		require.Error(t, err)
 	})
 
-	t.Run("returns empty for unknown engine with empty network", func(t *testing.T) {
-		network := &workflow.NetworkPermissions{
-			Allowed: []string{},
+	t.Run("explicit API targets are agent egress", func(t *testing.T) {
+		for _, engine := range []string{"copilot", "claude", "codex", "gemini", "pi"} {
+			t.Run(engine, func(t *testing.T) {
+				path := filepath.Join(tmpDir, engine+"-target.md")
+				content := "---\non: workflow_dispatch\nengine:\n  id: " + engine + "\n  api-target: llm.example.com\nnetwork:\n  allowed: []\n---\n# Test\n"
+				require.NoError(t, os.WriteFile(path, []byte(content), 0600))
+				_, allowed, _, err := extractWorkflowDomainConfig(path)
+				require.NoError(t, err)
+				assert.Contains(t, allowed, "llm.example.com")
+			})
 		}
-		domains := computeAllowedDomains("custom", network, nil, nil)
-		assert.Empty(t, domains, "Should return empty for explicit empty allowed list")
+	})
+
+	t.Run("missing imports return an error", func(t *testing.T) {
+		path := filepath.Join(tmpDir, "missing-import.md")
+		require.NoError(t, os.WriteFile(path, []byte("---\non: workflow_dispatch\nimports: [missing.md]\n---\n# Test\n"), 0600))
+		_, _, _, err := extractWorkflowDomainConfig(path)
+		require.Error(t, err)
 	})
 }
 
@@ -441,7 +527,7 @@ func TestRunListDomains_JSONFormat(t *testing.T) {
 		{"wf-a", "copilot"},
 		{"wf-b", "claude"},
 	} {
-		content := "---\nengine: " + wf.engine + "\n---\n# Test\n"
+		content := "---\non: workflow_dispatch\nengine: " + wf.engine + "\n---\n# Test\n"
 		path := filepath.Join(".github", "workflows", wf.name+".md")
 		err = os.WriteFile(path, []byte(content), 0600)
 		require.NoError(t, err, "Failed to write workflow file")
