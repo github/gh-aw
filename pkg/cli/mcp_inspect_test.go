@@ -490,7 +490,6 @@ func TestBuildFrontmatterFromWorkflowData_UsesSourceDocument(t *testing.T) {
 
 	wd := &workflow.WorkflowData{
 		SourceDocument: doc,
-		RawFrontmatter: nil,
 		Tools: map[string]any{
 			"github": map[string]any{"mode": "remote"},
 		},

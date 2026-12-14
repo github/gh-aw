@@ -63,14 +63,10 @@ func TestDryRunMutationLogging(t *testing.T) {
 			},
 			Env:               "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
 			EnvSources:        map[string]string{"OTEL_SERVICE_NAME": "private-source-canary"},
-			ParsedFrontmatter: &FrontmatterConfig{},
-			RawFrontmatter: map[string]any{
-				"observability":        map[string]any{"endpoint": "private-config-canary"},
-				"max-daily-ai-credits": 25,
-			},
-			EngineConfig: &EngineConfig{},
-			Tools:        map[string]any{"github": true},
-			SafeOutputs:  &SafeOutputsConfig{NoOp: &NoOpConfig{}},
+			ParsedFrontmatter: &FrontmatterConfig{Metadata: map[string]string{"key": "private-config-canary"}},
+			EngineConfig:      &EngineConfig{},
+			Tools:             map[string]any{"github": true},
+			SafeOutputs:       &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		}
 		compiler := NewCompiler()
 		compiler.SetDryRun(true)

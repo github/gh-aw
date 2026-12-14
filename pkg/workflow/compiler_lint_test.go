@@ -214,7 +214,7 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 			}
 			document, err := aw.Parse("---\n" + tt.policy + authored + "checkout: false\n---\nReview.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.Frontmatter, ParsedFrontmatter: &FrontmatterConfig{}, Tools: tt.resolved, Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
+			data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}, Tools: tt.resolved, Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
 			if tt.name == "comment disabled GitHub" {
 				data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 			}
@@ -244,7 +244,7 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 			document, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 			require.NoError(t, err)
 			data := &WorkflowData{
-				SourceDocument: document, RawFrontmatter: document.Frontmatter,
+				SourceDocument:    document,
 				ParsedFrontmatter: &FrontmatterConfig{},
 				Triggers:          summarizeTriggers(map[string]any{"on": tt.validatedOn}), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
 			}
@@ -265,7 +265,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	document, err := aw.Parse("---\non: {pull_request_target: {}}\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
 	data := &WorkflowData{
-		SourceDocument: document, RawFrontmatter: document.Frontmatter,
+		SourceDocument:    document,
 		ParsedFrontmatter: &FrontmatterConfig{},
 		Triggers:          summarizeTriggers(document.Frontmatter), Slices: FeatureSlices{Checkout: checkout.Resolved{ExplicitlyDisabled: true}},
 	}
@@ -278,7 +278,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	nextDocument, err := aw.Parse("---\non: pull_request_target\ncheckout: false\n---\nReview.\n")
 	require.NoError(t, err)
 	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{
-		SourceDocument: nextDocument, RawFrontmatter: nextDocument.Frontmatter,
+		SourceDocument:    nextDocument,
 		ParsedFrontmatter: &FrontmatterConfig{},
 	}, content, "next.md"))
 	require.Equal(t, 2, compiler.GetWarningCount())
@@ -632,7 +632,7 @@ func TestCompilerLintCTR017SuppressionDoesNotHideOverprovisionedSecrets(t *testi
 	expires := time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02")
 	document, err := aw.Parse("---\nstrict: true\non: workflow_dispatch\n---\nReview.\n")
 	require.NoError(t, err)
-	data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.Frontmatter, ParsedFrontmatter: &FrontmatterConfig{
+	data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{
 		ThreatDetectionSuppressions: []ThreatDetectionSuppression{{
 			Rule: "CTR-017", Reason: "Reviewed secret leak", Expires: expires,
 		}},
@@ -768,7 +768,6 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 			require.NoError(t, err)
 			data := &WorkflowData{
 				SourceDocument:    document,
-				RawFrontmatter:    document.FrontmatterResult().Frontmatter,
 				ParsedFrontmatter: &FrontmatterConfig{},
 				Slices:            FeatureSlices{WorkflowPolicy: resolvedPolicy},
 			}
@@ -784,7 +783,7 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 			after, err := aw.Emit(document)
 			require.NoError(t, err)
 			require.Equal(t, original, after)
-			require.Equal(t, false, data.RawFrontmatter["strict"])
+			require.Equal(t, false, document.Frontmatter["strict"])
 		})
 	}
 }
