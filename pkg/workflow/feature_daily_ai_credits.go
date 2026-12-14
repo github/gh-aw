@@ -1,36 +1,12 @@
 package workflow
 
-import (
-	"strings"
-
-	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
-)
+import "strings"
 
 const (
 	maxDailyAICreditsEnvVar           = "GH_AW_MAX_DAILY_AI_CREDITS"
 	maxDailyAICBackendEnvVar          = "GH_AW_MAX_DAILY_AI_CREDITS_BACKEND"
 	maxDailyAICreditsConfiguredIfExpr = "${{ env.GH_AW_MAX_DAILY_AI_CREDITS != '' }}"
 )
-
-func (c *Compiler) resolveDailyAICredits(
-	frontmatter map[string]any,
-	workflowData *WorkflowData,
-	importsResult *parser.ImportsResult,
-) error {
-	resolved, err := resolveImportedSectionValue(
-		frontmatter,
-		importsResult,
-		dailyaicredits.FieldName,
-		dailyaicredits.Decode,
-		dailyaicredits.Resolve,
-	)
-	if err != nil {
-		return err
-	}
-	workflowData.Slices.DailyAICredits = resolved
-	return nil
-}
 
 func validateDailyAICredits(data *WorkflowData) error {
 	if data == nil {

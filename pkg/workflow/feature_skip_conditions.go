@@ -23,14 +23,8 @@ func (c *Compiler) resolveSkipConditions(
 	if err != nil {
 		return err
 	}
-	// Non-workflow Markdown imports may declare arbitrary non-mapping `on:` metadata
-	// (such as `on: true`); ignore non-mapping values on imports while still decoding
-	// every imported `on:` mapping through skipconditions.Decode.
-	importedCfgs, err := decodeImportedSections(importsResult, "on", func(section any) (skipconditions.Config, error) {
-		if _, ok := section.(map[string]any); !ok {
-			return skipconditions.Config{}, nil
-		}
-		return skipconditions.Decode(section)
+	importedCfgs, err := decodeImportedOnMappings(importsResult, func(onMap map[string]any) (skipconditions.Config, error) {
+		return skipconditions.Decode(onMap)
 	})
 	if err != nil {
 		return err
