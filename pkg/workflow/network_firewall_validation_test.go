@@ -219,17 +219,17 @@ func TestValidateNetworkFirewallConfig_Integration(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   false,
 					AllowURLs: []string{"https://github.com/githubnext/*"},
 				},
-			},
+			}},
 		}
 
 		// Manually call validation (simulating what happens in CompileWorkflowData)
-		err := validateNetworkFirewallConfig(workflowData.NetworkPermissions)
+		err := validateNetworkFirewallConfig(&workflowData.Slices.Network)
 
 		require.Error(t, err, "Compiler should reject workflow with allow-urls but no ssl-bump")
 		require.ErrorContains(t, err, "allow-urls requires ssl-bump: true", "Error should explain the requirement")
@@ -244,17 +244,17 @@ func TestValidateNetworkFirewallConfig_Integration(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:   true,
 					SSLBump:   true,
 					AllowURLs: []string{"https://github.com/githubnext/*"},
 				},
-			},
+			}},
 		}
 
 		// Manually call validation
-		err := validateNetworkFirewallConfig(workflowData.NetworkPermissions)
+		err := validateNetworkFirewallConfig(&workflowData.Slices.Network)
 
 		assert.NoError(t, err, "Compiler should accept workflow with allow-urls and ssl-bump enabled")
 	})
@@ -389,7 +389,7 @@ func TestValidateHostedWebPolicy(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			network := &NetworkPermissions{
+			network := NetworkPermissions{
 				HostedWeb:         tt.policy,
 				ExplicitlyDefined: tt.explicitNetwork,
 			}
@@ -401,8 +401,8 @@ func TestValidateHostedWebPolicy(t *testing.T) {
 				compiler.engineCatalog.Register(&EngineDefinition{ID: tt.engine, RuntimeID: tt.runtime})
 			}
 			err := compiler.validateHostedWebPolicy(&WorkflowData{
-				EngineConfig:       &EngineConfig{ID: tt.engine, IsInlineDefinition: tt.inline, LLMProvider: tt.provider},
-				NetworkPermissions: network,
+				EngineConfig: &EngineConfig{ID: tt.engine, IsInlineDefinition: tt.inline, LLMProvider: tt.provider},
+				Slices:       FeatureSlices{Network: network},
 			})
 			if tt.wantErr == "" {
 				assert.NoError(t, err)

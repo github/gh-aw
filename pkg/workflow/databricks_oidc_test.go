@@ -70,7 +70,7 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 		{"bad port", func(d *WorkflowData) { d.EngineConfig.Auth.DatabricksHost += ":99999" }, "HTTPS workspace origin"},
 		{"empty port", func(d *WorkflowData) { d.EngineConfig.Auth.DatabricksHost += ":" }, "HTTPS workspace origin"},
 		{"wrong engine", func(d *WorkflowData) { d.EngineConfig.ID = "codex" }, "requires claude"},
-		{"disabled firewall", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Enabled = false }, "firewall"},
+		{"disabled firewall", func(d *WorkflowData) { d.Slices.Network.Firewall.Enabled = false }, "firewall"},
 		{"missing base", func(d *WorkflowData) { delete(d.EngineConfig.Env, "ANTHROPIC_BASE_URL") }, "ANTHROPIC_BASE_URL"},
 		{"mismatched base", func(d *WorkflowData) {
 			d.EngineConfig.Env["ANTHROPIC_BASE_URL"] = "https://other.example.com/ai-gateway/anthropic"
@@ -142,12 +142,12 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 			d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{"ANTHROPIC_BASE_URL": "https://other.example.com"}}}
 		}, "sandbox.agent.env.ANTHROPIC_BASE_URL"},
 		{"api target override", func(d *WorkflowData) {
-			d.NetworkPermissions.Firewall.Args = []string{"--anthropic-api-target=other.example.com"}
+			d.Slices.Network.Firewall.Args = []string{"--anthropic-api-target=other.example.com"}
 		}, "--anthropic-api-target"},
-		{"custom config override", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Args = []string{"--config", "config.json"} }, "--config"},
-		{"old image tag flag", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Args = []string{"--image-tag", "0.29.20"} }, "--image-tag"},
-		{"image registry flag", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Args = []string{"--image-registry=example.com"} }, "--image-registry"},
-		{"old firewall", func(d *WorkflowData) { d.NetworkPermissions.Firewall.Version = "v0.29.20" }, "v0.29.21"},
+		{"custom config override", func(d *WorkflowData) { d.Slices.Network.Firewall.Args = []string{"--config", "config.json"} }, "--config"},
+		{"old image tag flag", func(d *WorkflowData) { d.Slices.Network.Firewall.Args = []string{"--image-tag", "0.29.20"} }, "--image-tag"},
+		{"image registry flag", func(d *WorkflowData) { d.Slices.Network.Firewall.Args = []string{"--image-registry=example.com"} }, "--image-registry"},
+		{"old firewall", func(d *WorkflowData) { d.Slices.Network.Firewall.Version = "v0.29.20" }, "v0.29.21"},
 		{"old proxy", func(d *WorkflowData) {
 			d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
 				awfImageRoleAPIProxy: "ghcr.io/example/proxy:v0.29.20@sha256:" + strings.Repeat("a", 64),
@@ -161,7 +161,7 @@ func TestValidateDatabricksOIDC(t *testing.T) {
 				EngineConfig: &EngineConfig{ID: "claude", Auth: &EngineAuthConfig{
 					Type: "github-oidc", Provider: "databricks", DatabricksHost: "https://workspace.example.com", Audience: "account-id",
 				}, Env: map[string]string{"ANTHROPIC_BASE_URL": "https://workspace.example.com/ai-gateway/anthropic"}},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}
 			if tt.edit != nil {
 				tt.edit(d)
@@ -188,9 +188,8 @@ func TestTargetAuthScheme(t *testing.T) {
 	for _, provider := range []string{"anthropic", "openai"} {
 		t.Run(provider, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "claude"},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Targets: map[string]*AgentAPIProxyTargetConfig{
+				EngineConfig: &EngineConfig{ID: "claude"},
+				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Targets: map[string]*AgentAPIProxyTargetConfig{
 					provider: {AuthHeader: "Authorization", AuthScheme: "Bearer"},
 				}}}},
 			}
@@ -199,20 +198,20 @@ func TestTargetAuthScheme(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, config, `"authHeader":"Authorization"`)
 			assert.Contains(t, config, `"authScheme":"Bearer"`)
-			data.NetworkPermissions.Firewall.Version = "v0.29.20"
+			data.Slices.Network.Firewall.Version = "v0.29.20"
 			require.ErrorContains(t, validateTargetAuthSchemes(data), "v0.29.21")
-			data.NetworkPermissions.Firewall.Version = "v0.29.21"
-			data.NetworkPermissions.Firewall.Args = []string{"--image-tag=0.29.20"}
+			data.Slices.Network.Firewall.Version = "v0.29.21"
+			data.Slices.Network.Firewall.Args = []string{"--image-tag=0.29.20"}
 			require.ErrorContains(t, validateTargetAuthSchemes(data), "--image-tag")
 			for _, selector := range []string{"--image-registry", "--build-local", "--config"} {
-				data.NetworkPermissions.Firewall.Args = []string{selector}
+				data.Slices.Network.Firewall.Args = []string{selector}
 				require.ErrorContains(t, validateTargetAuthSchemes(data), selector)
 			}
 			for _, selector := range []string{"--ssl-bump", "--agent-image", "--sysroot-image", "--dind-staging-image"} {
-				data.NetworkPermissions.Firewall.Args = []string{selector}
+				data.Slices.Network.Firewall.Args = []string{selector}
 				require.NoError(t, validateTargetAuthSchemes(data), selector)
 			}
-			data.NetworkPermissions.Firewall.Args = nil
+			data.Slices.Network.Firewall.Args = nil
 			data.Slices.Sandbox.Agent.Images = map[string]string{
 				awfImageRoleAPIProxy: "ghcr.io/example/proxy:v0.29.20@sha256:" + strings.Repeat("a", 64),
 			}
@@ -369,8 +368,8 @@ Inspect the repository.
 func TestDatabricksOIDCDetectorValidation(t *testing.T) {
 	newData := func() *WorkflowData {
 		return &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{
 				ID:   "claude",
 				Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "databricks", DatabricksHost: "https://workspace.example.com", Audience: "account"},

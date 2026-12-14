@@ -289,7 +289,7 @@ func expandSandboxedRunStepWithFirewallVersion(t *testing.T, version string) (ma
 	t.Helper()
 	var steps []any
 	require.NoError(t, yaml.Unmarshal([]byte("- run: echo hi\n  network: {}\n"), &steps))
-	data := &WorkflowData{NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}}}
+	data := &WorkflowData{Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version}}}}
 	expanded, err := expandSandboxedRunSteps(steps, "steps", data, nil)
 	if err != nil {
 		return nil, err

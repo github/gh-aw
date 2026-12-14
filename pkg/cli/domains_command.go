@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/spf13/cobra"
 )
 
@@ -213,7 +214,7 @@ func RunWorkflowDomains(workflowArg string, jsonOutput bool) error {
 
 // extractWorkflowDomainConfig reads a workflow file and returns its engine ID,
 // network permissions, tools, and runtimes configuration.
-func extractWorkflowDomainConfig(filePath string) (engineID string, network *workflow.NetworkPermissions, tools map[string]any, runtimes map[string]any) {
+func extractWorkflowDomainConfig(filePath string) (engineID string, netCfg *network.Config, tools map[string]any, runtimes map[string]any) {
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		domainsCommandLog.Printf("Failed to read workflow file %s: %v", filePath, err)
@@ -229,7 +230,17 @@ func extractWorkflowDomainConfig(filePath string) (engineID string, network *wor
 	// Reuse the existing engine ID extraction helper which handles both string and object formats
 	engineID = extractEngineIDFromFrontmatter(result.Frontmatter)
 
-	// Parse structured frontmatter config to get NetworkPermissions and runtimes
+	// Decode network directly through the network slice decoder.
+	decodedNetwork, err := network.Decode(result.Frontmatter[network.FieldName])
+	if err != nil {
+		domainsCommandLog.Printf("Failed to decode network config from %s: %v", filePath, err)
+		return engineID, nil, nil, nil
+	}
+	if decodedNetwork.ExplicitlyDefined {
+		netCfg = &decodedNetwork
+	}
+
+	// Parse structured frontmatter config to get runtimes
 	config, err := workflow.ParseFrontmatterConfig(result.Frontmatter)
 	if err != nil {
 		domainsCommandLog.Printf("Failed to parse frontmatter config from %s: %v", filePath, err)
@@ -242,13 +253,13 @@ func extractWorkflowDomainConfig(filePath string) (engineID string, network *wor
 		toolsMap, _ = toolsRaw.(map[string]any)
 	}
 
-	return engineID, config.Network, toolsMap, config.Runtimes
+	return engineID, netCfg, toolsMap, config.Runtimes
 }
 
 // computeAllowedDomains returns the effective allowed domains for an engine + network config.
 // It mirrors the logic used during workflow compilation.
-func computeAllowedDomains(engine constants.EngineName, network *workflow.NetworkPermissions, tools map[string]any, runtimes map[string]any) []string {
-	combined := workflow.GetAllowedDomainsForEngine(engine, network, tools, runtimes)
+func computeAllowedDomains(engine constants.EngineName, netCfg *network.Config, tools map[string]any, runtimes map[string]any) []string {
+	combined := workflow.GetAllowedDomainsForEngine(engine, netCfg, tools, runtimes)
 	if combined == "" {
 		return []string{}
 	}

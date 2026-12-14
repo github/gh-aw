@@ -26,18 +26,18 @@ func TestValidateGitHubCLIProxyVersion(t *testing.T) {
 	}
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 
-	workflowData.NetworkPermissions = &NetworkPermissions{
+	workflowData.Slices.Network = NetworkPermissions{
 		Firewall: &FirewallConfig{Enabled: true},
 	}
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 
-	workflowData.NetworkPermissions.Firewall.Version = "v0.28.12"
+	workflowData.Slices.Network.Firewall.Version = "v0.28.12"
 	err := validateGitHubCLIProxyVersion(workflowData)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "tools.github.mode: gh-proxy requires AWF v0.28.13 or newer")
 	assert.Contains(t, err.Error(), "gh issue list or gh pr list")
 
-	workflowData.NetworkPermissions.Firewall.Version = "v0.28.13"
+	workflowData.Slices.Network.Firewall.Version = "v0.28.13"
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 }
 
@@ -511,12 +511,12 @@ func TestValidatePermissions(t *testing.T) {
 						},
 					},
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.25.2", // older than AWFExcludeEnvMinVersion (v0.25.3)
 					},
-				},
+				}},
 			},
 			shouldError:     true,
 			errorContains:   "mcp-servers.<name>.auth.type: github-oidc requires AWF v0.25.3 or newer",
@@ -538,12 +538,12 @@ func TestValidatePermissions(t *testing.T) {
 						},
 					},
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.25.3", // exactly AWFExcludeEnvMinVersion
 					},
-				},
+				}},
 			},
 			shouldError:     false,
 			wantPermissions: true,

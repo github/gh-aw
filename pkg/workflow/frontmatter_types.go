@@ -78,9 +78,6 @@ type FrontmatterConfig struct {
 	On map[string]any `json:"on,omitempty"` // Complex trigger config with many variants (too dynamic to type)
 	If string         `json:"if,omitempty"`
 
-	// Network configuration
-	Network *NetworkPermissions `json:"network,omitempty"`
-
 	// Feature flags and other settings
 	Features map[string]any `json:"features,omitempty"` // Dynamic feature flags
 	Secrets  map[string]any `json:"secrets,omitempty"`

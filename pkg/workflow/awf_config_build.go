@@ -70,7 +70,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 
 	// ── Network section ──────────────────────────────────────────────────────
-	if config.AllowedDomains != "" || (config.WorkflowData != nil && config.WorkflowData.NetworkPermissions != nil && config.WorkflowData.NetworkPermissions.ExplicitlyDefined) {
+	if config.AllowedDomains != "" || (config.WorkflowData != nil && config.WorkflowData.Slices.Network.ExplicitlyDefined) {
 		allowList := buildAWFAllowDomains(splitDomainList(config.AllowedDomains))
 		awfConfig.Network = &AWFNetworkConfig{
 			AllowDomains: allowList,
@@ -79,7 +79,7 @@ func BuildAWFConfigJSON(config AWFCommandConfig) (string, error) { //nolint:larg
 	}
 	// Blocked domains (if configured in the workflow)
 	if config.WorkflowData != nil {
-		blockedDomainsStr := formatBlockedDomains(config.WorkflowData.NetworkPermissions)
+		blockedDomainsStr := formatBlockedDomains(&config.WorkflowData.Slices.Network)
 		if blockedDomainsStr != "" {
 			if awfConfig.Network == nil {
 				awfConfig.Network = &AWFNetworkConfig{}
@@ -487,7 +487,11 @@ func marshalAWFConfigJSON(awfConfig *AWFConfigFile, workflowData *WorkflowData) 
 }
 
 func buildHostedWebConfig(engineName, engineRuntimeID string, workflowData *WorkflowData, firewallConfig *FirewallConfig) *AWFHostedWebConfig {
-	if workflowData == nil || workflowData.NetworkPermissions == nil {
+	if workflowData == nil {
+		return nil
+	}
+	networkCfg := workflowData.Slices.Network
+	if networkCfg.HostedWeb == nil && !networkCfg.ExplicitlyDefined {
 		return nil
 	}
 	runtimeID := hostedWebRuntimeID(engineName, engineRuntimeID)
@@ -499,11 +503,8 @@ func buildHostedWebConfig(engineName, engineRuntimeID string, workflowData *Work
 		return nil
 	}
 
-	policy := workflowData.NetworkPermissions.HostedWeb
+	policy := networkCfg.HostedWeb
 	if policy == nil {
-		if !workflowData.NetworkPermissions.ExplicitlyDefined {
-			return nil
-		}
 		policy = &HostedWebPolicy{}
 	}
 

@@ -95,7 +95,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		AgentFile:                 agentFile,
 		AgentImportSpec:           agentImportSpec,
 		RepositoryImports:         importsResult.RepositoryImports,
-		NetworkPermissions:        engineSetup.networkPermissions,
 		NeedsTextOutput:           toolsResult.needsTextOutput,
 		ToolsTimeout:              toolsResult.toolsTimeout,
 		ToolsStartupTimeout:       toolsResult.toolsStartupTimeout,
@@ -114,7 +113,7 @@ func (c *Compiler) buildInitialWorkflowData(
 		TopLevelGitHubApp:         policy.GitHubApp,
 		Slices: FeatureSlices{
 			WorkflowPolicy: policy,
-			Network:        networkSliceValue(engineSetup.networkPermissions),
+			Network:        engineSetup.networkSlice,
 			Sandbox:        resolvedSandbox,
 			Runner:         runnerCfg,
 			LSP:            toolsResult.lsp,

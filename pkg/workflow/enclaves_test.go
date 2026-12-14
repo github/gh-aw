@@ -20,14 +20,14 @@ import (
 func enclaveWorkflowData(script, agent bool, scriptTimeout, agentTimeout int) *WorkflowData {
 	data := &WorkflowData{
 		Tools: map[string]any{},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				ID: "awf",
-			},
-		}},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true},
-		},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			}, Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					ID: "awf",
+				},
+			}},
 	}
 	if script {
 		data.Slices.Enclaves.Entries = append(data.Slices.Enclaves.Entries, &EnclaveConfig{
@@ -67,7 +67,7 @@ func enclaveGitHubToolsWorkflowData() *WorkflowData {
 			MinIntegrity: string(GitHubIntegrityNone),
 		},
 	}
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
 	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   string(constants.MCPGEnclaveAgentToolsMinVersion),
@@ -101,7 +101,7 @@ func dynamicEnclaveWorkflowData() *WorkflowData {
 	data.Slices.Enclaves.Entries[0].Agent.MaxTaskBytes = 4096
 	data.Slices.Enclaves.Entries[0].Agent.MaxModelRequests = 8
 	data.Slices.Enclaves.Entries[0].Agent.MaxModelTokens = 1024
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFDynamicRepositoryEnclaveMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFDynamicRepositoryEnclaveMinVersion)
 	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   string(constants.MCPGDynamicRepositoryDelegationMinVersion),
@@ -484,7 +484,7 @@ func TestValidateEnclaveGitHubIssuesRepositoryLimit(t *testing.T) {
 
 func TestValidateEnclaveGitHubIssuesRepositoryLimitTreatsTrustedAsPublic(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.NetworkPermissions.Firewall.Version = "v0.28.14"
+	data.Slices.Network.Firewall.Version = "v0.28.14"
 	data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{
 		{Repo: "octo-org/trusted-service", Sensitivity: "trusted"},
 		{Repo: "octo-org/public-service", Sensitivity: "public"},
@@ -495,12 +495,12 @@ func TestValidateEnclaveGitHubIssuesRepositoryLimitTreatsTrustedAsPublic(t *test
 func TestValidateEnclaveTrustedSensitivityRequiresAWFVersion(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 120)
 	data.Slices.Enclaves.Entries[0].Repos[0].Sensitivity = "trusted"
-	data.NetworkPermissions.Firewall.Version = "v0.28.13"
+	data.Slices.Network.Firewall.Version = "v0.28.13"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "requires AWF v0.28.14 or newer")
 
-	data.NetworkPermissions.Firewall.Version = "v0.28.14"
+	data.Slices.Network.Firewall.Version = "v0.28.14"
 	require.NoError(t, validateEnclavesConfig(data))
 }
 
@@ -513,7 +513,7 @@ func TestValidateEnclaveGitHubIssuesRepositoryLimitScopesToGitHubEntry(t *testin
 	data.Slices.Enclaves.Entries[1].Repos = []*EnclaveRepository{{
 		Repo: "octo-org/private-b", Sensitivity: "confidential",
 	}}
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
 	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
 		Version: string(constants.MCPGEnclaveGitHubIssuesMinVersion),
 	}
@@ -631,7 +631,7 @@ func TestValidateDynamicEnclavePolicy(t *testing.T) {
 		{
 			name: "rejects old awf version",
 			mutate: func(data *WorkflowData) {
-				data.NetworkPermissions.Firewall.Version = "v0.28.13"
+				data.Slices.Network.Firewall.Version = "v0.28.13"
 			},
 			errContains: "requires AWF v0.28.14 or newer",
 		},
@@ -873,11 +873,11 @@ func TestServerEnclavePolicy(t *testing.T) {
 	server.Runtime = "docker"
 	require.ErrorContains(t, validateEnclavesConfig(data), "cannot be mixed")
 	server.Runtime = ""
-	data.NetworkPermissions.Firewall.Version = "v0.29.28"
+	data.Slices.Network.Firewall.Version = "v0.29.28"
 	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.29")
 	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	require.NoError(t, validateEnclavesConfig(data))
-	data.NetworkPermissions.Firewall.Version = "v0.29.27"
+	data.Slices.Network.Firewall.Version = "v0.29.27"
 	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.28")
 }
 

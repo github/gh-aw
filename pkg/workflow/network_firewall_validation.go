@@ -58,11 +58,11 @@ func (c *Compiler) validateNetworkAllowedDomains(networkPermissions *NetworkPerm
 }
 
 func (c *Compiler) validateHostedWebPolicy(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.NetworkPermissions == nil || (workflowData.NetworkPermissions.HostedWeb == nil && !workflowData.NetworkPermissions.ExplicitlyDefined) {
+	if workflowData == nil || (workflowData.Slices.Network.HostedWeb == nil && !workflowData.Slices.Network.ExplicitlyDefined) {
 		return nil
 	}
 
-	policy := workflowData.NetworkPermissions.HostedWeb
+	policy := workflowData.Slices.Network.HostedWeb
 	capabilityProvider, err := c.resolveHostedWebCapabilityProvider(workflowData, policy)
 	if err != nil {
 		return err

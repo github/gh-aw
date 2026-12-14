@@ -17,7 +17,6 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	workflowData.scheduleSources = slices.Clone(c.scheduleSources)
 	workflowData.HasDispatchItemNumber = extractDispatchItemNumber(frontmatter)
 	workflowData.Permissions = c.extractPermissions(frontmatter)
-	workflowData.Network = c.extractTopLevelYAMLSection(frontmatter, "network")
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {
 		workflowData.Concurrency = c.extractConcurrencySection(frontmatter)

@@ -599,7 +599,7 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 
 func TestEnclaveGitHubMCPVersionGates(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
 
 	data.Slices.Sandbox.MCP.Version = "v0.4.14"
@@ -625,10 +625,10 @@ func TestDynamicEnclaveMCPVersionGatesAndDefaults(t *testing.T) {
 
 func TestEnclaveGitHubToolsVersionGates(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
 
-	data.NetworkPermissions.Firewall.Version = "v0.28.19"
+	data.Slices.Network.Firewall.Version = "v0.28.19"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.AWFEnclaveAgentToolsMinVersion))

@@ -101,9 +101,9 @@ func TestCodexEngineCopilotModelUsesGitHubInference(t *testing.T) {
 		Model:        "copilot/auto",
 		EngineConfig: &EngineConfig{ID: "codex"},
 		SafeOutputs:  &SafeOutputsConfig{},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 	}
 
 	stepContent := strings.Join([]string(engine.GetExecutionSteps(workflowData, "test-log")[0]), "\n")
@@ -139,9 +139,9 @@ func TestCodexEngineCopilotModelUsesGitHubActionsToken(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "codex"},
 		Permissions:  "permissions:\n  copilot-requests: write",
 		SafeOutputs:  &SafeOutputsConfig{},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 	}
 
 	stepContent := strings.Join([]string(engine.GetExecutionSteps(workflowData, "test-log")[0]), "\n")
@@ -395,8 +395,8 @@ func TestCodexEngineExecutionDumpsInternalLogsOnFailure(t *testing.T) {
 
 	t.Run("with firewall", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:               "test-workflow",
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			Name:   "test-workflow",
+			Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
 		if len(steps) != 1 {
@@ -461,9 +461,9 @@ func TestCodexEngineRenderMCPConfigOpenAIProxyProvider(t *testing.T) {
 		var yaml strings.Builder
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		if err := renderCodexMCPConfigForTest(t, engine, &yaml, tools, mcpTools, workflowData); err != nil {
@@ -487,9 +487,9 @@ func TestCodexEngineRenderMCPConfigOpenAIProxyProvider(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:  "test-workflow",
 			Model: "copilot/mai-code-1.1-flash",
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		if err := renderCodexMCPConfigForTest(t, engine, &yaml, map[string]any{}, []string{}, workflowData); err != nil {
@@ -543,16 +543,16 @@ func TestValidateCodexCopilotAwfVersion(t *testing.T) {
 	workflowData := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "codex"},
 		Model:        "copilot/auto",
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: "v0.25.2"},
-		},
+		}},
 	}
 
 	if err := validateCodexCopilotAwfVersion(workflowData); err == nil || !strings.Contains(err.Error(), "requires AWF v0.25.3 or newer") {
 		t.Fatalf("Expected legacy AWF version error, got %v", err)
 	}
 
-	workflowData.NetworkPermissions.Firewall.Version = "v0.25.3"
+	workflowData.Slices.Network.Firewall.Version = "v0.25.3"
 	if err := validateCodexCopilotAwfVersion(workflowData); err != nil {
 		t.Fatalf("Expected minimum supported AWF version to pass, got %v", err)
 	}
@@ -572,12 +572,12 @@ func TestCodexEngineExecutionAddsMountedMCPCLIPathSetup(t *testing.T) {
 				"args":    []any{"index.js"},
 			},
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Allowed: []string{"defaults"},
 			Firewall: &FirewallConfig{
 				Enabled: true,
 			},
-		},
+		}},
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
@@ -622,12 +622,12 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:           "test-workflow",
 				IsDetectionRun: tt.isDetectionRun,
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Allowed: []string{"defaults"},
 					Firewall: &FirewallConfig{
 						Enabled: true,
 					},
-				},
+				}},
 				Tools: map[string]any{
 					"bash": []any{"*"},
 				},
@@ -690,12 +690,12 @@ func TestCodexEngineDetectionRunChainsSchemaWriteBeforeCodexWithoutAWF(t *testin
 	workflowData := &WorkflowData{
 		Name:           "test-workflow",
 		IsDetectionRun: true,
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Allowed: []string{"defaults"},
 			Firewall: &FirewallConfig{
 				Enabled: false,
 			},
-		},
+		}},
 		Tools: map[string]any{
 			"bash": []any{"*"},
 		},
@@ -743,12 +743,12 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name: "test-workflow",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Allowed: []string{"defaults"},
 					Firewall: &FirewallConfig{
 						Enabled: true,
 					},
-				},
+				}},
 				Tools: map[string]any{
 					"bash": []any{"echo"},
 				},
@@ -1604,8 +1604,8 @@ func TestCodexEngineModelRoutingExecutionStep(t *testing.T) {
 				Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.6-sol"},
 			},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		ParsedTools:        NewTools(map[string]any{}),
+		Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		ParsedTools: NewTools(map[string]any{}),
 	}
 
 	step := strings.Join([]string(NewCodexEngine().GetExecutionSteps(workflowData, "test-log")[0]), "\n")

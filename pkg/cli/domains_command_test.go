@@ -308,6 +308,48 @@ network:
 		assert.Equal(t, []string{"bad.example.com"}, network.Blocked, "Blocked should match")
 	})
 
+	t.Run("workflow with network defaults shorthand", func(t *testing.T) {
+		content := `---
+engine: copilot
+network: defaults
+---
+# Test
+`
+		path := filepath.Join(tmpDir, "defaults.md")
+		err := os.WriteFile(path, []byte(content), 0600)
+		require.NoError(t, err, "Failed to write test file")
+
+		engineID, netCfg, _, _ := extractWorkflowDomainConfig(path)
+		assert.Equal(t, "copilot", engineID, "Engine should be copilot")
+		require.NotNil(t, netCfg, "Network should not be nil for shorthand defaults")
+		assert.Equal(t, []string{"defaults"}, netCfg.Allowed, "Allowed should expand defaults shorthand")
+		assert.True(t, netCfg.ExplicitlyDefined)
+
+		domains := computeAllowedDomains("copilot", netCfg, nil, nil)
+		assert.NotEmpty(t, domains, "Shorthand defaults should resolve default ecosystem domains")
+	})
+
+	t.Run("workflow with non-JSON legacy network.firewall scalar preserves decoded domains", func(t *testing.T) {
+		content := `---
+engine: copilot
+network:
+  blocked:
+    - example.com
+  firewall:
+    version: .nan
+---
+# Test
+`
+		path := filepath.Join(tmpDir, "legacy-firewall-nan.md")
+		err := os.WriteFile(path, []byte(content), 0600)
+		require.NoError(t, err, "Failed to write test file")
+
+		engineID, netCfg, _, _ := extractWorkflowDomainConfig(path)
+		assert.Equal(t, "copilot", engineID)
+		require.NotNil(t, netCfg)
+		assert.Equal(t, []string{"example.com"}, netCfg.Blocked)
+	})
+
 	t.Run("workflow without network config defaults to copilot", func(t *testing.T) {
 		content := `---
 engine: copilot
