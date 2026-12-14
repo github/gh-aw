@@ -30,7 +30,7 @@ Artifact names and checksums identify selected content, not whether that content
 | `agent-output-fallback` | `constants.AgentOutputFallbackArtifactName` | Multi-file | Small dedicated copy of processed agent output, raw safe-output NDJSON, execution evidence, token usage, and model-routing records, used when the larger `agent` upload fails or times out |
 | `activation` | `constants.ActivationArtifactName` | Multi-file | Activation job output (`aw_info.json`, `prompt.txt`, rate limits) |
 | `firewall-audit-logs` | `constants.FirewallAuditArtifactName`<br/>Source: `pkg/constants/constants.go` | Multi-file | AWF firewall audit/observability logs (token usage, network policy, audit trail) |
-| `detection` | `constants.DetectionArtifactName` | Conditional | Legacy inline engine (`features.gh-aw-detection: false`): single-file `detection.log`. The default bundled JavaScript detector: structured verdict, execution evidence, usage records, and firewall logs; `detection.log` is intentionally **not** uploaded (see below) |
+| `detection` | `constants.DetectionArtifactName` | Conditional | Bundled JavaScript detector: structured verdict, execution evidence, usage records, and firewall logs; `detection.log` is intentionally **not** uploaded (see below) |
 | `safe-output` | `constants.SafeOutputArtifactName` | Legacy/back-compat | Historical standalone safe output artifact (`safe_output.jsonl`); in current compiled workflows this content is included in the unified `agent` artifact instead |
 | `agent-output` | `constants.AgentOutputArtifactName` | Legacy/back-compat | Historical standalone agent output artifact (`agent_output.json`); in current compiled workflows this content is included in the unified `agent` artifact instead |
 | `info` | `constants.InfoArtifactName` | Single-file | Standalone copy of the workflow run information (`aw_info.json`), uploaded by the activation job in addition to the copy bundled in the `activation` artifact |
@@ -179,13 +179,12 @@ The `activation` artifact contains activation job outputs:
 
 The `detection` artifact is conditional:
 
-- Legacy inline engine (`features.gh-aw-detection: false`): `detection.log`, the threat-detection analysis output. Legacy name: `threat-detection.log`.
-- Bundled JavaScript detector (the default, or `features.gh-aw-detection: true`): `detection_result.json`, execution evidence, available `detection_usage.json` / `detection_usage.jsonl` and `detection_harness_retry.json` files, and firewall logs when the firewall is enabled.
+- Bundled JavaScript detector: `detection_result.json`, execution evidence, available `detection_usage.json` / `detection_usage.jsonl` and `detection_harness_retry.json` files, and firewall logs when the firewall is enabled.
 
-The [external detector was replaced in gh-aw v1.4.1](/gh-aw/reference/threat-detection/). Newly compiled workflows use the detector bundled with the setup action.
+The [external detector was replaced in gh-aw v1.4.1](/gh-aw/reference/threat-detection/). Newly compiled workflows use the detector bundled with the setup action. `features.gh-aw-detection` is deprecated and ignored, including when set to `false`. Older locks may still upload inline `detection.log` (historically `threat-detection.log`); recompilation migrates them to structured verdicts. Update custom artifact readers accordingly.
 
 > [!IMPORTANT]
-> When the bundled JavaScript detector is used (the default, or `features.gh-aw-detection: true`), `detection.log` is not uploaded: it can contain content derived from the untrusted agent transcript that was passed to the detection engine (including secrets the agent may have echoed), so uploading it as a downloadable artifact would be a secret-exfiltration path.
+> When the bundled JavaScript detector is used, `detection.log` is not uploaded: it can contain content derived from the untrusted agent transcript that was passed to the detection engine (including secrets the agent may have echoed), so uploading it as a downloadable artifact would be a secret-exfiltration path.
 
 ## `experiment`
 

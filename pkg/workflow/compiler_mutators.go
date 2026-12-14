@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/scanfindings"
 )
 
 // SetSkipValidation configures whether to skip schema validation
@@ -249,6 +250,17 @@ func (c *Compiler) GetExperimentalWarningCount() int {
 	return c.experimentalWarnings
 }
 
+func (c *Compiler) recordLowSeverityWarning(path, message string) {
+	c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: path, Level: "warning", Message: message, Severity: scanfindings.SeverityLow})
+	c.warningCount++
+	c.lowSeverityWarnings++
+}
+
+// GetLowSeverityWarningCount returns advisory compiler diagnostics that do not block dry-run validation.
+func (c *Compiler) GetLowSeverityWarningCount() int {
+	return c.lowSeverityWarnings
+}
+
 // SetConfiguredModelValidator configures optional validation against an external active model inventory.
 func (c *Compiler) SetConfiguredModelValidator(validator func(data *WorkflowData) []string) {
 	c.configuredModelValidator = validator
@@ -273,6 +285,7 @@ func (c *Compiler) GetEngineReleaseMetadataWarnings() []EngineReleaseMetadataWar
 func (c *Compiler) ResetWarningCount() {
 	c.warningCount = 0
 	c.experimentalWarnings = 0
+	c.lowSeverityWarnings = 0
 	c.engineReleaseMetadataWarnings = 0
 	c.engineReleaseDetails = nil
 }

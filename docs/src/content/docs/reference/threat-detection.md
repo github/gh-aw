@@ -31,7 +31,7 @@ detection job reads the same job outputs the agent received and stages them
 separately as untrusted runtime inputs, so the detector inspects them without
 treating them as workflow intent.
 
-With bundled detection (`features.gh-aw-detection: true`), the execution step streams
+With bundled detection, the execution step streams
 the harness’s stdout and stderr to the live Actions log. GitHub Actions applies its
 registered masks. The gh-aw credential-pattern redactor applies to saved files only.
 The supervisor emits each stdout or stderr line together so interleaved writes
@@ -106,11 +106,27 @@ safe-outputs:
   threat-detection: false  # Disable threat detection entirely
 ```
 
-The `features.gh-aw-detection` flag controls the detection implementation, not
-whether threat detection runs. By default, the sandbox runs the JavaScript
-detector bundled with the setup action, and the host reads its staged verdict.
-There is no separate detector release to download. Set
-`features.gh-aw-detection: false` to select the legacy inline engine.
+The sandbox runs the JavaScript detector bundled with the setup action, and the
+host reads its staged verdict. There is no separate detector release to download.
+
+`features.gh-aw-detection` is deprecated and ignored. After recompilation,
+omitted, `true`, and `false` all select bundled detection. Previously, `false`
+selected inline detection; it did not disable detection. Remove the flag: the
+compiler warns whenever it is present, and a future version may reject it.
+Existing locks pinned to older actions keep their behavior until recompiled.
+
+`safe-outputs.threat-detection: false` and `safe-outputs.threat-detection.enabled: false`
+still disable the detection job. The runtime guard still skips analysis when
+there are no agent outputs or patches. `engine: false` still allows custom
+steps without an AI detector.
+
+When migrating an inline workflow, check the [engine requirements](#custom-engine-configuration)
+and any custom artifact readers: bundled detection publishes `detection_result.json` and usage evidence
+instead of the inline `detection.log` artifact. Raw transcripts and engine
+step summaries are excluded from the artifact. Select a
+supported detector explicitly with `safe-outputs.threat-detection.engine` if the
+main engine does not meet bundled detection requirements. Definition-level
+`engine.detection-engine` no longer supplies an inline fallback.
 
 > [!NOTE]
 > When a workflow explicitly sets `threat-detection: false`, that setting takes precedence over any imported fragments. Imported shared workflows that configure safe outputs without a `threat-detection` key will not re-enable threat detection in the importing workflow.
@@ -293,7 +309,7 @@ Bundled detection uses the same engine as the main agent by default: Copilot, Cl
 
 Copilot, Claude, and Codex can replace a different main engine. Pi, Gemini, and Agy can currently detect only for the same main engine; requesting them as a cross-engine replacement is a compile-time error. Imported replacement engines must meet the requirements below. An unsupported selection fails compilation instead of silently falling back.
 
-This default changes on recompilation. To retain the old detector, explicitly select it in `safe-outputs.threat-detection.engine`. The legacy inline path (`features.gh-aw-detection: false`) retains its previous selection rules.
+This default changes on recompilation. To retain the old detector engine, explicitly select it in `safe-outputs.threat-detection.engine`.
 
 When the resolved detection engine matches the main engine, detection inherits `engine.env`, `api-target`, and model aliases. Detection-specific environment values take precedence, including empty values.
 
@@ -334,6 +350,8 @@ safe-outputs:
           # Run your own security tools
           ./security-scan.sh
 ```
+
+Custom-only scanners can write a verdict to `/tmp/gh-aw/threat-detection/detection_result.json` or a `THREAT_DETECTION_RESULT:` line in `/tmp/gh-aw/threat-detection/detection.log`. The conclusion step reads that verdict and applies `continue-on-error`; no AI detector or paired `detection_result_full.json` is required. Custom-only verdict files and raw logs are not uploaded as detection artifacts.
 
 ### Pi with a BYOK Provider
 
