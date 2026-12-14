@@ -115,7 +115,9 @@ func (e *ClaudeEngine) computeAllowedClaudeToolsStringWithDynamicWorkflows(tools
 
 	tools = e.prepareClaudeToolsForAllowedList(tools, dynamicWorkflows)
 	allowedTools := collectClaudeAllowedTools(tools)
-	allowedTools = appendTopLevelClaudeTools(allowedTools, tools, cacheMemoryConfig, driveMemoryConfig)
+	allowedTools = appendTopLevelClaudeTools(allowedTools, tools)
+	allowedTools = appendCacheMemoryTools(allowedTools, cacheMemoryConfig)
+	allowedTools = appendDriveMemoryTools(allowedTools, driveMemoryConfig)
 	allowedTools = appendSandboxWritableTools(allowedTools, sandboxConfig)
 	allowedTools = appendSafeOutputsTools(allowedTools, safeOutputs)
 	allowedTools = appendMCPScriptsTools(allowedTools, mcpScripts)
@@ -240,16 +242,12 @@ func isClaudeToolName(toolName string) bool {
 	return first >= 'A' && first <= 'Z'
 }
 
-func appendTopLevelClaudeTools(allowedTools []string, tools map[string]any, cacheMemoryConfig *CacheMemoryConfig, driveMemoryConfig *DriveMemoryConfig) []string {
+func appendTopLevelClaudeTools(allowedTools []string, tools map[string]any) []string {
 	for toolName, toolValue := range tools {
 		if toolName == "claude" {
 			continue
 		}
 		switch toolName {
-		case "cache-memory":
-			allowedTools = appendCacheMemoryTools(allowedTools, cacheMemoryConfig)
-		case "drive-memory":
-			allowedTools = appendDriveMemoryTools(allowedTools, driveMemoryConfig)
 		case "agentic-workflows":
 			allowedTools = append(allowedTools, "mcp__"+string(constants.AgenticWorkflowsMCPServerID))
 		case "work-queue":

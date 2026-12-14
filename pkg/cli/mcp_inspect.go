@@ -336,18 +336,13 @@ func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[s
 		return frontmatter
 	}
 
-	// Override tools with the fully merged result (includes built-in tools from imports such as
-	// GitHub and removed built-ins). ExtractMCPConfigurations only picks up GitHub
-	// from the tools key, so extra user-defined entries here are harmless.
-	if len(workflowData.Tools) > 0 {
-		frontmatter["tools"] = workflowData.Tools
+	inventory := workflowData.ManifestInventory()
+	if len(inventory.Tools) > 0 {
+		frontmatter["tools"] = inventory.Tools
 	}
 
-	// Override mcp-servers with the fully merged result (includes user-defined servers from all
-	// imports). ResolvedMCPServers is set to allMCPServers in processToolsAndMarkdown, which merges
-	// the main workflow's mcp-servers with every imported workflow's mcp-servers.
-	if len(workflowData.ResolvedMCPServers) > 0 {
-		frontmatter["mcp-servers"] = workflowData.ResolvedMCPServers
+	if len(inventory.ResolvedMCPServers) > 0 {
+		frontmatter["mcp-servers"] = inventory.ResolvedMCPServers
 	} else {
 		// No mcp-servers defined in main workflow or any import; remove any stale key so
 		// ExtractMCPConfigurations falls through to check tools for built-in MCP tools.

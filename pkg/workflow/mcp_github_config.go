@@ -263,25 +263,17 @@ func isGitHubCLIModeEnabled(data *WorkflowData) bool {
 	if data == nil {
 		return false
 	}
-	githubTool, hasGitHub := data.Tools["github"]
-	if hasGitHub && githubTool == false {
+	github := data.effectiveTools().GitHub
+	if github == nil || github.Mode == "" {
 		return false
 	}
-	if hasGitHub {
-		if toolConfig, ok := githubTool.(map[string]any); ok {
-			if modeSetting, exists := toolConfig["mode"]; exists {
-				if stringValue, ok := modeSetting.(string); ok {
-					switch GitHubMCPMode(strings.ToLower(strings.TrimSpace(stringValue))) {
-					case GitHubMCPModeGHProxy, GitHubMCPModeCLI:
-						return true
-					case GitHubMCPModeLocal, GitHubMCPModeRemote:
-						return false
-					default:
-						githubConfigLog.Printf("Unrecognized tools.github.mode value: %s, treating as MCP mode", stringValue)
-					}
-				}
-			}
-		}
+	switch GitHubMCPMode(strings.ToLower(strings.TrimSpace(string(github.Mode)))) {
+	case GitHubMCPModeGHProxy, GitHubMCPModeCLI:
+		return true
+	case GitHubMCPModeLocal, GitHubMCPModeRemote:
+		return false
+	default:
+		githubConfigLog.Printf("Unrecognized tools.github.mode value: %s, treating as MCP mode", github.Mode)
 	}
 	return false
 }

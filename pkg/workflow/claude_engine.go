@@ -289,14 +289,7 @@ func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *WorkflowData, toolsWithM
 
 	// Note: we use --allowed-tools (not the simpler --tools from v2.0.31+) because it provides
 	// fine-grained control: Bash(git:*), MCP tool prefixes, path-specific tools, etc.
-	allowedToolsInput := toolsWithMountedCLIs
-	if !isWorkQueueEnabled(workflowData) {
-		if _, exists := allowedToolsInput["work-queue"]; exists {
-			allowedToolsInput = maps.Clone(allowedToolsInput)
-			delete(allowedToolsInput, "work-queue")
-		}
-	}
-	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(allowedToolsInput, workflowData.SafeOutputs, workflowData.Slices.Memory.Cache, workflowData.Slices.Memory.Drive, &workflowData.Slices.MCPScripts, &workflowData.Slices.Sandbox, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
+	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(toolsWithMountedCLIs, workflowData.SafeOutputs, workflowData.Slices.Memory.Cache, workflowData.Slices.Memory.Drive, &workflowData.Slices.MCPScripts, &workflowData.Slices.Sandbox, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
 	if workflowData.Slices.LSP.MCPEnabled() {
 		for _, name := range lspMCPTools(workflowData) {
 			if allowedTools != "" {
@@ -570,7 +563,7 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *WorkflowData) map[str
 	}
 	applyEngineCwdEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, claudeLog)
-	if isEditToolExplicitlyDisabled(workflowData.Tools) {
+	if isEditToolExplicitlyDisabled(workflowData.engineVisibleTools()) {
 		env["GH_AW_CLAUDE_DISABLE_REPO_EDITS"] = "true"
 	}
 	applyModelRoutingEnv(env, workflowData)

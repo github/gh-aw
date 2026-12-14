@@ -268,7 +268,7 @@ func TestAgenticWorkflowsInstallStepIncludesGHToken(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	require.NoError(t, c.generateMCPSetup(&yaml, workflowData.Tools, engine, workflowData))
+	require.NoError(t, c.generateMCPSetup(&yaml, engine, workflowData))
 	result := yaml.String()
 
 	// Verify the install step is present
@@ -306,7 +306,7 @@ func TestAgenticWorkflowsInstallStepPresentWithoutImport(t *testing.T) {
 	var yaml strings.Builder
 	engine := NewCopilotEngine()
 
-	require.NoError(t, c.generateMCPSetup(&yaml, workflowData.Tools, engine, workflowData))
+	require.NoError(t, c.generateMCPSetup(&yaml, engine, workflowData))
 	result := yaml.String()
 
 	// Verify dev install step is present for agentic-workflows tool

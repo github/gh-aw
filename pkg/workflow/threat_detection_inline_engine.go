@@ -142,7 +142,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	// so config.toml includes the OpenAI proxy provider used by AWF API proxy mode.
 	if engine.GetID() == "codex" {
 		var mcpSetup strings.Builder
-		if err := c.generateMCPSetup(&mcpSetup, threatDetectionData.Tools, engine, threatDetectionData); err == nil {
+		if err := c.generateMCPSetup(&mcpSetup, engine, threatDetectionData); err == nil {
 			mergeDetectionDockerInventory(data, threatDetectionData)
 			for line := range strings.SplitSeq(mcpSetup.String(), "\n") {
 				if line != "" {
