@@ -51,7 +51,8 @@ func normalizeLLMProvider(provider string) LLMProvider {
 	return LLMProvider(normalized)
 }
 
-func resolveEngineLLMProvider(workflowData *WorkflowData, defaultProvider LLMProvider) LLMProvider {
+func resolveEngineLLMProvider(input engineInput, defaultProvider LLMProvider) LLMProvider {
+	workflowData := engineSettings(input)
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.LLMProvider == "" {
 		provider := normalizeLLMProvider(string(defaultProvider))
 		llmProviderLog.Printf("Resolved LLM provider from default: %s", provider)
@@ -62,7 +63,8 @@ func resolveEngineLLMProvider(workflowData *WorkflowData, defaultProvider LLMPro
 	return provider
 }
 
-func resolveEngineLLMProviderFromModel(workflowData *WorkflowData, defaultProvider LLMProvider) LLMProvider {
+func resolveEngineLLMProviderFromModel(input engineInput, defaultProvider LLMProvider) LLMProvider {
+	workflowData := engineSettings(input)
 	if workflowData != nil && workflowData.EngineConfig != nil && len(workflowData.EngineConfig.FallbackModels) > 0 &&
 		workflowData.EngineConfig.LLMProvider == "" {
 		return fallbackModelProvider(workflowData.Model, defaultProvider)
@@ -107,7 +109,8 @@ func llmProviderSecretNames(provider LLMProvider) []string {
 	}
 }
 
-func llmProviderSecretExpression(provider LLMProvider, workflowData *WorkflowData) string {
+func llmProviderSecretExpression(provider LLMProvider, input engineInput) string {
+	workflowData := engineSettings(input)
 	switch provider {
 	case LLMProviderGitHub:
 		if hasCopilotRequestsWritePermission(workflowData) {
@@ -125,12 +128,13 @@ func llmProviderSecretExpression(provider LLMProvider, workflowData *WorkflowDat
 	}
 }
 
-func llmProviderGatewayBaseURL(provider LLMProvider, workflowData *WorkflowData) string {
+func llmProviderGatewayBaseURL(provider LLMProvider, workflowData *EngineRun) string {
 	profile := llmProviderProfileFor(provider)
 	return llmGatewayBaseURL(profile.gatewayPort, workflowData)
 }
 
-func llmGatewayBaseURL(port int, workflowData *WorkflowData) string {
+func llmGatewayBaseURL(port int, input engineInput) string {
+	workflowData := engineSettings(input)
 	host := "host.docker.internal"
 	if isAWFAgentOnNetworkIsolationTopology(workflowData) {
 		host = constants.AWFAPIProxyHostname

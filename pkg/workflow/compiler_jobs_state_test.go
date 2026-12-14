@@ -31,9 +31,9 @@ func TestPushRepoMemoryJobConditionalDetection(t *testing.T) {
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
@@ -84,9 +84,9 @@ func TestUpdateCacheMemoryJobConditionalDetection(t *testing.T) {
 
 	expr := "${{ inputs.enable-threat-detection }}"
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
@@ -138,10 +138,10 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:       "Test Workflow",
-		WorkflowID: "my-workflow",
-		AI:         "copilot",
-		RunsOn:     "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		WorkflowID:   "my-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Slices: FeatureSlices{Experiments: experiments.Config{
 			Storage:     experiments.StorageRepo,
 			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
@@ -173,10 +173,10 @@ func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:       "Test Workflow",
-		WorkflowID: "my-workflow",
-		AI:         "copilot",
-		RunsOn:     "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		WorkflowID:   "my-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Slices: FeatureSlices{Experiments: experiments.Config{
 			Storage:     experiments.StorageRepo,
 			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
@@ -201,10 +201,10 @@ func TestBuildPushExperimentsStateJob_CacheStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:       "Test Workflow",
-		WorkflowID: "my-workflow",
-		AI:         "copilot",
-		RunsOn:     "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		WorkflowID:   "my-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Slices: FeatureSlices{Experiments: experiments.Config{
 			Storage:     experiments.StorageCache,
 			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
@@ -223,11 +223,11 @@ func TestBuildPushExperimentsStateJob_NoExperiments(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:       "Test Workflow",
-		WorkflowID: "my-workflow",
-		AI:         "copilot",
-		RunsOn:     "runs-on: ubuntu-latest",
-		Slices:     FeatureSlices{Experiments: experiments.Config{Storage: experiments.StorageRepo}},
+		Name:         "Test Workflow",
+		WorkflowID:   "my-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
+		Slices:       FeatureSlices{Experiments: experiments.Config{Storage: experiments.StorageRepo}},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -280,10 +280,10 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:       "Test Workflow",
-		WorkflowID: "my-workflow",
-		AI:         "copilot",
-		RunsOn:     "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		WorkflowID:   "my-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Slices: FeatureSlices{
 			Evals: evals.Config{
 				Questions: []evals.Question{
@@ -329,10 +329,10 @@ func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:       "Test Workflow",
-		WorkflowID: "my-workflow",
-		AI:         "copilot",
-		RunsOn:     "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		WorkflowID:   "my-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Slices: FeatureSlices{
 			Evals: evals.Config{
 				Questions: []evals.Question{

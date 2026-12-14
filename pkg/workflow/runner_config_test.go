@@ -43,7 +43,7 @@ func TestParseWorkflowFileDecodesRunnerSlice(t *testing.T) {
 		assert.True(t, isArcDindTopology(data))
 		assert.True(t, data.Slices.Runner.UseRootlessCLIInstallation())
 
-		detectionData := buildThreatDetectionWorkflowData(data, "")
+		detectionData := newDetectionBase(data, "", actionPinServices{})
 		assert.Equal(t, want, detectionData.Slices.Runner)
 	})
 
@@ -86,6 +86,6 @@ func TestGetRunnerTopology(t *testing.T) {
 		wd := &WorkflowData{
 			Slices: FeatureSlices{Runner: runner.Config{Topology: "arc-dind"}},
 		}
-		assert.Equal(t, runner.TopologyArcDind, getRunnerTopology(wd))
+		assert.Equal(t, runner.TopologyArcDind, getRunnerTopology(NewMainEngineRun(wd)))
 	})
 }

@@ -322,7 +322,7 @@ func TestAllEnginesEmitTimeoutMinutes(t *testing.T) {
 
 			for _, tt := range tests {
 				t.Run(tt.name, func(t *testing.T) {
-					execSteps := engine.GetExecutionSteps(tt.workflowData, "/tmp/gh-aw/test.log")
+					execSteps := engine.GetExecutionSteps(NewMainEngineRun(tt.workflowData), "/tmp/gh-aw/test.log")
 					require.NotEmpty(t, execSteps, "engine must return at least one execution step")
 
 					// Find the agentic_execution step (it may not be the first step for engines

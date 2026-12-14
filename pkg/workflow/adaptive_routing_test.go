@@ -952,11 +952,11 @@ func TestAdaptiveRoutingRequiresAWFConfig(t *testing.T) {
 	require.True(t, adaptiveRoutingActive(compiled.data))
 
 	compiled.data.EngineConfig.FallbackModels = []string{"gpt-5.4"}
-	_, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
+	_, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(compiled.data)})
 	require.ErrorContains(t, err, "adaptive routing requires an AWF config")
 
 	compiled.data.Slices.ModelPolicy.AdaptiveRouting = false
-	setup, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
+	setup, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(compiled.data)})
 	require.NoError(t, err)
 	require.Empty(t, setup)
 }

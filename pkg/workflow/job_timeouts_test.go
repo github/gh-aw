@@ -79,7 +79,8 @@ func TestResolveDetectionJobTimeoutValue(t *testing.T) {
 			},
 		}
 		assert.Equal(t, "25", resolveDetectionJobTimeoutValue(data))
-		assert.Equal(t, "25", resolveStepTimeoutValue(&WorkflowData{IsDetectionRun: true, Jobs: data.Jobs}))
+		run := newDetectionBase(data, "copilot", actionPinServices{})
+		assert.Equal(t, "25", resolveStepTimeoutValue(run))
 	})
 }
 
@@ -248,7 +249,6 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "dynamic enclave workflow",
 			build: func(engineID string) *WorkflowData {
 				data := dynamicEnclaveWorkflowData()
-				data.AI = engineID
 				data.EngineConfig = &EngineConfig{ID: engineID}
 				data.TimeoutMinutes = "timeout-minutes: 25"
 				return data
@@ -260,7 +260,7 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 	for _, eng := range engines {
 		for _, tc := range cases {
 			t.Run(eng.id+"/"+tc.name, func(t *testing.T) {
-				steps := eng.engine.GetExecutionSteps(tc.build(eng.id), "test-log")
+				steps := eng.engine.GetExecutionSteps(NewMainEngineRun(tc.build(eng.id)), "test-log")
 				require.Len(t, steps, 1)
 				stepContent := strings.Join([]string(steps[0]), "\n")
 				assert.Contains(t, stepContent, "timeout-minutes: "+tc.expected)
@@ -463,14 +463,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			wantStepTimeout: "62",
 			wantJobTimeout:  "72",
 		},
-		{
-			name:            "detection run is not padded",
-			mutate:          func(d *WorkflowData) { d.IsDetectionRun = true },
-			wantBudget:      "10",
-			wantAgentTO:     0,
-			wantStepTimeout: "10",
-			wantJobTimeout:  "60",
-		},
+
 		{
 			name:            "expression timeout passes through unchanged",
 			timeout:         "timeout-minutes: ${{ inputs.timeout }}",
@@ -493,12 +486,18 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			}
 			assert.Equal(t, tt.wantBudget, resolveStepTimeoutValue(data))
 			assert.Equal(t, tt.wantAgentTO, awfEnforcedAgentTimeoutMinutes(data))
-			assert.Equal(t, tt.wantStepTimeout, resolveExecutionStepTimeoutValue(data))
+			assert.Equal(t, tt.wantStepTimeout, resolveExecutionStepTimeoutValue(NewMainEngineRun(data)))
 			assert.Equal(t, tt.wantJobTimeout, resolveAgentJobTimeoutValue(data))
 		})
 	}
 }
 
+func TestDetectionStepTimeoutWithoutHeadroom(t *testing.T) {
+	run := newDetectionBase(&WorkflowData{}, "copilot", actionPinServices{})
+	assert.Equal(t, "10", resolveStepTimeoutValue(run))
+	assert.Zero(t, awfEnforcedAgentTimeoutMinutes(run))
+	assert.Equal(t, "10", resolveExecutionStepTimeoutValue(run))
+}
 func TestCompileWorkflow_AWFStepTimeoutHeadroomOrdering(t *testing.T) {
 	tests := []struct {
 		name              string

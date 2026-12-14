@@ -17,15 +17,16 @@ import (
 // This keeps the organization/repository variable override behavior while allowing AWF run:
 // scripts to read GH_AW_MAX_AI_CREDITS from step env instead of embedding ${{ vars.* }}
 // directly in run blocks.
-func applyDefaultMaxAICreditsEnvToMap(env map[string]string, workflowData *WorkflowData) {
+func applyDefaultMaxAICreditsEnvToMap(env map[string]string, input engineInput) {
+	workflowData := engineSettings(input)
 	if env == nil {
 		return
 	}
-	if admissionBudgetOutputsEnabled(workflowData) {
+	if workflowData != nil && workflowData.admissionOutputs {
 		output := "admission-max-ai-credits"
-		if workflowData.IsEvalsRun {
+		if workflowRunPhase(workflowData) == runPhaseEvals {
 			output += "-evals"
-		} else if workflowData.IsDetectionRun {
+		} else if workflowRunPhase(workflowData) == runPhaseDetection {
 			output += "-threat-detection"
 		}
 		env["GH_AW_ADMISSION_RESULT"] = "${{ needs.activation.outputs.admission-result }}"
@@ -34,19 +35,19 @@ func applyDefaultMaxAICreditsEnvToMap(env map[string]string, workflowData *Workf
 	if workflowData != nil && workflowData.Slices.Budgets.MaxAICredits.Numeric != 0 {
 		return
 	}
-	if workflowData != nil && workflowData.DryRun && workflowData.Slices.Budgets.MaxAICredits.IsExpression() {
-		value := workflowData.Slices.Budgets.MaxAICredits.Expression
+	if workflowData != nil && workflowData.creditExpression != "" {
+		value := workflowData.creditExpression
 		if env[awfMaxAICreditsVarName] != value {
 			compilerDevelopmentLog.Printf("Dry-run mutation: set %s from max-ai-credits", awfMaxAICreditsVarName)
 		}
 		env[awfMaxAICreditsVarName] = value
 		return
 	}
-	if workflowData != nil && workflowData.IsEvalsRun {
+	if workflowData != nil && workflowRunPhase(workflowData) == runPhaseEvals {
 		env[awfMaxAICreditsVarName] = compilerenv.BuildDefaultEvalsMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10))
 		return
 	}
-	if workflowData != nil && workflowData.IsDetectionRun {
+	if workflowData != nil && workflowRunPhase(workflowData) == runPhaseDetection {
 		env[awfMaxAICreditsVarName] = compilerenv.BuildDefaultDetectionMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10))
 		return
 	}
@@ -103,7 +104,8 @@ func injectMaxAICreditsExpression(awfConfigJSON string, expr string) string {
 //   - engine.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - agent.env var names whose values contain ${{ secrets.* }} or a job-output expression
 //   - names listed in the frontmatter excluded-env field (unconditionally)
-func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames []string) []string { //nolint:largefunc // Existing environment classification logic is intentionally kept together.
+func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string) []string { //nolint:largefunc // Existing environment classification logic is intentionally kept together.
+	workflowData := engineSettings(input)
 	seen := make(map[string]struct {
 	})
 	var names []string
@@ -228,7 +230,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 
 // AWF needs the gateway key on the host to prepare enclaves. ComputeAWFExcludeEnvVarNames
 // keeps it out of the agent container.
-func addEnclaveGatewayKeyToEnv(env map[string]string, workflowData *WorkflowData) {
+func addEnclaveGatewayKeyToEnv(env map[string]string, workflowData *EngineRun) {
 	if enclavesEnabled(workflowData) && isFirewallEnabled(workflowData) && awfSupportsExcludeEnv(getFirewallConfig(workflowData)) {
 		env["MCP_GATEWAY_API_KEY"] = "${{ steps.start-mcp-gateway.outputs.gateway-api-key }}"
 	}
@@ -246,7 +248,7 @@ func addEnclaveGatewayKeyToEnv(env map[string]string, workflowData *WorkflowData
 //
 // #nosec G101 -- This is NOT a hardcoded credential. It is a GitHub Actions expression
 // template that is resolved at runtime by the GitHub Actions runner.
-func addCliProxyGHTokenToEnv(env map[string]string, workflowData *WorkflowData) {
+func addCliProxyGHTokenToEnv(env map[string]string, workflowData *EngineRun) {
 	firewallConfig := getFirewallConfig(workflowData)
 	if isGitHubCLIModeEnabled(workflowData) &&
 		isFirewallEnabled(workflowData) &&
@@ -256,7 +258,7 @@ func addCliProxyGHTokenToEnv(env map[string]string, workflowData *WorkflowData) 
 		awfHelpersLog.Print("Added GH_TOKEN to env for CLI proxy (excluded from agent container)")
 	}
 	if agent := getAgentConfig(workflowData); agent != nil && agent.HostGitHubToken != "" &&
-		workflowData != nil && !workflowData.IsDetectionRun && !workflowData.IsEvalsRun {
+		workflowData != nil && workflowRunPhase(workflowData) != runPhaseDetection && workflowRunPhase(workflowData) != runPhaseEvals {
 		env["GH_TOKEN"] = agent.HostGitHubToken
 	}
 }

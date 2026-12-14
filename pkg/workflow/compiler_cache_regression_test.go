@@ -15,7 +15,7 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 
 	data := &WorkflowData{
 		FrontmatterHash: "hash-1",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		Slices:          FeatureSlices{Network: NetworkPermissions{Allowed: []string{"copilot"}}},
 	}
 
@@ -27,7 +27,7 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 
 	data2 := &WorkflowData{
 		FrontmatterHash: "hash-2",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		Slices:          FeatureSlices{Network: NetworkPermissions{Allowed: []string{"copilot"}}},
 	}
 	second, err := compiler.computeAllowedDomainsForSanitization(data2)
@@ -40,7 +40,7 @@ func TestComputeAllowedDomainsForSanitizationCacheReplacesByPath(t *testing.T) {
 	compiler.markdownPath = "/tmp/workflow-b.md"
 	data3 := &WorkflowData{
 		FrontmatterHash: "hash-3",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		Slices:          FeatureSlices{Network: NetworkPermissions{Allowed: []string{"copilot"}}},
 	}
 	_, err = compiler.computeAllowedDomainsForSanitization(data3)

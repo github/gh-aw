@@ -48,7 +48,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewClaudeEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
@@ -77,7 +77,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -100,7 +100,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewCodexEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
@@ -127,7 +127,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewGeminiEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) < 2 {
 			t.Fatal("Expected at least two execution steps (settings + execution)")
@@ -161,7 +161,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 		}
 
 		engine := NewPiEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")

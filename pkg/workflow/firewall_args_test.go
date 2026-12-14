@@ -27,7 +27,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -87,7 +87,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -125,7 +125,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -154,7 +154,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -184,7 +184,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -217,7 +217,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -248,7 +248,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 		stepContent := requireCopilotExecutionStep(t, steps)
 
 		if strings.Contains(stepContent, `GH_AW_DOCKER_HOST_PATH_PREFIX_ARGS=""`) {
@@ -277,7 +277,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -302,7 +302,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 		stepContent := requireCopilotExecutionStep(t, steps)
 
 		// docker-host-path-prefix must NOT be emitted — sysroot makes it unnecessary and it
@@ -396,7 +396,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -431,7 +431,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 

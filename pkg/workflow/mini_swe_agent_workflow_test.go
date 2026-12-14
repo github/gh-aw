@@ -131,7 +131,7 @@ func TestMiniSweAgentSampleExecution(t *testing.T) {
 	assert.True(t, def.Experimental)
 	assert.False(t, engine.GetCapabilities().MCP)
 	assert.True(t, engine.GetCapabilities().MaxTurns)
-	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 		assert.NotContains(t, strings.Join(step, "\n"), "pip install")
 		assert.NotContains(t, strings.Join(step, "\n"), "minisweagent")
 	}
@@ -143,7 +143,7 @@ func TestMiniSweAgentSampleExecution(t *testing.T) {
 	} {
 		t.Run(test.model, func(t *testing.T) {
 			data := &WorkflowData{Name: "mini-SWE-agent", Model: test.model, EngineConfig: &EngineConfig{Version: def.Version}}
-			steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "GH_AW_MINI_MODEL: "+test.model)

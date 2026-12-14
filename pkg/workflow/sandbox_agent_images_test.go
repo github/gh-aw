@@ -53,12 +53,12 @@ func TestModelRoutingDefaultImagesIncludeServerEnclave(t *testing.T) {
 	cache := NewActionCache(t.TempDir())
 	pinned := image + "@sha256:" + strings.Repeat("a", 64)
 	cache.SetContainerPin(image, "sha256:"+strings.Repeat("a", 64), pinned)
-	images, _ := modelRoutingDefaultImagesWithCache(data, nil, cache)
+	images, _ := modelRoutingDefaultImagesWithCache(NewMainEngineRun(data), nil, cache)
 	assert.Equal(t, pinned, images[awfImageRoleEnclaveMcpServer])
-	images, _ = modelRoutingDefaultImagesWithCache(data, map[string]string{awfImageRoleEnclaveMcpServer: testPinnedAgent}, cache)
+	images, _ = modelRoutingDefaultImagesWithCache(NewMainEngineRun(data), map[string]string{awfImageRoleEnclaveMcpServer: testPinnedAgent}, cache)
 	assert.NotContains(t, images, awfImageRoleEnclaveMcpServer)
 	data.Slices.Enclaves.Entries = nil
-	images, _ = modelRoutingDefaultImagesWithCache(data, nil, cache)
+	images, _ = modelRoutingDefaultImagesWithCache(NewMainEngineRun(data), nil, cache)
 	assert.NotContains(t, images, awfImageRoleEnclaveMcpServer)
 }
 
@@ -291,7 +291,7 @@ func TestBuildAWFConfigJSONWithSandboxAgentImages(t *testing.T) {
 		jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData:   newImagesWorkflowData(fullTestImageManifest()),
+			Run:            NewMainEngineRun(newImagesWorkflowData(fullTestImageManifest())),
 		})
 		require.NoError(t, err)
 
@@ -310,7 +310,7 @@ func TestBuildAWFConfigJSONWithSandboxAgentImages(t *testing.T) {
 		jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData:   newImagesWorkflowData(nil),
+			Run:            NewMainEngineRun(newImagesWorkflowData(nil)),
 		})
 		require.NoError(t, err)
 		assert.Contains(t, jsonStr, `"imageTag"`)

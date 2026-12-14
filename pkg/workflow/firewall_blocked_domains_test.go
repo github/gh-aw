@@ -27,7 +27,7 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -57,7 +57,7 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -84,7 +84,7 @@ func TestFirewallBlockedDomainsInCopilotEngine(t *testing.T) {
 		}
 
 		engine := NewCopilotEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		stepContent := requireCopilotExecutionStep(t, steps)
 
@@ -126,7 +126,7 @@ func TestFirewallBlockedDomainsInClaudeEngine(t *testing.T) {
 		}
 
 		engine := NewClaudeEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		assert.NotEmpty(t, steps, "Expected at least one execution step")
 
@@ -156,7 +156,7 @@ func TestFirewallBlockedDomainsInCodexEngine(t *testing.T) {
 		}
 
 		engine := NewCodexEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		assert.NotEmpty(t, steps, "Expected at least one execution step")
 

@@ -37,12 +37,15 @@ func TestDefaultCopilotReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 		{ID: "copilot", Version: "v" + string(constants.DefaultCopilotVersion)},
 	} {
 		data := &WorkflowData{
-			Name: "default-release-pins", AI: "copilot", EngineConfig: config,
+			Name: "default-release-pins", EngineConfig: config,
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		}
+		if config == nil {
+			data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot"}
 		}
 		compiler := NewCompiler()
 		var main strings.Builder
-		for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+		for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 			main.WriteString(strings.Join(step, "\n"))
 		}
 		for name, content := range map[string]string{
@@ -73,7 +76,6 @@ func TestCompileDefaultCopilotReleaseChecksumPin(t *testing.T) {
 func releasePinnedWorkflowData() *WorkflowData {
 	return &WorkflowData{
 		Name: "release-pins",
-		AI:   "copilot",
 		EngineConfig: &EngineConfig{
 			ID: "copilot", Version: "1.0.99", ChecksumsSHA256: testEngineChecksumsPin,
 		},
@@ -107,7 +109,7 @@ func TestValidateReleaseChecksumPins(t *testing.T) {
 	t.Parallel()
 	require.NoError(t, NewCompiler().validateReleaseIntegrityPins(releasePinnedWorkflowData()))
 	defaultEngine := releasePinnedWorkflowData()
-	defaultEngine.EngineConfig.ID = ""
+	defaultEngine.EngineConfig.ID = NewCompiler().engineRegistry.GetDefaultEngine().GetID()
 	defaultEngine.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{
 		Version: "1.0.100", ChecksumsSHA256: testEngineChecksumsPin,
 	}
@@ -147,7 +149,7 @@ func TestReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 	data := releasePinnedWorkflowData()
 	compiler := NewCompiler()
 	var main strings.Builder
-	for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
+	for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {
 		main.WriteString(strings.Join(step, "\n"))
 	}
 	detection := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")

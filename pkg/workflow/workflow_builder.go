@@ -87,7 +87,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		MarkdownContent:           toolsResult.markdownContent,
 		SubAgentModels:            append(toolsResult.subAgentModels, importsResult.SubAgentModels...),
 		SubAgents:                 append(subAgents, importsResult.SubAgents...),
-		AI:                        engineSetup.engineSetting,
 		Model:                     engineSetup.model,
 		EngineConfig:              engineSetup.engineConfig,
 		GHES:                      c.ghesArtifactCompat,
@@ -116,7 +115,6 @@ func (c *Compiler) buildInitialWorkflowData(
 			WorkQueue:      workQueueCfg,
 			Runtimes:       toolsResult.runtimes,
 		},
-		EngineConfigSteps: engineSetup.configSteps,
 	}
 
 	if !hasExplicitConcurrencyGroup(result.Frontmatter) {

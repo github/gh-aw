@@ -203,12 +203,10 @@ func TestAdmissionRuntimeBudgetSelection(t *testing.T) {
 		{"evals missing optional retains policy", "admitted", "", "777", false, false, 777, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{
-				Slices:         FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: tc.local}}},
-				IsDetectionRun: tc.component,
-				IsEvalsRun:     tc.evals,
-			}
-			script, config := buildMaxAICreditsExport(AWFCommandConfig{WorkflowData: data}, `{"apiProxy":{"maxRuns":1,"maxAiCredits":777}}`)
+			data := testRun(testRunPhase(tc.component, tc.evals), &WorkflowData{
+				Slices: FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: tc.local}}},
+			})
+			script, config := buildMaxAICreditsExport(AWFCommandConfig{Run: data}, `{"apiProxy":{"maxRuns":1,"maxAiCredits":777}}`)
 			assert.Equal(t, 1, strings.Count(config, `"maxAiCredits"`))
 			assert.Contains(t, config, `"maxAiCredits":${GH_AW_MAX_AI_CREDITS}`)
 			resultFile := filepath.Join(t.TempDir(), "budget")
@@ -242,13 +240,13 @@ func TestAdmissionComponentBudgetOutputs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{}
-			applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}, Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals})
+			applyDefaultMaxAICreditsEnvToMap(env, testRun(tc.name, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}, Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}}))
 			assert.Equal(t, "${{ needs.activation.outputs."+tc.output+" }}", env["GH_AW_ADMISSION_MAX_AI_CREDITS"])
 			assert.Equal(t, "${{ needs.activation.outputs.admission-result }}", env["GH_AW_ADMISSION_RESULT"])
-			for _, disabled := range []*WorkflowData{
-				{Slices: FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals},
-				{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}}, DryRun: true, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals},
-				{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}.DryRun()}, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals},
+			for _, disabled := range []*EngineRun{
+				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}}),
+				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}}, DryRun: true}),
+				testRun(tc.name, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}.DryRun()}}),
 			} {
 				env := map[string]string{}
 				applyDefaultMaxAICreditsEnvToMap(env, disabled)
@@ -283,7 +281,6 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 						Budgets:   budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
 					},
 					DryRun:       dryRun,
-					AI:           engine,
 					EngineConfig: &EngineConfig{ID: engine},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}

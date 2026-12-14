@@ -95,7 +95,8 @@ func isThreatDetectionExplicitlyDisabledInConfigs(configs []string) bool {
 // threatDetectionAllowedDomains is the compiler's fixed detector policy. Inference,
 // including custom endpoints, goes through the API proxy. Main-agent network,
 // tool, runtime and provider settings never add detector egress permissions.
-func threatDetectionAllowedDomains(engineID string, data *WorkflowData) string {
+func threatDetectionAllowedDomains(engineID string, input engineInput) string {
+	data := engineSettings(input)
 	switch engineID {
 	case string(constants.CopilotEngine):
 		if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
@@ -127,7 +128,8 @@ func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectio
 	return merged
 }
 
-func resolveWorkflowEngineProvider(data *WorkflowData, engineID string) (LLMProvider, bool) {
+func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvider, bool) {
+	data := engineSettings(input)
 	if data == nil {
 		return "", false
 	}
@@ -147,18 +149,29 @@ func resolveWorkflowEngineProvider(data *WorkflowData, engineID string) (LLMProv
 
 // Installation and provider validation need the detector's setup settings,
 // without execution-only mounts or runtime model fallback expressions.
-func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *WorkflowData {
-	return buildExternalDetectorWorkflowDataWithPins(data, engineID, actionPinServices{})
+func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
+	return bundledDetectorSetupWithPins(data, engineID, actionPinServices{})
 }
 
-func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID string, pins actionPinServices) *WorkflowData {
+func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
 	run := newDetectorSetup(data, engineID, bundledDetection, pins)
-	return run.detectionSetupData(data, pins)
+	configureBundledDetector(data, run)
+	return run
 }
 
-func configureBundledDetector(data, d *WorkflowData) {
-	engineID := d.AI
+func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
+	config := resolveExternalDetectorEngineConfig(data, id)
+	// Bundled detection installs the standard CLI even when the main agent runs a custom command.
+	if (config.ID == "copilot" || config.ID == "gemini" || config.ID == "pi") && config.Command != "" {
+		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", config.ID)
+		config.Command = ""
+	}
+	return config
+}
+
+func configureBundledDetector(data *WorkflowData, d *EngineRun) {
+	engineID := ResolveEngineID(d)
 	// Preserve explicit policy only for bundled detection, alongside the shared
 	// builder's OTLP exclusions, without aliasing the source workflow's slice.
 	d.Slices.ExcludedEnv = d.Slices.ExcludedEnv.Prepend(data.Slices.ExcludedEnv.Names...)
@@ -166,12 +179,6 @@ func configureBundledDetector(data, d *WorkflowData) {
 		sameThreatDetectionEngine(data, engineID) && data.EngineConfig.Auth != nil {
 		auth := *data.EngineConfig.Auth
 		d.EngineConfig.Auth = &auth
-	}
-	// Keep the standard CLI for detection, even if the primary agent
-	// runs a custom command.
-	if (engineID == "copilot" || engineID == "gemini") && d.EngineConfig.Command != "" {
-		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", engineID)
-		d.EngineConfig.Command = ""
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
 		d.Model = data.SafeOutputs.ThreatDetection.Model

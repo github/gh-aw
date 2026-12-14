@@ -234,7 +234,7 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 
 		// Get installation steps
 		engine := NewCopilotEngine()
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// Verify AWF installation step is present
 		found := false
@@ -305,7 +305,7 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 
 		// Get installation steps
 		engine := NewCopilotEngine()
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// Verify AWF installation step is NOT present
 		for _, step := range steps {

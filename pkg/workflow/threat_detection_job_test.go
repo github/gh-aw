@@ -19,8 +19,8 @@ func TestDetectionJobLevelCondition(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "test-workflow",
-		AI:   "copilot",
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 			CreateIssues: &CreateIssuesConfig{
@@ -77,8 +77,8 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		{
 			name: "copilot-requests permission produces correctly indented permissions",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				AI:   "copilot",
+				Name:         "test-workflow",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -98,8 +98,8 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		{
 			name: "copilot-requests permission omitted from output when not configured",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				AI:   "copilot",
+				Name:         "test-workflow",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -112,7 +112,6 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 			name: "github-oidc engine auth adds id-token: write to detection job",
 			data: &WorkflowData{
 				Name: "test-workflow",
-				AI:   "claude",
 				EngineConfig: &EngineConfig{
 					ID:   "claude",
 					Auth: &EngineAuthConfig{Type: "github-oidc"},
@@ -129,7 +128,6 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 			name: "complete OpenAI OIDC environment adds id-token permission",
 			data: &WorkflowData{
 				Name: "test-workflow",
-				AI:   "codex",
 				EngineConfig: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
@@ -151,7 +149,6 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 			name: "unvalidated OIDC environment does not grant id-token permission",
 			data: &WorkflowData{
 				Name: "test-workflow",
-				AI:   "codex",
 				EngineConfig: &EngineConfig{
 					ID: "codex",
 					Env: map[string]string{
@@ -168,8 +165,8 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 		{
 			name: "observability.otlp.github-app auth adds id-token: write to detection job",
 			data: &WorkflowData{
-				Name: "test-workflow",
-				AI:   "copilot",
+				Name:         "test-workflow",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -226,8 +223,8 @@ func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "test-workflow",
-		AI:   "copilot",
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -278,8 +275,8 @@ func TestDetectionJobAlwaysHasContentsRead(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "test-workflow",
-		AI:   "copilot",
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -306,8 +303,8 @@ func TestWorkspaceCheckoutPresentWithCustomSteps(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "test-workflow",
-		AI:   "copilot",
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				EngineDisabled: true,
@@ -338,8 +335,8 @@ func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "test-workflow",
-		AI:   "copilot",
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -381,8 +378,8 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Name: "test-workflow",
-		AI:   "copilot",
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -450,8 +447,8 @@ func TestDetectionJobSeparatesActivationAndAgentArtifacts(t *testing.T) {
 func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Name: "test-workflow",
-		AI:   "copilot",
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -505,7 +502,6 @@ func TestDetectionActivationArtifactDownloadUsesActivationPrefixForWorkflowCall(
 func TestBuildDetectionJobNeedsIncludesMainEngineEnvJobs(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "codex",
 		EngineConfig: &EngineConfig{
 			ID: "codex",
 			Env: map[string]string{
@@ -620,9 +616,9 @@ func TestDetectionJobEnvironmentInheritance(t *testing.T) {
 			compiler := NewCompiler()
 
 			data := &WorkflowData{
-				Name:        "test-workflow",
-				AI:          "copilot",
-				Environment: tt.topLevelEnv,
+				Name:         "test-workflow",
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Environment:  tt.topLevelEnv,
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						Environment: tt.detectionEnv,
@@ -664,7 +660,7 @@ func TestDetectionJobWithoutActivationJob(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
 		Name:                 "test-workflow",
-		AI:                   "copilot",
+		EngineConfig:         &EngineConfig{ID: "copilot"},
 		SafeOutputs:          &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		activationJobOmitted: true,
 	}

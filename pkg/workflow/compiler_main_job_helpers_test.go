@@ -319,7 +319,7 @@ func TestGetJobsDependingOnAgent(t *testing.T) {
 // TestBuildMainJobOutputs tests that the output map contains expected keys under various config.
 func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("PR checkout invalidation is distinct from ordinary checkout failure", func(t *testing.T) {
-		data := &WorkflowData{AI: "copilot", Permissions: NewPermissionsContentsRead()}
+		data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Permissions: NewPermissionsContentsRead()}
 		outputs := NewCompiler().buildMainJobOutputs(data)
 		assert.Equal(t, "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}", outputs["checkout_pr_invalidated"])
 		data.Slices.Checkout.Disabled = true
@@ -327,7 +327,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 	})
 	t.Run("core outputs are always present", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{AI: "copilot"}
+		data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
 		outputs := c.buildMainJobOutputs(data)
 		require.NotNil(t, outputs)
 		assert.Contains(t, outputs, "model")
@@ -339,7 +339,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 
 	t.Run("firewall-disabled non-Copilot workflows use MCP gateway outputs", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{AI: "claude", Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}}
+		data := &WorkflowData{EngineConfig: &EngineConfig{ID: "claude"}, Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}}
 		outputs := c.buildMainJobOutputs(data)
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.aic }}", outputs["aic"])
 		assert.Equal(t, "${{ steps.parse-mcp-gateway.outputs.ambient_context }}", outputs["ambient_context"])
@@ -348,8 +348,8 @@ func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("safe-outputs fields added when SafeOutputs set", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			AI:          "copilot",
-			SafeOutputs: &SafeOutputsConfig{},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			SafeOutputs:  &SafeOutputsConfig{},
 		}
 		outputs := c.buildMainJobOutputs(data)
 		assert.Contains(t, outputs, "output")
@@ -359,7 +359,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 
 	t.Run("safe-outputs fields absent when SafeOutputs is nil", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{AI: "copilot"}
+		data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
 		outputs := c.buildMainJobOutputs(data)
 		assert.NotContains(t, outputs, "output")
 	})
@@ -367,7 +367,7 @@ func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("cache memory restore outputs added per cache entry", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			AI: "copilot",
+			EngineConfig: &EngineConfig{ID: "copilot"},
 			Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 				Caches: []CacheMemoryEntry{{Key: "k1"}, {Key: "k2"}},
 			}}},

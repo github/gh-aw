@@ -38,7 +38,7 @@ func TestMCPScriptsWithFirewallIncludesHostDockerInternal(t *testing.T) {
 	}
 
 	engine := NewCopilotEngine()
-	steps := engine.GetExecutionSteps(workflowData, "test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 	stepContent := requireCopilotExecutionStep(t, steps)
 
