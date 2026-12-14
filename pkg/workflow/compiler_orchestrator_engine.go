@@ -408,7 +408,7 @@ func (c *Compiler) resolveEngineFromIncludesAndImports(
 			return "", nil, "", nil, fmt.Errorf("failed to register engine definition from included file: %w", err)
 		}
 	}
-	engineConfig, model, err = c.mergeImportedEngineConfig(selectsEngine, allEngines, engineConfig, model)
+	engineConfig, model, err = c.mergeImportedEngineConfig(engineSetting, selectsEngine, allEngines, engineConfig, model)
 	if err != nil {
 		return "", nil, "", nil, err
 	}
@@ -497,27 +497,21 @@ func (c *Compiler) mergeImportedModelRoutingConfigs(engineConfig *EngineConfig, 
 // re-applied on top of it; otherwise imported settings such as `engine.auth` would be
 // silently dropped.
 func (c *Compiler) mergeImportedEngineConfig(
+	selectedID string,
 	selectsEngine bool,
 	allEngines []string,
 	engineConfig *EngineConfig,
 	model string,
 ) (*EngineConfig, string, error) {
-	var firstEngine string
-	if len(allEngines) > 0 {
-		firstEngine = allEngines[0]
-	} else {
+	if len(allEngines) == 0 {
 		return engineConfig, model, nil
 	}
-	overrideConfig := engineConfig
 	if engineConfig != nil && selectsEngine {
-		overrideConfig = nil
-	}
-	if engineConfig != nil && overrideConfig == nil {
 		// The main workflow selects its own engine, which wins. Only adopt
 		// the model from the imported engine config when the main workflow does not
 		// pin one, so that an engine.model pin in an import is not silently dropped.
 		if model == "" {
-			if _, extractedModel, extractErr := c.extractEngineConfigFromJSON(firstEngine); extractErr == nil && extractedModel != "" {
+			if _, extractedModel, extractErr := c.extractEngineConfigFromJSON(allEngines[0]); extractErr == nil && extractedModel != "" {
 				model = extractedModel
 				orchestratorEngineLog.Printf("Applied model from imported engine config: %s", model)
 			}
@@ -525,22 +519,25 @@ func (c *Compiler) mergeImportedEngineConfig(
 		return engineConfig, model, nil
 	}
 	orchestratorEngineLog.Printf("Extracting engine config from included file")
-	importedConfig, extractedModel, err := c.extractEngineConfigFromJSON(firstEngine)
-	if err != nil {
-		orchestratorEngineLog.Printf("Failed to extract engine config: %v", err)
-		return nil, "", fmt.Errorf("failed to extract engine config from included file: %w", err)
+	for _, spec := range allEngines {
+		importedConfig, extractedModel, err := c.extractEngineConfigFromJSON(spec)
+		if err != nil {
+			return nil, "", fmt.Errorf("failed to extract engine config from included file: %w", err)
+		}
+		// An imported definition registers an engine, but cannot replace a CLI override.
+		if importedConfig == nil || (selectedID != "" && importedConfig.ID != "" && importedConfig.ID != selectedID) {
+			continue
+		}
+		applyMainWorkflowEngineOverrides(importedConfig, engineConfig)
+		if model == "" {
+			model = extractedModel
+		}
+		if err := c.validateAndRegisterInlineEngineConfig(importedConfig); err != nil {
+			return nil, "", err
+		}
+		return importedConfig, model, nil
 	}
-	applyMainWorkflowEngineOverrides(importedConfig, overrideConfig)
-	// Preserve the model from the main workflow frontmatter if already set; only fall
-	// back to the imported/shared workflow's model when the main workflow does not
-	// specify one (main workflow model takes precedence).
-	if model == "" {
-		model = extractedModel
-	}
-	if err := c.validateAndRegisterInlineEngineConfig(importedConfig); err != nil {
-		return nil, "", err
-	}
-	return importedConfig, model, nil
+	return engineConfig, model, nil
 }
 
 // applyMainWorkflowEngineOverrides copies non-budget overrides declared by the
