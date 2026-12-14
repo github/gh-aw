@@ -30,6 +30,7 @@ func TestLocalLogParserEngine(t *testing.T) {
 			root := t.TempDir()
 			writeSessionTestFile(t, root, "aw_info.json", `{"engine_id":"`+id+`"}`)
 			require.Equal(t, id, extractEngineFromAwInfo(filepath.Join(root, "aw_info.json"), true).GetID())
+			require.Nil(t, detectDecoderFromAwInfo(root, false))
 		})
 	}
 	engine, err := loadLocalLogParserEngine("unknown-fixture")
