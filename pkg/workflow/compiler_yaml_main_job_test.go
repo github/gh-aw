@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -797,12 +798,12 @@ func TestGenerateMainJobStepsArcDindInsertsNodePathStepWhenRuntimeStepsDeferred(
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Slices: FeatureSlices{
+			Runner:   runner.Config{Topology: runner.TopologyArcDind},
+			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
+		},
 		CustomSteps: customStepsWithCheckout,
 		ParsedTools: NewTools(nil),
-		Runtimes: map[string]any{
-			"node": map[string]any{},
-		},
 	}
 
 	var yaml strings.Builder
@@ -847,14 +848,12 @@ func TestGenerateMainJobStepsArcDindDeferredNodePathStepPreservesRuntimeIfCondit
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Slices: FeatureSlices{
+			Runner:   runner.Config{Topology: runner.TopologyArcDind},
+			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {If: "hashFiles('package.json') != ''"}}},
+		},
 		CustomSteps: customStepsWithCheckout,
 		ParsedTools: NewTools(nil),
-		Runtimes: map[string]any{
-			"node": map[string]any{
-				"if": "hashFiles('package.json') != ''",
-			},
-		},
 	}
 
 	var yaml strings.Builder
@@ -896,12 +895,12 @@ func TestGenerateMainJobStepsArcDindSkipsNodePathStepWithoutGeneratedNodeSetup(t
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Slices: FeatureSlices{
+			Runner:   runner.Config{Topology: runner.TopologyArcDind},
+			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
+		},
 		CustomSteps: customStepsWithCheckoutAndOwnedSetupNode,
 		ParsedTools: NewTools(nil),
-		Runtimes: map[string]any{
-			"node": map[string]any{},
-		},
 	}
 
 	var yaml strings.Builder
@@ -934,9 +933,7 @@ func TestGenerateMainJobStepsNonArcDeferredNodeSetupDoesNotInsertNodePathStep(t 
 		},
 		CustomSteps: customStepsWithCheckout,
 		ParsedTools: NewTools(nil),
-		Runtimes: map[string]any{
-			"node": map[string]any{},
-		},
+		Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}}},
 	}
 
 	var yaml strings.Builder
@@ -959,11 +956,11 @@ func TestGenerateMainJobStepsArcDindManagedCheckoutKeepsNodePathStep(t *testing.
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-		ParsedTools: NewTools(nil),
-		Runtimes: map[string]any{
-			"node": map[string]any{},
+		Slices: FeatureSlices{
+			Runner:   runner.Config{Topology: runner.TopologyArcDind},
+			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}},
 		},
+		ParsedTools: NewTools(nil),
 	}
 
 	var yaml strings.Builder
@@ -999,13 +996,12 @@ func TestGenerateMainJobStepsArcDindDeferredMultipleRuntimesInsertSingleNodePath
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Slices: FeatureSlices{
+			Runner:   runner.Config{Topology: runner.TopologyArcDind},
+			Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}, "python": {}}},
+		},
 		CustomSteps: customStepsWithCheckout,
 		ParsedTools: NewTools(nil),
-		Runtimes: map[string]any{
-			"node":   map[string]any{},
-			"python": map[string]any{},
-		},
 	}
 
 	var yaml strings.Builder
@@ -1042,9 +1038,7 @@ func TestGenerateMainJobStepsWithDevMode_GhAwRuntimeBuildsFromSource(t *testing.
 			ID: "copilot",
 		},
 		ParsedTools: NewTools(nil),
-		Runtimes: map[string]any{
-			"gh-aw": map[string]any{},
-		},
+		Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"gh-aw": {}}}},
 	}
 
 	var yaml strings.Builder

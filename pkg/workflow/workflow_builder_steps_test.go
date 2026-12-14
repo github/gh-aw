@@ -157,13 +157,12 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 }
 
 func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
-	data := &WorkflowData{}
-	imports := &parser.ImportsResult{
-		MergedPreAgentSteps: "- run: echo ordinary\n",
-		EnginePrerequisites: map[string]parser.EnginePrerequisites{
+	data := &WorkflowData{
+		enginePrerequisites: map[string]enginePrerequisites{
 			"detector": {PreAgentSteps: "- run: echo isolated\n  network:\n    allowed: []\n"},
 		},
 	}
+	imports := &parser.ImportsResult{MergedPreAgentSteps: "- run: echo ordinary\n"}
 	err := NewCompiler().processAndMergePreAgentSteps(nil, data, imports)
 	require.ErrorContains(t, err, "engine detector prerequisites pre-agent-steps")
 	require.ErrorContains(t, err, "would run without AWF")

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -126,7 +127,7 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScripts(t *testing.T) {
 		},
 	})
 	workflowData := &WorkflowData{
-		RunInstallScripts: true,
+		Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}},
 	}
 	steps := manager.GenerateInstallSteps(workflowData)
 	require.Len(t, steps, 1)
@@ -149,11 +150,7 @@ func TestLSPManagerGenerateInstallSteps_CooldownDisabled(t *testing.T) {
 	})
 	falseVal := false
 	workflowData := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{
-			RuntimesTyped: &RuntimesConfig{
-				Node: &RuntimeConfig{Cooldown: &falseVal},
-			},
-		},
+		Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}}},
 	}
 	steps := manager.GenerateInstallSteps(workflowData)
 	require.Len(t, steps, 1)
@@ -172,12 +169,7 @@ func TestLSPManagerGenerateInstallSteps_RunInstallScriptsAndCooldownDisabled(t *
 	})
 	falseVal := false
 	workflowData := &WorkflowData{
-		RunInstallScripts: true,
-		ParsedFrontmatter: &FrontmatterConfig{
-			RuntimesTyped: &RuntimesConfig{
-				Node: &RuntimeConfig{Cooldown: &falseVal},
-			},
-		},
+		Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true, Merged: map[string]runtimes.Entry{"node": {Cooldown: &falseVal}}}},
 	}
 	steps := manager.GenerateInstallSteps(workflowData)
 	require.Len(t, steps, 1)

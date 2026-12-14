@@ -57,8 +57,8 @@ type ImportedYAMLWorkflow struct {
 // EnginePrerequisites are the job prerequisites declared alongside an imported
 // engine definition, before unrelated workflow and import fields are merged.
 type EnginePrerequisites struct {
-	Runtimes      map[string]any
-	PreAgentSteps string
+	FrontmatterIndex int // Index of the definition in ImportsResult.Frontmatters.
+	PreAgentSteps    string
 }
 
 // ImportsResult holds the result of processing imports from frontmatter

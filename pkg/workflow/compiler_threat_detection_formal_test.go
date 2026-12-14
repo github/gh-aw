@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/require"
 )
 
@@ -226,7 +227,7 @@ func TestFormal_CTR015_NilConfigAllowed(t *testing.T) {
 func TestFormal_CTR014_StrictModeEnabledRejected(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.SetStrictMode(true)
-	err := compiler.validateRunInstallScripts(&WorkflowData{RunInstallScripts: true})
+	err := compiler.validateRunInstallScripts(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}}})
 	require.Error(t, err)
 	require.ErrorContains(t, err, "strict mode")
 }
@@ -235,13 +236,13 @@ func TestFormal_CTR014_DisabledAlwaysAllowed(t *testing.T) {
 	t.Run("strict mode", func(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.SetStrictMode(true)
-		err := compiler.validateRunInstallScripts(&WorkflowData{RunInstallScripts: false})
+		err := compiler.validateRunInstallScripts(&WorkflowData{})
 		require.NoError(t, err)
 	})
 
 	t.Run("non-strict mode", func(t *testing.T) {
 		compiler := NewCompiler()
-		err := compiler.validateRunInstallScripts(&WorkflowData{RunInstallScripts: false})
+		err := compiler.validateRunInstallScripts(&WorkflowData{})
 		require.NoError(t, err)
 	})
 }

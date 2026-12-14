@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -310,13 +311,8 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeActionOverride(t *testing.T)
 	for _, engineID := range []string{"copilot", "claude", "codex"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
-				AI: engineID,
-				Runtimes: map[string]any{
-					"node": map[string]any{
-						"action-repo":    "myorg/myrepo/.github/actions/setup-node",
-						"action-version": "main",
-					},
-				},
+				AI:     engineID,
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -340,8 +336,8 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
 	for _, engineID := range []string{"copilot", "claude", "codex"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:       engineID,
-				Runtimes: map[string]any{"node": map[string]any{"version": "24.21.0"}},
+				AI:     engineID,
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -373,80 +369,36 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 			version:      string(constants.DefaultNodeVersion),
 		},
 		{
-			name: "runtimes map override",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"action-repo": "myorg/setup-node", "action-version": "v1", "version": "24.21.0"},
-			}},
+			name:         "merged runtime override",
+			data:         &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/setup-node", ActionVersion: "v1", Version: "24.21.0"}}}}},
 			expectedUses: "uses: myorg/setup-node@v1",
 			version:      "24.21.0",
 		},
 		{
-			name: "typed frontmatter override",
-			data: &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: &RuntimesConfig{
-				Node: &RuntimeConfig{ActionRepo: "myorg/setup-node", ActionVersion: "v2", Version: "22.13.0"},
-			}}},
-			expectedUses: "uses: myorg/setup-node@v2",
-			version:      "22.13.0",
-		},
-		{
-			name: "configured action version override",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"action-version": "v6.0.0"},
-			}},
+			name:         "configured action version override",
+			data:         &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionVersion: "v6.0.0"}}}}},
 			expectedUses: "uses: actions/setup-node@v6.0.0",
 			version:      string(constants.DefaultNodeVersion),
 		},
 		{
-			name: "merged node entry without action override supersedes typed override",
+			name: "merged node entry without action override supersedes main override",
 			data: &WorkflowData{
-				Runtimes: map[string]any{"node": map[string]any{"version": "22"}},
-				ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: &RuntimesConfig{
-					Node: &RuntimeConfig{ActionRepo: "myorg/setup-node", ActionVersion: "v2", Version: "22.13.0"},
-				}},
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Main: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/setup-node", ActionVersion: "v2", Version: "22.13.0"}}, Merged: map[string]runtimes.Entry{"node": {Version: "22"}}}},
 			},
 			expectedUses: "uses: " + getActionPin("actions/setup-node"),
 			version:      "22",
 		},
 		{
-			name: "merged node entry without version supersedes typed override",
+			name: "merged node entry without version supersedes main override",
 			data: &WorkflowData{
-				Runtimes: map[string]any{"node": map[string]any{"action-version": "v7"}},
-				ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: &RuntimesConfig{
-					Node: &RuntimeConfig{Version: "22.13.0"},
-				}},
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Main: map[string]runtimes.Entry{"node": {Version: "22.13.0"}}, Merged: map[string]runtimes.Entry{"node": {ActionVersion: "v7"}}}},
 			},
 			expectedUses: "uses: " + getActionPin("actions/setup-node"),
 			version:      string(constants.DefaultNodeVersion),
 		},
 		{
-			name: "numeric version from merged runtimes",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": 22},
-			}},
-			expectedUses: "uses: " + getActionPin("actions/setup-node"),
-			version:      "22",
-		},
-		{
-			name: "whole-number float version from merged runtimes",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": float64(24)},
-			}},
-			expectedUses: "uses: " + getActionPin("actions/setup-node"),
-			version:      "24",
-		},
-		{
-			name: "boolean version uses default",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": true},
-			}},
-			expectedUses: "uses: " + getActionPin("actions/setup-node"),
-			version:      string(constants.DefaultNodeVersion),
-		},
-		{
-			name: "null version uses default",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": nil},
-			}},
+			name:         "omitted version uses default",
+			data:         &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}}}},
 			expectedUses: "uses: " + getActionPin("actions/setup-node"),
 			version:      string(constants.DefaultNodeVersion),
 		},
@@ -497,14 +449,8 @@ func TestEngineInstallationStepsHonorNodeRuntimeOverrides(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Name: tt.name,
-				Runtimes: map[string]any{
-					"node": map[string]any{
-						"action-repo":    "myorg/setup-node",
-						"action-version": "v1",
-						"version":        "24.22.1",
-					},
-				},
+				Name:   tt.name,
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/setup-node", ActionVersion: "v1", Version: "24.22.1"}}}},
 			}
 			steps := tt.getSteps(data)
 
@@ -563,9 +509,7 @@ func TestRewriteNodeSetupStepSafelySerializesNodeVersion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			step := generateNodeJsSetupStep(&WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": tt.version},
-			}})
+			step := generateNodeJsSetupStep(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: tt.version}}}}})
 			var workflow struct {
 				Steps []struct {
 					Name string         `yaml:"name"`

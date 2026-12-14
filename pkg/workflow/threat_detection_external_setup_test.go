@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	yamlparser "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -41,8 +41,8 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 	data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", Version: "unrelated"},
 		Features: map[string]any{"gh-aw-detection": true}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: td},
 		Jobs: map[string]any{"prepare": nil, "Runtime": nil, "unused": nil},
-		enginePrerequisites: map[string]parser.EnginePrerequisites{id: {
-			Runtimes: map[string]any{"node": map[string]any{"version": "${{ needs.RUNTIME.outputs.node }}"}},
+		enginePrerequisites: map[string]enginePrerequisites{id: {
+			Runtimes: map[string]runtimes.Entry{"node": {Version: "${{ needs.RUNTIME.outputs.node }}"}},
 			PreAgentSteps: `pre-agent-steps:
   - name: Prepare detector
     if: false

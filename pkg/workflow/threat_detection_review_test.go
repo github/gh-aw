@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/require"
 )
@@ -70,7 +69,7 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	require.NoError(t, compiler.engineRegistry.Register(engine))
 	data := &WorkflowData{AI: def.ID, EngineConfig: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
 		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}},
-		enginePrerequisites: map[string]parser.EnginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
+		enginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
 	job, err := compiler.buildDetectionJob(data)
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "prepare")

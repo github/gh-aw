@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -220,9 +221,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		require.NoError(t, c.engineRegistry.Register(engine))
 		data := *data
 		data.AI = engine.GetID()
-		data.Runtimes = map[string]any{"node": map[string]any{
-			"action-repo": "octo-org/custom-setup-node", "action-version": "v9",
-		}}
+		data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "octo-org/custom-setup-node", ActionVersion: "v9"}}
 		c.attachSharedActionResolver(&data)
 
 		ctx, cancel := context.WithCancel(t.Context())

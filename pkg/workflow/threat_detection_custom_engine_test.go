@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/assert"
@@ -123,7 +122,7 @@ func TestImportedDetectorRejectsMissingSetupAndModel(t *testing.T) {
 	data := &WorkflowData{AI: "my-agent", SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 	_, err := c.buildDetectionJob(data)
 	require.ErrorContains(t, err, "no captured runtime/setup prerequisites")
-	data.enginePrerequisites = map[string]parser.EnginePrerequisites{"my-agent": {}}
+	data.enginePrerequisites = map[string]enginePrerequisites{"my-agent": {}}
 	_, err = c.buildDetectionJob(data)
 	require.ErrorContains(t, err, "requires a provider-qualified model")
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	yamlparser "github.com/goccy/go-yaml"
 )
@@ -570,10 +571,10 @@ func (c *Compiler) buildImportedDetectorInstallation(data, detectionData *Workfl
 	}
 	// Only the definition contributes runtimes, not the primary job's steps, MCP
 	// servers, or runtime overrides. Use the original workflow's pin context.
-	runtimes := map[string]any{"node": map[string]any{}} // the harness always needs Node
-	maps.Copy(runtimes, prereqs.Runtimes)
+	entries := map[string]runtimes.Entry{"node": {}} // the harness always needs Node
+	maps.Copy(entries, prereqs.Runtimes)
 	pins := c.pinServices()
-	requirements := DetectRuntimeRequirements(&WorkflowData{Runtimes: runtimes, ParsedFrontmatter: &FrontmatterConfig{}})
+	requirements := DetectRuntimeRequirements(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: entries}}})
 	steps := generateRuntimeSetupStepsWithPins(requirements, data, pins)
 	for _, step := range getEngineInstallationStepsWithPins(engine, detectionData, pins) {
 		// Node was provisioned above, and AWF is installed separately.

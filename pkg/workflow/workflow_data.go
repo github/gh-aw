@@ -60,12 +60,12 @@ type WorkflowData struct {
 	If                             string
 	TimeoutMinutes                 string
 	CustomSteps                    string
-	PreSteps                       string                                // authored/imported steps to run at the very start of the agent job, before checkout
-	GeneratedPreSteps              string                                // compiler-owned pre-steps, kept separate from authored/imported steps for effect validation
-	PreAgentSteps                  string                                // steps to run immediately before the agent execution step
-	enginePrerequisites            map[string]parser.EnginePrerequisites // definition-local runtimes and pinned pre-agent-steps
-	activationJobOmitted           bool                                  // set when compilation emits no activation job; detection then has no trusted prompt
-	PostSteps                      string                                // steps to run after AI execution
+	PreSteps                       string                         // authored/imported steps to run at the very start of the agent job, before checkout
+	GeneratedPreSteps              string                         // compiler-owned pre-steps, kept separate from authored/imported steps for effect validation
+	PreAgentSteps                  string                         // steps to run immediately before the agent execution step
+	enginePrerequisites            map[string]enginePrerequisites // definition-local runtimes and pinned pre-agent-steps
+	activationJobOmitted           bool                           // set when compilation emits no activation job; detection then has no trusted prompt
+	PostSteps                      string                         // steps to run after AI execution
 	RunsOn                         string
 	AgentImageRunner               string // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
 	RunsOnSlim                     string // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)
@@ -105,7 +105,6 @@ type WorkflowData struct {
 	DriveMemoryConfig              *DriveMemoryConfig              // parsed drive-memory configuration
 	CommentMemoryConfig            *CommentMemoryConfig            // parsed tools.comment-memory configuration
 	RepoMemoryConfig               *RepoMemoryConfig               // parsed repo-memory configuration
-	Runtimes                       map[string]any                  // runtime version overrides from frontmatter
 	ToolsTimeout                   string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ToolsStartupTimeout            string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	Features                       map[string]any                  // feature flags and configuration options from frontmatter (supports bool and string values)
@@ -131,7 +130,6 @@ type WorkflowData struct {
 	IsEvalsRun                     bool                            // true when this WorkflowData is used for eval execution (separate from agent and detection runs)
 	EngineConfigSteps              []map[string]any                // steps returned by engine.RenderConfig — prepended before execution steps
 	ServicePortExpressions         string                          // comma-separated ${{ job.services['<id>'].ports['<port>'] }} expressions for AWF --allow-host-service-ports
-	RunInstallScripts              bool                            // true when runtimes.node.run-install-scripts: true is set (main workflow and/or imports); omits script suppression on generated Node.js runtime and engine npm install steps
 	Experiments                    map[string][]string             // A/B testing experiments: maps experiment name to variant list (from frontmatter)
 	ExperimentConfigs              map[string]*ExperimentConfig    // Full A/B experiment metadata (populated alongside Experiments)
 	ExperimentsStorage             ExperimentStorageMode           // "cache", "repo" (default), or opt-in "broker"; controls experiment persistence
