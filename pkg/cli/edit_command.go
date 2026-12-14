@@ -30,6 +30,9 @@ The workflow-id may be a workflow name, a Markdown filename, or a path. Changes 
 validated before writing. Workflows managed by a source: declaration can be edited
 locally; by default, future updates will merge in those local changes (use gh aw update --no-merge to replace them with the upstream version).
 
+Use a positional "path: value" assignment, or use --set, --add, and --remove with
+"path=value". --unset takes a path without a value.
+
 Edits that change nothing leave the workflow untouched. When frontmatter does change it is
 re-serialized, so YAML comments, key ordering, and quoting styles are not preserved.
 

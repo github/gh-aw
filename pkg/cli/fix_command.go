@@ -59,7 +59,8 @@ The command will:
   2. Apply relevant codemods to fix issues.
   3. Report what was changed in each file.
 
-Without --write (dry-run mode), no files are modified. With --write, the command performs
+Without --write (dry-run mode), no files are modified. --dry-run also prevents writes
+when combined with --write. With --write and without --dry-run, the command performs
 all steps and additionally:
   4. Writes updated files back to disk.
   5. Delete deprecated .github/aw/schemas/agentic-workflow.json file if it exists.
@@ -81,6 +82,7 @@ all steps and additionally:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			listCodemods, _ := cmd.Flags().GetBool("list-codemods")
 			write, _ := cmd.Flags().GetBool("write")
+			dryRun, _ := cmd.Flags().GetBool("dry-run")
 			verbose, _ := cmd.Flags().GetBool("verbose")
 			dir, _ := cmd.Flags().GetString("dir")
 			disabledCodemods, _ := cmd.Flags().GetStringSlice("disable-codemod")
@@ -89,11 +91,12 @@ all steps and additionally:
 				return listAvailableCodemods()
 			}
 
-			return runFixCommand(cmd.Context(), args, write, verbose, dir, disabledCodemods, false)
+			return runFixCommand(cmd.Context(), args, write && !dryRun, verbose, dir, disabledCodemods, false)
 		},
 	}
 
 	cmd.Flags().Bool("write", false, "Write changes to files (without this flag, no changes are made)")
+	cmd.Flags().Bool("dry-run", false, "Preview changes without writing files (overrides --write)")
 	cmd.Flags().Bool("list-codemods", false, "List all available codemods and exit")
 	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
 	cmd.Flags().StringSlice("disable-codemod", nil, "Disable specific codemod IDs during the fix step (repeatable)")

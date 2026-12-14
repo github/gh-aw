@@ -82,7 +82,7 @@ const (
 	EngineFlagOverrideUsage = "Override AI engine (" + engineFlagHelpList + ")"
 	EngineFlagFilterUsage   = "Filter logs by AI engine (" + engineFlagHelpList + ")"
 	repoHostUsage           = "Target repository ([HOST/]owner/repo format)"
-	repoNoHostUsage         = "Target repository (owner/repo format only; GHES host prefixes are not supported)"
+	repoNoHostUsage         = "Target repository (owner/repo format only; GHES host prefixes are not supported; select the host separately with GH_HOST)"
 )
 
 // addEngineFlag adds the --engine/-e flag to a command.
