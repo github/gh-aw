@@ -35,6 +35,7 @@ func TestCompileWorkflowCrossWorkflowReads(t *testing.T) {
 		{"missing-runtime", "", "{{#runtime-import absent.lock.yml}}", ""},
 		{"runtime", "", "{{#runtime-import .github/workflows/receiver.lock.yml:1-2}}", ""},
 		{"nested-runtime", "", "{{#runtime-import nested.md}}", "secrets.PRIVATE"},
+		{"hash-only", "inlined-imports: false\n", "<!-- {{#runtime-import receiver.lock.yml}} -->", ""},
 	} {
 		file := tc.name + ".md"
 		writeWorkflowFile(t, dir, file, "---\non: workflow_dispatch\n"+tc.config+"---\nRun the task.\n"+tc.prompt)
@@ -50,6 +51,27 @@ func TestCompileWorkflowCrossWorkflowReads(t *testing.T) {
 			require.True(t, c.ReadOtherWorkflow())
 		})
 	}
+	t.Run("standalone", func(t *testing.T) {
+		t.Parallel()
+		standalone := makeTestWorkflowsDir(t)
+		writeWorkflowFile(t, standalone, "ordinary.md", "---\non: workflow_dispatch\n---\nRun the task.\n")
+		c := NewCompiler(WithNoEmit(true))
+		require.NoError(t, c.CompileWorkflow(filepath.Join(standalone, "ordinary.md")))
+		require.False(t, c.ReadOtherWorkflow())
+	})
+}
+
+func TestCrossWorkflowReadsThroughRuntimeImportSymlink(t *testing.T) {
+	dir := makeTestWorkflowsDir(t)
+	require.NoError(t, os.Symlink("worker.lock.yml", filepath.Join(dir, "alias.txt")))
+	writeWorkflowFile(t, dir, "caller.md", "---\non: workflow_dispatch\n---\n{{#runtime-import alias.txt}}")
+	path := filepath.Join(dir, "caller.md")
+	c := NewCompiler(WithNoEmit(true))
+	require.NoError(t, c.CompileWorkflow(path))
+	require.True(t, c.ReadOtherWorkflow(), "dangling link to a missing lock")
+	writeWorkflowFile(t, dir, "worker.lock.yml", "value: ${{ secrets.PRIVATE }}")
+	require.ErrorContains(t, c.CompileWorkflow(path), "secrets.PRIVATE")
+	require.True(t, c.ReadOtherWorkflow(), "stale lock reached through an alias")
 }
 
 func TestCrossWorkflowReadsReset(t *testing.T) {

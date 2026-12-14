@@ -58,9 +58,26 @@ func (c *Compiler) ReadOtherWorkflow() bool {
 }
 
 func (reads *workflowReadRecorder) recordRuntimeImport(path string) {
+	if reads.read {
+		return
+	}
 	if strings.HasSuffix(path, ".lock.yml") {
 		reads.read = true
+		return
 	}
+	// Readlink also sees a direct alias before its target has been emitted.
+	if target, err := os.Readlink(path); err == nil {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			target = resolved
+		}
+		reads.read = strings.HasSuffix(target, ".lock.yml")
+	}
+}
+
+// Hashing scans raw Markdown, including imports skipped by prompt validation.
+func (reads *workflowReadRecorder) readHashFile(path string) ([]byte, error) {
+	reads.recordRuntimeImport(path)
+	return parser.DefaultFileReader(path)
 }
 
 // findWorkflowFileResult holds the result of finding a workflow file
