@@ -296,7 +296,6 @@ imports:
   - shared/otlp.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: review_decision_consistent
     question: Did the agent either post a Test Quality Score with an APPROVE or REQUEST_CHANGES decision that matches the tests and guideline violations it flagged, call report_incomplete (not noop) when pre-fetch data was unavailable, or call noop with a scope reason the workflow's act-vs-noop rubric allows (no changed or only unsupported-language test files, or no behavioral test change and no hard violation)? Return UNKNOWN when the output records a skip-if-decision no-op before agent execution.

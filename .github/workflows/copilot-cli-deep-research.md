@@ -68,8 +68,6 @@ tools:
     - "*.json"
     - "*.md"
     max-file-size: 204800
-features:
-  gh-aw-detection: true
 evals:
   - id: issue-created
     question: Did the agent create a research issue with Copilot CLI findings?

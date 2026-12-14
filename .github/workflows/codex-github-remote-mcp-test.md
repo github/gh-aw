@@ -21,8 +21,6 @@ tools:
 timeout-minutes: 5
 strict: true
 
-features:
-  gh-aw-detection: true
 sandbox:
   agent:
 

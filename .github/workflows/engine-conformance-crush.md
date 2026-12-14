@@ -10,8 +10,6 @@ strict: true
 inlined-imports: true
 timeout-minutes: 10
 max-ai-credits: 5
-features:
-  gh-aw-detection: false
 model: copilot/gpt-5.6-luna
 engine:
   id: crush

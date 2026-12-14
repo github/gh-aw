@@ -204,7 +204,6 @@ evals:
     question: Was a unified security observability report created combining both data sources?
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

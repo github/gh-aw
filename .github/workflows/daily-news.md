@@ -325,8 +325,6 @@ imports:
   - shared/trends.md
   - shared/otlp.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 evals:
   - id: digest-generated
     question: Did the workflow analyze the prefetched repository activity and generate a coherent daily news digest?

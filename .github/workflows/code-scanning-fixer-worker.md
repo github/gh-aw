@@ -67,7 +67,6 @@ pre-agent-steps:
 timeout-minutes: 50
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: alerts_analyzed
     question: Did the agent analyze the assigned cluster's alerts and either produce one remediation or cancel the Claim with a stated reason?

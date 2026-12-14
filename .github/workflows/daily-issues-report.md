@@ -64,8 +64,6 @@ imports:
 
   - shared/otlp.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 evals:
   - id: report-generated
     question: Did the workflow analyze the prefetched issues data and generate a clustered daily issues report with metrics and trends?

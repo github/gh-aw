@@ -70,8 +70,6 @@ strict: true
 imports:
   - shared/otlp.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 evals:
   - id: spec_updates_reviewed
     question: Did the agent review AWF specification and compiler updates for features that should be surfaced in gh-aw?

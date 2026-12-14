@@ -117,8 +117,6 @@ mcp-scripts:
       } finally {
         db.close();
       }
-features:
-  gh-aw-detection: true
 evals:
   - id: instruction_file_optimized
     question: Did the agent apply caveman optimization to an instruction file in .github/aw or .github/agents?

@@ -33,8 +33,6 @@ imports:
       expires: 3d
   - uses: shared/aw-logs-24h-fetch-setup.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 evals:
   - id: detection_runs_analyzed
     question: Did the agent analyze detection jobs for workflow misconfiguration and performance differences?

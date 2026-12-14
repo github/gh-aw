@@ -69,8 +69,6 @@ safe-outputs:
     run-success: "🎯 [{workflow_name}]({run_url}) Crush delivered."
     run-failure: "⚠️ [{workflow_name}]({run_url}) {status}. Crush encountered unexpected challenges..."
 timeout-minutes: 15
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

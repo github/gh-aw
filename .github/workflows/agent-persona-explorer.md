@@ -60,8 +60,6 @@ imports:
 
   - shared/otlp.md
   - shared/graders.md
-features:
-  gh-aw-detection: true
 evals:
   - id: personas_generated
     question: Did the agent generate software personas for exploring skill-guided behavior?
