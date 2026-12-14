@@ -209,7 +209,7 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 }
 
 func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
-	gradersEnv, err := graderEnvironment(data.Graders)
+	gradersEnv, err := graderEnvironment(&data.Slices.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
 	}

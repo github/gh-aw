@@ -177,6 +177,8 @@ type Definition struct {
 // configuration. Built-ins run in conclusion; executable JavaScript runs in the
 // downstream graders job.
 type Resolved struct {
+	// MainConfigured distinguishes an explicit graders: {} from defaults or imports alone.
+	MainConfigured bool
 	// Graders is the map of grader ID to definition.
 	Graders map[string]*Definition
 }
@@ -246,10 +248,6 @@ func Decode(section any) (Config, error) {
 	m, ok := section.(map[string]any)
 	if !ok {
 		return Config{}, errors.New("graders must be a map of grader IDs to configuration objects (or {} for all built-in defaults). Example:\ngraders:\n  tool-success-rate:\n    enabled: true")
-	}
-
-	if len(m) == 0 {
-		return Config{}, nil
 	}
 
 	cfg := Config{
@@ -364,7 +362,8 @@ func Resolve(main Config, imports []Config) (Resolved, error) {
 	}
 
 	resolved := Resolved{
-		Graders: make(map[string]*Definition, len(DefaultIDs)),
+		MainConfigured: main.Entries != nil,
+		Graders:        make(map[string]*Definition, len(DefaultIDs)),
 	}
 	for _, id := range DefaultIDs {
 		resolved.Graders[id] = builtinDefFromMeta(builtinMetaByID[id])

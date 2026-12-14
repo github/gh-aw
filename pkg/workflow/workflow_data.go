@@ -120,7 +120,6 @@ type WorkflowData struct {
 	ActionPinSourceVersions        map[string]string               // inline labels for frontmatter steps already pinned by SHA
 	ContainerPinMappings           map[string]string               // container-pin redirect table from aw.json container_pins: maps source image → replacement image
 	GHES                           bool                            // select action versions compatible with GitHub Enterprise Server
-	Graders                        *GradersConfig                  // Deterministic graders configuration parsed from frontmatter graders field
 }
 
 // PinContext returns an actionpins.PinContext backed by this WorkflowData's
