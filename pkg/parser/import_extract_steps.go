@@ -25,15 +25,6 @@ func validateImportedEnvConflicts(seen map[string]string, fm map[string]any, imp
 	return nil
 }
 
-func (acc *importAccumulator) extractOrderedStepFields(fm map[string]any) {
-	acc.appendYAMLBuilderField(fm, "steps", &acc.stepsBuilder)
-	if preAgentStepsContent, err := extractYAMLFieldFromMap(fm, "pre-agent-steps"); err == nil && preAgentStepsContent != "" {
-		acc.preAgentStepsBuilder.WriteString(preAgentStepsContent + "\n")
-	}
-	if postStepsContent, err := extractYAMLFieldFromMap(fm, "post-steps"); err == nil && postStepsContent != "" {
-		acc.postStepsBuilder.WriteString(postStepsContent + "\n")
-	}
-}
 func computeImportRelPath(fullPath, importPath string) string {
 	normalizedFullPath := filepath.ToSlash(fullPath)
 	if idx := strings.LastIndex(normalizedFullPath, "/.github/"); idx >= 0 {

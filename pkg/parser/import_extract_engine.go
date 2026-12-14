@@ -3,7 +3,6 @@ package parser
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 )
 
 // extractEngineConfig extracts engine-related settings from the imported frontmatter map
@@ -125,12 +124,4 @@ func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath stri
 			parserLog.Printf("Extracted engine.mcp.session-timeout from import %s: %s", fullPath, stStr)
 		}
 	}
-}
-
-func (acc *importAccumulator) appendYAMLBuilderField(fm map[string]any, field string, builder *strings.Builder) {
-	content, err := extractYAMLFieldFromMap(fm, field)
-	if err != nil || content == "" {
-		return
-	}
-	builder.WriteString(content + "\n")
 }
