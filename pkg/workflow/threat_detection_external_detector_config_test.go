@@ -40,6 +40,9 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 						},
 					},
 					Slices: FeatureSlices{
+						Network: NetworkPermissions{
+							Allowed: []string{"main-provider.example.com"},
+						},
 						ModelPolicy: modelpolicy.Resolved{
 							Aliases: map[string][]string{
 								"sonnet":     {"main-only-model"},
@@ -57,9 +60,6 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 							},
 						},
 					},
-					Slices: FeatureSlices{Network: NetworkPermissions{
-						Allowed: []string{"main-provider.example.com"},
-					}},
 				}
 				originalEnv := maps.Clone(data.EngineConfig.Env)
 				detectionData := buildExternalDetectorWorkflowData(data, detectionEngine)
