@@ -196,6 +196,7 @@ func (e *BehaviorDefinedEngine) buildBehaviorDefinedExecutionStep(exec *EngineEx
 		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
 	filteredEnv := FilterEnvForSecrets(env, e.getRequiredSecretNamesForBackend(workflowData, backend))
+	addEnclaveGatewayKeyToEnv(filteredEnv, workflowData)
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
 	return GitHubActionStep(FormatStepWithCommandAndEnv(stepLines, wrapAgentExecutionCommand(command), filteredEnv))
 }

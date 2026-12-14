@@ -100,7 +100,6 @@ safe-outputs:
 timeout-minutes: 15
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: labels-applied
     question: Did the agent apply at least one label to an unlabeled issue, or correctly call noop when no unlabeled issues were found?

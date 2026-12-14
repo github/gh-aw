@@ -54,8 +54,6 @@ safe-outputs:
     run-success: "🐍 [{workflow_name}]({run_url}) Pydantic AI delivered."
     run-failure: "⚠️ [{workflow_name}]({run_url}) {status}. Pydantic AI encountered unexpected challenges..."
 timeout-minutes: 10
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

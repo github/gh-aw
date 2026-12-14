@@ -75,7 +75,6 @@ tools:
 tracker-id: daily-doc-updater
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: docs_reviewed
     question: Did the agent review documentation and identify whether updates are needed based on recent code changes?

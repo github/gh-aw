@@ -83,8 +83,6 @@ safe-outputs:
   noop:
 timeout-minutes: 10
 strict: true
-features:
-  gh-aw-detection: false
 ---
 
 # Built-in Ledger Integration Smoke Test

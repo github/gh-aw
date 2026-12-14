@@ -57,7 +57,6 @@ imports:
   - shared/reporting.md
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 evals:
   - id: failures_analyzed
     question: Did the agent analyze agentic workflow failures and regressions using Sentry traces?

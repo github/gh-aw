@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/github/gh-aw/pkg/actionpins"
 	"github.com/github/gh-aw/pkg/gitutil"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
@@ -506,13 +507,20 @@ func resolveAdvisoryActionVersion(action, ref, comment string, cache *ActionCach
 		return "", "imprecise version comment and no " + CacheFileName
 	}
 	entries := cache.findEntriesBySHA(action, ref)
-	if baseRepo := gitutil.ExtractBaseRepo(action); !strings.EqualFold(action, baseRepo) {
+	baseRepo := gitutil.ExtractBaseRepo(action)
+	if !strings.EqualFold(action, baseRepo) {
 		entries = append(entries, cache.findEntriesBySHA(baseRepo, ref)...)
 	}
 	var precise []ActionCacheEntry
 	for _, entry := range entries {
 		if isPreciseAdvisoryVersion(entry.Version) {
 			precise = append(precise, entry)
+		} else if strings.EqualFold(entry.Version, ref) {
+			// GHES metadata is keyed by commit; the built-in pin verifies its version.
+			if pin, ok := actionpins.ResolveGHESActionPin(strings.ToLower(baseRepo)); ok && strings.EqualFold(extractSHAFromPinnedRef(pin), ref) {
+				_, entry.Version, _ = strings.Cut(pin, " # ")
+				precise = append(precise, entry)
+			}
 		}
 	}
 	if isPreciseAdvisoryVersion(comment) {

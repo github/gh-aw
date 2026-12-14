@@ -35,8 +35,6 @@ safe-outputs:
     operation: append
   threat-detection: {}
 timeout-minutes: 20
-features:
-  gh-aw-detection: true
 network:
   allowed:
     - defaults

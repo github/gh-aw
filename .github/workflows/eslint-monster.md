@@ -11,9 +11,6 @@ permissions:
   discussions: read
   pull-requests: read
 
-features:
-  gh-aw-detection: true
-
 tracker-id: eslint-monster
 model: router/economy
 engine:

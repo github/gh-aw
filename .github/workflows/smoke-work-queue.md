@@ -55,8 +55,6 @@ jobs:
           grep -Eq '"type"[[:space:]]*:[[:space:]]*"noop"' /tmp/gh-aw/safeoutputs.jsonl
 timeout-minutes: 10
 strict: true
-features:
-  gh-aw-detection: false
 ---
 
 # Work Queue Smoke Test

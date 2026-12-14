@@ -61,8 +61,6 @@ tools:
     - default
     - actions
 tracker-id: ab-testing-advisor
-features:
-  gh-aw-detection: true
 evals:
   - id: experiment_issue_created
     question: Did the agent implement a validated A/B experiment campaign pull request for a selected workflow?

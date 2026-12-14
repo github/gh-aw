@@ -10,8 +10,6 @@ evals:
 imports:
   - shared/pr-safe-output-defaults.md
   - shared/graders.md
-features:
-  gh-aw-detection: true
 max-ai-credits: 500
 name: Archivx — Workflow Visualizer
 "on":

@@ -51,9 +51,14 @@ func handlerSupportsPerHandlerGitHubAppToken(handlerKey string) bool {
 	return supported
 }
 
-// handlerRegistry maps handler names to their builder functions.
-// Each entry is keyed by the handler name used in GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG
-// and returns a config map (nil means the handler is disabled).
-var handlerRegistry = map[string]handlerBuilder{
-	"create_report_incomplete_issue": buildReportIncompleteIssue,
+const reportIncompleteIssueHandlerName = "create_report_incomplete_issue"
+
+func runtimeSafeOutputBuilders(yield func(string, handlerBuilder) bool) {
+	for _, handler := range safeOutputHandlers {
+		if !yield(handler.ToolName, handler.typed.build) {
+			return
+		}
+	}
+	// This downstream action belongs to report-incomplete, not a separate tool.
+	yield(reportIncompleteIssueHandlerName, buildReportIncompleteIssue)
 }

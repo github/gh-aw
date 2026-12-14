@@ -256,7 +256,7 @@ func TestTokenBrokerGitHubCheckoutAndOverrides(t *testing.T) {
 	data, output, jobs := compileGitHubBrokerTest(t, "safe-outputs:\n  token-broker: true\n  threat-detection: false\n  create-pull-request:\n  update-issue:\n    github-token: ${{ secrets.ISSUE_TOKEN }}\n")
 	assertGitHubBrokerConsumer(t, jobs["safe_outputs"], "safe-outputs-app-token")
 	assert.Contains(t, output, "token: ${{ steps.safe-outputs-app-token.outputs.token }}")
-	assert.Equal(t, "${{ secrets.ISSUE_TOKEN }}", handlerRegistry["update_issue"](data.SafeOutputs)["github-token"])
+	assert.Equal(t, "${{ secrets.ISSUE_TOKEN }}", runtimeSafeOutputBuilder("update_issue")(data.SafeOutputs)["github-token"])
 	token, custom := resolvePRCheckoutToken(data.SafeOutputs, nil)
 	assert.True(t, custom)
 	assert.Equal(t, "${{ steps.safe-outputs-app-token.outputs.token }}", token)

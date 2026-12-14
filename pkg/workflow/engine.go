@@ -63,6 +63,8 @@ type EngineConfig struct {
 	Driver             string // Custom driver script filename or command. For the copilot engine (engine.driver), supports .js/.cjs/.mjs (Node.js), .py (Python), .ts/.mts (TypeScript), .rb (Ruby), or a bare command name. For the pi engine (engine.driver), supports .js/.cjs/.mjs or a bare basename resolved from the setup-action directory.
 	InlineDriver       *InlineEngineDriver
 	Env                map[string]string
+	Features           map[string]any
+	featuresError      error
 	Auth               *EngineAuthConfig // Engine-level auth config (mapped to AWF_AUTH_* env vars for API proxy sidecar auth)
 	Config             string
 	Args               []string
@@ -650,6 +652,7 @@ func parseNonEmptyAuthDefinition(authObj map[string]any) *AuthDefinition {
 }
 
 func applyInlineEngineFields(config *EngineConfig, engineObj map[string]any) {
+	applyEngineFeaturesField(config, engineObj)
 	applyEngineDurableField(config, engineObj)
 	applyEngineCooldownField(config, engineObj)
 	applyEngineBareField(config, engineObj)
@@ -675,6 +678,7 @@ func extractReferencedEngineConfig(engineObj map[string]any, topLevelModel strin
 }
 
 func applyReferencedEngineFields(config *EngineConfig, engineObj map[string]any) {
+	applyEngineFeaturesField(config, engineObj)
 	applyEngineDurableField(config, engineObj)
 	applyEngineCooldownField(config, engineObj)
 	applyEngineProviderFields(config, engineObj)
@@ -698,6 +702,17 @@ func applyReferencedEngineFields(config *EngineConfig, engineObj map[string]any)
 	applyEngineMCPField(config, engineObj)
 	applyEngineExtensionsField(config, engineObj)
 	applyEngineBooleanFields(config, engineObj)
+}
+
+func applyEngineFeaturesField(config *EngineConfig, engineObj map[string]any) {
+	if value, exists := engineObj["features"]; exists {
+		features, ok := value.(map[string]any)
+		if !ok {
+			config.featuresError = fmt.Errorf("engine.features must be an object, got %T", value)
+			return
+		}
+		config.Features = maps.Clone(features)
+	}
 }
 
 func applyEngineModelRoutingField(config *EngineConfig, engineObj map[string]any) {

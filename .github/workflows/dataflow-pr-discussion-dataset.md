@@ -179,7 +179,6 @@ evals:
 
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 ---
 
 {{#if experiments.caveman_mode == 'yes' }}

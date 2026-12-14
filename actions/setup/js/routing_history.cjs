@@ -22,7 +22,10 @@ const { isSavedConclusion } = require("./routing_save_guard.cjs");
 const DAY_SECONDS = 86400;
 const MEMORY_RUNS = 50;
 const MEMORY_SECONDS = 60 * DAY_SECONDS;
-const UNEXPLAINED_WINDOW = 50;
+const UNEXPLAINED_WINDOW = 10;
+// v3 branches written before the window shrank hold up to 50 entries; readers still accept them,
+// evaluate only the newest UNEXPLAINED_WINDOW, and the next save trims them.
+const UNEXPLAINED_WINDOW_READ_LIMIT = 50;
 const PRIOR_WINS = 4.5;
 const PRIOR_LOSSES = 0.5;
 const CAP = 0.999;
@@ -380,6 +383,31 @@ function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
 }
 
 /**
+ * Whether a persisted `unexplained_window` is well formed: strictly ascending run numbers above
+ * `resetAfterRun`, at most UNEXPLAINED_WINDOW_READ_LIMIT entries, every charge inside `runs`, and
+ * no retired `unverified` key.
+ * @param {any} win
+ * @param {number} resetAfterRun
+ * @returns {boolean}
+ */
+function isValidUnexplainedWindow(win, resetAfterRun) {
+  const validAscUnique = (/** @type {unknown} */ list) => Array.isArray(list) && list.length <= UNEXPLAINED_WINDOW_READ_LIMIT && list.every((n, i) => Number.isSafeInteger(n) && n > 0 && n > resetAfterRun && (i === 0 || n > list[i - 1]));
+  if (!Number.isSafeInteger(resetAfterRun) || resetAfterRun < 0) return false;
+  if (win === null || typeof win !== "object" || Array.isArray(win) || hasRetiredUnexplainedUnverified(win)) return false;
+  if (!validAscUnique(win.runs) || !validAscUnique(win.charged)) return false;
+  const runSet = new Set(win.runs);
+  return win.charged.every((/** @type {number} */ n) => runSet.has(n));
+}
+
+/**
+ * The active window (newest UNEXPLAINED_WINDOW runs and their charges) of a persisted state.
+ * @param {Pick<HistoryState, "reset_after_run" | "unexplained_window">} state
+ */
+function activeUnexplainedWindow(state) {
+  return finalizeUnexplainedWindow(initUnexplainedWindow(state), state.reset_after_run, UNEXPLAINED_WINDOW);
+}
+
+/**
  * Apply one finished run. Returns the new state and the lines to append to runs.jsonl; the
  * inputs are not modified.
  * @param {HistoryState} input
@@ -658,11 +686,13 @@ function applyRun(input, runs, run, options = {}) {
 module.exports = {
   BOUNDS,
   NOTES,
+  activeUnexplainedWindow,
   applyRun,
   averages,
   counts,
   editScope,
   emptyState,
+  isValidUnexplainedWindow,
   lastOkOf,
   memory,
   rate,
