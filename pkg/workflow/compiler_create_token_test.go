@@ -80,6 +80,21 @@ func TestCreateTokenJobBindings(t *testing.T) {
 	}
 }
 
+func TestCreateTokenPreservesAllReadExclusions(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.jobManager = NewJobManager()
+	job := &Job{Name: "custom", Steps: []string{"      - id: create-token\n        uses: actions/create-github-app-token@v2\n"}}
+	require.NoError(t, compiler.extractCustomJobCoreProperties(job, job.Name, map[string]any{
+		"permissions": map[string]any{"all": "read"},
+	}))
+	require.NoError(t, compiler.jobManager.AddJob(job))
+	require.NoError(t, compiler.wireCreateTokenJobs(nil))
+	block := job.Permissions.RenderToYAML()
+	assert.Contains(t, block, "contents: read")
+	assert.Contains(t, block, "id-token: write")
+	assert.NotContains(t, block, "discussions:")
+}
+
 func TestCreateTokenNonMintingJobUnchanged(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.jobManager = NewJobManager()

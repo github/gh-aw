@@ -87,10 +87,13 @@ type Job struct {
 }
 
 func (job *Job) ensurePermissions() *Permissions {
-	// Later augmentations historically replaced the initial block in standard layout.
+	// Augment the scopes the initial job would emit, not the broader "all"
+	// defaults. An empty block contributes no grants to an additive merge.
 	job.permissionLayout = standardPermissions
-	if job.Permissions == nil {
+	if job.Permissions == nil || job.Permissions.isExplicitEmpty() {
 		job.Permissions = NewPermissions()
+	} else if job.Permissions.hasAll {
+		job.Permissions = job.Permissions.forJob()
 	}
 	return job.Permissions
 }
