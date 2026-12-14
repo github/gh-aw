@@ -284,7 +284,7 @@ func shouldDowngradeDefaultToolsetPermissionError(githubTool *GitHubToolConfig) 
 
 // generateAndValidateYAML generates GitHub Actions YAML and validates
 // the output size and format.
-func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath string, lockFile string) (string, []string, []string, error) { //nolint:largefunc // Existing YAML generation and validation remains centralized.
+func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownPath, lockFile string, output workflowOutput) (string, []string, []string, error) { //nolint:largefunc // Existing YAML generation and validation remains centralized.
 	if !c.compileState.active {
 		c.compileState = compileState{
 			active:          true,
@@ -332,7 +332,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	if err := c.validateExpressionSizes(yamlContent); err != nil {
 		// Store error first so we can write invalid YAML before returning
 		formattedErr := formatCompilerError(markdownPath, "error", fmt.Sprintf("expression size validation failed: %v", err), err)
-		c.writeInvalidWorkflowYAML(lockFile, yamlContent, "Invalid workflow YAML written to: ")
+		output.writeInvalid(lockFile, yamlContent, "Invalid workflow YAML written to: ")
 		return "", nil, nil, formattedErr
 	}
 
@@ -400,7 +400,10 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		diagnosticErr := &threatDetectionDiagnosticError{Rule: "CTR-006", Err: templateErr}
 		templateErr = formatCompilerError(markdownPath, "error", diagnosticErr.Error(), diagnosticErr)
 	} else {
-		templateErr = c.validateTemplateInjection(yamlContent, lockFile, markdownPath, parsedWorkflow)
+		templateErr = validateTemplateInjection(yamlContent, markdownPath, parsedWorkflow)
+		if templateErr != nil {
+			output.writeInvalid(lockFile, yamlContent, "Workflow with template injection risks written to: ")
+		}
 	}
 	if templateErr != nil {
 		if !isThreatDetectionDiagnosticSuppressed(templateErr, workflowData.ParsedFrontmatter.ThreatDetectionSuppressions, time.Now()) {
@@ -436,7 +439,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 			// Store error first so we can write invalid YAML before returning
 			formattedErr := formatCompilerErrorWithPosition(markdownPath, fieldLine, 1, "error",
 				fmt.Sprintf("invalid workflow: %v", schemaErr), schemaErr)
-			c.writeInvalidWorkflowYAML(lockFile, yamlContent, "Invalid workflow YAML written to: ")
+			output.writeInvalid(lockFile, yamlContent, "Invalid workflow YAML written to: ")
 			return "", nil, nil, formattedErr
 		}
 
@@ -478,61 +481,78 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	return yamlContent, bodySecrets, bodyActions, nil
 }
 
-// writeWorkflowOutput writes the compiled workflow to the lock file
-// and handles console output formatting.
-func (c *Compiler) writeWorkflowOutput(lockFile, yamlContent string, markdownPath string) error {
-	if c.verificationYAML != nil {
-		*c.verificationYAML = yamlContent
+// A host selects one sink for both successful output and validation failures.
+type workflowOutput interface {
+	writeLock(lockFile, yamlContent string) (displaySize string, err error)
+	writeInvalid(lockFile, yamlContent, message string)
+}
+
+type memoryWorkflowOutput struct{ yaml string }
+
+func (out *memoryWorkflowOutput) writeLock(_ string, yamlContent string) (string, error) {
+	out.yaml = yamlContent
+	return "", nil
+}
+
+func (*memoryWorkflowOutput) writeInvalid(_, _, _ string) {}
+
+type fileWorkflowOutput struct{}
+
+func (fileWorkflowOutput) writeLock(lockFile, yamlContent string) (string, error) {
+	workflowLog.Printf("Writing output to: %s", lockFile)
+	existing, err := os.ReadFile(lockFile)
+	if err == nil && normalizeHeredocDelimiters(string(existing)) == normalizeHeredocDelimiters(yamlContent) {
+		workflowLog.Print("Lock file content unchanged - skipping write to preserve timestamp")
+	} else {
+		if err := os.WriteFile(lockFile, []byte(yamlContent), constants.FilePermPublic); err != nil {
+			return "", formatCompilerError(lockFile, "error", fmt.Sprintf("failed to write lock file: %v", err), err)
+		}
+		workflowLog.Print("Lock file written successfully")
 	}
-	// Write to lock file (unless noEmit is enabled)
+
+	info, err := os.Stat(lockFile)
+	if err != nil {
+		workflowLog.Printf("Could not determine lock file size: %v", err)
+		return "", nil
+	}
+	size := console.FormatFileSize(info.Size())
+	if info.Size() > MaxLockFileSize {
+		warningMsg := fmt.Sprintf("Generated lock file size (%s) exceeds recommended maximum size (%s)", size, console.FormatFileSize(MaxLockFileSize))
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warningMsg))
+	}
+	return size, nil
+}
+
+func (fileWorkflowOutput) writeInvalid(lockFile, yamlContent, message string) {
+	invalidFile := strings.TrimSuffix(lockFile, ".lock.yml") + ".invalid.yml"
+	if err := os.WriteFile(invalidFile, []byte(yamlContent), constants.FilePermPublic); err != nil {
+		workflowLog.Printf("Failed to write invalid workflow YAML: %v", err)
+		return
+	}
+	fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(message+console.ToRelativePath(invalidFile)))
+}
+
+func (c *Compiler) workflowOutput() workflowOutput {
+	if c.noEmit {
+		return &memoryWorkflowOutput{}
+	}
+	return fileWorkflowOutput{}
+}
+
+func (c *Compiler) writeWorkflowOutput(output workflowOutput, lockFile, yamlContent, markdownPath string) error {
+	size, err := output.writeLock(lockFile, yamlContent)
+	if err != nil {
+		return err
+	}
 	if c.noEmit {
 		workflowLog.Print("Validation completed - no lock file generated (--no-emit enabled)")
-	} else {
-		workflowLog.Printf("Writing output to: %s", lockFile)
-
-		// Check if content has actually changed
-		contentUnchanged := false
-		if existingContent, err := os.ReadFile(lockFile); err == nil {
-			if normalizeHeredocDelimiters(string(existingContent)) == normalizeHeredocDelimiters(yamlContent) {
-				// Content is identical (modulo random heredoc tokens) - skip write to preserve timestamp
-				contentUnchanged = true
-				workflowLog.Print("Lock file content unchanged - skipping write to preserve timestamp")
-			}
-		}
-
-		// Only write if content has changed
-		if !contentUnchanged {
-			if err := os.WriteFile(lockFile, []byte(yamlContent), constants.FilePermPublic); err != nil {
-				return formatCompilerError(lockFile, "error", fmt.Sprintf("failed to write lock file: %v", err), err)
-			}
-			workflowLog.Print("Lock file written successfully")
-		}
-
-		// Validate file size after writing
-		if lockFileInfo, err := os.Stat(lockFile); err == nil {
-			if lockFileInfo.Size() > MaxLockFileSize {
-				lockSize := console.FormatFileSize(lockFileInfo.Size())
-				maxSize := console.FormatFileSize(MaxLockFileSize)
-				warningMsg := fmt.Sprintf("Generated lock file size (%s) exceeds recommended maximum size (%s)", lockSize, maxSize)
-				fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warningMsg))
-			}
-		}
 	}
-
-	// Display success message with file size if we generated a lock file (unless quiet mode)
 	if !c.quiet {
-		if c.noEmit {
-			fmt.Fprintln(os.Stderr, console.FormatSuccessMessageStderr(console.ToRelativePath(markdownPath)))
-		} else {
-			// Get the size of the generated lock file for display
-			if lockFileInfo, err := os.Stat(lockFile); err == nil {
-				lockSize := console.FormatFileSize(lockFileInfo.Size())
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessageStderr(fmt.Sprintf("%s (%s)", console.ToRelativePath(markdownPath), lockSize)))
-			} else {
-				// Fallback to original display if we can't get file info
-				fmt.Fprintln(os.Stderr, console.FormatSuccessMessageStderr(console.ToRelativePath(markdownPath)))
-			}
+		message := console.ToRelativePath(markdownPath)
+		if size != "" {
+			message += " (" + size + ")"
 		}
+		fmt.Fprintln(os.Stderr, console.FormatSuccessMessageStderr(message))
 	}
 	return nil
 }
@@ -558,7 +578,7 @@ func (c *Compiler) writeWorkflowOutput(lockFile, yamlContent string, markdownPat
 // For well-formed compiled workflows (the common case) both scans return false, so
 // no yaml.Unmarshal is needed at all.  A yaml.Unmarshal is only performed when at
 // least one scan detects a potential issue.
-func (c *Compiler) validateTemplateInjection(yamlContent, lockFile, markdownPath string, parsedWorkflow map[string]any) error {
+func validateTemplateInjection(yamlContent, markdownPath string, parsedWorkflow map[string]any) error {
 	var templateErr error
 
 	if parsedWorkflow != nil {
@@ -609,24 +629,9 @@ func (c *Compiler) validateTemplateInjection(yamlContent, lockFile, markdownPath
 
 	if templateErr != nil {
 		diagnosticErr := &threatDetectionDiagnosticError{Rule: "CTR-006", Err: templateErr}
-		// Store error first so we can write invalid YAML before returning
-		formattedErr := formatCompilerError(markdownPath, "error", diagnosticErr.Error(), diagnosticErr)
-		c.writeInvalidWorkflowYAML(lockFile, yamlContent, "Workflow with template injection risks written to: ")
-		return formattedErr
+		return formatCompilerError(markdownPath, "error", diagnosticErr.Error(), diagnosticErr)
 	}
 	return nil
-}
-
-func (c *Compiler) writeInvalidWorkflowYAML(lockFile, yamlContent, message string) {
-	if c.noEmit {
-		return
-	}
-	invalidFile := strings.TrimSuffix(lockFile, ".lock.yml") + ".invalid.yml"
-	if err := os.WriteFile(invalidFile, []byte(yamlContent), constants.FilePermPublic); err != nil {
-		workflowLog.Printf("Failed to write invalid workflow YAML: %v", err)
-		return
-	}
-	fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(message+console.ToRelativePath(invalidFile)))
 }
 
 // readLockFileFromHEAD reads a lock file from git HEAD using the compiler's cached
@@ -660,7 +665,11 @@ func (c *Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath 
 // CompileWorkflowDataWithResult compiles pre-parsed workflow content into GitHub Actions YAML
 // and returns the post-compile results needed by downstream callers (safe update,
 // authorization verification, and SBOM export) without writing them onto workflowData.
-func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
+func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, markdownPath string) (*CompileResult, error) {
+	return c.compileWorkflowData(workflowData, markdownPath, c.workflowOutput())
+}
+
+func (c *Compiler) compileWorkflowData(workflowData *WorkflowData, markdownPath string, output workflowOutput) (*CompileResult, error) { //nolint:largefunc // Existing compilation lifecycle remains centralized.
 	// Track compilation time for performance monitoring
 	startTime := time.Now()
 	defer func() {
@@ -782,7 +791,7 @@ func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	// Generate and validate YAML (also embeds the new gh-aw-manifest in the header).
 	// Returns the collected body secrets and action refs to avoid duplicate scans for
 	// safe update enforcement.
-	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile)
+	yamlContent, bodySecrets, bodyActions, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile, output)
 	if err != nil {
 		// generateAndValidateYAML always returns formatCompilerError results; pass through directly.
 		// If an unformatted error somehow slips through, wrap it with compiler context.
@@ -832,7 +841,7 @@ func (c *Compiler) CompileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	}
 
 	// Write output
-	if err := c.writeWorkflowOutput(lockFile, yamlContent, markdownPath); err != nil {
+	if err := c.writeWorkflowOutput(output, lockFile, yamlContent, markdownPath); err != nil {
 		return nil, err
 	}
 
