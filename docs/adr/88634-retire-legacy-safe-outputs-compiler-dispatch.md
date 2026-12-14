@@ -26,7 +26,7 @@ Make `safeOutputHandlers`, built by `builtinSafeOutputHandlers()` in `pkg/workfl
 
 - Each built-in handler is one row. The row owns config decoding, enablement, merge, runtime config build, constraints, and permissions.
 - Ordering that previously lived in per-field cascades is recorded explicitly on each row as two ranks, `maxOrder` (max-validation order) and `promptOrder` (prompt-section order), set with `orderedSafeOutput`.
-- Runtime lookups go through `runtimeSafeOutputBuilder(name)`. The duplicate `handlerRegistry` map is removed.
+- Runtime config generation uses `runtimeSafeOutputBuilders` to iterate the typed builders, or invokes a row's `typed.build` directly. The duplicate `handlerRegistry` map is removed.
 - Production lookup no longer uses reflection. Field access goes through the typed bindings in `pkg/workflow/safe_output_bindings.go`.
 - Custom safe jobs, inline scripts, memory schemas, and per-target dispatch and call tools stay outside static tool matching. Dispatch and call handlers keep their runtime configuration builders in the table. The secondary `create_report_incomplete_issue` builder remains runtime-only.
 - Tests check built-in config field coverage and match static built-in tools against the embedded MCP schemas in both directions. Reflection is confined to test coverage, not production field lookup.
