@@ -89,13 +89,13 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 
 	// Populate dispatch-workflow file mappings before generating config
 	// This ensures workflow_files is available in the config.json
-	if err := populateDispatchWorkflowFiles(workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
+	if err := populateDispatchWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath, c.getSharedImportCache()); err != nil {
 		return err
 	}
 
 	// Populate call-workflow file mappings before generating config
 	// This ensures workflow_files is available in the config.json
-	populateCallWorkflowFiles(workflowData, c.markdownPath)
+	populateCallWorkflowFiles(&c.workflowReads, workflowData, c.markdownPath)
 
 	safeOutputConfig, err := generateSafeOutputsConfigIfEnabled(workflowData)
 	if err != nil {

@@ -155,7 +155,7 @@ func TestDurableWorkflowID(t *testing.T) {
 			data := &WorkflowData{WorkflowID: test.workflowID, Name: test.workflowName}
 			require.Equal(t, test.want, durableWorkflowID(data))
 			require.Regexp(t, `^[a-zA-Z0-9_-]+$`, durableWorkflowID(data))
-			require.Equal(t, "pi-durable-"+test.want+".json", durableCheckpointName(data))
+			require.Equal(t, "pi-durable-"+test.want+".json", durableCheckpointName(NewMainEngineRun(data)))
 		})
 	}
 }
@@ -221,7 +221,6 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		c.gitRoot = t.TempDir()
 		require.NoError(t, c.engineRegistry.Register(engine))
 		data := *data
-		data.AI = engine.GetID()
 		data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "octo-org/custom-setup-node", ActionVersion: "v9"}}
 		c.attachSharedActionResolver(&data)
 

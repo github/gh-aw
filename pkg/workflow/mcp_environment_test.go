@@ -186,7 +186,7 @@ func TestCollectMCPEnvironmentVariables_CodexEngineIncludesCODEXHOME(t *testing.
 		},
 	}
 	mcpTools := []string{"github"}
-	workflowData := &WorkflowData{AI: "codex"}
+	workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}}
 
 	envVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, false)
 
@@ -206,7 +206,7 @@ func TestCollectMCPEnvironmentVariables_NonCodexEngineExcludesCODEXHOME(t *testi
 
 	for _, engine := range []string{"copilot", "claude", ""} {
 		t.Run("engine="+engine, func(t *testing.T) {
-			workflowData := &WorkflowData{AI: engine}
+			workflowData := &WorkflowData{EngineConfig: &EngineConfig{ID: engine}}
 			envVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, false)
 			assert.NotContains(t, envVars, "CODEX_HOME",
 				"CODEX_HOME should not be set for %s engine", engine)

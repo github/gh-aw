@@ -27,7 +27,7 @@ func TestConclusionStructuralDiffEvidenceIntake(t *testing.T) {
 		{name: "reusable workflow", enabled: true, on: "on:\n  workflow_call:", prefix: "${{ needs.activation.outputs.artifact_prefix }}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{AI: "copilot", Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
+			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Triggers: TriggerSummary{YAML: tc.on}, SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{LSP: lsp.Resolved{StructuralDiffs: tc.enabled}}}
 			job, err := NewCompiler().buildConclusionJob(data, "agent", nil)
 			require.NoError(t, err)
 			require.NotNil(t, job)
@@ -99,7 +99,7 @@ func TestUnifiedSessionAgentArtifactPaths(t *testing.T) {
 			compiler := NewCompiler()
 			engine, err := compiler.getAgenticEngine(id)
 			require.NoError(t, err)
-			data := &WorkflowData{AI: id}
+			data := &WorkflowData{EngineConfig: &EngineConfig{ID: id}}
 			paths := compiler.collectArtifactPaths(data, engine, constants.AgentStdioLogPath, nil)
 			assert.Contains(t, paths, "/tmp/gh-aw/agent-session.jsonl")
 			assert.Contains(t, paths, "/tmp/gh-aw/agent-errors.jsonl")
@@ -136,7 +136,7 @@ func TestUnifiedArtifactConditionallyIncludesOTLPMetricsMirror(t *testing.T) {
 			compiler := NewCompiler()
 			engine, err := compiler.getAgenticEngine("copilot")
 			require.NoError(t, err)
-			data := &WorkflowData{AI: "copilot", Env: tt.env}
+			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Env: tt.env}
 
 			paths := compiler.collectArtifactPaths(data, engine, constants.AgentStdioLogPath, nil)
 
@@ -257,8 +257,8 @@ func TestRuntimeModelMetadataConclusionTransport(t *testing.T) {
 				engine, err := compiler.getAgenticEngine(id)
 				require.NoError(t, err)
 				data := &WorkflowData{
-					AI: id, EngineConfig: &EngineConfig{ID: id},
-					SafeOutputs: &SafeOutputsConfig{},
+					EngineConfig: &EngineConfig{ID: id},
+					SafeOutputs:  &SafeOutputsConfig{},
 				}
 				if routed {
 					data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}
@@ -292,9 +292,9 @@ func TestWorkflowMetadataConclusionTransport(t *testing.T) {
 						compiler.SetGHESCompat(ghes)
 						compiler.configureGHESCompatibility()
 						data := &WorkflowData{
-							AI: id, EngineConfig: &EngineConfig{ID: id},
-							SafeOutputs: &SafeOutputsConfig{},
-							Triggers:    TriggerSummary{YAML: "workflow_dispatch:"},
+							EngineConfig: &EngineConfig{ID: id},
+							SafeOutputs:  &SafeOutputsConfig{},
+							Triggers:     TriggerSummary{YAML: "workflow_dispatch:"},
 						}
 						if reusable {
 							data.Triggers.YAML = "workflow_call:"

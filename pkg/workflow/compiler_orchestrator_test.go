@@ -205,7 +205,7 @@ on: push
 			require.NotNil(t, workflowData)
 
 			// Check engine via AI field (backwards compatibility) or EngineConfig
-			actualEngine := workflowData.AI
+			actualEngine := ResolveEngineID(workflowData)
 			if workflowData.EngineConfig != nil && workflowData.EngineConfig.ID != "" {
 				actualEngine = workflowData.EngineConfig.ID
 			}
@@ -241,7 +241,7 @@ Content
 	require.NotNil(t, workflowData)
 
 	// Engine should be overridden to 'claude' (stored in AI field for backward compatibility)
-	assert.Equal(t, "claude", workflowData.AI, "Engine should be overridden to claude")
+	assert.Equal(t, "claude", ResolveEngineID(workflowData), "Engine should be overridden to claude")
 }
 
 // TestParseWorkflowFile_NetworkPermissions tests network permissions extraction
@@ -682,7 +682,7 @@ Test content
 	assert.Equal(t, "Test Workflow", workflowData.FrontmatterName, "Name should be set")
 	assert.Equal(t, "Test description", workflowData.Description, "Description should be set")
 	assert.Equal(t, "test-source", workflowData.Source, "Source should be set")
-	assert.Equal(t, "copilot", workflowData.AI, "AI engine should be set")
+	assert.Equal(t, "copilot", ResolveEngineID(workflowData), "AI engine should be set")
 	assert.NotNil(t, workflowData.EngineConfig, "EngineConfig should be set")
 	assert.NotNil(t, workflowData.Tools, "Tools should be initialized")
 }

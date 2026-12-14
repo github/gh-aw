@@ -73,8 +73,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	engineID := engine.GetID()
 	if data.EngineConfig != nil && data.EngineConfig.ID != "" {
 		engineID = data.EngineConfig.ID
-	} else if data.AI != "" {
-		engineID = data.AI
+
 	}
 
 	// Model - explicit config or runtime env var via vars context

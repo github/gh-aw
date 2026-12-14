@@ -105,7 +105,7 @@ func TestDetectionCheckoutDisabledAndRuntimeSelection(t *testing.T) {
 func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{Checkout: checkout.Resolved{
 			SkipDefault: true,
 			Entries:     []*CheckoutConfig{{Repository: "${{ needs.select.outputs.repo }}", Path: "target", GitHubApp: &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}}},

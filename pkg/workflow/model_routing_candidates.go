@@ -38,7 +38,7 @@ var modelRoutingEngineNativeProviders = map[string]string{
 	"codex":  "openai/",
 }
 
-func modelRoutingAliasMap(data *WorkflowData) map[string][]string {
+func modelRoutingAliasMap(data *EngineRun) map[string][]string {
 	if data != nil && len(data.Slices.ModelPolicy.Aliases) > 0 {
 		return data.Slices.ModelPolicy.Aliases
 	}
@@ -46,7 +46,7 @@ func modelRoutingAliasMap(data *WorkflowData) map[string][]string {
 }
 
 // workflowProviderModelIDs returns model IDs explicitly declared in the workflow overlay.
-func workflowProviderModelIDs(data *WorkflowData, provider string) map[string]any {
+func workflowProviderModelIDs(data *EngineRun, provider string) map[string]any {
 	if data == nil {
 		return nil
 	}
@@ -75,7 +75,8 @@ func workflowProviderModelIDs(data *WorkflowData, provider string) map[string]an
 // the engine's model family for Claude and Codex. Remaining entries must be GitHub
 // Actions expressions or plausible exact model ids; they are not checked against a
 // live catalogue.
-func resolveModelRoutingCandidateGroups(data *WorkflowData, engineName string) ([]modelRoutingCandidateGroup, error) {
+func resolveModelRoutingCandidateGroups(input engineInput, engineName string) ([]modelRoutingCandidateGroup, error) {
+	data := engineSettings(input)
 	if !isModelRoutingEnabled(data) {
 		return nil, nil
 	}
@@ -457,7 +458,8 @@ func modelPatternsMayOverlap(a, b string) bool {
 // candidates keep their github-copilot/ prefix; native routing.candidateModels are bare
 // model ids or patterns of the routing provider named by apiProxy.routing.provider, while
 // native candidates on the legacy allowlist keep their provider prefix.
-func modelRoutingAWFCandidatesWithCache(data *WorkflowData, engineName string, allowed, blocked []string, cache *ActionCache) ([]string, error) {
+func modelRoutingAWFCandidatesWithCache(input engineInput, engineName string, allowed, blocked []string, cache *ActionCache) ([]string, error) {
+	data := engineSettings(input)
 	modelRoutingCandidatesLog.Printf("Resolving model-routing AWF candidates for engine=%s", engineName)
 	groups, err := resolveModelRoutingCandidateGroups(data, engineName)
 	if err != nil {

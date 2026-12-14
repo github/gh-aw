@@ -74,9 +74,9 @@ func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 
 func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 	data := &WorkflowData{
-		AI:          "copilot",
-		SafeOutputs: &SafeOutputsConfig{},
-		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		SafeOutputs:  &SafeOutputsConfig{},
+		Slices:       FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 	}
 	steps, err := NewCompiler().buildAgentFailureStep(data, "agent", "", "", false)
 	require.NoError(t, err)
@@ -88,7 +88,7 @@ func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {
 	data := &WorkflowData{
 		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}}},
 	}
-	detectionData := buildThreatDetectionWorkflowData(data, "")
+	detectionData := newDetectionBase(data, "", actionPinServices{})
 	assert.False(t, isFirewallEnabled(data))
 	assert.True(t, isFirewallEnabled(detectionData))
 	detection := strings.Join(compiler.buildCopyDetectionFirewallLogsStep(detectionData), "")

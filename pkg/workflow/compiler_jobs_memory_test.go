@@ -24,7 +24,7 @@ func TestJobsWithRepoMemoryDependencies(t *testing.T) {
 	// Create workflow data with repo-memory config
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		RunsOn:          "runs-on: ubuntu-latest",
 		Permissions:     NewPermissionsContentsRead(),
 		FrontmatterHash: strings.Repeat("a", 64),
@@ -100,7 +100,7 @@ func TestJobsWithRepoMemoryWithoutConsolidatedSafeOutputs(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
@@ -142,7 +142,7 @@ func TestJobsWithCacheMemoryDependencies(t *testing.T) {
 	// Create workflow data with cache-memory config
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		RunsOn:          "runs-on: ubuntu-latest",
 		Permissions:     NewPermissionsContentsRead(),
 		FrontmatterHash: strings.Repeat("a", 64),
@@ -216,7 +216,7 @@ func TestUpdateCacheMemoryJobHasWorkflowIDEnv(t *testing.T) {
 	data := &WorkflowData{
 		Name:            "Test Workflow",
 		WorkflowID:      "daily-repo-status",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
@@ -269,7 +269,7 @@ func TestUpdateCacheMemoryJobConditionRequiresAgentSuccess(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
@@ -318,7 +318,7 @@ func TestUpdateCacheMemoryJobHasActionsWritePermission(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
@@ -364,7 +364,7 @@ func TestUpdateCacheMemoryJobHasActionsWritePermissionInDevMode(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
@@ -411,7 +411,7 @@ func TestUpdateCacheMemoryJobSkippedForRestoreOnlyCaches(t *testing.T) {
 
 	data := &WorkflowData{
 		Name:            "Test Workflow",
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		RunsOn:          "runs-on: ubuntu-latest",
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),

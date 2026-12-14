@@ -38,16 +38,16 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 			}
 			require.ErrorContains(t, validateEngineFallbackModels(data), "same provider")
 			env := map[string]string{}
-			applyEngineHarnessRetryEnv(env, data)
+			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.NotContains(t, env, "GH_AW_FALLBACK_MODELS")
 			require.NotContains(t, env, "GH_AW_NATIVE_FALLBACK_MODELS")
 			engine, err := GetGlobalEngineRegistry().GetEngine(id)
 			require.NoError(t, err)
 			for _, secret := range fallbackProviderSecretNames(data) {
 				require.Contains(t, env, secret)
-				require.Contains(t, engine.GetRequiredSecretNames(data), secret)
+				require.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(data)), secret)
 				require.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), secret)
-				require.Contains(t, FilterEnvForSecrets(env, engine.GetRequiredSecretNames(data)), secret)
+				require.Contains(t, FilterEnvForSecrets(env, engine.GetRequiredSecretNames(NewMainEngineRun(data))), secret)
 			}
 			steps := buildFallbackProviderValidationSteps(data)
 			require.Len(t, steps, len(fallbackModelProviders(data))-1)
@@ -55,7 +55,7 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 				require.NotContains(t, env, "MCP_GATEWAY_AGENT_ID")
 			}
 			data.Permissions = NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite})
-			applyEngineHarnessRetryEnv(env, data)
+			applyEngineHarnessRetryEnv(env, NewMainEngineRun(data))
 			require.Equal(t, "${{ github.token }}", env["COPILOT_GITHUB_TOKEN"])
 			for _, step := range buildFallbackProviderValidationSteps(data) {
 				require.NotContains(t, strings.Join(step, "\n"), "validate-fallback-github")
@@ -76,7 +76,7 @@ func TestPiAzureOIDCFallbackDoesNotRequireOpenAIKey(t *testing.T) {
 
 	require.Empty(t, fallbackProviderSecretNames(data))
 	env := map[string]string{}
-	applyFallbackProviderEnv(env, data)
+	applyFallbackProviderEnv(env, NewMainEngineRun(data))
 	require.NotContains(t, env, "CODEX_API_KEY")
 	require.NotContains(t, env, "OPENAI_API_KEY")
 }
@@ -204,12 +204,10 @@ func TestCodexHasNoImplicitFallbackModel(t *testing.T) {
 		{modelVar: constants.EnvVarModelDetectionCodex, detection: true},
 		{modelVar: constants.EnvVarModelEvalsCodex, evals: true},
 	} {
-		data := &WorkflowData{
-			EngineConfig:   &EngineConfig{ID: "codex"},
-			Model:          "${{ vars.POISON_PRIMARY }}",
-			IsDetectionRun: phase.detection,
-			IsEvalsRun:     phase.evals,
-		}
+		data := testRun(testRunPhase(phase.detection, phase.evals), &WorkflowData{
+			EngineConfig: &EngineConfig{ID: "codex"},
+			Model:        "${{ vars.POISON_PRIMARY }}",
+		})
 		env := NewCodexEngine().buildCodexExecutionEnv(data, false, true, phase.modelVar)
 		require.Equal(t, data.Model, env[phase.modelVar])
 		require.Equal(t, "${{ vars."+phase.modelVar+" || vars.GH_AW_DEFAULT_MODEL_CODEX || '' }}", env[constants.EnvVarModelFallback])

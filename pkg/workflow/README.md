@@ -733,7 +733,8 @@ err := compiler.CompileWorkflow(".github/workflows/my-workflow.md")
 registry := workflow.GetGlobalEngineRegistry()
 engine, err := registry.GetEngine("copilot")
 if err == nil {
-    steps := engine.GetExecutionSteps(workflowData)
+    run := workflow.NewMainEngineRun(workflowData)
+    steps := engine.GetExecutionSteps(run, "/tmp/agent.log")
 }
 ```
 

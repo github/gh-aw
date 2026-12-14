@@ -110,7 +110,7 @@ engine: copilot
 
 	markdownPath := filepath.Join(workflowsDir, "gateway.md")
 
-	imported, err := extractCallWorkflowPermissionImport("worker-no-perms", markdownPath)
+	imported, err := extractCallWorkflowPermissionImport(new(workflowReadRecorder), "worker-no-perms", markdownPath)
 	require.NoError(t, err, "Should not error when markdown worker has no permissions")
 	require.NotNil(t, imported)
 	assert.Contains(t, imported.permissions.RenderToYAML(), "contents: read")
@@ -139,7 +139,7 @@ jobs:
 
 	markdownPath := filepath.Join(workflowsDir, "gateway.md")
 
-	imported, err := extractCallWorkflowPermissionImport("worker-review", markdownPath)
+	imported, err := extractCallWorkflowPermissionImport(new(workflowReadRecorder), "worker-review", markdownPath)
 	require.NoError(t, err, "Should extract imported permissions without error")
 	require.NotNil(t, imported, "Should return import metadata")
 	require.NotNil(t, imported.permissions, "Should include permissions")

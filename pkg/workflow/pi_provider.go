@@ -33,7 +33,8 @@ var piNativeProviderKeys = map[string][]string{
 	"amazon-bedrock":         {},
 }
 
-func piConfiguredProvider(data *WorkflowData) string {
+func piConfiguredProvider(input engineInput) string {
+	data := engineSettings(input)
 	if data != nil {
 		if provider, _, ok := strings.Cut(data.Model, "/"); ok {
 			switch strings.ToLower(provider) {
@@ -51,7 +52,7 @@ func piConfiguredProvider(data *WorkflowData) string {
 	return "github-copilot"
 }
 
-func piExecutionProvider(data *WorkflowData) string {
+func piExecutionProvider(data *EngineRun) string {
 	provider := piConfiguredProvider(data)
 	if data == nil || data.EngineConfig == nil || data.EngineConfig.LLMProvider == "" {
 		return provider
@@ -73,7 +74,8 @@ func piExecutionProvider(data *WorkflowData) string {
 	}
 }
 
-func piProviderProfile(data *WorkflowData) universalLLMBackendProfile {
+func piProviderProfile(input engineInput) universalLLMBackendProfile {
+	data := engineSettings(input)
 	profile := piStaticProviderProfile(data)
 	if data != nil && data.EngineConfig != nil && data.EngineConfig.Auth != nil &&
 		data.EngineConfig.Auth.Type == "github-oidc" && isFirewallEnabled(data) &&
@@ -86,11 +88,11 @@ func piProviderProfile(data *WorkflowData) universalLLMBackendProfile {
 	return profile
 }
 
-func isPiAzureOIDC(data *WorkflowData) bool {
+func isPiAzureOIDC(data *EngineRun) bool {
 	return isAzureOIDCWithAWF(data) && resolvePiBackend(data) == UniversalLLMBackendCodex
 }
 
-func piStaticProviderProfile(data *WorkflowData) universalLLMBackendProfile {
+func piStaticProviderProfile(data *EngineRun) universalLLMBackendProfile {
 	provider := piConfiguredProvider(data)
 	backend := resolvePiBackend(data)
 	if backend == piBackendGoogle {

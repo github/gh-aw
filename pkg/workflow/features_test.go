@@ -189,8 +189,8 @@ func TestIsFeatureEnabledWithData(t *testing.T) {
 			var workflowData *WorkflowData
 			if tt.frontmatter != nil {
 				workflowData = &WorkflowData{
-					Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.frontmatter}},
-					AI:     tt.workflowAI,
+					Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.frontmatter}},
+					EngineConfig: &EngineConfig{ID: tt.workflowAI},
 				}
 				if tt.engineID != "" {
 					workflowData.EngineConfig = &EngineConfig{

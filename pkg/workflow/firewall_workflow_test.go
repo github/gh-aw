@@ -45,7 +45,7 @@ func TestFirewallWorkflowNetworkConfiguration(t *testing.T) {
 
 	t.Run("AWF is installed with firewall enabled", func(t *testing.T) {
 		engine := NewClaudeEngine()
-		steps := engine.GetInstallationSteps(workflowData)
+		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
 
 		// With AWF enabled: Node.js setup, AWF install, Claude install = 3 steps
 		// (secret validation is now in the activation job)
@@ -62,7 +62,7 @@ func TestFirewallWorkflowNetworkConfiguration(t *testing.T) {
 
 	t.Run("execution step includes AWF wrapper", func(t *testing.T) {
 		engine := NewClaudeEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")

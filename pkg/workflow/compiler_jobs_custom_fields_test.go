@@ -167,9 +167,9 @@ func TestBuildCustomJobsRunsOnForms(t *testing.T) {
 			compiler.jobManager = NewJobManager()
 
 			data := &WorkflowData{
-				Name:   "Test Workflow",
-				AI:     "copilot",
-				RunsOn: "runs-on: ubuntu-latest",
+				Name:         "Test Workflow",
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				RunsOn:       "runs-on: ubuntu-latest",
 				Jobs: map[string]any{
 					"my_job": map[string]any{
 						"runs-on": tt.runsOn,
@@ -327,9 +327,9 @@ func TestBuildCustomJobsWithContainerAndServices(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Jobs: map[string]any{
 			"services_job": map[string]any{
 				"runs-on": "ubuntu-latest",
@@ -382,9 +382,9 @@ func TestBuildCustomJobsMapConcurrencyAndContainer(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Jobs: map[string]any{
 			"map_fields_job": map[string]any{
 				"runs-on": "ubuntu-latest",
@@ -467,9 +467,9 @@ func TestBuildCustomJobsMapConcurrencyDefaultsCancelInProgress(t *testing.T) {
 			compiler.jobManager = NewJobManager()
 
 			data := &WorkflowData{
-				Name:   "Test Workflow",
-				AI:     "copilot",
-				RunsOn: "runs-on: ubuntu-latest",
+				Name:         "Test Workflow",
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				RunsOn:       "runs-on: ubuntu-latest",
 				Jobs: map[string]any{
 					"custom_job": map[string]any{
 						"runs-on":     "ubuntu-latest",
@@ -517,9 +517,9 @@ func TestBuildCustomJobsAllNewFieldsViaWorkflowData(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Jobs: map[string]any{
 			"full_job": map[string]any{
 				"runs-on":           "ubuntu-latest",
@@ -623,9 +623,9 @@ func TestBuildCustomJobsTimeoutMinutesExpressionViaWorkflowData(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Jobs: map[string]any{
 			"templated_timeout_job": map[string]any{
 				"runs-on":         "ubuntu-latest",
@@ -669,9 +669,9 @@ func TestBuildCustomJobsTimeoutMinutesInvalidStringViaWorkflowData(t *testing.T)
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:   "Test Workflow",
-		AI:     "copilot",
-		RunsOn: "runs-on: ubuntu-latest",
+		Name:         "Test Workflow",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		RunsOn:       "runs-on: ubuntu-latest",
 		Jobs: map[string]any{
 			"invalid_timeout_job": map[string]any{
 				"runs-on":         "ubuntu-latest",

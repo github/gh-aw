@@ -71,7 +71,7 @@ func TestAzureAIGatewayInferenceCompilation(t *testing.T) {
 			require.NotContains(t, effects, "AWF_AUTH_AZURE_")
 			require.NotContains(t, effects, "COPILOT_PROVIDER_")
 			config, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName: "copilot", AllowedDomains: "example.ai.gateway.azure.com", WorkflowData: data,
+				EngineName: "copilot", AllowedDomains: "example.ai.gateway.azure.com", Run: NewMainEngineRun(data),
 			})
 			require.NoError(t, err)
 			require.Contains(t, config, `"modelFallback":{"enabled":false}`)

@@ -270,7 +270,7 @@ func (c *Compiler) getActivationRenderedEngineEnvValues(data *WorkflowData) []st
 	}
 	engineID := strings.ToLower(resolveActivationEngineID(data))
 	if engine, err := c.engineRegistry.GetEngine(engineID); err == nil {
-		for _, secretName := range engine.GetRequiredSecretNames(data) {
+		for _, secretName := range engine.GetRequiredSecretNames(data.engineSettings()) {
 			envKeys[secretName] = struct{}{}
 		}
 	}

@@ -36,7 +36,7 @@ func runPipInstallationStep(t *testing.T, engine *BehaviorDefinedEngine) string 
 	t.Helper()
 	install := engine.pipInstallation()
 	require.NotNil(t, install)
-	rendered := engine.buildPipInstallationSteps(install, &WorkflowData{})
+	rendered := engine.buildPipInstallationSteps(install, NewMainEngineRun(&WorkflowData{}))
 	require.NotEmpty(t, rendered)
 	var steps []struct {
 		Run string            `yaml:"run"`
@@ -85,7 +85,7 @@ func TestLangGraphSampleExecution(t *testing.T) {
 	assert.Contains(t, args, "workflow's requested incomplete output instead.")
 	assert.Contains(t, args, "If already complete, do not repeat any safe output")
 	var installation strings.Builder
-	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
+	for _, step := range engine.GetInstallationSteps(NewMainEngineRun(&WorkflowData{})) {
 		installation.WriteString(strings.Join(step, "\n") + "\n")
 	}
 	assert.Contains(t, installation.String(), "--require-hashes")
@@ -97,7 +97,7 @@ func TestLangGraphSampleExecution(t *testing.T) {
 	} {
 		t.Run(test.model, func(t *testing.T) {
 			data := &WorkflowData{Name: "LangGraph", Model: test.model, EngineConfig: &EngineConfig{Version: def.Version}}
-			steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "GH_AW_LANGGRAPH_SELECTED_MODEL: "+test.model)

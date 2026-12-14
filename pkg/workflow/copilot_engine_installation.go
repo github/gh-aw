@@ -62,7 +62,7 @@ func getWorkspaceCommandPrefixFor(config *EngineConfig) string {
 //     (BYOK mode — the external provider handles authentication, so COPILOT_GITHUB_TOKEN
 //     is not required for model routing).
 func (e *CopilotEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowData)
+	provider := e.ResolveLLMProvider(workflowData.engineSettings())
 	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "GitHub Copilot CLI",
@@ -91,7 +91,7 @@ func (e *CopilotEngine) GetSecretValidationStep(workflowData *WorkflowData) GitH
 // When the workflow uses a non-GitHub provider (engine.model-provider: openai or anthropic),
 // the copilot-requests: write permission does not apply and an empty string is returned instead.
 func (e *CopilotEngine) GetSecretFailureMessage(workflowData *WorkflowData) string {
-	if e.ResolveLLMProvider(workflowData) != LLMProviderGitHub {
+	if e.ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderGitHub {
 		return ""
 	}
 	return "**Alternative**: If your organization has a Copilot subscription, you can avoid the need for a personal access token by adding a top-level `permissions` block to your workflow file. " +
@@ -109,11 +109,11 @@ func (e *CopilotEngine) GetSecretFailureMessage(workflowData *WorkflowData) stri
 // If a custom command is specified in the engine configuration, this function skips
 // standard Copilot CLI installation. When firewall is enabled, it still returns AWF
 // runtime installation steps required for harness execution.
-func (e *CopilotEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *CopilotEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *CopilotEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *CopilotEngine) getInstallationSteps(workflowData *EngineRun, pins actionPinServices) []GitHubActionStep {
 	copilotInstallLog.Printf("Generating installation steps for Copilot engine: workflow=%s", workflowData.Name)
 	inlineDriverWriteStep := buildInlineCopilotSDKDriverWriteStep(workflowData)
 	sdkInstallStep := buildCopilotSDKInstallStep(workflowData)
@@ -135,7 +135,7 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *WorkflowData, pins ac
 			copilotInstallLog.Printf("Using engine.version for Copilot CLI installation: %s", copilotVersion)
 		}
 	}
-	if copilotVersion == "" && checksumsSHA256 == "" && usesDefaultCopilotSDKNPM(workflowData) {
+	if copilotVersion == "" && checksumsSHA256 == "" && usesDefaultCopilotSDKNPM(workflowData.EngineConfig) {
 		copilotVersion = string(constants.DefaultCopilotSDKNPMCLIVersion)
 		checksumsSHA256 = constants.DefaultCopilotSDKNPMCLIChecksumsSHA256
 	}
@@ -158,7 +158,7 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *WorkflowData, pins ac
 	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, true, pins)
 }
 
-func getCustomCopilotCommandInstallationSteps(workflowData *WorkflowData, inlineDriverWriteStep, sdkInstallStep GitHubActionStep, pins actionPinServices) []GitHubActionStep {
+func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDriverWriteStep, sdkInstallStep GitHubActionStep, pins actionPinServices) []GitHubActionStep {
 	var steps []GitHubActionStep
 	if len(inlineDriverWriteStep) > 0 {
 		steps = append(steps, inlineDriverWriteStep)
@@ -179,8 +179,8 @@ func getCustomCopilotCommandInstallationSteps(workflowData *WorkflowData, inline
 	return steps
 }
 
-func buildCopilotSDKInstallStep(workflowData *WorkflowData) GitHubActionStep {
-	spec := selectCopilotSDKInstallSpec(workflowData)
+func buildCopilotSDKInstallStep(workflowData *EngineRun) GitHubActionStep {
+	spec := selectCopilotSDKInstallSpec(workflowData.EngineConfig)
 	if spec.stepName == "" {
 		return nil
 	}
@@ -188,20 +188,20 @@ func buildCopilotSDKInstallStep(workflowData *WorkflowData) GitHubActionStep {
 	return specToInstallStep(spec)
 }
 
-func usesDefaultCopilotSDKNPM(data *WorkflowData) bool {
-	if data.EngineConfig == nil || data.EngineConfig.Command != "" {
+func usesDefaultCopilotSDKNPM(config *EngineConfig) bool {
+	if config == nil || config.Command != "" {
 		return false
 	}
-	project := selectCopilotSDKInstallSpec(data).npm
+	project := selectCopilotSDKInstallSpec(config).npm
 	return project != nil && (project.version == "" || project.version == string(constants.DefaultCopilotSDKNPMVersion))
 }
 
-func selectCopilotSDKInstallSpec(workflowData *WorkflowData) copilotSDKInstallSpec {
-	if workflowData == nil || workflowData.EngineConfig == nil || !workflowData.EngineConfig.CopilotSDK {
+func selectCopilotSDKInstallSpec(config *EngineConfig) copilotSDKInstallSpec {
+	if config == nil || !config.CopilotSDK {
 		return copilotSDKInstallSpec{}
 	}
-	spec := selectDefaultCopilotSDKInstallSpec(workflowData)
-	if pin := workflowData.EngineConfig.CopilotSDKPin; pin != nil && spec.npm != nil {
+	spec := selectDefaultCopilotSDKInstallSpec(config)
+	if pin := config.CopilotSDKPin; pin != nil && spec.npm != nil {
 		if !pin.valid() {
 			return copilotSDKInstallSpec{
 				stepName: spec.stepName,
@@ -213,16 +213,16 @@ func selectCopilotSDKInstallSpec(workflowData *WorkflowData) copilotSDKInstallSp
 	return spec
 }
 
-func selectDefaultCopilotSDKInstallSpec(workflowData *WorkflowData) copilotSDKInstallSpec {
-	if inlineRuntimeID := copilotSDKInlineDriverRuntimeID(workflowData); inlineRuntimeID != "" {
+func selectDefaultCopilotSDKInstallSpec(config *EngineConfig) copilotSDKInstallSpec {
+	if inlineRuntimeID := copilotSDKInlineDriverRuntimeID(config); inlineRuntimeID != "" {
 		return getInlineCopilotSDKInstallSpec(inlineRuntimeID)
 	}
 	// When a custom SDK driver is configured without a custom engine command, use the driver's
 	// file extension to determine which language SDK to install. This ensures the correct SDK
 	// package manager command is generated (e.g., pip for .py drivers, ruby/gem for .rb drivers).
-	command := workflowData.EngineConfig.Command
-	if command == "" && workflowData.EngineConfig.Driver != "" {
-		command = sdkDriverInstallCommand(workflowData.EngineConfig.Driver)
+	command := config.Command
+	if command == "" && config.Driver != "" {
+		command = sdkDriverInstallCommand(config.Driver)
 	}
 	return getCopilotSDKInstallSpec(command)
 }

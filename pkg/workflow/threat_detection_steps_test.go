@@ -36,7 +36,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 			if tt.network != nil {
 				networkCfg = *tt.network
 			}
-			data := &WorkflowData{AI: "copilot", Slices: FeatureSlices{Network: networkCfg, WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": tt.bundled}}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: config}}
+			data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Slices: FeatureSlices{Network: networkCfg, WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": tt.bundled}}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: config}}
 			job := strings.Join(c.buildDetectionJobSteps(data), "")
 			assert.Equal(t, tt.step, strings.Contains(job, "stage_npm_metadata.cjs"))
 			assert.Equal(t, tt.step, strings.Contains(job, "--npm-lockfile-evidence"))
@@ -56,9 +56,9 @@ func TestNpmLockfileEvidence(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		AI:          "copilot",
-		Slices:      FeatureSlices{Network: NetworkPermissions{Allowed: []string{"registry.npmjs.org"}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}}},
-		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: []string{"registry.npmjs.org"}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}}},
+		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
 	}
 	job := strings.Join(c.buildDetectionJobSteps(data), "")
 	assert.Contains(t, job, "NPM_METADATA_ALLOWED: 'false'")
@@ -69,7 +69,7 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 		for _, engine := range []string{"copilot", "claude", "codex"} {
 			t.Run(engine+map[bool]string{false: "/flag=false", true: "/flag=true"}[external], func(t *testing.T) {
 				data := &WorkflowData{
-					AI: engine,
+					EngineConfig: &EngineConfig{ID: engine},
 					Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 						string(constants.GHAWDetectionFeatureFlag): external,
 					}}},

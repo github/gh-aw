@@ -1096,7 +1096,8 @@ root fields against the original [caps](docs/adr/87484-add-hub-struct-field-coun
 Classify each field (including individual `Slices` members) as an authored
 setting, provenance, or a derived value. For each execution key, record whether
 detection inherits, overrides, or excludes it in `TestDetectionExecutionSettingCoverage`.
-Only remove entries from the awaiting-eviction list and its baseline.
+Remove awaiting-eviction entries as their fields leave `WorkflowData`. Keep
+the original baseline fixed so reclassifying a field cannot hide it.
 For the other structs, lower the matching cap when removing fields.
 
 The audit found two engine

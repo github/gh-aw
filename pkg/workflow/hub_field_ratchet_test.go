@@ -37,18 +37,18 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 	"Concurrency":                 {"actions", "concurrency"},
 	"ConcurrencyJobDiscriminator": {"actions", "concurrency.job-discriminator"},
 	"RunName":                     {"actions", "run-name"},
-	"Env":                         {"actions", "env"},
+	"Env":                         {"execution", "env"},
 	"If":                          {"actions", "if"},
-	"TimeoutMinutes":              {"actions", "timeout-minutes"},
+	"TimeoutMinutes":              {"execution", "timeout-minutes"},
 	"CustomSteps":                 {"actions", "steps"},
 	"PreSteps":                    {"actions", "pre-steps"},
 	"PreAgentSteps":               {"actions", "pre-agent-steps"},
 	"PostSteps":                   {"actions", "post-steps"},
-	"RunsOn":                      {"actions", "runs-on"},
+	"RunsOn":                      {"execution", "runs-on"},
 	"RunsOnSlim":                  {"actions", "runs-on-slim"},
-	"Environment":                 {"actions", "environment"},
-	"Container":                   {"actions", "container"},
-	"Services":                    {"actions", "services"},
+	"Environment":                 {"execution", "environment"},
+	"Container":                   {"execution", "container"},
+	"Services":                    {"execution", "services"},
 	"Jobs":                        {"actions", "jobs"},
 	"Cache":                       {"actions", "cache"},
 	"SafeOutputs":                 {"policy", "safe-outputs"},
@@ -71,7 +71,7 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 	"Slices.SecretMasking":         {"policy", "secret-masking"},
 	"Slices.DailyAICredits":        {"policy", "max-daily-ai-credits"},
 	"Slices.WorkflowPolicy":        {"policy", "strict features inlined-imports metadata.docs docker-image-pull-policy github-app"},
-	"Slices.Experiments":           {"policy", "experiments"},
+	"Slices.Experiments":           {"execution", "experiments"},
 	"Slices.Graders":               {"policy", "graders"},
 	"Slices.Evals":                 {"policy", "evals"},
 	"Slices.ExcludedEnv":           {"execution", "excluded-env"},
@@ -111,7 +111,6 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 			"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
 			"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
 		},
-		"agentrun": {"AI", "IsDetectionRun", "codexDetectorAWFSandbox", "hostPublishesDetectorCandidate", "IsEvalsRun", "EngineConfigSteps"},
 		"run": {
 			"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
 			"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars", "ParsedFrontmatter",
@@ -139,16 +138,17 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 	}
 	assert.ElementsMatch(t, fields, append(classified, evictions...), "classify each WorkflowData field exactly once")
 
-	// Delete names from both lists as they leave. A count alone would allow a
-	// new host flag to replace a retired one in the same change.
-	assert.ElementsMatch(t, []string{
+	// Freeze the original names. Only removing a declaration retires its debt;
+	// neither reclassifying it as derived nor swapping in a new flag counts.
+	baseline := []string{
 		"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
 		"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
-		"AI", "IsDetectionRun", "codexDetectorAWFSandbox", "hostPublishesDetectorCandidate", "IsEvalsRun", "EngineConfigSteps",
 		"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
 		"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars", "ParsedFrontmatter",
 		"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures",
-	}, evictions, "the awaiting-eviction list may only shrink")
+	}
+	remaining := slices.DeleteFunc(baseline, func(name string) bool { return !slices.Contains(fields, name) })
+	assert.ElementsMatch(t, remaining, evictions, "the awaiting-eviction list may only shrink as fields leave WorkflowData")
 }
 
 func TestWorkflowDataAuthoredKeys(t *testing.T) {

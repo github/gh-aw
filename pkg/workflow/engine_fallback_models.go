@@ -65,7 +65,8 @@ func isUnshadowedAutoAlias(mappings map[string][]string) bool {
 	return check("auto")
 }
 
-func fallbackModelProviders(data *WorkflowData) []LLMProvider {
+func fallbackModelProviders(input engineInput) []LLMProvider {
+	data := engineSettings(input)
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
 	}
@@ -73,9 +74,7 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 	if err != nil {
 		return nil
 	}
-	resolver, ok := engine.(interface {
-		ResolveLLMProvider(*WorkflowData) LLMProvider
-	})
+	resolver, ok := engine.(InferenceProviderResolver)
 	var primary LLMProvider
 	if data.EngineConfig.ID == "gemini" {
 		primary = "gemini"
@@ -113,7 +112,8 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 	return providers
 }
 
-func fallbackProviderSecretNames(data *WorkflowData) []string {
+func fallbackProviderSecretNames(input engineInput) []string {
+	data := engineSettings(input)
 	var names []string
 	for _, provider := range fallbackModelProviders(data) {
 		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
@@ -125,7 +125,7 @@ func fallbackProviderSecretNames(data *WorkflowData) []string {
 	return names
 }
 
-func applyFallbackProviderEnv(env map[string]string, data *WorkflowData) {
+func applyFallbackProviderEnv(env map[string]string, data *EngineRun) {
 	for _, provider := range fallbackModelProviders(data) {
 		if provider == LLMProviderAnthropic && (isAnthropicWIF(data) || isDatabricksOIDC(data)) ||
 			provider == LLMProviderOpenAI && usesOIDCForOpenAI(data) {
@@ -140,7 +140,7 @@ func applyFallbackProviderEnv(env map[string]string, data *WorkflowData) {
 	}
 }
 
-func usesOIDCForOpenAI(data *WorkflowData) bool {
+func usesOIDCForOpenAI(data *EngineRun) bool {
 	if data == nil || data.EngineConfig == nil {
 		return false
 	}
@@ -195,7 +195,8 @@ func (c *Compiler) validateEngineFallbackModels(data *WorkflowData) error {
 	return validateEngineFallbackModelsWithPins(data, c.pinServices())
 }
 
-func validateEngineFallbackModelsWithPins(data *WorkflowData, pins actionPinServices) error {
+func validateEngineFallbackModelsWithPins(input engineInput, pins actionPinServices) error {
+	data := engineSettings(input)
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
 	}

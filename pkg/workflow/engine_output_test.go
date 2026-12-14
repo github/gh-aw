@@ -23,7 +23,7 @@ behaviors:
 	engine, err := NewBehaviorDefinedEngine(&definition)
 	require.NoError(t, err)
 	compiler := NewCompiler()
-	data := &WorkflowData{AI: definition.ID, SafeOutputs: &SafeOutputsConfig{}}
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: definition.ID}, SafeOutputs: &SafeOutputsConfig{}}
 	paths := compiler.collectArtifactPaths(data, engine, constants.AgentStdioLogPath, nil)
 	require.Contains(t, paths, "/tmp/gh-aw/agent/native.traj.json")
 	require.True(t, isPathScannedBySecretRedaction("/tmp/gh-aw/agent/native.traj.json"))
@@ -79,7 +79,7 @@ func TestMiniSweAgentTrajectoryArtifactBinding(t *testing.T) {
 	readConformanceFrontmatter(t, "../../.github/workflows/shared/mini-swe-agent.md", &source)
 	engine, err := NewBehaviorDefinedEngine(&source.Engine)
 	require.NoError(t, err)
-	paths := NewCompiler().collectArtifactPaths(&WorkflowData{AI: source.Engine.ID}, engine, constants.AgentStdioLogPath, nil)
+	paths := NewCompiler().collectArtifactPaths(&WorkflowData{EngineConfig: &EngineConfig{ID: source.Engine.ID}}, engine, constants.AgentStdioLogPath, nil)
 	require.Contains(t, paths, "/tmp/gh-aw/agent/mini-swe-agent.traj.json")
 	require.Empty(t, engine.GetLogParserScriptId())
 }

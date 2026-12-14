@@ -26,8 +26,8 @@ func normalizePythonPackageName(name string) string {
 }
 
 // pythonPackagesRoot is mounted into the agent sandbox and is not uploaded as an artifact.
-func pythonPackagesRoot(engineID string, data *WorkflowData) string {
-	if data != nil && data.IsDetectionRun {
+func pythonPackagesRoot(engineID string, data *EngineRun) string {
+	if data != nil && workflowRunPhase(data) == runPhaseDetection {
 		// runner.temp/gh-aw is mounted read-only at the same path in AWF,
 		// including when the Docker daemon cannot see the runner's /tmp.
 		return path.Join(constants.GhAwRootDir, "agent", engineID+"-python")
@@ -35,7 +35,7 @@ func pythonPackagesRoot(engineID string, data *WorkflowData) string {
 	return constants.TmpGhAwAgentDir + engineID + "-python"
 }
 
-func pythonPackagesSitePath(engineID string, data *WorkflowData) string {
+func pythonPackagesSitePath(engineID string, data *EngineRun) string {
 	return path.Join(pythonPackagesRoot(engineID, data), "site-packages")
 }
 
@@ -170,7 +170,7 @@ print(f"Verified {name}=={expected}")`
 
 // buildPipInstallationSteps resolves hash-locked, binary-only requirements
 // before the agent sandbox starts.
-func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstallationDefinition, workflowData *WorkflowData) []GitHubActionStep {
+func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstallationDefinition, workflowData *EngineRun) []GitHubActionStep {
 	version := pipInstallationVersion(e.definition, install)
 	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
 		version = workflowData.EngineConfig.Version
@@ -183,7 +183,7 @@ func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstall
 	site := pythonPackagesSitePath(e.definition.ID, workflowData)
 	requirementsFile := path.Join(root, "requirements.txt")
 	rootArg, siteArg, requirementsArg := root, site, requirementsFile
-	if workflowData != nil && workflowData.IsDetectionRun {
+	if workflowData != nil && workflowRunPhase(workflowData) == runPhaseDetection {
 		// Paths with runner.temp belong in step env, not shell interpolation.
 		rootArg = `"${GH_AW_PYTHON_PACKAGES%/site-packages}"`
 		siteArg = `"$GH_AW_PYTHON_PACKAGES"`

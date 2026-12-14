@@ -158,7 +158,7 @@ func (c *Compiler) warnBuiltinJobEnvReferences(depends []string, engineEnvConten
 // buildMainJobCoreOutputs returns the fixed output declarations that every main agent job exposes.
 func buildMainJobCoreOutputs(data *WorkflowData) map[string]string {
 	usageStepID := constants.ParseMCPGatewayStepID
-	if isFirewallEnabled(data) || data.AI == string(constants.CopilotEngine) {
+	if isFirewallEnabled(data) || ResolveEngineID(data) == string(constants.CopilotEngine) {
 		usageStepID = constants.ParseTokenUsageStepID
 	}
 	outputs := map[string]string{
@@ -200,7 +200,7 @@ func (c *Compiler) addMainJobEngineErrorOutputs(outputs map[string]string, data 
 	// These outputs are written by the host-runner detect-agent-errors step (via the
 	// engine's GetErrorDetectionScriptId script) rather than from inside the AWF container,
 	// because GITHUB_OUTPUT is not accessible inside the sandbox.
-	engine, engineErr := c.getAgenticEngine(data.AI)
+	engine, engineErr := c.getAgenticEngine(ResolveEngineID(data))
 	if engineErr != nil {
 		return
 	}

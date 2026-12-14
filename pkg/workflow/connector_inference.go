@@ -34,7 +34,7 @@ type ResolvedConnectorInference struct {
 }
 
 // connectorInferenceAllowedDomains returns firewall hosts required by selected connector inference profiles.
-func connectorInferenceAllowedDomains(data *WorkflowData) []string {
+func connectorInferenceAllowedDomains(data *EngineRun) []string {
 	if data == nil {
 		return nil
 	}
@@ -236,7 +236,8 @@ func connectorInferenceEnvKey(key string) bool {
 		key == "GITHUB_COPILOT_BASE_URL" || key == "COPILOT_MODEL"
 }
 
-func usesConnectorInference(data *WorkflowData) bool {
+func usesConnectorInference(input engineInput) bool {
+	data := engineSettings(input)
 	if data != nil {
 		for _, connector := range data.Connectors.Resolved {
 			if connector.Inference != nil {
@@ -289,7 +290,7 @@ func (c *Compiler) validateConnectorInferenceConsumers(data *WorkflowData) error
 			return errors.New("sandbox.agent.targets.copilot auth-header and extra-body-fields overrides conflict with connector inference")
 		}
 	}
-	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || c.getThreatDetectionEngineID(data) != data.AI {
+	if data.SafeOutputs == nil || data.SafeOutputs.ThreatDetection == nil || c.getThreatDetectionEngineID(data) != ResolveEngineID(data) {
 		return nil
 	}
 	detector := data.SafeOutputs.ThreatDetection
@@ -313,7 +314,7 @@ func validateResolvedConnectorInference(data *WorkflowData, importedEnvSources m
 			}
 		}
 		engine := data.EngineConfig
-		if engine == nil || data.AI != "copilot" {
+		if engine == nil || ResolveEngineID(data) != "copilot" {
 			return errors.New("connector inference requires the copilot engine after import merging")
 		}
 		if engine.CopilotSDK {

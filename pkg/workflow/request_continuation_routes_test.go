@@ -123,11 +123,11 @@ func TestRequestContinuationDispatchTarget(t *testing.T) {
 	writeContinuationWorkflow(t, dir, "stale.md", "---\non:\n  workflow_dispatch:\n    inputs:\n      gh_aw_continuation:\n        type: string\n---\nstale\n")
 	writeContinuationWorkflow(t, dir, "stale.lock.yml", "on:\n  workflow_dispatch:\n    inputs:\n      aw_context:\n        type: string\njobs:\n  x:\n    runs-on: ubuntu-latest\n    steps: [{run: echo}]\n")
 
-	file, awContext, err := resolveRequestContinuationDispatchTarget("summarize", source)
+	file, awContext, err := resolveRequestContinuationDispatchTarget(new(workflowReadRecorder), "summarize", source)
 	require.NoError(t, err)
 	require.Equal(t, "summarize.lock.yml", file)
 	require.True(t, awContext)
-	file, awContext, err = resolveRequestContinuationDispatchTarget("plain", source)
+	file, awContext, err = resolveRequestContinuationDispatchTarget(new(workflowReadRecorder), "plain", source)
 	require.NoError(t, err)
 	require.Equal(t, "plain.yml", file)
 	require.False(t, awContext)
@@ -144,7 +144,7 @@ func TestRequestContinuationDispatchTarget(t *testing.T) {
 		"assignment":    "queue workers cannot be dispatch continuation targets",
 		"stale":         "compiled stale.lock.yml",
 	} {
-		_, _, err := resolveRequestContinuationDispatchTarget(name, source)
+		_, _, err := resolveRequestContinuationDispatchTarget(new(workflowReadRecorder), name, source)
 		require.ErrorContains(t, err, message, name)
 		require.ErrorContains(t, err, "safe-outputs.request-continuation.workflow", name)
 	}

@@ -115,6 +115,7 @@ type Compiler struct {
 	engineReleaseWarnings    map[string]bool // One metadata warning per engine release per compiler instance.
 	engineReleaseDetails     []EngineReleaseMetadataWarning
 	diagnostics              []CompilerDiagnostic
+	workflowReads            workflowReadRecorder
 	compileState             compileState // Per-compile scratch state reset at the start of each compile
 
 	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.

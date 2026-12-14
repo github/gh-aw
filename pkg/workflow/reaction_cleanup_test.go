@@ -55,7 +55,7 @@ func TestReactionCleanupConfiguration(t *testing.T) {
 
 func TestReactionCleanupConclusion(t *testing.T) {
 	data := &WorkflowData{
-		AI: "copilot", Triggers: TriggerSummary{YAML: "on:\n  issues:\n    types: [opened]"},
+		EngineConfig: &EngineConfig{ID: "copilot"}, Triggers: TriggerSummary{YAML: "on:\n  issues:\n    types: [opened]"},
 		Slices:      FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
@@ -105,7 +105,7 @@ func TestReactionCleanupRunsAfterConclusionReporting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI: "copilot", Triggers: TriggerSummary{YAML: "on:\n  issues:\n    types: [opened]"},
+				EngineConfig: &EngineConfig{ID: "copilot"}, Triggers: TriggerSummary{YAML: "on:\n  issues:\n    types: [opened]"},
 				Slices:      FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}},
 				SafeOutputs: &SafeOutputsConfig{},
 			}

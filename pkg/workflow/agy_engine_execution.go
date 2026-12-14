@@ -2,16 +2,17 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
 	"path"
 
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func (e *AgyEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+func (e *AgyEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
 	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
 }
 
-func (e *AgyEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *AgyEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
 	firewallEnabled := isFirewallEnabled(workflowData)
 	commandName := "agy"
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
@@ -34,7 +35,7 @@ func (e *AgyEngine) getExecutionSteps(workflowData *WorkflowData, logFile string
 	}
 }
 
-func (e *AgyEngine) buildExecutionCommand(workflowData *WorkflowData, logFile, engineCommand string, firewallEnabled bool, pins actionPinServices) string {
+func (e *AgyEngine) buildExecutionCommand(workflowData *EngineRun, logFile, engineCommand string, firewallEnabled bool, pins actionPinServices) string {
 	if !firewallEnabled {
 		return fmt.Sprintf("set -o pipefail\nexport no_proxy=\"${NO_PROXY:-}\"\nprintf '%%s' \"$(date +%%s%%3N)\" > %s\ntouch %s\n%s 2>&1 | tee -a %s",
 			AgentCLIStartMsPath, AgentStepSummaryPath, engineCommand, logFile)
@@ -52,7 +53,7 @@ func (e *AgyEngine) buildExecutionCommand(workflowData *WorkflowData, logFile, e
 		EngineName:         e.GetID(),
 		EngineCommand:      engineCommand,
 		LogFile:            logFile,
-		WorkflowData:       workflowData,
+		Run:                workflowData,
 		UsesTTY:            false,
 		PathSetup:          "touch " + AgentStepSummaryPath,
 		AllowedDomains:     allowedDomains,
@@ -61,7 +62,7 @@ func (e *AgyEngine) buildExecutionCommand(workflowData *WorkflowData, logFile, e
 	})
 }
 
-func (e *AgyEngine) buildExecutionEnv(workflowData *WorkflowData, firewallEnabled bool) map[string]string {
+func (e *AgyEngine) buildExecutionEnv(workflowData *EngineRun, firewallEnabled bool) map[string]string {
 	env := map[string]string{
 		"GH_AW_PROMPT":          constants.AwPromptsFile,
 		"GITHUB_WORKSPACE":      "${{ github.workspace }}",
@@ -80,7 +81,7 @@ func (e *AgyEngine) buildExecutionEnv(workflowData *WorkflowData, firewallEnable
 		env["GH_AW_MCP_CONFIG"] = "${{ github.workspace }}/.agents/mcp_config.json"
 	}
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)
-	applySafeOutputEnvToMap(env, workflowData)
+	maps.Copy(env, workflowData.safeOutputEnv)
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
 	applyTraceContextEnvToMap(env)

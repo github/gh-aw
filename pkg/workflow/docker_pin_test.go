@@ -221,7 +221,7 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 	mappedSquid := "mirror.example.com/squid:0.28.4@sha256:" + strings.Repeat("e", 64)
 
 	workflowData := &WorkflowData{
-		AI: "claude",
+		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices: FeatureSlices{
 			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
@@ -263,7 +263,7 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 	pinnedSquid := "registry.example.com/shared/image:v0.28.4@sha256:" + strings.Repeat("a", 64)
 	mappedMCP := "mirror.example.com/mcp/image:v0.28.4@sha256:" + strings.Repeat("b", 64)
 	workflowData := &WorkflowData{
-		AI: "claude",
+		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices: FeatureSlices{
 			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
@@ -296,7 +296,7 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 	newData := func() *WorkflowData {
 		return &WorkflowData{
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
 			}},

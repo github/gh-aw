@@ -141,7 +141,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config := buildCopilotSDKToolConfig(tt.workflowData, tt.args)
+			config := buildCopilotSDKToolConfig(NewMainEngineRun(tt.workflowData), tt.args)
 			if config.Version != copilotSDKToolConfigVersion {
 				t.Fatalf("Version = %d, want %d", config.Version, copilotSDKToolConfigVersion)
 			}
@@ -171,7 +171,7 @@ func TestBuildCopilotSDKToolConfigDynamicWorkflows(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{EngineConfig: &EngineConfig{CopilotSDK: true, DynamicWorkflows: tt.setting}}
-			config := buildCopilotSDKToolConfig(data, nil)
+			config := buildCopilotSDKToolConfig(NewMainEngineRun(data), nil)
 			if config.Capabilities.DynamicWorkflows != tt.want {
 				t.Errorf("DynamicWorkflows = %v, want %v", config.Capabilities.DynamicWorkflows, tt.want)
 			}
@@ -192,19 +192,19 @@ func TestBuildCopilotSDKToolConfigJSONOnlyForSDKMode(t *testing.T) {
 		Tools:        NewTools(map[string]any{"edit": true}),
 	}
 
-	if actual := buildCopilotSDKToolConfigJSON(workflowData, []string{"--allow-tool", "write"}); actual != "" {
+	if actual := buildCopilotSDKToolConfigJSON(NewMainEngineRun(workflowData), []string{"--allow-tool", "write"}); actual != "" {
 		t.Fatalf("buildCopilotSDKToolConfigJSON() = %q, want empty string outside SDK mode", actual)
 	}
 
 }
 
 func TestBuildCopilotSDKToolConfigIncludesAggregateToolCallLimit(t *testing.T) {
-	config := buildCopilotSDKToolConfig(&WorkflowData{
+	config := buildCopilotSDKToolConfig(NewMainEngineRun(&WorkflowData{
 		EngineConfig: &EngineConfig{CopilotSDK: true},
 		Slices: FeatureSlices{
 			Budgets: budgets.Config{MaxToolCalls: "24"},
 		},
-	}, nil)
+	}), nil)
 	if config.MaxToolCalls != "24" {
 		t.Fatalf("MaxToolCalls = %q, want %q", config.MaxToolCalls, "24")
 	}
@@ -240,11 +240,11 @@ func TestCopilotSDKExplicitEditDisableOverridesDriveMemory(t *testing.T) {
 		Tools:        &Tools{explicitlyDisabledTools: map[string]struct{}{"edit": {}}},
 		Slices:       FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}}},
 	}
-	toolArgs := NewCopilotEngine().computeCopilotToolArguments(workflowData)
+	toolArgs := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(workflowData))
 	if len(toolArgs) != 0 {
 		t.Fatalf("computeCopilotToolArguments() = %#v, want no write permission", toolArgs)
 	}
-	config := buildCopilotSDKToolConfig(workflowData, toolArgs)
+	config := buildCopilotSDKToolConfig(NewMainEngineRun(workflowData), toolArgs)
 	if config.Capabilities.Edit {
 		t.Fatal("Capabilities.Edit = true, want false for explicitly disabled edit")
 	}
@@ -288,7 +288,7 @@ tools:
 		t.Fatalf("Unmarshal() error = %v", err)
 	}
 
-	copilotArgs, toolArgs := NewCopilotEngine().buildCopilotArgs(workflowData)
+	copilotArgs, toolArgs := NewCopilotEngine().buildCopilotArgs(NewMainEngineRun(workflowData))
 	var contractArgs []string
 	for index := 0; index < len(copilotArgs); index++ {
 		switch copilotArgs[index] {
@@ -304,7 +304,7 @@ tools:
 	if !reflect.DeepEqual(contractArgs, fixture.ServerArgs) {
 		t.Errorf("compiler server args = %#v, want fixture %#v", contractArgs, fixture.ServerArgs)
 	}
-	actualConfig := buildCopilotSDKToolConfig(workflowData, toolArgs)
+	actualConfig := buildCopilotSDKToolConfig(NewMainEngineRun(workflowData), toolArgs)
 	if !reflect.DeepEqual(actualConfig, fixture.ToolConfig) {
 		t.Errorf("compiler tool config = %#v, want fixture %#v", actualConfig, fixture.ToolConfig)
 	}

@@ -17,7 +17,8 @@ const DetectionFlagDeprecationWarning = "features.gh-aw-detection is deprecated 
 // Features from frontmatter take precedence over environment variables.
 //
 // If workflowData is nil or has no features, it falls back to checking the environment variable only.
-func isFeatureEnabled(flag constants.FeatureFlag, workflowData *WorkflowData) bool {
+func isFeatureEnabled(flag constants.FeatureFlag, input engineInput) bool {
+	workflowData := engineSettings(input)
 	flagLower := strings.ToLower(strings.TrimSpace(string(flag)))
 	logEnabled := featuresLog.Enabled()
 	if logEnabled {
@@ -59,12 +60,12 @@ func isFeatureEnabled(flag constants.FeatureFlag, workflowData *WorkflowData) bo
 	return false
 }
 
-func getFeatureValueFromFrontmatter(flagLower string, workflowData *WorkflowData, logEnabled bool) (bool, bool) {
-	if workflowData == nil || workflowData.Slices.WorkflowPolicy.Features == nil {
+func getFeatureValueFromFrontmatter(flagLower string, workflowData *EngineRun, logEnabled bool) (bool, bool) {
+	if workflowData == nil || workflowData.features == nil {
 		return false, false
 	}
 
-	features := workflowData.Slices.WorkflowPolicy.Features
+	features := workflowData.features
 	if value, exists := features[flagLower]; exists {
 		if enabled, found := parseFeatureValue(value); found {
 			if logEnabled {
