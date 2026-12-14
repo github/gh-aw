@@ -406,7 +406,7 @@ func recordClaudeToolUse(contentMap map[string]any, toolCallMap map[string]*Tool
 	prettifiedName := PrettifyToolName(nameStr)
 	if nameStr == "Bash" {
 		if commandStr, ok := typeutil.LookupStringPath(contentMap, "input", "command"); ok {
-			prettifiedName = "bash_" + ShortenCommand(commandStr)
+			prettifiedName = "bash_" + shortenCommand(commandStr)
 		}
 	}
 	inputSize := 0

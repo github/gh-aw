@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/github/gh-aw/pkg/typeutil"
 )
 
@@ -551,6 +553,72 @@ func TestExtractJSONMetricsIntegration(t *testing.T) {
 
 	if metrics.EstimatedCost != 0.0 {
 		t.Errorf("Expected no cost information, got %f", metrics.EstimatedCost)
+	}
+}
+
+func TestShortenCommand(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+	}{
+		{
+			name:     "short command",
+			input:    "ls -la",
+			expected: "ls -la",
+		},
+		{
+			name:     "exactly 20 characters",
+			input:    "12345678901234567890",
+			expected: "12345678901234567890",
+		},
+		{
+			name:     "long command gets truncated",
+			input:    "this is a very long command that exceeds the limit",
+			expected: "this is a very long ...",
+		},
+		{
+			name:     "newlines replaced with spaces",
+			input:    "echo hello\nworld",
+			expected: "echo hello world",
+		},
+		{
+			name:     "multiple newlines",
+			input:    "line1\nline2\nline3",
+			expected: "line1 line2 line3",
+		},
+		{
+			name:     "long command with newlines",
+			input:    "echo this is\na very long\ncommand with newlines",
+			expected: "echo this is a very ...",
+		},
+		{
+			name:     "empty string",
+			input:    "",
+			expected: "",
+		},
+		{
+			name:     "only newlines",
+			input:    "\n\n\n",
+			expected: "   ",
+		},
+		{
+			name:     "unicode characters",
+			input:    "echo 你好世界 αβγ test",
+			expected: "echo 你好世界 α...", // Truncates at 20 bytes, not 20 characters
+		},
+		{
+			name:     "long unicode string",
+			input:    "αβγδεζηθικλμνξοπρστυφχψω",
+			expected: "αβγδεζηθικ...", // Truncates at 20 bytes, not 20 characters
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := shortenCommand(tt.input)
+			assert.Equal(t, tt.expected, result, "ShortenCommand failed for test case: %s", tt.name)
+		})
 	}
 }
 

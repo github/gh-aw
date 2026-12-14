@@ -5,6 +5,8 @@ package agentlogs
 import (
 	"reflect"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/testutil"
 )
 
 func TestParseClaudeArrayRecords(t *testing.T) {
@@ -47,7 +49,7 @@ func TestParseClaudeArrayRecordsVerbose(t *testing.T) {
 		{`[{"type":"first"}]`, "Extracted 1 JSON entries from mixed format Claude log\n"},
 	} {
 		t.Run(tt.log, func(t *testing.T) {
-			got := captureStderrOutput(t, func() {
+			got := testutil.CaptureStderr(t, func() {
 				parseClaudeLogEntries(tt.log, true)
 			})
 			if got != tt.want {

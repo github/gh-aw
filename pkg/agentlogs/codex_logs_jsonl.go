@@ -238,7 +238,7 @@ func codexJSONToolName(data map[string]any) string {
 	server := codexJSONString(data["mcpServerName"])
 	if tool == "bash" {
 		if command, ok := data["command"].(string); ok {
-			return "bash_" + ShortenCommand(command)
+			return "bash_" + shortenCommand(command)
 		}
 		return "bash"
 	}

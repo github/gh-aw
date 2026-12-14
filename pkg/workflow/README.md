@@ -551,7 +551,6 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 | `SanitizeName` | `func(string, *SanitizeOptions) string` | Sanitizes a name for use in GitHub Actions |
 | `SanitizeWorkflowName` | `func(string) string` | Sanitizes a workflow name |
 | `SanitizeWorkflowIDForCacheKey` | `func(string) string` | Sanitizes a workflow ID for use as a cache key |
-| `ShortenCommand` | `func(string) string` | Shortens a long command for display |
 | `GenerateHeredocDelimiterFromContent` | `func(name, content string) string` | Generates a stable heredoc delimiter |
 | `ValidateHeredocContent` | `func(content, delimiter string) error` | Validates heredoc content safety |
 | `ValidateHeredocDelimiter` | `func(string) error` | Validates a heredoc delimiter |

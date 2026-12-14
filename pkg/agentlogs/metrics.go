@@ -278,6 +278,15 @@ func finalizeToolCallsAndSequence(
 	metricsLog.Printf("finalizeToolCallsAndSequence: toolCalls=%d, sequences=%d", len(metrics.ToolCalls), len(metrics.ToolSequences))
 }
 
+// Log identifiers retain 20 bytes before the ellipsis, not 20 runes.
+func shortenCommand(command string) string {
+	shortened := strings.ReplaceAll(command, "\n", " ")
+	if len(shortened) > 20 {
+		return shortened[:20] + "..."
+	}
+	return shortened
+}
+
 // PrettifyToolName removes "mcp__" prefix and formats tool names nicely
 func PrettifyToolName(toolName string) string {
 	// Handle MCP tools: "mcp__github__search_issues" -> "github_search_issues"

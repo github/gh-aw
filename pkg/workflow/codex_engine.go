@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -30,12 +29,6 @@ const detectionSchemaFilePath = "/tmp/gh-aw/threat-detection/detection_schema.js
 // of scraping the log stream, eliminating false parse_error warnings from noisy
 // SSE/tracing output.
 const detectionResultFilePath = "/tmp/gh-aw/threat-detection/detection_result.json"
-
-// Pre-compiled regexes for Codex log parsing (performance optimization)
-var (
-	codexToolCallOldFormat = regexp.MustCompile(`\] tool ([^(]+)\(`)
-	codexToolCallNewFormat = regexp.MustCompile(`^tool ([^(]+)\(`)
-)
 
 // CodexEngine represents the Codex agentic engine
 type CodexEngine struct {

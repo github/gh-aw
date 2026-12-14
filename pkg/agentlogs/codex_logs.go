@@ -12,6 +12,8 @@ import (
 var codexLogsLog = logger.New("agentlogs:codex_logs")
 
 var (
+	codexToolCallOldFormat   = regexp.MustCompile(`\] tool ([^(]+)\(`)
+	codexToolCallNewFormat   = regexp.MustCompile(`^tool ([^(]+)\(`)
 	codexLegacyTokensPattern = regexp.MustCompile(`(?i)^tokens\s+used[:\s]+([\d,]+)\s*$`)
 	codexLegacyTotalPattern  = regexp.MustCompile(`\btotal_tokens:\s*([\d,]+)`)
 	codexLegacyResultPattern = regexp.MustCompile(`^(?:(.*?)\s+)?(success|succeeded|failure|failed)\s+in\s+(\d+(?:\.\d+)?)(ms|s):?\s*$`)
@@ -44,7 +46,7 @@ func parseCodexToolCallsWithSequence(line string, toolCallMap map[string]*ToolCa
 	name := normalizeCodexToolName(codexLegacyToolName(line))
 	if name == "" {
 		if command := codexLegacyExecCommand(line); command != "" {
-			name = "bash_" + ShortenCommand(command)
+			name = "bash_" + shortenCommand(command)
 		}
 	}
 	if name == "" {
