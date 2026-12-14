@@ -45,7 +45,10 @@ type FrontmatterConfig struct {
 	Environment map[string]any `json:"environment,omitempty"` // GitHub environment
 	Container   map[string]any `json:"container,omitempty"`
 
-	Resources []string `json:"resources,omitempty"` // Additional workflow .md or action .yml files to fetch alongside this workflow
+	// Direct CLI callers rely on decoding to reject non-object schemas even
+	// when no import resolution runs.
+	ImportSchema map[string]any `json:"import-schema,omitempty"`
+	Resources    []string       `json:"resources,omitempty"` // Additional workflow .md or action .yml files to fetch alongside this workflow
 
 	// Metadata
 	Metadata map[string]string `json:"metadata,omitempty"` // Custom metadata key-value pairs
