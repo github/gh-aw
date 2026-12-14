@@ -302,7 +302,7 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 	// envelope is only forwarded when the worker explicitly declares a `payload`
 	// input; GitHub Actions rejects a `uses:` step that passes an input the
 	// called workflow does not declare, so it must not be added unconditionally.
-	inputs, err := buildCallWorkflowInputs(workflowName, markdownPath, jobName, c.getSharedImportCache())
+	inputs, err := buildCallWorkflowInputs(&c.workflowReads, workflowName, markdownPath, jobName, c.getSharedImportCache())
 	if err != nil {
 		return nil, err
 	}
@@ -330,17 +330,17 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 		makeDryRunJobInert(callJob, c.dryRunPlaceholderRunsOn(data, callJob))
 		return callJob, nil
 	}
-	addCallWorkflowSecrets(callJob, workflowName, markdownPath)
+	addCallWorkflowSecrets(&c.workflowReads, callJob, workflowName, markdownPath)
 	if err := c.addCallWorkflowPermissions(callJob, data, workflowName, markdownPath); err != nil {
 		return nil, err
 	}
 	return callJob, nil
 }
 
-func buildCallWorkflowInputs(workflowName, markdownPath, jobName string, caches ...*parser.ImportCache) (map[string]any, error) {
+func buildCallWorkflowInputs(reads *workflowReadRecorder, workflowName, markdownPath, jobName string, caches ...*parser.ImportCache) (map[string]any, error) {
 	with := make(map[string]any)
 	if markdownPath != "" {
-		fileResult, findErr := findWorkflowFile(workflowName, markdownPath)
+		fileResult, findErr := findWorkflowFile(reads, workflowName, markdownPath)
 		if findErr != nil {
 			return nil, fmt.Errorf("finding worker workflow %q: %w", workflowName, findErr)
 		} else {
@@ -381,7 +381,7 @@ func buildCallWorkflowInputs(workflowName, markdownPath, jobName string, caches 
 	return with, nil
 }
 
-func addCallWorkflowSecrets(callJob *Job, workflowName, markdownPath string) {
+func addCallWorkflowSecrets(reads *workflowReadRecorder, callJob *Job, workflowName, markdownPath string) {
 	jobName := callJob.Name
 	// Infer the minimal set of secrets required by the worker workflow so we can
 	// pass them explicitly instead of using secrets: inherit. This requires the
@@ -389,7 +389,7 @@ func addCallWorkflowSecrets(callJob *Job, workflowName, markdownPath string) {
 	// If the worker has not yet been compiled (no .lock.yml/.yml), or declares no
 	// secrets, fall back to secrets: inherit for backward compatibility.
 	if markdownPath != "" {
-		workerSecrets, secretsErr := extractCallWorkflowSecrets(workflowName, markdownPath)
+		workerSecrets, secretsErr := extractCallWorkflowSecrets(reads, workflowName, markdownPath)
 		if secretsErr != nil {
 			compilerSafeOutputJobsLog.Printf("Warning: could not extract secrets for call-workflow job '%s': %v. "+
 				"Falling back to secrets: inherit.", jobName, secretsErr)
@@ -430,7 +430,7 @@ func (c *Compiler) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, 
 	var importedPerms *callWorkflowPermissionImport
 	var permErr error
 	if markdownPath != "" {
-		importedPerms, permErr = extractCallWorkflowPermissionImport(workflowName, markdownPath, c.getSharedImportCache())
+		importedPerms, permErr = extractCallWorkflowPermissionImport(&c.workflowReads, workflowName, markdownPath, c.getSharedImportCache())
 		if permErr != nil {
 			return fmt.Errorf("extracting worker permissions for call-workflow job %q: %w", jobName, permErr)
 		} else if importedPerms != nil && importedPerms.permissions != nil {

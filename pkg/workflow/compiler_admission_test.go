@@ -603,7 +603,7 @@ func TestAdmissionReusableCallerPermissionsWithStaleWorkerLock(t *testing.T) {
 		if staleLock {
 			require.NoError(t, os.WriteFile(stringutil.MarkdownToLockFile(worker), []byte("on:\n  workflow_call: {}\njobs:\n  activation:\n    permissions:\n      contents: read\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo old-worker\n"), 0o644))
 		}
-		imported, err := extractCallWorkflowPermissionImport("worker", filepath.Join(dir, "caller.md"))
+		imported, err := extractCallWorkflowPermissionImport(new(workflowReadRecorder), "worker", filepath.Join(dir, "caller.md"))
 		require.NoError(t, err)
 		require.NotNil(t, imported)
 		assert.Contains(t, imported.permissions.RenderToYAML(), "id-token: write")
