@@ -99,7 +99,7 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 		{"dry-run", map[string]any{"github": map[string]any{"read-only": false}}, true, true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{ParsedTools: NewTools(tc.input)}
+			data := &WorkflowData{ParsedTools: NewTools(tc.input), ParsedFrontmatter: &FrontmatterConfig{}}
 			if tc.defaults {
 				data.ParsedTools.applyDefaults(nil, false)
 			}

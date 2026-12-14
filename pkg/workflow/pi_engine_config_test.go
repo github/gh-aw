@@ -184,8 +184,8 @@ func TestPiEngineToolPolicyAllowsMountedCLIs(t *testing.T) {
 	}
 	policy := piToolPolicyJSON(data)
 	assert.Contains(t, policy, `"safeoutputs:*"`)
-	assert.Equal(t, []any{"echo"}, data.Tools["bash"], "the workflow allowlist must not be mutated")
+	assert.Equal(t, []string{"echo"}, data.ParsedTools.Bash.AllowedCommands, "the workflow allowlist must not be mutated")
 
-	tools["bash"] = []any{"*"}
+	data.ParsedTools.Bash.AllowedCommands = []string{"*"}
 	assert.NotContains(t, piToolPolicyJSON(data), "safeoutputs:*", "unrestricted bash needs no mounted CLI entries")
 }
