@@ -1,7 +1,7 @@
 # ADR-88222: Read Compiler `sandbox` Settings Only from the Sandbox Slice and Remove the Legacy Workflow Data Field
 
 **Date**: 2026-12-14\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [PR #88222](https://github.com/github/gh-aw/pull/88222), [Issue #88214](https://github.com/github/gh-aw/issues/88214), [ADR-88200: Read mcp-scripts Only from the MCP Scripts Slice](88200-switch-mcp-scripts-readers-to-slice.md)
 
@@ -16,7 +16,7 @@ Readers that used the compatibility field included AWF config generation (`awf_c
 
 Forces:
 
-- Compiled workflow output and the `sandbox` user syntax must not change. The PR reports that all 379 repository workflows recompile with zero lock-file drift.
+- Preserve `sandbox` behavior and user syntax. The repository workflows recompiled without lock-file drift in validation; byte-for-byte identical output is not a requirement for every workflow.
 - The `WorkflowData` field-count ratchet (`maxWorkflowDataFields`) should go down as fields are removed.
 - A missed reader should fail at compile time, not silently read stale data.
 
@@ -28,7 +28,7 @@ Forces:
    - `Config.WithMCPDefaults(defaults, extraMounts...)` fills missing MCP gateway fields and appends deduplicated mounts without mutating the receiver or `defaults`.
    - `Config.WithAgentMounts(mounts...)` appends deduplicated agent mounts to a cloned config.
 4. **Isolate threat-detection config.** The threat-detection workflow data gets its own `sandbox.Config`, built as a new value and extended with `WithAgentMounts`, instead of appending to the shared agent mount list.
-5. **Keep output identical.** The change is a refactor. Generated YAML and the `sandbox` user syntax do not change.
+5. **Preserve behavior.** The change is a refactor, not a change to the `sandbox` user syntax or its meaning.
 
 ## Alternatives Considered
 
@@ -48,8 +48,8 @@ Forces:
 
 **Negative**
 
-- The change is wide. The PR touches 140 files in `pkg/workflow` (+1155/−1316 lines), and most of the additions are in test files. Review cost is high, and the diff is hard to check by reading alone.
+- The change spans compiler readers and their tests, so focused tests and workflow recompilation are important complements to review.
 - Code that holds a pointer obtained before defaulting or mount extension will not see the copied values. Any such code must re-read `Slices.Sandbox` after the helpers run. This is the main behavioral risk of the move.
 - Recompiling all repository workflows is the main check against output drift. Compile-only coverage would miss runtime-only behavior that is not reflected in lock files.
 
-Status remains Draft until the PR author reviews and completes it.
+Reviewed by the PR author.
