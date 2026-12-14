@@ -352,7 +352,7 @@ func TestValidateWorkflowEngineSettings_PreservesLegacyErrorOrder(t *testing.T) 
 	compiler.strictMode = true
 
 	workflowData := &WorkflowData{
-		RunInstallScripts: true,
+		Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}},
 		EngineConfig: &EngineConfig{
 			HarnessScript: "invalid/path.js",
 		},
@@ -2201,7 +2201,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	assert.Equal(t, []string{"/file1"}, workflowData.IncludedFiles)
 	assert.Equal(t, "copilot", workflowData.AI)
 	assert.NotNil(t, workflowData.Tools)
-	assert.NotNil(t, workflowData.Runtimes)
+	assert.Equal(t, "v1", workflowData.Slices.Runtimes.Merged["runtime1"].Version)
 	assert.NotNil(t, workflowData.EngineConfig)
 	assert.Equal(t, []string{"defaults"}, workflowData.Slices.Network.Allowed)
 	assert.True(t, workflowData.Slices.Sandbox.Configured())

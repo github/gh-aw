@@ -285,6 +285,24 @@ func TestNewDomainsCommand(t *testing.T) {
 func TestExtractWorkflowDomainConfig(t *testing.T) {
 	tmpDir := t.TempDir()
 
+	t.Run("runtime opt-in adds only the requested ecosystem", func(t *testing.T) {
+		path := filepath.Join(tmpDir, "runtime.md")
+		require.NoError(t, os.WriteFile(path, []byte(`---
+engine: claude
+network:
+  allowed: []
+runtimes:
+  python:
+    version: 3.12
+---
+# Test
+`), 0600))
+		_, netCfg, tools, entries := extractWorkflowDomainConfig(path)
+		domains := computeAllowedDomains("claude", netCfg, tools, entries)
+		assert.Contains(t, domains, "pypi.org")
+		assert.NotContains(t, domains, "registry.npmjs.org")
+	})
+
 	t.Run("workflow with network config", func(t *testing.T) {
 		content := `---
 engine: claude

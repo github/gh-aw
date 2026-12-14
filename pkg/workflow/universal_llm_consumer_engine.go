@@ -299,7 +299,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			model,
 			&workflowData.Slices.Network,
 			workflowData.Tools,
-			workflowData.Runtimes,
+			workflowData.Slices.Runtimes.Merged,
 		)
 
 		npmPathSetup := GetNpmBinPathSetup()

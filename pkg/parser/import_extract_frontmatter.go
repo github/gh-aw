@@ -49,7 +49,7 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 		}
 		acc.warnings = append(acc.warnings, fmt.Sprintf("import %q: %s", item.importPath, warning))
 	}
-	if err := acc.extractDetectionPrerequisites(fm); err != nil {
+	if err := acc.extractDetectionPrerequisites(len(acc.frontmatters) - 1); err != nil {
 		return fmt.Errorf("import %q: %w", item.importPath, err)
 	}
 

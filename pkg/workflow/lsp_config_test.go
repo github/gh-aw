@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/require"
 )
 
@@ -259,10 +260,11 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 	})
 	require.NoError(t, err)
 	data := &WorkflowData{
-		AI:                "codex",
-		Slices:            FeatureSlices{LSP: resolved},
-		RunInstallScripts: true,
-		Runtimes:          map[string]any{"go": map[string]any{"version-file": "project-go.mod"}},
+		AI: "codex",
+		Slices: FeatureSlices{LSP: resolved, Runtimes: runtimes.Resolved{
+			RunInstallScripts: true,
+			Merged:            map[string]runtimes.Entry{"go": {Version: "1.22.4"}},
+		}},
 	}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
 	require.Empty(t, NewLSPManager(data.Slices.LSP.AgentServers).GenerateInstallSteps(data))
@@ -278,7 +280,7 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 	} {
 		require.Equal(t, 1, strings.Count(analysis, expected), expected)
 	}
-	require.NotContains(t, analysis, "project-go.mod")
+	require.NotContains(t, analysis, "1.22.4")
 	require.Equal(t, 2, strings.Count(analysis, "NPM_CONFIG_IGNORE_SCRIPTS: 'true'"))
 	require.Less(t, strings.Index(analysis, "- name: Setup Node.js"), strings.Index(analysis, "Install TypeScript LSP dependencies"))
 }

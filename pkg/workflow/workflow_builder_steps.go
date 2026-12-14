@@ -170,25 +170,22 @@ func (c *Compiler) processAndMergePreSteps(frontmatter map[string]any, workflowD
 // processAndMergePreAgentSteps handles processing and merging of pre-agent-steps with action pinning.
 // Imported pre-agent-steps are prepended in dependency order so main workflow pre-agent-steps run last.
 func (c *Compiler) processAndMergePreAgentSteps(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
-	if importsResult != nil && len(importsResult.EnginePrerequisites) > 0 {
-		workflowData.enginePrerequisites = make(map[string]parser.EnginePrerequisites, len(importsResult.EnginePrerequisites))
-		for id, prereqs := range importsResult.EnginePrerequisites {
-			var prereqSteps []any
-			if prereqs.PreAgentSteps != "" {
-				if err := yaml.Unmarshal([]byte(prereqs.PreAgentSteps), &prereqSteps); err != nil {
-					return fmt.Errorf("engine %q prerequisites: invalid pre-agent-steps: %w", id, err)
-				}
-				if err := validateNoSandboxedRunSteps("engine "+id+" prerequisites pre-agent-steps", prereqSteps); err != nil {
-					return err
-				}
+	for id, prereqs := range workflowData.enginePrerequisites {
+		var steps []any
+		if prereqs.PreAgentSteps != "" {
+			if err := yaml.Unmarshal([]byte(prereqs.PreAgentSteps), &steps); err != nil {
+				return fmt.Errorf("engine %q prerequisites: invalid pre-agent-steps: %w", id, err)
 			}
-			var pinned string
-			if err := c.processAndMergePreStepSection(nil, workflowData, "pre-agent-steps", prereqSteps, &pinned); err != nil {
-				return fmt.Errorf("engine %q prerequisites: %w", id, err)
+			if err := validateNoSandboxedRunSteps("engine "+id+" prerequisites pre-agent-steps", steps); err != nil {
+				return err
 			}
-			prereqs.PreAgentSteps = pinned
-			workflowData.enginePrerequisites[id] = prereqs
 		}
+		var pinned string
+		if err := c.processAndMergePreStepSection(nil, workflowData, "pre-agent-steps", steps, &pinned); err != nil {
+			return fmt.Errorf("engine %q prerequisites: %w", id, err)
+		}
+		prereqs.PreAgentSteps = pinned
+		workflowData.enginePrerequisites[id] = prereqs
 	}
 	importedSteps, err := CollectImportedMarkdownSteps(importsResult.FrontmattersInDependencyOrder(), "pre-agent-steps")
 	if err != nil {

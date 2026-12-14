@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -254,7 +255,7 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 			name: "copilot injected node setup honors runtimes.node action override",
 			data: &WorkflowData{
 				AI:          "copilot",
-				Runtimes:    map[string]any{"node": map[string]any{"action-repo": "myorg/myrepo/.github/actions/setup-node", "action-version": "main"}},
+				Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep:      "Install GitHub Copilot CLI",
@@ -265,7 +266,7 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 			name: "claude bundled node setup honors runtimes.node action override",
 			data: &WorkflowData{
 				AI:          "claude",
-				Runtimes:    map[string]any{"node": map[string]any{"action-repo": "myorg/myrepo/.github/actions/setup-node", "action-version": "main"}},
+				Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep:   "Install Claude Code CLI",
@@ -275,7 +276,7 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 			name: "codex bundled node setup honors runtimes.node action override",
 			data: &WorkflowData{
 				AI:          "codex",
-				Runtimes:    map[string]any{"node": map[string]any{"action-repo": "myorg/myrepo/.github/actions/setup-node", "action-version": "main"}},
+				Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep:   "Install Codex CLI",
@@ -285,7 +286,7 @@ func TestBuildInstallDetectionEngineForExternalDetectorStepIncludesNodeRuntime(t
 			name: "external detector honors pinned node version",
 			data: &WorkflowData{
 				AI:          "claude",
-				Runtimes:    map[string]any{"node": map[string]any{"version": "24.21.0"}},
+				Slices:      FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}}},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			},
 			wantInstallStep: "Install Claude Code CLI",

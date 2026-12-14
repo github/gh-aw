@@ -178,7 +178,11 @@ func TestSandboxedCopilotSetupStepsAreExpanded(t *testing.T) {
 }
 
 func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
-	data := &WorkflowData{}
+	data := &WorkflowData{
+		enginePrerequisites: map[string]enginePrerequisites{
+			"detector": {PreAgentSteps: "- run: echo isolated\n  network:\n    allowed: []\n"},
+		},
+	}
 	imports := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{
 			{
@@ -187,9 +191,6 @@ func TestSandboxedEnginePrerequisitesFailClosed(t *testing.T) {
 					"pre-agent-steps": []any{map[string]any{"run": "echo ordinary"}},
 				},
 			},
-		},
-		EnginePrerequisites: map[string]parser.EnginePrerequisites{
-			"detector": {PreAgentSteps: "- run: echo isolated\n  network:\n    allowed: []\n"},
 		},
 	}
 	err := NewCompiler().processAndMergePreAgentSteps(nil, data, imports)

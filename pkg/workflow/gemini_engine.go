@@ -266,7 +266,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
 				&workflowData.Slices.Network,
 				workflowData.Tools,
-				workflowData.Runtimes,
+				workflowData.Slices.Runtimes.Merged,
 			)
 		}
 		allowedDomains = mergeAPITargetDomains(allowedDomains, extractAPITargetHost(workflowData, "GEMINI_API_BASE_URL"))

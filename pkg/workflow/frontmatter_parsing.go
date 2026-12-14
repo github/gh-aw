@@ -34,24 +34,15 @@ func (e *frontmatterConfigError) Unwrap() error {
 // This provides a single entry point for converting untyped frontmatter into
 // a structured configuration with better error handling.
 func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, error) {
-	config, _, err := parseFrontmatterConfig(frontmatter)
-	return config, err
-}
-
-func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, runtimes.Config, error) {
 	frontmatterTypesLog.Printf("Parsing frontmatter config with %d fields", len(frontmatter))
-	runtimesCfg, err := decodeMainRuntimes(frontmatter)
-	if err != nil {
-		return nil, runtimes.Config{}, err
-	}
 	experimentsCfg, err := decodeMainExperiments(frontmatter)
 	if err != nil {
-		return nil, runtimes.Config{}, err
+		return nil, err
 	}
 	if value, exists := frontmatter["tracker-id"]; exists {
 		if _, ok := value.(string); !ok {
 			frontmatterTypesLog.Printf("Invalid tracker-id type: %T", value)
-			return nil, runtimes.Config{}, &frontmatterConfigError{
+			return nil, &frontmatterConfigError{
 				field: "tracker-id",
 				cause: fmt.Errorf("tracker-id must be a string, got %T. Example: tracker-id: \"my-tracker-123\"", value),
 			}
@@ -62,23 +53,18 @@ func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, run
 	delete(normalized, runtimes.FieldName)
 	config, err := decodeFrontmatterConfig(normalized)
 	if err != nil {
-		return nil, runtimes.Config{}, err
-	}
-	if runtimesCfg.Enabled() {
-		config.RuntimesTyped = runtimesConfigFromSlice(runtimesCfg)
-		config.Runtimes = runtimesMapFromEntries(runtimesCfg.Entries)
-		frontmatterTypesLog.Printf("Parsed typed runtimes config with %d runtimes", countRuntimes(config.RuntimesTyped))
+		return nil, err
 	}
 	config.Description = strings.TrimSpace(config.Description)
 	config.Intent = strings.TrimSpace(config.Intent)
 	config.Source = strings.TrimSpace(config.Source)
 	config.Redirect = strings.TrimSpace(config.Redirect)
 	if err := validateParsedFrontmatterConfig(config, frontmatter); err != nil {
-		return nil, runtimes.Config{}, err
+		return nil, err
 	}
 	config.ExperimentConfigs = experimentsCfg.Experiments
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s", config.Name)
-	return config, runtimesCfg, nil
+	return config, nil
 }
 
 // decodeFrontmatterRedirect decodes and trims only the redirect field for
@@ -322,22 +308,4 @@ func validateSafeOutputRunsOn(value any) error {
 		}
 	}
 	return nil
-}
-
-// parseRuntimesConfig redirects legacy typed runtimes parsing through the
-// runtimes feature slice until 02m removes RuntimesConfig.
-func parseRuntimesConfig(raw map[string]any) (*RuntimesConfig, error) {
-	cfg, err := runtimes.Decode(raw)
-	if err != nil {
-		return nil, err
-	}
-	return runtimesConfigFromSlice(cfg), nil
-}
-
-func parseRuntimeVersion(value any) (string, bool) {
-	version, err := runtimes.DecodeVersion(value)
-	if err != nil {
-		return "", false
-	}
-	return version, true
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 )
 
 var domainsLog = logger.New("workflow:domains")
@@ -243,14 +244,14 @@ var runtimeToEcosystem = map[string]string{
 
 // getDomainsFromRuntimes extracts ecosystem domains based on the specified runtimes
 // Returns a deduplicated list of domains for all specified runtimes
-func getDomainsFromRuntimes(runtimes map[string]any) []string {
-	if len(runtimes) == 0 {
+func getDomainsFromRuntimes(entries map[string]runtimes.Entry) []string {
+	if len(entries) == 0 {
 		return []string{}
 	}
 
 	domainMap := make(map[string]struct{})
 
-	for runtimeID := range runtimes {
+	for runtimeID := range entries {
 		// Look up the ecosystem for this runtime
 		ecosystem, exists := runtimeToEcosystem[runtimeID]
 		if !exists {
@@ -532,7 +533,7 @@ func extractPlaywrightDomains(tools map[string]any) []string {
 // mergeDomainsWithNetworkToolsAndRuntimes combines explicit base domains with NetworkPermissions, Playwright domains, and runtime ecosystem domains.
 // HTTP MCP servers are reached by the gateway, outside the agent firewall.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's --allow-domains flag
-func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) string {
+func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
 	domainMap := make(map[string]struct{})
 
 	// Add base domains
@@ -559,8 +560,8 @@ func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *Netw
 	}
 
 	// Add runtime ecosystem domains (if runtimes are specified)
-	if runtimes != nil {
-		runtimeDomains := getDomainsFromRuntimes(runtimes)
+	if entries != nil {
+		runtimeDomains := getDomainsFromRuntimes(entries)
 		for _, domain := range runtimeDomains {
 			domainMap[domain] = struct{}{}
 		}
@@ -656,18 +657,18 @@ func GetDefaultDomainsForEngine(engine constants.EngineName, model string) ([]st
 // automatically; workflows must reference them explicitly in network.allowed.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's
 // --allow-domains flag.
-func GetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) (string, error) {
+func GetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) (string, error) {
 	if _, err := GetDefaultDomainsForEngine(engine, model); err != nil {
 		return "", err
 	}
-	return mergeDomainsWithNetworkToolsAndRuntimes(nil, network, tools, runtimes), nil
+	return mergeDomainsWithNetworkToolsAndRuntimes(nil, network, tools, entries), nil
 }
 
 // mustGetAllowedDomainsForEngineWithModel is like GetAllowedDomainsForEngineWithModel but
 // panics if the model is malformed. It is intended for call sites where the model has
 // already been validated and an error represents an internal invariant violation (BUG).
-func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) string {
-	result, err := GetAllowedDomainsForEngineWithModel(engine, model, network, tools, runtimes)
+func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
+	result, err := GetAllowedDomainsForEngineWithModel(engine, model, network, tools, entries)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: invalid model %q reached domain computation (should have been caught by validation): %v", model, err))
 	}
@@ -677,8 +678,8 @@ func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model 
 // GetAllowedDomainsForEngine merges NetworkPermissions,
 // Playwright domains, and runtime ecosystem domains.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's --allow-domains flag.
-func GetAllowedDomainsForEngine(engine constants.EngineName, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) string {
-	result, _ := GetAllowedDomainsForEngineWithModel(engine, "", network, tools, runtimes)
+func GetAllowedDomainsForEngine(engine constants.EngineName, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
+	result, _ := GetAllowedDomainsForEngineWithModel(engine, "", network, tools, entries)
 	return result
 }
 
@@ -866,7 +867,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	// Compute domains from explicit network config, tools, and runtimes to match
 	// what's provided to the actual firewall at runtime. Engine domain sets are
 	// only included when explicitly referenced in network.allowed.
-	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Slices.Network, data.Tools, data.Runtimes)
+	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.

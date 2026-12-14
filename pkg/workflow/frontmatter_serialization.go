@@ -1,35 +1,5 @@
 package workflow
 
-// countRuntimes counts the number of non-nil runtimes in RuntimesConfig
-func countRuntimes(config *RuntimesConfig) int {
-	if config == nil {
-		return 0
-	}
-	count := 0
-	if config.Node != nil {
-		count++
-	}
-	if config.Python != nil {
-		count++
-	}
-	if config.Go != nil {
-		count++
-	}
-	if config.UV != nil {
-		count++
-	}
-	if config.Bun != nil {
-		count++
-	}
-	if config.Deno != nil {
-		count++
-	}
-	if config.GhAw != nil {
-		count++
-	}
-	return count
-}
-
 // ExtractMapField is a convenience wrapper for extracting map[string]any fields
 // from frontmatter. This maintains backward compatibility with existing extraction
 // patterns while preserving original types (avoiding JSON conversion which would
@@ -88,14 +58,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 		result["labels"] = fc.Labels
 	}
 
-	// Configuration sections
-	// Prefer RuntimesTyped over Runtimes for conversion
-	if fc.RuntimesTyped != nil {
-		result["runtimes"] = runtimesConfigToMap(fc.RuntimesTyped)
-	} else if fc.Runtimes != nil {
-		result["runtimes"] = fc.Runtimes
-	}
-
 	// Event and trigger configuration
 	if fc.On != nil {
 		result["on"] = fc.On
@@ -128,71 +90,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	// Metadata
 	if fc.Metadata != nil {
 		result["metadata"] = fc.Metadata
-	}
-
-	return result
-}
-
-// runtimeConfigToMap converts a single RuntimeConfig to map[string]any
-func runtimeConfigToMap(rc *RuntimeConfig) map[string]any {
-	m := map[string]any{}
-	if rc.Version != "" {
-		m["version"] = rc.Version
-	}
-	if rc.If != "" {
-		m["if"] = rc.If
-	}
-	if rc.ActionRepo != "" {
-		m["action-repo"] = rc.ActionRepo
-	}
-	if rc.ActionVersion != "" {
-		m["action-version"] = rc.ActionVersion
-	}
-	if rc.Cooldown != nil {
-		m["cooldown"] = *rc.Cooldown
-	}
-	if rc.RunInstallScripts != nil {
-		m["run-install-scripts"] = *rc.RunInstallScripts
-	}
-	return m
-}
-
-// runtimesConfigToMap converts RuntimesConfig back to map[string]any
-func runtimesConfigToMap(config *RuntimesConfig) map[string]any {
-	if config == nil {
-		return nil
-	}
-	frontmatterTypesLog.Printf("Converting RuntimesConfig to map: %d runtime(s) configured", countRuntimes(config))
-
-	result := make(map[string]any)
-
-	runtimes := []struct {
-		key string
-		rc  *RuntimeConfig
-	}{
-		{"node", config.Node},
-		{"python", config.Python},
-		{"go", config.Go},
-		{"uv", config.UV},
-		{"bun", config.Bun},
-		{"deno", config.Deno},
-		{"dotnet", config.Dotnet},
-		{"elixir", config.Elixir},
-		{"gh-aw", config.GhAw},
-		{"haskell", config.Haskell},
-		{"java", config.Java},
-		{"ruby", config.Ruby},
-	}
-	for _, r := range runtimes {
-		if r.rc != nil {
-			if m := runtimeConfigToMap(r.rc); len(m) > 0 {
-				result[r.key] = m
-			}
-		}
-	}
-
-	if len(result) == 0 {
-		return nil
 	}
 
 	return result
