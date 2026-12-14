@@ -74,8 +74,11 @@ func TestParseFrontmatterConfigShorthands(t *testing.T) {
 
 func TestParseFrontmatterConfigIgnoresUnreadSections(t *testing.T) {
 	frontmatter := map[string]any{
-		"name": "test-workflow",
-		"on":   "workflow_dispatch",
+		"name":          "test-workflow",
+		"on":            "workflow_dispatch",
+		"imports":       []any{"shared.md"},
+		"import-schema": "invalid-shape", // Only the import parser validates this section.
+		"resources":     []any{"helper.md"},
 		"sandbox": map[string]any{
 			"agent": false,
 		},
@@ -105,8 +108,11 @@ func TestParseFrontmatterConfigIgnoresUnreadSections(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, config)
 	assert.Equal(t, "test-workflow", config.Name)
+	assert.Equal(t, []string{"helper.md"}, config.Resources)
 
 	reconstructed := config.ToMap()
+	assert.NotContains(t, reconstructed, "imports")
+	assert.NotContains(t, reconstructed, "import-schema")
 	assert.NotContains(t, reconstructed, "safe-outputs")
 	assert.NotContains(t, reconstructed, "sandbox")
 	assert.NotContains(t, reconstructed, "runner")

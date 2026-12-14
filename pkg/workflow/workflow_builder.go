@@ -102,7 +102,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		AllowActionRefs:           c.allowActionRefs,
 		ValidateAWFConfig:         !c.skipValidation,
 		ParsedFrontmatter:         toolsResult.parsedFrontmatter,
-		RawFrontmatter:            result.Frontmatter,
 		ResolvedMCPServers:        toolsResult.resolvedMCPServers,
 		HasExplicitGitHubTool:     toolsResult.hasExplicitGitHubTool,
 		ActionMode:                c.actionMode,

@@ -223,12 +223,6 @@ func assertDryRunTelemetryOptOuts(t *testing.T, env map[string]any, requireAll b
 func TestDryRunTelemetryConfiguration(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{"otlp": map[string]any{
-				"endpoint":   "https://traces.example.com",
-				"github-app": map[string]any{"audience": "collector"},
-			}},
-		},
 		ParsedFrontmatter: &FrontmatterConfig{},
 		Slices: FeatureSlices{Observability: observability.Resolved{
 			State:                  observability.StateConfigured,
@@ -268,7 +262,6 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.Contains(t, result.Env, "KEEP: preserved")
 	assert.Equal(t, map[string]string{"ENGINE_KEEP": "preserved"}, result.EngineConfig.Env)
 	assert.Len(t, data.EngineConfig.Env, 3)
-	assert.Contains(t, data.RawFrontmatter, "observability")
 	assert.False(t, data.Slices.Observability.IsSuppressed())
 	assert.Equal(t, "https://traces.example.com", data.Slices.Observability.PrimaryEndpoint().URL)
 	assert.True(t, hasOTLPGitHubOIDCAuth(data))

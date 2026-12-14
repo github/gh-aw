@@ -406,7 +406,7 @@ func TestResolveObservability_MergesResourceAttributesWithMainPrecedence(t *test
 		},
 	}
 
-	workflowData := &WorkflowData{RawFrontmatter: frontmatter}
+	workflowData := &WorkflowData{}
 	importsResult := &parser.ImportsResult{
 		Frontmatters: []parser.ImportedFrontmatter{
 			{Path: "shared/otlp.md", Frontmatter: importedFM},
@@ -420,11 +420,6 @@ func TestResolveObservability_MergesResourceAttributesWithMainPrecedence(t *test
 		"main.only.key":   "main-value",
 		"import.only.key": "import-value",
 	}, workflowData.Slices.Observability.ResourceAttributes)
-	// Parser frontmatter maps must not be mutated or projected into RawFrontmatter.
-	assert.Equal(t, map[string]any{
-		"shared.key":    "from-main",
-		"main.only.key": "main-value",
-	}, workflowData.RawFrontmatter["observability"].(map[string]any)["otlp"].(map[string]any)["resource-attributes"])
 	assert.Equal(t, map[string]any{
 		"shared.key":    "from-main",
 		"main.only.key": "main-value",
@@ -452,7 +447,7 @@ func TestResolveObservabilityResolvesRootMetadataReferences(t *testing.T) {
 		},
 	}
 
-	workflowData := &WorkflowData{RawFrontmatter: mainFM}
+	workflowData := &WorkflowData{}
 	ctx := &workflowBuildContext{
 		cleanPath:   "workflow.md",
 		frontmatter: &parser.FrontmatterResult{Frontmatter: mainFM},
@@ -473,8 +468,7 @@ func TestResolveObservabilityResolvesRootMetadataReferences(t *testing.T) {
 	assert.Equal(t, map[string]string{"catalogue.category": "automation"}, workflowData.Slices.Observability.ResourceAttributes)
 	assert.Contains(t, workflowData.Env, `"catalogue.version":"root-version"`)
 	assert.Contains(t, workflowData.Env, "catalogue.category=automation")
-	// Neither main nor imported parser frontmatter maps were mutated, and no projection was added.
-	assert.NotContains(t, workflowData.RawFrontmatter, "observability")
+	// Neither main nor imported parser frontmatter maps were mutated.
 	assert.NotContains(t, mainFM, "observability")
 	assert.Equal(t, "${{ github.aw.metadata.version }}", importedFM["observability"].(map[string]any)["otlp"].(map[string]any)["attributes"].(map[string]any)["catalogue.version"])
 }

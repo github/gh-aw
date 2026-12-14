@@ -30,7 +30,6 @@ func TestSecurityModelDetectionPolicyManifest(t *testing.T) {
 			var header strings.Builder
 			err := compiler.generateWorkflowHeader(&header, &WorkflowData{
 				ParsedFrontmatter: &FrontmatterConfig{},
-				RawFrontmatter:    map[string]any{"on": "workflow_dispatch"},
 				SafeOutputs:       tc.config,
 			}, "hash", "body", nil, nil, nil)
 			require.NoError(t, err)

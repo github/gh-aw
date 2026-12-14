@@ -132,10 +132,12 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForStrictWorkflow
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 
+	policy, err := compiler.resolveWorkflowPolicy(map[string]any{"strict": true}, nil)
+	if err != nil {
+		t.Fatalf("resolveWorkflowPolicy() error = %v", err)
+	}
 	job, err := compiler.buildActivationJob(&WorkflowData{
-		RawFrontmatter: map[string]any{
-			"strict": true,
-		},
+		Slices: FeatureSlices{WorkflowPolicy: policy},
 	}, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() error = %v", err)
@@ -152,9 +154,7 @@ func TestActivationJobDoesNotIncludePolicyStrictEnforcementStepForDefaultStrictn
 	compiler.repoConfigLoaded = true
 	compiler.repoConfig = &RepoConfig{}
 
-	job, err := compiler.buildActivationJob(&WorkflowData{
-		RawFrontmatter: map[string]any{},
-	}, false, "", "test.lock.yml")
+	job, err := compiler.buildActivationJob(&WorkflowData{}, false, "", "test.lock.yml")
 	if err != nil {
 		t.Fatalf("buildActivationJob() error = %v", err)
 	}
