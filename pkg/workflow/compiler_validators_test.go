@@ -670,6 +670,15 @@ func TestValidateToolConfiguration(t *testing.T) {
 	}
 }
 
+func TestValidatePermissions_RejectsProgrammaticScopeTypo(t *testing.T) {
+	data := &WorkflowData{Permissions: NewPermissionsContentsRead()}
+	data.Permissions.Set(PermissionScope("contnts"), PermissionRead)
+
+	_, err := NewCompiler().validatePermissions(data, filepath.Join(t.TempDir(), "test.md"))
+	require.ErrorContains(t, err, `unknown permission scope "contnts"`)
+	require.ErrorContains(t, err, "Did you mean: contents")
+}
+
 func TestValidatePermissions_EmitsCopilotRequestsTipOncePerCompiler(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "perms-tip-once-test")
 	markdownPath := filepath.Join(tmpDir, "test.md")

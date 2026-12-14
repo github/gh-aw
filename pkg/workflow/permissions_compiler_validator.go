@@ -68,8 +68,12 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 
 	// Validate permission scope names for typos (e.g. "contnts" → "contents")
 	workflowLog.Printf("Validating permission scope names")
-	if scopeValidationErr := workflowPermissions.scopeErr; scopeValidationErr != nil {
-		return nil, formatCompilerError(markdownPath, "error", scopeValidationErr.Error(), scopeValidationErr)
+	scopeErr := workflowPermissions.scopeErr
+	if scopeErr == nil {
+		scopeErr = validatePermissionScopeNames(workflowPermissions.permissions)
+	}
+	if scopeErr != nil {
+		return nil, formatCompilerError(markdownPath, "error", scopeErr.Error(), scopeErr)
 	}
 
 	// Validate dangerous permissions

@@ -396,6 +396,20 @@ jobs:
 	assert.Empty(t, job.Permissions, "Job should have no permissions when worker has none")
 }
 
+func TestCallWorkflowJobYAMLOutput_EmptyCallerWithoutWorkerPermissions(t *testing.T) {
+	compiler := NewCompiler()
+	job := &Job{Name: "call-worker", Uses: "./.github/workflows/worker.yml"}
+	data := &WorkflowData{Permissions: NewPermissionsEmpty()}
+	require.NoError(t, compiler.addCallWorkflowPermissions(job, data, "worker", ""))
+	require.NoError(t, compiler.jobManager.AddJob(job))
+
+	var yamlBuf strings.Builder
+	compiler.jobManager.WriteJobsYAML(&yamlBuf)
+	assert.Contains(t, yamlBuf.String(), "uses: ./.github/workflows/worker.yml")
+	assert.NotContains(t, yamlBuf.String(), "permissions:")
+	assert.Empty(t, job.PermissionsComment)
+}
+
 // TestCallWorkflowJobYAMLOutput_WithPermissions tests that the YAML output of a
 // call-workflow job includes the union of the caller's declared permissions and the
 // worker's required permissions. When the caller already covers the worker's needs,

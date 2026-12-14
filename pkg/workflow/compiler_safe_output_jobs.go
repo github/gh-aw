@@ -449,7 +449,7 @@ func (c *Compiler) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, 
 		}
 	}
 
-	if effectivePerms.hasJobPermissions() {
+	if effectivePerms.hasJobPermissions() && !effectivePerms.isExplicitEmpty() {
 		callJob.PermissionsComment = buildCallWorkflowPermissionsComment(workflowName, importedPerms)
 		callJob.Permissions = effectivePerms
 	}

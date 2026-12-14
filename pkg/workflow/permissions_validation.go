@@ -483,8 +483,9 @@ func ValidatePermissionScopeNames(permissionsYAML string) error {
 	return validatePermissionScopeNames(permsMap)
 }
 
-func validatePermissionScopeNames(permsMap map[string]any) error {
-	for scopeKey := range permsMap {
+func validatePermissionScopeNames[K ~string, V any](permsMap map[K]V) error {
+	for scope := range permsMap {
+		scopeKey := string(scope)
 		if setutil.Contains(validPermissionMetaKeys, scopeKey) {
 			continue
 		}
