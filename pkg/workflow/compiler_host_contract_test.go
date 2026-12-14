@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"crypto/sha256"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -55,7 +56,7 @@ func TestCompilerHostContract(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = transport })
 	http.DefaultTransport = engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
 		t.Errorf("unexpected network request to %s", req.URL.Host)
-		return nil, fmt.Errorf("offline compilation")
+		return nil, errors.New("offline compilation")
 	})
 
 	packageDir, err := os.Getwd()
