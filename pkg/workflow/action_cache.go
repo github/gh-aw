@@ -472,14 +472,14 @@ func (c *ActionCache) FindEntryBySHA(repo, sha string) (ActionCacheEntry, bool) 
 }
 
 func (c *ActionCache) findEntriesBySHA(repo, sha string) []ActionCacheEntry {
-	var entries []ActionCacheEntry
 	c.mu.RLock()
+	defer c.mu.RUnlock()
+	var entries []ActionCacheEntry
 	for _, entry := range c.pinEntriesLocked() {
 		if strings.EqualFold(entry.Repo, repo) && strings.EqualFold(entry.SHA, sha) {
 			entries = append(entries, entry)
 		}
 	}
-	c.mu.RUnlock()
 	slices.SortFunc(entries, func(a, b ActionCacheEntry) int {
 		aVersion, bVersion := semverutil.ParseVersion(a.Version), semverutil.ParseVersion(b.Version)
 		aPrecise := aVersion != nil && aVersion.IsPreciseVersion()

@@ -60,9 +60,22 @@ func (r *ActionResolver) GetUsedCacheKeys() map[string]struct{} {
 // This is useful for compiler-generated actions that aren't resolved through ResolveSHA.
 func (r *ActionResolver) MarkCacheKeyAsUsed(cacheKey string) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.usedCacheKeys[cacheKey] = struct{}{}
-	r.mu.Unlock()
 	resolverLog.Printf("Marked cache key as used: %s", cacheKey)
+}
+
+func (r *ActionResolver) previouslyFailed(cacheKey string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, failed := r.failedResolutions[cacheKey]
+	return failed
+}
+
+func (r *ActionResolver) markFailed(cacheKey string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.failedResolutions[cacheKey] = struct{}{}
 }
 
 // MarkCompilerGeneratedActionsAsUsed scans the cache for any entries matching
@@ -114,19 +127,19 @@ func (r *ActionResolver) ResolveSHA(ctx context.Context, repo, version string) (
 	if err != nil {
 		return "", err
 	}
-	return result.(string), nil
+	sha, ok := result.(string)
+	if !ok {
+		return "", fmt.Errorf("unexpected resolution result for %s: %T", cacheKey, result)
+	}
+	return sha, nil
 }
 
 func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey string) (string, error) {
 	resolverLog.Printf("Resolving SHA for action: %s@%s", repo, version)
 	start := time.Now()
 
-	r.mu.Lock()
-	r.usedCacheKeys[cacheKey] = struct{}{}
-	_, failed := r.failedResolutions[cacheKey]
-	r.mu.Unlock()
-
-	if failed {
+	r.MarkCacheKeyAsUsed(cacheKey)
+	if r.previouslyFailed(cacheKey) {
 		resolverLog.Printf("Skipping resolution for %s@%s: already failed in this run", repo, version)
 		return "", fmt.Errorf("previously failed to resolve %s@%s in this compilation run", repo, version)
 	}
@@ -160,9 +173,7 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 	if err != nil {
 		resolverLog.Printf("Failed to resolve %s@%s via GitHub API after %s: %v", repo, version, time.Since(start), err)
 		// Mark this resolution as failed for this compilation run
-		r.mu.Lock()
-		r.failedResolutions[cacheKey] = struct{}{}
-		r.mu.Unlock()
+		r.markFailed(cacheKey)
 		resolverLog.Printf("Marked %s as failed, will not retry in this run", cacheKey)
 		return "", err
 	}
