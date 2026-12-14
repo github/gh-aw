@@ -1,6 +1,6 @@
 # Architecture Diagram
 
-> Last updated: 2026-12-07 · Source: [Workflow run](https://github.com/github/gh-aw/actions/runs/47782592052)
+> Last updated: 2026-12-14 · Source: [Workflow run](https://github.com/github/gh-aw/actions/runs/49247139242)
 
 ## Overview
 
@@ -15,20 +15,22 @@ This diagram shows the package structure and dependencies of the `gh-aw` codebas
 ├────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ CORE PACKAGES  (arrows point from importer to imported package)                                │
 │ cli (commands) ─▶ workflow (compiler), parser (frontmatter), console (terminal UI)             │
-│ cli ─▶ workqueue (delivery), agentdrain (logs), atif (trajectories), intent (policy), bom       │
-│ workflow ─▶ parser, console, workqueue, actionpins (SHA pins), connectors, bom (SBOMs)         │
-│ workflow ─▶ workflow/{actions,aw,lint,taint,...} (compiler internals)                          │
+│ cli ─▶ workqueue (delivery), agentdrain (log mining), agentlogs (log decoding), atif           │
+│ cli ─▶ intent (policy), bom (SBOMs), nodejs (JavaScript runtime), detector (thresholds)        │
+│ cli ─▶ lifecycle (safe-output rules), github, githubapi, modelsdev, scanfindings               │
+│ workflow ─▶ parser, console, workqueue, actionpins (SHA pins), connectors, bom                 │
+│ workflow ─▶ workflow/{actions,aw,feature/*,lint,taint,...} (compiler internals)                │
 │ parser ─▶ console, githubapi (API), workflow/actionslanguageservice                            │
-│ workqueue ─▶ parser, envutil, logger;  cli ─▶ github, modelsdev, scanfindings                  │
-│ cli ─▶ lifecycle (safe-output rules and evidence)                                              │
+│ workqueue ─▶ parser, nodejs;  nodejs ─▶ wireshape, logger                                      │
+│ agentlogs ─▶ jsonutil, logger, sliceutil, typeutil                                             │
 │ cmd/linters ─▶ linters ─▶ linters/* (Go analyzers)                                             │
 ├────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ UTILITIES                                                                                      │
 │ cli/workflow/parser ─▶ fileutil, gitutil, logger, stringutil, constants                        │
-│ workflow ─▶ setutil, sliceutil, typeutil, validationerror;  parser ─▶ validationerror          │
+│ workflow ─▶ setutil, sliceutil, typeutil, validationerror; parser ─▶ validationerror           │
 │ console ─▶ colorwriter, logger, stringutil, styles, tty                                        │
 │ logger ─▶ colorwriter, styles, timeutil                                                        │
-│ actionpins ─▶ console, gitutil, logger, semverutil;  agentdrain ─▶ logger, setutil, sliceutil  │
+│ actionpins ─▶ console, gitutil, logger, semverutil; agentdrain ─▶ logger, setutil, sliceutil   │
 └────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -42,11 +44,13 @@ This diagram shows the package structure and dependencies of the `gh-aw` codebas
 | `cmd/linters` | Entry | Custom linter binary |
 | `actionpins` | Core | Action reference and SHA pin resolution |
 | `agentdrain` | Core | Agent session log mining |
+| `agentlogs` | Core | Runtime agent log decoding and metrics |
 | `atif` | Core | Session trajectory export |
 | `bom` | Core | CycloneDX SBOM and ACS AgBOM export |
 | `cli` | Core | Command implementations |
 | `connectors` | Core | Connector declarations |
 | `console` | Core | Terminal UI rendering |
+| `detector` | Core | Numerical observation and threshold detection |
 | `github` | Core | GitHub label and objective mapping |
 | `githubapi` | Core | GitHub API requests |
 | `intent` | Core | Intent policy resolution |
@@ -54,6 +58,7 @@ This diagram shows the package structure and dependencies of the `gh-aw` codebas
 | `linters` | Core | Custom Go analyzers |
 | `linters/*` | Core | Individual Go analyzer packages |
 | `modelsdev` | Core | Model catalog normalization |
+| `nodejs` | Core | Managed Node.js runtime for JavaScript programs |
 | `parser` | Core | Markdown and frontmatter parsing |
 | `scanfindings` | Core | Scan finding data model |
 | `workflow` | Core | Workflow compilation and generation |
@@ -83,3 +88,4 @@ This diagram shows the package structure and dependencies of the `gh-aw` codebas
 | `types` | Utility | Shared types |
 | `typeutil` | Utility | Untyped value conversion |
 | `validationerror` | Utility | Validation error payloads |
+| `wireshape` | Utility | JSON wire record field derivation |
