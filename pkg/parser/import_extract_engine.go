@@ -1,9 +1,6 @@
 package parser
 
-import (
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 func (acc *importAccumulator) extractDetectionPrerequisites(fm map[string]any) error {
 	engine, ok := fm["engine"].(map[string]any)
@@ -33,12 +30,4 @@ func (acc *importAccumulator) extractDetectionPrerequisites(fm map[string]any) e
 	}
 	acc.enginePrerequisites[id] = prereqs
 	return nil
-}
-
-func (acc *importAccumulator) appendYAMLBuilderField(fm map[string]any, field string, builder *strings.Builder) {
-	content, err := extractYAMLFieldFromMap(fm, field)
-	if err != nil || content == "" {
-		return
-	}
-	builder.WriteString(content + "\n")
 }

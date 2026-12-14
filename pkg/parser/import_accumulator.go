@@ -10,23 +10,18 @@ import (
 // BFS import traversal. It accumulates results from all imported files and provides
 // a method to convert the accumulated state into the final ImportsResult.
 type importAccumulator struct {
-	frontmatters             []ImportedFrontmatter
-	yamlWorkflowImports      []ImportedYAMLWorkflow
-	connectors               []ConnectorImport
-	markdownBuilder          strings.Builder // imports with substituted inputs or schema defaults (compile-time substitution)
-	importPaths              []string        // Import paths for runtime-import macro generation
-	promptImports            []PromptImportEntry
-	stepsBuilder             strings.Builder
-	copilotSetupStepsBuilder strings.Builder // Steps from copilot-setup-steps.yml (inserted at start)
-	actionPinSourceVersions  map[string]string
-	preStepsBuilder          strings.Builder
-	preAgentStepsBuilder     strings.Builder
-	postStepsBuilder         strings.Builder
-	enginePrerequisites      map[string]EnginePrerequisites
-	agentFile                string
-	agentImportSpec          string
-	repositoryImports        []string
-	importInputs             map[string]any
+	frontmatters            []ImportedFrontmatter
+	yamlWorkflowImports     []ImportedYAMLWorkflow
+	connectors              []ConnectorImport
+	markdownBuilder         strings.Builder // imports with substituted inputs or schema defaults (compile-time substitution)
+	importPaths             []string        // Import paths for runtime-import macro generation
+	promptImports           []PromptImportEntry
+	actionPinSourceVersions map[string]string
+	enginePrerequisites     map[string]EnginePrerequisites
+	agentFile               string
+	agentImportSpec         string
+	repositoryImports       []string
+	importInputs            map[string]any
 	// Best-effort sub-agent frontmatter warnings collected during BFS traversal.
 	warnings       []string
 	subAgentModels []SubAgentModel
@@ -62,7 +57,7 @@ func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *Import
 // buildImportsResult constructs the ImportsResult from accumulated state, excluding
 // ImportedFiles which is populated separately from the topological sort order.
 func (acc *importAccumulator) buildImportsResult() *ImportsResult {
-	return &ImportsResult{
+	result := &ImportsResult{
 		Frontmatters:            acc.frontmatters,
 		YAMLWorkflowImports:     acc.yamlWorkflowImports,
 		Connectors:              acc.connectors,
@@ -70,12 +65,7 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedMarkdown:          acc.markdownBuilder.String(),
 		ImportPaths:             acc.importPaths,
 		PromptImports:           acc.promptImports,
-		MergedSteps:             acc.stepsBuilder.String(),
-		CopilotSetupSteps:       acc.copilotSetupStepsBuilder.String(),
 		ActionPinSourceVersions: acc.actionPinSourceVersions,
-		MergedPreSteps:          acc.preStepsBuilder.String(),
-		MergedPreAgentSteps:     acc.preAgentStepsBuilder.String(),
-		MergedPostSteps:         acc.postStepsBuilder.String(),
 		AgentFile:               acc.agentFile,
 		SubAgentModels:          acc.subAgentModels,
 		SubAgents:               acc.subAgents,
@@ -84,4 +74,8 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		ImportInputs:            acc.importInputs,
 		Warnings:                acc.warnings,
 	}
+	acc.populateImportsResultScalars(result)
+	return result
+}
+func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult) {
 }

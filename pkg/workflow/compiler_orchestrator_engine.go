@@ -710,7 +710,7 @@ func (c *Compiler) runPostEngineValidations(
 			return err
 		}
 		orchestratorEngineLog.Printf("Validating checkout persist-credentials (strict=%v)", c.strictMode)
-		if err := c.validateCheckoutPersistCredentials(frontmatter, importsResult.MergedSteps); err != nil {
+		if err := c.validateCheckoutPersistCredentials(frontmatter, importsResult); err != nil {
 			orchestratorEngineLog.Printf("Checkout persist-credentials validation failed: %v", err)
 			return err
 		}
