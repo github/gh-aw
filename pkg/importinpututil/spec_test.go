@@ -128,6 +128,8 @@ func TestSpec_PublicAPI_FormatResolvedValue(t *testing.T) {
 		// scalars via fmt.Sprintf("%v", v)
 		{name: "documented: scalar int", value: 42, wantStr: "42", wantOK: true},
 		{name: "documented: scalar bool", value: true, wantStr: "true", wantOK: true},
+		{name: "documented: false scalar", value: false, wantStr: "false", wantOK: true},
+		{name: "documented: empty string scalar", value: "", wantStr: "", wantOK: true},
 		{name: "documented: scalar string", value: "hello", wantStr: "hello", wantOK: true},
 
 		// []any and map[string]any are JSON-marshalled
@@ -189,6 +191,8 @@ func TestSpec_PublicAPI_FormatResolvedValue_MarshalFailure(t *testing.T) {
 	}{
 		{name: "documented: []any containing an unmarshalable channel", value: []any{make(chan int)}},
 		{name: "documented: map[string]any containing an unmarshalable channel", value: map[string]any{"ch": make(chan int)}},
+		{name: "documented: typed slice containing an unmarshalable channel", value: []chan int{make(chan int)}},
+		{name: "documented: typed map containing an unmarshalable channel", value: map[string]chan int{"ch": make(chan int)}},
 	}
 
 	for _, tt := range tests {

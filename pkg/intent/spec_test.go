@@ -3,6 +3,7 @@
 package intent_test
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -383,6 +384,118 @@ func TestSpec_PublicAPI_PolicyCompilerLabelConditions(t *testing.T) {
 			tt.fields.Status = intent.AttributionMapped
 			unmatched := compiler.Compile(tt.fields, intent.RepositoryContext{})
 			assert.NotContains(t, unmatched.RuleIDs, "match-label", "%s condition should not match only the dedicated field", tt.name)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_ResolvePullRequest_UnmappedSources enforces the README
+// distinction between unmapped labels and absent sources, including the rule
+// that PR-label fallback applies only when there are no closing issues.
+func TestSpec_PublicAPI_ResolvePullRequest_UnmappedSources(t *testing.T) {
+	t.Parallel()
+	resolver := intent.Resolver{
+		MatchLabels: func(labels []string) []string {
+			for _, label := range labels {
+				if label == "security" {
+					return []string{label}
+				}
+			}
+			return nil
+		},
+	}
+	tests := []struct {
+		name string
+		pr   intent.PullRequestData
+		want intent.AttributionSource
+	}{
+		{
+			name: "unmatched PR labels are unmapped",
+			pr:   intent.PullRequestData{Labels: []string{"unclassified"}},
+			want: intent.SourceArtifactLabels,
+		},
+		{
+			name: "closing issue blocks matching PR labels",
+			pr: intent.PullRequestData{
+				Labels:        []string{"security"},
+				ClosingIssues: []intent.RootReference{{Labels: []string{"unclassified"}}},
+			},
+			want: intent.SourceClosingIssue,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			record := resolver.ResolvePullRequest(tt.pr)
+			assert.Equal(t, intent.AttributionUnmapped, record.Status, "unmatched source labels should remain unmapped for %s", tt.name)
+			assert.Equal(t, tt.want, record.Source, "source priority should follow the documented chain for %s", tt.name)
+		})
+	}
+
+	record := resolver.ResolveIssue("issue", "https://github.com/owner/repo/issues/1", []string{"unclassified"})
+	assert.Equal(t, intent.AttributionUnmapped, record.Status, "issue labels matching no category should be unmapped")
+	assert.Equal(t, intent.SourceIssueLabels, record.Source, "unmapped issue attribution should retain the issue-label source")
+}
+
+// TestSpec_ThreadSafety_Resolver enforces the README guarantee that the same
+// stateless Resolver is safe to use concurrently for issues and pull requests.
+func TestSpec_ThreadSafety_Resolver(t *testing.T) {
+	t.Parallel()
+	resolver := intent.Resolver{
+		ResolverVersion: "v1",
+		MatchLabels:     func(labels []string) []string { return labels },
+	}
+	const workers = 16
+	var group sync.WaitGroup
+	for range workers {
+		group.Go(func() {
+			issue := resolver.ResolveIssue("issue", "https://github.com/owner/repo/issues/1", []string{"security"})
+			assert.Equal(t, intent.AttributionMapped, issue.Status, "concurrent issue resolution should remain mapped")
+			assert.Equal(t, intent.SourceIssueLabels, issue.Source, "concurrent issue resolution should retain its source")
+			pr := resolver.ResolvePullRequest(intent.PullRequestData{Labels: []string{"security"}})
+			assert.Equal(t, intent.AttributionMapped, pr.Status, "concurrent PR resolution should remain mapped")
+			assert.Equal(t, intent.SourceArtifactLabels, pr.Source, "concurrent PR resolution should retain its source")
+		})
+	}
+	group.Wait()
+}
+
+// TestSpec_Types_IntentRecord_LabelSourceIndependence enforces the README
+// guarantee that returned records share no mutable state with the caller,
+// including records resolved from issue, PR, and closing-issue labels.
+func TestSpec_Types_IntentRecord_LabelSourceIndependence(t *testing.T) {
+	t.Parallel()
+	resolver := intent.Resolver{MatchLabels: func(labels []string) []string { return labels }}
+	tests := []struct {
+		name    string
+		resolve func([]string) intent.IntentRecord
+	}{
+		{
+			name: "issue labels",
+			resolve: func(labels []string) intent.IntentRecord {
+				return resolver.ResolveIssue("issue", "https://github.com/owner/repo/issues/1", labels)
+			},
+		},
+		{
+			name: "PR labels",
+			resolve: func(labels []string) intent.IntentRecord {
+				return resolver.ResolvePullRequest(intent.PullRequestData{Labels: labels})
+			},
+		},
+		{
+			name: "closing issue labels",
+			resolve: func(labels []string) intent.IntentRecord {
+				return resolver.ResolvePullRequest(intent.PullRequestData{ClosingIssues: []intent.RootReference{{Labels: labels}}})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			labels := []string{"security"}
+			record := tt.resolve(labels)
+			labels[0] = "changed-input"
+			assert.Equal(t, []string{"security"}, record.Labels, "caller mutations should not change %s records", tt.name)
+			require.Len(t, record.Labels, 1, "the returned %s record should retain its labels", tt.name)
+			record.Labels[0] = "changed-result"
+			assert.Equal(t, []string{"changed-input"}, labels, "record mutations should not change caller-owned %s", tt.name)
 		})
 	}
 }

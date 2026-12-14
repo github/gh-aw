@@ -4,6 +4,7 @@ package gitutil_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -281,6 +282,8 @@ func TestSpec_PublicAPI_IsValidFullSHACaseInsensitive(t *testing.T) {
 		{name: "40-character uppercase hex returns true", input: "DA39A3EE5E6B4B0D3255BFEF95601890AFD80709", expected: true},
 		{name: "40-character mixed-case hex returns true", input: "da39A3EE5e6b4b0d3255bfef95601890afd80709", expected: true},
 		{name: "39 characters returns false", input: "da39a3ee5e6b4b0d3255bfef95601890afd807", expected: false},
+		{name: "41 characters returns false", input: "da39a3ee5e6b4b0d3255bfef95601890afd807091", expected: false},
+		{name: "empty string returns false", input: "", expected: false},
 		{name: "non-hex character returns false", input: "za39a3ee5e6b4b0d3255bfef95601890afd80709", expected: false},
 	}
 
@@ -386,8 +389,14 @@ func TestSpec_Variables_ErrNotGitRepository(t *testing.T) {
 }
 
 // TestSpec_PublicAPI_FindGitRootFrom_Markers validates the README contract for
-// repository directories and valid worktree marker files.
+// repository directories and valid worktree marker files, without requiring
+// a git executable (README Design Decisions).
 func TestSpec_PublicAPI_FindGitRootFrom_Markers(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+
+	root, err := gitutil.FindGitRoot()
+	require.NoError(t, err, "FindGitRoot should discover the checkout without a git executable")
+	assert.True(t, filepath.IsAbs(root), "FindGitRoot should return an absolute path without a git executable")
 	tests := []struct {
 		name      string
 		marker    string
@@ -473,4 +482,58 @@ func TestSpec_PublicAPI_CreateSourceTempDir(t *testing.T) {
 	info, err := os.Stat(dir)
 	require.NoError(t, err, "the returned temporary directory should exist")
 	assert.True(t, info.IsDir(), "the returned path should identify a directory")
+}
+
+// TestSpec_PublicAPI_ReadFileFromHEAD_LiteralContent enforces the README
+// contract that literal tree entries are read from HEAD, independent of edits
+// in the working tree.
+func TestSpec_PublicAPI_ReadFileFromHEAD_LiteralContent(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	// Use only a disposable local repository and explicit fixture identity.
+	// Suppress external Git configuration, signing, hooks, and templates.
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{
+			"-c", "core.hooksPath=" + root,
+			"-c", "commit.gpgsign=false",
+		}, args...)...)
+		cmd.Dir = root
+		cmd.Env = []string{
+			"GIT_CONFIG_NOSYSTEM=1",
+			"GIT_CONFIG_GLOBAL=" + os.DevNull,
+			"GIT_AUTHOR_NAME=Specification Test",
+			"GIT_AUTHOR_EMAIL=spec@example.invalid",
+			"GIT_COMMITTER_NAME=Specification Test",
+			"GIT_COMMITTER_EMAIL=spec@example.invalid",
+		}
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "local Git fixture command %v should succeed: %s", args, output)
+	}
+	runGit("init", "--template=", ".")
+	files := []struct {
+		name    string
+		content string
+	}{
+		{name: "[spec].md", content: "literal bracket filename from HEAD\n"},
+		{name: "s.md", content: "a different tree entry\n"},
+		{name: "file with spaces.md", content: "spaces in a literal filename\n"},
+	}
+	for _, file := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(root, file.name), []byte(file.content), 0o600),
+			"the committed fixture %q should be written", file.name)
+	}
+	runGit("add", "--", ".")
+	runGit("commit", "-m", "Add specification fixtures")
+
+	for _, file := range files {
+		t.Run(file.name, func(t *testing.T) {
+			path := filepath.Join(root, file.name)
+			require.NoError(t, os.WriteFile(path, []byte("uncommitted replacement\n"), 0o600),
+				"the working copy of %q should be changed independently", file.name)
+			content, err := gitutil.ReadFileFromHEAD(path, root)
+			require.NoError(t, err, "ReadFileFromHEAD should resolve the literal tree entry %q", file.name)
+			assert.Equal(t, file.content, content, "ReadFileFromHEAD should return committed content for %q", file.name)
+		})
+	}
 }
