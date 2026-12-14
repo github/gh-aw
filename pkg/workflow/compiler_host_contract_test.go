@@ -111,15 +111,8 @@ func TestCompilerHostInvalidOutput(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, []byte(source), constants.FilePermSensitive))
 			}
 			want := hostContractTree(t)
-			mode := host
-			if host == "no-emit" {
-				mode = "file"
-			}
-			c := newHostContractCompiler(t, mode, path)
-			if host == "no-emit" {
-				c.SetNoEmit(true)
-			}
-			output, err := compileContractHost(c, mode, path, source)
+			c := newHostContractCompiler(t, host, path)
+			output, err := compileContractHost(c, host, path, source)
 			require.ErrorContains(t, err, "expression size validation failed")
 			require.Empty(t, output)
 			if host == "file" {
@@ -128,7 +121,9 @@ func TestCompilerHostInvalidOutput(t *testing.T) {
 				require.Contains(t, string(raw), body)
 				want["oversized.invalid.yml"] = string(raw)
 			}
-			require.Equal(t, want, hostContractTree(t))
+			got := hostContractTree(t)
+			require.Len(t, got, len(want))
+			require.Equal(t, want, got)
 		})
 	}
 }
@@ -183,6 +178,7 @@ func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
 		c = NewAuthorizationVerificationCompiler(".")
 	} else {
 		c = NewCompiler(WithWorkflowIdentifier(filepath.ToSlash(path)))
+		c.SetNoEmit(host == "no-emit")
 		c.gitRoot = "."
 		c.GetSharedActionResolver().offline = true
 		c.getSharedImportCache().SetLocalOnlyRoot(".")
@@ -195,7 +191,7 @@ func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
 	// Bypass TestMain's fallback so the file host checks a pinned release response.
 	c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
 		tag, ok := strings.CutPrefix(req.URL.Path, "/repos/github/copilot-cli/releases/tags/")
-		if host != "file" || req.URL.Host != "api.github.com" || !ok || tag == "" {
+		if (host != "file" && host != "no-emit") || req.URL.Host != "api.github.com" || !ok || tag == "" {
 			t.Errorf("unexpected release metadata request for %s: %s", host, req.URL)
 			return nil, errors.New("unexpected release metadata request")
 		}
@@ -208,7 +204,7 @@ func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
 
 func compileContractHost(c *Compiler, host, path, source string) (string, error) {
 	switch host {
-	case "file":
+	case "file", "no-emit":
 		return "", c.CompileWorkflow(path)
 	case "string":
 		data, err := c.ParseWorkflowString(source, path)

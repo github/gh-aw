@@ -8,14 +8,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/stringutil"
-	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestValidateTemplateInjection_NoEmitPreservesDiagnostics(t *testing.T) {
+func TestWorkflowOutput_NoEmitPreservesDiagnostics(t *testing.T) {
 	t.Parallel()
 	for _, existing := range []bool{false, true} {
 		t.Run(fmt.Sprintf("existing=%t", existing), func(t *testing.T) {
@@ -26,9 +24,7 @@ func TestValidateTemplateInjection_NoEmitPreservesDiagnostics(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, []byte("original"), 0o644))
 			}
 			compiler := NewCompiler(WithNoEmit(true))
-			err := compiler.validateTemplateInjection("jobs:\n  test:\n    steps:\n      - run: echo ${{ github.event.issue.title }}\n",
-				filepath.Join(dir, "test.lock.yml"), filepath.Join(dir, "test.md"), nil)
-			require.Error(t, err)
+			compiler.workflowOutput().writeInvalid(filepath.Join(dir, "test.lock.yml"), "invalid", "Invalid workflow YAML written to: ")
 			if existing {
 				content, err := os.ReadFile(path)
 				require.NoError(t, err)
@@ -136,11 +132,7 @@ jobs:
           echo "ok"
 `
 
-	tmpDir := testutil.TempDir(t, "template-injection-test")
-	markdownPath := filepath.Join(tmpDir, "test.md")
-	lockFile := stringutil.MarkdownToLockFile(markdownPath)
-
-	compiler := NewCompiler()
+	const markdownPath = "test.md"
 
 	parseYAML := func(t *testing.T, content string) map[string]any {
 		t.Helper()
@@ -151,30 +143,30 @@ jobs:
 
 	t.Run("Path A - schema enabled - unsafe expression detected", func(t *testing.T) {
 		// Path A: parsedWorkflow != nil (pre-parsed for schema validation).
-		err := compiler.validateTemplateInjection(unsafeYAML, lockFile, markdownPath, parseYAML(t, unsafeYAML))
+		err := validateTemplateInjection(unsafeYAML, markdownPath, parseYAML(t, unsafeYAML))
 		require.Error(t, err, "should detect template injection with pre-parsed YAML")
 		require.ErrorContains(t, err, "github.event", "error should mention the unsafe context")
 	})
 
 	t.Run("Path A - schema enabled - safe expression passes", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(safeYAML, lockFile, markdownPath, parseYAML(t, safeYAML))
+		err := validateTemplateInjection(safeYAML, markdownPath, parseYAML(t, safeYAML))
 		assert.NoError(t, err, "safe expression in env: block should not be flagged")
 	})
 
 	t.Run("Path B - schema disabled - unsafe expression detected", func(t *testing.T) {
 		// Path B: parsedWorkflow == nil (schema validation skipped).
-		err := compiler.validateTemplateInjection(unsafeYAML, lockFile, markdownPath, nil)
+		err := validateTemplateInjection(unsafeYAML, markdownPath, nil)
 		require.Error(t, err, "should detect template injection via text scan fallback")
 		require.ErrorContains(t, err, "github.event", "error should mention the unsafe context")
 	})
 
 	t.Run("Path B - schema disabled - safe expression passes", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(safeYAML, lockFile, markdownPath, nil)
+		err := validateTemplateInjection(safeYAML, markdownPath, nil)
 		assert.NoError(t, err, "safe expression in env: block should not be flagged")
 	})
 
 	t.Run("Path A - schema enabled - run expression regression detected", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(regressionYAML, lockFile, markdownPath, parseYAML(t, regressionYAML))
+		err := validateTemplateInjection(regressionYAML, markdownPath, parseYAML(t, regressionYAML))
 		require.Error(t, err, "should detect raw GitHub Actions expression in run script")
 		require.ErrorContains(t, err, "authored run: content")
 		require.ErrorContains(t, err, "unquoted heredoc")
@@ -182,7 +174,7 @@ jobs:
 	})
 
 	t.Run("Path B - schema disabled - run expression regression detected", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(regressionYAML, lockFile, markdownPath, nil)
+		err := validateTemplateInjection(regressionYAML, markdownPath, nil)
 		require.Error(t, err, "should detect raw GitHub Actions expression in run script")
 		require.ErrorContains(t, err, "authored run: content")
 		require.ErrorContains(t, err, "unquoted heredoc")
@@ -190,24 +182,24 @@ jobs:
 	})
 
 	t.Run("Path A - schema enabled - allowed generated run expression passes", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(allowedGeneratedExpressionYAML, lockFile, markdownPath, parseYAML(t, allowedGeneratedExpressionYAML))
+		err := validateTemplateInjection(allowedGeneratedExpressionYAML, markdownPath, parseYAML(t, allowedGeneratedExpressionYAML))
 		assert.NoError(t, err, "compiler-owned job.services expression should be allowed")
 	})
 
 	t.Run("Path B - schema disabled - allowed generated run expression passes", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(allowedGeneratedExpressionYAML, lockFile, markdownPath, nil)
+		err := validateTemplateInjection(allowedGeneratedExpressionYAML, markdownPath, nil)
 		assert.NoError(t, err, "compiler-owned job.services expression should be allowed")
 	})
 
 	t.Run("Path B - schema disabled - flow-style regression detected alongside allowed expression", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(flowStyleRegressionYAML, lockFile, markdownPath, nil)
+		err := validateTemplateInjection(flowStyleRegressionYAML, markdownPath, nil)
 		require.Error(t, err, "flow-style run expressions should still be detected in the fallback path")
 		require.ErrorContains(t, err, "authored run: content")
 		require.ErrorContains(t, err, "github.actor")
 	})
 
 	t.Run("Path A - schema enabled - heredoc expression rejected", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(heredocExpressionYAML, lockFile, markdownPath, parseYAML(t, heredocExpressionYAML))
+		err := validateTemplateInjection(heredocExpressionYAML, markdownPath, parseYAML(t, heredocExpressionYAML))
 		require.Error(t, err, "expressions inside heredoc content must be flagged")
 		require.ErrorContains(t, err, "CTR-006")
 		require.ErrorContains(t, err, "Actions interpolates expressions before Bash")
@@ -216,7 +208,7 @@ jobs:
 	})
 
 	t.Run("Path B - schema disabled - heredoc expression rejected", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(heredocExpressionYAML, lockFile, markdownPath, nil)
+		err := validateTemplateInjection(heredocExpressionYAML, markdownPath, nil)
 		require.Error(t, err, "expressions inside heredoc content must be flagged")
 		require.ErrorContains(t, err, "CTR-006")
 		require.ErrorContains(t, err, "Actions interpolates expressions before Bash")
@@ -225,7 +217,7 @@ jobs:
 	})
 
 	t.Run("Path A - schema enabled - comment expression rejected", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(commentExpressionYAML, lockFile, markdownPath, parseYAML(t, commentExpressionYAML))
+		err := validateTemplateInjection(commentExpressionYAML, markdownPath, parseYAML(t, commentExpressionYAML))
 		require.Error(t, err, "expressions inside bash comments must be flagged")
 		require.ErrorContains(t, err, "CTR-006")
 		require.ErrorContains(t, err, "Actions interpolates expressions before Bash")
@@ -234,7 +226,7 @@ jobs:
 	})
 
 	t.Run("Path B - schema disabled - comment expression rejected", func(t *testing.T) {
-		err := compiler.validateTemplateInjection(commentExpressionYAML, lockFile, markdownPath, nil)
+		err := validateTemplateInjection(commentExpressionYAML, markdownPath, nil)
 		require.Error(t, err, "expressions inside bash comments must be flagged")
 		require.ErrorContains(t, err, "CTR-006")
 		require.ErrorContains(t, err, "Actions interpolates expressions before Bash")
@@ -243,8 +235,8 @@ jobs:
 	})
 
 	t.Run("both paths agree on unsafe YAML", func(t *testing.T) {
-		errA := compiler.validateTemplateInjection(unsafeYAML, lockFile, markdownPath, parseYAML(t, unsafeYAML))
-		errB := compiler.validateTemplateInjection(unsafeYAML, lockFile, markdownPath, nil)
+		errA := validateTemplateInjection(unsafeYAML, markdownPath, parseYAML(t, unsafeYAML))
+		errB := validateTemplateInjection(unsafeYAML, markdownPath, nil)
 
 		require.Error(t, errA, "Path A must report an error")
 		require.Error(t, errB, "Path B must report an error")
@@ -253,8 +245,8 @@ jobs:
 	})
 
 	t.Run("both paths agree on safe YAML", func(t *testing.T) {
-		errA := compiler.validateTemplateInjection(safeYAML, lockFile, markdownPath, parseYAML(t, safeYAML))
-		errB := compiler.validateTemplateInjection(safeYAML, lockFile, markdownPath, nil)
+		errA := validateTemplateInjection(safeYAML, markdownPath, parseYAML(t, safeYAML))
+		errB := validateTemplateInjection(safeYAML, markdownPath, nil)
 
 		assert.NoError(t, errA, "Path A should not flag safe YAML")
 		assert.NoError(t, errB, "Path B should not flag safe YAML")
