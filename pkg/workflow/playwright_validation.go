@@ -76,6 +76,9 @@ func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
 			"Remove `mode: mcp`, then update prompts to run `playwright-cli <command>` from bash. If MCP is still required, configure Playwright explicitly under `mcp-servers`. See https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/playwright.md",
 		)
 	}
+	if config.browserListError != nil {
+		return config.browserListError
+	}
 	if config.Browsers != nil && len(config.Browsers) == 0 {
 		return NewValidationError(
 			"tools.playwright.browsers",
@@ -86,15 +89,19 @@ func (c *Compiler) validatePlaywrightMode(workflowData *WorkflowData) error {
 	}
 	for _, browser := range config.Browsers {
 		if normalizePlaywrightBrowser(browser) == "" {
-			return NewValidationError(
-				"tools.playwright.browsers",
-				browser,
-				"unsupported browser; choose chrome, chrome-for-testing, chromium, firefox, or webkit",
-				"Set browsers to a list containing supported Playwright browser names",
-			)
+			return invalidPlaywrightBrowser(browser)
 		}
 	}
 	return nil
+}
+
+func invalidPlaywrightBrowser(value string) error {
+	return NewValidationError(
+		"tools.playwright.browsers",
+		value,
+		"unsupported browser; choose chrome, chrome-for-testing, chromium, firefox, or webkit",
+		"Set browsers to a list containing supported Playwright browser names",
+	)
 }
 
 func (c *Compiler) emitPlaywrightBrowserInstallWarning(workflowData *WorkflowData, markdownPath string) {

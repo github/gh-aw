@@ -56,6 +56,12 @@ func TestValidatePlaywrightMode(t *testing.T) {
 			expectError: true,
 			errorSubstr: "mode must be a literal value; expressions are not allowed",
 		},
+		{
+			name:        "non-string browser is rejected",
+			tools:       map[string]any{"playwright": map[string]any{"browsers": []any{"firefox", 123}}},
+			expectError: true,
+			errorSubstr: "unsupported browser",
+		},
 	}
 
 	for _, tt := range tests {

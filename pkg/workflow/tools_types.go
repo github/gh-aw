@@ -613,8 +613,9 @@ type PlaywrightToolConfig struct {
 	Args    []string `yaml:"args,omitempty"`
 	// Mode accepts "cli" for backward compatibility with explicit configurations.
 	// CLI mode is also used when this field is omitted.
-	Mode     string   `yaml:"mode,omitempty"`
-	Browsers []string `yaml:"browsers,omitempty"`
+	Mode             string   `yaml:"mode,omitempty"`
+	Browsers         []string `yaml:"browsers,omitempty"`
+	browserListError error
 }
 
 // IsCLIMode returns true when the Playwright tool uses the supported CLI mode.

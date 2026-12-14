@@ -149,6 +149,14 @@ Check tools.
 	require.Contains(t, lock, "custom-edit")
 	require.Contains(t, lock, "custom-playwright")
 
+	withShadow := strings.Replace(source, "mcp-servers:\n", "mcp-servers:\n  cli-proxy:\n    url: https://example.com/custom-cli-proxy\n", 1)
+	data, err = compiler.ParseWorkflowString(withShadow, "servers.md")
+	require.NoError(t, err)
+	require.False(t, data.ParsedTools.CLIProxy)
+	lock, err = compiler.CompileToYAML(data, "servers.md")
+	require.NoError(t, err)
+	require.Contains(t, lock, "custom-cli-proxy")
+
 	withProxy := strings.Replace(source, "cli-proxy: false", "cli-proxy: true", 1)
 	data, err = compiler.ParseWorkflowString(withProxy, "servers.md")
 	require.NoError(t, err)
@@ -159,6 +167,21 @@ Check tools.
 	compiler.SetDryRun(true)
 	_, err = compiler.CompileToYAML(data, "servers.md")
 	require.ErrorContains(t, err, "custom MCP servers")
+}
+
+func TestEffectiveGitHubAppFallbackDoesNotInheritPermissions(t *testing.T) {
+	permissions := map[string]string{"issues": "write"}
+	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}", Permissions: permissions}
+	data := &WorkflowData{ParsedTools: NewTools(map[string]any{"github": true})}
+	data.Slices.WorkflowPolicy.GitHubApp = app
+
+	applyTopLevelGitHubAppFallbacks(data)
+
+	require.Equal(t, app.AppID, data.ParsedTools.GitHub.GitHubApp.AppID)
+	require.Empty(t, data.ParsedTools.GitHub.GitHubApp.Permissions)
+	require.Equal(t, "write", app.Permissions["issues"])
+	github := data.ParsedTools.ToMap()["github"].(map[string]any)
+	require.NotContains(t, github["github-app"], "permissions")
 }
 
 func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {

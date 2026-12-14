@@ -172,19 +172,23 @@ func NewTools(toolsMap map[string]any) *Tools { //nolint:largefunc // Existing t
 		tools.StartupTimeout = parseStartupTimeoutTool(val)
 	}
 
-	if val, exists := toolsMap["cli-proxy"]; exists {
-		if b, ok := val.(bool); ok {
-			tools.CLIProxy = b
-		} else {
-			toolsParserLog.Printf("Warning: cli-proxy must be a boolean (true/false), ignoring value: %v", val)
-		}
-	}
-
 	// Extract custom MCP tools (anything not in the known list)
 	for name, config := range toolsMap {
 		switch name {
 		case "work-queue", "ledger", "safety-prompt":
 			tools.passThrough[name] = config
+		case "cli-proxy":
+			if enabled, ok := config.(bool); ok {
+				tools.CLIProxy = enabled
+				continue
+			}
+			if server, ok := config.(map[string]any); ok {
+				if mcp, _ := hasMCPConfig(server); mcp {
+					tools.passThrough[name] = server
+					continue
+				}
+			}
+			toolsParserLog.Printf("Warning: cli-proxy must be a boolean (true/false), ignoring value: %v", config)
 		case "edit", "web-fetch", "web-search", "playwright", "agentic-workflows":
 			// Servers shadowing built-in names have never opted into custom
 			// runtime discovery. Preserve their payload without adding setup steps.
@@ -524,7 +528,17 @@ func parsePlaywrightTool(val any) *PlaywrightToolConfig {
 			config.Mode = mode
 		}
 		config.Args = parseStringSliceAny(configMap["args"], toolsParserLog)
-		config.Browsers = parseStringSliceAny(configMap["browsers"], toolsParserLog)
+		browsers := configMap["browsers"]
+		if entries, ok := browsers.([]any); ok {
+			for _, entry := range entries {
+				name, ok := entry.(string)
+				if !ok || normalizePlaywrightBrowser(name) == "" {
+					config.browserListError = invalidPlaywrightBrowser(fmt.Sprint(entry))
+					break
+				}
+			}
+		}
+		config.Browsers = parseStringSliceAny(browsers, toolsParserLog)
 
 		return config
 	}

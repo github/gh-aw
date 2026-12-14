@@ -57,7 +57,9 @@ func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
 		!data.ParsedTools.GitHub.TokenBroker &&
 		topLevelFallbackNeeded(data.ParsedTools.GitHub.GitHubApp, data.ParsedTools.GitHub.GitHubToken) {
 		workflowGitHubAppLog.Print("Applying top-level github-app fallback for tools.github")
-		data.ParsedTools.GitHub.GitHubApp = fallback
+		app := *fallback
+		app.Permissions = nil
+		data.ParsedTools.GitHub.GitHubApp = &app
 	}
 }
 
