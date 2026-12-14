@@ -62,7 +62,6 @@ func (jm *JobManager) resolveActions() error {
 			}
 			job.Actions = nil
 		}
-		job.stepSlots = nil
 		if err := validateJobDefinition(&job); err != nil {
 			return err
 		}
@@ -82,25 +81,6 @@ func (job *Job) actionsContribution() *actions.Job {
 		}
 	}
 	return nil
-}
-
-// Index and lower the same sequence so output references see the actual
-// producer order. Only split legacy YAML at occupied whole-step boundaries.
-func (job *Job) walkStepSlots(typed *actions.Job, visit func([]string, jobStepSlot) error) error {
-	start := 0
-	for _, slot := range job.stepSlots {
-		if len(slot.steps) == 0 {
-			continue
-		}
-		if slot.before < start || slot.before > len(job.Steps) {
-			return fmt.Errorf("job %q has invalid step slot %q at fragment %d", job.Name, slot.name, slot.before)
-		}
-		if err := visit(job.Steps[start:slot.before], slot); err != nil {
-			return err
-		}
-		start = slot.before
-	}
-	return visit(job.Steps[start:], jobStepSlot{steps: typed.Steps})
 }
 
 func jobToActions(original *Job) (*actions.Job, error) {
@@ -139,20 +119,37 @@ func jobToActions(original *Job) (*actions.Job, error) {
 		}
 		job.Outputs[key] = value
 	}
-	err := original.walkStepSlots(typed, func(legacy []string, slot jobStepSlot) error {
-		var steps []map[string]any
-		if len(legacy) > 0 {
-			if err := yaml.Unmarshal([]byte(strings.Join(legacy, "")), &steps); err != nil {
-				return fmt.Errorf("indexing legacy steps in job %q: %w", name, err)
-			}
+	// Index in emission order so output references see their real producers.
+	start := 0
+	for _, slot := range original.stepSlots {
+		if slot.before < start || slot.before > len(original.Steps) {
+			return nil, fmt.Errorf("job %q has invalid step slot %q at fragment %d", name, slot.name, slot.before)
 		}
-		for _, fields := range steps {
-			job.Steps = append(job.Steps, actions.RawStep{Fields: fields})
+		if err := indexLegacySteps(job, original.Steps[start:slot.before]); err != nil {
+			return nil, err
 		}
 		job.Steps = append(job.Steps, slot.steps...)
+		start = slot.before
+	}
+	if err := indexLegacySteps(job, original.Steps[start:]); err != nil {
+		return nil, err
+	}
+	job.Steps = append(job.Steps, typed.Steps...)
+	return job, nil
+}
+
+func indexLegacySteps(job *actions.Job, legacy []string) error {
+	if len(legacy) == 0 {
 		return nil
-	})
-	return job, err
+	}
+	var steps []map[string]any
+	if err := yaml.Unmarshal([]byte(strings.Join(legacy, "")), &steps); err != nil {
+		return fmt.Errorf("indexing legacy steps in job %q: %w", job.ID, err)
+	}
+	for _, fields := range steps {
+		job.Steps = append(job.Steps, actions.RawStep{Fields: fields})
+	}
+	return nil
 }
 
 func copyEnclosingJobSettings(job *actions.Job, original *Job, typed *actions.Job) {
@@ -231,26 +228,31 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 		}
 		job.Env[key] = rendered
 	}
-	var steps []string
-	err := job.walkStepSlots(typed, func(legacy []string, slot jobStepSlot) error {
-		steps = append(steps, legacy...)
-		for _, step := range slot.steps {
-			fields, err := actions.LowerStep(step, id, resolved)
-			if err != nil {
-				return err
-			}
-			rendered, err := convertStepToYAML(fields, slot.fieldOrder)
-			if err != nil {
-				return err
-			}
-			steps = append(steps, rendered)
+	job.Steps = slices.Clone(job.Steps)
+	job.stepSlots = slices.Clone(job.stepSlots)
+	for i, slot := range job.stepSlots {
+		if err := job.lowerStepSlot(slot, resolved); err != nil {
+			return err
 		}
-		return nil
-	})
-	if err != nil {
-		return err
+		job.stepSlots[i].steps = nil
 	}
-	job.Steps = steps
+	return job.lowerStepSlot(jobStepSlot{before: len(job.Steps), steps: typed.Steps}, resolved)
+}
+
+func (job *Job) lowerStepSlot(slot jobStepSlot, resolved *actions.Workflow) error {
+	var steps []string
+	for _, step := range slot.steps {
+		fields, err := actions.LowerStep(step, actions.JobID(job.Name), resolved)
+		if err != nil {
+			return err
+		}
+		rendered, err := convertStepToYAML(fields, slot.fieldOrder)
+		if err != nil {
+			return err
+		}
+		steps = append(steps, rendered)
+	}
+	job.insertLegacySteps(slot.before, steps)
 	return nil
 }
 

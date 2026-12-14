@@ -49,9 +49,14 @@ func (c *Compiler) embedActivationMarkdownMetadata(metadata *GHAWMarkdownMetadat
 	if runInfo == nil || runInfo.before < 0 || runInfo.before >= len(activation.Steps) {
 		return errors.New("activation run info step missing: cannot embed Markdown metadata")
 	}
-	header := &activation.Steps[runInfo.before]
-	env := "          GH_AW_INFO_MARKDOWN_METADATA: '" + payload + "'\n"
-	if len(payload) > activationMetadataChunkSize {
+	step := activation.Steps[runInfo.before]
+	if runInfo.envStart <= 0 || runInfo.envStart > len(step) {
+		return errors.New("activation run info environment missing: cannot embed Markdown metadata")
+	}
+	var env string
+	if len(payload) <= activationMetadataChunkSize {
+		env = "          GH_AW_INFO_MARKDOWN_METADATA: '" + payload + "'\n"
+	} else {
 		// Keep both run strings and environment entries below runner limits.
 		env = "          GH_AW_INFO_MARKDOWN_METADATA_FILE: " + activationMetadataFile + "\n"
 		// Chunks precede even setup, with shell before run in existing locks.
@@ -68,9 +73,13 @@ func (c *Compiler) embedActivationMarkdownMetadata(metadata *GHAWMarkdownMetadat
 				Run:         fmt.Sprintf("printf '%%s' '%s' %s \"$RUNNER_TEMP/gh-aw-markdown-metadata.json\"\n", chunk, redirect),
 			})
 		}
-		activation.stepSlots = slices.Insert(activation.stepSlots, 0, chunks)
+		// These literal writes have no references. Keep them outside the job
+		// graph and duplicate-name checks as in the original activation job.
+		if err := activation.lowerStepSlot(chunks, nil); err != nil {
+			return fmt.Errorf("lowering activation metadata: %w", err)
+		}
 	}
-	*header += env
+	activation.Steps[runInfo.before] = step[:runInfo.envStart] + env + step[runInfo.envStart:]
 	return nil
 }
 
@@ -127,7 +136,6 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	if err := c.validateDryRunEffects(data); err != nil {
 		return err
 	}
-	metadataSource := data
 	data, err := c.prepareDryRunWorkflowData(data)
 	if err != nil {
 		return err
@@ -151,11 +159,6 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 		return fmt.Errorf("job dependency validation expected each needs entry to reference an existing job id (for example, needs: build): %w", err)
 	}
 
-	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(metadataSource)
-	c.compileState.compiledMarkdownMetadata = fullMetadata
-	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
-		return err
-	}
 	if err := c.jobManager.resolveActions(); err != nil {
 		return fmt.Errorf("resolving GitHub Actions workflow: %w", err)
 	}
@@ -394,6 +397,11 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// Build all jobs and validate dependencies
 	if err := c.buildJobsAndValidate(data, markdownPath); err != nil {
 		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
+	}
+	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(data)
+	c.compileState.compiledMarkdownMetadata = fullMetadata
+	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
+		return "", nil, nil, err
 	}
 	repoConfig, err = resolvedArtifactRetentionConfigWithPins(repoConfig, data, c.pinServices())
 	if err != nil {

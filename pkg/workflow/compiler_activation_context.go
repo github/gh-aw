@@ -233,8 +233,8 @@ func (c *Compiler) addActivationEngineOutputs(ctx *activationJobBuildContext, en
 	}
 	var awInfoYAML strings.Builder
 	envStart := c.generateCreateAwInfo(&awInfoYAML, ctx.data, engine)
-	ctx.runInfoSlot = jobStepSlot{name: activationRunInfoSlot, before: len(ctx.steps)}
-	ctx.steps = append(ctx.steps, awInfoYAML.String()[:envStart], awInfoYAML.String()[envStart:])
+	ctx.runInfoSlot = jobStepSlot{name: activationRunInfoSlot, before: len(ctx.steps), envStart: envStart}
+	ctx.steps = append(ctx.steps, awInfoYAML.String())
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"
 	ctx.outputs["aw_context"] = "${{ steps.generate_aw_info.outputs.aw_context }}"

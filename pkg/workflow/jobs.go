@@ -92,6 +92,7 @@ type Job struct {
 type jobStepSlot struct {
 	name       string
 	before     int
+	envStart   int // Byte offset within the following step for late env entries.
 	steps      []actions.Step
 	fieldOrder []string
 }

@@ -89,7 +89,9 @@ func convertStepToYAML(stepMap map[string]any, fieldOrder []string) (string, err
 
 	// Post-process to move version comments outside of quoted uses values
 	// This handles cases like: uses: "slug@sha # v1"  ->  uses: slug@sha # v1
-	yamlStr = unquoteUsesWithComments(yamlStr)
+	if _, hasUses := stepMap["uses"]; hasUses {
+		yamlStr = unquoteUsesWithComments(yamlStr)
+	}
 	// Inject zizmor ignore annotations before uses: lines from unverified creators.
 	// YAML comments are stripped during parse/marshal, so they must be re-injected here.
 	yamlStr = injectZizmorUnverifiedCreatorAnnotations(yamlStr)
