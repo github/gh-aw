@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-10-29",
-    "workflow_name": "Matt Pocock Skills Reviewer",
-    "workflow_file": "mattpocock-skills-reviewer",
-    "total_aic_analyzed": 305.69,
-    "runs_audited": 3,
-    "recommendations_count": 3,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 20
-  },
-  {
     "date": "2026-10-30",
     "workflow_name": "Test Quality Sentinel",
     "workflow_file": "test-quality-sentinel",
@@ -61,7 +51,7 @@
   },
   {
     "date": "2026-11-06",
-    "workflow_name": "Design Decision Gate \ud83c\udfd7\ufe0f",
+    "workflow_name": "Design Decision Gate 🏗️",
     "workflow_file": "design-decision-gate",
     "total_aic_analyzed": 45.96,
     "runs_audited": 6,
@@ -305,5 +295,16 @@
     "recommendations_count": 4,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 22
+  },
+  {
+    "date": "2026-12-14",
+    "workflow_name": "Daily Documentation Healer",
+    "workflow_file": "daily-doc-healer",
+    "total_aic_analyzed": 252.85,
+    "total_tokens_analyzed": 52109,
+    "runs_audited": 7,
+    "recommendations_count": 4,
+    "subagent_candidates": 1,
+    "estimated_aic_savings_per_run": 10
   }
 ]
