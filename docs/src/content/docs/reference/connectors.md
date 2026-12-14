@@ -1278,10 +1278,19 @@ Override its **name** with `reader-secret`. Enable Entra data-plane authenticati
 and assign **Search Index Data Reader** to that identity on the Search service.
 Acquire and renew tokens through an approved trusted host; this connector neither
 logs in nor refreshes credentials. GitHub OIDC JWTs, API keys, client secrets and
-GitHub installation tokens are not substitutes. When the knowledge base permits
-application access, a reviewed local declaration can replace `reader.token`
-with `azure-oidc` for `https://search.azure.com/.default`. This does not add
-delegated source-authorization headers.
+GitHub installation tokens are not substitutes.
+
+To avoid a stored token, select `knowledge-base-federated` instead of `knowledge-base`:
+`tools.azure-foundry-iq: {knowledge-base-federated: [knowledge_base_retrieve]}`. It uses
+[`azure-oidc`](#microsoft-entra-workload-identity-federation) for
+`https://search.azure.com/.default`, so each run exchanges its GitHub OIDC token for a
+short-lived Entra token and never reads `FOUNDRY_IQ_SEARCH_ACCESS_TOKEN`. Give the Entra
+application or user-assigned managed identity **Search Index Data Reader** and a federated
+credential for the approved repository branch or environment. Its tenant and client IDs default
+to the `FOUNDRY_IQ_TENANT_ID` and `FOUNDRY_IQ_CLIENT_ID` variables; override them with the
+`azure-tenant-id` and `azure-client-id` inputs. The agent job then requests `id-token: write`.
+Select one server; neither falls back to the other on denial. Neither adds delegated
+source-authorization headers.
 
 The selected knowledge base controls source/model access and retrieval behavior.
 Returned grounding text is untrusted and may contain private document content.
