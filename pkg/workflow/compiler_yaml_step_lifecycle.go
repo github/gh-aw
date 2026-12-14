@@ -78,21 +78,6 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 
 	// Model - explicit config or runtime env var via vars context
 	modelConfigured := data.Model != ""
-	var modelEnvVar string
-	if !modelConfigured {
-		switch engineID {
-		case "copilot":
-			modelEnvVar = constants.EnvVarModelAgentCopilot
-		case "claude":
-			modelEnvVar = constants.EnvVarModelAgentClaude
-		case "codex":
-			modelEnvVar = constants.EnvVarModelAgentCodex
-		case "custom":
-			modelEnvVar = constants.EnvVarModelAgentCustom
-		default:
-			modelEnvVar = constants.EnvVarModelAgentCustom
-		}
-	}
 
 	// Agent version - use the actual installation version (includes defaults)
 	agentVersion := getInstallationVersion(data, engine, c.engineRegistry)
@@ -182,6 +167,10 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	} else {
 		// Use the engine's default model as fallback when neither explicit model nor
 		// model variable is configured, so the run details show "agent" rather than "(none)".
+		modelEnvVar := builtinEnginePolicies[engineID].agentVar
+		if modelEnvVar == "" {
+			modelEnvVar = constants.EnvVarModelAgentCustom
+		}
 		defaultModel := getDefaultAgentModel(engineID)
 		defaultModelOverrideVar := getDefaultModelOverrideVar(engineID)
 		if defaultModel != "" && defaultModelOverrideVar != "" {
@@ -311,19 +300,21 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 }
 
 func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool, cache *ActionCache) {
-	if len(data.SubAgentModels) == 0 || (engineID != "pi" && engineID != "copilot" && engineID != "claude" && engineID != "codex") {
+	routing := builtinEnginePolicies[engineID].routing
+	if len(data.SubAgentModels) == 0 || routing.defaultProvider == "" {
 		return
 	}
 	declarations := make([]map[string]any, 0, len(data.SubAgentModels))
-	provider := "github-copilot"
-	switch engineID {
-	case "pi":
+	provider := copilotRoutingNamespace
+	if routing.modelConfig {
 		provider = piSubagentProvider(piConfiguredProvider(data))
 		if provider == "copilot" {
-			provider = "github-copilot"
+			provider = copilotRoutingNamespace
 		}
-	case "claude", "codex":
-		provider = claudeCodexSubagentProvider(data, engineID)
+	} else if native := routing.nativeProvider(); native != "" {
+		if resolved := resolveEngineLLMProviderFromModel(data, native); resolved != LLMProviderGitHub {
+			provider = string(resolved)
+		}
 	}
 	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
 	variants := data.Slices.Experiments.Variants()
@@ -339,7 +330,7 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 		var patterns []string
 		if isReservedRouterModelName(agent.Model) {
 			patterns = []string{}
-		} else if engineID == "claude" || engineID == "codex" {
+		} else if routing.nativeProvider() != "" {
 			patterns = expandSubagentModelPatternsWith(agent.Model, data, provider, func(model string) string {
 				return stripSubagentProviderPrefix(model, provider)
 			})
@@ -357,23 +348,6 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 		panic(fmt.Sprintf("BUG: cannot encode sub-agent model declarations: %v", err))
 	}
 	yaml.WriteString(formatYAMLEnv("          ", "GH_AW_INFO_SUB_AGENT_MODELS", string(encoded)))
-}
-
-// claudeCodexSubagentProvider returns the pattern provider for Claude and Codex sub-agent
-// declarations: the provider the engine is provisioned for, since their sub-agents never
-// open another credential route.
-func claudeCodexSubagentProvider(data *WorkflowData, engineID string) string {
-	defaultProvider := LLMProviderAnthropic
-	if engineID == "codex" {
-		defaultProvider = LLMProviderOpenAI
-	}
-	// resolveEngineLLMProviderFromModel returns a normalized LLMProvider (aliases such as
-	// "copilot" already map to LLMProviderGitHub), whose pattern provider is "github-copilot".
-	provider := string(resolveEngineLLMProviderFromModel(data, defaultProvider))
-	if provider == string(LLMProviderGitHub) {
-		return "github-copilot"
-	}
-	return provider
 }
 
 // stripSubagentProviderPrefix removes a `<provider>/` prefix that names the engine's provider,

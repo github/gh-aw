@@ -118,7 +118,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, engine CodingAgentEng
 	// provider, even when no MCP tools are configured (e.g. threat-detection jobs).
 	// A cache share still triggers bootstrap, but is never a gateway backend.
 	noServers := len(mcpTools) == 0 && !cacheMemoryNeedsMCPBootstrap(workflowData)
-	needsSetupWithoutMCPTools := noServers && engine.GetID() == "codex" && isFirewallEnabled(workflowData)
+	needsSetupWithoutMCPTools := noServers && engine.GetCapabilities().MCPBootstrapWithFirewall && isFirewallEnabled(workflowData)
 	if codex, ok := engine.(*CodexEngine); ok {
 		step, err := codex.renderConfigurationStep(workflowData, mcpTools, noServers && !needsSetupWithoutMCPTools)
 		if err != nil {

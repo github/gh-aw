@@ -23,7 +23,6 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
 )
@@ -69,16 +68,8 @@ func isModelRoutingImplicit(input engineInput) bool {
 // modelRoutingRuntimeVariables returns the Actions variables that select a fixed
 // main-agent model for engines whose legacy non-routed path reads them.
 func modelRoutingRuntimeVariables(engineID string) (agentVar, defaultVar string, ok bool) {
-	switch strings.ToLower(engineID) {
-	case string(constants.CopilotEngine):
-		return constants.EnvVarModelAgentCopilot, compilerenv.DefaultModelCopilot, true
-	case string(constants.ClaudeEngine):
-		return constants.EnvVarModelAgentClaude, compilerenv.DefaultModelClaude, true
-	case string(constants.CodexEngine):
-		return constants.EnvVarModelAgentCodex, compilerenv.DefaultModelCodex, true
-	default:
-		return "", "", false
-	}
+	policy := builtinEnginePolicies[strings.ToLower(engineID)]
+	return policy.agentVar, policy.defaultVar, policy.agentVar != ""
 }
 
 // isModelRoutingRuntimeGuarded reports whether the activation job decides at run
@@ -278,8 +269,7 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 		return "engine.model-catalog is false"
 	}
 	engineID := strings.ToLower(config.ID)
-	if engineID != string(constants.CopilotEngine) && engineID != string(constants.ClaudeEngine) &&
-		engineID != string(constants.CodexEngine) && engineID != string(constants.PiEngine) {
+	if builtinEnginePolicies[engineID].routing.defaultProvider == "" {
 		return "unsupported engine"
 	}
 	if config.IsInlineDefinition || config.InlineProviderID != "" || config.InlineProviderAuth != nil || config.InlineProviderRequest != nil {

@@ -289,10 +289,8 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 	// localhost:8080 would be tunneled through the squid egress proxy and denied. The
 	// awmg-mcpg topology hostname is already in the firewall allowlist.
 	hostDomain := domain
-	if engine.GetID() == "gemini" && isAWFNetworkIsolationEnabled(workflowData) {
-		// domain is "awmg-mcpg" when network isolation is active; preserve it.
-		hostDomain = domain
-	} else if domain == "host.docker.internal" || isAWFNetworkIsolationEnabled(workflowData) {
+	isolated := isAWFNetworkIsolationEnabled(workflowData)
+	if (domain == "host.docker.internal" || isolated) && !(isolated && engine.GetCapabilities().MCPGatewayTopologyHost) {
 		hostDomain = "localhost"
 	}
 	yaml.WriteString("          export MCP_GATEWAY_HOST_DOMAIN=\"" + hostDomain + "\"\n")
@@ -429,13 +427,17 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 			yaml.WriteString("          export GH_AW_MCP_CLI_SERVERS=" + escapedCLIServersJSON + "\n")
 		}
 	}
-	if hasGitHub && getGitHubType(githubTool) == GitHubMCPModeRemote && engine.GetID() == "copilot" {
+	if needsRemoteGitHubTokenAlias(engine, hasGitHub, githubTool) {
 		yaml.WriteString("          export GITHUB_PERSONAL_ACCESS_TOKEN=\"$GITHUB_MCP_SERVER_TOKEN\"\n")
 	}
 	return nil
 }
 
 // buildMCPGatewayContainerCommandOptions holds configuration for buildMCPGatewayContainerCommand.
+func needsRemoteGitHubTokenAlias(engine CodingAgentEngine, hasGitHub bool, githubTool map[string]any) bool {
+	return hasGitHub && getGitHubType(githubTool) == GitHubMCPModeRemote && engine.GetCapabilities().RemoteGitHubTokenAlias
+}
+
 type buildMCPGatewayContainerCommandOptions struct {
 	engine                  CodingAgentEngine
 	workflowData            *WorkflowData
@@ -816,7 +818,7 @@ func appendMCPGatewayConditionalEnvFlags(containerCmd *strings.Builder, workflow
 		containerCmd.WriteString(" -e MCP_GATEWAY_DELEGATION_GENERATION")
 		containerCmd.WriteString(" -e MCP_GATEWAY_DELEGATION_CONTROL_LISTEN")
 	}
-	if hasGitHub && getGitHubType(githubTool) == GitHubMCPModeRemote && engine.GetID() == "copilot" {
+	if needsRemoteGitHubTokenAlias(engine, hasGitHub, githubTool) {
 		containerCmd.WriteString(" -e GITHUB_PERSONAL_ACCESS_TOKEN")
 	}
 	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
@@ -900,7 +902,7 @@ func buildAddedGatewayEnvVarSet(workflowData *WorkflowData, customGatewayEnvName
 	for _, envVar := range optionalPRHeadEnvVars {
 		addedEnvVars[envVar] = struct{}{}
 	}
-	if hasGitHub && getGitHubType(githubTool) == GitHubMCPModeRemote && engine.GetID() == "copilot" {
+	if needsRemoteGitHubTokenAlias(engine, hasGitHub, githubTool) {
 		addedEnvVars["GITHUB_PERSONAL_ACCESS_TOKEN"] = struct{}{}
 	}
 	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
