@@ -1,7 +1,7 @@
 # ADR-88265: Switch Engine, AWF, and Metadata Budget Readers to the Budgets Slice
 
 **Date**: 2026-12-14\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #88248](https://github.com/github/gh-aw/issues/88248), [PR #88265](https://github.com/github/gh-aw/pull/88265), [ADR-87785](87785-resolve-per-run-budgets-in-budgets-slice.md)
 
@@ -16,7 +16,7 @@ Before this change, the following readers still used the compatibility copies or
 - Dry-run preparation wrote a compatibility `max-ai-credits` entry to raw frontmatter and deleted `max-daily-ai-credits`.
 - Engine validators (`validateMaxTurnsSupport`, `validateMaxToolDenialsSupport`, `validateMaxToolCallsSupport`) re-extracted engine config from frontmatter rather than using the resolved budgets.
 
-Issue #88248 asks for these readers to use the budgets slice directly and for the duplicate copies to be removed. The PR's evidence (`pkg/workflow` diff across 45 files) shows this is the planned second step of the ADR-87785 migration.
+Issue #88248 asks for these readers to use the budgets slice directly and for the duplicate copies to be removed. This is the planned second step of the ADR-87785 migration.
 
 ## Decision
 
@@ -26,6 +26,7 @@ Compiler readers of per-run budget limits read from `Slices.Budgets` (`budgets.C
 2. **Validators take the resolved budgets.** `validateMaxTurnsConfig`, `validateMaxToolDenialsConfig`, `validateMaxToolCallsConfig`, and `validateAgyEngineConfig` accept `budgets.Config`. They run from `runPostEngineValidations` after the budgets slice is resolved, so imported values are validated the same way as main-workflow values.
 3. **Dry-run no longer writes budget keys to raw frontmatter.** The compatibility `max-ai-credits` write is removed. Dry-run `max-ai-credits` expressions come from `Slices.Budgets.MaxAICredits`. `max-daily-ai-credits` is left in raw frontmatter.
 4. **Compatibility copies are removed from engine configuration.** Per the PR, the duplicate fields and getters for the six limits are deleted, and `applyBudgetsToEngineConfig` is removed. The one remaining private field is `EngineConfig.deprecatedMaxTurns`, which is passed to the budgets resolver as the `engine.max-turns` override input. It is not a reader of the resolved value.
+5. **Threat detection keeps its own limits.** Bundled detection still honors an explicit `safe-outputs.threat-detection.engine.max-turns`. An inherited engine does not carry the main agent's turn budget into detection.
 
 Resolved values flow in one direction: frontmatter and imports → `budgets.Resolve` → `Slices.Budgets` → readers. Readers do not consult `EngineConfig` or raw frontmatter for these six limits.
 
@@ -46,7 +47,7 @@ Resolved values flow in one direction: frontmatter and imports → `budgets.Reso
 
 **Negative**
 
-- Any missed reader that still uses `EngineConfig.MaxAICredits` or raw frontmatter would silently use the default instead of the configured value. The mitigation is the PR's lock-file check across the repository's 379 workflows and the Wasm golden tests. These checks are reported by the PR author and have not been independently re-run for this ADR.
+- A missed raw-frontmatter reader could bypass budget resolution. The PR verifies that the repository's compiled workflow lock files and Wasm golden outputs remain unchanged.
 - Validator ordering changed. `max-turns`, `max-tool-denials`, and `max-tool-calls` checks moved from `validateEngineToolRequirements` to `runPostEngineValidations`. If more than one validation error applies, a different error may be reported first.
 - `deprecatedMaxTurns` remains on `EngineConfig` as a private compatibility input for the `engine.max-turns` override. A full removal needs a follow-up in the budgets resolver.
 
