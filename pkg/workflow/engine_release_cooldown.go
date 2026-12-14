@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/logger"
+	"golang.org/x/sync/singleflight"
 )
 
 var engineReleaseVersionPattern = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
@@ -34,7 +35,8 @@ type engineReleaseMetadata struct {
 // Both successes and failures expire after five minutes; nothing is persisted to disk.
 type engineReleaseCache struct {
 	sync.Mutex
-	entries map[string]engineReleaseMetadata
+	inflight singleflight.Group
+	entries  map[string]engineReleaseMetadata
 }
 
 var sharedEngineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
@@ -147,11 +149,8 @@ func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefi
 	if !supported {
 		return nil
 	}
-	now := time.Now()
-	if c.engineReleaseNow != nil {
-		now = c.engineReleaseNow()
-	}
-	metadata := c.engineReleaseMetadata(target, now, offline)
+	now := c.releaseCheckTime()
+	metadata := c.engineReleaseMetadata(target, offline)
 	if c.ctx != nil && c.ctx.Err() != nil {
 		return c.ctx.Err()
 	}
@@ -167,7 +166,14 @@ func (c *Compiler) validateReleaseCooldown(config *EngineConfig, def *EngineDefi
 	return nil
 }
 
-func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, now time.Time, stringSource bool) engineReleaseMetadata {
+func (c *Compiler) releaseCheckTime() time.Time {
+	if c.engineReleaseNow != nil {
+		return c.engineReleaseNow()
+	}
+	return time.Now()
+}
+
+func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
 	if c.verifyAuthorization || stringSource {
 		return engineReleaseMetadata{err: errors.New("metadata lookup is unavailable during offline or editor compilation")}
 	}
@@ -180,28 +186,56 @@ func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, now time.Ti
 		c.engineReleaseCache = cache
 	}
 	key := target.endpoint + "@" + target.version
+	ctx := c.requestContext()
+	// A canceled caller may reuse its Compiler before the fetch unwinds.
+	lookup := &Compiler{ctx: ctx, engineReleaseClient: c.engineReleaseClient, engineReleaseNow: c.engineReleaseNow}
+	for ctx.Err() == nil {
+		pending := cache.inflight.DoChan(key, func() (any, error) {
+			return cache.load(lookup, target, key)
+		})
+		select {
+		case <-ctx.Done():
+			return engineReleaseMetadata{err: ctx.Err()}
+		case result := <-pending:
+			// Only a canceled leader leaves the cache unfilled. Other
+			// failures are cached in the metadata like successful lookups.
+			if result.Err != nil {
+				continue
+			}
+			metadata, ok := result.Val.(engineReleaseMetadata)
+			if !ok {
+				return engineReleaseMetadata{err: fmt.Errorf("unexpected release metadata for %s: %T", key, result.Val)}
+			}
+			return metadata
+		}
+	}
+	return engineReleaseMetadata{err: ctx.Err()}
+}
+
+func (cache *engineReleaseCache) load(c *Compiler, target engineReleaseTarget, key string) (engineReleaseMetadata, error) {
+	now := c.releaseCheckTime()
 	cache.Lock()
 	metadata, found := cache.entries[key]
-	if found && now.Sub(metadata.fetched) < engineReleaseCacheTTL && !now.Before(metadata.fetched) {
-		cache.Unlock()
-		return metadata
-	}
 	cache.Unlock()
+	if found && now.Sub(metadata.fetched) < engineReleaseCacheTTL && !now.Before(metadata.fetched) {
+		return metadata, nil
+	}
 
 	metadata = engineReleaseMetadata{fetched: now}
 	metadata.published, metadata.err = engineReleaseTimeLookup(c, target.endpoint, target.packageName, target.version)
 	if metadata.err == nil && (metadata.published.IsZero() || metadata.published.After(now)) {
 		metadata.err = errors.New("missing or future release publication timestamp")
 	}
-	if c.ctx == nil || c.ctx.Err() == nil {
-		cache.Lock()
-		if cache.entries == nil {
-			cache.entries = map[string]engineReleaseMetadata{}
-		}
-		cache.entries[key] = metadata
-		cache.Unlock()
+	if err := c.ctx.Err(); err != nil {
+		return metadata, err
 	}
-	return metadata
+	cache.Lock()
+	defer cache.Unlock()
+	if cache.entries == nil {
+		cache.entries = map[string]engineReleaseMetadata{}
+	}
+	cache.entries[key] = metadata
+	return metadata, nil
 }
 
 func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdownPath string, cause error) {

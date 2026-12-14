@@ -100,7 +100,7 @@ type Compiler struct {
 	ghesCompatFromCLI        bool                     // If true, GHES compat was requested via --ghes CLI flag (takes precedence over aw.json)
 	ghesArtifactCompat       bool                     // If true, emit GHES-compatible v3 pins for artifact actions
 	ghesCompatConfigured     bool                     // True once GHES compatibility has been resolved from CLI/config
-	ownerTypeCache           map[string]string        // Cached GitHub owner type ("User"/"Organization"/"") keyed by owner login; not goroutine-safe (Compiler is used sequentially)
+	ownerTypeCache           *ownerTypeCache          // Shared across compilers in a batch
 	tipsShown                map[string]bool          // Tracks tip messages already emitted across workflows in this compiler instance
 	copilotTipNeeded         bool                     // Tracks whether batch output should include the copilot-requests enable tip
 	defaultRoutingCount      int                      // Counts workflows given the implicit model-routing default in batch mode
