@@ -202,8 +202,8 @@ editing compiler, runtime, replay, schema, artifact, or consumer contracts.
 ## Typed Settings Boundary
 
 Decode each section once in its owner. Normalize shorthand and propagate
-errors. Read core fields such as `name` from `WorkflowData.ParsedFrontmatter`
-(`FrontmatterConfig`), trigger facts from `WorkflowData.Triggers` and resolved
+errors. Read authored core fields directly from `WorkflowData` (for example,
+`WorkflowData.FrontmatterName`), trigger facts from `WorkflowData.Triggers` and resolved
 add-ons from `WorkflowData.Slices`. Engine, tools/MCP, safe outputs, connectors,
 triggers and Actions settings stay in typed compiler subsystems, not slices.
 Normalize connectors on a copy before schema validation; expand them afterward.

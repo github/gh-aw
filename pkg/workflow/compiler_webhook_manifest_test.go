@@ -123,7 +123,6 @@ func TestWebhookManifestCompilation(t *testing.T) {
 func TestWebhookManifestSerializationFailure(t *testing.T) {
 	var header strings.Builder
 	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{},
 		Connectors: ConnectorState{
 			WebhookSubscriptions: []WebhookSubscription{{
 				Conditions: []WebhookCondition{{Values: []any{make(chan string)}}},
@@ -137,8 +136,7 @@ func TestWebhookManifestSerializationFailure(t *testing.T) {
 
 func TestWorkQueueMetadataManifestCompilation(t *testing.T) {
 	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{},
-		Slices:            FeatureSlices{WorkQueue: workQueueWorkerPolicySlice("")},
+		Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice("")},
 	}
 
 	var header strings.Builder

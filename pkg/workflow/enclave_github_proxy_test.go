@@ -669,7 +669,6 @@ func TestStaticEnclaveGitHubScopeOverrideWarning(t *testing.T) {
 func TestStaticEnclaveGitHubScopeOverrideWarningIncrementsWarningCount(t *testing.T) {
 	compiler := NewCompiler()
 	data := enclaveGitHubToolsWorkflowData()
-	data.ParsedFrontmatter = &FrontmatterConfig{}
 	data.Tools.GitHub = &GitHubToolConfig{ReadOnly: true}
 
 	require.NoError(t, compiler.validateCoreToolConfiguration(data, ""))

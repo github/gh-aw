@@ -61,11 +61,10 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 				AdaptiveRouting: true,
 			},
 		},
-		Tools:             &Tools{GitHub: &GitHubToolConfig{}},
-		SafeOutputs:       &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
-		Cache:             "cache:\n  key: example\n  path: example\n",
-		RunName:           workQueueWorkerRunName,
-		ParsedFrontmatter: &FrontmatterConfig{},
+		Tools:       &Tools{GitHub: &GitHubToolConfig{}},
+		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
+		Cache:       "cache:\n  key: example\n  path: example\n",
+		RunName:     workQueueWorkerRunName,
 	}
 	compiler := NewCompiler()
 	compiler.SetDryRun(true)
@@ -183,7 +182,6 @@ func TestDevelopmentConclusion(t *testing.T) {
 						StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled},
 					},
 				},
-				ParsedFrontmatter: &FrontmatterConfig{},
 				SafeOutputs: &SafeOutputsConfig{
 					Steer: true, ReportFailureAsIssue: &report, ReportFailedJobs: &report,
 					NoOp:             &NoOpConfig{ReportAsIssue: &policy},

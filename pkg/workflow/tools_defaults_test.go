@@ -38,7 +38,7 @@ func TestEffectiveGitHubTools(t *testing.T) {
 
 	tools := NewTools(map[string]any{"github": map[string]any{"mode": "remote", "read-only": false}})
 	data := &WorkflowData{
-		Tools: tools, ParsedFrontmatter: &FrontmatterConfig{},
+		Tools:    tools,
 		Triggers: TriggerSummary{YAML: "on: workflow_dispatch"},
 	}
 	require.NoError(t, compiler.applyDefaults(data, "test.md"))
@@ -96,7 +96,7 @@ func TestEffectiveGitHubProjections(t *testing.T) {
 		{"dry-run", map[string]any{"github": map[string]any{"read-only": false}}, true, true, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{Tools: NewTools(tc.input), ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{Tools: NewTools(tc.input)}
 			if tc.defaults {
 				data.Tools.applyDefaults(nil, false)
 			}
