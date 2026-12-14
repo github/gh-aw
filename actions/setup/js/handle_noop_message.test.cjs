@@ -175,6 +175,19 @@ safe-outputs:
     expect(mockGithub.rest.search.issuesAndPullRequests).not.toHaveBeenCalled();
   });
 
+  it("creates the no-op tracker marker as hidden issue metadata", async () => {
+    mockGithub.rest.issues.create.mockResolvedValue({
+      data: { number: 42, node_id: "MDU6SXNzdWU0Mg==" },
+    });
+
+    const { createAgentRunsIssue } = await import("./handle_noop_message.cjs?t=" + Date.now());
+    await createAgentRunsIssue();
+
+    const body = mockGithub.rest.issues.create.mock.calls[0][0].body;
+    expect(body).toContain("<!-- gh-aw-noop-runs -->");
+    expect(body).not.toContain("&lt;\\!-- gh-aw-noop-runs --&gt;");
+  });
+
   it("should skip if report-as-issue is set to false", async () => {
     process.env.GH_AW_WORKFLOW_NAME = "Test Workflow";
     process.env.GH_AW_RUN_URL = "https://github.com/test-owner/test-repo/actions/runs/123";
