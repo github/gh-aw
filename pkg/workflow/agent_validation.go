@@ -11,9 +11,9 @@
 // # Validation Functions
 //
 //   - validateAgentFile() - Validates custom agent file exists
-//   - validateMaxTurnsSupport() - Validates max-turns feature support
+//   - validateMaxTurnsConfig() - Validates max-turns feature support
 //   - validateMaxContinuationsSupport() - Validates max-continuations feature support
-//   - validateMaxToolDenialsSupport() - Validates max-tool-denials support for Copilot SDK mode
+//   - validateMaxToolDenialsConfig() - Validates max-tool-denials support for Copilot SDK mode
 //   - validateWebSearchSupport() - Validates web-search feature support (warning)
 //   - validateBareModeSupport() - Validates bare mode feature support (warning)
 //   - validateBashCommandAllowlistSupport() - Errors when restricted bash allowlist is unsupported
@@ -56,6 +56,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/goccy/go-yaml"
 )
 
@@ -127,13 +128,9 @@ func validateCapabilitySupport(featureName string, featureSet bool, capabilitySu
 	return nil
 }
 
-// validateMaxTurnsSupport validates that max-turns is only used with engines that support this feature
-func (c *Compiler) validateMaxTurnsSupport(frontmatter map[string]any, engine CodingAgentEngine) error {
-	// Check if max-turns is specified in the engine config
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-
-	hasMaxTurns := engineConfig != nil && engineConfig.MaxTurns != ""
-
+// validateMaxTurnsConfig validates that max-turns is only used with engines that support this feature.
+func validateMaxTurnsConfig(budgetsCfg budgets.Config, engine CodingAgentEngine) error {
+	hasMaxTurns := budgetsCfg.MaxTurns != ""
 	if hasMaxTurns {
 		agentValidationLog.Printf("Validating max-turns support: engine=%s", engine.GetID())
 	}
@@ -179,53 +176,60 @@ func (c *Compiler) validateMaxContinuationsSupport(frontmatter map[string]any, e
 	return validateCapabilitySupport("max-continuations", hasMaxContinuations, engine.GetCapabilities().MaxContinuations, engine.GetID())
 }
 
-// validateMaxToolDenialsSupport validates that max-tool-denials is only used with
-// the Copilot engine in Copilot SDK mode.
-func (c *Compiler) validateMaxToolDenialsSupport(frontmatter map[string]any, engine CodingAgentEngine) error {
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-
-	if engineConfig == nil || engineConfig.MaxToolDenials == "" {
+// validateMaxToolDenialsConfig validates that max-tool-denials is only used with
+// the Copilot engine in Copilot SDK mode or supported built-in Pi drivers.
+func validateMaxToolDenialsConfig(engineConfig *EngineConfig, budgetsCfg budgets.Config, engine CodingAgentEngine) error {
+	if budgetsCfg.MaxToolDenials == "" {
 		return nil
 	}
 
-	agentValidationLog.Printf("Validating max-tool-denials support: engine=%s, maxToolDenials=%s, copilotSDK=%v",
-		engine.GetID(), engineConfig.MaxToolDenials, engineConfig.CopilotSDK)
+	var driver string
+	var copilotSDK bool
+	if engineConfig != nil {
+		driver = engineConfig.Driver
+		copilotSDK = engineConfig.CopilotSDK
+	}
 
-	if engine.GetID() == string(constants.PiEngine) && (engineConfig.Driver == "" || engineConfig.Driver == "pi_agent_core_driver.cjs" || engineConfig.Driver == "pi_rpc_driver.cjs") {
+	agentValidationLog.Printf("Validating max-tool-denials support: engine=%s, maxToolDenials=%s, copilotSDK=%v",
+		engine.GetID(), budgetsCfg.MaxToolDenials, copilotSDK)
+
+	if engine.GetID() == string(constants.PiEngine) && (driver == "" || driver == "pi_agent_core_driver.cjs" || driver == "pi_rpc_driver.cjs") {
 		return nil
 	}
 	if engine.GetID() != string(constants.CopilotEngine) {
 		return fmt.Errorf("max-tool-denials not supported: engine '%s' does not support max-tool-denials (supported only with engine 'copilot' and engine.copilot-sdk: true)", engine.GetID())
 	}
 
-	if !engineConfig.CopilotSDK {
+	if !copilotSDK {
 		return errors.New("max-tool-denials requires Copilot SDK mode: set engine.copilot-sdk: true when using max-tool-denials")
 	}
 
 	return nil
 }
 
-// validateMaxToolCallsSupport limits aggregate tool-call enforcement to the built-in
-// Copilot SDK driver, whose pre-tool hook intercepts primary and subagent dispatches.
-func (c *Compiler) validateMaxToolCallsSupport(frontmatter map[string]any, engine CodingAgentEngine) error {
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-	return validateMaxToolCallsConfig(engineConfig, engine)
-}
-
-func validateMaxToolCallsConfig(engineConfig *EngineConfig, engine CodingAgentEngine) error {
-	if engineConfig == nil || engineConfig.MaxToolCalls == "" {
+// validateMaxToolCallsConfig limits aggregate tool-call enforcement to the built-in
+// Copilot SDK driver and built-in Pi drivers.
+func validateMaxToolCallsConfig(engineConfig *EngineConfig, budgetsCfg budgets.Config, engine CodingAgentEngine) error {
+	if budgetsCfg.MaxToolCalls == "" {
 		return nil
 	}
+	var driver, harnessScript string
+	var copilotSDK bool
+	if engineConfig != nil {
+		driver = engineConfig.Driver
+		harnessScript = engineConfig.HarnessScript
+		copilotSDK = engineConfig.CopilotSDK
+	}
 	if engine.GetID() == string(constants.PiEngine) {
-		if engineConfig.Driver != "" && engineConfig.Driver != "pi_agent_core_driver.cjs" && engineConfig.Driver != "pi_rpc_driver.cjs" {
+		if driver != "" && driver != "pi_agent_core_driver.cjs" && driver != "pi_rpc_driver.cjs" {
 			return errors.New("max-tool-calls requires the built-in Pi CLI, SDK, or RPC driver; custom Pi drivers cannot enforce the aggregate budget")
 		}
 		return nil
 	}
-	if engine.GetID() != string(constants.CopilotEngine) || !engineConfig.CopilotSDK {
+	if engine.GetID() != string(constants.CopilotEngine) || !copilotSDK {
 		return errors.New("max-tool-calls requires engine 'copilot' with engine.copilot-sdk: true; other engines do not currently expose an enforceable tool-dispatch hook")
 	}
-	if engineConfig.Driver != "" || engineConfig.HarnessScript != "" {
+	if driver != "" || harnessScript != "" {
 		return errors.New("max-tool-calls requires the built-in Copilot SDK driver and harness; custom engine.driver or engine.harness overrides cannot enforce the aggregate budget")
 	}
 	return nil

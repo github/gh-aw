@@ -497,10 +497,7 @@ func (c *Compiler) validateEngineToolRequirements(frontmatter map[string]any, ag
 		return err
 	}
 	validators := []func() error{
-		func() error { return c.validateMaxTurnsSupport(frontmatter, agenticEngine) },
 		func() error { return c.validateMaxContinuationsSupport(frontmatter, agenticEngine) },
-		func() error { return c.validateMaxToolDenialsSupport(frontmatter, agenticEngine) },
-		func() error { return c.validateMaxToolCallsSupport(frontmatter, agenticEngine) },
 		func() error { return c.validateBashCommandAllowlistSupport(tools, agenticEngine) },
 	}
 	for _, validator := range validators {

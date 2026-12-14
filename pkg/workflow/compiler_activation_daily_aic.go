@@ -276,8 +276,8 @@ func appendDailyAICContinueOnError(steps []string, data *WorkflowData) []string 
 }
 
 func dailyAICMaxCreditsEnvValue(data *WorkflowData) string {
-	if data.EngineConfig != nil && data.EngineConfig.MaxAICredits != 0 {
-		return strconv.Quote(strconv.FormatInt(data.EngineConfig.MaxAICredits, 10))
+	if data != nil && data.Slices.Budgets.MaxAICredits.Numeric != 0 {
+		return strconv.Quote(strconv.FormatInt(data.Slices.Budgets.MaxAICredits.Numeric, 10))
 	}
 	return compilerenv.BuildDefaultMaxAICreditsExpression(strconv.FormatInt(constants.DefaultMaxAICredits, 10))
 }

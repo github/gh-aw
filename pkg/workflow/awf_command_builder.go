@@ -499,6 +499,7 @@ func cloudHypervisorAllowWriteHostMkdirTarget(guestPath string) (hostPath string
 
 func buildMaxAICreditsExport(config AWFCommandConfig, awfConfigJSON string) (string, string) {
 	defaultMaxAICredits := strconv.FormatInt(constants.DefaultMaxAICredits, 10)
+	hasNumericBudget := false
 	if config.WorkflowData != nil {
 		switch {
 		case config.WorkflowData.IsEvalsRun:
@@ -506,14 +507,15 @@ func buildMaxAICreditsExport(config AWFCommandConfig, awfConfigJSON string) (str
 		case config.WorkflowData.IsDetectionRun:
 			defaultMaxAICredits = strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10)
 		}
-		if config.WorkflowData.EngineConfig != nil && config.WorkflowData.EngineConfig.MaxAICredits != 0 {
-			defaultMaxAICredits = strconv.FormatInt(config.WorkflowData.EngineConfig.MaxAICredits, 10)
+		if numeric := config.WorkflowData.Slices.Budgets.MaxAICredits.Numeric; numeric != 0 {
+			defaultMaxAICredits = strconv.FormatInt(numeric, 10)
+			hasNumericBudget = true
 		}
 	}
 	awfConfigJSON = injectMaxAICreditsExpression(awfConfigJSON, fmt.Sprintf("${%s}", awfMaxAICreditsVarName))
 	awfHelpersLog.Printf("Injected maxAiCredits local var reference into AWF config JSON")
 	assignment := fmt.Sprintf(`%s="${%s:-%s}"`, awfMaxAICreditsVarName, awfMaxAICreditsVarName, defaultMaxAICredits)
-	if config.WorkflowData != nil && config.WorkflowData.EngineConfig != nil && config.WorkflowData.EngineConfig.MaxAICredits != 0 {
+	if hasNumericBudget {
 		assignment = fmt.Sprintf(`%s="%s"`, awfMaxAICreditsVarName, defaultMaxAICredits)
 	}
 	requirePrimary := ""

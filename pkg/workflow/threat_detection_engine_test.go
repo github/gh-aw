@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -142,8 +143,8 @@ func TestBuildDetectionEngineExecutionStepMaxAICreditsNotInheritedFromMainAgent(
 	// the agent budget.
 	data := &WorkflowData{
 		AI: "claude",
-		EngineConfig: &EngineConfig{
-			MaxAICredits: 500, // explicit agent budget
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}}, // explicit agent budget
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
@@ -170,8 +171,8 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 	t.Run("inherits max-turn-cache-misses from the workflow", func(t *testing.T) {
 		data := &WorkflowData{
 			AI: "claude",
-			EngineConfig: &EngineConfig{
-				MaxTurnCacheMisses: 500,
+			Slices: FeatureSlices{
+				Budgets: budgets.Config{MaxTurnCacheMisses: 500},
 			},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
@@ -203,8 +204,8 @@ func TestBuildDetectionEngineExecutionStepInheritsMaxTurnCacheMisses(t *testing.
 	t.Run("does not inherit the agent max-turns cap", func(t *testing.T) {
 		data := &WorkflowData{
 			AI: "claude",
-			EngineConfig: &EngineConfig{
-				MaxRuns: 3,
+			Slices: FeatureSlices{
+				Budgets: budgets.Config{MaxRuns: 3},
 			},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},

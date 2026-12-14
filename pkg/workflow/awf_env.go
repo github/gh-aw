@@ -31,17 +31,16 @@ func applyDefaultMaxAICreditsEnvToMap(env map[string]string, workflowData *Workf
 		env["GH_AW_ADMISSION_RESULT"] = "${{ needs.activation.outputs.admission-result }}"
 		env["GH_AW_ADMISSION_MAX_AI_CREDITS"] = "${{ needs.activation.outputs." + output + " }}"
 	}
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxAICredits != 0 {
+	if workflowData != nil && workflowData.Slices.Budgets.MaxAICredits.Numeric != 0 {
 		return
 	}
-	if workflowData != nil && workflowData.DryRun {
-		if value, ok := workflowData.RawFrontmatter["max-ai-credits"].(string); ok && isExpression(value) {
-			if env[awfMaxAICreditsVarName] != value {
-				compilerDevelopmentLog.Printf("Dry-run mutation: set %s from max-ai-credits", awfMaxAICreditsVarName)
-			}
-			env[awfMaxAICreditsVarName] = value
-			return
+	if workflowData != nil && workflowData.DryRun && workflowData.Slices.Budgets.MaxAICredits.IsExpression() {
+		value := workflowData.Slices.Budgets.MaxAICredits.Expression
+		if env[awfMaxAICreditsVarName] != value {
+			compilerDevelopmentLog.Printf("Dry-run mutation: set %s from max-ai-credits", awfMaxAICreditsVarName)
 		}
+		env[awfMaxAICreditsVarName] = value
+		return
 	}
 	if workflowData != nil && workflowData.IsEvalsRun {
 		env[awfMaxAICreditsVarName] = compilerenv.BuildDefaultEvalsMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10))

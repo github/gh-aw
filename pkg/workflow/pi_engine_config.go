@@ -230,13 +230,10 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
 
 func applyPiToolPolicyEnv(env map[string]string, data *WorkflowData) {
 	env["GH_AW_PI_TOOL_POLICY"] = piToolPolicyJSON(data)
-	if data.EngineConfig == nil {
-		return
+	if data.Slices.Budgets.MaxToolCalls != "" {
+		env["GH_AW_MAX_TOOL_CALLS"] = data.Slices.Budgets.MaxToolCalls
 	}
-	if data.EngineConfig.MaxToolCalls != "" {
-		env["GH_AW_MAX_TOOL_CALLS"] = data.EngineConfig.MaxToolCalls
-	}
-	if data.EngineConfig.MaxToolDenials != "" {
-		env["GH_AW_MAX_TOOL_DENIALS"] = data.EngineConfig.MaxToolDenials
+	if data.Slices.Budgets.MaxToolDenials != "" {
+		env["GH_AW_MAX_TOOL_DENIALS"] = data.Slices.Budgets.MaxToolDenials
 	}
 }

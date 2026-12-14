@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 )
 
 func containsEnvValue(stepContent, key, value string) bool {
@@ -206,8 +207,10 @@ func TestCopilotEngineExecutionStepsWithCopilotSDKMaxToolDenialsOverride(t *test
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
 		EngineConfig: &EngineConfig{
-			CopilotSDK:     true,
-			MaxToolDenials: "${{ inputs.max-tool-denials }}",
+			CopilotSDK: true,
+		},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxToolDenials: "${{ inputs.max-tool-denials }}"},
 		},
 	}
 

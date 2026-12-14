@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -158,10 +159,13 @@ func TestPiEngineRejectsUnroutableProvider(t *testing.T) {
 
 func TestPiEngineToolPolicyAndRPC(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs", MaxToolCalls: "20"},
-		Tools:        map[string]any{"bash": []any{"echo"}, "edit": false},
+		EngineConfig: &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs"},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxToolCalls: "20"},
+		},
+		Tools: map[string]any{"bash": []any{"echo"}, "edit": false},
 	}
-	require.NoError(t, validateMaxToolCallsConfig(data.EngineConfig, NewPiEngine()))
+	require.NoError(t, validateMaxToolCallsConfig(data.EngineConfig, data.Slices.Budgets, NewPiEngine()))
 	steps := NewPiEngine().GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	rendered := strings.Join(steps[0], "\n")
 	assert.Contains(t, rendered, "pi_rpc_driver.cjs")
