@@ -1465,7 +1465,7 @@ func TestComputePermissionsForSafeOutputs_StagedReads(t *testing.T) {
 					}
 					permissions := ComputePermissionsForSafeOutputs(safeOutputs)
 					assert.Equal(t, expected, permissions.permissions)
-					appPermissions := computeSafeOutputHandlerPermissions(safeOutputs, descriptor)
+					appPermissions := descriptor.PermissionBuilder(safeOutputs)
 					if len(expected) == 0 {
 						assert.Nil(t, appPermissions)
 					} else {
@@ -1511,7 +1511,7 @@ func TestComputePermissionsForSafeOutputs_StagedAddCommentDiscussionOnly(t *test
 		assert.Empty(t, ComputePermissionsForSafeOutputs(safeOutputs).permissions)
 		handler, ok := getSafeOutputHandlerByKey("add-comment")
 		require.True(t, ok)
-		assert.Nil(t, computeSafeOutputHandlerPermissions(safeOutputs, handler))
+		assert.Nil(t, handler.PermissionBuilder(safeOutputs))
 	}
 }
 

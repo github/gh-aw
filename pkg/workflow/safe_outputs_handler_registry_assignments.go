@@ -91,12 +91,19 @@ var unassignFromUserHandler = staticSafeOutput[UnassignFromUserConfig]{
 	},
 }.descriptor()
 
-var assignmentHandlerRegistry = map[string]handlerBuilder{
-	"create_agent_session": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.CreateAgentSessions == nil {
-			return nil
-		}
-		c := cfg.CreateAgentSessions
+var createAgentSessionHandler = staticSafeOutput[CreateAgentSessionConfig]{
+	key: "create-agent-session", fieldName: "CreateAgentSessions",
+	aliases:     []string{"create-agent-task"},
+	field:       func(cfg *SafeOutputsConfig) **CreateAgentSessionConfig { return &cfg.CreateAgentSessions },
+	base:        (*CreateAgentSessionConfig).safeOutputBase,
+	parse:       (*Compiler).parseAgentSessionConfig,
+	permissions: fixedPermissions[CreateAgentSessionConfig](NewPermissionsIssuesWrite),
+	constraints: createAgentSessionConstraints,
+	repoTarget: func(c *CreateAgentSessionConfig) *repoTargetConfig {
+		return &repoTargetConfig{allowedRepos: c.AllowedRepos, targetRepoSlug: c.TargetRepoSlug}
+	},
+	outputs: map[string]string{"create_agent_session_session_number": "session_number", "create_agent_session_session_url": "session_url"},
+	build: func(_ *SafeOutputsConfig, c *CreateAgentSessionConfig) map[string]any {
 		return newHandlerConfigBuilder().
 			AddTemplatableInt("max", c.Max).
 			AddIfNotEmpty("base", c.Base).
@@ -106,4 +113,4 @@ var assignmentHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-}
+}.descriptor()

@@ -54,25 +54,6 @@ func handlerSupportsPerHandlerGitHubAppToken(handlerKey string) bool {
 // handlerRegistry maps handler names to their builder functions.
 // Each entry is keyed by the handler name used in GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG
 // and returns a config map (nil means the handler is disabled).
-var handlerRegistry = mergeHandlerMaps(
-	workflowHandlerRegistry,
-	projectHandlerRegistry,
-	assignmentHandlerRegistry,
-	commentHandlerRegistry,
-	releaseHandlerRegistry,
-	diagnosticHandlerRegistry,
-)
-
-func mergeHandlerMaps(registries ...map[string]handlerBuilder) map[string]handlerBuilder {
-	merged := make(map[string]handlerBuilder)
-	for _, registry := range registries {
-		for key, builder := range registry {
-			if _, exists := merged[key]; exists {
-				handlerRegistryLog.Printf("Duplicate safe outputs handler registry key %q; keeping first builder", key)
-				continue
-			}
-			merged[key] = builder
-		}
-	}
-	return merged
+var handlerRegistry = map[string]handlerBuilder{
+	"create_report_incomplete_issue": buildReportIncompleteIssue,
 }

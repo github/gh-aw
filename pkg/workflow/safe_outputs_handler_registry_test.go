@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"reflect"
-	"sort"
 	"strings"
 	"testing"
 
@@ -10,49 +9,13 @@ import (
 )
 
 func TestHandlerRegistryDomainComposition(t *testing.T) {
-	domains := []struct {
-		name     string
-		registry map[string]handlerBuilder
-		wantKeys []string
-	}{
-		{name: "workflowHandlerRegistry", registry: workflowHandlerRegistry, wantKeys: []string{"create_security_advisory", "create_code_scanning_alert", "create_check_run", "dispatch_workflow", "dispatch_repository", "call_workflow", "autofix_code_scanning_alert", "upload_code_coverage", "upload_asset", "upload_artifact"}},
-		{name: "projectHandlerRegistry", registry: projectHandlerRegistry, wantKeys: []string{"create_project", "update_project", "create_project_status_update"}},
-		{name: "assignmentHandlerRegistry", registry: assignmentHandlerRegistry, wantKeys: []string{"create_agent_session"}},
-		{name: "commentHandlerRegistry", registry: commentHandlerRegistry, wantKeys: []string{"add_security_advisory_comment"}},
-		{name: "releaseHandlerRegistry", registry: releaseHandlerRegistry, wantKeys: []string{"update_release"}},
-		{name: "diagnosticHandlerRegistry", registry: diagnosticHandlerRegistry, wantKeys: []string{"report_missing_tool", "report_missing_data", "noop", "report_incomplete", "request_continuation", "create_report_incomplete_issue"}},
+	seen := map[string]bool{"create_report_incomplete_issue": true}
+	for _, h := range typedSafeOutputHandlers {
+		require.NotContains(t, seen, h.ToolName)
+		seen[h.ToolName] = true
+		require.Contains(t, handlerRegistry, h.ToolName)
 	}
-
-	wantAll := make(map[string]struct{})
-	for _, handler := range typedSafeOutputHandlers {
-		require.NotContains(t, wantAll, handler.ToolName)
-		wantAll[handler.ToolName] = struct{}{}
-	}
-	for _, domain := range domains {
-		t.Run(domain.name, func(t *testing.T) {
-			gotKeys := sortedHandlerKeys(domain.registry)
-			wantKeys := append([]string(nil), domain.wantKeys...)
-			sort.Strings(wantKeys)
-			if !reflect.DeepEqual(gotKeys, wantKeys) {
-				t.Fatalf("keys mismatch: got %v, want %v", gotKeys, wantKeys)
-			}
-		})
-		for _, key := range domain.wantKeys {
-			if _, exists := wantAll[key]; exists {
-				t.Fatalf("duplicate domain handler key %q", key)
-			}
-			wantAll[key] = struct{}{}
-		}
-	}
-
-	if len(handlerRegistry) != len(wantAll) {
-		t.Fatalf("handlerRegistry length = %d, want %d", len(handlerRegistry), len(wantAll))
-	}
-	for key := range wantAll {
-		if _, exists := handlerRegistry[key]; !exists {
-			t.Fatalf("handlerRegistry missing %q", key)
-		}
-	}
+	require.Len(t, handlerRegistry, len(seen))
 }
 
 func TestTypedSafeOutputCoverage(t *testing.T) {
@@ -72,26 +35,41 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
 		require.Equal(t, key, h.Key)
 		require.Equal(t, strings.ReplaceAll(key, "-", "_"), h.ToolName)
-		require.Equal(t, 1, schemas[h.ToolName], h.ToolName)
-
-		cfg := NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{key: map[string]any{"max": 3}}})
+		dynamic := key == "dispatch-workflow" || key == "dispatch-repository" || key == "call-workflow"
+		if !dynamic {
+			require.Equal(t, 1, schemas[h.ToolName], h.ToolName)
+		}
+		raw := map[string]any{"max": 3}
+		if key == "dispatch-repository" {
+			raw = map[string]any{"notify": map[string]any{"event_type": "notify", "max": 3}}
+		}
+		cfg := NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{key: raw}})
 		parsed := reflect.ValueOf(cfg).Elem().FieldByIndex(field.Index)
 		require.False(t, parsed.IsNil(), key)
-		require.Same(t, parsed.Elem().FieldByName("BaseSafeOutputConfig").Addr().Interface(), h.typed.base(cfg))
 		_, enabled := computeEnabledToolNames(&WorkflowData{SafeOutputs: cfg})[h.ToolName]
-		require.Equal(t, key != "merge-pull-request", enabled, key)
+		require.Equal(t, !dynamic && key != "merge-pull-request", enabled, key)
 		// Default diagnostics would otherwise start the manager on their own.
-		only := SafeOutputsConfigFromKeys([]string{key})
+		only := &SafeOutputsConfig{}
+		require.True(t, h.typed.set(only, parsed.Interface()), key)
 		wantManager := true
 		switch key {
-		case "dismiss-pull-request-review", "add-reviewer", "assign-milestone", "assign-to-user", "unassign-from-user", "replace-label":
+		case "dismiss-pull-request-review", "add-reviewer", "assign-milestone", "assign-to-user", "unassign-from-user", "replace-label",
+			"create-project", "update-project", "upload-asset", "dispatch-repository", "noop", "report-incomplete", "request-continuation":
 			wantManager = false
 		}
 		require.Equal(t, wantManager, hasHandlerManagerTypes(&WorkflowData{SafeOutputs: only}), key)
+		require.NotNil(t, handlerRegistry[h.ToolName](cfg), key)
+		if key == "dispatch-repository" {
+			require.Nil(t, h.typed.base(cfg))
+			continue
+		}
+		require.Same(t, parsed.Elem().FieldByName("BaseSafeOutputConfig").Addr().Interface(), h.typed.base(cfg))
+		if dynamic {
+			continue
+		}
 		sections := buildSafeOutputsSections(cfg, nil, nil)
 		require.NotEmpty(t, sections, key)
-		require.Equal(t, enabled, strings.Contains(sections[0].Content, toolWithMaxBudget(h.ToolName, h.typed.base(cfg).Max)), key)
-		require.NotNil(t, handlerRegistry[h.ToolName](cfg))
+		require.Equal(t, enabled && key != "upload-artifact", strings.Contains(sections[0].Content, toolWithMaxBudget(h.ToolName, h.typed.base(cfg).Max)), key)
 	}
 	require.ElementsMatch(t, []string{
 		"AddComments", "AddLabels", "AddReviewer", "ApproveWorkflowRun", "AssignMilestone",
@@ -103,7 +81,28 @@ func TestTypedSafeOutputCoverage(t *testing.T) {
 		"ResolvePullRequestReviewThread", "SetIssueField", "SetIssueStatus", "SetIssueType",
 		"SubmitPullRequestReview", "UnassignFromUser", "UpdateDiscussions", "UpdateIssues",
 		"UpdatePullRequests",
+		"AddSecurityAdvisoryComment", "CreateSecurityAdvisory", "CreateAgentSessions",
+		"CreateCodeScanningAlerts", "AutofixCodeScanningAlert", "CreateCheckRun",
+		"UploadAssets", "UploadArtifact", "UploadCodeCoverage", "UpdateRelease",
+		"UpdateProjects", "CreateProjects", "CreateProjectStatusUpdates", "DispatchWorkflow",
+		"DispatchRepository", "CallWorkflow", "MissingTool", "MissingData", "NoOp",
+		"ReportIncomplete", "RequestContinuation",
 	}, fields)
+}
+
+func TestTypedSafeOutputDispatchAndReportAliases(t *testing.T) {
+	cfg := NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+		"missing-tool":        false,
+		"missing-data":        map[string]any{"max": 3},
+		"dispatch_repository": map[string]any{"notify": map[string]any{"event_type": "notify", "max": 2}},
+	}})
+	require.Nil(t, cfg.MissingTool)
+	require.Equal(t, 3, handlerRegistry["report_missing_data"](cfg)["max"])
+	require.Equal(t, "dispatch-repository", safeOutputHandlersByKey["dispatch_repository"].Key)
+	require.Equal(t, map[string]any{"tools": map[string]any{"notify": map[string]any{
+		"event_type": "notify", "max": 2,
+	}}}, handlerRegistry["dispatch_repository"](cfg))
+	require.Contains(t, buildSafeOutputsSections(cfg, nil, nil)[0].Content, "notify(max:2), report_missing_data(max:3)")
 }
 
 func TestTypedSafeOutputReviewAlias(t *testing.T) {
@@ -117,7 +116,7 @@ func TestTypedSafeOutputReviewAlias(t *testing.T) {
 	h, ok := getSafeOutputHandlerByKey("dismiss-review")
 	require.True(t, ok)
 	require.Equal(t, "dismiss-pull-request-review", h.Key)
-	perms := computeSafeOutputHandlerPermissions(cfg, h)
+	perms := h.PermissionBuilder(cfg)
 	require.NotNil(t, perms)
 	require.Equal(t, map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead}, perms.permissions)
 	runtime := handlerRegistry["dismiss_pull_request_review"](cfg)
@@ -267,23 +266,6 @@ func TestAssignToAgentHandlerIncludesRequiredLabels(t *testing.T) {
 	}
 }
 
-func TestMergeHandlerMapsKeepsFirstDuplicateKey(t *testing.T) {
-	first := func(*SafeOutputsConfig) map[string]any { return map[string]any{"source": "first"} }
-	second := func(*SafeOutputsConfig) map[string]any { return map[string]any{"source": "second"} }
-
-	got := mergeHandlerMaps(
-		map[string]handlerBuilder{"duplicate": first},
-		map[string]handlerBuilder{"duplicate": second},
-	)
-
-	if len(got) != 1 {
-		t.Fatalf("mergeHandlerMaps length = %d, want 1", len(got))
-	}
-	if got["duplicate"](&SafeOutputsConfig{})["source"] != "first" {
-		t.Fatal("mergeHandlerMaps did not keep the first duplicate builder")
-	}
-}
-
 func TestHideCommentHasNoFilterConfig(t *testing.T) {
 	configType := reflect.TypeFor[HideCommentConfig]()
 	for _, field := range []string{"RequiredLabels", "RequiredTitlePrefix"} {
@@ -397,15 +379,9 @@ func TestResolveApproveWorkflowRunGitHubToken(t *testing.T) {
 			if got := resolveApproveWorkflowRunGitHubToken(tt.cfg, tt.config); got != tt.want {
 				t.Fatalf("resolveApproveWorkflowRunGitHubToken() = %q, want %q", got, tt.want)
 			}
+			tt.cfg.ApproveWorkflowRun = tt.config
+			require.Equal(t, tt.want, handlerRegistry["approve_workflow_run"](tt.cfg)["github-token"])
 		})
 	}
-}
-
-func sortedHandlerKeys(registry map[string]handlerBuilder) []string {
-	keys := make([]string, 0, len(registry))
-	for key := range registry {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
+	require.NotContains(t, handlerRegistry["approve_workflow_run"](&SafeOutputsConfig{ApproveWorkflowRun: &ApproveWorkflowRunConfig{}}), "github-token")
 }

@@ -42,8 +42,6 @@ package workflow
 //
 
 // extractSafeOutputsConfig extracts output configuration from frontmatter
-//
-//nolint:largefunc // Existing centralized safe-output extraction remains intentionally sequential.
 func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOutputsConfig {
 	safeOutputsConfigLog.Print("Extracting safe-outputs configuration from frontmatter")
 
@@ -71,192 +69,28 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 				config.CreateIssuesDisabled = !enabled
 			}
 			c.decodeTypedSafeOutputs(config, outputMap,
-				createIssueHandler, createIssueArtifactHandler,
+				createIssueHandler, createIssueArtifactHandler, createAgentSessionHandler,
+				updateProjectHandler, createProjectHandler, createProjectStatusUpdateHandler,
+				createDiscussionHandler, closeDiscussionHandler, closeIssueHandler,
+				closePullRequestHandler, markReadyHandler, createSecurityAdvisoryHandler,
+				addSecurityAdvisoryCommentHandler, approveRunHandler, dismissPullRequestReviewHandler,
+				addCommentHandler, createPullRequestHandler, createPullRequestReviewCommentHandler,
+				submitPullRequestReviewHandler, replyToPullRequestReviewCommentHandler, resolvePullRequestReviewThreadHandler,
+				createCodeScanningAlertHandler, autofixCodeScanningAlertHandler, createCheckRunHandler,
+				addLabelsHandler, removeLabelsHandler, replaceLabelHandler,
+				addReviewerHandler, assignMilestoneHandler, assignToAgentHandler,
+				assignToUserHandler, unassignFromUserHandler, updateIssueHandler,
+				updateDiscussionHandler, updatePullRequestHandler, mergePullRequestHandler,
+				pushToPullRequestBranchHandler, uploadAssetHandler, uploadArtifactHandler,
+				uploadCodeCoverageHandler, updateReleaseHandler, linkSubIssueHandler,
+				hideCommentHandler, setIssueStatusHandler, setIssueTypeHandler,
+				setIssueFieldHandler, dispatchWorkflowHandler, dispatchRepositoryHandler,
+				callWorkflowHandler, reportMissingToolHandler, reportMissingDataHandler,
+				noopHandler,
 			)
-
-			// Handle create-agent-session
-			agentSessionConfig := c.parseAgentSessionConfig(outputMap)
-			if agentSessionConfig != nil {
-				config.CreateAgentSessions = agentSessionConfig
-			}
-
-			// Handle update-project (smart project board management)
-			updateProjectConfig := c.parseUpdateProjectConfig(outputMap)
-			if updateProjectConfig != nil {
-				config.UpdateProjects = updateProjectConfig
-			}
-
-			// Handle create-project
-			createProjectConfig := c.parseCreateProjectsConfig(outputMap)
-			if createProjectConfig != nil {
-				config.CreateProjects = createProjectConfig
-			}
-
-			// Handle create-project-status-update (project status updates)
-			createProjectStatusUpdateConfig := c.parseCreateProjectStatusUpdateConfig(outputMap)
-			if createProjectStatusUpdateConfig != nil {
-				config.CreateProjectStatusUpdates = createProjectStatusUpdateConfig
-			}
-
-			c.decodeTypedSafeOutputs(config, outputMap,
-				createDiscussionHandler, closeDiscussionHandler, closeIssueHandler, closePullRequestHandler,
-				markReadyHandler,
-			)
-
-			config.CreateSecurityAdvisory = c.parseCreateSecurityAdvisoryConfig(outputMap)
-			config.AddSecurityAdvisoryComment = c.parseAddSecurityAdvisoryCommentConfig(outputMap)
-			c.decodeTypedSafeOutputs(config, outputMap,
-				approveRunHandler, dismissPullRequestReviewHandler, addCommentHandler,
-				createPullRequestHandler, createPullRequestReviewCommentHandler,
-				submitPullRequestReviewHandler, replyToPullRequestReviewCommentHandler,
-				resolvePullRequestReviewThreadHandler,
-			)
-
-			// Handle create-code-scanning-alert
-			securityReportsConfig := c.parseCodeScanningAlertsConfig(outputMap)
-			if securityReportsConfig != nil {
-				config.CreateCodeScanningAlerts = securityReportsConfig
-			}
-
-			// Handle autofix-code-scanning-alert
-			autofixCodeScanningAlertConfig := c.parseAutofixCodeScanningAlertConfig(outputMap)
-			if autofixCodeScanningAlertConfig != nil {
-				config.AutofixCodeScanningAlert = autofixCodeScanningAlertConfig
-			}
-
-			// Handle create-check-run
-			createCheckRunConfig := c.parseCreateCheckRunConfig(outputMap)
-			if createCheckRunConfig != nil {
-				config.CreateCheckRun = createCheckRunConfig
-			}
-
-			c.decodeTypedSafeOutputs(config, outputMap,
-				addLabelsHandler, removeLabelsHandler, replaceLabelHandler, addReviewerHandler,
-				assignMilestoneHandler, assignToAgentHandler, assignToUserHandler, unassignFromUserHandler,
-				updateIssueHandler, updateDiscussionHandler, updatePullRequestHandler,
-				mergePullRequestHandler, pushToPullRequestBranchHandler,
-			)
-
-			// Handle upload-asset
-			uploadAssetsConfig := c.parseUploadAssetConfig(outputMap)
-			if uploadAssetsConfig != nil {
-				config.UploadAssets = uploadAssetsConfig
-			}
-
-			// Handle upload-artifact
-			uploadArtifactConfig := c.parseUploadArtifactConfig(outputMap)
-			if uploadArtifactConfig != nil {
-				config.UploadArtifact = uploadArtifactConfig
-			}
-
-			// Handle upload-code-coverage
-			uploadCodeCoverageConfig := c.parseUploadCodeCoverageConfig(outputMap)
-			if uploadCodeCoverageConfig != nil {
-				config.UploadCodeCoverage = uploadCodeCoverageConfig
-			}
-
-			// Handle update-release
-			updateReleaseConfig := c.parseUpdateReleaseConfig(outputMap)
-			if updateReleaseConfig != nil {
-				config.UpdateRelease = updateReleaseConfig
-			}
-
-			c.decodeTypedSafeOutputs(config, outputMap,
-				linkSubIssueHandler, hideCommentHandler, setIssueStatusHandler, setIssueTypeHandler,
-				setIssueFieldHandler,
-			)
-
-			// Handle dispatch-workflow
-			dispatchWorkflowConfig := c.parseDispatchWorkflowConfig(outputMap)
-			if dispatchWorkflowConfig != nil {
-				config.DispatchWorkflow = dispatchWorkflowConfig
-			}
-
-			// Handle dispatch_repository
-			dispatchRepositoryConfig := c.parseDispatchRepositoryConfig(outputMap)
-			if dispatchRepositoryConfig != nil {
-				config.DispatchRepository = dispatchRepositoryConfig
-			}
-
-			// Handle call-workflow
-			callWorkflowConfig := c.parseCallWorkflowConfig(outputMap)
-			if callWorkflowConfig != nil {
-				config.CallWorkflow = callWorkflowConfig
-			}
-
-			// Handle missing-tool (parse configuration if present, or enable by default)
-			missingToolConfig := c.parseMissingToolConfig(outputMap)
-			if missingToolConfig != nil {
-				config.MissingTool = missingToolConfig
-			} else {
-				// Enable missing-tool by default if safe-outputs exists and it wasn't explicitly disabled
-				if _, exists := outputMap["report-missing-tool"]; !exists {
-					trueVal := "true"
-					config.MissingTool = &MissingToolConfig{
-						CreateIssue: &trueVal,
-						TitlePrefix: "",
-						Labels:      nil,
-					}
-				}
-			}
-
-			// Handle missing-data (parse configuration if present, or enable by default)
-			missingDataConfig := c.parseMissingDataConfig(outputMap)
-			if missingDataConfig != nil {
-				config.MissingData = missingDataConfig
-			} else {
-				// Enable missing-data by default if safe-outputs exists and it wasn't explicitly disabled
-				if _, exists := outputMap["report-missing-data"]; !exists {
-					trueVal := "true"
-					config.MissingData = &MissingDataConfig{
-						CreateIssue: &trueVal,
-						TitlePrefix: "",
-						Labels:      nil,
-					}
-				}
-			}
-
-			// Handle noop (parse configuration if present, or enable by default as fallback)
-			noopConfig := c.parseNoOpConfig(outputMap)
-			if noopConfig != nil {
-				config.NoOp = noopConfig
-			} else {
-				// Enable noop by default if safe-outputs exists and it wasn't explicitly disabled
-				// This ensures there's always a fallback for transparency
-				if _, exists := outputMap["noop"]; !exists {
-					config.NoOp = &NoOpConfig{}
-					config.NoOp.Max = defaultIntStr(2) // Default max
-					// Implicit noop is for transparency logging only; it must not create
-					// issues without a maintenance workflow to expire them, so report-as-issue
-					// defaults to false here (users can opt in with an explicit noop: block).
-					falseVal := "false"
-					config.NoOp.ReportAsIssue = &falseVal
-					config.NoOp.Implicit = true // Not authored by the user
-				}
-			}
-
 			c.extractGlobalConfigFields(outputMap, config)
-
-			config.RequestContinuation = c.parseRequestContinuationConfig(outputMap)
-
-			// Handle report-incomplete (parse configuration if present, or enable by default)
-			reportIncompleteConfig := c.parseReportIncompleteConfig(outputMap)
-			if reportIncompleteConfig != nil {
-				config.ReportIncomplete = reportIncompleteConfig
-			} else {
-				// Enable report-incomplete by default if safe-outputs exists and it wasn't explicitly disabled.
-				// This ensures agents always have a first-class channel to signal task incompletion.
-				if _, exists := outputMap["report-incomplete"]; !exists {
-					trueVal := defaultReportIncompleteCreateIssue(config)
-					config.ReportIncomplete = &ReportIncompleteConfig{
-						CreateIssue: &trueVal,
-						TitlePrefix: "",
-						Labels:      nil,
-						Implicit:    true,
-					}
-				}
-			}
-
+			// The implicit report-incomplete policy depends on connectors and routed continuations.
+			c.decodeTypedSafeOutputs(config, outputMap, requestContinuationHandler, reportIncompleteHandler)
 		}
 	}
 
