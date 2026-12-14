@@ -1322,7 +1322,6 @@ each to the workspace as a service principal:
 permissions:
   contents: read
   copilot-requests: write
-  id-token: write
 network:
   allowed: [defaults, adb-1234567890123456.7.azuredatabricks.net]
 imports:
@@ -1365,7 +1364,9 @@ should check `status.state`, and session audits count these calls as successful.
 `reason` parameter and runs as its owner or run-as identity, not as the writer. The
 `reason` value carries the generated footer and provenance line (up to about 500 characters; about 480 measured in CI)
 inside its 2,000-character limit, so job code should not parse it as agent text only. The
-effect does not wait for completion, read run output or pass other parameters. Unity
+effect does not wait for completion, read run output or pass other parameters. The bundled
+Node runtime rejects any JSON number above 2^53 − 1, so a `run_id` that large fails the
+effect after Databricks has started the run; check the Jobs UI before re-requesting. Unity
 Catalog function and Vector Search MCP servers are not declared because their native
 tool names and inputs are per-resource; extend a reviewed local copy for those.
 Approve disclosure to the agent and intended GitHub audience before live use.

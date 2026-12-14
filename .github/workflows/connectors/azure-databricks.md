@@ -199,7 +199,9 @@ import-schema:
     configured run-as identity, not as the writer. This declaration does not
     wait for completion, read run output, cancel runs or pass other parameters.
     POST run-now is not idempotent and is never retried. Staging suppresses the
-    request and writer credential.
+    request and writer credential. The bundled runtime rejects JSON numbers
+    above 2^53 minus 1, so a larger run_id would start a run yet report failure;
+    check the job runs before re-requesting.
   </effects>
   <privacy>
     Query results and Genie answers can contain row-level data. Approve
@@ -224,7 +226,6 @@ strict: true
 permissions:
   contents: read
   copilot-requests: write
-  id-token: write
 network:
   allowed:
     - defaults

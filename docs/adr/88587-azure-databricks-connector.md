@@ -99,3 +99,4 @@ Add an experimental, declaration-only connector, `.github/workflows/connectors/a
 - Job runs execute as the job owner or run-as identity, so Databricks run metadata does not show the writer principal.
 - Operators provision two Entra apps, federated credentials and a protected environment, and grant `CAN_MANAGE_RUN` per job.
 - The body-plain footer still consumes up to about 500 characters of `reason` (about 480 measured in CI). The shared-infrastructure issue (silent trimming) is not solved here.
+- Databricks `run_id` is an int64. The bundled Node runtime rejects JSON numbers above 2^53 − 1 for the whole response, so such a run would start but the effect would report failure. A declaration cannot project the number as a string; fixing this needs a shared-runtime change.

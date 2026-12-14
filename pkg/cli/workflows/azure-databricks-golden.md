@@ -7,7 +7,6 @@ strict: true
 permissions:
   contents: read
   copilot-requests: write
-  id-token: write
 network:
   allowed:
     - defaults
