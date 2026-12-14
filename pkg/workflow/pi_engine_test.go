@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -305,11 +306,10 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 
 	t.Run("authored models default alias is preserved instead of synthesizing auto", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:          "test-pi-authored-default-alias",
-			ModelMappings: map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}},
-			EngineConfig:  &EngineConfig{ID: "pi"},
-			ParsedTools:   NewTools(map[string]any{}),
-			Slices:        FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+			Name:         "test-pi-authored-default-alias",
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}}}},
+			EngineConfig: &EngineConfig{ID: "pi"},
+			ParsedTools:  NewTools(map[string]any{}),
 		}
 		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 1)
@@ -320,21 +320,19 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 
 		// Compatibility paths (model-catalog: false or unsandboxed) keep the first authored default entry.
 		catalogFalse := &WorkflowData{
-			Name:          "test-pi-default-alias-no-catalog",
-			ModelMappings: map[string][]string{"": {"copilot/gpt-4o"}},
-			EngineConfig:  &EngineConfig{ID: "pi", ModelCatalogDisabled: true},
-			ParsedTools:   NewTools(map[string]any{}),
-			Slices:        FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+			Name:         "test-pi-default-alias-no-catalog",
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"": {"copilot/gpt-4o"}}}},
+			EngineConfig: &EngineConfig{ID: "pi", ModelCatalogDisabled: true},
+			ParsedTools:  NewTools(map[string]any{}),
 		}
 		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(catalogFalse, "/tmp/gh-aw/agent-stdio.log")[0], "\n"), "GH_AW_PI_MODEL: copilot/gpt-4o")
 
 		// Built-in RPC driver also receives the resolved model file when models[""] is deferred.
 		rpcDefault := &WorkflowData{
-			Name:          "test-pi-default-alias-rpc",
-			ModelMappings: map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}},
-			EngineConfig:  &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs"},
-			ParsedTools:   NewTools(map[string]any{}),
-			Slices:        FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+			Name:         "test-pi-default-alias-rpc",
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"": {"copilot/not-in-live-catalog", "copilot/gpt-4o"}}}},
+			EngineConfig: &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs"},
+			ParsedTools:  NewTools(map[string]any{}),
 		}
 		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(rpcDefault, "/tmp/gh-aw/agent-stdio.log")[0], "\n"), `GH_AW_PI_MODEL="aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
 	})
@@ -1006,12 +1004,11 @@ func TestPiEngine_GetExecutionSteps_AliasModelResolvedAtRuntime(t *testing.T) {
 	} {
 		t.Run(tt.model, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:          "test-pi-alias",
-				Model:         tt.model,
-				ModelMappings: BuiltinModelAliases(),
-				EngineConfig:  &EngineConfig{ID: "pi"},
-				ParsedTools:   NewTools(map[string]any{}),
-				Slices:        FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+				Name:         "test-pi-alias",
+				Model:        tt.model,
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, ModelPolicy: modelpolicy.Resolved{Aliases: BuiltinModelAliases()}},
+				EngineConfig: &EngineConfig{ID: "pi"},
+				ParsedTools:  NewTools(map[string]any{}),
 			}
 			steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
 			require.Len(t, steps, 1)

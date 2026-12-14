@@ -41,8 +41,8 @@ func resolveModelPolicyForAWFConfig(workflowData *WorkflowData) ([]string, []str
 	var allowed []string
 	var blocked []string
 	if workflowData != nil {
-		allowed = workflowData.ModelPolicyAllowed
-		blocked = workflowData.ModelPolicyBlocked
+		allowed = workflowData.Slices.ModelPolicy.Allowed
+		blocked = workflowData.Slices.ModelPolicy.Blocked
 	}
 	awfConfigPolicyLog.Printf("Resolving model policy: workflow_allowed=%d, workflow_blocked=%d, env_allowed_override=%t, env_blocked_override=%t", len(allowed), len(blocked), hasAllowedOverride, hasBlockedOverride)
 	if hasAllowedOverride {

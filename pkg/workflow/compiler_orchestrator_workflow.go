@@ -252,7 +252,7 @@ func (c *Compiler) validateWorkflowModelAliasMap(ctx *workflowBuildContext) erro
 			return err
 		}
 	}
-	return c.validateModelAliasMap(ctx.workflowData.ModelMappings, ctx.workflowData.Slices.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
+	return c.validateModelAliasMap(ctx.workflowData.Slices.ModelPolicy.Aliases, ctx.workflowData.Slices.ModelPolicy.MainAliases, engineModel, ctx.cleanPath)
 }
 
 func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData *WorkflowData) error {

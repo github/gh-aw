@@ -9,8 +9,40 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
+	for _, external := range []bool{false, true} {
+		t.Run(map[bool]string{false: "inline", true: "external"}[external], func(t *testing.T) {
+			agent := "registry.example.com/agent:v1@sha256:" + strings.Repeat("b", 64)
+			data := &WorkflowData{
+				AI:          "codex",
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+					Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+						Runtime: AgentRuntimeCloudHypervisor,
+						Images: map[string]string{
+							awfImageRoleSquid: testPinnedSquid, awfImageRoleAgent: agent, awfImageRoleAPIProxy: testPinnedAPIProxy,
+						},
+					}},
+				},
+			}
+			require.NoError(t, validateSandboxAgentImages(data))
+			primary := collectDockerImages(nil, data, ActionModeRelease)
+			assert.NotContains(t, primary, agent, "Cloud Hypervisor primary boots from its bundle")
+			steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
+			assert.Contains(t, steps, agent, "detection runs the configured Docker agent")
+			assert.Contains(t, data.DockerImages, agent)
+			assert.Contains(t, data.DockerImagePins, GHAWManifestContainer{Image: agent})
+		})
+	}
+}
 
 func TestDockerImagePullPolicySteps(t *testing.T) {
 	var step strings.Builder
@@ -655,15 +687,6 @@ func TestBuildThreatDetectionWorkflowDataPropagatesImageOverrides(t *testing.T) 
 }
 
 func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
-	modelCosts := map[string]any{
-		"providers": map[string]any{
-			"openai": map[string]any{
-				"models": map[string]any{
-					"reporting-model": map[string]any{"cost": map[string]any{"input": "0.000001"}},
-				},
-			},
-		},
-	}
 	modelCostOverrides := map[string]any{
 		"providers": map[string]any{
 			"openai": map[string]any{
@@ -674,28 +697,27 @@ func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
 		},
 	}
 	data := &WorkflowData{
-		AI:                 "codex",
-		ModelCosts:         modelCosts,
-		ModelCostOverrides: modelCostOverrides,
+		AI: "codex",
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Costs: modelCostOverrides,
+			},
+		},
 	}
 
 	detectionData := buildThreatDetectionWorkflowData(data, "")
-	if !reflect.DeepEqual(detectionData.ModelCosts, modelCosts) {
-		t.Fatal("detection workflow should inherit reporting model costs")
-	}
-	if !reflect.DeepEqual(detectionData.ModelCostOverrides, modelCostOverrides) {
+	if !reflect.DeepEqual(detectionData.Slices.ModelPolicy.Costs, modelCostOverrides) {
 		t.Fatal("detection workflow should inherit authored model cost overrides")
 	}
 	if got := extractModelCostProviders(detectionData); !reflect.DeepEqual(got, modelCostOverrides["providers"]) {
 		t.Fatalf("detection proxy providers = %#v, want authored overrides %#v", got, modelCostOverrides["providers"])
 	}
 
-	reportingOnly := buildThreatDetectionWorkflowData(&WorkflowData{
-		AI:         "codex",
-		ModelCosts: modelCosts,
+	withoutCosts := buildThreatDetectionWorkflowData(&WorkflowData{
+		AI: "codex",
 	}, "")
-	if got := extractModelCostProviders(reportingOnly); got != nil {
-		t.Fatalf("reporting-only model costs must not become proxy providers: %#v", got)
+	if got := extractModelCostProviders(withoutCosts); got != nil {
+		t.Fatalf("absent model costs must not become proxy providers: %#v", got)
 	}
 }
 

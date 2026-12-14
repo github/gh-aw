@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
@@ -46,7 +47,10 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 
 func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{WorkflowID: "example", AdaptiveRouting: true}
+	data := &WorkflowData{
+		WorkflowID: "example",
+		Slices:     FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true}},
+	}
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)
 	require.NotNil(t, job)

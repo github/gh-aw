@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -115,10 +116,10 @@ func TestOpenCodeTierSelectorCompilerWiring(t *testing.T) {
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 
 	data := &WorkflowData{
-		Name:          "OpenCode Tier Selector",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "opencode", Version: def.Version, ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		Name:         "OpenCode Tier Selector",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "opencode", Version: def.Version, ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")

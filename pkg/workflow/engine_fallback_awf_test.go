@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,9 +53,8 @@ func TestAWFNativeFallbackGates(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:  &EngineConfig{ID: "copilot", FallbackModels: tc.models},
-				ModelMappings: tc.aliases,
-				Slices:        FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tc.version}}},
+				EngineConfig: &EngineConfig{ID: "copilot", FallbackModels: tc.models},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tc.version}}, ModelPolicy: modelpolicy.Resolved{Aliases: tc.aliases}},
 			}
 			if tc.image != "" {
 				data.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{awfImageRoleAPIProxy: tc.image + "@sha256:" + strings.Repeat("a", 64)}}}

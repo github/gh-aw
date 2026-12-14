@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,9 +18,13 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "copilot", ModelRouting: &CopilotModelRoutingConfig{
 			Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-6-sol"},
 		}},
-		Slices:             FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}}},
-		ModelMappings:      map[string][]string{"small": {"copilot/*haiku*"}},
-		ModelPolicyBlocked: []string{"gpt-5.4-mini"},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.33"}},
+			ModelPolicy: modelpolicy.Resolved{
+				Aliases: map[string][]string{"small": {"copilot/*haiku*"}},
+				Blocked: []string{"gpt-5.4-mini"},
+			},
+		},
 		SubAgentModels: []parser.SubAgentModel{
 			{Name: "concrete", Model: "claude-haiku-4.5"},
 			{Name: "alias", Model: "small"},
@@ -47,10 +52,10 @@ func TestBuildAWFConfigJSON_SubAgentRoutingPolicy(t *testing.T) {
 	require.Equal(t, []any{"github-copilot/gpt-6-sol"}, proxy["routing"].(map[string]any)["candidateModels"])
 	require.NotContains(t, proxy, "allowedModels", "candidates and sub-agent models must not become a request allow list")
 	require.Equal(t, []any{"gpt-5.4-mini"}, proxy["disallowedModels"])
-	warnings := subAgentModelPolicyWarnings(data, nil, data.ModelPolicyBlocked)
+	warnings := subAgentModelPolicyWarnings(data, nil, data.Slices.ModelPolicy.Blocked)
 	require.Equal(t, []string{`sub-agent "blocked" model "gpt-5.4-mini" is outside models.allowed or models.blocked (or resolves to no models); AWF will reject its requests`}, warnings)
 
-	warnings = subAgentModelPolicyWarnings(data, []string{"gpt-6-sol", "claude-haiku-4.5"}, data.ModelPolicyBlocked)
+	warnings = subAgentModelPolicyWarnings(data, []string{"gpt-6-sol", "claude-haiku-4.5"}, data.Slices.ModelPolicy.Blocked)
 	require.Len(t, warnings, 1)
 	require.Contains(t, warnings[0], `sub-agent "blocked"`)
 

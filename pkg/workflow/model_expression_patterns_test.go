@@ -6,16 +6,21 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/require"
 )
 
 func TestExperimentalSubagentModelPatterns(t *testing.T) {
 	data := &WorkflowData{
 		Experiments: map[string][]string{"model": {"small", "large", "small"}},
-		ModelMappings: map[string][]string{
-			"small":  {"copilot/*mini*", "nested"},
-			"nested": {"copilot/*haiku*"},
-			"large":  {"copilot/gpt-5.4"},
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Aliases: map[string][]string{
+					"small":  {"copilot/*mini*", "nested"},
+					"nested": {"copilot/*haiku*"},
+					"large":  {"copilot/gpt-5.4"},
+				},
+			},
 		},
 	}
 	patterns := []string{"github-copilot/*mini*", "github-copilot/*haiku*", "github-copilot/gpt-5.4"}
@@ -53,9 +58,13 @@ func TestValidateExperimentalSubagentModels(t *testing.T) {
 func TestExperimentalSubagentRoutingPolicy(t *testing.T) {
 	data := &WorkflowData{
 		Experiments: map[string][]string{"model": {"small", "large"}},
-		ModelMappings: map[string][]string{
-			"small": {"copilot/*mini*"},
-			"large": {"copilot/gpt-5.4"},
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Aliases: map[string][]string{
+					"small": {"copilot/*mini*"},
+					"large": {"copilot/gpt-5.4"},
+				},
+			},
 		},
 		SubAgentModels: []parser.SubAgentModel{{Name: "reader", Model: "${{ experiments.model }}"}},
 	}

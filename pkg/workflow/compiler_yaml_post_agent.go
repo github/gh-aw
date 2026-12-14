@@ -348,6 +348,8 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 		})
 	}
 
+	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for artifact upload")
+
 	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
 
 	// Generate single unified artifact upload with all collected paths.
@@ -379,6 +381,20 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 		return fmt.Errorf("step ordering validation failed: %w", err)
 	}
 	return nil
+}
+
+func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowData, name string) {
+	if isCloudHypervisorRuntime(data) || hasCloudHypervisorEnclaves(data) {
+		fmt.Fprintf(yaml, `      - name: %s
+        if: always()
+        run: |
+          for dir in %s %s; do
+            if [[ -d "$dir" && ! -L "$dir" ]]; then
+              sudo -n chown -hR --from=root "$(id -u)" "$dir" || echo "::warning::Could not reclaim firewall logs in $dir"
+            fi
+          done
+`, name, constants.AWFProxyLogsDir, constants.AWFAuditDir)
+	}
 }
 
 func (c *Compiler) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {
