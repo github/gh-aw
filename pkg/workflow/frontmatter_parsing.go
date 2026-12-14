@@ -63,7 +63,7 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 		return nil, err
 	}
 	config.ExperimentConfigs = experimentsCfg.Experiments
-	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
+	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s", config.Name)
 	return config, nil
 }
 

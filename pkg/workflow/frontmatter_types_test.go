@@ -267,10 +267,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		if config.Name != "test-workflow" {
 			t.Errorf("Name = %q, want %q", config.Name, "test-workflow")
 		}
-
-		if config.Engine != "claude" {
-			t.Errorf("Engine = %q, want %q", config.Engine, "claude")
-		}
 	})
 
 	t.Run("parses labels array", func(t *testing.T) {
@@ -330,10 +326,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		}
 		if config.Metadata["docs"] != "https://docs.example.com/full-workflow" {
 			t.Errorf("Metadata docs = %q, want documentation URL", config.Metadata["docs"])
-		}
-
-		if config.Engine != "copilot" {
-			t.Errorf("Engine = %q, want %q", config.Engine, "copilot")
 		}
 
 		if config.Source != "owner/repo/path@main" {
@@ -597,12 +589,12 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 		// Convert back to map
 		reconstructed := config.ToMap()
 
-		// Verify key fields are preserved
+		// Verify key fields are preserved and engine is owned outside FrontmatterConfig
 		if reconstructed["name"] != "test-workflow" {
 			t.Errorf("name mismatch: got %v", reconstructed["name"])
 		}
-		if reconstructed["engine"] != "copilot" {
-			t.Errorf("engine mismatch: got %v", reconstructed["engine"])
+		if _, hasEngine := reconstructed["engine"]; hasEngine {
+			t.Errorf("expected engine to be omitted from FrontmatterConfig.ToMap(), got %v", reconstructed["engine"])
 		}
 		if reconstructed["description"] != "A test workflow" {
 			t.Errorf("description mismatch: got %v", reconstructed["description"])

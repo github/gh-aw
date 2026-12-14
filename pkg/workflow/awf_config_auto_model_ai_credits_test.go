@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,12 +37,14 @@ func TestZeroConfigCopilotAutoModelWithMaxAiCredits(t *testing.T) {
 			WorkflowData: &WorkflowData{
 				Model: "auto",
 				EngineConfig: &EngineConfig{
-					ID:           "copilot",
-					MaxAICredits: 1000,
+					ID: "copilot",
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				}},
+				Slices: FeatureSlices{
+					Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 1000}},
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
+				},
 			},
 		}
 

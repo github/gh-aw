@@ -26,7 +26,6 @@ This architecture balances maintainability with domain expertise, allowing valid
 - `validateSecretReferences()` - Validates secret reference syntax
 - `validateRepositoryFeatures()` - Checks repository capabilities (issues, discussions)
 - `validateHTTPTransportSupport()` - Validates HTTP transport configuration for engines
-- `validateMaxTurnsSupport()` - Validates max-turns engine compatibility
 - `validateWebSearchSupport()` - Validates web search tool support
 - `validateAgentFile()` - Validates custom agent file configuration
 - `validateWorkflowRunBranches()` - Validates workflow run branch configuration
@@ -123,6 +122,7 @@ Domain-specific validation is organized into separate files based on functional 
 - `pkg/workflow/engine_validation.go` (~255 lines) — top-level engine settings, MCP timeouts, specification consistency
 - `pkg/workflow/engine_driver_validation.go` (~171 lines) — engine.driver and engine.harness file path safety
 - `pkg/workflow/engine_inline_definition_validation.go` (~175 lines) — inline runtime/provider definitions and auth
+- `pkg/workflow/agent_validation.go` — `validateMaxTurnsConfig()` checks engine support for the resolved turn budget
 
 **Purpose**: Validates AI engine configuration
 

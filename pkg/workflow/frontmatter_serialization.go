@@ -42,9 +42,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if fc.Intent != "" {
 		result["intent"] = fc.Intent
 	}
-	if fc.Engine != nil {
-		result["engine"] = fc.Engine
-	}
 	if fc.Source != "" {
 		result["source"] = fc.Source
 	}

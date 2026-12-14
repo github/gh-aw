@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
@@ -229,7 +230,10 @@ func TestBuildCopilotSDKToolConfigJSONOnlyForSDKMode(t *testing.T) {
 
 func TestBuildCopilotSDKToolConfigIncludesAggregateToolCallLimit(t *testing.T) {
 	config := buildCopilotSDKToolConfig(&WorkflowData{
-		EngineConfig: &EngineConfig{CopilotSDK: true, MaxToolCalls: "24"},
+		EngineConfig: &EngineConfig{CopilotSDK: true},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxToolCalls: "24"},
+		},
 	}, nil)
 	if config.MaxToolCalls != "24" {
 		t.Fatalf("MaxToolCalls = %q, want %q", config.MaxToolCalls, "24")

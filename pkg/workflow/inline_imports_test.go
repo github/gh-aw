@@ -276,7 +276,7 @@ func TestInlinedImports_AgentFileCleared(t *testing.T) {
 
 	toolsResult := &toolsProcessingResult{
 		workflowName:         "agent-test",
-		parsedFrontmatter:    &FrontmatterConfig{Name: "agent-test", Engine: "copilot"},
+		parsedFrontmatter:    &FrontmatterConfig{Name: "agent-test"},
 		tools:                map[string]any{},
 		importPaths:          []string{".github/agents/my-agent.md"},
 		mainWorkflowMarkdown: "# Main",

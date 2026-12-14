@@ -17,21 +17,11 @@ type importAccumulator struct {
 	importPaths             []string        // Import paths for runtime-import macro generation
 	promptImports           []PromptImportEntry
 	actionPinSourceVersions map[string]string
-	engines                 []string
 	enginePrerequisites     map[string]EnginePrerequisites
 	agentFile               string
 	agentImportSpec         string
 	repositoryImports       []string
 	importInputs            map[string]any
-	// First engine.mcp.tool-timeout / engine.mcp.session-timeout found across all imported files (first-wins strategy)
-	mergedEngineMCPToolTimeout    string // Go duration string (e.g. "10m", "30s")
-	mergedEngineMCPSessionTimeout string // Go duration string (e.g. "4h", "30m")
-	// First engine.model found in imports that have no engine.id (first-wins strategy).
-	// These express a model preference without selecting a specific engine.
-	mergedEngineModel string
-	// engineModelChoiceDeclared records that an import declares a top-level model
-	// or a preference-only engine model choice, including empty values.
-	engineModelChoiceDeclared bool
 	// Best-effort sub-agent frontmatter warnings collected during BFS traversal.
 	warnings       []string
 	subAgentModels []SubAgentModel
@@ -57,8 +47,8 @@ func (acc *importAccumulator) nextImportSequence() int {
 // toImportsResult converts the accumulated state to a final ImportsResult.
 // topologicalOrder is the result from topologicalSortImports.
 func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *ImportsResult {
-	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d, engines=%d",
-		len(topologicalOrder), len(acc.importPaths), len(acc.engines))
+	parserLog.Printf("Building ImportsResult: importedFiles=%d, importPaths=%d",
+		len(topologicalOrder), len(acc.importPaths))
 	result := acc.buildImportsResult()
 	result.ImportedFiles = topologicalOrder
 	return result
@@ -71,7 +61,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		Frontmatters:            acc.frontmatters,
 		YAMLWorkflowImports:     acc.yamlWorkflowImports,
 		Connectors:              acc.connectors,
-		MergedEngines:           acc.engines,
 		EnginePrerequisites:     acc.enginePrerequisites,
 		MergedMarkdown:          acc.markdownBuilder.String(),
 		ImportPaths:             acc.importPaths,
@@ -89,8 +78,4 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 	return result
 }
 func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult) {
-	result.MergedEngineMCPToolTimeout = acc.mergedEngineMCPToolTimeout
-	result.MergedEngineMCPSessionTimeout = acc.mergedEngineMCPSessionTimeout
-	result.MergedEngineModel = acc.mergedEngineModel
-	result.EngineModelChoiceDeclared = acc.engineModelChoiceDeclared
 }

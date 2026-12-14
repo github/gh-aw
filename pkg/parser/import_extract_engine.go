@@ -1,79 +1,6 @@
 package parser
 
-import (
-	"encoding/json"
-	"fmt"
-)
-
-// extractEngineConfig extracts engine-related settings from the imported frontmatter map
-// and accumulates them. Engine configs with only `mcp` sub-keys (no `id` or `runtime`)
-// are not counted as engine specifications — they carry MCP gateway settings only.
-//
-// Side effects: acc.engines, acc.mergedEngineMCPToolTimeout,
-// acc.mergedEngineMCPSessionTimeout, acc.mergedEngineModel.
-func (acc *importAccumulator) extractEngineConfig(fm map[string]any, fullPath string) {
-	if routing, ok := fm["model-routing"].(bool); ok && !routing {
-		acc.engineModelChoiceDeclared = true
-	}
-	if _, ok := fm["model"]; ok {
-		acc.engineModelChoiceDeclared = true
-	}
-	if modelStr, ok := fm["model"].(string); ok && modelStr != "" && acc.mergedEngineModel == "" {
-		acc.mergedEngineModel = modelStr
-		parserLog.Printf("Extracted top-level model preference from import %s: %s", fullPath, modelStr)
-	}
-
-	engineVal, hasEngine := fm["engine"]
-	if !hasEngine {
-		return
-	}
-	parserLog.Printf("Found engine config in import: %s", fullPath)
-
-	switch v := engineVal.(type) {
-	case string:
-		// String engine (e.g. "copilot") — always counts as an engine spec.
-		if engineJSON, merr := json.Marshal(v); merr == nil {
-			acc.engines = append(acc.engines, string(engineJSON))
-		}
-	case map[string]any:
-		// Object engine — extract engine.mcp.* settings first, then decide
-		// whether to add to engines based on whether an engine ID is present.
-		if mcpVal, hasMCP := v["mcp"]; hasMCP {
-			acc.extractEngineMCPSettings(mcpVal, fullPath)
-		}
-		// Only add to engines list if this config specifies an actual engine
-		// (i.e. it carries an 'id' or 'runtime' field). Configs with only
-		// 'model' or 'mcp' settings are preferences, not engine selections,
-		// and must not trigger the "multiple engine fields" validation error.
-		_, hasID := v["id"]
-		_, hasRuntime := v["runtime"]
-		if hasID || hasRuntime {
-			if engineJSON, merr := json.Marshal(v); merr == nil {
-				acc.engines = append(acc.engines, string(engineJSON))
-			}
-		} else {
-			// No engine ID or runtime — this is a model/MCP-only preference.
-			// Extract the model hint (first-wins) so it can be applied to the
-			// resolved engine after all imports are processed.
-			for _, key := range []string{"model", "model-routing", "fallback-models"} {
-				if _, ok := v[key]; ok {
-					acc.engineModelChoiceDeclared = true
-				}
-			}
-			if modelStr, ok := v["model"].(string); ok && modelStr != "" {
-				if acc.mergedEngineModel == "" {
-					acc.mergedEngineModel = modelStr
-					parserLog.Printf("Extracted engine.model preference from import %s: %s", fullPath, modelStr)
-				}
-			}
-		}
-	default:
-		// Unexpected type — marshal and add to preserve existing behavior.
-		if engineJSON, merr := json.Marshal(engineVal); merr == nil {
-			acc.engines = append(acc.engines, string(engineJSON))
-		}
-	}
-}
+import "fmt"
 
 func (acc *importAccumulator) extractDetectionPrerequisites(index int) error {
 	fm := acc.frontmatters[index].Frontmatter
@@ -103,25 +30,4 @@ func (acc *importAccumulator) extractDetectionPrerequisites(index int) error {
 	}
 	acc.enginePrerequisites[id] = EnginePrerequisites{FrontmatterIndex: index, PreAgentSteps: steps}
 	return nil
-}
-
-// extractEngineMCPSettings extracts engine.mcp.tool-timeout and engine.mcp.session-timeout
-// from mcpVal (first-wins across all imports).
-func (acc *importAccumulator) extractEngineMCPSettings(mcpVal any, fullPath string) {
-	mcpMap, ok := mcpVal.(map[string]any)
-	if !ok {
-		return
-	}
-	if acc.mergedEngineMCPToolTimeout == "" {
-		if ttStr, ok := mcpMap["tool-timeout"].(string); ok && ttStr != "" {
-			acc.mergedEngineMCPToolTimeout = ttStr
-			parserLog.Printf("Extracted engine.mcp.tool-timeout from import %s: %s", fullPath, ttStr)
-		}
-	}
-	if acc.mergedEngineMCPSessionTimeout == "" {
-		if stStr, ok := mcpMap["session-timeout"].(string); ok && stStr != "" {
-			acc.mergedEngineMCPSessionTimeout = stStr
-			parserLog.Printf("Extracted engine.mcp.session-timeout from import %s: %s", fullPath, stStr)
-		}
-	}
 }

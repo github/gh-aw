@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
@@ -610,13 +611,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
-					ID:           "copilot",
-					MaxAICredits: 333,
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices: FeatureSlices{
+					Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 333}},
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				}},
 			},
 		}
 
@@ -672,13 +673,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
-					ID:                 "copilot",
-					MaxTurnCacheMisses: 3,
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices: FeatureSlices{
+					Budgets: budgets.Config{MaxTurnCacheMisses: 3},
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				}},
 			},
 		}
 
@@ -689,23 +690,21 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 
 	// T-AIC-PR-007: Imported workflow max-ai-credits baked into AWF config JSON when no main
 	// frontmatter value is present; imported value takes precedence over the runtime default.
-	// The budgets slice resolves imported max-ai-credits into EngineConfig when
+	// The budgets slice resolves imported max-ai-credits into Slices.Budgets when
 	// the main workflow has no max-ai-credits frontmatter — the resulting non-zero MaxAICredits
-	// on EngineConfig is treated identically to a direct frontmatter value in BuildAWFConfigJSON.
+	// is treated identically to a direct frontmatter value in BuildAWFConfigJSON.
 	t.Run("spec §10.3(2) / T-AIC-PR-007: imported config max-ai-credits baked into AWF config JSON", func(t *testing.T) {
-		// Simulate what compiler_orchestrator_engine.go does: set MaxAICredits from imports
-		// when the main workflow frontmatter has no max-ai-credits.
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
-					ID:           "copilot",
-					MaxAICredits: 750, // from imported workflow config (first-wins)
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices: FeatureSlices{
+					Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 750}}, // from imported workflow config (first-wins)
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				}},
 			},
 		}
 
@@ -717,18 +716,17 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 
 	t.Run("spec §10.3(2) / T-AIC-PR-007: frontmatter max-ai-credits overrides imported config value", func(t *testing.T) {
 		// Both main-workflow frontmatter and imports set max-ai-credits; frontmatter wins.
-		// In practice compiler_orchestrator_engine.go skips the import if MaxAICredits != 0.
 		config := AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
-					ID:           "copilot",
-					MaxAICredits: 500, // frontmatter wins; imports would have set a different value
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices: FeatureSlices{
+					Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}}, // frontmatter wins; imports would have set a different value
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				}},
 			},
 		}
 
@@ -799,8 +797,9 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 					EngineName:     "copilot",
 					AllowedDomains: "github.com",
 					WorkflowData: &WorkflowData{
-						EngineConfig: &EngineConfig{ID: "copilot", MaxAICredits: -1},
+						EngineConfig: &EngineConfig{ID: "copilot"},
 						Slices: FeatureSlices{
+							Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: -1}},
 							Network: NetworkPermissions{
 								Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
 							}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{TokenSteering: tt.override}}},
@@ -846,13 +845,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
 			WorkflowData: &WorkflowData{
-				EngineConfig: &EngineConfig{
-					ID:      "copilot",
-					MaxRuns: 37,
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices: FeatureSlices{
+					Budgets: budgets.Config{MaxRuns: 37},
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					},
 				},
-				Slices: FeatureSlices{Network: NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				}},
 			},
 		}
 
@@ -2718,10 +2717,13 @@ func TestBuildAWFCommand_DisabledBudgetKeepsTimeoutSteering(t *testing.T) {
 				AllowedDomains: "github.com",
 				WorkflowData: &WorkflowData{
 					TimeoutMinutes: "timeout-minutes: 30",
-					EngineConfig:   &EngineConfig{ID: "copilot", MaxAICredits: tt.configured},
-					Slices: FeatureSlices{Network: NetworkPermissions{
-						Firewall: &FirewallConfig{Enabled: true},
-					}},
+					EngineConfig:   &EngineConfig{ID: "copilot"},
+					Slices: FeatureSlices{
+						Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: tt.configured}},
+						Network: NetworkPermissions{
+							Firewall: &FirewallConfig{Enabled: true},
+						},
+					},
 				},
 			}
 			jsonStr, err := BuildAWFConfigJSON(config)

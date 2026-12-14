@@ -47,7 +47,7 @@ func TestDryRunCreditLimits(t *testing.T) {
 						},
 					},
 				},
-				EngineConfig:      &EngineConfig{MaxAICredits: tc.perRun},
+				EngineConfig:      &EngineConfig{},
 				RawFrontmatter:    map[string]any{dailyaicredits.FieldName: tc.daily},
 				ParsedFrontmatter: &FrontmatterConfig{},
 			}
@@ -58,9 +58,11 @@ func TestDryRunCreditLimits(t *testing.T) {
 			compiler.SetDryRun(true)
 			result := compiler.dryRunWorkflowData(data)
 			assert.Equal(t, dailyaicredits.Resolved{Disabled: true}, result.Slices.DailyAICredits)
-			assert.NotContains(t, result.RawFrontmatter, dailyaicredits.FieldName)
+			assert.Equal(t, tc.daily, result.RawFrontmatter[dailyaicredits.FieldName], "dry-run must not mutate RawFrontmatter for max-daily-ai-credits")
+			if tc.expression == "" {
+				assert.NotContains(t, result.RawFrontmatter, budgets.FieldMaxAICredits, "dry-run must not write compatibility max-ai-credits to RawFrontmatter")
+			}
 			assert.False(t, hasMaxDailyAICGuardrail(result))
-			assert.Equal(t, tc.expected, result.EngineConfig.MaxAICredits)
 			assert.Equal(t, tc.expected, result.Slices.Budgets.MaxAICredits.Numeric)
 			env := make(map[string]string)
 			applyDefaultMaxAICreditsEnvToMap(env, result)
@@ -72,7 +74,6 @@ func TestDryRunCreditLimits(t *testing.T) {
 				assert.Equal(t, tc.daily, result.Slices.Budgets.MaxAICredits.Expression)
 			}
 			assert.Equal(t, tc.daily, data.Slices.DailyAICredits.Limit)
-			assert.Equal(t, tc.perRun, data.EngineConfig.MaxAICredits)
 			assert.Equal(t, tc.perRun, data.Slices.Budgets.MaxAICredits.Numeric)
 			assert.Contains(t, data.RawFrontmatter, dailyaicredits.FieldName)
 			assert.Same(t, app, data.Slices.DailyAICredits.GitHubApp)

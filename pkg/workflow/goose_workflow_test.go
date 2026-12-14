@@ -17,6 +17,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -46,7 +47,10 @@ func TestGooseSampleExecution(t *testing.T) {
 	assert.True(t, engine.GetCapabilities().ToolsAllowlist)
 	steps := engine.GetExecutionSteps(&WorkflowData{
 		Name: "Goose", Model: "copilot/auto",
-		EngineConfig: &EngineConfig{ID: "goose", Version: def.Version, MaxTurns: "30"},
+		EngineConfig: &EngineConfig{ID: "goose", Version: def.Version},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxTurns: "30"},
+		},
 	}, "/tmp/gh-aw/agent-stdio.log")
 	execution := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, execution, "GH_AW_ENGINE_VERSION: 1.54.0")

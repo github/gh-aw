@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -202,7 +203,11 @@ func TestAdmissionRuntimeBudgetSelection(t *testing.T) {
 		{"evals missing optional retains policy", "admitted", "", "777", false, false, 777, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{EngineConfig: &EngineConfig{MaxAICredits: tc.local}, IsDetectionRun: tc.component, IsEvalsRun: tc.evals}
+			data := &WorkflowData{
+				Slices:         FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: tc.local}}},
+				IsDetectionRun: tc.component,
+				IsEvalsRun:     tc.evals,
+			}
 			script, config := buildMaxAICreditsExport(AWFCommandConfig{WorkflowData: data}, `{"apiProxy":{"maxRuns":1,"maxAiCredits":777}}`)
 			assert.Equal(t, 1, strings.Count(config, `"maxAiCredits"`))
 			assert.Contains(t, config, `"maxAiCredits":${GH_AW_MAX_AI_CREDITS}`)
@@ -237,11 +242,11 @@ func TestAdmissionComponentBudgetOutputs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := map[string]string{}
-			applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}}, EngineConfig: &EngineConfig{MaxAICredits: 777}, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals})
+			applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}, Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals})
 			assert.Equal(t, "${{ needs.activation.outputs."+tc.output+" }}", env["GH_AW_ADMISSION_MAX_AI_CREDITS"])
 			assert.Equal(t, "${{ needs.activation.outputs.admission-result }}", env["GH_AW_ADMISSION_RESULT"])
 			for _, disabled := range []*WorkflowData{
-				{EngineConfig: &EngineConfig{MaxAICredits: 777}, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals},
+				{Slices: FeatureSlices{Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}}}, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals},
 				{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}}, DryRun: true, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals},
 				{Slices: FeatureSlices{RunGating: rungating.Resolved{Admission: true}.DryRun()}, IsDetectionRun: tc.detection, IsEvalsRun: tc.evals},
 			} {
@@ -273,10 +278,13 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 		for _, dryRun := range []bool{false, true} {
 			t.Run(engine+"/dry-run="+strconv.FormatBool(dryRun), func(t *testing.T) {
 				data := &WorkflowData{
-					Slices:       FeatureSlices{RunGating: rungating.Resolved{Admission: true}},
+					Slices: FeatureSlices{
+						RunGating: rungating.Resolved{Admission: true},
+						Budgets:   budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
+					},
 					DryRun:       dryRun,
 					AI:           engine,
-					EngineConfig: &EngineConfig{ID: engine, MaxAICredits: 777},
+					EngineConfig: &EngineConfig{ID: engine},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
 				compiler := NewCompiler()
