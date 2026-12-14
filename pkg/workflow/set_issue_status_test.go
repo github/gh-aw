@@ -65,7 +65,9 @@ func TestSetIssueStatusRegistration(t *testing.T) {
 	assert.NotNil(t, descriptor.NewConfig())
 	assert.Equal(t, NewPermissionsIssuesWrite(), descriptor.PermissionBuilder(outputs))
 	config.Staged = templatableBoolPtr("true")
-	assert.Nil(t, descriptor.PermissionBuilder(outputs))
+	stagedPermissions := NewPermissions()
+	stagedPermissions.Set(PermissionIssues, PermissionRead)
+	assert.Equal(t, stagedPermissions, descriptor.PermissionBuilder(outputs))
 	config.Staged = nil
 
 	var prompt strings.Builder
