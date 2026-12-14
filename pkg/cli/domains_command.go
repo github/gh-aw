@@ -66,7 +66,9 @@ and blocked domain counts.
 When a workflow ID or file is specified, lists the main agent firewall's allowed
 and blocked domains, including domains expanded from named domain sets
 (e.g., "node", "python", "github", "copilot").
-Threat detection uses a separate firewall policy.
+These are static firewall rules, not a guarantee that the firewall is enabled.
+Caller-supplied network_allowed inputs may add runtime domains; threat detection
+uses a separate firewall policy.
 
 The workflow argument can be:
 - A workflow ID (basename without .md extension, e.g., "weekly-research")
@@ -188,7 +190,7 @@ func RunWorkflowDomains(workflowArg string, jsonOutput bool) error {
 
 	// Console output: show domain items grouped by allowed/blocked
 	fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(
-		fmt.Sprintf("Network domains for %s (engine: %s)", name, engineID),
+		fmt.Sprintf("Agent firewall domains for %s (engine: %s)", name, engineID),
 	))
 
 	items := buildDomainItems(allowedDomains, blockedDomains)

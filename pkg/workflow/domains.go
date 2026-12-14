@@ -3,6 +3,7 @@ package workflow
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -837,7 +838,7 @@ func (c *Compiler) cachedAllowedDomains(data *WorkflowData) (string, bool) {
 // separate threat-detection firewall. Parse the workflow with this compiler first.
 func (c *Compiler) AgentFirewallDomains(data *WorkflowData) ([]string, []string, error) {
 	if data == nil {
-		return nil, nil, fmt.Errorf("workflow data is required")
+		return nil, nil, errors.New("workflow data is required")
 	}
 	if _, err := c.computeAllowedDomainsForFirewall(data); err != nil {
 		return nil, nil, err
