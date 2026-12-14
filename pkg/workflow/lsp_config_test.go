@@ -325,14 +325,15 @@ func TestWorkflowLSPToolDoesNotEnterMCPConfiguration(t *testing.T) {
 	engine, err := compiler.getAgenticEngine("copilot")
 	require.NoError(t, err)
 	result := &parser.FrontmatterResult{Frontmatter: frontmatter}
-	config, err := compiler.resolveToolsConfiguration(result, "", t.TempDir(), &parser.ImportsResult{}, engine, "copilot")
+	setup := &engineSetupResult{importsResult: &parser.ImportsResult{}, agenticEngine: engine}
+	config, err := compiler.resolveToolsConfiguration(result, "", t.TempDir(), setup)
 	require.NoError(t, err)
 	require.NotContains(t, config.tools, "lsp")
 	require.Contains(t, config.lsp.AgentServers, "typescript")
 	require.Contains(t, extractToolsMapFromFrontmatter(frontmatter), "lsp")
 
 	frontmatter["mcp-servers"] = map[string]any{"lsp": map[string]any{"command": "my-mcp-tool"}}
-	config, err = compiler.resolveToolsConfiguration(result, "", t.TempDir(), &parser.ImportsResult{}, engine, "copilot")
+	config, err = compiler.resolveToolsConfiguration(result, "", t.TempDir(), setup)
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"command": "my-mcp-tool"}, config.tools["lsp"])
 	require.Contains(t, config.lsp.AgentServers, "typescript")

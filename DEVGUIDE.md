@@ -1045,14 +1045,66 @@ Each AI engine follows a consistent pattern:
 
 #### 3. Compiler Architecture
 
-The compiler is organized by responsibility:
+Decode each setting once in its owner. Normalize shorthand there and report
+decode errors rather than falling back to the authored document.
 
-- `compiler.go` - Main compilation orchestration
-- `compiler_yaml.go` - YAML generation logic
-- `compiler_jobs.go` - Job generation logic
-- `compiler_test.go` - Comprehensive test coverage
+```mermaid
+graph LR
+    A[Workflow] --> D[Immutable SourceDocument]
+    D --> H[Hashes, diagnostics and scans]
+    D --> P[Normalize a copy and validate]
+    P --> I[Ordered imports]
+    P --> O[Core and feature owners]
+    I --> O
+    O --> W[WorkflowData]
+    W --> B[Job and YAML builders]
+    B --> L[Lock file]
+```
 
-This separation allows working on different aspects without conflicts.
+- **Core settings:** `WorkflowData.ParsedFrontmatter` holds `FrontmatterConfig`
+  fields such as `name` and `description`. Engine, tools/MCP, safe outputs,
+  connectors, triggers and GitHub Actions settings have their own compiler
+  code. Normalize connectors before schema validation and expand them after.
+  Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for
+  optional features. A builder should read `Slices.Checkout`, not look up
+  `checkout` in the authored YAML.
+- **Imports:** The parser supplies substituted Markdown `Frontmatters` and
+  structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
+  services use the shared breadth-first `Sequence` across both formats.
+  Markdown `pre-steps` keep breadth-first order; `steps`, `pre-agent-steps`
+  and `post-steps` use `FrontmattersInDependencyOrder()`.
+- **Lifetime:** The compiler retains options, services and shared caches.
+  `resetForParse` clears workflow-specific registrations; `resetForCompile`
+  preserves parse results and starts fresh `compileState`. Return results
+  such as runtime requirements through `CompileResult`, not `WorkflowData`.
+
+##### Architecture review
+
+At the end of the cleanup, `TestHubStructFieldCountRatchet` measured these
+root fields against the original [caps](docs/adr/87484-add-hub-struct-field-count-ratchets.md):
+
+| Struct | Original cap | Measured fields / final cap |
+|---|---:|---:|
+| `WorkflowData` | 222 | 105 / 105 |
+| `FrontmatterConfig` | 64 | 20 / 20 |
+| `ImportsResult` | 69 | 18 / 18 |
+| `importAccumulator` | 69 | 15 / 15 |
+
+Lower the matching cap when removing fields. The audit found two engine
+capability checks re-decoding the main settings. Both now use the typed main
+engine, leaving no raw frontmatter fallback for builders. Raw access belongs at
+the boundaries: parsing, normalization, schema checks, import discovery,
+section decoding, Actions pass-through, hashing and source scans.
+
+**Keep the unit tests; add no linter or scheduled refactoring bot.** Removing
+the backup field makes old readers fail to compile, and Go rejects import
+cycles back to the compiler. Reviews repeatedly caught import semantics that
+types alone cannot enforce. For example, `gh aw doctor` reported credentials
+from [shadowed tools](https://github.com/github/gh-aw/pull/87784#discussion_r4900258979)
+and [ignored engine declarations](https://github.com/github/gh-aw/pull/88268#discussion_r4907657424).
+A map-access ban would flag legitimate decoders without catching either.
+Test those cases in the consumer. Reconsider a targeted check if the same
+boundary violation recurs despite the existing tests.
 
 #### 4. Expression Building
 
@@ -1065,10 +1117,10 @@ The expression system (`expressions.go`) demonstrates cohesive design:
 
 #### 5. Feature Slices
 
-New compiler features live in standalone packages under `pkg/workflow/feature/<name>/`. See `pkg/workflow/feature/excludedenv` for a lean slice resolved directly with no adapter file, and `pkg/workflow/feature/skipconditions` + `pkg/workflow/feature_skip_conditions.go` for a slice with YAML rendering and cross-feature checks:
+Optional compiler features live in standalone packages under `pkg/workflow/feature/<name>/`. See `pkg/workflow/feature/excludedenv` for a lean slice resolved directly with no adapter file, and `pkg/workflow/feature/skipconditions` + `pkg/workflow/feature_skip_conditions.go` for a slice with YAML rendering and cross-feature checks:
 
-- **Uniform isolated package**: Keep one standalone-package rule for all features (no plain-file exceptions) so the Go compiler enforces isolation. Never import `pkg/workflow` or `pkg/parser`, avoid file or network access, and decode only the feature's own settings section (`Decode(section)`).
-- **Granularity (`on.*` families vs. top-level keys)**: Group `on.*` options into cohesive named families instead of single-field packages. A top-level key joins a family only when listed below; otherwise use one slice per top-level feature key:
+- **Isolated package**: Never import `pkg/workflow` or `pkg/parser`, perform file or network I/O, or read another feature's settings. Pass only the feature's section to `Decode` and supply external facts through the adapter.
+- **Granularity**: Prefer one slice per top-level feature key. Group related `on.*` options and companion settings by responsibility. Examples:
 
   | Family slice | Settings owned |
   |---|---|
@@ -1082,10 +1134,12 @@ New compiler features live in standalone packages under `pkg/workflow/feature/<n
   | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
   | `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
   | `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
+  | `budgets` | `max-turns`, `max-runs`, `max-ai-credits`, `max-turn-cache-misses`, `max-tool-denials`, `max-tool-calls` |
+  | `modelpolicy` | `models`, `model-routing`, top-level `model` |
 
 - **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
 - **Shared decode helpers**: Reuse `pkg/workflow/slicedecode` (`StringList`, `StringOrList`, `Int`, `OnMap`), `actionslanguageservice.IsWholeExpression`, and `githubapp.Decode` / `(*githubapp.Config).Clone` instead of reimplementing YAML type switches, expression span checks, or GitHub App copying inside slices.
-- **Lean adapters and shared ADR**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `decodeImportedOnMappings`, `resolveImportedSection`, `resolveImportedSectionValue`) instead of hand-written decode/import loops or non-mapping `on:` guards. Put query and immutable-update methods on `Config` instead of thin nil-check wrapper functions or direct mutation in adapters, skip creating an adapter file when there is no YAML rendering or cross-feature logic, avoid deprecated alias re-exports unless external packages import them, and share the single pattern ADR (`docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md`) instead of adding a new ADR per migration PR.
+- **Lean adapters**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `decodeImportedOnMappings`, `resolveImportedSection`, `resolveImportedSectionValue`). Put query and immutable-update methods on `Config`. Skip the adapter file when there is no YAML rendering or cross-feature logic. Avoid deprecated alias re-exports unless external packages import them. See the [slice pattern ADR](docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md).
 - **Single storage and phase wiring**: Add one field to `FeatureSlices` (`pkg/workflow/feature_slices.go`, separated by blank lines) and one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
 - **Ordered imports**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` or `resolveImportedSection*` so slices stay decoupled from `pkg/parser`.
 - **No hub growth**: Never add flattened fields to `WorkflowData`, per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
@@ -1112,7 +1166,7 @@ Use this decision tree:
 
 1. **New safe output type?** → `create_<entity>.go`
 2. **New AI engine?** → `<engine>_engine.go`
-3. **New domain feature?** → `<feature>.go`
+3. **New optional compiler feature?** → `pkg/workflow/feature/<name>/`
 4. **File over 800 lines?** → Consider splitting
 5. **Independent functionality?** → Create new file
 
