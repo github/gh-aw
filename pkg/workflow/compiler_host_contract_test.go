@@ -111,7 +111,7 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 
 	var output string
 	var err error
-	c := newHostContractCompiler(host, path)
+	c := newHostContractCompiler(t, host, path)
 	stderr := testutil.CaptureStderr(t, func() {
 		output, err = compileContractHost(c, host, path, source)
 	})
@@ -144,7 +144,7 @@ func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, sour
 	require.Equal(t, want, hostContractTree(t))
 }
 
-func newHostContractCompiler(host, path string) *Compiler {
+func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
 	var c *Compiler
 	if host == "verification" {
 		c = NewAuthorizationVerificationCompiler(".")
@@ -159,6 +159,16 @@ func newHostContractCompiler(host, path string) *Compiler {
 	}
 	c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 	c.engineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
+	// Bypass TestMain's fallback so the file host checks a pinned release response.
+	c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
+		tag, ok := strings.CutPrefix(req.URL.Path, "/repos/github/copilot-cli/releases/tags/")
+		if host != "file" || req.URL.Host != "api.github.com" || !ok || tag == "" {
+			t.Errorf("unexpected release metadata request for %s: %s", host, req.URL)
+			return nil, errors.New("unexpected release metadata request")
+		}
+		body := fmt.Sprintf(`{"tag_name":%q,"published_at":"2020-01-01T00:00:00Z"}`, tag)
+		return engineReleaseResponse(body, http.StatusOK), nil
+	})}
 	c.SetRepositorySlug("example/project")
 	return c
 }
