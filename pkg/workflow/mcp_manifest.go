@@ -30,6 +30,9 @@ func (data *WorkflowData) ManifestMCPDeclarations() (tools, servers map[string]a
 	}
 	servers = make(map[string]any, len(data.ResolvedMCPServers))
 	copyToolValues(servers, data.ResolvedMCPServers)
+	if isGitHubCLIModeEnabled(data) {
+		delete(servers, "github")
+	}
 	return tools, servers
 }
 
