@@ -7,7 +7,6 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow"
-	"github.com/goccy/go-yaml"
 )
 
 var postStepsSafeOutputsCodemodLog = logger.New("cli:codemod_post_steps_safe_outputs")
@@ -82,13 +81,11 @@ func resolveEffectivePostSteps(content string, frontmatter map[string]any, fileP
 		return nil, fmt.Errorf("resolving imports: %w", err)
 	}
 
-	if importsResult != nil && importsResult.MergedPostSteps != "" {
-		var importedPostSteps []any
-		if err := yaml.Unmarshal([]byte(importsResult.MergedPostSteps), &importedPostSteps); err != nil {
-			return nil, fmt.Errorf("parsing imported post-steps: %w", err)
-		}
-		allPostSteps = append(allPostSteps, importedPostSteps...)
+	importedPostSteps, err := workflow.CollectImportedMarkdownSteps(importsResult.FrontmattersInDependencyOrder(), "post-steps")
+	if err != nil {
+		return nil, fmt.Errorf("parsing imported post-steps: %w", err)
 	}
+	allPostSteps = append(allPostSteps, importedPostSteps...)
 
 	return allPostSteps, nil
 }

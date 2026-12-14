@@ -10,24 +10,19 @@ import (
 // BFS import traversal. It accumulates results from all imported files and provides
 // a method to convert the accumulated state into the final ImportsResult.
 type importAccumulator struct {
-	frontmatters             []ImportedFrontmatter
-	yamlWorkflowImports      []ImportedYAMLWorkflow
-	connectors               []ConnectorImport
-	markdownBuilder          strings.Builder // imports with substituted inputs or schema defaults (compile-time substitution)
-	importPaths              []string        // Import paths for runtime-import macro generation
-	promptImports            []PromptImportEntry
-	stepsBuilder             strings.Builder
-	copilotSetupStepsBuilder strings.Builder // Steps from copilot-setup-steps.yml (inserted at start)
-	actionPinSourceVersions  map[string]string
-	preStepsBuilder          strings.Builder
-	preAgentStepsBuilder     strings.Builder
-	postStepsBuilder         strings.Builder
-	engines                  []string
-	enginePrerequisites      map[string]EnginePrerequisites
-	agentFile                string
-	agentImportSpec          string
-	repositoryImports        []string
-	importInputs             map[string]any
+	frontmatters            []ImportedFrontmatter
+	yamlWorkflowImports     []ImportedYAMLWorkflow
+	connectors              []ConnectorImport
+	markdownBuilder         strings.Builder // imports with substituted inputs or schema defaults (compile-time substitution)
+	importPaths             []string        // Import paths for runtime-import macro generation
+	promptImports           []PromptImportEntry
+	actionPinSourceVersions map[string]string
+	engines                 []string
+	enginePrerequisites     map[string]EnginePrerequisites
+	agentFile               string
+	agentImportSpec         string
+	repositoryImports       []string
+	importInputs            map[string]any
 	// First engine.mcp.tool-timeout / engine.mcp.session-timeout found across all imported files (first-wins strategy)
 	mergedEngineMCPToolTimeout    string // Go duration string (e.g. "10m", "30s")
 	mergedEngineMCPSessionTimeout string // Go duration string (e.g. "4h", "30m")
@@ -81,12 +76,7 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedMarkdown:          acc.markdownBuilder.String(),
 		ImportPaths:             acc.importPaths,
 		PromptImports:           acc.promptImports,
-		MergedSteps:             acc.stepsBuilder.String(),
-		CopilotSetupSteps:       acc.copilotSetupStepsBuilder.String(),
 		ActionPinSourceVersions: acc.actionPinSourceVersions,
-		MergedPreSteps:          acc.preStepsBuilder.String(),
-		MergedPreAgentSteps:     acc.preAgentStepsBuilder.String(),
-		MergedPostSteps:         acc.postStepsBuilder.String(),
 		AgentFile:               acc.agentFile,
 		SubAgentModels:          acc.subAgentModels,
 		SubAgents:               acc.subAgents,

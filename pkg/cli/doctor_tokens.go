@@ -287,12 +287,7 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		return fmt.Errorf("failed to expand token validation includes in %s: %w", file, err)
 	}
 	// Scan compiler-resolved configuration rather than unrelated shared files.
-	sections := append([]string{
-		imports.MergedSteps, imports.MergedPreSteps,
-		imports.MergedPreAgentSteps, imports.MergedPostSteps,
-		imports.CopilotSetupSteps,
-	}, imports.MergedEngines...)
-	for _, section := range sections {
+	for _, section := range imports.MergedEngines {
 		if err := scanDoctorTokenSection(section, names, environments); err != nil {
 			return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
 		}
@@ -313,7 +308,7 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
 			}
 		}
-		for _, sectionKey := range []string{"mcp-servers", "observability", "secret-masking", "checkout", "safe-outputs", "jobs", "services"} {
+		for _, sectionKey := range []string{"steps", "pre-steps", "pre-agent-steps", "post-steps", "mcp-servers", "observability", "secret-masking", "checkout", "safe-outputs", "jobs", "services"} {
 			if section, ok := imported.Frontmatter[sectionKey]; ok {
 				if err := scanDoctorTokenValues(section, sectionKey, names, environments); err != nil {
 					if sectionKey == "safe-outputs" {
@@ -325,6 +320,11 @@ func scanDoctorImportedTokens(document *aw.Document, file string, cache *parser.
 		}
 	}
 	for _, yamlImport := range imports.YAMLWorkflowImports {
+		if yamlImport.IsCopilotSetupSteps && len(yamlImport.SetupSteps) > 0 {
+			if err := scanDoctorTokenValues(yamlImport.SetupSteps, "steps", names, environments); err != nil {
+				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
+			}
+		}
 		if len(yamlImport.Jobs) > 0 {
 			if err := scanDoctorTokenValues(yamlImport.Jobs, "jobs", names, environments); err != nil {
 				return fmt.Errorf("failed to inspect resolved token configuration in %s: %w", file, err)
