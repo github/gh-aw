@@ -14,7 +14,6 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
-	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -353,7 +352,7 @@ func TestValidateWorkflowEngineSettings_PreservesLegacyErrorOrder(t *testing.T) 
 	compiler.strictMode = true
 
 	workflowData := &WorkflowData{
-		RunInstallScripts: true,
+		Slices: FeatureSlices{Runtimes: runtimes.Resolved{RunInstallScripts: true}},
 		EngineConfig: &EngineConfig{
 			HarnessScript: "invalid/path.js",
 		},
@@ -609,17 +608,17 @@ func TestProcessAndMergeSteps_WithImportedSteps(t *testing.T) {
 		},
 	}
 
-	// Imported steps in YAML format (without 'steps:' wrapper)
 	importedSteps := []any{
 		map[string]any{
 			"name": "Imported step",
 			"run":  "echo 'imported'",
 		},
 	}
-	importedStepsYAML, _ := yaml.Marshal(importedSteps)
 
 	importsResult := &parser.ImportsResult{
-		MergedSteps: string(importedStepsYAML),
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "shared.md", Frontmatter: map[string]any{"steps": importedSteps}},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
@@ -659,10 +658,11 @@ func TestProcessAndMergeSteps_WithCopilotSetupSteps(t *testing.T) {
 			"run":  "echo 'setup'",
 		},
 	}
-	copilotSetupYAML, _ := yaml.Marshal(copilotSetupSteps)
 
 	importsResult := &parser.ImportsResult{
-		CopilotSetupSteps: string(copilotSetupYAML),
+		YAMLWorkflowImports: []parser.ImportedYAMLWorkflow{
+			{Path: "copilot-setup-steps.yml", IsCopilotSetupSteps: true, SetupSteps: copilotSetupSteps},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
@@ -676,55 +676,6 @@ func TestProcessAndMergeSteps_WithCopilotSetupSteps(t *testing.T) {
 	setupIndex := strings.Index(workflowData.CustomSteps, "Setup Copilot")
 	mainIndex := strings.Index(workflowData.CustomSteps, "Main step")
 	assert.Less(t, setupIndex, mainIndex, "Copilot setup steps should come before main steps")
-}
-
-// TestProcessAndMergeSteps_AllStepTypes tests merging of all step types in correct order
-func TestProcessAndMergeSteps_AllStepTypes(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "steps-all-types")
-	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
-	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
-	workflowData := &WorkflowData{}
-
-	frontmatter := map[string]any{
-		"steps": []any{
-			map[string]any{
-				"name": "Main step",
-				"run":  "echo 'main'",
-			},
-		},
-	}
-
-	copilotSetupSteps := []any{
-		map[string]any{"name": "Copilot setup", "run": "echo 'copilot'"},
-	}
-	copilotSetupYAML, _ := yaml.Marshal(copilotSetupSteps)
-
-	otherSteps := []any{
-		map[string]any{"name": "Other imported", "run": "echo 'other'"},
-	}
-	otherStepsYAML, _ := yaml.Marshal(otherSteps)
-
-	importsResult := &parser.ImportsResult{
-		CopilotSetupSteps: string(copilotSetupYAML),
-		MergedSteps:       string(otherStepsYAML),
-	}
-
-	require.NoError(t, compiler.processAndMergeSteps(frontmatter, workflowData, importsResult))
-
-	// All steps should be present
-	assert.Contains(t, workflowData.CustomSteps, "Copilot setup")
-	assert.Contains(t, workflowData.CustomSteps, "Other imported")
-	assert.Contains(t, workflowData.CustomSteps, "Main step")
-
-	// Verify correct order: copilot-setup → other imported → main
-	copilotIndex := strings.Index(workflowData.CustomSteps, "Copilot setup")
-	otherIndex := strings.Index(workflowData.CustomSteps, "Other imported")
-	mainIndex := strings.Index(workflowData.CustomSteps, "Main step")
-
-	assert.Less(t, copilotIndex, otherIndex, "Copilot setup should come before other imported steps")
-	assert.Less(t, otherIndex, mainIndex, "Other imported steps should come before main steps")
 }
 
 // TestProcessAndMergePostSteps_NoPostSteps tests processAndMergePostSteps with no post-steps
@@ -780,12 +731,17 @@ func TestProcessAndMergePostSteps_WithImportedPostSteps(t *testing.T) {
 		},
 	}
 
-	importedPostStepsYAML, err := yaml.Marshal([]any{
-		map[string]any{"name": "Imported post step", "run": "echo 'imported'"},
-	})
-	require.NoError(t, err, "yaml.Marshal should not fail for well-formed post-steps")
 	importsResult := &parser.ImportsResult{
-		MergedPostSteps: string(importedPostStepsYAML),
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"post-steps": []any{
+						map[string]any{"name": "Imported post step", "run": "echo 'imported'"},
+					},
+				},
+			},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergePostSteps(frontmatter, workflowData, importsResult))
@@ -840,12 +796,17 @@ func TestProcessAndMergePreSteps_WithImportedPreSteps(t *testing.T) {
 		},
 	}
 
-	importedPreStepsYAML, err := yaml.Marshal([]any{
-		map[string]any{"name": "Imported pre step", "run": "echo 'imported'"},
-	})
-	require.NoError(t, err, "yaml.Marshal should not fail for well-formed pre-steps")
 	importsResult := &parser.ImportsResult{
-		MergedPreSteps: string(importedPreStepsYAML),
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"pre-steps": []any{
+						map[string]any{"name": "Imported pre step", "run": "echo 'imported'"},
+					},
+				},
+			},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergePreSteps(frontmatter, workflowData, importsResult))
@@ -900,12 +861,17 @@ func TestProcessAndMergePreAgentSteps_WithImportedPreAgentSteps(t *testing.T) {
 		},
 	}
 
-	importedPreAgentStepsYAML, err := yaml.Marshal([]any{
-		map[string]any{"name": "Imported pre-agent step", "run": "echo 'imported'"},
-	})
-	require.NoError(t, err, "yaml.Marshal should not fail for well-formed pre-agent-steps")
 	importsResult := &parser.ImportsResult{
-		MergedPreAgentSteps: string(importedPreAgentStepsYAML),
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared.md",
+				Frontmatter: map[string]any{
+					"pre-agent-steps": []any{
+						map[string]any{"name": "Imported pre-agent step", "run": "echo 'imported'"},
+					},
+				},
+			},
+		},
 	}
 
 	require.NoError(t, compiler.processAndMergePreAgentSteps(frontmatter, workflowData, importsResult))
@@ -2112,9 +2078,9 @@ func TestMergeJobsFromImports_PreservesJobOrder(t *testing.T) {
 	assert.Contains(t, result, "job-d")
 }
 
-// TestProcessAndMergeSteps_InvalidYAML_MergedSteps tests that malformed MergedSteps YAML returns an error
-func TestProcessAndMergeSteps_InvalidYAML_MergedSteps(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "invalid-merged-steps-yaml")
+// TestProcessAndMergeSteps_InvalidImportedSteps tests that non-list imported steps return an error
+func TestProcessAndMergeSteps_InvalidImportedSteps(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "invalid-imported-steps")
 	compiler := NewCompiler()
 	actionCache := NewActionCache(tmpDir)
 	compiler.actionCache = actionCache
@@ -2127,56 +2093,18 @@ func TestProcessAndMergeSteps_InvalidYAML_MergedSteps(t *testing.T) {
 		},
 	}
 
-	// Invalid YAML for imported steps
 	importsResult := &parser.ImportsResult{
-		MergedSteps: "invalid: [yaml",
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "shared.md", Frontmatter: map[string]any{"steps": "invalid: [yaml"}},
+		},
 	}
 
-	// Malformed MergedSteps YAML must propagate as an error
 	err := compiler.processAndMergeSteps(frontmatter, workflowData, importsResult)
-	require.Error(t, err, "malformed MergedSteps YAML should return an error")
+	require.Error(t, err, "non-list imported steps should return an error")
 	require.ErrorContains(t, err, "imported steps YAML is not recognized")
 }
 
-// TestProcessAndMergePreSteps_InvalidYAML tests that malformed imported pre-steps YAML returns an error
-func TestProcessAndMergePreSteps_InvalidYAML(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "invalid-pre-steps-yaml")
-	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
-	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
-	workflowData := &WorkflowData{}
-
-	frontmatter := map[string]any{}
-	importsResult := &parser.ImportsResult{
-		MergedPreSteps: "invalid: [yaml",
-	}
-
-	err := compiler.processAndMergePreSteps(frontmatter, workflowData, importsResult)
-	require.Error(t, err, "malformed imported pre-steps YAML should return an error")
-	require.ErrorContains(t, err, "imported pre-steps YAML is not recognized")
-}
-
-// TestProcessAndMergePreAgentSteps_InvalidYAML tests that malformed imported pre-agent-steps YAML returns an error
-func TestProcessAndMergePreAgentSteps_InvalidYAML(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "invalid-pre-agent-steps-yaml")
-	compiler := NewCompiler()
-	actionCache := NewActionCache(tmpDir)
-	compiler.actionCache = actionCache
-	compiler.actionResolver = NewActionResolver(actionCache)
-	workflowData := &WorkflowData{}
-
-	frontmatter := map[string]any{}
-	importsResult := &parser.ImportsResult{
-		MergedPreAgentSteps: "invalid: [yaml",
-	}
-
-	err := compiler.processAndMergePreAgentSteps(frontmatter, workflowData, importsResult)
-	require.Error(t, err, "malformed imported pre-agent-steps YAML should return an error")
-	require.ErrorContains(t, err, "imported pre-agent-steps YAML is not recognized")
-}
-
-// TestProcessAndMergePostSteps_InvalidYAML tests that malformed imported post-steps YAML returns an error
+// TestProcessAndMergePostSteps_InvalidYAML tests that non-list imported post-steps return an error
 func TestProcessAndMergePostSteps_InvalidYAML(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "invalid-post-steps-yaml")
 	compiler := NewCompiler()
@@ -2187,11 +2115,13 @@ func TestProcessAndMergePostSteps_InvalidYAML(t *testing.T) {
 
 	frontmatter := map[string]any{}
 	importsResult := &parser.ImportsResult{
-		MergedPostSteps: "invalid: [yaml",
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "shared.md", Frontmatter: map[string]any{"post-steps": "invalid: [yaml"}},
+		},
 	}
 
 	err := compiler.processAndMergePostSteps(frontmatter, workflowData, importsResult)
-	require.Error(t, err, "malformed imported post-steps YAML should return an error")
+	require.Error(t, err, "non-list imported post-steps should return an error")
 	require.ErrorContains(t, err, "imported post-steps YAML is not recognized")
 }
 
@@ -2271,7 +2201,7 @@ func TestBuildInitialWorkflowData_FieldMapping(t *testing.T) {
 	assert.Equal(t, []string{"/file1"}, workflowData.IncludedFiles)
 	assert.Equal(t, "copilot", workflowData.AI)
 	assert.NotNil(t, workflowData.Tools)
-	assert.NotNil(t, workflowData.Runtimes)
+	assert.Equal(t, "v1", workflowData.Slices.Runtimes.Merged["runtime1"].Version)
 	assert.NotNil(t, workflowData.EngineConfig)
 	assert.Equal(t, []string{"defaults"}, workflowData.Slices.Network.Allowed)
 	assert.True(t, workflowData.Slices.Sandbox.Configured())

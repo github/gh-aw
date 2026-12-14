@@ -120,10 +120,7 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 		}
 	}
 
-	// Apply runtime overrides from frontmatter
-	if workflowData.Runtimes != nil {
-		applyRuntimeOverrides(workflowData.Runtimes, requirements)
-	}
+	applyRuntimeOverrides(workflowData.Slices.Runtimes.Merged, requirements)
 
 	// Add Python as dependency when uv is detected (uv requires Python)
 	if _, hasUV := requirements["uv"]; hasUV {

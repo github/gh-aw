@@ -504,7 +504,7 @@ func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *WorkflowData, p
 	}
 	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Runtimes)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
 	}
 	for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, copilotTarget)
@@ -652,8 +652,8 @@ func (e *CopilotEngine) addCopilotWorkflowStepEnv(env map[string]string, workflo
 	applyEngineHarnessRetryEnv(env, workflowData)
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.CopilotSDK {
 		env[constants.EnvVarMaxToolDenials] = strconv.Itoa(constants.DefaultMaxToolDenials)
-		if workflowData.EngineConfig.MaxToolDenials != "" {
-			env[constants.EnvVarMaxToolDenials] = workflowData.EngineConfig.MaxToolDenials
+		if workflowData.Slices.Budgets.MaxToolDenials != "" {
+			env[constants.EnvVarMaxToolDenials] = workflowData.Slices.Budgets.MaxToolDenials
 		}
 	}
 }

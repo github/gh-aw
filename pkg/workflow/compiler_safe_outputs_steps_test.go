@@ -476,9 +476,7 @@ func TestBuildHandlerManagerStep(t *testing.T) {
 					Project: "https://github.com/orgs/github-agentic-workflows/projects/1",
 				},
 			},
-			parsedFrontmatter: &FrontmatterConfig{
-				Engine: "copilot",
-			},
+			parsedFrontmatter: &FrontmatterConfig{},
 			checkContains: []string{
 				"name: Process Safe Outputs",
 				"GH_AW_PROJECT_URL: \"https://github.com/orgs/github-agentic-workflows/projects/1\"",

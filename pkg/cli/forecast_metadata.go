@@ -56,52 +56,13 @@ func loadWorkflowMeta(workflowName string, verbose bool) workflowMeta {
 
 	// Collect experiment variant names (counts come from run history later).
 	meta.variants = extractExperimentVariantStubs(experimentCfg)
-	meta.engines = extractEngineNames(cfg)
+	meta.engines = extractEngineNames(result.Frontmatter)
 
 	return meta
 }
 
-func extractEngineNames(cfg *workflow.FrontmatterConfig) []string {
-	seen := make(map[string]struct{})
-	var names []string
-	var collect func(any)
-	collect = func(value any) {
-		switch typed := value.(type) {
-		case string:
-			name := strings.TrimSpace(typed)
-			if name == "" {
-				return
-			}
-			if _, exists := seen[name]; exists {
-				return
-			}
-			seen[name] = struct{}{}
-			names = append(names, name)
-		case []any:
-			for _, entry := range typed {
-				collect(entry)
-			}
-		case map[string]any:
-			if id, ok := typed["id"]; ok {
-				collect(id)
-			}
-			if engine, ok := typed["engine"]; ok {
-				collect(engine)
-			}
-			if fallback, ok := typed["fallback"]; ok {
-				collect(fallback)
-			}
-			if fallbacks, ok := typed["fallbacks"]; ok {
-				collect(fallbacks)
-			}
-			if engines, ok := typed["engines"]; ok {
-				collect(engines)
-			}
-		}
-	}
-	collect(cfg.Engine)
-	slices.Sort(names)
-	return names
+func extractEngineNames(frontmatter map[string]any) []string {
+	return workflow.ExtractEngineNames(frontmatter)
 }
 
 // findMarkdownFileForWorkflow tries to locate the .md source file for a workflow.

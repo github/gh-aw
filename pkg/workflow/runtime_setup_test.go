@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -604,7 +605,7 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 		{name: "workflow setup for detection and evals", generate: generateNodeJsSetupStepForWorkflowWithPins},
 		{name: "default setup", generate: generateNodeJsSetupStepWithPins},
 		{name: "npm engine installation", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			data.Runtimes = map[string]any{"node": map[string]any{"version": "22"}}
+			data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "22"}}
 			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true, pins)
 			require.NotEmpty(t, steps)
 			assert.Contains(t, steps[0], "          node-version: '22'")
@@ -614,18 +615,18 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 			return applyNodeSetupOverridesWithPins([]GitHubActionStep{GenerateNodeJsSetupStep()}, data, pins)[0]
 		}},
 		{name: "runtime action override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			data.Runtimes = map[string]any{"node": map[string]any{"action-repo": repo}}
+			data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo}}
 			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
 		}},
 		{name: "runtime action-version override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
-			data.Runtimes = map[string]any{"node": map[string]any{"action-repo": repo, "action-version": version}}
+			data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo, ActionVersion: version}}
 			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
 		}},
 		{name: "runtime setup action-version override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			requirements := map[string]*RuntimeRequirement{
 				"node": {Runtime: findRuntimeByID("node"), Version: "22"},
 			}
-			applyRuntimeOverrides(map[string]any{"node": map[string]any{"action-repo": repo, "action-version": version}}, requirements)
+			applyRuntimeOverrides(map[string]runtimes.Entry{"node": {ActionRepo: repo, ActionVersion: version}}, requirements)
 			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{*requirements["node"]}, data, pins)
 			require.NotEmpty(t, steps)
 			return steps[0]

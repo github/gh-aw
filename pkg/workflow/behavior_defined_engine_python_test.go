@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -107,18 +108,18 @@ func TestPipInstallationExcludeDependenciesRequireSupportedUV(t *testing.T) {
 
 	for _, test := range []struct {
 		name     string
-		runtimes map[string]any
+		runtimes map[string]runtimes.Entry
 		wantErr  string
 	}{
 		{name: "missing runtime", wantErr: "explicitly pinned runtimes.uv.version"},
-		{name: "unpinned runtime", runtimes: map[string]any{"uv": map[string]any{}}, wantErr: "explicitly pinned runtimes.uv.version"},
-		{name: "latest runtime", runtimes: map[string]any{"uv": map[string]any{"version": "latest"}}, wantErr: "explicitly pinned runtimes.uv.version"},
-		{name: "old runtime", runtimes: map[string]any{"uv": map[string]any{"version": "0.13.13"}}, wantErr: "found \"0.13.13\""},
-		{name: "minimum runtime", runtimes: map[string]any{"uv": map[string]any{"version": "0.13.14"}}},
-		{name: "newer runtime", runtimes: map[string]any{"uv": map[string]any{"version": "0.14.0"}}},
+		{name: "unpinned runtime", runtimes: map[string]runtimes.Entry{"uv": {}}, wantErr: "explicitly pinned runtimes.uv.version"},
+		{name: "latest runtime", runtimes: map[string]runtimes.Entry{"uv": {Version: "latest"}}, wantErr: "explicitly pinned runtimes.uv.version"},
+		{name: "old runtime", runtimes: map[string]runtimes.Entry{"uv": {Version: "0.13.13"}}, wantErr: "found \"0.13.13\""},
+		{name: "minimum runtime", runtimes: map[string]runtimes.Entry{"uv": {Version: "0.13.14"}}},
+		{name: "newer runtime", runtimes: map[string]runtimes.Entry{"uv": {Version: "0.14.0"}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := &WorkflowData{engineDefinition: def, Runtimes: test.runtimes}
+			data := &WorkflowData{engineDefinition: def, Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: test.runtimes}}}
 			err := compiler.validateEngineRuntimeRequirements(data)
 			if test.wantErr != "" {
 				require.ErrorContains(t, err, test.wantErr)

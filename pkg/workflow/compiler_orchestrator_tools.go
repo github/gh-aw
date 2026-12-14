@@ -25,6 +25,7 @@ type toolsProcessingResult struct {
 	tools                   map[string]any
 	resolvedMCPServers      map[string]any // fully merged mcp-servers from main workflow and all imports
 	runtimes                runtimes.Resolved
+	enginePrerequisites     map[string]enginePrerequisites
 	toolsTimeout            string
 	toolsStartupTimeout     string
 	markdownContent         string
@@ -93,18 +94,22 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 	orchestratorToolsLog.Printf("Processing tools and markdown")
 	workflowLog.Print("Processing tools and includes...")
 
-	parsedFrontmatter, mainRuntimes, err := parseFrontmatterConfig(result.Frontmatter)
+	parsedFrontmatter, err := ParseFrontmatterConfig(result.Frontmatter)
 	if err != nil {
 		orchestratorToolsLog.Printf("Failed to parse frontmatter config: %v", err)
 		return nil, err
 	}
 
+	mainRuntimes, err := decodeMainRuntimes(result.Frontmatter)
+	if err != nil {
+		return nil, err
+	}
 	explicitlyDisabledTools := collectExplicitlyDisabledTools(extractToolsMapFromFrontmatter(result.Frontmatter))
 	config, err := c.resolveToolsAndConfig(result, markdownDir, agenticEngine, engineSetting, importsResult)
 	if err != nil {
 		return nil, err
 	}
-	resolvedRuntimes, err := c.resolveRuntimes(mainRuntimes, importsResult)
+	resolvedRuntimes, prerequisites, err := resolveRuntimes(mainRuntimes, importsResult)
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +126,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 		tools:                   config.toolsData.tools,
 		resolvedMCPServers:      config.toolsData.resolvedMCPServers,
 		runtimes:                resolvedRuntimes,
+		enginePrerequisites:     prerequisites,
 		toolsTimeout:            config.toolsData.toolsTimeout,
 		toolsStartupTimeout:     config.toolsData.toolsStartupTimeout,
 		markdownContent:         markdownData.markdownContent,
@@ -496,10 +502,7 @@ func (c *Compiler) validateEngineToolRequirements(frontmatter map[string]any, ag
 		return err
 	}
 	validators := []func() error{
-		func() error { return c.validateMaxTurnsSupport(frontmatter, agenticEngine) },
 		func() error { return c.validateMaxContinuationsSupport(frontmatter, agenticEngine) },
-		func() error { return c.validateMaxToolDenialsSupport(frontmatter, agenticEngine) },
-		func() error { return c.validateMaxToolCallsSupport(frontmatter, agenticEngine) },
 		func() error { return c.validateBashCommandAllowlistSupport(tools, agenticEngine) },
 	}
 	for _, validator := range validators {

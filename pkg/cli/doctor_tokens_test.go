@@ -76,6 +76,48 @@ func TestDoctorTokensDiscoverImportedConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"staging"}, environments)
 }
 
+func TestDoctorTokensDiscoverImportedStepSections(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-steps.md\n  - copilot-setup-steps.yml\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-steps.md"), []byte(`---
+pre-steps:
+  - env:
+      GH_TOKEN: ${{ secrets.PRE_STEP_TOKEN }}
+    run: echo pre
+steps:
+  - env:
+      GH_TOKEN: ${{ secrets.STEP_TOKEN }}
+    run: echo step
+pre-agent-steps:
+  - env:
+      GH_TOKEN: ${{ secrets.PRE_AGENT_TOKEN }}
+    run: echo pre-agent
+post-steps:
+  - env:
+      GH_TOKEN: ${{ secrets.POST_STEP_TOKEN }}
+    run: echo post
+---
+Shared
+`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "copilot-setup-steps.yml"), []byte(`name: Copilot Setup Steps
+on: workflow_dispatch
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.COPILOT_SETUP_TOKEN }}
+        run: echo setup
+`), 0600))
+
+	names, environments, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"COPILOT_SETUP_TOKEN", "POST_STEP_TOKEN", "PRE_AGENT_TOKEN", "PRE_STEP_TOKEN", "STEP_TOKEN"}, names)
+	assert.Empty(t, environments)
+}
+
 func TestDoctorTokensDiscoverImportedMixedJobsAndServices(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -195,6 +237,37 @@ MCP
 	names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"IMPORTED_GITHUB_TOKEN", "IMPORTED_MCP_TOKEN", "LSP_TOKEN"}, names)
+}
+
+func TestDoctorTokensDiscoverImportedEngine(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	file := filepath.Join(root, "main.md")
+	require.NoError(t, os.WriteFile(file, []byte("---\non: workflow_dispatch\nimports:\n  - shared-engine.md\n  - shared-pref.md\n---\nPrompt\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-engine.md"), []byte(`---
+engine:
+  id: copilot
+  env:
+    COPILOT_GITHUB_TOKEN: ${{ secrets.IMPORTED_ENGINE_TOKEN }}
+    CUSTOM_PAT: ${{ secrets.ENGINE_EXTRA_CRED }}
+---
+Shared engine
+`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared-pref.md"), []byte(`---
+engine:
+  model: gpt-5-mini
+  env:
+    COPILOT_GITHUB_TOKEN: ${{ secrets.UNUSED_ENGINE_TOKEN }}
+  mcp:
+    tool-timeout: 2m
+---
+Shared pref
+`), 0600))
+
+	names, _, err := discoverDoctorTokens(file, parser.NewImportCache(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ENGINE_EXTRA_CRED", "IMPORTED_ENGINE_TOKEN"}, names)
 }
 
 func TestDoctorTokensDiscoverImportedObservability(t *testing.T) {

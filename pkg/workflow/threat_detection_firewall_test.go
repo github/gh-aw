@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
@@ -206,7 +207,7 @@ func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
 				return firewallDomainRules(t, command, "allowDomains")
 			}
 			want := allowedDomains()
-			data.Runtimes = map[string]any{"node": map[string]any{"version": "24.21.0"}}
+			data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24.21.0"}}
 			got := allowedDomains()
 			if !slices.Equal(got, want) {
 				t.Errorf("Node.js version pin changed detector firewall rules: got %v, want %v", got, want)
@@ -217,12 +218,12 @@ func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
 				}
 			}
 			data.Slices.Network = NetworkPermissions{Allowed: []string{"copilot-vendor"}}
-			data.Runtimes = nil
+			data.Slices.Runtimes.Merged = nil
 			optIn := allowedDomains()
 			if !slices.Equal(optIn, want) {
 				t.Fatalf("main network opt-in must not change detector allowlist, got %v", optIn)
 			}
-			data.Runtimes = map[string]any{"node": map[string]any{"version": "24.21.0"}}
+			data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24.21.0"}}
 			if got := allowedDomains(); !slices.Equal(got, optIn) {
 				t.Errorf("Node.js version pin changed opted-in detector firewall rules: got %v, want %v", got, optIn)
 			}
@@ -240,8 +241,10 @@ func TestExternalDetectorPreservesBlocksWithoutAllowDomains(t *testing.T) {
 			data := &WorkflowData{
 				AI:          engine,
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-				Slices:      FeatureSlices{Network: NetworkPermissions{Blocked: []string{"blocked.example.com"}}},
-				Runtimes:    map[string]any{"node": map[string]any{"version": "24.21.0"}},
+				Slices: FeatureSlices{
+					Network:  NetworkPermissions{Blocked: []string{"blocked.example.com"}},
+					Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}},
+				},
 			}
 			command := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
 			require.Empty(t, firewallDomainRules(t, command, "allowDomains"), "expected an explicitly empty detector allowlist")
@@ -330,7 +333,7 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 					grants := []string{"copilot-vendor", "codex-vendor", "cursor-vendor", "node", "api.githubcopilot.com", "https://api.openai.com", "*.anthropic.com", "registry.npmjs.org", "router.example.com", "unrelated.example.com"}
 					data.Slices.Network = NetworkPermissions{Allowed: grants, Blocked: []string{"blocked.example.com"}}
 					data.Tools = map[string]any{"playwright": map[string]any{}}
-					data.Runtimes = map[string]any{"node": map[string]any{"version": "24"}}
+					data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24"}}
 					data.EngineConfig.APITarget = "router.example.com"
 					data.EngineConfig.Env = map[string]string{"OPENAI_BASE_URL": "https://router.example.com/v1", "ANTHROPIC_BASE_URL": "https://router.example.com/v1", "COPILOT_PROVIDER_BASE_URL": "https://router.example.com/v1"}
 					require.Equal(t, baseline, rules(), "main-agent grants, tools and custom targets must not expand detector access")

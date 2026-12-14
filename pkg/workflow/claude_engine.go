@@ -276,9 +276,9 @@ func (e *ClaudeEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *WorkflowData, toolsWithMountedCLIs map[string]any, logFile string) (claudeArgs []string, mcpConfigArg string, allowedTools string) {
 	claudeArgs = append(claudeArgs, "--print", "--no-chrome", "--strict-mcp-config")
 
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxTurns != "" {
-		claudeLog.Printf("Setting max turns: %s", workflowData.EngineConfig.MaxTurns)
-		claudeArgs = append(claudeArgs, "--max-turns", workflowData.EngineConfig.MaxTurns)
+	if workflowData.Slices.Budgets.MaxTurns != "" {
+		claudeLog.Printf("Setting max turns: %s", workflowData.Slices.Budgets.MaxTurns)
+		claudeArgs = append(claudeArgs, "--max-turns", workflowData.Slices.Budgets.MaxTurns)
 	}
 
 	// Keep --mcp-config outside shellJoinArgs so ${RUNNER_TEMP} expands at runtime.
@@ -504,7 +504,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claude
 func (e *ClaudeEngine) claudeAllowedDomains(data *WorkflowData, pins actionPinServices) string {
 	domains, ok := pins.cachedAllowedDomains(data)
 	if !ok {
-		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.Tools, data.Runtimes)
+		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
 	}
 	// The default Anthropic target is reached through the AWF proxy; only an
 	// explicitly configured target is added by mergeAPITargetDomains below.
