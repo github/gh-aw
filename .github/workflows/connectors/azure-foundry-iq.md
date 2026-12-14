@@ -98,7 +98,7 @@ import-schema:
     is implemented by this declaration. The credential is agent-phase
     Authorization/bearer only. Scope metadata does not grant Azure permissions.
     The service's own knowledge-source/model access must already be configured.
-    Preferred keyless route: select knowledge-base-federated instead. Configure
+    Preferred Azure OIDC route: select knowledge-base-federated instead. Configure
     the Entra application or user-assigned managed identity holding Search Index
     Data Reader with a federated credential for GitHub's issuer, the exact
     approved repository branch or environment subject, and audience
