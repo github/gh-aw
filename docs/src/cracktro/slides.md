@@ -2518,7 +2518,7 @@ ranked: 2026-12-06
 why: Swimlane hand-off between run 41 and 42 makes the append-only rule visible; duplicated JSONL tables and captions reading the slide dilute it, and it shares the memory topic with its neighbour.
 fix: Swimlane hand-off loop: dim run 41 once run 42 replays, accent only record 4; retitle 'The agent asks, a trusted job writes, history never changes'.
 
-### Durable execution {#durable-execution}
+### Resume the session, not the side effects {#durable-execution}
 
 #### Notes
 
@@ -2526,18 +2526,31 @@ illustrative
 
 #### Summary
 
-Experimental: when the agent calls the request-continuation safe output with hints, its native session is checkpointed and the next run is dispatched, which restores the session and continues instead of starting over.
+Experimental `engine.durable` checkpoints each run's native session files, redacted and validated, for 7 days by default; the next run or a re-run restores and resumes that session with its own current prompt, credentials, model and tools, but workspace edits are not restored and tool calls are not replayed, so writes must be retry-safe.
 
 #### Keywords
 
-request-continuation, request_continuation, safe outputs, durable, resume, checkpoint, continuation, hints, dispatch, aw_context, chain, max, session, experimental, show evidence
+engine.durable, durable, retention-days, checkpoint, resume, session, re-run, artifact, workspace edits, exactly-once, retry-safe, idempotent, experimental, show evidence
 
 #### Captions
 
-- Experimental, and very welcome: agents that pick up where they left off.
-- When the work outgrows one run, the agent requests continuation and leaves hints for its successor.
-- So the next run does not start from scratch?
-- Right, it restores the session, reads the hints and carries on. No request, no checkpoint: the chain stops.
+- This one is experimental: a durable engine lets a long task pick up its own conversation in the next run.
+- In this illustrative case, run 57 stops at turn 14 of 24, and only its session files are checkpointed.
+- So run 58 gets everything back?
+- Just the conversation. It resumes at turn 15, but the workspace edits are gone and the tool calls are not replayed.
+- Then anything that wrote something might write it twice?
+- Exactly, so keep every write retry-safe. Prompt, credentials and tools come fresh from the new run.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, comparison
+narrative-pattern: contrast
+techniques: custom:restart-sieve, flow-diagram
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
+continuity: follows the memory swimlane with a kept-versus-dropped crossing; the next slide's run chain is about a different agent, not the same session
 
 #### Rank
 

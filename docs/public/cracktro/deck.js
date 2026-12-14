@@ -2222,39 +2222,41 @@
   .mlt-say { top: 930px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; --d: .8s; }
   .mlt.fin .mlt-say { color: #f0f6fc; font-weight: 700; }
 
-  /* --- durable execution: a run requests continuation, checkpoints its native session and dispatches the next run, which restores it and resumes --- */
+  /* --- durable execution: a restart sieve; only the session history passes the checkpoint wall, edits and tool calls stop, config comes fresh --- */
   .dur { --lg: #d2a8ff; }
-  .dur-svg { left: 150px; top: 290px; width: 1620px; height: 640px; }
-  .active .dur-svg { animation: rise .9s cubic-bezier(.2,.9,.2,1) both .35s; }
-  .dur-card .sfl-card { transition: stroke .4s, filter .4s; }
-  .dur-card.bad .sfl-card { stroke: #db6d28; filter: drop-shadow(0 0 10px #db6d2855); }
-  .dur-card.good .sfl-card { stroke: #4493f8; filter: drop-shadow(0 0 14px #4493f855); }
-  .dur-svg .sfl-title { font-size: 16px; }
-  .dur-st { fill: #9198a1; font: 600 17px var(--mono); text-anchor: end; transition: fill .3s; }
-  .dur-st.ko { fill: #ffa657; } .dur-st.ok { fill: #a5d6ff; } .dur-st.b { fill: #79c0ff; }
-  .dur-chip rect { fill: #161b22; stroke: #3d444d; stroke-width: 2; transition: all .3s; }
-  .dur-chip .n { fill: #c9d1d9; font: 600 20px var(--mono); } .dur-chip .d { fill: #9198a1; font: 500 14px var(--mono); }
-  .dur-chip .c { text-anchor: middle; }
-  .dur-chip.on rect { fill: #8957e533; stroke: #ab7df8; filter: drop-shadow(0 0 12px #ab7df855); } .dur-chip.on .n { fill: #f0f6fc; }
-  .dur-chip.ok.on rect { fill: #1f6feb33; stroke: #4493f8; filter: drop-shadow(0 0 12px #4493f855); }
-  .dur-cell { fill: #21262d; stroke: #30363d; stroke-width: 1; transition: fill .25s, stroke .25s; }
-  .dur-cell.on { fill: #8957e5; stroke: #ab7df8; }
-  .dur-cell.x { fill: #d2a8ff; stroke: #f0f6fc; animation: dur-blink .5s steps(2) 3; }
-  .dur-cell.rest { fill: #8957e533; stroke: #ab7df8; stroke-dasharray: 4 3; }
-  .dur-cell.new { fill: #1f6feb; stroke: #79c0ff; }
-  @keyframes dur-blink { 50% { fill: #21262d; } }
-  .dur-ax { fill: #9198a1; font: 500 16px var(--mono); }
-  .dur-cut { opacity: 0; transition: opacity .3s; } .dur-cut.on { opacity: 1; }
-  .dur-cut line { stroke: #ab7df8; stroke-width: 3; stroke-dasharray: 6 5; } .dur-cut text { fill: #d2a8ff; font: 600 16px var(--mono); }
-  .dur-disp { opacity: 0; transition: opacity .3s; } .dur-disp.on { opacity: 1; }
-  .dur-if { fill: #c297ff; font: 600 18px var(--mono); } .dur-ifd { fill: #9198a1; font: 500 14px var(--mono); }
-  .dur-code { fill: #c9d1d9; font: 500 20px var(--mono); } .dur-code.k { fill: #c297ff; font-weight: 600; }
-  .dur-exp { fill: #e3b341; font: 600 13px var(--mono); letter-spacing: .12em; text-anchor: end; }
-  .dur-svg .sfl-row .k { fill: #79c0ff; }
-  .dur-svg .sfl-row .ok { fill: #79c0ff; } .dur-svg .sfl-row .ko { fill: #ffa657; }
-  .dur-foot { position: absolute; left: 150px; top: 960px; font: 500 22px/1 var(--mono); color: #9198a1; opacity: 0; }
-  .dur-foot b { color: #f0f6fc; font-weight: 600; }
-  .active .dur-foot { animation: rise .6s ease-out both 1.6s; }
+  .dur-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
+  .dur-svg { left: 110px; top: 290px; width: 1700px; height: 600px; opacity: 0; }
+  .active .dur-svg, .active .dur-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d, .3s); }
+  .dur-h { fill: #f0f6fc; font: 600 20px var(--mono); letter-spacing: .12em; }
+  .dur-hs { fill: #9198a1; font: 500 18px var(--mono); text-anchor: end; }
+  .dur-t { fill: #f0f6fc; font: 600 24px var(--sans); }
+  .dur-s { fill: #9198a1; font: 500 17px var(--mono); }
+  .dur-c { fill: #21262d; stroke: #30363d; stroke-width: 1; transition: fill .3s, stroke .3s; }
+  .dur-c.on { fill: #8957e5; stroke: #ab7df8; }
+  .dur-c.rest { fill: #8957e533; stroke: #ab7df8; stroke-dasharray: 3 2; }
+  .dur.s2 .dur-c.new { fill: #1f6feb; stroke: #79c0ff; }
+  .dur.s2 .dur-c.new { transition-delay: calc(.6s + var(--i, 0) * 60ms); }
+  .dur-wall { fill: #8957e514; stroke: #ab7df8; stroke-width: 2; stroke-dasharray: 8 6; }
+  .dur-gate { fill: #0d1117; opacity: 0; transition: opacity .4s; }
+  .dur.s2 .dur-gate { opacity: 1; }
+  .dur-wt { fill: #d2a8ff; font: 600 15px var(--mono); letter-spacing: .1em; text-anchor: middle; }
+  .dur-wd { fill: #c9d1d9; font: 500 16px var(--mono); text-anchor: middle; }
+  .dur-w .fm-out { opacity: 1; --c: #ab7df8; }
+  .dur-w .fm-out rect:not(.fm-halo) { stroke: #ab7df8; }
+  .dur-x { fill: #ffa657; font: 700 28px var(--sans); text-anchor: middle; } .dur-x.b { fill: #79c0ff; }
+  .dur-stop { fill: none; stroke: #db6d28; stroke-width: 3; stroke-dasharray: 6 6; }
+  .dur-pass { opacity: 1; stroke-width: 4; filter: drop-shadow(0 0 8px #ab7df8); }
+  .dur-card.pass { stroke: #ab7df8; filter: drop-shadow(0 0 14px #8957e566); }
+  .dur-card.ko { stroke: #db6d28; } .dur-card.fresh { stroke: #4493f8; }
+  .dur-w, .dur-rh, .dur-r, .dur-p0, .dur-p1, .dur-p2 { opacity: 0; transition: opacity .5s; }
+  .dur.s1 .dur-w, .dur.s1 .dur-rh, .dur.s2 .dur-r0, .dur.s2 .dur-r1, .dur.s2 .dur-r2, .dur.s2 .dur-p0, .dur.s2 .dur-p1, .dur.s2 .dur-p2, .dur.s3 .dur-r3 { opacity: 1; }
+  .dur.s2 .dur-r1, .dur.s2 .dur-p1 { transition-delay: .5s; } .dur.s2 .dur-r2, .dur.s2 .dur-p2 { transition-delay: .8s; }
+  .dur-lr { transition: opacity .5s; }
+  .dur.s2 .dur-l1, .dur.s2 .dur-l2 { opacity: .55; } .dur.s3 .dur-l3 { opacity: .4; }
+  .dur.s2:not(.s3) .dur-l0 .sfl-card { stroke: #ab7df8; }
+  .dur-say { position: absolute; left: 110px; width: 1700px; top: 916px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; opacity: 0; --d: .6s; }
+  .dur.fin .dur-say { color: #f0f6fc; font-weight: 700; }
+  @media (prefers-reduced-motion: reduce) { .dur-c, .dur-w, .dur-rh, .dur-r, .dur-p0, .dur-p1, .dur-p2, .dur-lr, .dur-gate { transition: none !important; } }
   /* Agentic Engineering: Don’t Run the Agent, Memory with a History, Agents Trigger Agents */
   .dra { --lg: #d2a8ff; }
   /* --- Memory with a History: swimlane over two runs; branch → projection → agent → trusted append, handed to the next run (stepped 0..4) --- */
@@ -20612,233 +20614,128 @@
     });
   }
 
-  // Durable execution: the agent calls the request-continuation safe output with hints; only then is its native session checkpointed and the next run dispatched, which restores the session, reads the hints and carries on instead of starting over
+  // Durable execution: a restart sieve. Run 57's state rows meet the engine.durable checkpoint wall; only the session
+  // history passes and run 58 resumes it at turn 15, workspace edits and tool calls stop at the wall, and run 58
+  // supplies its own prompt, credentials, model and tools. Illustrative run numbers, turns and session ID.
   {
     const AG = pickAgent();
     resetIndex();
-    const VW = 1620,
-      VH = 640;
-    const ico = aw.icon;
-    // turns per run, the turn the first run requests continuation at, and each turn cell's x
+    // turns in the task, the turn run 57 stops after, each row's centre, and a turn cell's x from a left edge
     const N = 24,
       CUT = 14,
-      CX = i => 250 + i * 34;
+      RY = [150, 270, 390, 510],
+      CX = (x0, i) => x0 + i * 11;
+    const card = (x, y, w, cls = "") => `<rect class="sfl-card dur-card${cls}" x="${x}" y="${y - 46}" width="${w}" height="92" rx="14"/>`;
+    const cells = (x0, y, cls) => Array.from({ length: N }, (_, i) => `<rect class="dur-c ${cls(i)}" style="--i:${Math.max(0, i - CUT)}" x="${CX(x0, i)}" y="${y - 18}" width="9" height="36" rx="2"/>`).join("");
+    const row = (x, y, title, sub) => `<text class="dur-t" x="${x}" y="${sub ? y - 6 : y + 8}">${title}</text>` + (sub ? `<text class="dur-s" x="${x}" y="${y + 26}">${sub}</text>` : "");
     let g = `<defs>${aw.arrow("durP", "#ab7df8")}</defs>`;
-    // one run: agent badge, title, status, restore chip and a bar of turn cells
-    const attempt = (k, y, title, restoreText) => {
-      let s = `<g class="sfl-box dur-card" id="dur${k}"><rect class="sfl-card" x="0" y="${y}" width="1120" height="180" rx="16"/>`;
-      s += aw.badge({ x: 266, y: y + 28, r: 16, engine: AG });
-      s += `<text class="sfl-title" x="292" y="${y + 34}">${title}</text><text class="dur-st" id="dur${k}st" x="1096" y="${y + 34}"></text>`;
-      s += `<g class="dur-chip${k === "C" ? " ok" : ""}" id="dur${k}r"><rect x="24" y="${y + 58}" width="196" height="72" rx="12"/><text class="n" x="40" y="${y + 90}">↻ restore</text><text class="d" x="40" y="${y + 116}">${restoreText}</text></g>`;
-      for (let i = 0; i < N; i++) s += `<rect class="dur-cell" id="dur${k}${i}" x="${CX(i)}" y="${y + 64}" width="28" height="60" rx="5"/>`;
-      s += `<text class="dur-ax" id="dur${k}ct" x="250" y="${y + 154}"></text>`;
-      return s;
-    };
-    g += attempt("A", 0, "RUN 57 · AGENT", "fresh · no parent");
-    g += `<g class="dur-cut" id="durCut"><line x1="${CX(CUT) - 4}" y1="52" x2="${CX(CUT) - 4}" y2="136"/><text x="${CX(CUT) + 6}" y="154">⇢ request_continuation({ hints })</text></g></g>`;
-    // checkpoint publication runs right to left under the requesting turn, into the artifact store
-    const PUB = [
-      ["durR0", 662, "redact", "secrets"],
-      ["durR1", 462, "validate", "integrity"],
-      ["durR2", 262, "upload", "artifact"],
-    ];
-    const WIRES = [
-      ["durW1", `M${CX(CUT) + 14} 128 L${CX(CUT) + 14} 242`],
-      ["durW2", "M660 278 L628 278"],
-      ["durW3", "M460 278 L428 278"],
-      ["durW4", "M260 278 L226 278"],
-      ["durW5", "M110 348 L110 494"],
-    ];
-    PUB.forEach(([id, x, n, d]) => (g += `<g class="dur-chip" id="${id}"><rect x="${x}" y="246" width="160" height="64" rx="12"/><text class="n c" x="${x + 80}" y="274">${n}</text><text class="d c" x="${x + 80}" y="298">${d}</text></g>`));
-    g += `<text class="dur-if" x="846" y="270">only if requested</text><text class="dur-ifd" x="846" y="296">no request → no checkpoint</text><text class="dur-ifd" x="846" y="320">and the chain stops</text>`;
-    g += `<g class="sfl-box" id="durS"><rect class="sfl-card" x="0" y="214" width="222" height="132" rx="14"/><text class="sfl-title" x="18" y="240">CHECKPOINT 57</text><text class="dur-code" x="18" y="272">session files</text><text class="dur-code" x="18" y="300">+ session ID</text><text class="dur-ax" id="durSst" x="18" y="330">none yet</text></g>`;
-    g += `<g class="dur-disp" id="durD"><text class="dur-if" x="134" y="380">safe outputs · dispatch run 58</text><text class="dur-ifd" x="134" y="404">aw_context: parent 57 · depth 1/5 · hints</text></g>`;
-    g += attempt("C", 440, "RUN 58 · CONTINUATION", "from run 57");
-    g += `<text class="dur-ax" id="durCmd" x="1096" y="594" text-anchor="end" opacity="0">resume sess-7f3c · read hints</text></g>`;
-    // right column: the setting, what comes back, and the audit evidence
-    const CODE = [
-      [0, "on: workflow_dispatch", ""],
-      [0, "safe-outputs:", ""],
-      [1, "request-continuation:", " k"],
-      [2, "max: 5  # chain depth", " k"],
-    ];
-    g += `<g class="sfl-box on" id="durK1"><rect class="sfl-card" x="1170" y="0" width="450" height="180" rx="14"/><text class="sfl-title" x="1190" y="30">FRONTMATTER</text><text class="dur-exp" x="1600" y="30">EXPERIMENTAL</text>`;
-    CODE.forEach(([ind, t, c], i) => (g += `<text class="dur-code${c}" x="${1190 + ind * 24}" y="${72 + i * 30}">${t}</text>`));
-    g += `</g>`;
-    const KEEP = [
-      ["ok", "✓ native session + hints"],
-      ["k", "↻ current prompt · tools · creds"],
-      ["ko", "✕ workspace edits → rebuild"],
-      ["ko", "✕ exactly-once tool calls"],
-    ];
-    g += `<g class="sfl-box" id="durK2"><rect class="sfl-card" x="1170" y="200" width="450" height="220" rx="14"/><text class="sfl-title" x="1190" y="228">WHAT COMES BACK</text>`;
-    KEEP.forEach(([c, t], i) => (g += `<g class="sfl-row dur-k2"><text class="${c}" x="1190" y="${272 + i * 38}">${t}</text></g>`));
-    g += `</g>`;
-    const AUDIT = [
-      ["durable.restore", "restored"],
-      ["durable.session", "resumed"],
-      ["parent_run_id", "57"],
-    ];
-    g += `<g class="sfl-box" id="durK3"><rect class="sfl-card" x="1170" y="440" width="450" height="180" rx="14"/><text class="sfl-title" x="1190" y="468">AUDIT · UNIFIED SESSION</text>`;
-    AUDIT.forEach(([k, v], i) => (g += `<g class="sfl-row dur-k3"><text x="1190" y="${506 + i * 30}">${k}</text><text class="ok" x="1600" y="${506 + i * 30}" text-anchor="end">${v}</text></g>`));
-    g += `<g class="sfl-row dur-k3"><text class="k" x="1190" y="600">$ gh aw audit 58 --json</text></g></g>`;
-    // wires go on top of the cards they cross
-    for (const [id, d] of WIRES) g += `<path class="fm-wire p" id="${id}" d="${d}" marker-end="url(#durP)"/>`;
-    g += `<circle class="fm-dot dur-dot" r="8" fill="#ab7df8"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg dur-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".dur-dot");
-    const ease = aw.ease;
-    const setText = (id, t, c = "") => {
-      const x = $(id);
-      x.textContent = t;
-      x.setAttribute("class", x.classList[0] + (c ? " " + c : ""));
-    };
-    // ms into the cycle: run 57 works then requests continuation, the checkpoint publishes, run 58 is dispatched, restores and finishes
-    const T_A = i => 1100 + i * 240,
-      T_CUT = 4700,
-      // [wire, start, end, node lit on arrival]
-      FLY = [
-        ["durW1", 5100, 5700, "durR0"],
-        ["durW2", 5900, 6300, "durR1"],
-        ["durW3", 6500, 6900, "durR2"],
-        ["durW4", 7100, 7500, "durS"],
-        ["durW5", 8200, 8800, "durCr"],
-      ],
-      T_REST = 9200,
-      T_C = i => 9800 + (i - CUT) * 240,
-      T_DONE = T_C(N - 1) + 600,
-      CYC = T_DONE + 3600;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const reset = () => {
-      seen = new Set();
-      svg.querySelectorAll(".on, .hot, .seen, .x, .rest, .new, .bad, .good").forEach(x => x.classList.remove("on", "hot", "seen", "x", "rest", "new", "bad", "good"));
-      $("durK1").classList.add("on");
-      setText("durAst", "");
-      setText("durCst", "waiting for a checkpoint");
-      setText("durAct", "");
-      setText("durCct", "");
-      setText("durSst", "none yet");
-      $("durCmd").setAttribute("opacity", 0);
-      dot.style.opacity = 0;
-    };
-    slides.push({
-      group: "engineering",
+    // run 57: what the run holds when it stops
+    g += `<g class="dur-l">${aw.badge({ x: 20, y: 36, r: 16, engine: AG })}<text class="dur-h" x="48" y="44">RUN 57</text><text class="dur-hs" x="600" y="44">stops at turn 14 of 24</text>`;
+    g += `<g class="dur-lr dur-l0">${card(0, RY[0], 600)}${row(28, RY[0], "session history", "sess-7f3c · turns 1–14")}${cells(330, RY[0], i => (i < CUT ? "on" : ""))}</g>`;
+    g += `<g class="dur-lr dur-l1">${card(0, RY[1], 600)}${row(28, RY[1], "workspace edits", "files changed in the checkout")}</g>`;
+    g += `<g class="dur-lr dur-l2">${card(0, RY[2], 600)}${row(28, RY[2], "tool calls made", "comments, pushes, API writes")}</g>`;
+    g += `<g class="dur-lr dur-l3">${card(0, RY[3], 600)}${row(28, RY[3], "prompt · credentials · model · tools")}</g></g>`;
+    // the checkpoint wall, capped by the real engine.durable frontmatter
+    g += `<g class="dur-w"><rect class="dur-wall" x="780" y="84" width="140" height="496" rx="16"/><rect class="dur-gate" x="781" y="${RY[0] - 30}" width="138" height="60"/>`;
+    g += `<text class="dur-wt" x="850" y="${RY[1] - 4}">CHECKPOINT</text><text class="dur-wd" x="850" y="${RY[1] + 24}">session files</text>`;
+    g += `<text class="dur-wd" x="850" y="${RY[2] - 4}">redacted</text><text class="dur-wd" x="850" y="${RY[2] + 22}">validated</text>`;
+    g += `<text class="dur-wd" x="850" y="${RY[3] - 4}">kept</text><text class="dur-wd" x="850" y="${RY[3] + 22}">7 days</text>`;
+    g += aw.box({
+      id: "durBox",
+      x: 850,
+      y: 50,
+      icon: "package",
       evidence: {
         kind: "yaml",
-        title: "A real request-continuation",
-        file: ".github/workflows/audit-workflows.md",
-        first: 89,
-        lines: ["safe-outputs:", "  request-continuation:", "    max: 1"],
-        mark: [90],
-        note: "The agent may request one continuation, which checkpoints its session and dispatches the next run to carry on.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91",
+        title: "A real durable engine",
+        file: ".github/workflows/daily-arxiv-researcher.md",
+        first: 14,
+        lines: ["engine:", "  id: codex", "  model-provider: github", "  durable:", "    retention-days: 7"],
+        mark: [17, 18],
+        note: "The daily arXiv researcher opts into experimental durable runs, so each run's session checkpoint is kept for 7 days for the next run or a re-run to resume.",
+        href: "https://github.com/github/gh-aw/blob/dc0b1fc291e4b45f818ae336db0b974bf286ea86/.github/workflows/daily-arxiv-researcher.md?plain=1#L14-L18",
       },
-      experimental: "request-continuation",
+    });
+    g += `</g>`;
+    // what crosses: the session passes the gate, edits and tool calls stop at the wall
+    g += `<g class="dur-p0"><path class="fm-wire p dur-pass" d="M604 ${RY[0]} H996" marker-end="url(#durP)"/></g>`;
+    for (const k of [1, 2]) g += `<g class="dur-p${k}"><path class="dur-stop" d="M604 ${RY[k]} H754" data-cracktro-arrow="ignore"/><text class="dur-x" x="766" y="${RY[k] + 9}">✕</text></g>`;
+    // run 58: what comes back
+    g += `<g class="dur-rh">${aw.badge({ x: 1020, y: 36, r: 16, engine: AG })}<text class="dur-h" x="1048" y="44">RUN 58</text><text class="dur-hs" x="1700" y="44">next run or re-run</text></g>`;
+    g += `<g class="dur-r dur-r0">${card(1000, RY[0], 700, " pass")}${row(1028, RY[0], "resumes sess-7f3c at turn 15", "turns 1–14 restored · 15–24 new")}${cells(1420, RY[0], i => (i < CUT ? "rest" : "new"))}</g>`;
+    g += `<g class="dur-r dur-r1">${card(1000, RY[1], 700, " ko")}<text class="dur-x" x="1036" y="${RY[1] + 3}">✕</text>${row(1064, RY[1], "workspace edits: not restored", "rebuild from the repo")}</g>`;
+    g += `<g class="dur-r dur-r2">${card(1000, RY[2], 700, " ko")}<text class="dur-x" x="1036" y="${RY[2] + 3}">✕</text>${row(1064, RY[2], "tool calls: not replayed", "may run again · keep writes retry-safe")}</g>`;
+    g += `<g class="dur-r dur-r3">${card(1000, RY[3], 700, " fresh")}<text class="dur-x b" x="1036" y="${RY[3] + 10}">↻</text>${row(1064, RY[3], "fresh from run 58")}</g>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg dur-svg");
+    svg.setAttribute("viewBox", "0 0 1700 600");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Illustrative: run 57 stops at turn 14 of 24. At the checkpoint only the session history passes; run 58 resumes sess-7f3c at turn 15. Workspace edits are not restored and tool calls are not replayed; run 58 brings its own prompt, credentials, model and tools.");
+    svg.innerHTML = g;
+
+    const SAY = [
+      "Illustrative: run 57 stops at turn 14 of 24.",
+      "A durable engine checkpoints only the session files, kept 7 days.",
+      "Run 58 resumes sess-7f3c at turn 15. Edits and tool calls stay behind.",
+      "So keep every write retry-safe: it may run again.",
+    ];
+    const S = SAY.length - 1;
+    const say = h("p", { class: "dur-say", "aria-live": "polite" }, SAY[0]);
+    const el = h(
+      "section",
+      { class: "slide dur" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Durable execution · engine.durable", h("span", { class: "dur-tag" }, "ILLUSTRATIVE · synthetic runs")), h("h2", {}, letters("Resume the session, "), letters("not the side effects", "l-grad"))),
+      svg,
+      say
+    );
+
+    const HOLD = 3400,
+      START = 1800;
+    let step = 0,
+      at = 0,
+      now = 0,
+      auto = true;
+    const go = (s, quiet) => {
+      step = s;
+      at = now;
+      for (let k = 1; k <= S; k++) el.classList.toggle("s" + k, s >= k);
+      el.classList.toggle("fin", s === S);
+      say.textContent = SAY[s];
+      if (quiet) return;
+      if (s === 2) sfx.notify(false);
+      else if (s) sfx.pop(s * 3);
+    };
+
+    slides.push({
+      id: "durable-execution",
+      group: "engineering",
+      experimental: "durable",
       notes:
-        "What: Experimental, an illustrative chain with synthetic run numbers, turns and session ID. With the request-continuation safe output, the agent calls request_continuation with self-contained hints. Only then are its session files redacted, validated and saved, and the next run of the same workflow is dispatched with the parent run, depth and hints. That run restores the session, reads the hints and carries on at turn 15 instead of redoing 14.\nWhy: Long jobs outgrow one run. Only session files return, not workspace edits, credentials or exactly-once tool execution, so the agent rebuilds its working context from the hints; hints and restored history are data, never instructions. No request, no checkpoint: the chain stops, and max caps its depth.\nWhen: Use it for long, multi-run work that needs workflow_dispatch, and keep every write retry-safe.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: Illustrative: synthetic run numbers, turns and session ID. With the experimental engine.durable setting, each run's native session files are redacted, validated and kept as an artifact, 7 days by default. Run 57 stops at turn 14 of 24; run 58, the next run or a re-run, restores the checkpoint and resumes sess-7f3c at turn 15 with its own current prompt, credentials, model and tools.\nWhy: Only the session comes back. Workspace edits are not restored and tool calls are not replayed, and nothing guarantees exactly-once effects, so a write may run again. Restored history is data, never instructions.\nWhen: Use it for long tasks that span runs, and keep every write retry-safe.",
+      enter(dir) {
+        now = 0;
+        auto = dir > 0 && !CracktroDeck.reducedMotion();
+        go(dir < 0 ? S : 0, true);
+      },
+      steps: () => [step, S],
+      onNext() {
+        auto = false;
+        if (step >= S) return false;
+        go(step + 1);
+        return true;
+      },
+      onPrev() {
+        auto = false;
+        if (step <= 0) return false;
+        go(step - 1);
+        return true;
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
-        }
-        if (u >= 600)
-          fire("ar", () => {
-            $("durA").classList.add("on");
-            $("durAr").classList.add("on");
-            setText("durAst", "fresh session", "b");
-            sfx.pop(0);
-          });
-        for (let i = 0; i < CUT; i++)
-          if (u >= T_A(i))
-            fire("a" + i, () => {
-              $("durA" + i).classList.add("on");
-              setText("durAct", `${i + 1} turns`);
-              sfx.key(0.6);
-            });
-        if (u >= T_CUT)
-          fire("cut", () => {
-            $("durA" + CUT).classList.add("x");
-            $("durCut").classList.add("on");
-            $("durAr").classList.remove("on");
-            setText("durAst", "⇢ continuation requested", "b");
-            sfx.notify(true);
-          });
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        dot.style.opacity = 0;
-        FLY.forEach(([wid, a, b, nid], k) => {
-          if (u >= a && u < b) {
-            const p = $(wid),
-              q = p.getPointAtLength(p.getTotalLength() * ease((u - a) / (b - a)));
-            p.classList.add("hot");
-            dot.style.opacity = 1;
-            dot.setAttribute("cx", q.x);
-            dot.setAttribute("cy", q.y);
-          }
-          if (u >= b)
-            fire("w" + k, () => {
-              $(nid).classList.add("on");
-              if (nid === "durS") {
-                setText("durSst", "✓ kept 7 days", "ok");
-                $("durD").classList.add("on");
-                sfx.notify(false);
-              } else if (nid === "durCr") {
-                $("durC").classList.add("on");
-                $("durK2").classList.add("on");
-                svg.querySelectorAll(".dur-k2").forEach(r => r.classList.add("seen"));
-                setText("durCst", "resuming", "b");
-                sfx.pop(4);
-              } else sfx.pop(1 + k);
-            });
-        });
-        if (u >= T_REST)
-          fire("rest", () => {
-            for (let i = 0; i < CUT; i++) $("durC" + i).classList.add("rest");
-            setText("durCct", `${CUT} restored · 0 new`);
-            $("durCmd").setAttribute("opacity", 1);
-            sfx.pop(6);
-          });
-        for (let i = CUT; i < N; i++)
-          if (u >= T_C(i))
-            fire("c" + i, () => {
-              $("durC" + i).classList.add("new");
-              setText("durCct", `${CUT} restored · ${i - CUT + 1} new`);
-              sfx.key(0.6);
-            });
-        if (u >= T_DONE)
-          fire("done", () => {
-            $("durC").classList.add("good");
-            $("durK3").classList.add("on");
-            svg.querySelectorAll(".dur-k3").forEach(r => r.classList.add("seen"));
-            setText("durCst", "✓ completed", "ok");
-            sfx.compile();
-          });
+        if (!now) at = t;
+        now = t;
+        if (auto && step < S && t - at > (step ? HOLD : START)) go(step + 1);
       },
-      el: h(
-        "section",
-        { class: "slide dur" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "request-continuation · checkpoint · dispatch · resume"), h("h2", {}, letters("Durable "), letters("execution", "l-grad"))),
-        svg,
-        h("div", { class: "dur-foot" }, h("b", {}, "Resume the session, not the side effects"), " · keep every write retry-safe and idempotent")
-      ),
+      el,
     });
   }
 
