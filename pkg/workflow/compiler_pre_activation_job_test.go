@@ -188,8 +188,7 @@ func TestApplyPreActivationIfConditionGuards(t *testing.T) {
 	t.Run("combines label and comment-author guards when eligible", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Triggers: TriggerSummary{LabelNames: []string{"bug"}},
-			Triggers: TriggerSummary{YAML: "issue_comment:\n  types: [created]\n"},
+			Triggers: TriggerSummary{LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n"},
 			Slices:   FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]"}}},
 		}
 
@@ -240,8 +239,7 @@ func TestBuildPreActivationJob(t *testing.T) {
 	data := &WorkflowData{
 		Name:     "pre-activation unit test",
 		If:       "github.ref == 'refs/heads/main'",
-		Triggers: TriggerSummary{LabelNames: []string{"bug"}},
-		Triggers: TriggerSummary{YAML: "issue_comment:\n  types: [created]\n"},
+		Triggers: TriggerSummary{LabelNames: []string{"bug"}, YAML: "issue_comment:\n  types: [created]\n"},
 		Slices: FeatureSlices{
 			TriggerAccess: triggeraccess.Config{
 				Bots: []string{"dependabot[bot]"},

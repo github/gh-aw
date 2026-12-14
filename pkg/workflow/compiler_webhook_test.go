@@ -46,6 +46,8 @@ func TestCompileWebhookTriggers(t *testing.T) {
 	require.Len(t, data.Connectors.WebhookSubscriptions, 1)
 	var triggers map[string]any
 	require.NoError(t, yaml.Unmarshal([]byte(data.Triggers.YAML), &triggers))
+	assert.Contains(t, data.Triggers.Names, "repository_dispatch")
+	assert.NotContains(t, data.Triggers.Names, "gateway-dispatch")
 	on := triggers["on"].(map[string]any)
 	assert.NotContains(t, on, "gateway")
 	assert.NotContains(t, on, "repos")
