@@ -151,16 +151,17 @@ func newMainEngineRun(data *WorkflowData,pins actionPinServices) *EngineRun {
 		applySafeOutputEnvToMap(run.safeOutputEnv,data)
 	}
 
-	func (run *EngineRun) cachedAllowedDomains()(string,bool){
-		if run==nil || run.allowedDomains==nil{return "",false}
-		return *run.allowedDomains,true
-	}
 	if data.EngineConfig!=nil{
 		cfg:=*data.EngineConfig
 		cfg.Env=maps.Clone(cfg.Env)
 		run.EngineConfig=&cfg
 	}
 	return run
+}
+
+func (run *EngineRun) cachedAllowedDomains()(string,bool){
+	if run==nil || run.allowedDomains==nil{return "",false}
+	return *run.allowedDomains,true
 }
 
 func (run *EngineRun) effectiveTools() *Tools {

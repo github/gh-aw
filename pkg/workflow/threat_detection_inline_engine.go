@@ -74,17 +74,6 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 					steps = append(steps, line+"\n")
 				}
 
-				// Inline Codex needs the proxy bootstrap, but never any agent MCP servers.
-				func (c *Compiler) generateDetectorCodexSetup(yaml *strings.Builder, codex *CodexEngine, run *EngineRun, inventory *WorkflowData) error {
-					pins:=c.pinServices()
-					run.Slices.Sandbox = sandboxWithGatewayDefaults(run)
-					images:=collectRunDockerImages(nil,run,inventory,c.actionMode,pins)
-					generateDownloadDockerImagesStep(yaml,images,string(run.Slices.WorkflowPolicy.DockerImagePullPolicy))
-					step,err:=codex.renderConfigurationStep(run,nil,false)
-					if err!=nil{return err}
-					for _,line:=range step{yaml.WriteString(line+"\n")}
-					return generateMCPGatewaySetupWithPins(yaml,nil,nil,codex,run,false,nil,pins)
-				}
 			}
 		} else {
 			threatLog.Printf("Failed to generate MCP setup for Codex detection; OpenAI proxy configuration may be incomplete: %v", err)
@@ -208,4 +197,16 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	}
 
 	return steps
+}
+
+// Inline Codex needs the proxy bootstrap, but never any agent MCP servers.
+func (c *Compiler) generateDetectorCodexSetup(yaml *strings.Builder, codex *CodexEngine, run *EngineRun, inventory *WorkflowData) error {
+	pins:=c.pinServices()
+	run.Slices.Sandbox = sandboxWithGatewayDefaults(run)
+	images:=collectRunDockerImages(nil,run,inventory,c.actionMode,pins)
+	generateDownloadDockerImagesStep(yaml,images,string(run.Slices.WorkflowPolicy.DockerImagePullPolicy))
+	step,err:=codex.renderConfigurationStep(run,nil,false)
+	if err!=nil{return err}
+	for _,line:=range step{yaml.WriteString(line+"\n")}
+	return generateMCPGatewaySetupWithPins(yaml,nil,nil,codex,run,false,nil,pins)
 }
