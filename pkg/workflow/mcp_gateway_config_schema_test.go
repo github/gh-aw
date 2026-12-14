@@ -63,7 +63,7 @@ mcp-servers:
 	})
 	require.NoError(t, compileMCPGatewayConfigSchema(t).Validate(payload))
 	gateway := requireObject(t, payload, "gateway")
-	require.Equal(t, float64(8080), gateway["port"])
+	require.InDelta(t, 8080, gateway["port"], 0)
 	require.Equal(t, "test-agent", gateway["agentId"])
 	servers := requireObject(t, payload, "mcpServers")
 	for _, name := range mounted {
