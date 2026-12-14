@@ -328,10 +328,10 @@ func (e *CodexEngine) getExecutionSteps(workflowData *WorkflowData, logFile stri
 }
 
 func (e *CodexEngine) codexModelEnvVar(workflowData *WorkflowData) string {
-	switch {
-	case workflowRunPhase(workflowData) == runPhaseEvals:
+	switch workflowRunPhase(workflowData) {
+	case runPhaseEvals:
 		return constants.EnvVarModelEvalsCodex
-	case isDetectionRun(workflowData):
+	case runPhaseDetection:
 		return constants.EnvVarModelDetectionCodex
 	default:
 		return constants.EnvVarModelAgentCodex

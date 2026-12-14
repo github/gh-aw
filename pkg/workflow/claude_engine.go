@@ -425,13 +425,13 @@ func (e *ClaudeEngine) buildClaudeCommandString(workflowData *WorkflowData, clau
 	// When model IS configured, ANTHROPIC_MODEL is set in the env block and the Claude CLI
 	// reads it natively — no --model flag in the shell command needed.
 	if !modelConfigured && !isModelRoutingUnconditional(workflowData) {
-		isDetectionJob := isDetectionRun(workflowData)
 		var modelEnvVar string
-		if workflowRunPhase(workflowData) == runPhaseEvals {
+		switch workflowRunPhase(workflowData) {
+		case runPhaseEvals:
 			modelEnvVar = constants.EnvVarModelEvalsClaude
-		} else if isDetectionJob {
+		case runPhaseDetection:
 			modelEnvVar = constants.EnvVarModelDetectionClaude
-		} else {
+		default:
 			modelEnvVar = constants.EnvVarModelAgentClaude
 		}
 		claudeCommand = fmt.Sprintf(`%s${%s:+ --model "$%s"}`, claudeCommand, modelEnvVar, modelEnvVar)
@@ -635,7 +635,7 @@ func applyClaudeModelEnvVars(env map[string]string, workflowData *WorkflowData) 
 		customHarness := workflowData.EngineConfig != nil && workflowData.EngineConfig.HarnessScript != ""
 		if phase == runPhaseEvals {
 			env[constants.EnvVarModelEvalsClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelEvalsClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
-		} else if phase == runPhaseDetection || isDetectionRun(workflowData) {
+		} else if phase == runPhaseDetection {
 			env[constants.EnvVarModelDetectionClaude] = compilerenv.BuildModelOverrideExpression(constants.EnvVarModelDetectionClaude, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
 		} else if isFirewallEnabled(workflowData) && apiProxySupportsModelSelector(workflowData) &&
 			(workflowData.EngineConfig == nil || !workflowData.EngineConfig.ModelCatalogDisabled) &&
@@ -649,7 +649,7 @@ func applyClaudeModelEnvVars(env map[string]string, workflowData *WorkflowData) 
 	var claudeModelVar string
 	if phase == runPhaseEvals {
 		claudeModelVar = constants.EnvVarModelEvalsClaude
-	} else if phase == runPhaseDetection || isDetectionRun(workflowData) {
+	} else if phase == runPhaseDetection {
 		claudeModelVar = constants.EnvVarModelDetectionClaude
 	} else {
 		claudeModelVar = constants.EnvVarModelAgentClaude

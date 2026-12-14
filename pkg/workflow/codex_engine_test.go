@@ -716,23 +716,21 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 
 	tests := []struct {
 		name             string
-		safeOutputs      *SafeOutputsConfig
+		isDetectionRun   bool
 		isEvalsRun       bool
 		expectedModelEnv string
 	}{
 		{
 			name:             "agent job uses agent model env var",
-			safeOutputs:      &SafeOutputsConfig{},
 			expectedModelEnv: constants.EnvVarModelAgentCodex,
 		},
 		{
 			name:             "detection job uses detection model env var",
-			safeOutputs:      nil,
+			isDetectionRun:   true,
 			expectedModelEnv: constants.EnvVarModelDetectionCodex,
 		},
 		{
 			name:             "evals job uses evals model env var",
-			safeOutputs:      nil,
 			isEvalsRun:       true,
 			expectedModelEnv: constants.EnvVarModelEvalsCodex,
 		},
@@ -751,8 +749,8 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 				Tools: map[string]any{
 					"bash": []any{"echo"},
 				},
-				SafeOutputs: tt.safeOutputs,
-				IsEvalsRun:  tt.isEvalsRun,
+				IsDetectionRun: tt.isDetectionRun,
+				IsEvalsRun:     tt.isEvalsRun,
 			}
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
