@@ -2,7 +2,8 @@
 // import_processor.go defines the public API and core types for the import processing system.
 // The import system is implemented across multiple focused modules:
 //   - import_bfs.go: BFS traversal core
-//   - import_field_extractor.go: Field extraction and result accumulation
+//   - import_extract_frontmatter.go: Markdown import preparation and validation
+//   - import_accumulator.go: Import result assembly
 //   - import_remote.go: Remote origin types and workflowspec parsing
 //   - import_cycle.go: Cycle detection
 //   - import_topological.go: Topological ordering
