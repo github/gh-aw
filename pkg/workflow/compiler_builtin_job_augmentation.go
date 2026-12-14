@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/typeutil"
 )
 
 func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
@@ -71,9 +70,9 @@ func (c *Compiler) applyBuiltinJobPreSteps(data *WorkflowData) error {
 			ensureBuiltinSetupContentsRead(job)
 		}
 
-		job.Steps = insertActivationStepsBeforeArtifactStaging(targetJobName, job.Steps, regularSteps)
-		job.Steps = insertPreStepsAtEarliestBoundary(job.Steps, preSteps, targetJobName == string(constants.ActivationJobName) && data.Slices.RunGating.Admission)
-		job.Steps = insertSetupStepsAtStart(job.Steps, setupSteps)
+		job.insertActivationStepsBeforeArtifactStaging(regularSteps)
+		job.insertPreStepsAtEarliestBoundary(preSteps, targetJobName == string(constants.ActivationJobName) && data.Slices.RunGating.Admission)
+		job.insertLegacySteps(0, setupSteps)
 		compilerJobsLog.Printf("Inserted %d setup-step(s), %d pre-step(s), and %d step(s) into built-in job '%s'", len(setupSteps), len(preSteps), len(regularSteps), targetJobName)
 	}
 
@@ -141,16 +140,13 @@ func (c *Compiler) extractOptionalBuiltinJobSteps(field, jobName string, configM
 	return steps, nil
 }
 
-func insertActivationStepsBeforeArtifactStaging(jobName string, steps []string, activationSteps []string) []string {
-	if len(activationSteps) == 0 {
-		return steps
-	}
-	if jobName != string(constants.ActivationJobName) {
-		return steps
+func (job *Job) insertActivationStepsBeforeArtifactStaging(activationSteps []string) {
+	if len(activationSteps) == 0 || job.Name != string(constants.ActivationJobName) {
+		return
 	}
 
-	insertIdx := len(steps)
-	for i, step := range steps {
+	insertIdx := len(job.Steps)
+	for i, step := range job.Steps {
 		if strings.Contains(step, "name: "+constants.ActivationStageAmbientFoldersStepName) ||
 			strings.Contains(step, "name: "+constants.ActivationUploadArtifactStepName) {
 			insertIdx = i
@@ -158,11 +154,7 @@ func insertActivationStepsBeforeArtifactStaging(jobName string, steps []string, 
 		}
 	}
 
-	result := make([]string, 0, typeutil.SafeAllocationCapacity(len(steps), len(activationSteps)))
-	result = append(result, steps[:insertIdx]...)
-	result = append(result, activationSteps...)
-	result = append(result, steps[insertIdx:]...)
-	return result
+	job.insertLegacySteps(insertIdx, activationSteps)
 }
 
 func normalizeBuiltinJobAlias(jobName string) string {

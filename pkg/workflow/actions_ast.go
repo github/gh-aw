@@ -53,7 +53,7 @@ func (jm *JobManager) resolveActions() error {
 			}
 			job.Outputs[string(key)] = rendered
 		}
-		if typed := original.Actions; typed != nil {
+		if typed := original.actionsContribution(); typed != nil {
 			if err := lowerActionsContribution(&job, typed, irJob.ID, resolved); err != nil {
 				return fmt.Errorf("lowering Actions workflow job %q: %w", name, err)
 			}
@@ -62,6 +62,7 @@ func (jm *JobManager) resolveActions() error {
 			}
 			job.Actions = nil
 		}
+		job.stepSlots = nil
 		if err := validateJobDefinition(&job); err != nil {
 			return err
 		}
@@ -69,6 +70,37 @@ func (jm *JobManager) resolveActions() error {
 	}
 	jm.jobs = lowered
 	return nil
+}
+
+func (job *Job) actionsContribution() *actions.Job {
+	if job.Actions != nil {
+		return job.Actions
+	}
+	for _, slot := range job.stepSlots {
+		if len(slot.steps) > 0 {
+			return &actions.Job{}
+		}
+	}
+	return nil
+}
+
+// Index and lower the same sequence so output references see the actual
+// producer order. Only split legacy YAML at occupied whole-step boundaries.
+func (job *Job) walkStepSlots(typed *actions.Job, visit func([]string, jobStepSlot) error) error {
+	start := 0
+	for _, slot := range job.stepSlots {
+		if len(slot.steps) == 0 {
+			continue
+		}
+		if slot.before < start || slot.before > len(job.Steps) {
+			return fmt.Errorf("job %q has invalid step slot %q at fragment %d", job.Name, slot.name, slot.before)
+		}
+		if err := visit(job.Steps[start:slot.before], slot); err != nil {
+			return err
+		}
+		start = slot.before
+	}
+	return visit(job.Steps[start:], jobStepSlot{steps: typed.Steps})
 }
 
 func jobToActions(original *Job) (*actions.Job, error) {
@@ -88,7 +120,7 @@ func jobToActions(original *Job) (*actions.Job, error) {
 		// typed consumers validate and depend on them.
 		job.Outputs[actions.OutputName(key)] = actions.Literal(value)
 	}
-	typed := original.Actions
+	typed := original.actionsContribution()
 	if typed == nil {
 		return job, nil
 	}
@@ -107,17 +139,20 @@ func jobToActions(original *Job) (*actions.Job, error) {
 		}
 		job.Outputs[key] = value
 	}
-	if len(original.Steps) > 0 {
+	err := original.walkStepSlots(typed, func(legacy []string, slot jobStepSlot) error {
 		var steps []map[string]any
-		if err := yaml.Unmarshal([]byte(strings.Join(original.Steps, "")), &steps); err != nil {
-			return nil, fmt.Errorf("indexing legacy steps in job %q: %w", name, err)
+		if len(legacy) > 0 {
+			if err := yaml.Unmarshal([]byte(strings.Join(legacy, "")), &steps); err != nil {
+				return fmt.Errorf("indexing legacy steps in job %q: %w", name, err)
+			}
 		}
 		for _, fields := range steps {
 			job.Steps = append(job.Steps, actions.RawStep{Fields: fields})
 		}
-	}
-	job.Steps = append(job.Steps, typed.Steps...)
-	return job, nil
+		job.Steps = append(job.Steps, slot.steps...)
+		return nil
+	})
+	return job, err
 }
 
 func copyEnclosingJobSettings(job *actions.Job, original *Job, typed *actions.Job) {
@@ -196,18 +231,26 @@ func lowerActionsContribution(job *Job, typed *actions.Job, id actions.JobID, re
 		}
 		job.Env[key] = rendered
 	}
-	job.Steps = slices.Clone(job.Steps)
-	for _, step := range typed.Steps {
-		fields, err := actions.LowerStep(step, id, resolved)
-		if err != nil {
-			return err
+	var steps []string
+	err := job.walkStepSlots(typed, func(legacy []string, slot jobStepSlot) error {
+		steps = append(steps, legacy...)
+		for _, step := range slot.steps {
+			fields, err := actions.LowerStep(step, id, resolved)
+			if err != nil {
+				return err
+			}
+			rendered, err := convertStepToYAML(fields, slot.fieldOrder)
+			if err != nil {
+				return err
+			}
+			steps = append(steps, rendered)
 		}
-		rendered, err := ConvertStepToYAML(fields)
-		if err != nil {
-			return err
-		}
-		job.Steps = append(job.Steps, rendered)
+		return nil
+	})
+	if err != nil {
+		return err
 	}
+	job.Steps = steps
 	return nil
 }
 

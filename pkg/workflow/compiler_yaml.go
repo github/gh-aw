@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var compilerYamlLog = logger.New("workflow:compiler_yaml")
@@ -20,7 +21,7 @@ var compilerYamlLog = logger.New("workflow:compiler_yaml")
 const maxActivationMetadataBytes = 4 * 1024 * 1024
 const activationMetadataChunkSize = 16000
 const activationMetadataFile = "${{ runner.temp }}/gh-aw-markdown-metadata.json"
-const awInfoStepEnvAnchor = "        id: generate_aw_info\n        env:\n"
+const activationRunInfoSlot = "activation-run-info"
 
 // Embed after job construction so rewritten prompt sources are included. Only
 // the step generating run info reads the catalog, and it needs no callee
@@ -44,29 +45,32 @@ func (c *Compiler) embedActivationMarkdownMetadata(metadata *GHAWMarkdownMetadat
 	if len(payload) > maxActivationMetadataBytes {
 		return fmt.Errorf("activation Markdown metadata exceeds the %d-byte limit; reduce the workflow's agent metadata", maxActivationMetadataBytes)
 	}
-	stepIndex := slices.IndexFunc(activation.Steps, func(step string) bool { return strings.Contains(step, awInfoStepEnvAnchor) })
-	if stepIndex < 0 || stepIndex >= len(activation.Steps) {
+	runInfo := activation.stepSlot(activationRunInfoSlot)
+	if runInfo == nil || runInfo.before < 0 || runInfo.before >= len(activation.Steps) {
 		return errors.New("activation run info step missing: cannot embed Markdown metadata")
 	}
-	step := &activation.Steps[stepIndex]
+	header := &activation.Steps[runInfo.before]
 	env := "          GH_AW_INFO_MARKDOWN_METADATA: '" + payload + "'\n"
 	if len(payload) > activationMetadataChunkSize {
 		// Keep both run strings and environment entries below runner limits.
 		env = "          GH_AW_INFO_MARKDOWN_METADATA_FILE: " + activationMetadataFile + "\n"
-		var steps []string
+		// Chunks precede even setup, with shell before run in existing locks.
+		chunks := jobStepSlot{name: "activation-metadata-chunks", fieldOrder: []string{"name", "shell", "run"}}
 		for offset := 0; offset < len(payload); offset += activationMetadataChunkSize {
 			chunk := payload[offset:min(offset+activationMetadataChunkSize, len(payload))]
 			redirect := ">>"
 			if offset == 0 {
 				redirect = ">"
 			}
-			steps = append(steps, fmt.Sprintf("      - name: Write activation metadata chunk %d\n        shell: bash\n        run: |\n          printf '%%s' '%s' %s \"$RUNNER_TEMP/gh-aw-markdown-metadata.json\"\n", offset/activationMetadataChunkSize+1, chunk, redirect))
+			chunks.steps = append(chunks.steps, actions.RunStep{
+				StepOptions: actions.StepOptions{Name: fmt.Sprintf("Write activation metadata chunk %d", offset/activationMetadataChunkSize+1)},
+				Shell:       "bash",
+				Run:         fmt.Sprintf("printf '%%s' '%s' %s \"$RUNNER_TEMP/gh-aw-markdown-metadata.json\"\n", chunk, redirect),
+			})
 		}
-		*step = strings.Replace(*step, awInfoStepEnvAnchor, awInfoStepEnvAnchor+env, 1)
-		activation.Steps = append(steps, activation.Steps...)
-		return nil
+		activation.stepSlots = slices.Insert(activation.stepSlots, 0, chunks)
 	}
-	*step = strings.Replace(*step, awInfoStepEnvAnchor, awInfoStepEnvAnchor+env, 1)
+	*header += env
 	return nil
 }
 
@@ -123,6 +127,7 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	if err := c.validateDryRunEffects(data); err != nil {
 		return err
 	}
+	metadataSource := data
 	data, err := c.prepareDryRunWorkflowData(data)
 	if err != nil {
 		return err
@@ -146,6 +151,11 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 		return fmt.Errorf("job dependency validation expected each needs entry to reference an existing job id (for example, needs: build): %w", err)
 	}
 
+	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(metadataSource)
+	c.compileState.compiledMarkdownMetadata = fullMetadata
+	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
+		return err
+	}
 	if err := c.jobManager.resolveActions(); err != nil {
 		return fmt.Errorf("resolving GitHub Actions workflow: %w", err)
 	}
@@ -384,11 +394,6 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// Build all jobs and validate dependencies
 	if err := c.buildJobsAndValidate(data, markdownPath); err != nil {
 		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
-	}
-	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(data)
-	c.compileState.compiledMarkdownMetadata = fullMetadata
-	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
-		return "", nil, nil, err
 	}
 	repoConfig, err = resolvedArtifactRetentionConfigWithPins(repoConfig, data, c.pinServices())
 	if err != nil {

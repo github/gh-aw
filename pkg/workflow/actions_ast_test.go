@@ -45,6 +45,47 @@ func TestActionsASTDerivesAndLowers(t *testing.T) {
 	assert.Equal(t, content, renderActionsASTJobs(jm), "lowering is idempotent")
 }
 
+func TestActionsASTOrderedStepSlots(t *testing.T) {
+	jm := NewJobManager()
+	job := &Job{
+		Name: "build", RunsOn: "runs-on: ubuntu-latest",
+		Steps: []string{"      - name: Legacy\n", "        run: echo one # keep\n", "      - run: echo two\n"},
+		stepSlots: []jobStepSlot{
+			{name: "start"},
+			{name: "middle", before: 2},
+		},
+		Actions: &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
+	}
+	job.stepSlot("middle").steps = []actions.Step{actions.RunStep{Run: "echo a"}, actions.RunStep{Run: "echo b"}}
+	job.stepSlot("start").steps = []actions.Step{actions.RunStep{Run: "echo first"}}
+	require.NoError(t, jm.AddJob(job))
+	require.NoError(t, jm.resolveActions())
+	got, _ := jm.GetJob("build")
+	require.Equal(t, "      - run: echo first\n      - name: Legacy\n        run: echo one # keep\n"+
+		"      - run: echo a\n      - run: echo b\n      - run: echo two\n      - run: echo last\n", strings.Join(got.Steps, ""))
+	require.NoError(t, jm.resolveActions())
+	again, _ := jm.GetJob("build")
+	require.Equal(t, got.Steps, again.Steps)
+}
+
+func TestActionsASTStepSlotRejectsForwardReference(t *testing.T) {
+	jm := NewJobManager()
+	consumer := actions.RunStep{Run: "echo ok", StepOptions: actions.StepOptions{
+		Env: map[string]actions.Expression{"VALUE": actions.OutputRef{Job: "build", Step: "producer", Name: "value"}},
+	}}
+	producer := actions.RunStep{Run: "echo ready", StepOptions: actions.StepOptions{
+		ID: "producer", Outputs: []actions.OutputDecl{{Name: "value"}},
+	}}
+	require.NoError(t, jm.AddJob(&Job{
+		Name: "build", RunsOn: "runs-on: ubuntu-latest", Steps: []string{"      - run: echo legacy\n"},
+		stepSlots: []jobStepSlot{
+			{name: "before", steps: []actions.Step{consumer}},
+			{name: "after", before: 1, steps: []actions.Step{producer}},
+		},
+	}))
+	require.ErrorContains(t, jm.resolveActions(), "before it runs")
+}
+
 func TestActionsASTLegacyOutputAndCondition(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{Name: "safe_outputs", Outputs: map[string]string{

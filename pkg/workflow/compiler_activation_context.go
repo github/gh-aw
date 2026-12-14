@@ -20,6 +20,7 @@ type activationJobBuildContext struct {
 	workflowRunRepoSafety  string
 	lockFilename           string
 	steps                  []string
+	runInfoSlot            jobStepSlot
 	outputs                map[string]string
 	engine                 CodingAgentEngine
 	hasReaction            bool
@@ -231,8 +232,9 @@ func (c *Compiler) addActivationEngineOutputs(ctx *activationJobBuildContext, en
 		}
 	}
 	var awInfoYAML strings.Builder
-	c.generateCreateAwInfo(&awInfoYAML, ctx.data, engine)
-	ctx.steps = append(ctx.steps, awInfoYAML.String())
+	envStart := c.generateCreateAwInfo(&awInfoYAML, ctx.data, engine)
+	ctx.runInfoSlot = jobStepSlot{name: activationRunInfoSlot, before: len(ctx.steps)}
+	ctx.steps = append(ctx.steps, awInfoYAML.String()[:envStart], awInfoYAML.String()[envStart:])
 	ctx.outputs["engine_id"] = "${{ steps.generate_aw_info.outputs.engine_id }}"
 	ctx.outputs["model"] = "${{ steps.generate_aw_info.outputs.model }}"
 	ctx.outputs["aw_context"] = "${{ steps.generate_aw_info.outputs.aw_context }}"

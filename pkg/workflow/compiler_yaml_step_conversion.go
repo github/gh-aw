@@ -67,9 +67,15 @@ func injectZizmorUnverifiedCreatorAnnotations(yamlStr string) string {
 // ConvertStepToYAML converts a step map to YAML string with proper indentation.
 // This is a shared utility function used by all engines and the compiler.
 func ConvertStepToYAML(stepMap map[string]any) (string, error) {
+	return convertStepToYAML(stepMap, nil)
+}
+
+func convertStepToYAML(stepMap map[string]any, fieldOrder []string) (string, error) {
 	stepConversionLog.Printf("Converting step to YAML: fields=%d", len(stepMap))
-	// Use OrderMapFields to get ordered MapSlice
-	orderedStep := OrderMapFields(stepMap, constants.PriorityStepFields)
+	if len(fieldOrder) == 0 {
+		fieldOrder = constants.PriorityStepFields
+	}
+	orderedStep := OrderMapFields(stepMap, fieldOrder)
 
 	// Wrap in array for step list format and marshal with proper options
 	yamlBytes, err := marshalYAMLWithOptions([]yaml.MapSlice{orderedStep}, DefaultMarshalOptions...)
