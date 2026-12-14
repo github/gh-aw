@@ -116,6 +116,7 @@ describe("create_issue", () => {
   });
 
   describe("initial native planning status", () => {
+    const draft = { id: 0, name: "Draft", category: "backlog" };
     const statuses = [
       { id: 1, name: "Backlog", category: "backlog" },
       { id: 2, name: "Todo", category: "planned" },
@@ -124,6 +125,7 @@ describe("create_issue", () => {
       { id: 5, name: "Done", category: "completed" },
       { id: 6, name: "Not planned", category: "not_planned" },
       { id: 7, name: "Duplicate", category: "duplicate" },
+      draft,
     ];
     const message = { title: "Native planning", body: "A new issue with an initial native planning status." };
 
@@ -146,6 +148,26 @@ describe("create_issue", () => {
       const handler = await main({ planning_status: 2, allowed_statuses: [1, "Todo"] });
       expect((await handler(message)).success).toBe(true);
       expect(mockGithub.rest.issues.create.mock.calls[0][0].status).toBe("Todo");
+    });
+
+    it("creates an open Draft using the configured name and records the verified zero ID", async () => {
+      const handler = await main({ planning_status: "Draft", allowed_statuses: ["draft"] });
+      expect(await handler(message)).toMatchObject({ success: true, after_state: { state: "open", planning_status: draft } });
+      expect(mockGithub.rest.issues.create).toHaveBeenCalledWith(expect.objectContaining({ status: "Draft", headers: { "X-GitHub-Api-Version": "2026-03-10" } }));
+    });
+
+    it("does not create an issue if the repository does not offer Draft", async () => {
+      mockGithub.request.mockResolvedValue({ data: statuses.filter(status => status !== draft) });
+      const handler = await main({ planning_status: "Draft" });
+      expect(await handler(message)).toMatchObject({ success: false, error: expect.stringContaining('Unknown planning status: "Draft"') });
+      expect(mockGithub.rest.issues.create).not.toHaveBeenCalled();
+    });
+
+    it("reports partial failure without retrying when GitHub creates the issue in Backlog instead of Draft", async () => {
+      mockGithub.rest.issues.create.mockResolvedValue({ data: { id: 100, number: 42, html_url: "https://github.com/test-owner/test-repo/issues/42", state: "open", status: statuses[0] } });
+      const handler = await main({ planning_status: "Draft" });
+      expect(await handler(message)).toMatchObject({ success: false, number: 42, error: expect.stringContaining("was created, but its planning status was not applied") });
+      expect(mockGithub.rest.issues.create).toHaveBeenCalledOnce();
     });
 
     it("matches the configured default and allowlist regardless of case and surrounding whitespace", async () => {

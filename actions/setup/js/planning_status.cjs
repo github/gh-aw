@@ -37,13 +37,15 @@ async function resolvePlanningStatus(client, owner, repo, selector, allowed = []
   const matches = data.filter(candidate => candidate && typeof candidate.name === "string" && matchesPlanningStatus(candidate, selector));
   if (matches.length > 1) throw new Error(`${ERR_VALIDATION}: Ambiguous planning status: ${JSON.stringify(selector)}; use a unique integer ID`);
   const status = matches[0];
-  if (!status || !Number.isSafeInteger(status.id) || status.id <= 0) throw new Error(`${ERR_VALIDATION}: Unknown planning status: ${JSON.stringify(selector)}`);
+  // The Draft preview uses REST ID zero; workflows select it by name.
+  const isDraft = status?.id === 0 && matchesPlanningStatus(status, "Draft") && status.category === "backlog";
+  if (!status || (!isDraft && (!Number.isSafeInteger(status.id) || status.id <= 0))) throw new Error(`${ERR_VALIDATION}: Unknown planning status: ${JSON.stringify(selector)}`);
   if (data.filter(candidate => candidate && typeof candidate.name === "string" && candidate.name.trim().toLowerCase() === status.name.trim().toLowerCase()).length !== 1) {
     throw new Error(`${ERR_VALIDATION}: Ambiguous planning status name: ${JSON.stringify(status.name)}; GitHub writes statuses by name`);
   }
   if (!OPEN_CATEGORIES.has(status.category) && !CLOSED_CATEGORIES.has(status.category)) throw new Error(`${ERR_API}: Unsupported planning status category: ${JSON.stringify(status.category)}`);
   if (allowed.length > 0 && !allowed.some(value => matchesPlanningStatus(status, value))) throw new Error(`${ERR_PERMISSION}: Planning status ${JSON.stringify(status.name)} is not in the allowed list`);
-  if (initial && !OPEN_CATEGORIES.has(status.category)) throw new Error(`${ERR_VALIDATION}: Initial planning status must belong to an open category (Backlog, Todo, In progress, or In review)`);
+  if (initial && !OPEN_CATEGORIES.has(status.category)) throw new Error(`${ERR_VALIDATION}: Initial planning status must belong to an open category (Draft, Backlog, Todo, In progress, or In review)`);
   return { id: status.id, name: status.name, category: status.category };
 }
 

@@ -4,6 +4,7 @@ const { main } = require("./set_issue_status.cjs");
 const { PLANNING_STATUS_HEADERS, resolvePlanningStatus } = require("./planning_status.cjs");
 const { extractCreatedItemFromResult } = require("./safe_output_manifest.cjs");
 const { buildSafeOutputExecutions } = require("./safe_output_execution.cjs");
+const draft = { id: 0, name: "Draft", category: "backlog" };
 const statuses = [
   { id: 1, name: "Backlog", category: "backlog" },
   { id: 2, name: "Todo", category: "planned" },
@@ -35,7 +36,7 @@ beforeEach(() => {
     },
     request: vi.fn(async (route, parameters) => {
       if (route.startsWith("GET ")) return { data: available };
-      const status = statuses.find(value => value.name === parameters.status);
+      const status = available.find(value => value.name === parameters.status);
       lastPatchedStatus = status;
       return { data: updated || { ...current, status, state: status.id > 4 ? "closed" : "open", state_reason: status.id > 4 ? status.category : null } };
     }),
@@ -109,7 +110,7 @@ describe("native planning status resolution", () => {
     await expect(resolvePlanningStatus(client, "owner", "repo", 2)).rejects.toThrow("Ambiguous");
   });
 
-  it.each([{}, [], [{ id: "2", name: "Todo", category: "planned" }], [{ id: 2, name: "Todo", category: "future" }]])("rejects malformed or unavailable discovery %j", async response => {
+  it.each([{}, [], [{ id: "2", name: "Todo", category: "planned" }], [{ id: 0, name: "Todo", category: "backlog" }], [{ id: 2, name: "Todo", category: "future" }]])("rejects malformed or unavailable discovery %j", async response => {
     available = response;
     await expect(resolvePlanningStatus(client, "owner", "repo", "Todo")).rejects.toThrow();
   });
@@ -127,6 +128,15 @@ describe("native planning status resolution", () => {
 });
 
 describe("set_issue_status", () => {
+  it("moves an open issue to Draft without changing its lifecycle state", async () => {
+    available = [draft, ...statuses];
+    expect(await handle({ status: " draft " }, { allowed: ["Draft"] })).toMatchObject({
+      success: true,
+      after_state: { state: "open", planning_status: draft },
+    });
+    expect(patches()[0][1]).toMatchObject({ status: "Draft" });
+  });
+
   it("uses canonical names on the documented REST route with the preview API version", async () => {
     const result = await handle({ status: 2 });
     expect(result).toMatchObject({

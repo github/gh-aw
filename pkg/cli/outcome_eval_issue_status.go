@@ -67,7 +67,7 @@ func loadNativeIssueDuplicate(ctx context.Context, repo string, number int) (str
 	repository := outcomeValue[map[string]any](data["repository"])
 	issue := outcomeValue[map[string]any](repository["issue"])
 	duplicate := outcomeValue[map[string]any](issue["duplicateOf"])
-	id, ok := nativeStatusID(duplicate["fullDatabaseId"])
+	id, ok := nativeStatusID(duplicate["fullDatabaseId"], 1)
 	if !ok {
 		return "", errors.New("native duplicate issue relationship is unavailable")
 	}
@@ -92,11 +92,15 @@ func nativeIssueStatusState(snapshot map[string]any, allowAbsent bool) (map[stri
 	if !ok {
 		return nil, false
 	}
-	id, ok := nativeStatusID(status["id"])
+	category := mutableString(status["category"])
+	minimumID := int64(1)
+	if category == "backlog" {
+		minimumID = 0 // The Draft preview uses REST ID zero.
+	}
+	id, ok := nativeStatusID(status["id"], minimumID)
 	if !ok {
 		return nil, false
 	}
-	category := mutableString(status["category"])
 	switch category {
 	case "backlog", "planned", "started":
 		if state != "open" {
@@ -111,7 +115,7 @@ func nativeIssueStatusState(snapshot map[string]any, allowAbsent bool) (map[stri
 		return nil, false
 	}
 	if category == "duplicate" {
-		duplicateID, ok := nativeStatusID(snapshot["duplicate_issue_id"])
+		duplicateID, ok := nativeStatusID(snapshot["duplicate_issue_id"], 1)
 		if !ok {
 			return nil, false
 		}
@@ -121,17 +125,17 @@ func nativeIssueStatusState(snapshot map[string]any, allowAbsent bool) (map[stri
 	return result, true
 }
 
-func nativeStatusID(raw any) (string, bool) {
+func nativeStatusID(raw any, minimum int64) (string, bool) {
+	const maxSafeInteger = 9007199254740991
 	value := mutableString(raw)
 	if number, ok := raw.(float64); ok {
-		const maxSafeInteger = 9007199254740991
-		if math.IsNaN(number) || math.IsInf(number, 0) || math.Trunc(number) != number || number <= 0 || number > maxSafeInteger {
+		if math.IsNaN(number) || math.IsInf(number, 0) || math.Trunc(number) != number || number < float64(minimum) || number > maxSafeInteger {
 			return "", false
 		}
 		value = strconv.FormatFloat(number, 'f', 0, 64)
 	}
 	id, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || id <= 0 || id > 9007199254740991 {
+	if err != nil || id < minimum || id > maxSafeInteger {
 		return "", false
 	}
 	return strconv.FormatInt(id, 10), true

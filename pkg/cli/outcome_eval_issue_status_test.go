@@ -22,6 +22,7 @@ func TestEvalSetIssueStatus(t *testing.T) {
 	}
 	before := snapshot(2, "Backlog", "backlog", "open", nil)
 	after := snapshot(4, "In progress", "started", "open", nil)
+	draft := snapshot(float64(0), "Draft", "backlog", "open", nil)
 	duplicate := snapshot(7, "Duplicate", "duplicate", "closed", "duplicate")
 	duplicate["duplicate_issue_id"] = 900
 	retargeted := snapshot(7, "Duplicate", "duplicate", "closed", "duplicate")
@@ -36,6 +37,10 @@ func TestEvalSetIssueStatus(t *testing.T) {
 		signal   string
 	}{
 		{"retained", after, before, after, nil, OutcomeStatusAccepted, "state_retained"},
+		{"draft retained", draft, before, draft, nil, OutcomeStatusAccepted, "state_retained"},
+		{"draft reverted to backlog", before, before, draft, nil, OutcomeStatusRejected, "state_reverted"},
+		{"draft moved to in progress", after, draft, after, nil, OutcomeStatusAccepted, "state_retained"},
+		{"zero ID outside backlog", snapshot(0, "In progress", "started", "open", nil), before, after, nil, OutcomeStatusError, ""},
 		{"renamed and JSON numeric ID", snapshot(float64(4), "Renamed", "started", "open", nil), before, after, nil, OutcomeStatusAccepted, "state_retained"},
 		{"reverted", before, before, after, nil, OutcomeStatusRejected, "state_reverted"},
 		{"replaced", snapshot(8, "In review", "started", "open", nil), before, after, nil, OutcomeStatusRejected, "state_replaced"},
@@ -113,7 +118,7 @@ func TestRetainedLifecycleIssueStatusSnapshots(t *testing.T) {
 func TestNativeStatusIDJSONRoundTripLargeInteger(t *testing.T) {
 	var raw any
 	require.NoError(t, json.Unmarshal([]byte("1234567890"), &raw))
-	id, ok := nativeStatusID(raw)
+	id, ok := nativeStatusID(raw, 1)
 	assert.True(t, ok)
 	assert.Equal(t, "1234567890", id)
 }

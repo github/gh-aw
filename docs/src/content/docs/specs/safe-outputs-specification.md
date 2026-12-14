@@ -6097,6 +6097,11 @@ accepted. The selected status MUST be included in the creation request, rather
 than creating first and attempting a separate transition. Existing behavior is
 unchanged when no initial planning status is requested.
 
+**Experimental Draft status**: Creation and status changes accept `Draft` by
+name when the repository exposes the native Draft status. REST status ID `0`
+is valid for the resolved Draft status in the `backlog` category, but is not
+accepted as a numeric selector. Draft does not change the issue's open state.
+
 **Compatibility**: `update-issue.status` continues to mean `open` or `closed`.
 Status writes require `issues: write`; discovery and current-state reads require
 `issues: read`. Repository preview enrollment, archived/locked restrictions,

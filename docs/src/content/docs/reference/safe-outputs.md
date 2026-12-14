@@ -334,6 +334,13 @@ issue, then includes it in the creation request. Unavailable preview support,
 unknown statuses, and disallowed statuses fail without creating an issue.
 Omitting both options preserves existing creation behavior.
 
+For experimental Draft issue support, set `planning-status: Draft` and, to
+restrict creation to drafts, `allowed-statuses: [Draft]`. Use the name `Draft`,
+not numeric ID `0`. Draft is an open repository issue status, not a private
+issue or a Projects draft item. The target repository and write token must
+support GitHub's Draft preview. Use `set-issue-status` with `status: Draft` to
+move an existing issue to Draft.
+
 GitHub can silently ignore an initial status if the token cannot set it. The
 handler verifies the response and reports failure with the created issue's
 identity if the requested status was not applied. The issue can therefore exist
