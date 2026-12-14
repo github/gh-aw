@@ -53,6 +53,9 @@ mcp-servers:
 	t.Setenv("MCP_GATEWAY_DOMAIN", "localhost")
 	t.Setenv("MCP_GATEWAY_AGENT_ID", "test-agent")
 	t.Setenv("MCP_GATEWAY_PAYLOAD_DIR", "/tmp/payloads")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "https://example.com/traces")
+	t.Setenv("GITHUB_AW_OTEL_TRACE_ID", "0123456789abcdef0123456789abcdef")
+	t.Setenv("GITHUB_AW_OTEL_PARENT_SPAN_ID", "0123456789abcdef")
 	expanded := reviewBatchMCPJSON(t, step)
 	payload := reviewBatchMCPResolve(t, expanded, step, map[string]string{
 		"${{ github.ref }}":    "refs/heads/main",
