@@ -51,8 +51,8 @@ func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *Work
 	frontmatter["on"] = on
 	displayOn := maps.Clone(on)
 	addDisplayImportedSkipSearchGates(displayOn, data)
-	data.On = c.extractTopLevelYAMLSection(map[string]any{"on": displayOn}, "on")
-	data.ParsedFrontmatter.On = on
+	data.Triggers.YAML = c.extractTopLevelYAMLSection(map[string]any{"on": displayOn}, "on")
+	data.Triggers.Names = TriggerNames(on)
 	return frontmatter, nil
 }
 

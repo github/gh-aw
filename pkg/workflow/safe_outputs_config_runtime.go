@@ -52,7 +52,7 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 	// For workflow_call relay workflows, inject the resolved platform repo and ref into the
 	// dispatch_workflow handler config so dispatch targets the host repo, not the caller's.
 	safeOutputs := data.SafeOutputs
-	if hasWorkflowCallTrigger(data.On) && safeOutputs.DispatchWorkflow != nil {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && safeOutputs.DispatchWorkflow != nil {
 		if safeOutputs.DispatchWorkflow.TargetRepoSlug == "" {
 			safeOutputs = safeOutputsWithDispatchTargetRepo(safeOutputs, activationTargetRepoExpr)
 			safeOutputsConfigLog.Print("Injecting target_repo into dispatch_workflow config for workflow_call relay")

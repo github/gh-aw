@@ -35,7 +35,7 @@ func (c *Compiler) resolveCommands(
 
 	workflowData.Slices.Commands = resolved
 	if resolved.HasAny() {
-		workflowData.On = ""
+		workflowData.Triggers.YAML = ""
 	}
 	return nil
 }

@@ -907,7 +907,7 @@ engine: copilot
 	require.NoError(t, err)
 	rawCronData, err := compiler.ParseWorkflowString(rawCronWorkflow, "raw-cron.md")
 	require.NoError(t, err)
-	assert.NotContains(t, rawCronData.On, "Friendly format:", "second parse must not inherit previous scheduleFriendlyFormats")
+	assert.NotContains(t, rawCronData.Triggers.YAML, "Friendly format:", "second parse must not inherit previous scheduleFriendlyFormats")
 
 	// 7. Long-lived caches, batch warnings, and workflowIdentifier stay intact.
 	assert.Same(t, actionCache, compiler.GetSharedActionCache(), "shared actionCache must persist across resets")

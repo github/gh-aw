@@ -712,11 +712,11 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
 			Name: "Test",
-			RawFrontmatter: map[string]any{
+			Triggers: summarizeTriggers(map[string]any{
 				"on": map[string]any{
 					"workflow_run": map[string]any{"workflows": []any{"CI"}},
 				},
-			},
+			}),
 		}
 		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		assert.Equal(t, "${{ github.event.workflow_run.head_sha }}", envVars["GH_AW_HEAD_SHA"])
@@ -726,11 +726,11 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
 			Name: "Test",
-			RawFrontmatter: map[string]any{
+			Triggers: summarizeTriggers(map[string]any{
 				"on": map[string]any{
 					"pull_request": map[string]any{"types": []any{"opened"}},
 				},
-			},
+			}),
 		}
 		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		assert.Equal(t, "${{ github.event.pull_request.head.sha }}", envVars["GH_AW_HEAD_SHA"])
@@ -740,11 +740,11 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
 			Name: "Test",
-			RawFrontmatter: map[string]any{
+			Triggers: summarizeTriggers(map[string]any{
 				"on": map[string]any{
 					"issues": map[string]any{"types": []any{"opened"}},
 				},
-			},
+			}),
 		}
 		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		_, hasHeadSHA := envVars["GH_AW_HEAD_SHA"]

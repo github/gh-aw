@@ -345,7 +345,7 @@ func limitConclusionIssuePermissions(data *WorkflowData, permissions *Permission
 	// annotations. PR lifecycle checks run for PR events, including callers of
 	// reusable workflows.
 	scopes := []PermissionScope{PermissionChecks}
-	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "workflow_call") && !addCommentHasKnownIssueTarget(data) {
+	if onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "workflow_call") && !addCommentHasKnownIssueTarget(data) {
 		scopes = append(scopes, PermissionIssues, PermissionPullRequests)
 	}
 	for _, scope := range scopes {

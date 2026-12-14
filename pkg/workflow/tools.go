@@ -3,6 +3,7 @@ package workflow
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,16 +21,17 @@ var toolsLog = logger.New("workflow:tools")
 func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error {
 	toolsLog.Printf("Applying defaults to workflow: name=%s, path=%s", data.Name, markdownPath)
 
-	isCommandTrigger := data.On == "" && data.Slices.Commands.HasAny()
+	isCommandTrigger := data.Triggers.YAML == "" && data.Slices.Commands.HasAny()
 
-	if data.On == "" {
+	if data.Triggers.YAML == "" {
 		if err := c.applyDefaultOnSection(data); err != nil {
 			return err
 		}
 	}
 
-	if c.trialMode && c.hasIssueTrigger(data.On) {
-		data.On = c.injectWorkflowDispatchForIssue(data.On)
+	if c.trialMode && c.hasIssueTrigger(data.Triggers.YAML) {
+		data.Triggers.YAML = c.injectWorkflowDispatchForIssue(data.Triggers.YAML)
+		data.Triggers.addDispatch()
 	}
 
 	data.Concurrency = GenerateConcurrencyConfig(data, isCommandTrigger)
@@ -99,7 +101,7 @@ func collectExplicitlyDisabledTools(tools map[string]any) map[string]struct{} {
 	return disabled
 }
 
-// applyDefaultOnSection sets data.On when it is empty by dispatching to the appropriate
+// applyDefaultOnSection sets data.Triggers.YAML when it is empty by dispatching to the appropriate
 // trigger handler (command, label-command, or the catch-all polling schedule).
 func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {
 	if data.Slices.Commands.Slash.Enabled() {
@@ -108,7 +110,8 @@ func (c *Compiler) applyDefaultOnSection(data *WorkflowData) error {
 	if data.Slices.Commands.Label.Enabled() {
 		return c.applyLabelCommandTriggerOnSection(data)
 	}
-	data.On = `on:
+	data.Triggers.Names = []string{"issue_comment", "issues", "pull_request", "push", "schedule", "workflow_dispatch"}
+	data.Triggers.YAML = `on:
   # Start either every 10 minutes, or when some kind of human event occurs.
   # Because of the implicit "concurrency" section, only one instance of this
   # workflow will run at a time.
@@ -156,6 +159,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 	}
 
 	// Convert merged events to YAML
+	data.Triggers.Names = TriggerNames(commandEventsMap)
 	addDisplayImportedSkipSearchGates(commandEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": commandEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
@@ -164,7 +168,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 	yamlStr := strings.TrimSuffix(string(mergedEventsYAML), "\n")
 	yamlStr = parser.QuoteCronExpressions(yamlStr)
 	yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
-	data.On = yamlStr
+	data.Triggers.YAML = yamlStr
 
 	// Add conditional logic for command workflows unless centralized mode is enabled.
 	cmds := data.Slices.Commands
@@ -223,6 +227,8 @@ func (c *Compiler) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]
 		for _, eventName := range FilterLabelCommandEvents(cmds.Label.Events) {
 			if existingAny, ok := commandEventsMap[eventName]; ok {
 				if existingMap, ok := existingAny.(map[string]any); ok {
+					existingMap = maps.Clone(existingMap)
+					commandEventsMap[eventName] = existingMap
 					switch t := existingMap["types"].(type) {
 					case []string:
 						newTypes := make([]any, 0, typeutil.SafeAllocationCapacity(len(t), 1))
@@ -232,7 +238,7 @@ func (c *Compiler) buildCommandTriggerEventsMap(data *WorkflowData) (map[string]
 						newTypes = append(newTypes, "labeled")
 						existingMap["types"] = newTypes
 					case []any:
-						existingMap["types"] = append(t, "labeled")
+						existingMap["types"] = append(slices.Clone(t), "labeled")
 					}
 				}
 			} else {
@@ -250,10 +256,12 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 
 	labelEventsMap, hasDispatchItemNumber := c.buildLabelCommandEventsMap(data)
 	if hasDispatchItemNumber {
-		data.HasDispatchItemNumber = true
+		data.Triggers.HasDispatchItemNumber = true
 	}
 
 	// Convert merged events to YAML
+	data.Triggers.Names = TriggerNames(labelEventsMap)
+	data.Triggers.dispatchInputs = triggerInputs(labelEventsMap["workflow_dispatch"])
 	addDisplayImportedSkipSearchGates(labelEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": labelEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
@@ -262,7 +270,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	yamlStr := strings.TrimSuffix(string(mergedEventsYAML), "\n")
 	yamlStr = parser.QuoteCronExpressions(yamlStr)
 	yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, map[string]any{})
-	data.On = yamlStr
+	data.Triggers.YAML = yamlStr
 
 	// Build the label-command condition
 	label := data.Slices.Commands.Label
@@ -284,7 +292,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 // buildLabelCommandEventsMap builds the events map for a label_command trigger workflow.
 // In decentralized mode it uses workflow_dispatch; in standard mode it generates label events.
 // The returned bool is true when a workflow_dispatch item-number input was added, requiring
-// the caller to set data.HasDispatchItemNumber.
+// the caller to set data.Triggers.HasDispatchItemNumber.
 func (c *Compiler) buildLabelCommandEventsMap(data *WorkflowData) (map[string]any, bool) {
 	label := data.Slices.Commands.Label
 	labelEventsMap := make(map[string]any)
@@ -352,6 +360,8 @@ func ensureWorkflowDispatchItemNumberInput(eventsMap map[string]any) bool {
 		return false
 	}
 
+	dispatchMap = maps.Clone(dispatchMap)
+	eventsMap["workflow_dispatch"] = dispatchMap
 	inputsAny, hasInputs := dispatchMap["inputs"]
 	if !hasInputs || inputsAny == nil {
 		dispatchMap["inputs"] = map[string]any{}
@@ -364,6 +374,8 @@ func ensureWorkflowDispatchItemNumberInput(eventsMap map[string]any) bool {
 	}
 
 	if _, hasItemNumber := inputsMap["item_number"]; !hasItemNumber {
+		inputsMap = maps.Clone(inputsMap)
+		dispatchMap["inputs"] = inputsMap
 		inputsMap["item_number"] = map[string]any{
 			"description": "The number of the issue, pull request, or discussion",
 			"required":    false,

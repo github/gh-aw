@@ -486,7 +486,7 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 
 func TestDetectionActivationArtifactDownloadUsesActivationPrefixForWorkflowCall(t *testing.T) {
 	steps := strings.Join(buildDetectionActivationArtifactDownloadSteps(&WorkflowData{
-		On: "workflow_call",
+		Triggers: TriggerSummary{YAML: "workflow_call"},
 	}, getActionPin), "")
 
 	expected := "name: ${{ needs.activation.outputs.artifact_prefix }}activation"

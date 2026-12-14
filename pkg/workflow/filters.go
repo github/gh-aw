@@ -12,10 +12,9 @@ import (
 var filtersLog = logger.New("workflow:filters")
 
 // applyPullRequestDraftFilter applies draft filter conditions for pull_request triggers
-func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData) {
+func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, onMap map[string]any) {
 	filtersLog.Print("Applying pull request draft filter")
 
-	onMap := data.ParsedFrontmatter.On
 	if onMap == nil {
 		return
 	}
@@ -90,10 +89,9 @@ func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData) {
 // applyPullRequestForkFilter applies fork filter conditions for pull_request and pull_request_target triggers.
 // Supports repository patterns or an explicit author-association list.
 // Without an explicit forks field, configured PR events default to same-repo PRs.
-func (c *Compiler) applyPullRequestForkFilter(data *WorkflowData) {
+func (c *Compiler) applyPullRequestForkFilter(data *WorkflowData, onMap map[string]any) {
 	filtersLog.Print("Applying pull request fork filter")
 
-	onMap := data.ParsedFrontmatter.On
 	if onMap == nil {
 		return
 	}
@@ -122,19 +120,12 @@ func (c *Compiler) applyPullRequestEventForkFilter(data *WorkflowData, eventName
 	} else {
 		filtersLog.Print("Found forks filter configuration")
 
-		if forksStr, isForksStr := forksValue.(string); isForksStr {
-			allowedForks = []string{forksStr}
-		} else if forksArray, isForksArray := forksValue.([]any); isForksArray {
-			// Handle array format (e.g., forks: ["*", "org/repo"])
-			for _, fork := range forksArray {
-				if forkStr, isForkStr := fork.(string); isForkStr {
-					allowedForks = append(allowedForks, forkStr)
-				}
-			}
-		} else if forksMap, isForksMap := forksValue.(map[string]any); isForksMap {
-			allowedAssociations = parseStringSliceAny(forksMap["author-association"], filtersLog)
-		} else {
-			// Invalid forks format, skip
+		switch forks := forksValue.(type) {
+		case string, []any, []string:
+			allowedForks = normalizeStringOrStringSlice(forks)
+		case map[string]any:
+			allowedAssociations = parseStringSliceAny(forks["author-association"], filtersLog)
+		default:
 			return
 		}
 	}
@@ -314,10 +305,9 @@ func extractStackMaxStackFromMap(onMap map[string]any) (int, bool) {
 
 // applyLabelFilter applies label name filter conditions for labeled/unlabeled triggers
 // Supports "names: []string" to filter which label changes trigger the workflow
-func (c *Compiler) applyLabelFilter(data *WorkflowData) {
+func (c *Compiler) applyLabelFilter(data *WorkflowData, onMap map[string]any) {
 	filtersLog.Print("Applying label filter")
 
-	onMap := data.ParsedFrontmatter.On
 	if onMap == nil {
 		return
 	}
@@ -353,16 +343,7 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 		}
 
 		// Convert types to []string
-		var types []string
-		if typesArray, isTypesArray := typesValue.([]any); isTypesArray {
-			for _, t := range typesArray {
-				if tStr, isTStr := t.(string); isTStr {
-					types = append(types, tStr)
-				}
-			}
-		}
-
-		// Check if types includes "labeled" or "unlabeled"
+		types := parseStringSliceAny(typesValue, filtersLog)
 		hasLabeled := false
 		hasUnlabeled := false
 		for _, t := range types {
@@ -396,20 +377,7 @@ func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 		}
 
 		// Convert names to []string, handling both string and array formats
-		var labelNames []string
-		if namesStr, isNamesStr := namesValue.(string); isNamesStr {
-			labelNames = []string{namesStr}
-		} else if namesArray, isNamesArray := namesValue.([]any); isNamesArray {
-			for _, name := range namesArray {
-				if nameStr, isNameStr := name.(string); isNameStr {
-					labelNames = append(labelNames, nameStr)
-				}
-			}
-		} else {
-			// Invalid names format, skip
-			continue
-		}
-
+		labelNames := normalizeStringOrStringSlice(namesValue)
 		if len(labelNames) == 0 {
 			continue
 		}

@@ -171,7 +171,7 @@ func TestGenerateSetupStepIncludesAWContextForCallAndDispatchTriggers(t *testing
 			t.Run(string(mode)+"/"+tt.name, func(t *testing.T) {
 				c := NewCompiler()
 				c.SetActionMode(mode)
-				data := &WorkflowData{Name: "my-workflow", On: tt.on}
+				data := &WorkflowData{Name: "my-workflow", Triggers: TriggerSummary{YAML: tt.on}}
 
 				combined := strings.Join(c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", ""), "")
 				if tt.wantContext && !strings.Contains(combined, "GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}") {

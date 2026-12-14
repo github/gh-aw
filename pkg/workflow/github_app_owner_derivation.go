@@ -40,7 +40,7 @@ func inferSingleCheckoutRepositoryForGitHubAppOwner(data *WorkflowData) string {
 		}
 	}
 
-	if repository == "" && hasWorkflowCallTrigger(data.On) {
+	if repository == "" && hasWorkflowCallTrigger(data.Triggers.YAML) {
 		githubAppOwnerDerivationLog.Print("No explicit checkout.repository found for workflow_call; using needs.activation.outputs.target_repo as owner source")
 		return activationTargetRepoExpr
 	}

@@ -520,8 +520,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	}
 	workflowData.Jobs = mergedJobs
 
-	workflowData.LabelNames = c.extractLabelNames(frontmatter)
-
 	// Use the already extracted output configuration
 	workflowData.SafeOutputs = safeOutputs
 
@@ -661,7 +659,7 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	orchestratorWorkflowLog.Print("Processing on section and filters")
 
 	var err error
-	workflowData.IssueStatusFilter, err = extractIssueStatusFilter(frontmatter)
+	workflowData.Triggers.IssueStatusFilter, err = extractIssueStatusFilter(frontmatter)
 	if err != nil {
 		return err
 	}
@@ -681,16 +679,17 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	}
 
 	// Apply pull request draft filter if specified
-	c.applyPullRequestDraftFilter(workflowData)
+	onMap := triggerMapping(frontmatter["on"])
+	c.applyPullRequestDraftFilter(workflowData, onMap)
 
 	// Apply pull request fork filter if specified
-	c.applyPullRequestForkFilter(workflowData)
+	c.applyPullRequestForkFilter(workflowData, onMap)
 
 	// Apply pull request stack filter (default: latest stacked PR only)
 	c.applyPullRequestStackFilter(workflowData, frontmatter)
 
 	// Apply label filter if specified
-	c.applyLabelFilter(workflowData)
+	c.applyLabelFilter(workflowData, onMap)
 
 	// Resolve activation hooks (on.steps, on.permissions, on.restore-memory, on.needs)
 	// after workflow steps have run so action pinning sees the same shared cache state

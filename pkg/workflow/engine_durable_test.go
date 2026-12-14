@@ -130,7 +130,7 @@ func TestDurableWorkflowConcurrency(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
 				WorkflowID:   "continuable",
-				On:           "on:\n  issues:\n  workflow_dispatch:\n",
+				Triggers:     TriggerSummary{YAML: "on:\n  issues:\n  workflow_dispatch:\n"},
 				EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
 				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: test.features}},
 			}

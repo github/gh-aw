@@ -87,7 +87,7 @@ func (c *Compiler) buildSafeOutputJob(data *WorkflowData, config SafeOutputJobCo
 		// (not the full slug) because actions/create-github-app-token expects repo names
 		// without the owner prefix when `owner` is also set.
 		var appTokenFallbackRepo string
-		if hasWorkflowCallTrigger(data.On) {
+		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			appTokenFallbackRepo = activationTargetRepoNameExpr
 		}
 		steps = append(steps, c.buildGitHubAppTokenMintStepForRepository(

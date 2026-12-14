@@ -74,7 +74,7 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 		// Reaction cleanup uses the activation credential, not the safe-output App.
 		permissions := conclusionSafeOutputAppPermissions(data)
 		var appTokenFallbackRepo string
-		if hasWorkflowCallTrigger(data.On) {
+		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			appTokenFallbackRepo = activationTargetRepoNameExpr
 		}
 		steps = append(steps, c.buildGitHubAppTokenMintStepForRepository(

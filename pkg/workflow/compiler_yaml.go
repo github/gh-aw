@@ -184,7 +184,7 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	fmt.Fprintf(yaml, "name: %q\n", data.Name) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 
 	// Inject on.workflow_call.outputs when workflow_call is configured and safe-outputs are present
-	onSection := data.On
+	onSection := data.Triggers.YAML
 	if data.SafeOutputs != nil {
 		onSection = c.injectWorkflowCallOutputs(onSection, data.SafeOutputs)
 	}
@@ -261,7 +261,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		return "", nil, nil, fmt.Errorf("collect dynamic secret references from frontmatter: %w", err)
 	}
 	c.compileState.dynamicSecretReferences = dynamicSecretReferences
-	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.On) && len(workflowCallSecretNames(data.On)) == 0 {
+	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.Triggers.YAML) && len(workflowCallSecretNames(data.Triggers.YAML)) == 0 {
 		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 
@@ -422,24 +422,24 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	c.compileState.dynamicSecretReferences = append(c.compileState.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent)...)
 	slices.Sort(c.compileState.dynamicSecretReferences)
 	c.compileState.dynamicSecretReferences = slices.Compact(c.compileState.dynamicSecretReferences)
-	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.On) && len(workflowCallSecretNames(data.On)) == 0 {
+	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.Triggers.YAML) && len(workflowCallSecretNames(data.Triggers.YAML)) == 0 {
 		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
-	if hasWorkflowCallTrigger(data.On) {
-		secrets = append(secrets, workflowCallSecretNames(data.On)...)
+	if hasWorkflowCallTrigger(data.Triggers.YAML) {
+		secrets = append(secrets, workflowCallSecretNames(data.Triggers.YAML)...)
 		slices.Sort(secrets)
 		secrets = slices.Compact(secrets)
 	}
 
 	// If this workflow has a workflow_call trigger, inject on.workflow_call.secrets:
 	// declarations so callers can map secrets explicitly instead of using secrets: inherit.
-	// We update data.On and regenerate the body so the compiled output includes the
+	// We update data.Triggers.YAML and regenerate the body so the compiled output includes the
 	// declarations. The set of secrets does not change between the two passes (the
 	// injected declarations do not add new ${{ secrets.* }} references).
-	if hasWorkflowCallTrigger(data.On) && len(secrets) > 0 {
-		updatedOn := injectWorkflowCallSecretsSection(data.On, secrets)
-		if updatedOn != data.On {
-			data.On = updatedOn
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && len(secrets) > 0 {
+		updatedOn := injectWorkflowCallSecretsSection(data.Triggers.YAML, secrets)
+		if updatedOn != data.Triggers.YAML {
+			data.Triggers.YAML = updatedOn
 			body.Reset()
 			body.Grow(initialBuilderCapacity)
 			c.generateWorkflowBody(&body, data)
@@ -479,7 +479,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 
 	// If we're in non-cloning trial mode and this workflow has issue triggers,
 	// replace github.event.issue.number with inputs.issue_number
-	if c.trialMode && c.hasIssueTrigger(data.On) {
+	if c.trialMode && c.hasIssueTrigger(data.Triggers.YAML) {
 		compilerYamlLog.Print("Trial mode enabled, replacing issue number references")
 		yamlContent = c.replaceIssueNumberReferences(yamlContent)
 	}

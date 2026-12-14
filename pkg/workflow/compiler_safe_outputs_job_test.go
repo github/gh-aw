@@ -301,7 +301,7 @@ func TestSafeOutputsPRLifecyclePermissions(t *testing.T) {
 	for _, trigger := range []string{"pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call", "issues", "schedule"} {
 		t.Run(trigger, func(t *testing.T) {
 			data := &WorkflowData{
-				On:          "on:\n  " + trigger + ":",
+				Triggers:    TriggerSummary{YAML: "on:\n  " + trigger + ":"},
 				SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
 			}
 			permissions, _ := safeOutputsJobPermissions(data)
@@ -2010,8 +2010,8 @@ func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
@@ -2048,8 +2048,8 @@ func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *tes
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
@@ -2360,8 +2360,8 @@ func TestCreateCodeScanningAlertUploadJobWorkflowCallDependsOnActivation(t *test
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{},
 		},

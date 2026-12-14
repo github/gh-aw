@@ -62,7 +62,8 @@ func TestParseFrontmatterConfigShorthands(t *testing.T) {
 		config, err := ParseFrontmatterConfig(frontmatter)
 		require.NoError(t, err)
 		assert.Equal(t, "shorthand-workflow", config.Name)
-		assert.Equal(t, map[string]any{"workflow_dispatch": nil}, config.On)
+		assert.NotContains(t, config.ToMap(), "on")
+		assert.Equal(t, []string{"workflow_dispatch"}, TriggerNames(trigger))
 		assert.NotContains(t, config.ToMap(), "excluded-env")
 
 		after, err := json.Marshal(frontmatter)

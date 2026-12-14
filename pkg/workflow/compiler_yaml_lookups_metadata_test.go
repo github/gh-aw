@@ -185,7 +185,7 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		require.NoError(t, os.WriteFile(explicitPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		explicitData := &WorkflowData{
 			Name:              "explicit",
-			On:                "on:\n  workflow_dispatch:",
+			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
 			AI:                "copilot",
 			EngineConfig:      &EngineConfig{ID: "copilot"},
 			RunsOn:            "runs-on:\n  - self-hosted\n  - linux",
@@ -215,7 +215,7 @@ func TestFormatAgentImageRunnerIdentifier(t *testing.T) {
 		require.NoError(t, os.WriteFile(defaultPath, []byte("---\non: workflow_dispatch\n---\nTest.\n"), 0o644))
 		defaultData := &WorkflowData{
 			Name:              "default",
-			On:                "on:\n  workflow_dispatch:",
+			Triggers:          TriggerSummary{YAML: "on:\n  workflow_dispatch:"},
 			AI:                "copilot",
 			EngineConfig:      &EngineConfig{ID: "copilot"},
 			ParsedFrontmatter: &FrontmatterConfig{},

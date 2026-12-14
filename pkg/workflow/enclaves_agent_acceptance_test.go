@@ -20,7 +20,7 @@ func cloudHypervisorAgentAcceptanceData() *WorkflowData {
 	data.EngineConfig = &EngineConfig{ID: cloudHypervisorAgentAcceptanceEngine}
 	data.WorkflowID = cloudHypervisorAgentAcceptanceWorkflowID
 	data.If = cloudHypervisorAgentAcceptanceCondition
-	data.Slices.Enclaves.WorkflowDispatchOnly = true
+	data.Triggers.dispatchOnly = true
 	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	data.Slices.Network.Firewall.Version = cloudHypervisorAgentAcceptanceAWFVersion
 	enclave := data.Slices.Enclaves.Entries[0]
@@ -69,7 +69,7 @@ func TestResolveEnclavesWorkflowDispatchOnly(t *testing.T) {
 			cfg, err := resolveEnclaves(fm)
 			require.NoError(t, err)
 			require.True(t, cfg.Enabled())
-			assert.Equal(t, tt.want, cfg.WorkflowDispatchOnly)
+			assert.Equal(t, tt.want, summarizeTriggers(fm).dispatchOnly)
 		})
 	}
 
@@ -77,7 +77,6 @@ func TestResolveEnclavesWorkflowDispatchOnly(t *testing.T) {
 		cfg, err := resolveEnclaves(map[string]any{"on": "workflow_dispatch"})
 		require.NoError(t, err)
 		assert.False(t, cfg.Enabled())
-		assert.False(t, cfg.WorkflowDispatchOnly)
 	})
 }
 
@@ -98,7 +97,7 @@ func TestValidateCloudHypervisorAgentAcceptance(t *testing.T) {
 		{"missing condition", func(d *WorkflowData) { d.If = "" }, "requires workflow"},
 		{"fork condition", func(d *WorkflowData) { d.If = strings.ReplaceAll(d.If, "github/gh-aw-firewall", "octo/fork") }, "requires workflow"},
 		{"tag condition", func(d *WorkflowData) { d.If = strings.ReplaceAll(d.If, "'branch'", "'tag'") }, "requires workflow"},
-		{"not dispatch-only", func(d *WorkflowData) { d.Slices.Enclaves.WorkflowDispatchOnly = false }, "without other triggers"},
+		{"not dispatch-only", func(d *WorkflowData) { d.Triggers.dispatchOnly = false }, "without other triggers"},
 		{"ignores raw frontmatter triggers", func(d *WorkflowData) {
 			d.RawFrontmatter = map[string]any{"on": "push"}
 		}, ""},

@@ -267,7 +267,7 @@ func TestEmptyStopAfterStrippedFromRenderedOn(t *testing.T) {
 	if data.Slices.RunGating.HasStopTime() {
 		t.Fatalf("Expected HasStopTime to be false, got %q", data.Slices.RunGating.StopTime)
 	}
-	if strings.Contains(data.On, "stop-after") {
-		t.Errorf("Expected empty stop-after key to be stripped from rendered on: section, got:\n%s", data.On)
+	if strings.Contains(data.Triggers.YAML, "stop-after") {
+		t.Errorf("Expected empty stop-after key to be stripped from rendered on: section, got:\n%s", data.Triggers.YAML)
 	}
 }

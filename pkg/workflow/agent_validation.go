@@ -422,11 +422,11 @@ func hasBashFullyDisabled(tools map[string]any) bool {
 // validateWorkflowRunBranches validates workflow_run trigger requirements.
 // It enforces required workflows and branch restrictions guidance.
 func (c *Compiler) validateWorkflowRunBranches(workflowData *WorkflowData, markdownPath string) error {
-	if !strings.Contains(workflowData.On, "workflow_run") {
+	if !strings.Contains(workflowData.Triggers.YAML, "workflow_run") {
 		return nil
 	}
 	agentValidationLog.Print("Validating workflow_run trigger requirements")
-	workflowRunMap, ok := parseWorkflowRunTrigger(workflowData.On)
+	workflowRunMap, ok := parseWorkflowRunTrigger(workflowData.Triggers.YAML)
 	if !ok {
 		return nil
 	}

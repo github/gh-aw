@@ -802,12 +802,11 @@ func (c *Compiler) compileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	// Emitting a warning instead of failing allows compilation to succeed so that the lock
 	// file is written and the agent receives the actionable guidance embedded in the warning.
 	if safeUpdateEnabled {
-		currentHasPR, currentHasPRTarget := extractPullRequestEventPresenceFromOnField(workflowData.RawFrontmatter["on"])
 		prTransition := PullRequestEventTransition{
 			OldHasPullRequest:           oldHasPR,
 			OldHasPullRequestTarget:     oldHasPRTarget,
-			CurrentHasPullRequest:       currentHasPR,
-			CurrentHasPullRequestTarget: currentHasPRTarget,
+			CurrentHasPullRequest:       workflowData.Triggers.hasPullRequest,
+			CurrentHasPullRequestTarget: workflowData.Triggers.hasPullRequestTarget,
 		}
 		if enforceErr := EnforceSafeUpdate(SafeUpdateOptions{
 			Manifest:                oldManifest,

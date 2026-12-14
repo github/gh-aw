@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
@@ -49,7 +48,7 @@ func loadWorkflowMeta(workflowName string, verbose bool) workflowMeta {
 	}
 
 	// Collect active trigger names.
-	meta.activeTriggers = extractTriggerNames(cfg)
+	meta.activeTriggers = workflow.TriggerNames(result.Frontmatter["on"])
 
 	// Concurrency limit: read the `cancel-in-progress` or derive from the concurrency value.
 	meta.concurrencyLimit = extractConcurrencyLimit(result.Frontmatter["concurrency"])
@@ -87,15 +86,6 @@ func findMarkdownFileForWorkflow(workflowName string) string {
 		}
 	}
 	return ""
-}
-
-// extractTriggerNames returns the list of active trigger event names from a workflow config.
-func extractTriggerNames(cfg *workflow.FrontmatterConfig) []string {
-	if cfg.On == nil {
-		return nil
-	}
-	names := sliceutil.SortedKeys(cfg.On)
-	return names
 }
 
 // extractConcurrencyLimit returns the workflow-level concurrency limit.

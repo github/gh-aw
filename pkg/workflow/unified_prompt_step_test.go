@@ -31,7 +31,7 @@ func TestCollectPromptSections_Order(t *testing.T) {
 			CreateIssues: &CreateIssuesConfig{},
 		},
 		Permissions: "contents: read",
-		On:          "issue_comment",
+		Triggers:    TriggerSummary{YAML: "issue_comment"},
 		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 			Caches: []CacheMemoryEntry{{ID: "default"}},
 		}, Repo: &RepoMemoryConfig{
@@ -551,7 +551,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 
 	t.Run("includes guidance when PR comment triggers and push-to-pr-branch is configured", func(t *testing.T) {
 		data := &WorkflowData{
-			On:          "issue_comment",
+			Triggers:    TriggerSummary{YAML: "issue_comment"},
 			Permissions: "contents: read",
 			SafeOutputs: &SafeOutputsConfig{
 				PushToPullRequestBranch: &PushToPullRequestBranchConfig{},
@@ -575,7 +575,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 
 	t.Run("includes guidance when pull_request_review_comment triggers and push-to-pr-branch is configured", func(t *testing.T) {
 		data := &WorkflowData{
-			On:          "pull_request_review_comment",
+			Triggers:    TriggerSummary{YAML: "pull_request_review_comment"},
 			Permissions: "contents: read",
 			SafeOutputs: &SafeOutputsConfig{
 				PushToPullRequestBranch: &PushToPullRequestBranchConfig{},
@@ -598,7 +598,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 
 	t.Run("does not include guidance when push-to-pr-branch is not configured", func(t *testing.T) {
 		data := &WorkflowData{
-			On:          "issue_comment",
+			Triggers:    TriggerSummary{YAML: "issue_comment"},
 			Permissions: "contents: read",
 			SafeOutputs: &SafeOutputsConfig{},
 		}
@@ -613,7 +613,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 
 	t.Run("does not include guidance when SafeOutputs is nil", func(t *testing.T) {
 		data := &WorkflowData{
-			On:          "issue_comment",
+			Triggers:    TriggerSummary{YAML: "issue_comment"},
 			Permissions: "contents: read",
 			SafeOutputs: nil,
 		}
@@ -745,7 +745,7 @@ func TestCollectPromptSections_TrialLogicalRepoGitHubContext(t *testing.T) {
 			"github": true,
 		}),
 		Permissions:      "contents: read",
-		On:               "issue_comment",
+		Triggers:         TriggerSummary{YAML: "issue_comment"},
 		TrialMode:        true,
 		TrialLogicalRepo: "owner/target",
 	}
@@ -777,7 +777,7 @@ func TestCollectPromptSections_NoTrialLogicalRepoKeepsHostRepo(t *testing.T) {
 			"github": true,
 		}),
 		Permissions: "contents: read",
-		On:          "issue_comment",
+		Triggers:    TriggerSummary{YAML: "issue_comment"},
 	}
 
 	sections := compiler.collectPromptSections(data)

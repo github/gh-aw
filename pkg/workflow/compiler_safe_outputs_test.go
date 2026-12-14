@@ -834,54 +834,14 @@ func TestCompilerIsSandboxEnabled(t *testing.T) {
 	}
 }
 
-// TestParseOnSectionWithParsedFrontmatter tests parseOnSection using cached parsed frontmatter
-func TestParseOnSectionWithParsedFrontmatter(t *testing.T) {
-	tests := []struct {
-		name              string
-		parsedFrontmatter *FrontmatterConfig
-		expectedReaction  activationfeedback.ReactionType
-		expectedError     bool
-	}{
-		{
-			name: "cached on field used",
-			parsedFrontmatter: &FrontmatterConfig{
-				On: map[string]any{
-					"reaction": "rocket",
-				},
-			},
-			expectedReaction: "rocket",
-			expectedError:    false,
-		},
-		{
-			name: "cached on with slash_command",
-			parsedFrontmatter: &FrontmatterConfig{
-				On: map[string]any{
-					"slash_command": map[string]any{},
-					"reaction":      "heart",
-				},
-			},
-			expectedReaction: "heart",
-			expectedError:    false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			c := &Compiler{}
-			workflowData := &WorkflowData{
-				ParsedFrontmatter: tt.parsedFrontmatter,
-			}
-			err := c.parseOnSection(map[string]any{}, workflowData, "/path/to/test.md")
-
-			if tt.expectedError {
-				assert.Error(t, err, "Expected an error but got none")
-			} else {
-				require.NoError(t, err, "Expected no error but got one")
-				if tt.expectedReaction != "" {
-					assert.Equal(t, tt.expectedReaction, workflowData.Slices.ActivationFeedback.Reaction.Type, "Reaction mismatch")
-				}
-			}
-		})
+func TestParseOnSectionReaction(t *testing.T) {
+	for _, on := range []map[string]any{
+		{"reaction": "rocket"},
+		{"slash_command": map[string]any{}, "reaction": "heart"},
+	} {
+		data := &WorkflowData{}
+		require.NoError(t, NewCompiler().parseOnSection(map[string]any{"on": on}, data, "test.md"))
+		assert.Equal(t, activationfeedback.ReactionType(on["reaction"].(string)), data.Slices.ActivationFeedback.Reaction.Type)
 	}
 }
 
@@ -1123,9 +1083,7 @@ func TestParseOnSectionReactionMapFormat(t *testing.T) {
 			"pull-requests": false,
 		},
 	}
-	workflowData := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
-	}
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"on": onMap,

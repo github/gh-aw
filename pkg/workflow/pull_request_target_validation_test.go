@@ -776,11 +776,11 @@ func TestAllowedPullRequestTargetCheckoutFailsClosed(t *testing.T) {
 		{Repository: "dotnet/AspNetCore.Docs", Ref: ""},
 		{Repository: "dotnet/AspNetCore.Docs", Ref: "main", Wiki: true},
 	} {
-		pair := map[string]any{}
+		var pair checkoutPair
 		if cfg != nil {
-			pair["repository"], pair["ref"] = cfg.Repository, cfg.Ref
+			pair.repository, pair.ref = cfg.Repository, cfg.Ref
 		}
-		if isAllowedPullRequestTargetCheckout(cfg, []any{pair}) {
+		if isAllowedPullRequestTargetCheckout(cfg, []checkoutPair{pair}) {
 			t.Errorf("Unexpectedly allowed checkout %+v", cfg)
 		}
 	}

@@ -553,7 +553,7 @@ func (c *Compiler) emitCustomEngineThreatDetectionWarning(workflowData *Workflow
 }
 
 func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownPath string) {
-	if workflowData.SafeOutputs != nil && hasWorkflowDispatchInputs(workflowData.On) && workflowData.ConcurrencyJobDiscriminator == "" {
+	if workflowData.SafeOutputs != nil && len(workflowData.Triggers.dispatchInputs) > 0 && workflowData.ConcurrencyJobDiscriminator == "" {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
 			"workflow_dispatch workflow has no concurrency.job-discriminator; the generated conclusion concurrency group is shared by all dispatches of this workflow. "+
 				"Set a discriminator (for example, `${{ github.run_id }}`) to give each dispatch its own slot."))
@@ -603,23 +603,6 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 	if workflowData.Redirect != "" {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "info", "workflow redirect configured: updates move to "+workflowData.Redirect))
 	}
-}
-
-func hasWorkflowDispatchInputs(onYAML string) bool {
-	var parsedData map[string]any
-	if err := yaml.Unmarshal([]byte(onYAML), &parsedData); err != nil {
-		return false
-	}
-	onMap, ok := parsedData["on"].(map[string]any)
-	if !ok {
-		return false
-	}
-	workflowDispatch, ok := onMap["workflow_dispatch"].(map[string]any)
-	if !ok {
-		return false
-	}
-	inputs, ok := workflowDispatch["inputs"].(map[string]any)
-	return ok && len(inputs) > 0
 }
 
 func (c *Compiler) emitExperimentalFeatureWarnings(workflowData *WorkflowData) {

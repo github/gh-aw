@@ -83,7 +83,7 @@ var githubConfigLog = logger.New("workflow:mcp_github_config")
 func (data *WorkflowData) PRTriggerExposesPullRequestRead() bool {
 	return primaryGitHubMCPEnabled(data) &&
 		configuredMCPToolAvailable(data.Tools, "github", "pull_request_read") &&
-		onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
+		onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
 }
 
 func dynamicEnclaveGitHubGuardRepos(workflowData *WorkflowData) []string {

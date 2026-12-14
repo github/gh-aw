@@ -14,9 +14,9 @@ import (
 // pkg/workflow/feature/<name>/. Separate constants with blank lines to avoid
 // gofmt rebase conflicts when parallel migration PRs tighten different caps.
 
-const maxWorkflowDataFields = 117
+const maxWorkflowDataFields = 111
 
-const maxFrontmatterConfigFields = 24
+const maxFrontmatterConfigFields = 23
 
 func TestHubStructFieldCountRatchet(t *testing.T) {
 	tests := []struct {

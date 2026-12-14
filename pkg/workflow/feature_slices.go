@@ -197,15 +197,6 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	return nil
 }
 
-// resolveTriggerFeatures resolves trigger-dependent feature slices after
-// command trigger parsing establishes cross-feature facts.
-func (c *Compiler) resolveTriggerFeatures(
-	workflowData *WorkflowData,
-	hasCommandTrigger bool,
-) error {
-	return c.resolveActivationFeedback(workflowData, hasCommandTrigger)
-}
-
 // decodeSection looks up sectionKey in frontmatter (passing nil when
 // frontmatter is nil or the key is absent) and decodes it with decode.
 func decodeSection[T any](
