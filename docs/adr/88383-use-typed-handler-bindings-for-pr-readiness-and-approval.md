@@ -1,7 +1,7 @@
 # Use typed handler bindings for PR readiness and workflow approval
 
-- **Status:** Draft
-- **Deciders:** rabeckett (PR author); pending review
+- **Status:** Accepted
+- **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88383](https://github.com/github/gh-aw/pull/88383)
 - **Issue:** [#88378](https://github.com/github/gh-aw/issues/88378)
@@ -12,8 +12,8 @@ Issue #88378 describes built-in safe-output handlers split across two partial re
 
 This PR pilots a fix on two handlers that differ in risk:
 
-- `mark_pull_request_as_ready_for_review`: an ordinary handler that needs `pull-requests: write` when not staged.
-- `approve_workflow_run`: an authorization-sensitive handler. Its permissions depend on the `comment` option, and staged approval grants no write permissions.
+- `mark_pull_request_as_ready_for_review`: an ordinary handler that needs `pull-requests: write` when not staged. In staged mode, filters can still require read permissions.
+- `approve_workflow_run`: an authorization-sensitive handler. Its permissions depend on the `comment` option, and staged approval grants no permissions. The existing external credential requirement is unchanged.
 
 Constraints from the issue and PR:
 
@@ -29,7 +29,7 @@ Constraints from the issue and PR:
 4. **Legacy entries removed.** The two handlers are removed from the old partial registries, the hand-written tool-constraint map, the permission switch, and the hand-written `max` and prompt blocks.
 5. **Tests pin behavior.** `TestTypedSafeOutputCoverage` checks that each typed row matches its embedded tool schema, YAML key, and config. `TestTypedSafeOutputOrder` pins error precedence. `TestSafeOutputAuthorizationApprovalOverride` keeps import authority conflicts failing. A permissions test covers staged `approve-workflow-run`.
 
-Not inferable from current PR evidence: whether the remaining handler families will fit the same `staticSafeOutput[T]` shape without changes. The issue expects family-by-family follow-up PRs.
+The isolated import authorization decode still runs before templatable fields are mutated. The pilot does not change how imported authorization requirements are retained when a local value takes precedence.
 
 ## Alternatives Considered
 
@@ -49,6 +49,8 @@ Not inferable from current PR evidence: whether the remaining handler families w
 
 - Two mechanisms coexist until the remaining families migrate. Consumers must branch on the typed binding or fall back to reflection.
 - `init()` mutates shared registries (`handlerRegistry`, `toolConstraintBuilders`). Correct registration now depends on package initialization order, and a future typed row that skips this wiring would fail silently.
-- `StructField` still has to match the YAML key for typed rows. Only the coverage test enforces this.
+- Typed rows retain `StructField` for compatibility with legacy metadata consumers, not for field access.
 - The generic `staticSafeOutput[T]` closures are harder to read than the flat literals they replace.
+
+Reviewed by the PR author.
 </content>
