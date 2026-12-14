@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
@@ -576,8 +577,8 @@ func TestBuildExternalDetectorWorkflowDataMaxAICreditsNotInheritedFromMainAgent(
 	// inheriting the agent budget.
 	data := &WorkflowData{
 		AI: "copilot",
-		EngineConfig: &EngineConfig{
-			MaxAICredits: 500, // explicit agent budget
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 500}}, // explicit agent budget
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
@@ -734,10 +735,10 @@ func TestBuildExternalDetectorWorkflowDataInheritsMaxTurnCacheMisses(t *testing.
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "copilot",
-		EngineConfig: &EngineConfig{
-			ID:                 "copilot",
-			MaxTurnCacheMisses: 500,
+		AI:           "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxTurnCacheMisses: 500},
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
@@ -748,4 +749,36 @@ func TestBuildExternalDetectorWorkflowDataInheritsMaxTurnCacheMisses(t *testing.
 	if !strings.Contains(allSteps, `maxCacheMisses\":500`) {
 		t.Fatalf("expected external detector steps to inherit maxCacheMisses 500, got:\n%s", allSteps)
 	}
+}
+
+func TestBuildExternalDetectorWorkflowDataPreservesExplicitEngineMaxTurns(t *testing.T) {
+	compiler := NewCompiler()
+	_, detectorEngineConfig, _ := compiler.ExtractEngineConfig(map[string]any{
+		"engine": map[string]any{
+			"id":        "claude",
+			"max-turns": 3,
+		},
+	})
+	data := &WorkflowData{
+		AI:           "claude",
+		EngineConfig: &EngineConfig{ID: "claude", deprecatedMaxTurns: "10"},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxTurns: "10"},
+		},
+		SafeOutputs: &SafeOutputsConfig{
+			ThreatDetection: &ThreatDetectionConfig{
+				EngineConfig: detectorEngineConfig,
+			},
+		},
+	}
+
+	allSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+	require.Contains(t, allSteps, "GH_AW_MAX_TURNS: 3")
+	require.NotContains(t, allSteps, "GH_AW_MAX_TURNS: 10")
+
+	// Without an explicit threat-detection.engine.max-turns override, main max-turns must not leak.
+	data.SafeOutputs.ThreatDetection.EngineConfig = nil
+	inheritedSteps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+	require.NotContains(t, inheritedSteps, "GH_AW_MAX_TURNS: 10")
+	require.Contains(t, inheritedSteps, "vars."+compilerenv.DefaultMaxTurns)
 }

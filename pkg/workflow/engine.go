@@ -14,7 +14,6 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
@@ -55,13 +54,8 @@ type EngineConfig struct {
 	LLMProvider        LLMProvider // Inference provider override for this engine (engine.provider / engine.model-provider)
 	ContextWindow      int         // Model context window metadata for engines that need explicit model catalog entries
 	PermissionMode     string
-	MaxTurns           string
-	MaxToolDenials     string // Maximum repeated tool denials before stopping inference (copilot SDK mode only)
-	MaxToolCalls       string // Maximum dispatched tool calls (Copilot SDK mode only)
-	MaxRuns            int    // Maximum number of LLM invocations per run (AWF apiProxy.maxRuns)
-	MaxTurnCacheMisses int    // Maximum number of consecutive cache misses per run (AWF apiProxy.maxCacheMisses)
+	deprecatedMaxTurns string // Deprecated engine.max-turns value fed into the budgets slice during resolution
 	MaxContinuations   int    // Maximum number of continuations for autopilot mode (copilot engine only; > 1 enables --autopilot)
-	MaxAICredits       int64  // Maximum allowed AI credits per run for AWF apiProxy firewall enforcement
 	Concurrency        string // Agent job-level concurrency configuration (YAML format)
 	UserAgent          string
 	Command            string // Custom executable path (when set, skip installation steps)
@@ -213,45 +207,10 @@ type EngineNetworkConfig struct {
 	Network *NetworkPermissions
 }
 
-type engineTopLevelConfig struct {
-	maxTurns           string
-	maxToolDenials     string
-	maxToolCalls       string
-	maxAICredits       int64
-	maxTurnCacheMisses int
-	maxRuns            int
-	model              string
-}
-
 // DynamicWorkflowsEnabled reports whether dynamic workflows are enabled in the engine configuration.
 // The feature requires explicit opt-in for every engine.
 func (e *EngineConfig) DynamicWorkflowsEnabled() bool {
 	return e != nil && e.DynamicWorkflows != nil && *e.DynamicWorkflows
-}
-
-// GetMaxAICredits returns the configured engine AI credits budget, falling back to the default.
-func (e *EngineConfig) GetMaxAICredits() int64 {
-	if e == nil || e.MaxAICredits == 0 {
-		return constants.DefaultMaxAICredits
-	}
-	return e.MaxAICredits
-}
-
-// GetMaxRuns returns the configured AWF max-runs value, falling back to the default.
-func (e *EngineConfig) GetMaxRuns() int {
-	if e == nil || e.MaxRuns <= 0 {
-		return constants.DefaultMaxRuns
-	}
-	return e.MaxRuns
-}
-
-// GetMaxTurnCacheMisses returns the configured AWF max-turn-cache-misses value, falling back
-// to the enterprise override or built-in default.
-func (e *EngineConfig) GetMaxTurnCacheMisses() int {
-	if e == nil || e.MaxTurnCacheMisses <= 0 {
-		return compilerenv.ResolveDefaultMaxTurnCacheMisses(constants.DefaultMaxTurnCacheMisses)
-	}
-	return e.MaxTurnCacheMisses
 }
 
 // decodedMainEngine holds the main workflow's engine configuration alongside
@@ -364,16 +323,15 @@ func ExtractEngineNames(frontmatter map[string]any) []string {
 // ExtractEngineConfig extracts engine configuration from frontmatter, supporting both string and object formats.
 // It returns the resolved engine setting, the parsed engine configuration, and the resolved model string.
 func (c *Compiler) ExtractEngineConfig(frontmatter map[string]any) (string, *EngineConfig, string) {
-	decoded := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]), decodeTopLevelBudgetsCompat(frontmatter))
+	decoded := c.decodeMainEngine(frontmatter, modelpolicy.DecodeTopLevelModel(frontmatter[modelpolicy.ModelFieldName]))
 	return decoded.setting, decoded.config, decoded.model
 }
 
-func (c *Compiler) decodeMainEngine(frontmatter map[string]any, topLevelModel string, resolvedBudgets budgets.Config) decodedMainEngine {
-	topLevel := topLevelEngineConfigFromBudgets(topLevelModel, resolvedBudgets)
+func (c *Compiler) decodeMainEngine(frontmatter map[string]any, topLevelModel string) decodedMainEngine {
 	engine, exists := frontmatter["engine"]
 	_, _, authoredAuto := authoredAutoModelPath(engine, topLevelModel)
 	if !exists {
-		setting, config, model := buildTopLevelOnlyEngineConfig(topLevel)
+		setting, config, model := buildTopLevelOnlyEngineConfig(topLevelModel)
 		return decodedMainEngine{
 			setting:                  setting,
 			config:                   config,
@@ -383,7 +341,7 @@ func (c *Compiler) decodeMainEngine(frontmatter map[string]any, topLevelModel st
 	}
 	engineLog.Print("Extracting engine configuration from frontmatter")
 	if engineStr, ok := engine.(string); ok {
-		setting, config, model := extractStringEngineConfig(engineStr, topLevel)
+		setting, config, model := extractStringEngineConfig(engineStr, topLevelModel)
 		return decodedMainEngine{
 			setting:                     setting,
 			config:                      config,
@@ -395,7 +353,7 @@ func (c *Compiler) decodeMainEngine(frontmatter map[string]any, topLevelModel st
 		}
 	}
 	if engineObj, ok := engine.(map[string]any); ok {
-		setting, config, model := extractObjectEngineConfig(engineObj, topLevel)
+		setting, config, model := extractObjectEngineConfig(engineObj, topLevelModel)
 		normalized := normalizedEngineObject(engineObj)
 		if config != nil {
 			applyEngineModelsField(config, normalized)
@@ -426,7 +384,7 @@ func (c *Compiler) decodeMainEngine(frontmatter map[string]any, topLevelModel st
 		}
 		return decoded
 	}
-	setting, config, model := buildTopLevelOnlyEngineConfig(topLevel)
+	setting, config, model := buildTopLevelOnlyEngineConfig(topLevelModel)
 	return decodedMainEngine{
 		setting:                  setting,
 		config:                   config,
@@ -616,46 +574,28 @@ func foldImportedEngineModelPreferences(prefs []importedEnginePrefFact, facts []
 	return mergedModel, choiceDeclared
 }
 
-func topLevelEngineConfigFromBudgets(topLevelModel string, resolved budgets.Config) engineTopLevelConfig {
-	return engineTopLevelConfig{
-		maxTurns:           resolved.MaxTurns,
-		maxToolDenials:     resolved.MaxToolDenials,
-		maxToolCalls:       resolved.MaxToolCalls,
-		maxAICredits:       resolved.MaxAICredits.Numeric,
-		maxTurnCacheMisses: resolved.MaxTurnCacheMisses,
-		maxRuns:            resolved.MaxRuns,
-		model:              topLevelModel,
-	}
-}
-
-func extractStringEngineConfig(engineStr string, topLevel engineTopLevelConfig) (string, *EngineConfig, string) {
+func extractStringEngineConfig(engineStr string, topLevelModel string) (string, *EngineConfig, string) {
 	engineLog.Printf("Found engine in string format: %s", engineStr)
 	return engineStr, &EngineConfig{
-		ID:                 engineStr,
-		MaxTurns:           topLevel.maxTurns,
-		MaxToolDenials:     topLevel.maxToolDenials,
-		MaxToolCalls:       topLevel.maxToolCalls,
-		MaxRuns:            topLevel.maxRuns,
-		MaxTurnCacheMisses: topLevel.maxTurnCacheMisses,
-		MaxAICredits:       topLevel.maxAICredits,
-	}, topLevel.model
+		ID: engineStr,
+	}, topLevelModel
 }
 
-func extractObjectEngineConfig(engineObj map[string]any, topLevel engineTopLevelConfig) (string, *EngineConfig, string) {
+func extractObjectEngineConfig(engineObj map[string]any, topLevelModel string) (string, *EngineConfig, string) {
 	engineLog.Print("Found engine in object format, parsing configuration")
 	if pi, ok := engineObj["pi"].(map[string]any); ok {
 		options := make(map[string]any, len(pi)+1)
 		maps.Copy(options, pi)
 		options["id"] = "pi"
-		return extractReferencedEngineConfig(options, topLevel)
+		return extractReferencedEngineConfig(options, topLevelModel)
 	}
 	if runtime, hasRuntime := engineObj["runtime"]; hasRuntime {
-		return extractInlineEngineConfig(runtime, engineObj, topLevel)
+		return extractInlineEngineConfig(runtime, engineObj, topLevelModel)
 	}
-	return extractReferencedEngineConfig(engineObj, topLevel)
+	return extractReferencedEngineConfig(engineObj, topLevelModel)
 }
 
-func extractInlineEngineConfig(runtime any, engineObj map[string]any, topLevel engineTopLevelConfig) (string, *EngineConfig, string) {
+func extractInlineEngineConfig(runtime any, engineObj map[string]any, topLevelModel string) (string, *EngineConfig, string) {
 	engineLog.Print("Found inline engine definition (engine.runtime sub-object)")
 	config := &EngineConfig{IsInlineDefinition: true}
 	if runtimeObj, ok := runtime.(map[string]any); ok {
@@ -668,8 +608,8 @@ func extractInlineEngineConfig(runtime any, engineObj map[string]any, topLevel e
 		}
 	}
 	resolvedModel := extractInlineProviderConfig(config, engineObj["provider"])
-	applyInlineEngineFields(config, engineObj, topLevel)
-	resolvedModel = resolveEngineModel(engineObj, topLevel, resolvedModel)
+	applyInlineEngineFields(config, engineObj)
+	resolvedModel = resolveEngineModel(engineObj, topLevelModel, resolvedModel)
 	engineLog.Printf("Extracted inline engine definition: runtimeID=%s, providerID=%s", config.ID, config.InlineProviderID)
 	return config.ID, config, resolvedModel
 }
@@ -709,21 +649,15 @@ func parseNonEmptyAuthDefinition(authObj map[string]any) *AuthDefinition {
 	return nil
 }
 
-func applyInlineEngineFields(config *EngineConfig, engineObj map[string]any, topLevel engineTopLevelConfig) {
+func applyInlineEngineFields(config *EngineConfig, engineObj map[string]any) {
 	applyEngineDurableField(config, engineObj)
 	applyEngineCooldownField(config, engineObj)
 	applyEngineBareField(config, engineObj)
 	applyEnginePermissionMode(config, engineObj)
 	applyEngineContextWindowField(config, engineObj)
-	config.MaxTurns = topLevel.maxTurns
-	config.MaxToolDenials = topLevel.maxToolDenials
-	config.MaxToolCalls = topLevel.maxToolCalls
-	config.MaxRuns = topLevel.maxRuns
-	config.MaxTurnCacheMisses = topLevel.maxTurnCacheMisses
-	config.MaxAICredits = topLevel.maxAICredits
 }
 
-func extractReferencedEngineConfig(engineObj map[string]any, topLevel engineTopLevelConfig) (string, *EngineConfig, string) {
+func extractReferencedEngineConfig(engineObj map[string]any, topLevelModel string) (string, *EngineConfig, string) {
 	config := &EngineConfig{}
 	if id, ok := engineObj["id"].(string); ok {
 		config.ID = id
@@ -734,13 +668,13 @@ func extractReferencedEngineConfig(engineObj map[string]any, topLevel engineTopL
 	if digest, ok := engineObj["checksums-sha256"].(string); ok {
 		config.ChecksumsSHA256 = digest
 	}
-	resolvedModel := resolveEngineModel(engineObj, topLevel, "")
-	applyReferencedEngineFields(config, engineObj, topLevel)
+	resolvedModel := resolveEngineModel(engineObj, topLevelModel, "")
+	applyReferencedEngineFields(config, engineObj)
 	engineLog.Printf("Extracted engine configuration: ID=%s", config.ID)
 	return config.ID, config, resolvedModel
 }
 
-func applyReferencedEngineFields(config *EngineConfig, engineObj map[string]any, topLevel engineTopLevelConfig) {
+func applyReferencedEngineFields(config *EngineConfig, engineObj map[string]any) {
 	applyEngineDurableField(config, engineObj)
 	applyEngineCooldownField(config, engineObj)
 	applyEngineProviderFields(config, engineObj)
@@ -754,7 +688,7 @@ func applyReferencedEngineFields(config *EngineConfig, engineObj map[string]any,
 			}
 		}
 	}
-	applyEngineTurnFields(config, engineObj, topLevel)
+	applyEngineTurnFields(config, engineObj)
 	applyEngineConcurrencyField(config, engineObj)
 	applyEngineStringFields(config, engineObj)
 	applyEngineHarnessField(config, engineObj)
@@ -764,7 +698,6 @@ func applyReferencedEngineFields(config *EngineConfig, engineObj map[string]any,
 	applyEngineMCPField(config, engineObj)
 	applyEngineExtensionsField(config, engineObj)
 	applyEngineBooleanFields(config, engineObj)
-	applyEngineTopLevelOverrides(config, topLevel)
 }
 
 func applyEngineModelRoutingField(config *EngineConfig, engineObj map[string]any) {
@@ -795,15 +728,15 @@ func applyEngineModelRoutingField(config *EngineConfig, engineObj map[string]any
 	config.ModelRouting = modelRouting
 }
 
-func resolveEngineModel(engineObj map[string]any, topLevel engineTopLevelConfig, fallback string) string {
+func resolveEngineModel(engineObj map[string]any, topLevelModel string, fallback string) string {
 	if modelStr, ok := engineObj["model"].(string); ok && modelStr != "" {
 		// engine.model is an explicit override for this engine instance and takes
 		// precedence over the top-level model (e.g. threat-detection.engine.model
 		// selecting a different model than the main agent engine).
 		return modelStr
 	}
-	if topLevel.model != "" {
-		return topLevel.model
+	if topLevelModel != "" {
+		return topLevelModel
 	}
 	return fallback
 }
@@ -833,17 +766,12 @@ func applyEngineContextWindowField(config *EngineConfig, engineObj map[string]an
 	}
 }
 
-func applyEngineTurnFields(config *EngineConfig, engineObj map[string]any, topLevel engineTopLevelConfig) {
+func applyEngineTurnFields(config *EngineConfig, engineObj map[string]any) {
 	if maxTurns, hasMaxTurns := engineObj["max-turns"]; hasMaxTurns {
 		if parsed, err := budgets.DecodeMaxTurns(maxTurns); err == nil {
-			config.MaxTurns = parsed
+			config.deprecatedMaxTurns = parsed
 		}
 	}
-	if topLevel.maxTurns != "" {
-		config.MaxTurns = topLevel.maxTurns
-	}
-	config.MaxToolDenials = topLevel.maxToolDenials
-	config.MaxToolCalls = topLevel.maxToolCalls
 	if maxCont, hasMaxCont := engineObj["max-continuations"]; hasMaxCont {
 		if val, ok := typeutil.ParseIntValue(maxCont); ok {
 			config.MaxContinuations = val
@@ -1126,29 +1054,9 @@ func applyEngineBareField(config *EngineConfig, engineObj map[string]any) {
 	}
 }
 
-func applyEngineTopLevelOverrides(config *EngineConfig, topLevel engineTopLevelConfig) {
-	if topLevel.maxTurns != "" {
-		config.MaxTurns = topLevel.maxTurns
-	}
-	if topLevel.maxToolCalls != "" {
-		config.MaxToolCalls = topLevel.maxToolCalls
-	}
-	config.MaxRuns = topLevel.maxRuns
-	config.MaxTurnCacheMisses = topLevel.maxTurnCacheMisses
-	config.MaxAICredits = topLevel.maxAICredits
-}
-
-func buildTopLevelOnlyEngineConfig(topLevel engineTopLevelConfig) (string, *EngineConfig, string) {
-	if topLevel.maxTurns != "" || topLevel.maxToolDenials != "" || topLevel.maxToolCalls != "" || topLevel.maxAICredits != 0 ||
-		topLevel.maxRuns > 0 || topLevel.maxTurnCacheMisses > 0 || topLevel.model != "" {
-		return "", &EngineConfig{
-			MaxTurns:           topLevel.maxTurns,
-			MaxToolDenials:     topLevel.maxToolDenials,
-			MaxToolCalls:       topLevel.maxToolCalls,
-			MaxRuns:            topLevel.maxRuns,
-			MaxTurnCacheMisses: topLevel.maxTurnCacheMisses,
-			MaxAICredits:       topLevel.maxAICredits,
-		}, topLevel.model
+func buildTopLevelOnlyEngineConfig(topLevelModel string) (string, *EngineConfig, string) {
+	if topLevelModel != "" {
+		return "", &EngineConfig{}, topLevelModel
 	}
 	engineLog.Print("No engine configuration found in frontmatter")
 	return "", nil, ""
@@ -1213,11 +1121,11 @@ func (c *Compiler) extractEngineConfigFromJSON(engineJSON string) (*EngineConfig
 	)
 	switch v := engineData.(type) {
 	case string:
-		_, config, model = extractStringEngineConfig(v, engineTopLevelConfig{})
+		_, config, model = extractStringEngineConfig(v, "")
 	case map[string]any:
-		_, config, model = extractObjectEngineConfig(v, engineTopLevelConfig{})
+		_, config, model = extractObjectEngineConfig(v, "")
 	default:
-		_, config, model = buildTopLevelOnlyEngineConfig(engineTopLevelConfig{})
+		_, config, model = buildTopLevelOnlyEngineConfig("")
 	}
 	// Strict policy is validated after merging, using the main workflow's mode.
 	if err := validateEngineCooldown(config); err != nil {

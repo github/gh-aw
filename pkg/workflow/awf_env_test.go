@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,9 +61,9 @@ func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 	t.Run("does not set expression when max-ai-credits is configured", func(t *testing.T) {
 		env := map[string]string{}
 		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
-			EngineConfig: &EngineConfig{
-				ID:           "copilot",
-				MaxAICredits: 777,
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices: FeatureSlices{
+				Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
 			},
 		})
 		_, exists := env[awfMaxAICreditsVarName]

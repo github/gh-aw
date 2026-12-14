@@ -63,7 +63,7 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 	if err != nil {
 		return nil, err
 	}
-	mainEngine, err := c.decodeAndValidateMainEngine(result.Frontmatter, mainModelPolicy, mainBudgets, connectorConfigs, mainStrict)
+	mainEngine, err := c.decodeAndValidateMainEngine(result.Frontmatter, mainModelPolicy, connectorConfigs, mainStrict)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 	modelChoiceDeclared := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, model, importedEngineDefinitions, mergedImportedModel, importedModelChoice, modelPolicy)
 	var engineMaxTurns string
 	if engineConfig != nil {
-		engineMaxTurns = engineConfig.MaxTurns
+		engineMaxTurns = engineConfig.deprecatedMaxTurns
 	}
 	budgetsSlice := c.resolveBudgets(mainBudgets, importsResult, engineMaxTurns)
 	engineConfig, model = c.applyEngineImportDefaults(engineImportDefaultsOptions{
@@ -122,18 +122,17 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 		importedMCPSessionTimeout: importedSummary.mcpSessionTimeout,
 		importedModel:             mergedImportedModel,
 		importedEngineDefinitions: importedEngineDefinitions,
-		budgetsSlice:              budgetsSlice,
 	})
 	model, err = applyRouterModelValue(engineConfig, model, modelPolicy.RouterShortlist)
 	if err != nil {
 		return nil, err
 	}
-	agenticEngine, configSteps, err := c.resolveEngineRuntimeConfig(engineSetting, engineConfig)
+	agenticEngine, configSteps, err := c.resolveEngineRuntimeConfig(engineSetting, engineConfig, budgetsSlice)
 	if err != nil {
 		return nil, c.formatUnknownEngineError(result, cleanPath, content, err)
 	}
-	if engineConfig != nil {
-		budgetsSlice = budgetsSlice.WithDefaultMaxTurns(engineConfig.MaxTurns)
+	if agenticEngine.GetCapabilities().MaxTurns {
+		budgetsSlice = budgetsSlice.WithDefaultMaxTurns(compilerenv.ResolveDefaultMaxTurns(""))
 	}
 	if behaviorEngine, ok := agenticEngine.(*BehaviorDefinedEngine); ok && model == "" && parser.BuiltinVirtualFileExists(builtinEnginePath(agenticEngine.GetID())) {
 		model = behaviorEngine.definition.Models.Default
@@ -141,7 +140,7 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 	if _, ok := agenticEngine.(*AgyEngine); ok && model == "" {
 		model = constants.AgyDefaultModel
 	}
-	networkSlice, sandboxSlice, err := c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
+	networkSlice, sandboxSlice, err := c.runPostEngineValidations(result.Frontmatter, engineSetting, engineConfig, budgetsSlice, resolvedNetwork, sandboxSlice, agenticEngine, importsResult, mainStrict)
 	if err != nil {
 		return nil, err
 	}
@@ -165,11 +164,10 @@ func (c *Compiler) setupEngineAndImportsWithConnectors(
 func (c *Compiler) decodeAndValidateMainEngine(
 	frontmatter map[string]any,
 	mainModelPolicy modelpolicy.Config,
-	mainBudgets budgets.Config,
 	connectorConfigs map[string]*WorkflowConnector,
 	strict bool,
 ) (decodedMainEngine, error) {
-	decoded := c.decodeMainEngine(frontmatter, mainModelPolicy.Model, budgets.Resolve(mainBudgets, nil, budgets.Options{}))
+	decoded := c.decodeMainEngine(frontmatter, mainModelPolicy.Model)
 	if err := applyWorkflowConnectorInference(&decoded, frontmatter["env"], mainModelPolicy, connectorConfigs); err != nil {
 		return decodedMainEngine{}, err
 	}
@@ -576,7 +574,6 @@ type engineImportDefaultsOptions struct {
 	importedMCPSessionTimeout string
 	importedModel             string
 	importedEngineDefinitions []string
-	budgetsSlice              budgets.Config
 }
 
 // applyEngineImportDefaults merges import-derived engine defaults into engineConfig.
@@ -589,7 +586,6 @@ func (c *Compiler) applyEngineImportDefaults(opts engineImportDefaultsOptions) (
 	if engineConfig == nil {
 		engineConfig = &EngineConfig{ID: opts.engineSetting}
 	}
-	applyBudgetsToEngineConfig(engineConfig, opts.budgetsSlice)
 	if engineConfig.MCPToolTimeout == "" && opts.importedMCPToolTimeout != "" {
 		engineConfig.MCPToolTimeout = opts.importedMCPToolTimeout
 		orchestratorEngineLog.Printf("Applied engine.mcp.tool-timeout from import: %s", engineConfig.MCPToolTimeout)
@@ -621,7 +617,7 @@ func findImportedEngineDefinition(engineDefinitions []string, id string) *Engine
 	return nil
 }
 
-func (c *Compiler) resolveEngineRuntimeConfig(engineSetting string, engineConfig *EngineConfig) (CodingAgentEngine, []map[string]any, error) {
+func (c *Compiler) resolveEngineRuntimeConfig(engineSetting string, engineConfig *EngineConfig, budgetsSlice budgets.Config) (CodingAgentEngine, []map[string]any, error) {
 	orchestratorEngineLog.Printf("Resolving engine setting: %s", engineSetting)
 	resolvedEngine, err := c.engineCatalog.Resolve(engineSetting, engineConfig)
 	if err != nil {
@@ -633,16 +629,12 @@ func (c *Compiler) resolveEngineRuntimeConfig(engineSetting string, engineConfig
 		engineConfig.Version = resolvedEngine.Definition.Version
 	}
 	if agenticEngine.GetID() == string(constants.AgyEngine) {
-		if err := validateAgyEngineConfig(engineConfig); err != nil {
+		if err := validateAgyEngineConfig(engineConfig, budgetsSlice); err != nil {
 			return nil, nil, err
 		}
 		if engineConfig != nil && engineConfig.Version == "" {
 			engineConfig.Version = string(constants.DefaultAgyVersion)
 		}
-	}
-	const noDefaultMaxTurns = ""
-	if engineConfig != nil && engineConfig.MaxTurns == "" && agenticEngine.GetCapabilities().MaxTurns {
-		engineConfig.MaxTurns = compilerenv.ResolveDefaultMaxTurns(noDefaultMaxTurns)
 	}
 	orchestratorEngineLog.Printf("Calling RenderConfig for engine: %s", engineSetting)
 	configSteps, err := agenticEngine.RenderConfig(resolvedEngine)
@@ -664,6 +656,7 @@ func (c *Compiler) runPostEngineValidations(
 	frontmatter map[string]any,
 	engineSetting string,
 	engineConfig *EngineConfig,
+	budgetsSlice budgets.Config,
 	networkSlice network.Config,
 	sandboxSlice sandbox.Config,
 	agenticEngine CodingAgentEngine,
@@ -678,7 +671,13 @@ func (c *Compiler) runPostEngineValidations(
 	if engineSetting == string(constants.AgyEngine) {
 		networkSlice = enableFirewallByDefaultForEngine(engineSetting, networkSlice, sandboxConfig)
 	}
-	if err := validateMaxToolCallsConfig(engineConfig, agenticEngine); err != nil {
+	if err := validateMaxTurnsConfig(budgetsSlice, agenticEngine); err != nil {
+		return networkSlice, sandboxSlice, err
+	}
+	if err := validateMaxToolDenialsConfig(engineConfig, budgetsSlice, agenticEngine); err != nil {
+		return networkSlice, sandboxSlice, err
+	}
+	if err := validateMaxToolCallsConfig(engineConfig, budgetsSlice, agenticEngine); err != nil {
 		return networkSlice, sandboxSlice, err
 	}
 	if err := validateProtectedSessionCaptureSandbox(agenticEngine, &WorkflowData{Slices: FeatureSlices{Sandbox: sandboxSlice, Network: networkSlice}}); err != nil {

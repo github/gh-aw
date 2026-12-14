@@ -246,7 +246,7 @@ engine: claude
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
-	assert.Equal(t, "9", result.engineConfig.MaxTurns)
+	assert.Equal(t, "9", result.budgetsSlice.MaxTurns)
 }
 
 func TestSetupEngineAndImports_ExplicitMaxTurnsOverridesEnvDefault(t *testing.T) {
@@ -274,7 +274,7 @@ engine:
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
-	assert.Equal(t, "4", result.engineConfig.MaxTurns)
+	assert.Equal(t, "4", result.budgetsSlice.MaxTurns)
 }
 
 func TestSetupEngineAndImports_TopLevelMaxTurnsOverridesEnvDefault(t *testing.T) {
@@ -299,7 +299,7 @@ func TestSetupEngineAndImports_TopLevelMaxTurnsOverridesEnvDefault(t *testing.T)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
-	assert.Equal(t, "${{ inputs.max-turns }}", result.engineConfig.MaxTurns)
+	assert.Equal(t, "${{ inputs.max-turns }}", result.budgetsSlice.MaxTurns)
 }
 
 func TestSetupEngineAndImports_ImportedTopLevelMaxTurns(t *testing.T) {
@@ -338,7 +338,7 @@ imports:
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "claude", result.engineSetting)
-	assert.Equal(t, "4", result.engineConfig.MaxTurns)
+	assert.Equal(t, "4", result.budgetsSlice.MaxTurns)
 }
 
 func TestSetupEngineAndImports_ImportedTopLevelMaxToolDenials(t *testing.T) {
@@ -378,7 +378,7 @@ imports:
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "copilot", result.engineSetting)
-	assert.Equal(t, "9", result.engineConfig.MaxToolDenials)
+	assert.Equal(t, "9", result.budgetsSlice.MaxToolDenials)
 }
 
 func TestSetupEngineAndImports_ImportedTopLevelMaxTurnCacheMisses(t *testing.T) {
@@ -416,7 +416,7 @@ imports:
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "copilot", result.engineSetting)
-	assert.Equal(t, 7, result.engineConfig.MaxTurnCacheMisses)
+	assert.Equal(t, 7, result.budgetsSlice.MaxTurnCacheMisses)
 }
 
 // TestSetupEngineAndImports_ImportedEngineVersionDefault verifies that a shared/imported
@@ -621,14 +621,14 @@ imports:
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotNil(t, result.engineConfig)
-	assert.Equal(t, 3, result.engineConfig.MaxTurnCacheMisses, "main workflow max-turn-cache-misses must win over import")
+	assert.Equal(t, 3, result.budgetsSlice.MaxTurnCacheMisses, "main workflow max-turn-cache-misses must win over import")
 }
 
 // TestSetupEngineAndImports_ImportedModelPreservedWithTopLevelMaxAICredits is a regression
 // test for the bug where an engine.model pin from an imported file was silently dropped
 // when the main workflow also set max-ai-credits.
 //
-// Root cause: top-level max-ai-credits causes ExtractEngineConfig to return a non-nil
+// Root cause: top-level max-ai-credits used to cause ExtractEngineConfig to return a non-nil
 // engineConfig, which caused the model-extraction branch in resolveEngineFromIncludesAndImports
 // to be skipped (it was guarded by engineConfig == nil).
 func TestSetupEngineAndImports_ImportedModelPreservedWithTopLevelMaxAICredits(t *testing.T) {
@@ -669,7 +669,7 @@ imports:
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "copilot", result.engineSetting)
 	assert.Equal(t, "gpt-5.6-sol", result.model, "imported engine.model must not be dropped when main workflow sets max-ai-credits")
-	assert.Equal(t, int64(1500), result.engineConfig.MaxAICredits, "max-ai-credits from main workflow must be preserved")
+	assert.Equal(t, int64(1500), result.budgetsSlice.MaxAICredits.Numeric, "max-ai-credits from main workflow must be preserved")
 }
 
 func TestSetupEngineAndImports_ImportedAuthPreservedWithTopLevelEnginePreferences(t *testing.T) {
@@ -689,14 +689,14 @@ func TestSetupEngineAndImports_ImportedAuthPreservedWithTopLevelEnginePreference
 			name:        "max turns",
 			rootSetting: "max-turns: 40",
 			verify: func(t *testing.T, result *engineSetupResult) {
-				assert.Equal(t, "40", result.engineConfig.MaxTurns)
+				assert.Equal(t, "40", result.budgetsSlice.MaxTurns)
 			},
 		},
 		{
 			name:        "max AI credits",
 			rootSetting: "max-ai-credits: 500",
 			verify: func(t *testing.T, result *engineSetupResult) {
-				assert.Equal(t, int64(500), result.engineConfig.MaxAICredits)
+				assert.Equal(t, int64(500), result.budgetsSlice.MaxAICredits.Numeric)
 			},
 		},
 	}

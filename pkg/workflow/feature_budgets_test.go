@@ -65,14 +65,7 @@ Run with imported budgets.
 		MaxToolDenials:     "6",
 		MaxToolCalls:       "100",
 	}, data.Slices.Budgets)
-
 	require.NotNil(t, data.EngineConfig)
-	assert.Equal(t, "15", data.EngineConfig.MaxTurns)
-	assert.Equal(t, 30, data.EngineConfig.MaxRuns)
-	assert.Equal(t, int64(20000), data.EngineConfig.MaxAICredits)
-	assert.Equal(t, 2, data.EngineConfig.MaxTurnCacheMisses)
-	assert.Equal(t, "6", data.EngineConfig.MaxToolDenials)
-	assert.Equal(t, "100", data.EngineConfig.MaxToolCalls)
 }
 
 func TestBudgetsSlice_ExpressionMaxAICreditsPreservedInSlice(t *testing.T) {
@@ -89,7 +82,6 @@ Run with expression budget.
 
 	assert.Equal(t, budgets.CreditLimit{Expression: "${{ inputs.budget }}"}, data.Slices.Budgets.MaxAICredits)
 	require.NotNil(t, data.EngineConfig)
-	assert.Zero(t, data.EngineConfig.MaxAICredits)
 }
 
 func TestBudgetsSlice_ImportedZeroPreservesDefaults(t *testing.T) {
@@ -205,5 +197,83 @@ Run dry-run with imported expression budget.
 	lock, err := os.ReadFile(filepath.Join(dir, "workflow.lock.yml"))
 	require.NoError(t, err)
 	assert.Contains(t, string(lock), "GH_AW_MAX_AI_CREDITS: ${{ inputs.budget }}")
+	assert.Contains(t, string(lock), "GH_AW_INFO_MAX_AI_CREDITS: ${{ inputs.budget }}")
+	assert.Contains(t, string(lock), `"max_ai_credits_source":"frontmatter"`)
 	assert.NotContains(t, string(lock), `GH_AW_MAX_AI_CREDITS: "25"`)
+}
+
+func TestBudgetsSlice_AwInfoReadsSliceWithoutRawFrontmatter(t *testing.T) {
+	tests := []struct {
+		name       string
+		dryRun     bool
+		limit      budgets.CreditLimit
+		wantBudget string
+		wantSource string
+	}{
+		{
+			name:       "numeric budget",
+			limit:      budgets.CreditLimit{Numeric: 250},
+			wantBudget: "250",
+			wantSource: `"max_ai_credits_source":"frontmatter"`,
+		},
+		{
+			name:       "disabled budget omits source and budget",
+			limit:      budgets.CreditLimit{Numeric: -1},
+			wantBudget: "",
+		},
+		{
+			name:       "dry-run expression budget uses slice without RawFrontmatter",
+			dryRun:     true,
+			limit:      budgets.CreditLimit{Expression: "${{ inputs.budget }}"},
+			wantBudget: "${{ inputs.budget }}",
+			wantSource: `"max_ai_credits_source":"frontmatter"`,
+		},
+		{
+			name:       "unset budget uses runtime default",
+			limit:      budgets.CreditLimit{},
+			wantBudget: "${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}",
+			wantSource: `"max_ai_credits_source":"default"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{
+				DryRun:       tt.dryRun,
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices: FeatureSlices{
+					Budgets: budgets.Config{MaxAICredits: tt.limit},
+					Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				},
+			}
+			encoded, budget := buildAwInfoModelConfigWithCache(data, nil)
+			assert.Equal(t, tt.wantBudget, budget)
+			if tt.wantSource == "" {
+				assert.NotContains(t, encoded, "max_ai_credits_source")
+			} else {
+				assert.Contains(t, encoded, tt.wantSource)
+			}
+		})
+	}
+}
+
+func TestBudgetsSlice_ImportedUnsupportedMaxToolDenialsRejected(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte(`---
+max-tool-denials: 6
+---
+`), 0o600))
+	mainPath := filepath.Join(dir, "workflow.md")
+	require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: claude
+imports:
+  - shared.md
+---
+
+Run with unsupported imported max-tool-denials.
+`), 0o600))
+
+	_, err := NewCompiler().ParseWorkflowFile(mainPath)
+	require.ErrorContains(t, err, "does not support max-tool-denials")
 }
