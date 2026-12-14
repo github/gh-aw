@@ -34,7 +34,7 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 	safeOutputsConfigLog.Print("Building handler manager configuration for safe-outputs")
 	// config holds both per-handler configs (keyed by handler name, e.g. "add_comment") and
 	// global runtime knobs (e.g. "mentions") that safe_output_handler_manager.cjs forwards to
-	// specific handlers at startup. Handler names are the reserved keys defined in handlerRegistry;
+	// specific handlers at startup. Handler names are the reserved keys from the handler table;
 	// non-handler keys ("mentions") are documented in safe_outputs_config_generation.go.
 	config := make(map[string]any)
 	if usesTokenBrokerTasks(data) {
@@ -63,8 +63,8 @@ func (c *Compiler) addHandlerManagerConfigEnvVar(steps *[]string, data *Workflow
 		}
 	}
 
-	// Build configuration for each handler using the registry
-	for handlerName, builder := range handlerRegistry {
+	// Build configuration for each runtime handler.
+	for handlerName, builder := range runtimeSafeOutputBuilders {
 		handlerConfig := builder(safeOutputs)
 		// Include handler if:
 		// 1. It returns a non-nil config (explicitly enabled, even if empty)

@@ -399,12 +399,15 @@ func hasSafeOutputType(config *SafeOutputsConfig, key string) bool {
 		return false
 	}
 
+	if key == "threat-detection" {
+		return config.ThreatDetection != nil
+	}
 	handler, ok := getSafeOutputHandlerByKey(key)
 	if !ok {
 		return false
 	}
 
-	return hasSafeOutputFieldSet(config, handler.StructField)
+	return handler.typed.enabled(config)
 }
 
 func mergeAutoDefaultedSafeOutput[T any](result **T, imported *T, config map[string]any, explicitSafeOutputs map[string]struct{}, key string) {
@@ -467,13 +470,12 @@ func mergeSafeOutputConfig(result *SafeOutputsConfig, config map[string]any, exp
 		"MissingData":             {},
 		"NoOp":                    {},
 		"ReportIncomplete":        {},
-		"ThreatDetection":         {},
 	}
 	for _, handler := range safeOutputHandlers {
 		if setutil.Contains(specialMergeFields, handler.StructField) {
 			continue
 		}
-		mergeSafeOutputFieldIfNil(result, importedConfig, handler.StructField)
+		handler.typed.merge(result, importedConfig)
 	}
 
 	if result.CreatePullRequests == nil && importedConfig.CreatePullRequests != nil {

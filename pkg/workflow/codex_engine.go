@@ -80,6 +80,19 @@ func (e *CodexEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvider
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderOpenAI)
 }
 
+func codexDaybreakBlueEnabled(workflowData *WorkflowData) bool {
+	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.ID != "codex" {
+		return false
+	}
+	for name, value := range workflowData.EngineConfig.Features {
+		if strings.EqualFold(name, string(constants.CodexDaybreakBlueFeatureFlag)) {
+			enabled, ok := value.(bool)
+			return ok && enabled
+		}
+	}
+	return false
+}
+
 func (e *CodexEngine) GetHostedWebCapabilities(workflowData *WorkflowData) HostedWebCapabilities {
 	if e.ResolveLLMProvider(workflowData) != LLMProviderOpenAI {
 		return HostedWebCapabilities{
@@ -328,10 +341,10 @@ func (e *CodexEngine) getExecutionSteps(workflowData *WorkflowData, logFile stri
 }
 
 func (e *CodexEngine) codexModelEnvVar(workflowData *WorkflowData) string {
-	switch {
-	case workflowRunPhase(workflowData) == runPhaseEvals:
+	switch workflowRunPhase(workflowData) {
+	case runPhaseEvals:
 		return constants.EnvVarModelEvalsCodex
-	case isDetectionRun(workflowData):
+	case runPhaseDetection:
 		return constants.EnvVarModelDetectionCodex
 	default:
 		return constants.EnvVarModelAgentCodex
@@ -539,6 +552,10 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *WorkflowData, firewal
 	applyCodexModelEnv(env, workflowData, modelConfigured, modelEnvVar)
 	applyEngineCwdEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, codexEngineLog)
+	if firewallEnabled && provider == LLMProviderOpenAI && oidcAuth == "" && codexDaybreakBlueEnabled(workflowData) {
+		// Codex's native daybreak option requires account state that stays outside the sandbox.
+		env["AWF_OPENAI_CYBER_ACCESS_PROGRAM"] = "daybreak_blue"
+	}
 	env["CODEX_HOME"] = codexHome(workflowData)
 	if oidcAuth != "" {
 		// Non-secret launch policy; the harness also verifies fresh AWF reflection.
