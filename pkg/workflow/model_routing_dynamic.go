@@ -87,7 +87,7 @@ func activationModelExpression(data *WorkflowData) string {
 	if isModelRoutingDynamic(data) {
 		return "${{ " + modelSelectorInActivation + " }}"
 	}
-	return RewriteActivationOutputsToLocalStepOutputs(data.Model, data.Experiments)
+	return RewriteActivationOutputsToLocalStepOutputs(data.Model, data.Slices.Experiments.Variants())
 }
 
 // dynamicModelRoutingIneligibility applies the implicit default's eligibility
@@ -102,7 +102,7 @@ func dynamicModelRoutingIneligibility(data *WorkflowData) string {
 	if _, _, ok := modelRoutingRuntimeVariables(data.EngineConfig.ID); !ok {
 		return "the engine has no runtime model variables"
 	}
-	if expression, ok := actionslanguageservice.WrappedExpression(data.Model); !ok || !activationResolvesModelExpression(expression, data.Experiments) {
+	if expression, ok := actionslanguageservice.WrappedExpression(data.Model); !ok || !activationResolvesModelExpression(expression, data.Slices.Experiments.Variants()) {
 		return "the model is not one expression the activation job can resolve"
 	}
 	return ""
@@ -163,7 +163,7 @@ func activationResolvesReference(reference string, experiments map[string][]stri
 // engine's model variables still apply as before.
 func generateDynamicModelRoutingDecisionStep(data *WorkflowData) string {
 	// The activation job reads experiment variants from the pick-experiment step.
-	selector := strings.TrimSpace(RewriteActivationOutputsToLocalStepOutputs(data.EngineConfig.ModelRouting.selector, data.Experiments))
+	selector := strings.TrimSpace(RewriteActivationOutputsToLocalStepOutputs(data.EngineConfig.ModelRouting.selector, data.Slices.Experiments.Variants()))
 	return fmt.Sprintf(`      - name: Resolve model routing
         id: %s
         env:
