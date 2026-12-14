@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -429,7 +430,7 @@ func TestEnrichExpressionMappings(t *testing.T) {
 		inlinePrompt         bool
 		inlinedImports       bool
 		mainWorkflowMarkdown string
-		experiments          map[string][]string
+		experiments          experiments.Config
 		initialMappings      []*ExpressionMapping
 		beforeActivationJobs []string
 		wantMappingCount     int
@@ -440,7 +441,6 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         false,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "",
-			experiments:          nil,
 			initialMappings:      nil,
 			wantMappingCount:     0,
 		},
@@ -449,7 +449,7 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         false,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "",
-			experiments:          map[string][]string{"ab-test": {"control", "variant"}},
+			experiments:          testExperiment("ab-test", "control", "variant"),
 			initialMappings:      nil,
 			wantMappingCount:     1,
 		},
@@ -458,7 +458,6 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         false,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "",
-			experiments:          nil,
 			initialMappings: []*ExpressionMapping{
 				{EnvVar: "GH_AW_EXISTING", Content: "github.actor", Original: "${{ github.actor }}"},
 			},
@@ -470,7 +469,6 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         true,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "Uses ${{ github.event.issue.number }}",
-			experiments:          nil,
 			initialMappings:      nil,
 			// In inline mode, expressions from main markdown are NOT extracted here
 			// (they're handled in buildMainWorkflowPromptChunks instead)
@@ -481,7 +479,6 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			inlinePrompt:         false,
 			inlinedImports:       false,
 			mainWorkflowMarkdown: "Issue: ${{ github.event.issue.number }}",
-			experiments:          nil,
 			initialMappings:      nil,
 			wantMappingCount:     1,
 		},
@@ -493,9 +490,11 @@ func TestEnrichExpressionMappings(t *testing.T) {
 			c.inlinePrompt = tt.inlinePrompt
 
 			data := &WorkflowData{
-				Slices:               FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				Slices: FeatureSlices{
+					WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports},
+					Experiments:    tt.experiments,
+				},
 				MainWorkflowMarkdown: tt.mainWorkflowMarkdown,
-				Experiments:          tt.experiments,
 			}
 
 			result, err := c.enrichExpressionMappings(data, tt.initialMappings, tt.beforeActivationJobs)

@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -116,8 +117,12 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 				require.NoError(t, os.WriteFile(source, []byte("---\non: workflow_dispatch\n---\n"+markdown), 0o600))
 				data := &WorkflowData{
 					MainWorkflowMarkdown: markdown, MarkdownContent: markdown,
-					Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: mode == "inlined-imports"}},
-					Experiments: map[string][]string{"reasoning_depth": {"single_pass", "iterative"}},
+					Slices: FeatureSlices{
+						WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: mode == "inlined-imports"},
+						Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+							"reasoning_depth": {Variants: []string{"single_pass", "iterative"}},
+						}},
+					},
 				}
 				compiler := NewCompiler()
 				compiler.inlinePrompt = mode == "inline"

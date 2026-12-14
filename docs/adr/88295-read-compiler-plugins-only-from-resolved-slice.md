@@ -1,7 +1,7 @@
 # ADR-88295: Read Compiler Plugins Only from the Plugins Slice and Remove the Duplicate Fields
 
 **Date**: 2026-12-14\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [PR #88295](https://github.com/github/gh-aw/pull/88295), [Issue #88289](https://github.com/github/gh-aw/issues/88289), [ADR-88200: Read mcp-scripts Only from the MCP Scripts Slice and Remove the Legacy Field](88200-switch-mcp-scripts-readers-to-slice.md)
 
@@ -19,7 +19,7 @@ Several readers still used the copies:
 
 Two helpers existed only to reconcile the copies. `effectivePluginReferences` rebuilt references from whichever copy was populated and returned an error when their lengths differed. `syncResolvedPlugins` rewrote both copies after each resolution.
 
-Issue #88289 asks for one representation. The PR body reports that recompiling all 381 repository workflows produced no lock file changes. The gate's pre-fetched count is 118 added lines in business-logic directories. The diff touches 16 files, all under `pkg/workflow/`.
+Issue #88289 asks for one representation. Pre-push validation found no lock file changes when recompiling the repository workflows.
 
 Forces:
 
@@ -30,7 +30,7 @@ Forces:
 
 ## Decision
 
-1. **Delete the compatibility fields.** Remove `Plugins` and `PluginReferences` from `WorkflowData` (`workflow_data.go`). Remove the `PluginReference` alias, `syncResolvedPlugins`, and `effectivePluginReferences` (`feature_plugins.go`). Lower `maxWorkflowDataFields` from 121 to 119 (`hub_field_ratchet_test.go`).
+1. **Delete the compatibility fields.** Remove `Plugins` and `PluginReferences` from `WorkflowData` (`workflow_data.go`). Remove the `PluginReference` alias, `syncResolvedPlugins`, and `effectivePluginReferences` (`feature_plugins.go`). Lower the `WorkflowData` field cap by two.
 2. **Resolve into the slice only.** `resolvePlugins`, `validateResolvedPlugins`, and `resolveFrontmatterPluginRefs` read and write `workflowData.Slices.Plugins`. Pins are published only after every reference resolves, so a failed resolution leaves the slice unchanged.
 3. **Use one enabled check.** `isPluginsEnabled` returns `workflowData != nil && workflowData.Slices.Plugins.Enabled()`.
 4. **Readers use the slice.** Readers use `Slices.Plugins.References` for per-plugin data and `Slices.Plugins.Strings()` where a spec list is needed, such as the manifest.
@@ -55,5 +55,6 @@ Forces:
 **Negative**
 
 - Code that builds `WorkflowData` by hand must now populate `Slices.Plugins`. Tests use the new `testPluginSlices` helper.
-- Hand-built workflow data that set only the removed fields is now treated as plugins-disabled. Production resolution set both representations together, so this affects tests and direct callers only.
 - Helper signatures change (`pluginTokenExpression`, `newPluginCheckoutStep`), so the change touches more code than the field deletion alone.
+
+*Drafted by the Design Decision Gate and reviewed by the PR author.*

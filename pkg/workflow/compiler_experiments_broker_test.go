@@ -64,8 +64,8 @@ func TestExperimentsBrokerCompiledWorkflow(t *testing.T) {
 			compiler.gitRoot = filepath.Dir(file)
 			data, err := compiler.ParseWorkflowString(source, file)
 			require.NoError(t, err)
-			assert.Equal(t, ExperimentStorageMode(tc.storage), data.ExperimentsStorage)
-			assert.NotContains(t, data.Experiments, "storage")
+			assert.Equal(t, experiments.StorageMode(tc.storage), data.Slices.Experiments.Storage)
+			assert.NotContains(t, data.Slices.Experiments.Experiments, "storage")
 			generated, err := compiler.CompileToYAML(data, file)
 			require.NoError(t, err)
 			var workflow struct {
@@ -271,12 +271,12 @@ func TestExperimentsBrokerNestedImportPrecedence(t *testing.T) {
 
 func TestExperimentsBrokerJobsWithoutAssignments(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{ExperimentsStorage: ExperimentsStorageBroker}
+	data := &WorkflowData{Slices: FeatureSlices{Experiments: experiments.Config{Storage: experiments.StorageBroker}}}
 	assert.Empty(t, compiler.generateExperimentSteps(data))
 	require.NoError(t, compiler.addReportExperimentsJob(data))
 	_, exists := compiler.jobManager.GetJob(string(constants.ReportExperimentsJobName))
 	assert.False(t, exists)
-	data.Experiments = map[string][]string{"prompt": {"control", "candidate"}}
+	data.Slices.Experiments.Experiments = map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}}
 	require.ErrorContains(t, compiler.addReportExperimentsJob(data), "requires a conclusion job")
 	require.NoError(t, compiler.jobManager.AddJob(&Job{Name: "conclusion", Steps: []string{"      - run: echo conclusion\n"}}))
 	require.ErrorContains(t, compiler.addReportExperimentsJob(data), "requires an agent job")
@@ -416,10 +416,12 @@ func TestExperimentsBrokerReportEnvironmentIsolation(t *testing.T) {
 func TestExperimentsBrokerDryRunPickerIsEphemeral(t *testing.T) {
 	compiler := NewCompiler()
 	steps := strings.Join(compiler.generateExperimentSteps(&WorkflowData{
-		WorkflowID:         "broker-test",
-		ExperimentsStorage: ExperimentsStorageBroker,
-		Experiments:        map[string][]string{"prompt": {"control", "candidate"}},
-		DryRun:             true,
+		WorkflowID: "broker-test",
+		Slices: FeatureSlices{Experiments: experiments.Config{
+			Storage:     experiments.StorageBroker,
+			Experiments: map[string]*ExperimentConfig{"prompt": {Variants: []string{"control", "candidate"}}},
+		}},
+		DryRun: true,
 	}), "")
 	assert.Contains(t, steps, "pick_experiment.cjs")
 	assert.Contains(t, steps, "Upload experiment artifact")
