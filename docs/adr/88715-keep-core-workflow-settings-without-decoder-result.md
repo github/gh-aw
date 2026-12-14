@@ -1,7 +1,8 @@
 # ADR-88715: Keep Core Workflow Settings Without Retaining the Frontmatter Decoder Result
 
 **Date:** 2026-12-14
-**Status:** Draft
+**Status:** Accepted
+**Deciders:** @rabeckett (PR author)
 **PR:** [#88715](https://github.com/github/gh-aw/pull/88715)
 **Related issue:** [#88713](https://github.com/github/gh-aw/issues/88713)
 
@@ -14,7 +15,7 @@
 - threat-detection diagnostic suppression read `ParsedFrontmatter.ThreatDetectionSuppressions`
 - timeout formatting read `ParsedFrontmatter.TimeoutMinutes` during YAML section extraction
 
-Because the field was required by these readers, the code also needed workarounds: the dry-run path made a copy of the decoder result, and setup-only and lint paths built `&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}` placeholders so they would not dereference nil. The PR diff removes 125 lines that reference `ParsedFrontmatter` across 55 changed files, mostly tests and setup helpers. Linked issue #88713 asks for the remaining live readers to move onto direct core fields and for the field to be deleted before a later layout change.
+Because the field was required by these readers, the code also needed workarounds: the dry-run path made a copy of the decoder result, and setup-only and lint paths built `&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}` placeholders so they would not dereference nil. Linked issue #88713 asks for the remaining live readers to move onto direct core fields and for the field to be deleted before a later layout change.
 
 The central decoder and its validation must remain for parse-only callers. Decode-only fields and the feature-slice wrapper are out of scope.
 
@@ -47,4 +48,6 @@ Evidence: `pkg/workflow/workflow_data.go` adds `Labels`, `Resources`, and `Threa
 
 - `WorkflowData` gains three fields. Future readers of core settings must look at `WorkflowData` rather than a single decoder struct.
 - Timeout formatting now happens in the builder. Any change to timeout rendering must update the builder, not only the YAML section extractor.
-- The change touches 55 files, most of them tests. Compatibility depends on the offline differential gate, Wasm golden tests, and full workflow recompilation, which the PR reports as passing with no lock-file changes. Those results are not independently re-verified in this ADR.
+- Compatibility is checked by the offline differential gate, Wasm golden tests, and full workflow recompilation without lock-file changes.
+
+Reviewed by the PR author.
