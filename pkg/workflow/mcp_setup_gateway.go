@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 const mcpGatewayCustomEnvNamesVar = "GH_AW_MCP_GATEWAY_CUSTOM_ENV_NAMES"
@@ -59,7 +60,7 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 	yaml.WriteString("      - name: Start MCP Gateway\n")
 	yaml.WriteString("        id: start-mcp-gateway\n")
 	ensureDefaultMCPGatewayConfig(workflowData)
-	gatewayConfig := workflowData.SandboxConfig.MCP
+	gatewayConfig := workflowData.Slices.Sandbox.MCP
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
 	stepEnvVars := maps.Clone(mcpEnvVars)
 	stepEnvVars["DEBUG"] = mcpDebugEnv
@@ -213,14 +214,14 @@ func isReservedMCPGatewayEnvVar(name string) bool {
 	return strings.HasPrefix(name, mcpGatewayReservedEnvPrefix)
 }
 
-func resolveMCPGatewayValues(workflowData *WorkflowData, gatewayConfig *MCPGatewayRuntimeConfig) (int, string, string, string, int) {
+func resolveMCPGatewayValues(workflowData *WorkflowData, gatewayConfig *sandbox.MCPConfig) (int, string, string, string, int) {
 	port := gatewayConfig.Port
 	if port == 0 {
 		port = int(DefaultMCPGatewayPort)
 	}
 	domain := gatewayConfig.Domain
 	if domain == "" {
-		if workflowData.SandboxConfig.Agent != nil && workflowData.SandboxConfig.Agent.Disabled {
+		if workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled() {
 			domain = "localhost"
 		} else if isAWFNetworkIsolationEnabled(workflowData) {
 			domain = "awmg-mcpg"
@@ -243,7 +244,7 @@ func resolveMCPGatewayValues(workflowData *WorkflowData, gatewayConfig *MCPGatew
 type writeMCPGatewayExportsOptions struct {
 	engine               CodingAgentEngine
 	workflowData         *WorkflowData
-	gatewayConfig        *MCPGatewayRuntimeConfig
+	gatewayConfig        *sandbox.MCPConfig
 	tools                map[string]any
 	hasGitHub            bool
 	githubTool           map[string]any
@@ -429,7 +430,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 type buildMCPGatewayContainerCommandOptions struct {
 	engine                  CodingAgentEngine
 	workflowData            *WorkflowData
-	gatewayConfig           *MCPGatewayRuntimeConfig
+	gatewayConfig           *sandbox.MCPConfig
 	mcpEnvVars              map[string]string
 	payloadDir              string
 	payloadPathPrefix       string
@@ -620,7 +621,7 @@ func appendMCPGatewayBaseEnvFlags(containerCmd *strings.Builder, payloadPathPref
 // complete policy, so any host mount the compiler configures for a backend MCP
 // server must be reflected here or that server fails to register with a
 // "mount policy violation" error.
-func buildMCPGatewayAllowedMountRoots(tools map[string]any, gatewayConfig *MCPGatewayRuntimeConfig) string {
+func buildMCPGatewayAllowedMountRoots(tools map[string]any, gatewayConfig *sandbox.MCPConfig) string {
 	rootModes := make(map[string]string)
 	addRoot := func(path, mode string) {
 		if path == "" {

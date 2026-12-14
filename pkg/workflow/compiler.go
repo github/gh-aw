@@ -685,7 +685,7 @@ func (c *Compiler) compileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
 	if err := c.withEffectiveStrictMode(workflowData.RawFrontmatter, func() error {
-		return c.validateStrictFirewall("", nil, workflowData.SandboxConfig)
+		return c.validateStrictFirewall("", nil, &workflowData.Slices.Sandbox)
 	}); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 	}

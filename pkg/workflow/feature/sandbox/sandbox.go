@@ -429,6 +429,57 @@ func (c Config) WithAllowWritePaths(paths ...string) Config {
 	return out
 }
 
+// WithAgentMounts returns a copy of c with any non-empty, not-yet-present
+// mounts appended to sandbox.agent.mounts without mutating c.
+func (c Config) WithAgentMounts(mounts ...string) Config {
+	if len(mounts) == 0 {
+		return c
+	}
+	out := c.Clone()
+	if out.Agent == nil {
+		out.Agent = &AgentConfig{}
+	}
+	for _, mount := range mounts {
+		if mount == "" || slices.Contains(out.Agent.Mounts, mount) {
+			continue
+		}
+		out.Agent.Mounts = append(out.Agent.Mounts, mount)
+	}
+	return out
+}
+
+// WithMCPDefaults returns a copy of c with missing MCP gateway fields populated
+// from defaults and any non-empty extraMounts appended (deduplicated) without
+// mutating c or defaults.
+func (c Config) WithMCPDefaults(defaults MCPConfig, extraMounts ...string) Config {
+	out := c.Clone()
+	if out.MCP == nil {
+		out.MCP = &MCPConfig{}
+	}
+	if out.MCP.Container == "" {
+		out.MCP.Container = defaults.Container
+	}
+	if out.MCP.Version == "" {
+		out.MCP.Version = defaults.Version
+	}
+	if out.MCP.Port == 0 {
+		out.MCP.Port = defaults.Port
+	}
+	if len(out.MCP.Mounts) == 0 && len(defaults.Mounts) > 0 {
+		out.MCP.Mounts = slices.Clone(defaults.Mounts)
+	}
+	for _, mount := range extraMounts {
+		if mount == "" || slices.Contains(out.MCP.Mounts, mount) {
+			continue
+		}
+		out.MCP.Mounts = append(out.MCP.Mounts, mount)
+	}
+	if out.MCP.PayloadDir == "" {
+		out.MCP.PayloadDir = defaults.PayloadDir
+	}
+	return out
+}
+
 func (c Config) withDefaultAgentWritePaths(engineID string) Config {
 	if c.Agent == nil || c.Agent.Runtime != AgentRuntimeCloudHypervisor {
 		return c

@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,11 +20,11 @@ import (
 func enclaveWorkflowData(script, agent bool, scriptTimeout, agentTimeout int) *WorkflowData {
 	data := &WorkflowData{
 		Tools: map[string]any{},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				ID: "awf",
 			},
-		},
+		}},
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
 		},
@@ -50,7 +51,7 @@ func enclaveTestRepos() []*EnclaveRepository {
 func enclaveGitHubIssuesWorkflowData() *WorkflowData {
 	data := enclaveWorkflowData(false, true, 0, 120)
 	data.Slices.Enclaves.Entries[0].Agent.GitHub = &AgentEnclaveGitHubConfig{CLI: enclaveGitHubIssuesProfile}
-	data.SandboxConfig.MCP = &MCPGatewayRuntimeConfig{
+	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   string(constants.MCPGEnclaveGitHubIssuesMinVersion),
 	}
@@ -67,7 +68,7 @@ func enclaveGitHubToolsWorkflowData() *WorkflowData {
 		},
 	}
 	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
-	data.SandboxConfig.MCP = &MCPGatewayRuntimeConfig{
+	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   string(constants.MCPGEnclaveAgentToolsMinVersion),
 	}
@@ -101,7 +102,7 @@ func dynamicEnclaveWorkflowData() *WorkflowData {
 	data.Slices.Enclaves.Entries[0].Agent.MaxModelRequests = 8
 	data.Slices.Enclaves.Entries[0].Agent.MaxModelTokens = 1024
 	data.NetworkPermissions.Firewall.Version = string(constants.AWFDynamicRepositoryEnclaveMinVersion)
-	data.SandboxConfig.MCP = &MCPGatewayRuntimeConfig{
+	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
 		Container: constants.DefaultMCPGatewayContainer,
 		Version:   string(constants.MCPGDynamicRepositoryDelegationMinVersion),
 	}
@@ -137,7 +138,7 @@ func TestEnabledEnclaveToolsAndTimeout(t *testing.T) {
 
 func TestValidateEnclavesRequiresNetworkIsolation(t *testing.T) {
 	data := enclaveWorkflowData(true, false, 30, 0)
-	data.SandboxConfig.Agent.Disabled = true
+	data.Slices.Sandbox.Agent.Disabled = true
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "requires AWF network isolation")
@@ -513,7 +514,7 @@ func TestValidateEnclaveGitHubIssuesRepositoryLimitScopesToGitHubEntry(t *testin
 		Repo: "octo-org/private-b", Sensitivity: "confidential",
 	}}
 	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
-	data.SandboxConfig.MCP = &MCPGatewayRuntimeConfig{
+	data.Slices.Sandbox.MCP = &sandbox.MCPConfig{
 		Version: string(constants.MCPGEnclaveGitHubIssuesMinVersion),
 	}
 
@@ -637,7 +638,7 @@ func TestValidateDynamicEnclavePolicy(t *testing.T) {
 		{
 			name: "rejects old mcpg version",
 			mutate: func(data *WorkflowData) {
-				data.SandboxConfig.MCP.Version = "v0.4.17"
+				data.Slices.Sandbox.MCP.Version = "v0.4.17"
 			},
 			errContains: "requires MCPG v0.4.19 or newer",
 		},
@@ -825,14 +826,14 @@ func TestServerEnclavePolicy(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
 	server := &enclaves.ServerConfig{Image: "ghcr.io/example/api@sha256:" + strings.Repeat("a", 64), Port: 3000, Healthcheck: "/", Sensitivity: "trusted"}
 	data.Slices.Enclaves.Entries = []*EnclaveConfig{{Server: server}}
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	require.NoError(t, validateEnclavesConfig(data))
 	data.RunsOn = "runs-on: self-hosted"
 	require.ErrorContains(t, validateEnclavesConfig(data), "GitHub-hosted")
 	data.RunsOn = ""
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeDockerSudoIptables
+	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables
 	require.ErrorContains(t, validateEnclavesConfig(data), "docker-sudo-iptables")
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	for _, level := range []string{"", "internal", "confidential", "sealed"} {
 		server.Sensitivity = level
 		require.ErrorContains(t, validateEnclavesConfig(data), "sensitivity")
@@ -841,16 +842,16 @@ func TestServerEnclavePolicy(t *testing.T) {
 	for _, runtime := range []string{"", "cloud-hypervisor"} {
 		server.Runtime = runtime
 		require.NoError(t, validateEnclavesConfig(data))
-		data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+		data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 		require.ErrorContains(t, validateEnclavesConfig(data), "require sandbox.agent.runtime: cloud-hypervisor")
-		data.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
+		data.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
 	}
 	server.Runtime = "docker"
 	require.ErrorContains(t, validateEnclavesConfig(data), "cannot be mixed")
 	server.Runtime = ""
 	data.NetworkPermissions.Firewall.Version = "v0.29.28"
 	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.29")
-	data.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+	data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	require.NoError(t, validateEnclavesConfig(data))
 	data.NetworkPermissions.Firewall.Version = "v0.29.27"
 	require.ErrorContains(t, validateEnclavesConfig(data), "v0.29.28")

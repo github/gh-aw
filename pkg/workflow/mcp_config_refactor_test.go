@@ -275,17 +275,17 @@ func TestRenderSafeOutputsMCPConfigTOMLStableAcrossSandboxModes(t *testing.T) {
 		{
 			name: "agent enabled",
 			workflowData: &WorkflowData{
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Disabled: false},
-				},
+				}},
 			},
 		},
 		{
 			name: "agent disabled",
 			workflowData: &WorkflowData{
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Disabled: true},
-				},
+				}},
 			},
 		},
 	}

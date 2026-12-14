@@ -33,7 +33,7 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 						PostSteps: []any{map[string]any{"name": "Late detection output", "run": "echo output"}},
 					}},
-					SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+					Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
 				}
 				if topology != "" {
 					data.Slices.Runner = runner.Config{Topology: topology}

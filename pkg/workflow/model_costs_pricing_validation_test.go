@@ -50,11 +50,11 @@ func TestValidateDefaultAiCreditsPricing(t *testing.T) {
 				Input:  3.0,
 				Output: 15.0,
 			},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Version: "v0.27.42",
 				},
-			},
+			}},
 		})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), string(constants.AWFDefaultAiCreditsPricingMinVersion))

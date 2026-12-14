@@ -371,8 +371,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 			agent.Command != "" || len(agent.Args)+len(agent.Env)+len(agent.Mounts)+len(agent.Images)+len(agent.AllowHostPorts) != 0) {
 		return errHost
 	}
-	if data.SandboxConfig != nil && data.SandboxConfig.MCP != nil {
-		gateway := data.SandboxConfig.MCP
+	if gateway := data.Slices.Sandbox.MCP; gateway != nil {
 		if (gateway.Container != "" && gateway.Container != constants.DefaultMCPGatewayContainer) ||
 			gateway.Entrypoint != "" || len(gateway.Args)+len(gateway.EntrypointArgs)+len(gateway.Env)+len(gateway.Mounts) != 0 {
 			return errHost

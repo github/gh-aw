@@ -111,8 +111,7 @@ func systemPromptSandboxSupported(data *WorkflowData) bool {
 	if len(collectMCPServerConfiguredMounts(data.Tools)) != 0 || data.Slices.MCPScripts.Enabled() {
 		return false
 	}
-	if sandbox := data.SandboxConfig; sandbox != nil && sandbox.MCP != nil {
-		gateway := sandbox.MCP
+	if gateway := data.Slices.Sandbox.MCP; gateway != nil {
 		if (gateway.Container != "" && gateway.Container != constants.DefaultMCPGatewayContainer) ||
 			(gateway.Version != "" && gateway.Version != defaultMCPGatewayVersionForWorkflow(data)) ||
 			gateway.Entrypoint != "" || len(gateway.Args)+len(gateway.EntrypointArgs)+len(gateway.Env) != 0 {

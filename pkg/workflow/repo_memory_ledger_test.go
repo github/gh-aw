@@ -212,22 +212,22 @@ func TestRepoMemoryLedgerRequiresAWFWriteIsolation(t *testing.T) {
 		t.Run(allowWrite, func(t *testing.T) {
 			workflow := &WorkflowData{
 				RepoMemoryConfig: memory,
-				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 					ID: "awf", Runtime: AgentRuntimeCloudHypervisor,
 					Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{AllowWrite: []string{allowWrite}}},
-				}},
+				}}},
 			}
 			require.ErrorContains(t, validateRepoMemoryLedgerIsolation(workflow), "overlaps repo-memory ledger storage")
 		})
 	}
 	workflow := &WorkflowData{
 		RepoMemoryConfig: memory,
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 			ID: "awf", Runtime: AgentRuntimeCloudHypervisor,
 			Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{AllowWrite: []string{
 				"/workspace", "/tmp/gh-aw/agent", "/tmp/gh-aw/repo-memory/events/centralization-baseline.json",
 			}}},
-		}},
+		}}},
 	}
 	require.NoError(t, validateRepoMemoryLedgerIsolation(workflow))
 }

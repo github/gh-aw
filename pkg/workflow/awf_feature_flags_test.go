@@ -375,14 +375,14 @@ func TestAWFSupportsAPIProxyProviders(t *testing.T) {
 
 func TestAWFEmitsFilesystemAllowWrite(t *testing.T) {
 	cloudHypervisor := &WorkflowData{
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor},
-		},
+		}},
 	}
 	docker := &WorkflowData{
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDocker},
-		},
+		}},
 	}
 
 	tests := []struct {

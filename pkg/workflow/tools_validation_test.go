@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/semverutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -871,7 +872,7 @@ func TestMCPGSupportsIntegrityReactions(t *testing.T) {
 
 	tests := []struct {
 		name          string
-		gatewayConfig *MCPGatewayRuntimeConfig
+		gatewayConfig *sandbox.MCPConfig
 		want          bool
 	}{
 		{
@@ -881,12 +882,12 @@ func TestMCPGSupportsIntegrityReactions(t *testing.T) {
 		},
 		{
 			name:          fmt.Sprintf("empty version uses default (%s)", defaultVersion),
-			gatewayConfig: &MCPGatewayRuntimeConfig{Container: "ghcr.io/test/mcpg"},
+			gatewayConfig: &sandbox.MCPConfig{Container: "ghcr.io/test/mcpg"},
 			want:          defaultSupported,
 		},
 		{
 			name: "version exactly at minimum (v0.2.18)",
-			gatewayConfig: &MCPGatewayRuntimeConfig{
+			gatewayConfig: &sandbox.MCPConfig{
 				Container: "ghcr.io/test/mcpg",
 				Version:   "v0.2.18",
 			},
@@ -894,7 +895,7 @@ func TestMCPGSupportsIntegrityReactions(t *testing.T) {
 		},
 		{
 			name: "version above minimum (v0.2.19)",
-			gatewayConfig: &MCPGatewayRuntimeConfig{
+			gatewayConfig: &sandbox.MCPConfig{
 				Container: "ghcr.io/test/mcpg",
 				Version:   "v0.2.19",
 			},
@@ -902,7 +903,7 @@ func TestMCPGSupportsIntegrityReactions(t *testing.T) {
 		},
 		{
 			name: "version below minimum (v0.2.17)",
-			gatewayConfig: &MCPGatewayRuntimeConfig{
+			gatewayConfig: &sandbox.MCPConfig{
 				Container: "ghcr.io/test/mcpg",
 				Version:   "v0.2.17",
 			},
@@ -910,7 +911,7 @@ func TestMCPGSupportsIntegrityReactions(t *testing.T) {
 		},
 		{
 			name: "version much higher (v1.0.0)",
-			gatewayConfig: &MCPGatewayRuntimeConfig{
+			gatewayConfig: &sandbox.MCPConfig{
 				Container: "ghcr.io/test/mcpg",
 				Version:   "v1.0.0",
 			},
@@ -918,7 +919,7 @@ func TestMCPGSupportsIntegrityReactions(t *testing.T) {
 		},
 		{
 			name: "latest always supported",
-			gatewayConfig: &MCPGatewayRuntimeConfig{
+			gatewayConfig: &sandbox.MCPConfig{
 				Container: "ghcr.io/test/mcpg",
 				Version:   "latest",
 			},
@@ -937,12 +938,12 @@ func TestMCPGSupportsIntegrityReactions(t *testing.T) {
 // TestValidateIntegrityReactions verifies validation of integrity-reactions fields.
 func TestValidateIntegrityReactions(t *testing.T) {
 	// Gateway config with MCPG >= v0.2.18 (supports integrity reactions)
-	newGatewayConfig := &MCPGatewayRuntimeConfig{
+	newGatewayConfig := &sandbox.MCPConfig{
 		Container: "ghcr.io/test/mcpg",
 		Version:   "v0.2.18",
 	}
 	// Gateway config with MCPG < v0.2.18 (does not support integrity reactions)
-	oldGatewayConfig := &MCPGatewayRuntimeConfig{
+	oldGatewayConfig := &sandbox.MCPConfig{
 		Container: "ghcr.io/test/mcpg",
 		Version:   "v0.2.17",
 	}
@@ -959,7 +960,7 @@ func TestValidateIntegrityReactions(t *testing.T) {
 		name          string
 		tools         *Tools
 		data          *WorkflowData
-		gatewayConfig *MCPGatewayRuntimeConfig
+		gatewayConfig *sandbox.MCPConfig
 		shouldError   bool
 		errorContains string
 	}{
@@ -1161,11 +1162,11 @@ func TestValidateIntegrityReactions(t *testing.T) {
 // into the DIFC proxy policy when the integrity-reactions feature flag is enabled and
 // the MCPG version supports it.
 func TestGetDIFCProxyPolicyJSONWithReactions(t *testing.T) {
-	newGatewayConfig := &MCPGatewayRuntimeConfig{
+	newGatewayConfig := &sandbox.MCPConfig{
 		Container: "ghcr.io/test/mcpg",
 		Version:   "v0.2.18",
 	}
-	oldGatewayConfig := &MCPGatewayRuntimeConfig{
+	oldGatewayConfig := &sandbox.MCPConfig{
 		Container: "ghcr.io/test/mcpg",
 		Version:   "v0.2.17",
 	}
@@ -1182,7 +1183,7 @@ func TestGetDIFCProxyPolicyJSONWithReactions(t *testing.T) {
 		name             string
 		githubTool       map[string]any
 		data             *WorkflowData
-		gatewayConfig    *MCPGatewayRuntimeConfig
+		gatewayConfig    *sandbox.MCPConfig
 		expectedContains []string
 		expectedAbsent   []string
 	}{

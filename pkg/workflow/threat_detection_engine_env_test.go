@@ -854,11 +854,11 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyProvidersMinVersion)},
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Version: string(constants.AWFAPIProxyProvidersMinVersion),
 			},
-		},
+		}},
 	}
 
 	steps := compiler.buildDetectionEngineExecutionStep(data)

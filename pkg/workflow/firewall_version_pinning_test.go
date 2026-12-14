@@ -220,12 +220,12 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 					Enabled: true,
 				},
 			},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Type:    SandboxTypeAWF,
 					Version: sandboxAgentVersion,
 				},
-			},
+			}},
 		}
 
 		steps := engine.GetInstallationSteps(workflowData)

@@ -67,9 +67,6 @@ Hello
 		}
 		require.NotNil(t, data.Slices.Sandbox.Agent)
 		assert.Equal(t, expected, data.Slices.Sandbox.Agent.Mounts)
-		require.NotNil(t, data.SandboxConfig)
-		require.NotNil(t, data.SandboxConfig.Agent)
-		assert.Equal(t, expected, data.SandboxConfig.Agent.Mounts)
 	})
 
 	t.Run("disabled main agent sandbox ignores imported mounts", func(t *testing.T) {
@@ -107,10 +104,6 @@ Hello
 
 		assert.True(t, data.Slices.Sandbox.AgentDisabled())
 		assert.Empty(t, data.Slices.Sandbox.Agent.Mounts)
-		require.NotNil(t, data.SandboxConfig)
-		require.NotNil(t, data.SandboxConfig.Agent)
-		assert.True(t, data.SandboxConfig.Agent.Disabled)
-		assert.Empty(t, data.SandboxConfig.Agent.Mounts)
 	})
 	t.Run("ignores unrelated sandbox metadata in non-workflow markdown imports", func(t *testing.T) {
 		dir := t.TempDir()
@@ -175,10 +168,6 @@ Hello
 		require.NotNil(t, data.Slices.Sandbox.Agent)
 		assert.Equal(t, SandboxTypeAWF, data.Slices.Sandbox.Agent.Type)
 		assert.Equal(t, []string{"/import-a:/import-a:ro"}, data.Slices.Sandbox.Agent.Mounts)
-		require.NotNil(t, data.SandboxConfig)
-		require.NotNil(t, data.SandboxConfig.Agent)
-		assert.Equal(t, SandboxTypeAWF, data.SandboxConfig.Agent.Type)
-		assert.Equal(t, []string{"/import-a:/import-a:ro"}, data.SandboxConfig.Agent.Mounts)
 	})
 }
 
@@ -190,8 +179,7 @@ func TestSandboxSliceImmutableMemoryWritePaths(t *testing.T) {
 		},
 	}).WithDefaults("claude")
 	original := &WorkflowData{
-		Slices:        FeatureSlices{Sandbox: initial},
-		SandboxConfig: sandboxConfigFromSlice(initial),
+		Slices: FeatureSlices{Sandbox: initial},
 	}
 	// Shallow copy simulates dry-run / derived workflow data sharing pointers.
 	copied := *original
@@ -217,8 +205,37 @@ func TestSandboxSliceImmutableMemoryWritePaths(t *testing.T) {
 	require.NotNil(t, copied.Slices.Sandbox.Agent.Config)
 	require.NotNil(t, copied.Slices.Sandbox.Agent.Config.Filesystem)
 	assert.Equal(t, expected, copied.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite)
-	assert.Equal(t, expected, copied.SandboxConfig.Agent.Config.Filesystem.AllowWrite)
-	// Original slice and compatibility config must both remain unmutated.
+	// Original slice must remain unmutated.
 	assert.Len(t, original.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite, 3)
-	assert.Len(t, original.SandboxConfig.Agent.Config.Filesystem.AllowWrite, 3)
+}
+
+func TestSandboxSliceImmutableMCPDefaults(t *testing.T) {
+	original := &WorkflowData{
+		SafeOutputs: &SafeOutputsConfig{
+			UploadAssets: &UploadAssetsConfig{},
+		},
+		Slices: FeatureSlices{
+			Sandbox: sandbox.Config{
+				MCP: &sandbox.MCPConfig{
+					Version: "v1.0.0",
+					Mounts:  []string{"/custom:/custom:ro"},
+				},
+			},
+		},
+	}
+	// Shallow copy simulates dry-run / derived workflow data sharing pointers.
+	copied := *original
+
+	ensureDefaultMCPGatewayConfig(&copied)
+
+	require.NotNil(t, copied.Slices.Sandbox.MCP)
+	assert.Equal(t, "v1.0.0", copied.Slices.Sandbox.MCP.Version)
+	assert.Equal(t, []string{"/custom:/custom:ro", safeOutputsMount}, copied.Slices.Sandbox.MCP.Mounts)
+	assert.NotEmpty(t, copied.Slices.Sandbox.MCP.Container)
+	assert.NotEmpty(t, copied.Slices.Sandbox.MCP.PayloadDir)
+
+	// Original slice and its MCP mounts must remain unmutated.
+	assert.Empty(t, original.Slices.Sandbox.MCP.Container)
+	assert.Empty(t, original.Slices.Sandbox.MCP.PayloadDir)
+	assert.Equal(t, []string{"/custom:/custom:ro"}, original.Slices.Sandbox.MCP.Mounts)
 }
