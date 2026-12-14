@@ -796,6 +796,11 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelMappings(t *testing.T) 
 			ID: "copilot",
 		},
 		Slices: FeatureSlices{
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Version: string(constants.AWFAPIProxyProvidersMinVersion),
+				},
+			},
 			ModelPolicy: modelpolicy.Resolved{
 				Aliases: map[string][]string{
 					"small": {"mini"},
@@ -863,11 +868,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyProvidersMinVersion)},
 		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				Version: string(constants.AWFAPIProxyProvidersMinVersion),
-			},
-		}},
 	}
 
 	steps := compiler.buildDetectionEngineExecutionStep(data)
