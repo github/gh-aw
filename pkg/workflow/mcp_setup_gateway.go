@@ -290,7 +290,8 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 	// awmg-mcpg topology hostname is already in the firewall allowlist.
 	hostDomain := domain
 	isolated := isAWFNetworkIsolationEnabled(workflowData)
-	if (domain == "host.docker.internal" || isolated) && !(isolated && builtinEngineCapabilities(engine.GetID()).MCPGatewayTopologyHost) {
+	useTopologyHost := isolated && builtinEngineCapabilities(engine.GetID()).MCPGatewayTopologyHost
+	if !useTopologyHost && (domain == "host.docker.internal" || isolated) {
 		hostDomain = "localhost"
 	}
 	yaml.WriteString("          export MCP_GATEWAY_HOST_DOMAIN=\"" + hostDomain + "\"\n")
