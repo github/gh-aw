@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -256,8 +257,7 @@ func TestLedgerPersistenceConcurrencyQueue(t *testing.T) {
 				config, err := testDecodeLedger(storage.declaration)
 				require.NoError(t, err)
 				job, err := NewCompiler().buildPushLedgerChangesJob(&WorkflowData{
-					Features: queue.features,
-					Slices:   FeatureSlices{Memory: memory.Config{Ledger: config, Comment: &CommentMemoryConfig{}}},
+					Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: queue.features}, Memory: memory.Config{Ledger: config, Comment: &CommentMemoryConfig{}}},
 				}, false)
 				require.NoError(t, err)
 				require.Equal(t, "always() && needs.safe_outputs.result == 'success'", job.If)

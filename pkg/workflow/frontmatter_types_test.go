@@ -11,18 +11,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFrontmatterConfigGitHubAppJSON(t *testing.T) {
-	var config FrontmatterConfig
-	err := json.Unmarshal([]byte(`{"github-app":{"client-id":"client","private-key":"key","ignore-if-missing":true}}`), &config)
+func TestParseFrontmatterConfigIgnoresWorkflowPolicyFields(t *testing.T) {
+	frontmatter := map[string]any{
+		"name":                     "policy-slice-workflow",
+		"labels":                   []any{"automation", "ci"},
+		"strict":                   "not-a-bool",
+		"features":                 "not-a-map",
+		"inlined-imports":          "not-a-bool",
+		"docker-image-pull-policy": "invalid-policy",
+		"github-app":               "invalid",
+	}
+	config, err := ParseFrontmatterConfig(frontmatter)
 	require.NoError(t, err)
-	require.NotNil(t, config.GitHubApp)
-	assert.Equal(t, "client", config.GitHubApp.AppID)
-	assert.Equal(t, "key", config.GitHubApp.PrivateKey)
-	assert.True(t, config.GitHubApp.IgnoreIfMissing)
-
-	data, err := json.Marshal(config)
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"github-app":{"client-id":"client","private-key":"key","ignore-if-missing":true}}`, string(data))
+	assert.Equal(t, "policy-slice-workflow", config.Name)
+	assert.Equal(t, []string{"automation", "ci"}, config.Labels)
+	reconstructed := config.ToMap()
+	for _, field := range []string{"strict", "features", "inlined-imports", "docker-image-pull-policy", "github-app"} {
+		assert.NotContains(t, reconstructed, field)
+	}
 }
 
 func TestParseFrontmatterConfigIgnoresBudgetLimits(t *testing.T) {
@@ -289,104 +295,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 				t.Errorf("Labels[%d] = %q, want %q", i, config.Labels[i], expected)
 			}
 		}
-	})
-
-	t.Run("parses top-level github-app", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"github-app": map[string]any{
-				"client-id":         "${{ vars.APP_ID }}",
-				"private-key":       "${{ secrets.APP_PRIVATE_KEY }}",
-				"ignore-if-missing": true,
-				"owner":             "github",
-				"repositories":      []any{"gh-aw"},
-				"permissions": map[string]any{
-					"members": "read",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err)
-		require.NotNil(t, config.GitHubApp)
-
-		assert.Equal(t, "${{ vars.APP_ID }}", config.GitHubApp.AppID)
-		assert.Equal(t, "${{ secrets.APP_PRIVATE_KEY }}", config.GitHubApp.PrivateKey)
-		assert.True(t, config.GitHubApp.IgnoreIfMissing)
-		assert.Equal(t, "github", config.GitHubApp.Owner)
-		assert.Equal(t, []string{"gh-aw"}, config.GitHubApp.Repositories)
-		assert.Equal(t, map[string]string{"members": "read"}, config.GitHubApp.Permissions)
-
-		reconstructedApp, ok := config.ToMap()["github-app"].(map[string]any)
-		require.True(t, ok, "github-app should round-trip as a map")
-		assert.Equal(t, "${{ vars.APP_ID }}", reconstructedApp["client-id"])
-		assert.Equal(t, "${{ secrets.APP_PRIVATE_KEY }}", reconstructedApp["private-key"])
-		assert.Equal(t, true, reconstructedApp["ignore-if-missing"])
-		assert.Equal(t, "github", reconstructedApp["owner"])
-		assert.Equal(t, []any{"gh-aw"}, reconstructedApp["repositories"])
-		assert.Equal(t, map[string]any{"members": "read"}, reconstructedApp["permissions"])
-
-		roundTripped, err := ParseFrontmatterConfig(config.ToMap())
-		require.NoError(t, err)
-		require.NotNil(t, roundTripped.GitHubApp)
-		assert.Equal(t, config.GitHubApp, roundTripped.GitHubApp)
-
-		roundTripped.GitHubApp.Repositories[0] = "other"
-		roundTripped.GitHubApp.Permissions["members"] = "write"
-		assert.Equal(t, []string{"gh-aw"}, config.GitHubApp.Repositories)
-		assert.Equal(t, map[string]string{"members": "read"}, config.GitHubApp.Permissions)
-	})
-
-	t.Run("drops incomplete top-level github-app like compiler fallback", func(t *testing.T) {
-		config, err := ParseFrontmatterConfig(map[string]any{
-			"github-app": map[string]any{
-				"client-id":         "${{ vars.APP_ID }}",
-				"ignore-if-missing": true,
-			},
-		})
-
-		require.NoError(t, err)
-		assert.Nil(t, config.GitHubApp)
-		assert.NotContains(t, config.ToMap(), "github-app")
-	})
-
-	t.Run("parses string map top-level github-app", func(t *testing.T) {
-		config, err := ParseFrontmatterConfig(map[string]any{
-			"github-app": map[string]string{
-				"client-id":   "client-id",
-				"private-key": "private-key",
-			},
-		})
-
-		require.NoError(t, err)
-		require.NotNil(t, config.GitHubApp)
-		assert.Equal(t, "client-id", config.GitHubApp.AppID)
-		assert.Equal(t, "private-key", config.GitHubApp.PrivateKey)
-	})
-
-	t.Run("rejects unsupported top-level github-app type", func(t *testing.T) {
-		config, err := ParseFrontmatterConfig(map[string]any{"github-app": "invalid"})
-
-		require.ErrorContains(t, err, "github-app has an unsupported type")
-		assert.Nil(t, config)
-	})
-
-	t.Run("parses top-level github-app app-id alias", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"github-app": map[string]any{
-				"app-id":      "${{ vars.APP_ID }}",
-				"private-key": "${{ secrets.APP_PRIVATE_KEY }}",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err)
-		require.NotNil(t, config.GitHubApp)
-		assert.Equal(t, "${{ vars.APP_ID }}", config.GitHubApp.AppID)
-
-		reconstructedApp, ok := config.ToMap()["github-app"].(map[string]any)
-		require.True(t, ok, "github-app should round-trip as a map")
-		assert.Equal(t, "${{ vars.APP_ID }}", reconstructedApp["client-id"])
-		assert.NotContains(t, reconstructedApp, "app-id")
 	})
 
 	t.Run("parses complete workflow config", func(t *testing.T) {
@@ -836,52 +744,7 @@ func TestFrontmatterConfigEdgeCases(t *testing.T) {
 		}
 
 		assert.Equal(t, "minimal-workflow", config.Name)
-		assert.Nil(t, config.Strict)
 		assert.Nil(t, config.Private)
-	})
-
-	t.Run("handles Strict pointer correctly", func(t *testing.T) {
-		// Test with explicit false
-		frontmatter1 := map[string]any{
-			"strict": false,
-		}
-		config1, err := ParseFrontmatterConfig(frontmatter1)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if config1.Strict == nil {
-			t.Error("Strict should not be nil when explicitly set to false")
-		}
-		if *config1.Strict != false {
-			t.Error("Strict should be false")
-		}
-
-		// Test with explicit true
-		frontmatter2 := map[string]any{
-			"strict": true,
-		}
-		config2, err := ParseFrontmatterConfig(frontmatter2)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if config2.Strict == nil {
-			t.Error("Strict should not be nil when explicitly set to true")
-		}
-		if *config2.Strict != true {
-			t.Error("Strict should be true")
-		}
-
-		// Test with missing field (should be nil)
-		frontmatter3 := map[string]any{
-			"name": "test",
-		}
-		config3, err := ParseFrontmatterConfig(frontmatter3)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-		if config3.Strict != nil {
-			t.Error("Strict should be nil when not specified")
-		}
 	})
 }
 

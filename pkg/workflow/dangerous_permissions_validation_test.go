@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 func TestValidateDangerousPermissions(t *testing.T) {
@@ -96,7 +98,7 @@ func TestValidateDangerousPermissions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				Permissions: tt.permissions,
-				Features:    tt.features,
+				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 				SafeOutputs: tt.safeOutputs,
 			}
 

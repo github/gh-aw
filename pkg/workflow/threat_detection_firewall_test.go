@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -157,9 +158,11 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
 				AI:          "copilot",
-				Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): false},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-				Slices:      FeatureSlices{Network: NetworkPermissions{Allowed: tt.allowed, Blocked: tt.blocked, ExplicitlyDefined: true}},
+				Slices: FeatureSlices{
+					Network:        NetworkPermissions{Allowed: tt.allowed, Blocked: tt.blocked, ExplicitlyDefined: true},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}},
+				},
 			}
 			command := strings.Join(NewCompiler().buildDetectionEngineExecutionStep(data), "")
 			allowed := firewallDomainRules(t, command, "allowDomains")
@@ -307,7 +310,7 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 					continue
 				}
 				t.Run(engine+"/"+model+"/"+name, func(t *testing.T) {
-					data := &WorkflowData{AI: engine, Model: model, Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}, EngineConfig: &EngineConfig{ID: engine}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+					data := &WorkflowData{AI: engine, Model: model, Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}}}, EngineConfig: &EngineConfig{ID: engine}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 					rules := func() []string {
 						command := strings.Join(build(data), "")
 						require.Contains(t, command, "awf-config.json")

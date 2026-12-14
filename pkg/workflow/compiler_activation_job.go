@@ -45,7 +45,7 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 	if err != nil {
 		return nil, fmt.Errorf("failed to create activation job build context: %w", err)
 	}
-	if !c.effectiveStrictMode(data.RawFrontmatter) {
+	if !c.workflowStrict(data) {
 		ctx.steps = append(ctx.steps, buildPolicyStrictEnforcementStep()...)
 	}
 
@@ -424,18 +424,13 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 }
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {
-	return data != nil && hasWorkflowCallTrigger(data.On) && (!data.InlinedImports || (data.EngineConfig != nil && data.EngineConfig.CopilotSDK))
+	return data != nil && hasWorkflowCallTrigger(data.On) && (!data.Slices.WorkflowPolicy.InlinedImports || (data.EngineConfig != nil && data.EngineConfig.CopilotSDK))
 }
 
 // activationCheckoutDisabledByActionTag reports whether action-tag supplies setup
 // assets outside the workspace, making the activation checkout unnecessary.
 func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
-	if data == nil || data.Features == nil {
-		return false
-	}
-	actionTagVal, exists := data.Features["action-tag"]
-	actionTagStr, ok := actionTagVal.(string)
-	return exists && ok && actionTagStr != ""
+	return getActionTagFromFeatures(data) != ""
 }
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout

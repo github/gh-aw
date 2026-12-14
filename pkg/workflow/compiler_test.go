@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -323,12 +324,10 @@ func TestCompileWorkflowData_RejectsDisabledSandboxInStrictMode(t *testing.T) {
 		RawFrontmatter: map[string]any{
 			"strict": true,
 		},
-		Features: map[string]any{
-			"dangerously-disable-sandbox-agent": true,
+		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{Disabled: true},
-		}},
 	}
 
 	err := compiler.CompileWorkflowData(workflowData, markdownPath)
@@ -580,11 +579,13 @@ func TestValidateWorkflowData(t *testing.T) {
 			name: "invalid action-mode feature flag",
 			workflowData: &WorkflowData{
 				Name:            "Invalid Action Mode",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Features: map[string]any{
-					"action-mode": "invalid-mode",
+				Slices: FeatureSlices{
+					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+						"action-mode": "invalid-mode",
+					}},
 				},
 			},
 			strictMode:    false,
