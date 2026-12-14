@@ -171,6 +171,10 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 	if err := validateFeatures(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
+	if message := codexDaybreakBlueAWFVersionWarning(workflowData); message != "" {
+		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.IncrementWarningCount()
+	}
 
 	// Check for action-mode feature flag override
 	if features != nil {
@@ -187,6 +191,45 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 	}
 
 	return nil
+}
+
+func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
+	if workflowData == nil ||
+		workflowData.EngineConfig == nil ||
+		workflowData.EngineConfig.ID != "codex" ||
+		!codexDaybreakBlueEnabled(workflowData) ||
+		!isFirewallEnabled(workflowData) ||
+		NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderOpenAI ||
+		codexOIDCAuthMode(workflowData) != "" {
+		return ""
+	}
+
+	firewallVersion := string(constants.DefaultFirewallVersion)
+	if config := getFirewallConfig(workflowData); config != nil && config.Version != "" {
+		firewallVersion = config.Version
+	}
+	if isUnsupportedDaybreakBlueVersion(firewallVersion) {
+		return "features.codex-daybreak-blue is enabled, but AWF " +
+			string(constants.AWFCodexDaybreakBlueUnsupportedThroughVersion) +
+			" and older do not support the Daybreak Blue proxy opt-in; requests will omit Daybreak Blue. " +
+			"Upgrade sandbox.agent.version or network.firewall.version to a release that includes the proxy transform."
+	}
+
+	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
+		if image, ok := agentConfig.Images[awfImageRoleAPIProxy]; ok {
+			if tag, found := imageReferenceTag(image); found && isUnsupportedDaybreakBlueVersion(tag) {
+				return "features.codex-daybreak-blue is enabled, but the API proxy image tag " +
+					tag + " does not support the Daybreak Blue opt-in; requests will omit Daybreak Blue. " +
+					"Use an API proxy image from a release that includes the proxy transform."
+			}
+		}
+	}
+	return ""
+}
+
+func isUnsupportedDaybreakBlueVersion(version string) bool {
+	return isFullSemanticVersion(version) &&
+		semverutil.Compare(version, string(constants.AWFCodexDaybreakBlueUnsupportedThroughVersion)) <= 0
 }
 
 // validateToolConfiguration validates safe-outputs settings, on.needs and safe-job

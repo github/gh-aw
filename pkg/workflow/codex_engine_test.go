@@ -50,6 +50,12 @@ func TestCodexDaybreakBlue(t *testing.T) {
 	assert.Contains(t, step, "--exclude-env OPENAI_API_KEY")
 	assert.NotContains(t, step, "daybreak=true")
 
+	data.Slices.WorkflowPolicy.Features["codex-daybreak-blue"] = "false"
+	assert.NotContains(t, execution(), program)
+	data.Slices.WorkflowPolicy.Features["codex-daybreak-blue"] = false
+	assert.NotContains(t, execution(), program)
+	data.Slices.WorkflowPolicy.Features["codex-daybreak-blue"] = true
+
 	data.EngineConfig.Env = nil
 	data.Slices.Network.Firewall.Enabled = false
 	assert.NotContains(t, execution(), program)

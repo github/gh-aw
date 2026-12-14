@@ -80,6 +80,18 @@ func (e *CodexEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvider
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderOpenAI)
 }
 
+func codexDaybreakBlueEnabled(workflowData *WorkflowData) bool {
+	if workflowData != nil {
+		for name, value := range workflowData.Slices.WorkflowPolicy.Features {
+			if strings.EqualFold(name, string(constants.CodexDaybreakBlueFeatureFlag)) {
+				enabled, ok := value.(bool)
+				return ok && enabled
+			}
+		}
+	}
+	return isFeatureEnabled(constants.CodexDaybreakBlueFeatureFlag, workflowData)
+}
+
 func (e *CodexEngine) GetHostedWebCapabilities(workflowData *WorkflowData) HostedWebCapabilities {
 	if e.ResolveLLMProvider(workflowData) != LLMProviderOpenAI {
 		return HostedWebCapabilities{
@@ -539,7 +551,7 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *WorkflowData, firewal
 	applyCodexModelEnv(env, workflowData, modelConfigured, modelEnvVar)
 	applyEngineCwdEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, codexEngineLog)
-	if firewallEnabled && provider == LLMProviderOpenAI && oidcAuth == "" && isFeatureEnabled(constants.CodexDaybreakBlueFeatureFlag, workflowData) {
+	if firewallEnabled && provider == LLMProviderOpenAI && oidcAuth == "" && codexDaybreakBlueEnabled(workflowData) {
 		// Codex's native daybreak option requires account state that stays outside the sandbox.
 		env["AWF_OPENAI_CYBER_ACCESS_PROGRAM"] = "daybreak_blue"
 	}
