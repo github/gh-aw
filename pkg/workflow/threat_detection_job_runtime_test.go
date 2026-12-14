@@ -36,7 +36,7 @@ func TestDetectionExecutionSettingCoverage(t *testing.T) {
 	}
 	var execution []string
 	for _, entry := range authoredWorkflowFields {
-		for _, key := range strings.Fields(entry.keys) {
+		for key := range strings.FieldsSeq(entry.keys) {
 			// Image pulls still live in the mixed workflow policy slice.
 			if entry.domain == "execution" || key == "docker-image-pull-policy" {
 				execution = append(execution, key)
