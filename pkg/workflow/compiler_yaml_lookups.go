@@ -8,7 +8,6 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 var compilerYamlLookupsLog = logger.New("workflow:compiler_yaml_lookups")
@@ -115,20 +114,6 @@ func getDefaultAgentModel(engineID string) string {
 // default model fallback when the GH_AW_MODEL_AGENT/DETECTION_* variable is unset.
 func getDefaultModelOverrideVar(engineID string) string {
 	return builtinEnginePolicies[engineID].defaultVar
-}
-
-// mainAgentModelFallbackExpression returns the GH_AW_MODEL_FALLBACK expression the
-// engine's main-agent step uses when the configured model is an expression that
-// resolves empty, or "" for engines without model variables.
-func mainAgentModelFallbackExpression(engineID string) string {
-	policy := builtinEnginePolicies[engineID]
-	if policy.agentVar == "" {
-		return ""
-	}
-	if policy.catalogFree == "" {
-		return compilerenv.BuildModelOverrideExpressionEmptyFallback(policy.agentVar, policy.defaultVar)
-	}
-	return compilerenv.BuildModelOverrideExpression(policy.agentVar, policy.defaultVar, policy.catalogFree)
 }
 
 // versionToGitRef converts a compiler version string to a valid git ref for use

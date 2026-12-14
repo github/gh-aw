@@ -8,7 +8,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 var codexEngineLog = logger.New("workflow:codex_engine")
@@ -590,7 +589,7 @@ func applyCodexModelEnv(env map[string]string, workflowData *EngineRun, modelCon
 	}
 	if modelConfigured {
 		if containsExpression(workflowData.Model) {
-			env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpressionEmptyFallback(modelEnvVar, compilerenv.DefaultModelCodex)
+			env[constants.EnvVarModelFallback] = builtinEnginePolicies["codex"].modelFallbackExpression(modelEnvVar)
 		}
 		model := codexModelID(workflowData.Model)
 		codexEngineLog.Printf("Setting %s env var for model: %s", modelEnvVar, model)
@@ -598,7 +597,7 @@ func applyCodexModelEnv(env map[string]string, workflowData *EngineRun, modelCon
 		guardImplicitRoutingModelEnv(env, workflowData, modelEnvVar)
 		return
 	}
-	env[modelEnvVar] = compilerenv.BuildModelOverrideExpressionEmptyFallback(modelEnvVar, compilerenv.DefaultModelCodex)
+	env[modelEnvVar] = builtinEnginePolicies["codex"].modelFallbackExpression(modelEnvVar)
 	guardImplicitRoutingModelEnv(env, workflowData, constants.EnvVarModelAgentCodex)
 }
 

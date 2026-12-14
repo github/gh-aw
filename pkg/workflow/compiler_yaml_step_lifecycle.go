@@ -78,6 +78,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 
 	// Model - explicit config or runtime env var via vars context
 	modelConfigured := data.Model != ""
+	policy := builtinEnginePolicies[engineID]
 
 	// Agent version - use the actual installation version (includes defaults)
 	agentVersion := getInstallationVersion(data, engine, c.engineRegistry)
@@ -159,28 +160,17 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: \"%s\"\n", infoModel)
 		// When the model expression resolves empty, the harness uses GH_AW_MODEL_FALLBACK.
 		// Publish the same fallback so activation checks the model the harness will use.
-		if containsExpression(data.Model) && !isModelRoutingUnconditional(data) {
-			if fallback := mainAgentModelFallbackExpression(engineID); fallback != "" {
-				writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_FALLBACK: %s\n", fallback)
-			}
+		if policy.agentVar != "" && containsExpression(data.Model) && !isModelRoutingUnconditional(data) {
+			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_FALLBACK: %s\n", policy.modelFallbackExpression(policy.agentVar))
 		}
 	} else {
 		// Use the engine's default model as fallback when neither explicit model nor
 		// model variable is configured, so the run details show "agent" rather than "(none)".
-		modelEnvVar := builtinEnginePolicies[engineID].agentVar
-		if modelEnvVar == "" {
-			modelEnvVar = constants.EnvVarModelAgentCustom
-		}
 		defaultModel := getDefaultAgentModel(engineID)
-		defaultModelOverrideVar := getDefaultModelOverrideVar(engineID)
-		if defaultModel != "" && defaultModelOverrideVar != "" {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %s\n", compilerenv.BuildModelOverrideExpression(modelEnvVar, defaultModelOverrideVar, defaultModel))
-		} else if defaultModel != "" {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: ${{ vars.%s || '%s' }}\n", modelEnvVar, defaultModel)
-		} else if defaultModelOverrideVar != "" {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %s\n", compilerenv.BuildModelOverrideExpressionEmptyFallback(modelEnvVar, defaultModelOverrideVar))
+		if override := getDefaultModelOverrideVar(engineID); override != "" {
+			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: %s\n", compilerenv.BuildModelOverrideExpression(policy.agentVar, override, defaultModel))
 		} else {
-			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: ${{ vars.%s || '' }}\n", modelEnvVar)
+			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL: ${{ vars.%s || '%s' }}\n", constants.EnvVarModelAgentCustom, defaultModel)
 		}
 	}
 	writeFormattedYAML(yaml, "          GH_AW_INFO_VERSION: \"%s\"\n", version)

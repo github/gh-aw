@@ -17,6 +17,11 @@ type builtinEnginePolicy struct {
 	detection    engineDetectionPolicy
 }
 
+// Activation must check the same fallback that the harness will launch.
+func (p builtinEnginePolicy) modelFallbackExpression(phaseVar string) string {
+	return compilerenv.BuildModelOverrideExpression(phaseVar, p.defaultVar, p.catalogFree)
+}
+
 // Static endpoints and efforts come from the generated engine definitions.
 // Only workflow-specific narrowing and native API constraints belong here.
 type engineRoutingPolicy struct {
@@ -51,14 +56,14 @@ func builtinEngine(id string) CodingAgentEngine {
 
 var builtinEnginePolicies = map[string]builtinEnginePolicy{
 	"copilot": {
-		harness:  "copilot_harness.cjs",
+		harness:  NewCopilotEngine().GetHarnessScriptName(),
 		agentVar: constants.EnvVarModelAgentCopilot, defaultVar: compilerenv.DefaultModelCopilot,
 		displayModel: constants.CopilotBYOKDefaultModel, catalogFree: constants.CopilotBYOKDefaultModel,
 		routing:   engineRoutingPolicy{defaultProvider: LLMProviderGitHub, configuredEndpoint: copilotSDKRoutingEndpoint},
 		detection: engineDetectionPolicy{standardCLI: true, coreSecrets: []string{constants.CopilotGitHubToken}},
 	},
 	"claude": {
-		harness:  "claude_harness.cjs",
+		harness:  NewClaudeEngine().GetHarnessScriptName(),
 		agentVar: constants.EnvVarModelAgentClaude, defaultVar: compilerenv.DefaultModelClaude,
 		displayModel: constants.AgentDefaultModel, catalogFree: constants.SonnetDefaultModel,
 		routing: engineRoutingPolicy{
@@ -71,7 +76,7 @@ var builtinEnginePolicies = map[string]builtinEnginePolicy{
 		},
 	},
 	"codex": {
-		harness:  "codex_harness.cjs",
+		harness:  NewCodexEngine().GetHarnessScriptName(),
 		agentVar: constants.EnvVarModelAgentCodex, defaultVar: compilerenv.DefaultModelCodex,
 		displayModel: constants.CodexDefaultModel,
 		routing: engineRoutingPolicy{
