@@ -182,6 +182,8 @@ If the base advances between agent start and apply, the PR can be rebased when t
 
 For unsigned bundle pushes, the handler validates against the exact pinned base tip. Older-ancestor baselines are opt-in through `allow-merged-base-baseline: true` under `safe-outputs.push-to-pull-request-branch`. That setting enables only bounded metadata discovery. It does not fetch base objects or enable history recovery.
 
+For incremental bundle pushes without file exclusions, the merge preview omits commits reachable from the locally available `origin/<base-branch>`. The push job validates the actual bundle independently. With `patch-format: am`, a merge is represented by a single patch from the old PR head to the resolved tree, so the patch still includes any net upstream file changes. Signed pushes also remain subject to the size of the changes sent through GitHub's signed commit API.
+
 An older **patch transport** (`git format-patch` / `git am --3way`) is used when bundle data is unavailable. If `--3way` cannot resolve cleanly against an updated base, the patch is applied at the agent's original base commit, and the PR UI shows the conflicts for manual resolution.
 
 :::caution[Shallow checkout and large monorepos]

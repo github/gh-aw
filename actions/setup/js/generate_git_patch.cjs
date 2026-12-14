@@ -19,6 +19,7 @@ const {
   getPatchPathForBranch,
   getPatchPathForBranchInRepo,
   buildExcludePathspecs,
+  BUNDLE_PREVIEW_HEADER,
   computeIncrementalDiffSize,
   isAncestorCommit,
   describeGitFailure,
@@ -39,6 +40,7 @@ const PATCH_FAILURE_MESSAGES = Object.freeze({
   workflow_exclusions: `No changes remain after workflow YAML exclusions.\n\n${WORKFLOW_COMPILATION_NOTICE}`,
   no_changes: "No changes to commit - no commits found",
   no_new_commits: "No new commits to push - your changes may already be on the remote branch",
+  patch_too_large: "The incremental patch is too large to generate: Git exceeded its output buffer (ENOBUFS). Reduce the size of the changes and retry.",
 });
 
 /** Render only generator-authored diagnostics, never trust error text from Git.
@@ -95,6 +97,8 @@ function embedBaseCommit(patchContent, baseCommitSha) {
  * @param {string[]} [options.excludedFiles] - Glob patterns for files to exclude from the patch.
  *   Patterns are applied to the resolved base-to-tip diff as `:(exclude)<pattern>`
  *   pathspecs. The retained tree is emitted as a single commit, preserving merge resolutions.
+ * @param {boolean} [options.bundlePreview] - In incremental mode, preview a bundle
+ *   rather than produce mail for git am. Merged upstream history is omitted from the preview.
  * @param {string} [options.pinnedSha] - SECURITY: When set, use this SHA as the branch tip instead
  *   of resolving refs/heads/<branchName>. Prevents TOCTOU races where the agent flips the branch
  *   ref between patch and bundle generation.
@@ -224,6 +228,19 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
     };
   }
 
+  function commitIdentity(tip) {
+    const identity = execGitSync(["show", "-s", "--format=%an%n%ae%n%aI%n%cn%n%ce%n%cI", tip], { cwd }).trim().split("\n");
+    return {
+      ...process.env,
+      GIT_AUTHOR_NAME: identity[0],
+      GIT_AUTHOR_EMAIL: identity[1],
+      GIT_AUTHOR_DATE: identity[2],
+      GIT_COMMITTER_NAME: identity[3],
+      GIT_COMMITTER_EMAIL: identity[4],
+      GIT_COMMITTER_DATE: identity[5],
+    };
+  }
+
   /**
    * Filter the resolved tree rather than replaying individual commits, which
    * would omit merge resolutions and can reintroduce already-resolved conflicts.
@@ -233,7 +250,22 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
    */
   function formatPatch(base, tip) {
     if (excludeArgsArr.length === 0) {
-      return execGitSync(["format-patch", `${base}..${tip}`, "--stdout"], { cwd });
+      const range = `${base}..${tip}`;
+      const hasMerges = mode === "incremental" && execGitSync(["rev-list", "--merges", "-1", range], { cwd }).trim();
+      if (!hasMerges) return execGitSync(["format-patch", range, "--stdout"], { cwd });
+      if (options.bundlePreview) {
+        // Combined diffs show changes from both parents without running merge
+        // drivers from the agent checkout. The privileged job validates the
+        // actual bundle against its own refs, not this local tracking ref.
+        const upstream = hasLocalOriginRemoteTrackingRef(defaultBranch, { cwd, suppressLogs: true }) ? [`^refs/remotes/origin/${defaultBranch}`] : [];
+        const preview = execGitSync(["log", "--format=", "--patch", "--binary", "--no-color", "--no-renames", "--diff-merges=combined", range, ...upstream], { cwd });
+        return `${BUNDLE_PREVIEW_HEADER}\n${preview}`;
+      }
+      // git am requires an applicable delta from the old PR head. Use the
+      // resolved tree once, rather than replaying unrelated upstream commits.
+      const message = execGitSync(["show", "-s", "--format=%B", tip], { cwd }).trim();
+      const commit = execGitSync(["commit-tree", `${tip}^{tree}`, "-p", base, "-F", "-"], { cwd, env: commitIdentity(tip), input: message }).trim();
+      return execGitSync(["format-patch", "-1", commit, "--stdout"], { cwd });
     }
     const diffArgs = ["diff", "--no-renames", base, tip];
     const changedFiles = execGitSync([...diffArgs, "--name-only", "-z", "--"], { cwd })
@@ -248,17 +280,7 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
     const diff = execGitSync(["diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-renames", base, tip, ...excludeArgs()], { cwd });
     const indexDir = fs.mkdtempSync(path.join(patchDir, "filtered-index-"));
     try {
-      const identity = execGitSync(["show", "-s", "--format=%an%n%ae%n%aI%n%cn%n%ce%n%cI", tip], { cwd }).trim().split("\n");
-      const env = {
-        ...process.env,
-        GIT_INDEX_FILE: path.join(indexDir, "index"),
-        GIT_AUTHOR_NAME: identity[0],
-        GIT_AUTHOR_EMAIL: identity[1],
-        GIT_AUTHOR_DATE: identity[2],
-        GIT_COMMITTER_NAME: identity[3],
-        GIT_COMMITTER_EMAIL: identity[4],
-        GIT_COMMITTER_DATE: identity[5],
-      };
+      const env = { ...commitIdentity(tip), GIT_INDEX_FILE: path.join(indexDir, "index") };
       execGitSync(["read-tree", base], { cwd, env });
       execGitSync(["apply", "--cached", "--binary", "--whitespace=nowarn", "-"], { cwd, env, input: diff });
       // The diff verified changed bytes; unchanged entries may be promised blobs.
@@ -466,6 +488,9 @@ async function generateGitPatch(branchName, baseBranch, options = {}) {
           };
         }
       } catch (branchError) {
+        if (mode === "incremental" && branchError instanceof Error && "code" in branchError && branchError.code === "ENOBUFS") {
+          return { success: false, error: PATCH_FAILURE_MESSAGES.patch_too_large, errorCode: "patch_too_large", patchPath };
+        }
         // Strategy 1 failed. Determine branch existence from local refs only so a
         // network/auth failure (e.g. a lazy blob fetch on a partial clone) is never
         // reported as a missing local branch.

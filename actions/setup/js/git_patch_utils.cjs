@@ -477,7 +477,10 @@ function describeGitFailure(message, cwd) {
   );
 }
 
+const BUNDLE_PREVIEW_HEADER = "GH-AW incremental bundle preview v1";
+
 module.exports = {
+  BUNDLE_PREVIEW_HEADER,
   sanitizeForFilename,
   sanitizeBranchNameForPatch,
   sanitizeRepoSlugForPatch,

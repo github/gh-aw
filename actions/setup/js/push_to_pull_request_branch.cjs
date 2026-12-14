@@ -32,6 +32,7 @@ const { withGitHubHostToken } = require("./git_auth_helpers.cjs");
 const gitHelpers = require("./git_helpers.cjs");
 const { ensureFullHistoryForBundle, importLocalBundle, offlineGitOptions, linearizeRangeAsCommit, ensureSafeDirectoryTrust } = gitHelpers;
 const { extractPatchBaseCommit } = require("./commit_sha_helpers.cjs");
+const { BUNDLE_PREVIEW_HEADER } = require("./git_patch_utils.cjs");
 const { findRepoCheckout } = require("./find_repo_checkout.cjs");
 const { getEffectiveDetectionConclusion } = require("./threat_detection_warning.cjs");
 const { getDetectionWarningBlocks } = require("./messages_run_status.cjs");
@@ -710,6 +711,10 @@ async function main(config = {}) {
     if (!hasBundleFile && patchContent.startsWith(`${OBJECT_PACK_PREVIEW_HEADER}\n`)) {
       return { success: false, error: "Object-pack recovery envelope is missing. The preview changed after packaging, so the push cannot be applied." };
     }
+    const compactBundlePreview = patchContent.startsWith(`${BUNDLE_PREVIEW_HEADER}\n`);
+    if (!hasBundleFile && compactBundlePreview) {
+      return { success: false, error: "The Git bundle for this preview is missing. A bundle preview cannot be applied with git am." };
+    }
     if (bundleFilePath && !hasBundleFile) {
       core.warning(`Bundle file path was provided but file is not present on disk: ${bundleFilePath}; falling back to patch transport`);
     }
@@ -1387,7 +1392,7 @@ async function main(config = {}) {
           if (trustedBaseInValidationBase && !hasTrustedBaseState) {
             core.info("Bundle file protection uses PR head: merged ancestor is not the pinned base tip");
           }
-          if (deferBundleValidation) {
+          if (deferBundleValidation || compactBundlePreview) {
             const agentPatchStream = await exec.getExecOutput("git", ["log", "--format=", "--patch", "--binary", "--no-ext-diff", "--no-textconv", "--diff-merges=remerge", bundleRef, "--not", ...sizeHistoryExclusions], bundleGitOpts);
             const validation = validatePatch(agentPatchStream.stdout);
             if (validation.error) return validation.error;

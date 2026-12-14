@@ -1734,7 +1734,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     // even when bundle transport is selected for apply-time commit transport.
     server.debug(`Generating incremental patch for push_to_pull_request_branch with branch: ${entry.branch}, baseBranch: ${baseBranch}`);
     /** @type {Record<string, any>} */
-    const pushPatchOptions = { ...pushTransportOptions };
+    const pushPatchOptions = { ...pushTransportOptions, bundlePreview: useBundle };
     if (pushPatchWorkspaceMatchesTargetRepo) {
       pushPatchOptions.workspacePath = pushPatchWorkspacePath;
     }
@@ -1765,7 +1765,9 @@ function createHandlers(server, appendSafeOutput, config = {}) {
             text: JSON.stringify({
               result: "error",
               error: errorMsg,
-              details: "No commits were found to push to the pull request branch. Make sure you have committed your changes using git add and git commit before calling push_to_pull_request_branch.",
+              ...(patchResult.errorCode === "no_new_commits" || patchResult.errorCode === "no_changes"
+                ? { details: "No commits were found to push to the pull request branch. Make sure you have committed your changes using git add and git commit before calling push_to_pull_request_branch." }
+                : {}),
             }),
           },
         ],
@@ -1816,7 +1818,6 @@ function createHandlers(server, appendSafeOutput, config = {}) {
               text: JSON.stringify({
                 result: "error",
                 error: errorMsg,
-                details: "No commits were found to push to the pull request branch. Make sure you have committed your changes using git add and git commit before calling push_to_pull_request_branch.",
               }),
             },
           ],

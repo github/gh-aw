@@ -3665,7 +3665,7 @@ describe("safe_outputs_handlers", () => {
      * origin/<branch>..<branch> therefore contains a merge commit. With bundle
      * now the default transport, this succeeds without requiring an auto-switch.
      */
-    function createSideRepoWithMergeCommitInIncrementalRange() {
+    function createSideRepoWithMergeCommitInIncrementalRange({ keepLargeUpstream = true } = {}) {
       process.env.GITHUB_REPOSITORY = "owner/repo";
       const targetRepoDir = path.join(testWorkspaceDir, "target-repo-merge");
       fs.mkdirSync(targetRepoDir, { recursive: true });
@@ -3682,7 +3682,8 @@ describe("safe_outputs_handlers", () => {
       // Create the feature branch with one commit
       execSync("git checkout -b feature/test-change", { cwd: targetRepoDir, stdio: "pipe" });
       fs.writeFileSync(path.join(targetRepoDir, "feature.md"), "feature work\n");
-      execSync("git add feature.md", { cwd: targetRepoDir, stdio: "pipe" });
+      fs.writeFileSync(path.join(targetRepoDir, "README.md"), "PR edit\n");
+      execSync("git add feature.md README.md", { cwd: targetRepoDir, stdio: "pipe" });
       execSync("git commit -m 'feature commit'", { cwd: targetRepoDir, stdio: "pipe" });
       const featureCommit = execSync("git rev-parse HEAD", { cwd: targetRepoDir, stdio: "pipe" }).toString().trim();
 
@@ -3693,29 +3694,36 @@ describe("safe_outputs_handlers", () => {
 
       // Advance main with new commits (simulating "branch falls behind")
       execSync("git checkout main", { cwd: targetRepoDir, stdio: "pipe" });
-      fs.writeFileSync(path.join(targetRepoDir, "main-update.md"), "main moved on\n");
-      execSync("git add main-update.md", { cwd: targetRepoDir, stdio: "pipe" });
+      fs.writeFileSync(path.join(targetRepoDir, "main-update.md"), "main moved on\n".repeat(4096));
+      fs.writeFileSync(path.join(targetRepoDir, "README.md"), "upstream edit\n");
+      execSync("git add main-update.md README.md", { cwd: targetRepoDir, stdio: "pipe" });
       execSync("git commit -m 'main update'", { cwd: targetRepoDir, stdio: "pipe" });
+      if (!keepLargeUpstream) {
+        fs.writeFileSync(path.join(targetRepoDir, "main-update.md"), "small upstream change\n");
+        execSync("git commit -am 'Reduce upstream content'", { cwd: targetRepoDir, stdio: "pipe" });
+      }
+      execSync("git update-ref refs/remotes/origin/main main", { cwd: targetRepoDir, stdio: "pipe" });
 
       // Agent merges main into feature branch (creates a merge commit)
       execSync("git checkout feature/test-change", { cwd: targetRepoDir, stdio: "pipe" });
-      execSync("git merge --no-ff main -m 'Merge main into feature'", { cwd: targetRepoDir, stdio: "pipe" });
+      expect(() => execSync("git merge --no-ff main", { cwd: targetRepoDir, stdio: "pipe" })).toThrow();
+      fs.writeFileSync(path.join(targetRepoDir, "README.md"), "resolved edit\n");
+      execSync("git add README.md && git commit -m 'Resolve merge conflict'", { cwd: targetRepoDir, stdio: "pipe" });
 
       // Agent makes one more commit on top of the merge
       fs.writeFileSync(path.join(targetRepoDir, "feature.md"), "feature work updated\n");
       execSync("git add feature.md", { cwd: targetRepoDir, stdio: "pipe" });
       execSync("git commit -m 'follow-up after merge'", { cwd: targetRepoDir, stdio: "pipe" });
+      return targetRepoDir;
     }
 
     it("uses bundle transport by default when patch_format is not set", async () => {
-      createSideRepoWithMergeCommitInIncrementalRange();
+      const cwd = createSideRepoWithMergeCommitInIncrementalRange();
+      const { withGitCommandLimits } = require("./git_helpers.cjs");
 
       process.env.GITHUB_BASE_REF = "main";
       try {
-        const result = await handlers.pushToPullRequestBranchHandler({
-          branch: "feature/test-change",
-          repo: "test-owner/test-repo",
-        });
+        const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => handlers.pushToPullRequestBranchHandler({ branch: "feature/test-change", repo: "test-owner/test-repo" }));
 
         expect(result.isError).toBeFalsy();
         const responseData = JSON.parse(result.content[0].text);
@@ -3725,6 +3733,12 @@ describe("safe_outputs_handlers", () => {
         expect(responseData.patch).toBeDefined();
         expect(responseData.bundle.path).toMatch(/\.bundle$/);
         expect(responseData.patch.path).toMatch(/\.patch$/);
+        const preview = fs.readFileSync(responseData.patch.path, "utf8");
+        expect(preview).toContain("++resolved edit");
+        expect(preview).not.toContain("main-update.md");
+        execSync(`git fetch ${responseData.bundle.path} refs/heads/feature/test-change:refs/test/bundled-tip`, { cwd, stdio: "pipe" });
+        expect(execSync("git rev-parse refs/test/bundled-tip", { cwd })).toEqual(execSync("git rev-parse HEAD", { cwd }));
+        expect(execSync("git show refs/test/bundled-tip:README.md", { cwd, encoding: "utf8" })).toBe("resolved edit\n");
 
         // Default mode is already bundle, so no auto-switch message is required
         const autoSwitchCalls = mockServer.debug.mock.calls.filter(c => typeof c[0] === "string" && c[0].includes("auto-switching to bundle transport"));
@@ -3748,7 +3762,8 @@ describe("safe_outputs_handlers", () => {
     });
 
     it("respects explicit patch_format: am even when incremental range contains a merge commit", async () => {
-      createSideRepoWithMergeCommitInIncrementalRange();
+      const cwd = createSideRepoWithMergeCommitInIncrementalRange({ keepLargeUpstream: false });
+      const { withGitCommandLimits } = require("./git_helpers.cjs");
 
       handlers = createHandlers(mockServer, mockAppendSafeOutput, {
         push_to_pull_request_branch: {
@@ -3758,23 +3773,45 @@ describe("safe_outputs_handlers", () => {
 
       process.env.GITHUB_BASE_REF = "main";
       try {
-        const result = await handlers.pushToPullRequestBranchHandler({
-          branch: "feature/test-change",
-          repo: "test-owner/test-repo",
-        });
+        const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => handlers.pushToPullRequestBranchHandler({ branch: "feature/test-change", repo: "test-owner/test-repo" }));
 
-        // The user explicitly requested "am", so we must respect it and produce a patch
-        // even though the range contains a merge commit. (The patch may later fail to
-        // apply, but that is the user's explicit choice.)
+        // The explicit am transport must reproduce the tree without the merge topology.
         expect(result.isError).toBeFalsy();
         const responseData = JSON.parse(result.content[0].text);
         expect(responseData.result).toBe("success");
         expect(responseData.patch).toBeDefined();
         expect(responseData.bundle).toBeUndefined();
+        const expectedTree = execSync("git rev-parse HEAD^{tree}", { cwd });
+        execSync("git checkout --detach origin/feature/test-change", { cwd, stdio: "pipe" });
+        execSync(`git am --3way ${responseData.patch.path}`, { cwd, stdio: "pipe" });
+        expect(execSync("git rev-parse HEAD^{tree}", { cwd })).toEqual(expectedTree);
 
         // Auto-switch debug must NOT have fired
         const autoSwitchCalls = mockServer.debug.mock.calls.filter(c => typeof c[0] === "string" && c[0].includes("auto-switching to bundle transport"));
         expect(autoSwitchCalls).toHaveLength(0);
+      } finally {
+        delete process.env.GITHUB_BASE_REF;
+      }
+    });
+
+    it("distinguishes patch buffer overflow from zero commits", async () => {
+      const cwd = createSideRepoWithMergeCommitInIncrementalRange();
+      const { withGitCommandLimits } = require("./git_helpers.cjs");
+      const args = { branch: "feature/test-change", repo: "test-owner/test-repo" };
+      process.env.GITHUB_BASE_REF = "main";
+      try {
+        fs.writeFileSync(path.join(cwd, "feature.md"), "agent edit\n".repeat(4096));
+        execSync("git add feature.md && git commit -m 'Large agent edit'", { cwd, stdio: "pipe" });
+        const overflow = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => handlers.pushToPullRequestBranchHandler(args));
+        expect(overflow.isError).toBe(true);
+        expect(JSON.parse(overflow.content[0].text).error).toMatch(/too large.*ENOBUFS/i);
+        expect(overflow.content[0].text).not.toContain("No commits were found");
+
+        execSync("git update-ref refs/remotes/origin/feature/test-change HEAD", { cwd });
+        const noCommits = await handlers.pushToPullRequestBranchHandler(args);
+        expect(noCommits.isError).toBe(true);
+        expect(JSON.parse(noCommits.content[0].text).details).toContain("No commits were found");
+        expect(mockAppendSafeOutput).not.toHaveBeenCalled();
       } finally {
         delete process.env.GITHUB_BASE_REF;
       }

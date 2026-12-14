@@ -9,6 +9,7 @@ useExecutionProvenanceFixture();
 const { getPatchPathForBranch, getPatchPathForBranchInRepo } = require("./git_patch_utils.cjs");
 const { getBundlePathForBranch, getBundlePathForBranchInRepo } = require("./generate_git_bundle.cjs");
 const { OBJECT_PACK_PREVIEW_HEADER } = require("./object_pack_transport.cjs");
+const { BUNDLE_PREVIEW_HEADER } = require("./git_patch_utils.cjs");
 const promptsSourceDir = path.resolve(__dirname, "../md");
 
 // The privileged handler derives patch/bundle paths from `branch` (and `repo`)
@@ -1183,6 +1184,17 @@ new file mode 100644
   // ──────────────────────────────────────────────────────
 
   describe("repository state scenarios", () => {
+    it("rejects a compact merge preview without its bundle", async () => {
+      createPatchFile("orphaned-bundle-preview", `${BUNDLE_PREVIEW_HEADER}\n`);
+      const module = await loadModule();
+      const handler = await module.main({});
+      const result = await handler({ branch: "orphaned-bundle-preview" }, {});
+
+      expect(result).toMatchObject({ success: false, error: expect.stringContaining("bundle for this preview is missing") });
+      expect(mockExec.exec).not.toHaveBeenCalled();
+      expect(mockExec.getExecOutput).not.toHaveBeenCalled();
+    });
+
     it("rejects an orphaned object-pack preview without invoking git am", async () => {
       createPatchFile("orphaned-object-pack", `${OBJECT_PACK_PREVIEW_HEADER}\nObject preview\n`);
       const module = await loadModule();

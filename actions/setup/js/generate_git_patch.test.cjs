@@ -1017,13 +1017,10 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
 
     // Generate the incremental patch
     const { generateGitPatch } = require("./generate_git_patch.cjs");
-    const result = await generateGitPatch("pr-branch", "main", { cwd: repoDir, mode: "incremental" });
+    const { withGitCommandLimits } = require("./git_helpers.cjs");
+    const result = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("pr-branch", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true }));
 
     expect(result.success).toBe(true);
-
-    // The patch file itself will include the merge commit + upstream commits (transport artifact).
-    // But diffSize should only reflect the agent's actual contribution (agent-fix.txt),
-    // NOT the large upstream-big.txt and upstream-*.txt files that were merged in.
     expect(typeof result.diffSize).toBe("number");
 
     // The agent only changed agent-fix.txt (~18 bytes). The upstream changes are 50+ KB.
@@ -1032,11 +1029,13 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
     const diffSizeKb = (result.diffSize ?? 0) / 1024;
     expect(diffSizeKb).toBeLessThan(1); // Agent's change is tiny
 
-    // Sanity check: the patch itself DOES include the merged upstream content
-    // (the transport includes all commits for git-am/bundle to work),
-    // but the SIZE CHECK uses the smaller diffSize, not the patch file size.
-    const patchSizeKb = (result.patchSize ?? 0) / 1024;
-    expect(patchSizeKb).toBeGreaterThan(1); // Transport patch includes upstream commits
+    const preview = fs.readFileSync(result.patchPath, "utf8");
+    expect(preview).toContain("agent-fix.txt");
+    expect(preview).not.toContain("upstream-big.txt");
+
+    // Unlike the bundle preview, git am must carry the net upstream changes.
+    const oversizedAm = await withGitCommandLimits({ maxBuffer: 8 * 1024 }, () => generateGitPatch("pr-branch", "main", { cwd: repoDir, mode: "incremental" }));
+    expect(oversizedAm).toMatchObject({ success: false, errorCode: "patch_too_large", error: expect.stringContaining("ENOBUFS") });
   });
 
   it("should preserve correct diffSize when agent does NOT merge base branch", async () => {
@@ -1254,10 +1253,11 @@ describe("generateGitPatch – incremental mode diffSize excludes merged base-br
     execSync("git merge origin/main --no-edit", { cwd: repoDir });
 
     const { generateGitPatch } = require("./generate_git_patch.cjs");
-    const result = await generateGitPatch("pr-merge-only", "main", { cwd: repoDir, mode: "incremental" });
+    const result = await generateGitPatch("pr-merge-only", "main", { cwd: repoDir, mode: "incremental", bundlePreview: true });
 
     expect(result.success).toBe(true);
     expect(typeof result.diffSize).toBe("number");
+    expect(fs.readFileSync(result.patchPath, "utf8")).not.toContain("upstream-only.txt");
 
     // diffSize: git diff origin/main..HEAD = only pr-file.txt ("PR-only content\n") visible
     // from main's perspective. upstream-only.txt was added by main and is also in HEAD,
