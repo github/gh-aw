@@ -24,12 +24,3 @@ func workflowRunPhase(workflowData *WorkflowData) string {
 	}
 	return runPhaseAgent
 }
-
-func isDetectionRun(workflowData *WorkflowData) bool {
-	if workflowData == nil {
-		return false
-	}
-	// Keep legacy detection inference for compatibility with tests and older call paths
-	// that still use SafeOutputs==nil as the signal for detection jobs.
-	return workflowData.IsDetectionRun || (workflowData.SafeOutputs == nil && !workflowData.IsEvalsRun)
-}
