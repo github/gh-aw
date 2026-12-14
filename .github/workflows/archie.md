@@ -44,8 +44,6 @@ safe-outputs:
     run-success: "🎨 [{workflow_name}]({run_url}) has completed the architecture visualization. ✅"
     run-failure: "📐 [{workflow_name}]({run_url}) encountered an issue and could not complete the architecture diagram. Check the [run logs]({run_url}) for details."
 timeout-minutes: 10
-features:
-  gh-aw-detection: true
 evals:
   - id: mermaid_diagram_generated
     question: Did the agent generate a Mermaid diagram visualizing issue and pull request relationships?

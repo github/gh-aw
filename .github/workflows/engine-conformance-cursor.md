@@ -12,8 +12,6 @@ network:
   allowed:
     - cursor-vendor
 max-ai-credits: 5
-features:
-  gh-aw-detection: false
 model: cursor/auto
 engine:
   id: cursor

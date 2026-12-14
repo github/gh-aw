@@ -101,8 +101,6 @@ safe-outputs:
     run-success: "✅ [{workflow_name}]({run_url}) completed the design decision gate check. See the comment below for the result and any generated ADR draft."
     run-failure: "❌ [{workflow_name}]({run_url}) {status} during design decision gate check."
 timeout-minutes: 15
-features:
-  gh-aw-detection: true
 sandbox:
   mcp:
     keepalive-interval: 60

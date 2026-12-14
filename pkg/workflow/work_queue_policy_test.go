@@ -229,9 +229,9 @@ func TestWorkQueueControlsAndFinishStepPlacement(t *testing.T) {
 	require.NotContains(t, step, "work_queue_dispatch_credential")
 	require.Equal(t, 1, strings.Count(step, "setupGlobals(core, github, context, exec, io, getOctokit, process.env.GH_AW_GITHUB_TOKEN_SOURCE);"))
 
-	setup, err := compiler.buildSafeOutputsSetupAndDownloadSteps(data, "")
-	require.NoError(t, err)
-	require.NotContains(t, strings.Join(setup, ""), "work_queue_finish")
+	setup := &Job{}
+	require.NoError(t, compiler.buildSafeOutputsSetupAndDownloadSteps(setup, data, ""))
+	require.NotContains(t, strings.Join(setup.Steps, ""), "work_queue_finish")
 	handler, outputs, _, err := compiler.buildSafeOutputsHandlerOutputsAndActionSteps(data, "", "worker.md")
 	require.NoError(t, err)
 	all := strings.Join(handler, "")

@@ -479,12 +479,14 @@ func generateCheckoutStepLines(entry *resolvedCheckout, index int, keepCredentia
 	return steps
 }
 
-func generateCheckoutCredentialsCleanupStep() string {
-	return `      - name: Clean git credentials after checkout
-        run: |
-          bash "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_checkout.sh"
-          bash "${RUNNER_TEMP}/gh-aw/actions/verify_git_credentials.sh"
+const checkoutCredentialsCleanupName = "Clean git credentials after checkout"
+const checkoutCredentialsCleanupRun = `bash "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_checkout.sh"
+bash "${RUNNER_TEMP}/gh-aw/actions/verify_git_credentials.sh"
 `
+
+func generateCheckoutCredentialsCleanupStep() string {
+	return "      - name: " + checkoutCredentialsCleanupName + "\n        run: |\n" +
+		"          " + strings.ReplaceAll(strings.TrimSuffix(checkoutCredentialsCleanupRun, "\n"), "\n", "\n          ") + "\n"
 }
 
 func generateSparseCheckoutPartialCloneResetStep(path string) string {

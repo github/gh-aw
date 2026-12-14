@@ -122,8 +122,6 @@ safe-outputs:
       run-success: "[{workflow_name}]({run_url}) ARM64 smoke test completed successfully."
       run-failure: "[{workflow_name}]({run_url}) ARM64 smoke test {status}. Check the logs for details."
 timeout-minutes: 15
-features:
-  gh-aw-detection: false
 sandbox:
   agent:
     id: awf

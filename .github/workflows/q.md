@@ -16,9 +16,6 @@ permissions:
   pull-requests: read
   discussions: read
 
-features:
-  gh-aw-detection: true
-
 engine:
   id: copilot
   copilot-sdk: true

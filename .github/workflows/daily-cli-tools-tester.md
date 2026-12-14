@@ -69,8 +69,6 @@ strict: true
 imports:
   - shared/reporting.md
   - shared/otlp.md
-features:
-  gh-aw-detection: true
 evals:
   - id: cli_tools_tested
     question: Did the agent run exploratory tests on the audit, logs, and compile CLI tools?

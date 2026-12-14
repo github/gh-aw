@@ -48,8 +48,6 @@ imports:
   - shared/aider.md
   - shared/otlp.md
   - shared/reporting.md
-features:
-  gh-aw-detection: true
 evals:
   - id: measured-coverage-gain
     question: For a proposed test PR, does the publication evidence demonstrate a strict increase in covered production statements in the selected package? Return UNKNOWN when no PR is proposed.

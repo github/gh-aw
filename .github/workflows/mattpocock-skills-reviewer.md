@@ -13,7 +13,6 @@ engine:
   max-continuations: 6
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 
 network:
   allowed: [defaults, go]

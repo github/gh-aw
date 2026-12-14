@@ -128,8 +128,6 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 	// Reset job manager and emit scratch for this compilation while keeping
 	// per-compile caches populated during validation available to job builders.
 	c.jobManager = NewJobManager()
-	c.prCheckoutLintBlock = ""
-	c.agentCheckoutLintBlocks = nil
 	c.resetJobBuildCompileState()
 
 	// Build all jobs
@@ -402,6 +400,13 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	c.compileState.compiledMarkdownMetadata = fullMetadata
 	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return "", nil, nil, err
+	}
+	if c.lint {
+		for _, name := range c.jobManager.jobOrder {
+			if err := c.jobManager.jobs[name].indexCheckoutOrigins(); err != nil {
+				return "", nil, nil, err
+			}
+		}
 	}
 	repoConfig, err = resolvedArtifactRetentionConfigWithPins(repoConfig, data, c.pinServices())
 	if err != nil {

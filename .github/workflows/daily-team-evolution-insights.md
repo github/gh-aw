@@ -34,8 +34,6 @@ tools:
     toolsets: [repos, issues, pull_requests, discussions]
 timeout-minutes: 90
 max-ai-credits: 1500
-features:
-  gh-aw-detection: true
 imports:
   - shared/daily-report-worker.md
   - shared/goose.md

@@ -60,7 +60,6 @@ evals:
 
 features:
   system-prompt: lazy
-  gh-aw-detection: true
 engine:
   id: codex
   model-provider: openai
