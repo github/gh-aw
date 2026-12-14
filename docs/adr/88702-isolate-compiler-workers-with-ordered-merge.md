@@ -1,6 +1,6 @@
 # Isolate compiler workers and publish accepted results in order
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88702](https://github.com/github/gh-aw/pull/88702)
@@ -28,9 +28,11 @@ Split batch compilation into three steps: prepare shared state on a parent compi
 
 - `PrepareWorkerBatch()` runs once on the parent before any clone exists. It freezes the pre-batch action-pin view, initializes the engine-release cache, loads `aw.json` and GHES compatibility once, and keeps those results for every clone.
 - `CloneForWorker()` copies the configured options and gives the clone fresh per-file scratch state, its own import-cache handle over the same cache directory, and a cloned snapshot of the prior manifests. Only synchronized services are shared (action cache and resolver, owner-type cache, engine-release cache and client, advisory checker). Injected callbacks must be safe for concurrent calls.
-- A worker writes nothing to disk. `deferredWorkflowOutput` keeps the lock YAML, the invalid-output result, and a list of replay closures for once-per-batch warnings, diagnostics, safe-update warnings, and tips.
+- Workers can populate shared caches but never publish workflow output. The remote include downloader rechecks the cache under a lock after downloading, so a late download cannot replace a file another worker is opening. Local dependency inventories belong to individual authorization snapshots, not the batch.
+- `deferredWorkflowOutput` keeps the lock YAML and a list of replay actions for invalid output, once-per-batch warnings, diagnostics, safe-update warnings, and tips. A diagnostic can precede a successful lock write. An advisory lookup failure stops further requests immediately, but the first accepted affected workflow reports it.
 - `WorkerOutcome()` is read after success or failure, including parse errors. It carries the per-file read signal, counts, schedule and safe-update warnings, and the buffered output.
-- `MergeBatchState(outcome)` runs on the parent once per accepted file, in input order. It adds counts and lists, replays buffered output (deduplicating once-per-batch warnings through the parent's sets), and writes the lock file only when the outcome has one. It returns whether the lock file changed. Discarding an outcome drops all of its effects.
+- `MergeBatchState(outcome)` runs on the parent once per accepted file, in input order. It adds counts and lists, retains the first safe-update baseline, replays buffered output and writes the lock file only when the outcome has one. It returns whether the lock file changed. Discarding an outcome drops its pending output and batch contributions.
+- `FinishWorkerBatch()` restores live action pins after all workers and any ordered replays, including when the caller abandons the batch.
 - A reflection test classifies every `Compiler` field as copied, isolated per file, or synchronized. It fails when a new field is added without a classification or when an option fails to reach workers.
 
 ## Alternatives Considered
@@ -55,4 +57,6 @@ Split batch compilation into three steps: prepare shared state on a parent compi
 - Callbacks that clones inherit must be safe for concurrent use. The type system does not enforce this.
 - Per-file stderr output that is not buffered can interleave once workers run in parallel.
 - The change does not speed up the CLI yet. Worker branches (`c.worker != nil`) add conditional paths in several compiler files.
-- Not inferable from current PR evidence: whether the planned parallel CLI will keep this exact clone and merge shape, and what speedup it gives.
+- A future directory compiler must join its workers before replaying results in file order. If an earlier lock changed, it can use the read signal to recompile dependent workflows before accepting them. Benchmarks belong with that integration.
+
+Reviewed by the PR author.

@@ -79,13 +79,26 @@ func (c *Compiler) actionAdvisoryIndex(content string) map[string][]workflowlint
 	if c.actionAdvisories == nil {
 		return nil
 	}
-	index, err := c.actionAdvisories.Index(c.ctx, c.GetSharedActionCache(), content)
-	if err != nil {
+	index, err := c.actionAdvisories.index(c.ctx, c.GetSharedActionCache(), content)
+	if err == nil {
+		return index
+	}
+	if c.worker != nil {
+		c.worker.replay = append(c.worker.replay, func(parent *Compiler) {
+			parent.warnAdvisoryUnavailable(err)
+		})
+	} else {
+		c.warnAdvisoryUnavailable(err)
+	}
+	return index
+}
+
+func (c *Compiler) warnAdvisoryUnavailable(err error) {
+	if c.actionAdvisories.reportOnce(err) != nil {
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(
 			"Skipped GitHub Security Advisory checks for the remaining actions: "+err.Error()+
 				". "+ActionAdvisoryUnavailableHint+"."))
 	}
-	return index
 }
 
 func (c *Compiler) omitCompilerLintWarning(data *WorkflowData, diagnostic workflowlint.Diagnostic, checkouts map[string]struct{}) bool {

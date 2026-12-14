@@ -4,6 +4,7 @@ package workflow
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/github/gh-aw/pkg/actionpins"
+	"github.com/github/gh-aw/pkg/ctxutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/require"
@@ -100,12 +102,19 @@ func TestCompilerWorkerBatchSnapshot(t *testing.T) {
 	cache.Set("example/action", "v2", "second")
 	writeWorkflowFile(t, c.gitRoot, RepoConfigFileName, `{}`)
 	w := c.CloneForWorker()
-	require.Empty(t, w.GetRepositorySlug())
+	require.Equal(t, "detected/repo", w.GetRepositorySlug())
+	w.SetRepositorySlugIfUnlocked("other/repo")
+	require.Equal(t, "other/repo", w.GetRepositorySlug())
+	require.Equal(t, "detected/repo", c.GetRepositorySlug())
 	require.True(t, w.ghesArtifactCompat)
 	require.True(t, w.repoConfig.GHES)
 	_, pin, ok := w.GetSharedActionCache().FindNewestEntryForRepo("example/action")
 	require.True(t, ok)
 	require.Equal(t, "v1", pin.Version)
+	c.FinishWorkerBatch() // No outcomes accepted.
+	_, pin, ok = cache.FindNewestEntryForRepo("example/action")
+	require.True(t, ok)
+	require.Equal(t, "v2", pin.Version)
 }
 
 func TestCompilerWorkerOrderedMerge(t *testing.T) {
@@ -209,6 +218,59 @@ Run the task.
 	require.Equal(t, serial.GetDiagnostics(), parent.GetDiagnostics())
 	require.Equal(t, serial.GetEngineReleaseMetadataWarnings(), parent.GetEngineReleaseMetadataWarnings())
 	require.Equal(t, 1, parent.EngineReleaseMetadataWarningCount())
+	parent.FinishWorkerBatch()
+	require.NotContains(t, parent.priorManifests, "discard.lock.yml")
+	again := testutil.CaptureStderr(t, func() {
+		require.NoError(t, parent.CompileWorkflow("b.md"))
+	})
+	require.Contains(t, again, "B_TOKEN", "a generated lock must not become the trusted baseline")
+}
+
+func TestCompilerWorkerAdvisoryFailure(t *testing.T) {
+	parent := NewCompiler()
+	calls := 0
+	parent.SetActionAdvisoryChecker(NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
+		calls++
+		return nil, errors.New("offline")
+	}))
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	first, second := parent.CloneForWorker(), parent.CloneForWorker()
+	before := testutil.CaptureStderr(t, func() {
+		parent.CloneForWorker().actionAdvisoryIndex("steps:\n  - uses: example/discarded@v1.0.0\n")
+		second.actionAdvisoryIndex("steps:\n  - uses: example/second@v1.0.0\n")
+		first.actionAdvisoryIndex("steps:\n  - uses: example/first@v1.0.0\n")
+	})
+	require.Empty(t, before)
+	got := testutil.CaptureStderr(t, func() {
+		for _, w := range []*Compiler{first, second} {
+			_, err := parent.MergeBatchState(w.WorkerOutcome())
+			require.NoError(t, err)
+		}
+	})
+	require.Equal(t, 1, calls)
+	require.Equal(t, 1, strings.Count(got, "Skipped GitHub Security Advisory checks"))
+	require.Contains(t, got, "example/first: offline")
+	require.NotContains(t, got, "example/discarded")
+}
+
+func TestCompilerWorkerSnapshotDependencies(t *testing.T) {
+	root := t.TempDir()
+	parent := NewAuthorizationVerificationCompiler(root)
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	for _, name := range []string{"first", "second"} {
+		imported := name + "-shared.md"
+		writeWorkflowFile(t, root, imported, "Shared instructions.\n")
+		writeWorkflowFile(t, root, name+".md", "---\non: workflow_dispatch\nengine: copilot\nimports: ["+imported+"]\npermissions:\n  contents: read\n---\nDo the task.\n")
+		w := parent.CloneForWorker()
+		data, _, err := w.CompileAuthorizationSnapshot(filepath.Join(root, name+".md"))
+		require.NoError(t, err)
+		require.Equal(t, []string{filepath.Join(root, imported)}, data.ResolvedDependencyFiles)
+		_, err = parent.MergeBatchState(w.WorkerOutcome())
+		require.NoError(t, err)
+	}
+	require.Empty(t, parent.importCache.ResolvedLocalFiles())
 }
 
 func TestCompilerWorkerFailureReplay(t *testing.T) {
@@ -328,7 +390,7 @@ func TestCompilerWorkerMetadataSpinners(t *testing.T) {
 	fakeGHBin(t, `case "$2" in
   /users/person) echo User ;;
   /repos/person/repo) echo '{"visibility":"public"}' ;;
-  *) exit 1 ;;
+  *) echo 'metadata unavailable' >&2; exit 1 ;;
 esac`)
 	t.Setenv("ACCESSIBLE", "")
 	t.Setenv("NO_COLOR", "")
@@ -357,4 +419,16 @@ esac`)
 	}
 	require.Contains(t, terminalOutput(false), "\x1b[K")
 	require.NotContains(t, terminalOutput(true), "\x1b[K")
+
+	parent := NewCompiler()
+	var reported error
+	parent.ctx = ctxutil.WithOperationReporter(t.Context(), func(operation string) func(error) {
+		require.Contains(t, operation, "GitHub CLI: Fetch metadata")
+		return func(err error) { reported = err }
+	})
+	parent.PrepareWorkerBatch()
+	defer parent.FinishWorkerBatch()
+	_, err := parent.CloneForWorker().runMetadataGH("Fetch metadata", "api", "/repos/missing/repo")
+	require.ErrorContains(t, err, "metadata unavailable")
+	require.ErrorIs(t, reported, err)
 }

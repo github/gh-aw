@@ -8,13 +8,19 @@ import (
 )
 
 // PrepareWorkerBatch loads the batch snapshot once, before any clones are made.
-// Leave the parent idle until all workers have finished.
+// Leave the parent idle until all workers have finished. Defer FinishWorkerBatch
+// on the parent so even an abandoned batch releases its snapshot.
 func (c *Compiler) PrepareWorkerBatch() {
 	c.GetSharedActionCache().FreezePinView()
 	c.ensureEngineReleaseCache()
 	// loadRepoConfig reports and caches failures as well as successful loads.
 	_, _ = c.loadRepoConfig()
 	c.configureGHESCompatibility()
+}
+
+// FinishWorkerBatch restores live pin selection after all workers and replays.
+func (c *Compiler) FinishWorkerBatch() {
+	c.actionCache.unfreezePinView()
 }
 
 // CloneForWorker creates a single-file compiler from a prepared parent. Only
@@ -25,7 +31,6 @@ func (c *Compiler) CloneForWorker() *Compiler {
 	w.worker = &deferredWorkflowOutput{}
 	w.resetForParse("")
 	w.workflowIdentifier = ""
-	w.SetRepositorySlugIfUnlocked("")
 	w.jobManager = NewJobManager()
 	w.stepOrderTracker = NewStepOrderTracker()
 	w.artifactManager = NewArtifactManager()
@@ -151,12 +156,4 @@ func (c *Compiler) MergeBatchState(result WorkerOutcome) (bool, error) {
 	err := c.writeWorkflowOutput(host, out.lockFile, out.yaml, result.markdownPath)
 	file, ok := host.(*fileWorkflowOutput)
 	return ok && file.changed, err
-}
-
-func (c *Compiler) runMetadataGH(message string, args ...string) ([]byte, error) {
-	if c.worker == nil {
-		return RunGH(message, args...)
-	}
-	// Workers share a terminal; never start an interactive spinner.
-	return ExecGHContext(c.requestContext(), args...).Output()
 }
