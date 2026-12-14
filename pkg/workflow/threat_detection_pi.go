@@ -33,7 +33,7 @@ func configurePiDetection(data, source *WorkflowData) {
 	} else {
 		delete(env, "GH_AW_PI_CONTEXT_WINDOW")
 	}
-	data.Tools = map[string]any{"bash": []any{"threat_detection_result"}}
+	data.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}}
 }
 
 // Retain provider metadata, but never inherit task settings, MCPs or sessions.

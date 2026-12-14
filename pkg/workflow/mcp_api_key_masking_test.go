@@ -19,9 +19,9 @@ func TestSafeOutputsAPIKeyImmediateMasking(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"safe-outputs": map[string]any{},
-		},
+		}),
 	}
 
 	compiler := &Compiler{}
@@ -57,7 +57,7 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 				},
 			},
 		},
-		Tools: map[string]any{},
+		Tools: NewTools(map[string]any{}),
 	}
 
 	compiler := &Compiler{}
@@ -109,11 +109,11 @@ func TestMCPScriptsAPIKeyImmediateMasking(t *testing.T) {
 // is masked immediately after generation, before any export or other operations.
 func TestMCPGatewayAPIKeyImmediateMasking(t *testing.T) {
 	workflowData := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"mode": "local",
 			},
-		},
+		}),
 	}
 
 	compiler := &Compiler{}
@@ -167,12 +167,12 @@ func TestAPIKeyMaskingNoEmptyDeclaration(t *testing.T) {
 				},
 			},
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"safe-outputs": map[string]any{},
 			"github": map[string]any{
 				"mode": "local",
 			},
-		},
+		}),
 	}
 
 	compiler := &Compiler{}

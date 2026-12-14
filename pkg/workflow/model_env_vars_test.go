@@ -55,9 +55,9 @@ func TestModelEnvVarInjectionForAgentJob(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name: "test-workflow",
 				AI:   tt.engine,
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
-				},
+				}),
 				SafeOutputs: &SafeOutputsConfig{
 					// Just enough to make it an agent job
 				},
@@ -138,9 +138,9 @@ func TestModelEnvVarInjectionForDetectionJob(t *testing.T) {
 				Name:        "test-detection",
 				AI:          tt.engine,
 				SafeOutputs: nil, // This makes it a detection job
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash": []any{"cat", "grep"},
-				},
+				}),
 			}
 
 			// Get the engine
@@ -195,9 +195,9 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 			Name:       "test-evals-claude",
 			AI:         "claude",
 			IsEvalsRun: true,
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"bash": []any{"echo"},
-			},
+			}),
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/evals.log")
@@ -225,9 +225,9 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 			AI:         "claude",
 			IsEvalsRun: true,
 			Model:      "${{ inputs.model }}",
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"bash": []any{"echo"},
-			},
+			}),
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/evals-expression.log")
@@ -256,9 +256,9 @@ func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{
 			// Just enough to make it an agent job
 		},
@@ -311,9 +311,9 @@ func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 
@@ -362,9 +362,9 @@ func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "claude",
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{},
 		Slices: FeatureSlices{
 			ModelPolicy: modelpolicy.Resolved{
@@ -430,9 +430,9 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name: "test-workflow",
 				AI:   "copilot",
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
-				},
+				}),
 				SafeOutputs: tt.safeOutputs,
 				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
@@ -563,9 +563,9 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: tt.engine,
 				},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
-				},
+				}),
 				SafeOutputs: &SafeOutputsConfig{},
 			}
 
@@ -646,9 +646,9 @@ func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"cat", "grep"},
-		},
+		}),
 		SafeOutputs: nil, // detection job
 	}
 
@@ -720,9 +720,9 @@ func TestCodexModelFlagPositionAfterExec(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "test-codex-model-position",
 		AI:   "codex",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"echo"},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 

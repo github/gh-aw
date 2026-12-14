@@ -79,7 +79,7 @@ func TestBundledDetectionGoogleSettingsShareMainToolPolicy(t *testing.T) {
 		} `json:"tools"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(data.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"]), &settings))
-	require.ElementsMatch(t, computeGeminiToolsCore(data.Tools), settings.Tools.Core)
+	require.ElementsMatch(t, computeGeminiToolsCore(data.Tools.ToMap()), settings.Tools.Core)
 }
 
 func TestBundledDetectionOverrideMatrix(t *testing.T) {

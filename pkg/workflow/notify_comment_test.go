@@ -1409,7 +1409,7 @@ func TestConclusionJobConcurrencyGroup(t *testing.T) {
 				WorkflowID:                  tt.workflowID,
 				ConcurrencyJobDiscriminator: tt.discriminator,
 				Slices:                      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
-				Tools:                       tt.tools,
+				Tools:                       NewTools(tt.tools),
 				SafeOutputs: &SafeOutputsConfig{
 					MissingTool:          &MissingToolConfig{},
 					ReportFailureAsIssue: tt.reportFailure,

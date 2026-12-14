@@ -20,9 +20,9 @@ import (
 
 func TestValidateGitHubCLIProxyVersion(t *testing.T) {
 	workflowData := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{"mode": "gh-proxy"},
-		},
+		}),
 	}
 	require.NoError(t, validateGitHubCLIProxyVersion(workflowData))
 
@@ -460,7 +460,7 @@ func TestValidatePermissions(t *testing.T) {
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 				Permissions:     NewPermissionsContentsRead(),
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
 						"url":  "https://my-server.example.com/mcp",
@@ -468,7 +468,7 @@ func TestValidatePermissions(t *testing.T) {
 							"type": "github-oidc",
 						},
 					},
-				},
+				}),
 			},
 			shouldError:     true,
 			errorContains:   "mcp-servers.<name>.auth.type: github-oidc requires permissions.id-token: write",
@@ -481,7 +481,7 @@ func TestValidatePermissions(t *testing.T) {
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
 						"url":  "https://my-server.example.com/mcp",
@@ -490,7 +490,7 @@ func TestValidatePermissions(t *testing.T) {
 							"audience": "https://my-server.example.com",
 						},
 					},
-				},
+				}),
 			},
 			shouldError:     false,
 			wantPermissions: true,
@@ -502,7 +502,7 @@ func TestValidatePermissions(t *testing.T) {
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
 						"url":  "https://my-server.example.com/mcp",
@@ -510,7 +510,7 @@ func TestValidatePermissions(t *testing.T) {
 							"type": "github-oidc",
 						},
 					},
-				},
+				}),
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
@@ -529,7 +529,7 @@ func TestValidatePermissions(t *testing.T) {
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 				Permissions:     NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionIdToken: PermissionWrite}),
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"oidc-server": map[string]any{
 						"type": "http",
 						"url":  "https://my-server.example.com/mcp",
@@ -537,7 +537,7 @@ func TestValidatePermissions(t *testing.T) {
 							"type": "github-oidc",
 						},
 					},
-				},
+				}),
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
@@ -621,9 +621,9 @@ func TestValidateToolConfiguration(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"agentic-workflows": map[string]any{},
-				},
+				}),
 				Permissions: nil,
 			},
 			permissions:   "",
@@ -636,9 +636,9 @@ func TestValidateToolConfiguration(t *testing.T) {
 				Name:            "Test",
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"agentic-workflows": map[string]any{},
-				},
+				}),
 				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead}),
 			},
 			permissions: "permissions:\n  actions: read\n",

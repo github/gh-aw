@@ -384,8 +384,8 @@ func collectPackagesFromWorkflow(
 	}
 
 	// Extract from MCP server configurations (if toolCommand is provided)
-	if toolCommand != "" && workflowData.Tools != nil {
-		for _, toolConfig := range workflowData.Tools {
+	if toolCommand != "" {
+		for _, toolConfig := range workflowData.Tools.mcpConnectionTools() {
 			// Handle structured MCP config with command and args fields
 			if config, ok := toolConfig.(map[string]any); ok {
 				if command, hasCommand := config["command"]; hasCommand {

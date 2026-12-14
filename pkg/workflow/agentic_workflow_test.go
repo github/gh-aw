@@ -50,7 +50,7 @@ func TestAgenticWorkflowsWriteToolsRendering(t *testing.T) {
 				t.Run(string(mode)+"/"+format+"/"+map[bool]string{false: "default", true: "opt-in"}[allow], func(t *testing.T) {
 					data := workflowDataWithAgenticWorkflows()
 					data.ActionMode = mode
-					data.Tools["agentic-workflows"] = map[string]any{"allow-write-tools": allow}
+					data.Tools.AgenticWorkflows.AllowWriteTools = allow
 					renderer := buildMCPRendererFactory(data, format, false, false, actionPinServices{})(true)
 					var output strings.Builder
 					renderer.RenderAgenticWorkflowsMCP(&output)
@@ -96,7 +96,7 @@ func TestDailyCLIToolsTesterPolicy(t *testing.T) {
 	compiler := NewCompiler(WithWorkflowIdentifier("daily-cli-tools-tester"))
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	assert.True(t, parseAgenticWorkflowsTool(data.Tools["agentic-workflows"]).AllowWriteTools)
+	assert.True(t, parseAgenticWorkflowsTool(data.Tools.ToMap()["agentic-workflows"]).AllowWriteTools)
 	prompt := string(source)
 	assert.Contains(t, prompt, "dry_run: true")
 	assert.Contains(t, prompt, "strict: true")
@@ -121,9 +121,9 @@ func testCompiler() *Compiler {
 // workflowDataWithAgenticWorkflows creates test workflow data with agentic-workflows tool
 func workflowDataWithAgenticWorkflows(options ...func(*WorkflowData)) *WorkflowData {
 	wd := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"agentic-workflows": nil,
-		},
+		}),
 	}
 	for _, opt := range options {
 		opt(wd)
@@ -209,7 +209,7 @@ func TestAgenticWorkflowsMCPConfigGeneration(t *testing.T) {
 			var yaml strings.Builder
 			mcpTools := []string{"agentic-workflows"}
 
-			err := e.engine.RenderMCPConfig(&yaml, workflowData.Tools, mcpTools, workflowData)
+			err := e.engine.RenderMCPConfig(&yaml, workflowData.Tools.ToMap(), mcpTools, workflowData)
 			require.NoError(t, err)
 			result := yaml.String()
 
@@ -237,15 +237,15 @@ func TestAgenticWorkflowsHasMCPServers(t *testing.T) {
 // cda969a: Pi engine was not rendering MCP config so safeoutputs was never mounted.
 func TestPiMCPConfig_SafeOutputs(t *testing.T) {
 	workflowData := &WorkflowData{
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"safe-outputs": map[string]any{
 				"create-issue": map[string]any{},
 			},
-		},
+		}),
 	}
 
 	var sb strings.Builder
-	err := NewPiEngine().RenderMCPConfig(&sb, workflowData.Tools, []string{"safe-outputs"}, workflowData)
+	err := NewPiEngine().RenderMCPConfig(&sb, workflowData.Tools.ToMap(), []string{"safe-outputs"}, workflowData)
 	require.NoError(t, err)
 
 	result := sb.String()
@@ -408,7 +408,7 @@ func TestAgenticWorkflowsNilSafety(t *testing.T) {
 		{
 			name: "empty tools map",
 			workflowData: &WorkflowData{
-				Tools: make(map[string]any),
+				Tools: NewTools(make(map[string]any)),
 			},
 			shouldHaveMCP: false,
 			description:   "Should handle empty tools map gracefully",
@@ -416,9 +416,9 @@ func TestAgenticWorkflowsNilSafety(t *testing.T) {
 		{
 			name: "agentic-workflows with nil value",
 			workflowData: &WorkflowData{
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"agentic-workflows": nil,
-				},
+				}),
 			},
 			shouldHaveMCP: true,
 			description:   "Should detect agentic-workflows tool even with nil value",
@@ -426,9 +426,9 @@ func TestAgenticWorkflowsNilSafety(t *testing.T) {
 		{
 			name: "agentic-workflows explicitly disabled",
 			workflowData: &WorkflowData{
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"agentic-workflows": false,
-				},
+				}),
 			},
 			shouldHaveMCP: false,
 			description:   "Should not detect MCP servers when agentic-workflows is explicitly false",

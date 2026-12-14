@@ -346,7 +346,7 @@ func TestClaudeEngineAllowsMountedMCPCLICommandsInRestrictedBash(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash":       []any{"echo"},
 			"cli-proxy":  true,
 			"playwright": true,
@@ -354,7 +354,7 @@ func TestClaudeEngineAllowsMountedMCPCLICommandsInRestrictedBash(t *testing.T) {
 				"command": "npx",
 				"args":    []any{"-y", "@acme/mcp-server"},
 			},
-		},
+		}),
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -477,7 +477,7 @@ func TestClaudeEnginePermissionMode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:         "test-workflow",
-				Tools:        tt.tools,
+				Tools:        NewTools(tt.tools),
 				EngineConfig: tt.engineConfig,
 			}
 			steps := engine.GetExecutionSteps(workflowData, "test-log")
@@ -766,9 +766,9 @@ func TestClaudeEngineWithMCPServers(t *testing.T) {
 	// Test with GitHub MCP tool configured
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{},
-		},
+		}),
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "test-log")
@@ -801,7 +801,7 @@ func TestClaudeEngineWithSafeOutputs(t *testing.T) {
 	// Test with safe-outputs configured (which adds safe-outputs MCP server)
 	workflowData := &WorkflowData{
 		Name:  "test-workflow",
-		Tools: map[string]any{},
+		Tools: NewTools(map[string]any{}),
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				BaseSafeOutputConfig: BaseSafeOutputConfig{Max: strPtr("1")},
@@ -1187,8 +1187,8 @@ func TestClaudeEngineModelRoutingExecutionStep(t *testing.T) {
 				Goal: "cost", Mode: "balanced", AllowedModels: []string{"claude-opus-5"},
 			},
 		},
-		Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-		ParsedTools: NewTools(map[string]any{}),
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		Tools:  NewTools(map[string]any{}),
 	}
 
 	step := strings.Join([]string(NewClaudeEngine().GetExecutionSteps(workflowData, "test-log")[0]), "\n")
@@ -1206,7 +1206,7 @@ func TestClaudeEngineReflectEnabledOnlyWhenSandboxed(t *testing.T) {
 		Name:         "sandboxed-claude",
 		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-		ParsedTools:  NewTools(map[string]any{}),
+		Tools:        NewTools(map[string]any{}),
 	}
 	sandboxedStep := strings.Join([]string(engine.GetExecutionSteps(sandboxed, "test-log")[0]), "\n")
 	require.Contains(t, sandboxedStep, "AWF_REFLECT_ENABLED: 1")
@@ -1215,7 +1215,7 @@ func TestClaudeEngineReflectEnabledOnlyWhenSandboxed(t *testing.T) {
 		Name:         "unsandboxed-claude",
 		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}},
-		ParsedTools:  NewTools(map[string]any{}),
+		Tools:        NewTools(map[string]any{}),
 	}
 	unsandboxedStep := strings.Join([]string(engine.GetExecutionSteps(unsandboxed, "test-log")[0]), "\n")
 	require.NotContains(t, unsandboxedStep, "AWF_REFLECT_ENABLED")

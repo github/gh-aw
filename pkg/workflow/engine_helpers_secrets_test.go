@@ -130,8 +130,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 
 	t.Run("basic secrets without MCP", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 		}
 
 		secrets := engine.GetRequiredSecretNames(workflowData)
@@ -148,10 +147,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 
 	t.Run("includes MCP gateway agent ID when MCP servers present", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{
-				"github": map[string]any{},
-			},
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
 		}
@@ -166,8 +162,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 
 	t.Run("excludes server-only mcp-scripts secrets", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 			Slices: FeatureSlices{
 				MCPScripts: MCPScriptsConfig{
 					Mode: "http",
@@ -191,8 +186,7 @@ func TestGetRequiredSecretNames_Copilot(t *testing.T) {
 
 	t.Run("model-provider=openai switches core secret requirements", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 			EngineConfig: &EngineConfig{
 				LLMProvider: LLMProviderOpenAI,
 			},
@@ -211,8 +205,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 
 	t.Run("basic secrets without MCP", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 		}
 
 		secrets := engine.GetRequiredSecretNames(workflowData)
@@ -224,10 +217,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 
 	t.Run("includes MCP gateway agent ID when MCP servers present", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{
-				"github": map[string]any{},
-			},
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
 		}
@@ -241,8 +231,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 
 	t.Run("WIF: skips ANTHROPIC_API_KEY when github-oidc+anthropic configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 			EngineConfig: &EngineConfig{
 				Auth: &EngineAuthConfig{
 					Type:     "github-oidc",
@@ -258,10 +247,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 
 	t.Run("WIF: still includes MCP secrets when WIF and MCP both configured", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools: map[string]any{
-				"github": map[string]any{},
-			},
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
 			EngineConfig: &EngineConfig{
@@ -280,8 +266,7 @@ func TestGetRequiredSecretNames_Claude(t *testing.T) {
 
 	t.Run("model-provider=github switches required secret to copilot token", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 			EngineConfig: &EngineConfig{
 				LLMProvider: LLMProviderGitHub,
 			},
@@ -299,8 +284,7 @@ func TestGetRequiredSecretNames_Codex(t *testing.T) {
 
 	t.Run("basic secrets without MCP", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Tools:       map[string]any{},
-			ParsedTools: &ToolsConfig{},
+			Tools: NewTools(map[string]any{}),
 		}
 
 		secrets := engine.GetRequiredSecretNames(workflowData)
@@ -313,7 +297,7 @@ func TestGetRequiredSecretNames_Codex(t *testing.T) {
 
 	t.Run("includes MCP gateway agent ID when MCP servers present", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{
+			Tools: NewTools(map[string]any{
 				"example": map[string]any{
 					"type":    "http",
 					"url":     "https://example.com/mcp",

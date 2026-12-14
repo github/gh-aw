@@ -137,29 +137,19 @@ func (e *UniversalLLMConsumerEngine) getUniversalRequiredSecretNamesForBackend(w
 		secrets = append(secrets, collectCommonMCPSecrets(workflowData)...)
 	}
 
-	parsedTools, tools := extractToolsConfig(workflowData)
+	tools := workflowData.effectiveTools()
 
-	if hasGitHubTool(parsedTools) {
+	if hasGitHubTool(tools) {
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
-	headerSecrets := collectHTTPMCPHeaderSecrets(tools)
+	headerSecrets := collectHTTPMCPHeaderSecrets(tools.mcpConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
 
 	universalLLMConsumerLog.Printf("Resolved %d required secret names for backend %s", len(secrets), backend)
 	return secrets
-}
-
-func extractToolsConfig(workflowData *WorkflowData) (*ToolsConfig, map[string]any) {
-	if workflowData == nil {
-		return nil, map[string]any{}
-	}
-	if workflowData.Tools == nil {
-		return workflowData.ParsedTools, map[string]any{}
-	}
-	return workflowData.ParsedTools, workflowData.Tools
 }
 
 func (e *UniversalLLMConsumerEngine) GetUniversalSecretValidationStep(workflowData *WorkflowData, engineName, docsURL string) GitHubActionStep {
@@ -298,7 +288,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 			cfg.EngineConstant,
 			model,
 			&workflowData.Slices.Network,
-			workflowData.Tools,
+			workflowData.engineVisibleTools(),
 			workflowData.Slices.Runtimes.Merged,
 		)
 

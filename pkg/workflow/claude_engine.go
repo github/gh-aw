@@ -497,7 +497,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claude
 func (e *ClaudeEngine) claudeAllowedDomains(data *WorkflowData, pins actionPinServices) string {
 	domains, ok := pins.cachedAllowedDomains(data)
 	if !ok {
-		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
+		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.engineVisibleTools(), data.Slices.Runtimes.Merged)
 	}
 	// The default Anthropic target is reached through the AWF proxy; only an
 	// explicitly configured target is added by mergeAPITargetDomains below.

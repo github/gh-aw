@@ -377,11 +377,11 @@ func (e *CodexEngine) buildCodexCommand(workflowData *WorkflowData, commandName,
 		executionPolicyParam = " --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check "
 	}
 	webSearchParam := ` -c web_search="disabled"`
-	if workflowData.ParsedTools != nil && (workflowData.ParsedTools.WebSearch != nil || workflowData.ParsedTools.WebFetch != nil) {
+	if workflowData.Tools != nil && (workflowData.Tools.WebSearch != nil || workflowData.Tools.WebFetch != nil) {
 		webSearchParam = ""
 	}
 	shellToolParam := ""
-	if workflowData.BashDisabled {
+	if workflowData.effectiveTools().bashDisabled {
 		// tools.bash was fully disabled (bash: false, or bash: []). Codex cannot enforce a
 		// per-command allowlist, but it can refuse all shell execution via this feature flag.
 		shellToolParam = ` -c features.shell_tool=false`
@@ -469,7 +469,7 @@ mkdir -p "$CODEX_HOME/logs"
 func (e *CodexEngine) codexAllowedDomains(workflowData *WorkflowData, pins actionPinServices) string {
 	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)

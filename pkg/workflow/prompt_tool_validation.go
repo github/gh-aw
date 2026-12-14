@@ -414,7 +414,7 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	case "agenticworkflows":
 		return true // Availability depends on engine runtime features, not tools.allowed.
 	}
-	return configuredMCPToolAvailable(data.Tools, requirement.server, requirement.tool)
+	return configuredMCPToolAvailable(data.Tools.ToMap(), requirement.server, requirement.tool)
 }
 
 func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool {
@@ -445,7 +445,7 @@ func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool 
 }
 
 func promptShellAvailable(data *WorkflowData, command, fullCommand string, capabilities EngineCapabilities) bool {
-	if data.BashDisabled || isBashExplicitlyRefused(data.Tools) {
+	if data.effectiveTools().bashDisabled || data.Tools.bashRefused() {
 		return !capabilities.BashDisable && !capabilities.BashCommandAllowlist
 	}
 	// Engines without command allowlisting retain their native shell defaults.

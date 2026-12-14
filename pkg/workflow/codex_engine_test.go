@@ -563,7 +563,7 @@ func TestCodexEngineExecutionAddsMountedMCPCLIPathSetup(t *testing.T) {
 	engine := NewCodexEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"cli-proxy": true,
 			"bash":      []any{"echo"},
 			"my-mcp-cli": map[string]any{
@@ -627,9 +627,9 @@ func TestCodexEngineDetectionRunUsesStructuredOutputSchema(t *testing.T) {
 						Enabled: true,
 					},
 				}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash": []any{"*"},
-				},
+				}),
 			}
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
@@ -695,9 +695,9 @@ func TestCodexEngineDetectionRunChainsSchemaWriteBeforeCodexWithoutAWF(t *testin
 				Enabled: false,
 			},
 		}},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash": []any{"*"},
-		},
+		}),
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
@@ -748,9 +748,9 @@ func TestCodexEngineExecutionPassesModelEnvVarIntoAWFStep(t *testing.T) {
 						Enabled: true,
 					},
 				}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash": []any{"echo"},
-				},
+				}),
 				SafeOutputs: tt.safeOutputs,
 				IsEvalsRun:  tt.isEvalsRun,
 			}
@@ -1239,7 +1239,7 @@ func TestCodexEngineWebSearch(t *testing.T) {
 	t.Run("web search enabled when tool is specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				WebSearch: &WebSearchToolConfig{},
 			},
 		}
@@ -1279,8 +1279,8 @@ func TestCodexEngineBashDisabled(t *testing.T) {
 
 	t.Run("adds features.shell_tool=false when BashDisabled is set", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:         "test-workflow",
-			BashDisabled: true,
+			Name:  "test-workflow",
+			Tools: &Tools{bashDisabled: true},
 		}
 		steps := engine.GetExecutionSteps(workflowData, "test-log")
 		if len(steps) != 1 {
@@ -1382,7 +1382,7 @@ func TestCodexEngineWebFetch(t *testing.T) {
 	t.Run("fetch tool enabled when web-fetch tool is specified", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				WebFetch: &WebFetchToolConfig{},
 			},
 		}
@@ -1603,8 +1603,8 @@ func TestCodexEngineModelRoutingExecutionStep(t *testing.T) {
 				Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.6-sol"},
 			},
 		},
-		Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
-		ParsedTools: NewTools(map[string]any{}),
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		Tools:  NewTools(map[string]any{}),
 	}
 
 	step := strings.Join([]string(NewCodexEngine().GetExecutionSteps(workflowData, "test-log")[0]), "\n")

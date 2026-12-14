@@ -19,7 +19,7 @@ import (
 
 func enclaveWorkflowData(script, agent bool, scriptTimeout, agentTimeout int) *WorkflowData {
 	data := &WorkflowData{
-		Tools: map[string]any{},
+		Tools: NewTools(map[string]any{}),
 		Slices: FeatureSlices{
 			Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
@@ -665,7 +665,7 @@ func TestDynamicEnclaveGatewayContract(t *testing.T) {
 
 	var output strings.Builder
 	require.NoError(t, generateMCPGatewaySetup(
-		&output, data.Tools, []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
+		&output, data.Tools.ToMap(), []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
 	))
 	generated := output.String()
 	// The gateway's strict-stdin config schema does not accept a
@@ -713,7 +713,7 @@ func TestGenerateEnclaveGatewayContract(t *testing.T) {
 	ensureDefaultMCPGatewayConfig(data)
 	var output strings.Builder
 	require.NoError(t, generateMCPGatewaySetup(
-		&output, data.Tools, []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
+		&output, data.Tools.ToMap(), []string{enclaveMCPServerName}, NewCopilotEngine(), data, false, nil,
 	))
 	generated := output.String()
 

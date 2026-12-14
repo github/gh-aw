@@ -35,8 +35,8 @@ func newMainEngineRun(data *WorkflowData) EngineRun {
 		Network:       data.Slices.Network.Clone(),
 		Sandbox:       data.Slices.Sandbox.Clone(),
 		Budgets:       data.Slices.Budgets,
-		Tools:         data.ParsedTools.GetToolNames(),
-		MCPServers:    slices.Sorted(maps.Keys(data.ResolvedMCPServers)),
+		Tools:         data.Tools.GetToolNames(),
+		MCPServers:    slices.Sorted(maps.Keys(data.effectiveTools().resolvedMCPServers)),
 		Env:           maps.Clone(getEngineEnvOverrides(data)),
 		SkipQuestions: slices.Clone(data.Slices.SkipIfDecision.Questions),
 	}

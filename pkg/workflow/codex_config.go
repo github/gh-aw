@@ -95,7 +95,7 @@ func (e *CodexEngine) buildNativeConfig(workflowData *WorkflowData, mcpTools []s
 	if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
 		// Direct mode exposes function-backed exec_command, not the unsupported
 		// code-mode exec custom tool.
-		features["shell_tool"] = !workflowData.BashDisabled
+		features["shell_tool"] = !workflowData.effectiveTools().bashDisabled
 		features["code_mode"] = false
 		features["code_mode_only"] = false
 		config.Defaults["model_catalog_json"] = path.Join(codexHome(workflowData), "models.json")
@@ -407,11 +407,9 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 			"Codex with the GitHub provider requires the AWF sandbox",
 			"Remove sandbox.agent: false to enable authenticated GitHub inference.\n\nExample:\nengine:\n  id: codex\n  model: copilot/gpt-5.3-codex")
 	}
-	if workflowData.Tools["web-fetch"] == false {
-		if search, enabled := workflowData.Tools["web-search"]; enabled && search != false {
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
-			c.IncrementWarningCount()
-		}
+	if tools := workflowData.Tools; tools.isDisabled("web-fetch") && tools.WebSearch != nil {
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Codex web-search includes page fetching; tools.web-fetch: false cannot disable browsing independently. Use network.hosted-web to restrict hosted retrieval."))
+		c.IncrementWarningCount()
 	}
 	return nil
 }

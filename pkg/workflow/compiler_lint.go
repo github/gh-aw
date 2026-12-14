@@ -105,13 +105,19 @@ func (c *Compiler) omitCompilerLintWarning(data *WorkflowData, diagnostic workfl
 }
 
 func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow, sourcePath string) workflowlint.Input {
-	resolvedTools := data.Tools
-	if _, disabled := data.ExplicitlyDisabledTools["github"]; disabled {
-		resolvedTools = maps.Clone(resolvedTools)
-		if resolvedTools == nil {
-			resolvedTools = make(map[string]any)
-		}
+	resolvedTools := data.Tools.ToMap()
+	if _, disabled := data.effectiveTools().explicitlyDisabledTools["github"]; disabled {
 		resolvedTools["github"] = false
+	}
+	if caches := data.Slices.Memory.Cache.DeclaredCacheEntries(); caches != nil {
+		entries := make([]any, 0, len(caches))
+		for _, cache := range caches {
+			entries = append(entries, map[string]any{"id": cache.ID})
+		}
+		resolvedTools["cache-memory"] = entries
+	}
+	if data.Slices.Memory.Repo != nil && !data.Tools.isDisabled("repo-memory") {
+		resolvedTools["repo-memory"] = true
 	}
 	generatedActionRefs := c.compilerGeneratedActionRefs(data)
 	// An explicit --action-tag is a caller-selected reference override. Do not

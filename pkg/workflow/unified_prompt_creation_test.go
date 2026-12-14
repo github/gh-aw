@@ -17,7 +17,7 @@ import (
 
 func TestGenerateUnifiedPromptCreationStep_TreatsUserContentAsData(t *testing.T) {
 	compiler := &Compiler{}
-	data := &WorkflowData{ParsedTools: NewTools(map[string]any{})}
+	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	payloads := []string{
 		"$(touch /tmp/command-substitution)",
 		"`touch /tmp/backtick`",
@@ -86,7 +86,7 @@ func TestGenerateUnifiedPromptCreationStep_StaticValuesAsData(t *testing.T) {
 	for _, payload := range payloads {
 		t.Run(payload, func(t *testing.T) {
 			compiler := &Compiler{}
-			data := &WorkflowData{ParsedTools: NewTools(map[string]any{})}
+			data := &WorkflowData{Tools: NewTools(map[string]any{})}
 			sections := []PromptSection{{
 				Content: "__GH_AW_STATIC__",
 				EnvVars: map[string]string{"GH_AW_STATIC": payload},
@@ -129,7 +129,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesExpressionEnvVars(t *testing.T)
 		"GH_AW_MULTILINE": "${{ github.event.issue.title || '\"first line\nsecond line' }}",
 	}
 	compiler := &Compiler{}
-	data := &WorkflowData{ParsedTools: NewTools(map[string]any{})}
+	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	section := PromptSection{
 		Content: "Prompt content",
 		EnvVars: expressions,
@@ -158,7 +158,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesExpressionEnvVars(t *testing.T)
 func TestGenerateUnifiedPromptCreationStep_QuotesLiteralEnvVarsOnce(t *testing.T) {
 	const literal = "quote: \"value\"\nnext\\line"
 	compiler := &Compiler{}
-	data := &WorkflowData{ParsedTools: NewTools(map[string]any{})}
+	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	section := PromptSection{
 		Content: "Prompt content",
 		EnvVars: map[string]string{"GH_AW_LITERAL": literal},
@@ -186,7 +186,7 @@ func TestGenerateUnifiedPromptCreationStep_QuotesLiteralEnvVarsOnce(t *testing.T
 
 func TestGenerateUnifiedPromptCreationStep_SplitsSystemAndUserItems(t *testing.T) {
 	compiler := &Compiler{}
-	data := &WorkflowData{ParsedTools: NewTools(map[string]any{})}
+	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	var output strings.Builder
 	compiler.generateUnifiedPromptCreationStep(&output, []PromptSection{{Content: "System instructions"}}, []string{"User instructions"}, nil, data)
 
@@ -222,7 +222,7 @@ func TestGenerateUnifiedPromptCreationStep_OrderingBuiltinFirst(t *testing.T) {
 
 	// Create data with multiple built-in sections
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"playwright": true,
 		}),
 		SafeOutputs: &SafeOutputsConfig{
@@ -270,7 +270,7 @@ func TestGenerateUnifiedPromptCreationStep_SubstitutionWithBuiltinExpressions(t 
 
 	// Create data with GitHub tool enabled (which includes GitHub context prompt with expressions)
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": true,
 		}),
 	}
@@ -306,7 +306,7 @@ func TestGenerateUnifiedPromptCreationStep_SubstitutionWithUserExpressions(t *te
 
 	// Create data with a built-in section
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 
 	// Collect built-in sections (minimal - just temp folder)
@@ -358,7 +358,7 @@ func TestGenerateUnifiedPromptCreationStep_MultipleUserChunks(t *testing.T) {
 
 	// Create data with minimal built-in sections
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 
 	// Collect built-in sections
@@ -418,7 +418,7 @@ func TestGenerateUnifiedPromptCreationStep_CombinedExpressions(t *testing.T) {
 
 	// Create data with GitHub tool enabled (has built-in expressions)
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": true,
 		}),
 	}
@@ -484,7 +484,7 @@ func TestGenerateUnifiedPromptCreationStep_NoAppendSteps(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"playwright": true,
 			"github":     true,
 		}),
@@ -528,7 +528,7 @@ func TestGenerateUnifiedPromptCreationStep_UsesJavaScriptRenderer(t *testing.T) 
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 
 	builtinSections := compiler.collectPromptSections(data)
@@ -558,7 +558,7 @@ func TestGenerateUnifiedPromptCreationStep_SystemTags(t *testing.T) {
 
 	// Create data with multiple built-in sections
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"playwright": true,
 		}),
 		SafeOutputs: &SafeOutputsConfig{
@@ -615,7 +615,7 @@ func TestGenerateUnifiedPromptCreationStep_EmptyUserPrompt(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 
 	builtinSections := compiler.collectPromptSections(data)
@@ -644,7 +644,7 @@ func TestGenerateUnifiedPromptCreationStep_NoBuiltinSections(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 
 	builtinSections := []PromptSection{} // No built-in sections
@@ -671,7 +671,7 @@ func TestGenerateUnifiedPromptCreationStep_TrialMode(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 
 	builtinSections := compiler.collectPromptSections(data)
@@ -707,7 +707,7 @@ func TestGenerateUnifiedPromptCreationStep_CacheAndRepoMemory(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 			Caches: []CacheMemoryEntry{
 				{ID: "default"},
@@ -762,7 +762,7 @@ func TestGenerateUnifiedPromptCreationStep_PRContextConditional(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools:       NewTools(map[string]any{}),
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
 		Permissions: NewPermissionsContentsRead(),
 	}
@@ -807,7 +807,7 @@ func TestGenerateUnifiedPromptCreationStep_AllToolsCombined(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"playwright": true,
 			"github":     true,
 		}),
@@ -867,7 +867,7 @@ func TestGenerateUnifiedPromptCreationStep_EnvironmentVariableSorting(t *testing
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": true,
 		}),
 	}
@@ -919,7 +919,7 @@ func TestGenerateUnifiedPromptCreationStep_LargeUserPromptChunking(t *testing.T)
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 
 	builtinSections := compiler.collectPromptSections(data)

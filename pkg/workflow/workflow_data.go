@@ -65,15 +65,12 @@ type WorkflowData struct {
 	activationJobOmitted           bool                           // set when compilation emits no activation job; detection then has no trusted prompt
 	PostSteps                      string                         // steps to run after AI execution
 	RunsOn                         string
-	AgentImageRunner               string // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
-	RunsOnSlim                     string // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)
-	Environment                    string // environment setting for the main job
-	Container                      string // container setting for the main job
-	Services                       string // services setting for the main job
-	Tools                          map[string]any
-	ParsedTools                    *Tools              // Authoritative built-in policy; Tools is its legacy view after defaults
-	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries
-	BashDisabled                   bool                // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
+	AgentImageRunner               string       // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
+	RunsOnSlim                     string       // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)
+	Environment                    string       // environment setting for the main job
+	Container                      string       // container setting for the main job
+	Services                       string       // services setting for the main job
+	Tools                          *ToolsConfig // Effective built-in and MCP tool policy
 	MarkdownContent                string
 	CompiledPromptMarkdown         []string               // Actual compiler-substituted prompt templates for runtime metadata provenance
 	SubAgentModels                 []parser.SubAgentModel // models declared by inline and imported sub-agents
@@ -103,9 +100,7 @@ type WorkflowData struct {
 	AllowActionRefs                bool                            // if true, unresolved action refs are warnings instead of errors
 	ValidateAWFConfig              bool                            // if true, validate generated AWF config JSON against schema (set by --validate)
 	ParsedFrontmatter              *FrontmatterConfig              // parsed typed frontmatter configuration (always populated after parsing)
-	ResolvedMCPServers             map[string]any                  // fully merged mcp-servers from main workflow and all imports (for mcp inspect)
 	ActionMode                     ActionMode                      // action mode for workflow compilation (dev, release, script)
-	HasExplicitGitHubTool          bool                            // true if tools.github was explicitly configured in frontmatter
 	stringSource                   bool                            // true when parsed via ParseWorkflowString so compile applies inline prompts and offline release behavior without mutating shared Compiler state
 	parseActionResolutionFailures  []GHAWManifestResolutionFailure // immutable parse-time action pin failures recorded while pinning authored steps; never mutated during compile
 	ConcurrencyJobDiscriminator    string                          // optional discriminator expression appended to job-level concurrency groups (from concurrency.job-discriminator)

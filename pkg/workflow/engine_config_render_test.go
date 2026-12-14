@@ -76,7 +76,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
-		ParsedTools:     &ToolsConfig{},
+		Tools:           &ToolsConfig{},
 		EngineConfigSteps: []map[string]any{
 			{
 				"name": configStepName,
@@ -114,7 +114,7 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 		AI:              "copilot",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
-		ParsedTools:     &ToolsConfig{},
+		Tools:           &ToolsConfig{},
 		// EngineConfigSteps intentionally not set
 	}
 

@@ -86,7 +86,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 	})
 
 	// 3. Playwright instructions (if playwright tool is enabled)
-	if hasPlaywrightTool(data.ParsedTools) {
+	if hasPlaywrightTool(data.Tools) {
 		unifiedPromptLog.Print("Adding playwright section")
 		sections = append(sections, PromptSection{
 			Content: playwrightPromptFile,
@@ -97,7 +97,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 		// This reinforces the secure loopback/proxy topology and takes precedence
 		// over generic Playwright CLI skill guidance such as runtime npm installs
 		// or navigation to arbitrary example domains.
-		if isPlaywrightCLIMode(data.Tools) && isFirewallEnabled(data) {
+		if isFirewallEnabled(data) {
 			unifiedPromptLog.Print("Adding playwright AWF policy section")
 			sections = append(sections, PromptSection{
 				Content: playwrightAWFPromptFile,
@@ -189,7 +189,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 		})
 	}
 	// 9. GitHub context (if GitHub tool is enabled)
-	if hasGitHubTool(data.ParsedTools) {
+	if hasGitHubTool(data.Tools) {
 		unifiedPromptLog.Print("Adding GitHub context section")
 
 		// Build the combined prompt text: base github context + optional checkout list.
@@ -250,12 +250,12 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 			Content: cliProxyFile,
 			IsFile:  true,
 		})
-	} else if hasGitHubTool(data.ParsedTools) && githubCLIOnly {
+	} else if hasGitHubTool(data.Tools) && githubCLIOnly {
 		sections = append(sections, PromptSection{
 			Content: githubMCPCLIToolsPromptFile,
 			IsFile:  true,
 		})
-	} else if hasGitHubTool(data.ParsedTools) {
+	} else if hasGitHubTool(data.Tools) {
 		// GitHub MCP tool-use guidance: clarifies that the MCP server is read-only and
 		// directs the model to use it for GitHub reads. When safe-outputs is also enabled,
 		// the guidance explicitly separates reads (GitHub MCP) from writes (safeoutputs) so

@@ -101,9 +101,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	// (e.g. "small") to concrete ids before spawning the Copilot CLI in the detection job.
 	pins := c.pinServices()
 	threatDetectionData := buildThreatDetectionWorkflowDataWithPins(data, engineSetting, pins)
-	threatDetectionData.Tools = map[string]any{
-		"bash": []any{"*"},
-	}
+	threatDetectionData.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"*"}}}
 	threatDetectionData.Model = resolvedDetectionModel
 	threatDetectionData.EngineConfig = detectionEngineConfig
 	threatDetectionData.Slices.Budgets = buildDetectionBudgets(data)

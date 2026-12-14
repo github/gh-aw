@@ -1183,12 +1183,12 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
 	detectionData := buildThreatDetectionWorkflowData(&WorkflowData{AI: "copilot"}, "claude")
-	detectionData.Tools = cliTools()
+	detectionData.Tools = NewTools(cliTools())
 	// Mirrors the evals WorkflowData built in buildEvalsEngineSteps.
 	evalsData := &WorkflowData{
 		AI:         "claude",
 		IsEvalsRun: true,
-		Tools:      cliTools(),
+		Tools:      NewTools(cliTools()),
 		Slices:     FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
 	}
 

@@ -11,18 +11,6 @@ import (
 
 var compilerYamlArtifactsLog = logger.New("workflow:compiler_yaml_artifacts")
 
-// generateExtractAccessLogs is a legacy method that no longer does anything
-// Network filtering is now handled at the workflow level
-func (c *Compiler) generateExtractAccessLogs(yaml *strings.Builder, tools map[string]any) {
-	// No proxy tools anymore - network filtering is handled at workflow level
-}
-
-// generateUploadAccessLogs is a legacy method that no longer does anything
-// Network filtering is now handled at the workflow level
-func (c *Compiler) generateUploadAccessLogs(yaml *strings.Builder, tools map[string]any) {
-	// No proxy tools anymore - network filtering is handled at workflow level
-}
-
 // generateUnifiedArtifactUpload generates a single step that uploads all agent job artifacts
 // This consolidates multiple individual upload steps into one, improving workflow readability
 // and reliability. The step always runs (even on cancellation) and ignores missing files.

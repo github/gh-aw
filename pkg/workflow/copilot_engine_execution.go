@@ -504,7 +504,7 @@ func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *WorkflowData, p
 	}
 	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
 	if !ok {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
+		allowedDomains = GetAllowedDomainsForEngine(constants.CopilotEngine, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, copilotTarget)
@@ -659,21 +659,18 @@ func (e *CopilotEngine) addCopilotWorkflowStepEnv(env map[string]string, workflo
 }
 
 func (e *CopilotEngine) addCopilotGitHubToolEnv(env map[string]string, workflowData *WorkflowData) {
-	if !hasGitHubTool(workflowData.ParsedTools) {
+	github := workflowData.effectiveTools().GitHub
+	if github == nil {
 		return
 	}
-	var githubToolConfig map[string]any
-	if config, ok := workflowData.Tools["github"].(map[string]any); ok {
-		githubToolConfig = config
-	}
-	customGitHubToken := getGitHubToken(githubToolConfig)
+	customGitHubToken := github.GitHubToken
 	if usesTokenBrokerGitHubTool(workflowData) {
 		env["GITHUB_MCP_SERVER_TOKEN"] = "${{ steps.github-mcp-app-token.outputs.token }}"
 		return
 	}
-	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil && workflowData.ParsedTools.GitHub.GitHubApp != nil {
+	if github.GitHubApp != nil {
 		tokenExpression := "${{ steps.github-mcp-app-token.outputs.token }}"
-		if workflowData.ParsedTools.GitHub.GitHubApp.ShouldIgnoreMissingKey() {
+		if github.GitHubApp.ShouldIgnoreMissingKey() {
 			tokenExpression = combineTokenExpressions(tokenExpression, resolveGitHubToken(customGitHubToken))
 		}
 		env["GITHUB_MCP_SERVER_TOKEN"] = tokenExpression
@@ -717,7 +714,7 @@ func (e *CopilotEngine) addCopilotFinalStepEnv(env map[string]string, workflowDa
 	env[constants.CopilotCLIIntegrationIDEnvVar] = constants.CopilotCLIIntegrationIDValue
 	env["GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS"] = strconv.FormatBool(dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
 	// Add HTTP MCP header secrets to env for passthrough
-	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools) {
+	for varName, secretExpr := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
 		if _, exists := env[varName]; !exists {
 			env[varName] = secretExpr
 		}

@@ -86,12 +86,12 @@ func TestValidateContainerImages_ReadOnly(t *testing.T) {
 			compiler.SetReadOnly(tt.readOnly)
 			compiler.SetRequireDocker(tt.requireDocker)
 			err := compiler.validateContainerImages(&WorkflowData{
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"test-mcp": map[string]any{
 						"container": "example/mcp",
 						"version":   "latest",
 					},
-				},
+				}),
 			})
 			if tt.errorContains != "" {
 				require.ErrorContains(t, err, tt.errorContains)

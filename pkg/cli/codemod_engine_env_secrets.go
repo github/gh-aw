@@ -110,13 +110,9 @@ func allowedEngineEnvSecretKeys(engineID string) map[string]struct {
 		registry := workflow.GetGlobalEngineRegistry()
 		if engine, err := registry.GetEngine(engineID); err == nil {
 			// Use a minimal WorkflowData so we get only the engine's unconditional secrets.
-			// GetRequiredSecretNames only adds extra secrets when non-nil MCP tools
-			// (ParsedTools.GitHub, ParsedTools.Playwright, etc.) are set, or when
-			// MCPScripts is populated. By passing empty Tools/ParsedTools we get just the
-			// base engine secrets without any optional/conditional ones.
+			// An empty tools config and no MCP scripts omit conditional secrets.
 			minimalData := &workflow.WorkflowData{
-				Tools:       map[string]any{},
-				ParsedTools: &workflow.ToolsConfig{},
+				Tools: &workflow.ToolsConfig{},
 			}
 			for _, name := range engine.GetRequiredSecretNames(minimalData) {
 				allowed[name] = struct {

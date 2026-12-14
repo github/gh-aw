@@ -53,13 +53,13 @@ func applyTopLevelGitHubAppFallbacks(data *WorkflowData) {
 
 	// Fallback for tools.github (tools.github.github-app / tools.github.github-token).
 	// Also skipped when tools.github is explicitly disabled (github: false) — do not re-enable it.
-	if data.ParsedTools != nil && data.ParsedTools.GitHub != nil &&
-		!data.ParsedTools.GitHub.TokenBroker &&
-		topLevelFallbackNeeded(data.ParsedTools.GitHub.GitHubApp, data.ParsedTools.GitHub.GitHubToken) {
+	if data.Tools != nil && data.Tools.GitHub != nil &&
+		!data.Tools.GitHub.TokenBroker &&
+		topLevelFallbackNeeded(data.Tools.GitHub.GitHubApp, data.Tools.GitHub.GitHubToken) {
 		workflowGitHubAppLog.Print("Applying top-level github-app fallback for tools.github")
 		app := *fallback
 		app.Permissions = nil
-		data.ParsedTools.GitHub.GitHubApp = &app
+		data.Tools.GitHub.GitHubApp = &app
 	}
 }
 

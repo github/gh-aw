@@ -170,9 +170,7 @@ func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID stri
 	// Preserve explicit policy only for bundled detection, alongside the shared
 	// builder's OTLP exclusions, without aliasing the source workflow's slice.
 	d.Slices.ExcludedEnv = d.Slices.ExcludedEnv.Prepend(data.Slices.ExcludedEnv.Names...)
-	d.Tools = map[string]any{
-		"bash": []any{"*"},
-	}
+	d.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"*"}}}
 	d.EngineConfig = resolveExternalDetectorEngineConfig(data, engineID)
 	if d.EngineConfig.Auth == nil && data.EngineConfig != nil &&
 		sameThreatDetectionEngine(data, engineID) && data.EngineConfig.Auth != nil {
@@ -198,7 +196,7 @@ func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID stri
 		configurePiDetection(d, data)
 	}
 	if engineID == "gemini" {
-		d.Tools = map[string]any{"bash": []any{"threat_detection_result"}, "edit": map[string]any{}}
+		d.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}, Edit: &EditToolConfig{object: true}}
 		d.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(d)
 		// Preserve the upstream API target while forcing the CLI through AWF.
 		d.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, d)

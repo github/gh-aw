@@ -13,10 +13,10 @@ import (
 // non-strict mode warns because workflow logs are public and agents may expose
 // private data through public destinations.
 func (c *Compiler) validatePrivateToPublicFlowsPolicy(workflowData *WorkflowData) error {
-	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
-	value := workflowData.ParsedTools.GitHub.PrivateToPublicFlows
+	value := workflowData.Tools.GitHub.PrivateToPublicFlows
 	if value == nil {
 		return nil
 	}

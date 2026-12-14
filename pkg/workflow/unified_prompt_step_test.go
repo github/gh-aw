@@ -23,7 +23,7 @@ func TestCollectPromptSections_Order(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"playwright": true,
 			"github":     true,
 		}),
@@ -233,8 +233,8 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	// Test with feature flag disabled (default - XPIA should be included)
 	t.Run("XPIA included by default", func(t *testing.T) {
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{}),
-			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
+			Tools:  NewTools(map[string]any{}),
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
 		}
 
 		sections := compiler.collectPromptSections(data)
@@ -254,7 +254,7 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	// Test with feature flag enabled (XPIA should be excluded)
 	t.Run("XPIA excluded when feature flag enabled", func(t *testing.T) {
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{}),
+			Tools: NewTools(map[string]any{}),
 			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"disable-xpia-prompt": true,
 			}}},
@@ -277,7 +277,7 @@ func TestCollectPromptSections_DisableXPIA(t *testing.T) {
 	// Test with feature flag explicitly disabled (XPIA should be included)
 	t.Run("XPIA included when feature flag explicitly disabled", func(t *testing.T) {
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{}),
+			Tools: NewTools(map[string]any{}),
 			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				"disable-xpia-prompt": false,
 			}}},
@@ -324,7 +324,7 @@ func TestCollectPromptSections_GitHubMCPAndSafeOutputsConsistency(t *testing.T) 
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{"github": true}),
+			Tools: NewTools(map[string]any{"github": true}),
 			SafeOutputs: &SafeOutputsConfig{
 				MissingData: &MissingDataConfig{},
 				NoOp:        &NoOpConfig{},
@@ -359,7 +359,7 @@ func TestCollectPromptSections_GitHubMCPAndSafeOutputsConsistency(t *testing.T) 
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{"github": true}),
+			Tools:       NewTools(map[string]any{"github": true}),
 			SafeOutputs: nil,
 		}
 
@@ -383,7 +383,7 @@ func TestCollectPromptSections_GitHubMCPAndSafeOutputsConsistency(t *testing.T) 
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{}),
+			Tools: NewTools(map[string]any{}),
 			SafeOutputs: &SafeOutputsConfig{
 				MissingData: &MissingDataConfig{},
 				NoOp:        &NoOpConfig{},
@@ -410,7 +410,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
+			Tools:       NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
 			SafeOutputs: nil,
 		}
 
@@ -440,7 +440,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
+			Tools:       NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
 			SafeOutputs: nil,
 		}
 
@@ -461,7 +461,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
+			Tools: NewTools(map[string]any{"github": map[string]any{"mode": "gh-proxy"}}),
 			SafeOutputs: &SafeOutputsConfig{
 				MissingData: &MissingDataConfig{},
 				NoOp:        &NoOpConfig{},
@@ -494,7 +494,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{}),
+			Tools:       NewTools(map[string]any{}),
 			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"cli-proxy": true}}},
 			SafeOutputs: nil,
 		}
@@ -512,7 +512,7 @@ func TestCollectPromptSections_CliProxy(t *testing.T) {
 		compiler := &Compiler{}
 
 		data := &WorkflowData{
-			ParsedTools: NewTools(map[string]any{"github": true}),
+			Tools:       NewTools(map[string]any{"github": true}),
 			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: nil}},
 			SafeOutputs: nil,
 		}
@@ -627,7 +627,7 @@ func TestCollectPromptSections_PRCommentPushToPRBranchGuidance(t *testing.T) {
 func TestGenerateUnifiedPromptCreationStep_TrailingWhitespace(t *testing.T) {
 	compiler := &Compiler{}
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 	builtinSections := compiler.collectPromptSections(data)
 
@@ -649,7 +649,7 @@ func TestGenerateUnifiedPromptCreationStep_TrailingWhitespace(t *testing.T) {
 func TestGenerateUnifiedPromptCreationStep_BlankRunCapWithinChunk(t *testing.T) {
 	compiler := &Compiler{}
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 	builtinSections := compiler.collectPromptSections(data)
 
@@ -677,7 +677,7 @@ func TestGenerateUnifiedPromptCreationStep_BlankRunCapWithinChunk(t *testing.T) 
 func TestGenerateUnifiedPromptCreationStep_BlankRunCapAcrossChunks(t *testing.T) {
 	compiler := &Compiler{}
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 	builtinSections := compiler.collectPromptSections(data)
 
@@ -705,7 +705,7 @@ func TestGenerateUnifiedPromptCreationStep_BlankRunCapAcrossChunks(t *testing.T)
 func TestGenerateUnifiedPromptCreationStep_BlankRunCapAdjacentToRuntimeImport(t *testing.T) {
 	compiler := &Compiler{}
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		Tools: NewTools(map[string]any{}),
 	}
 	builtinSections := compiler.collectPromptSections(data)
 
@@ -736,7 +736,7 @@ func TestCollectPromptSections_TrialLogicalRepoGitHubContext(t *testing.T) {
 	compiler := &Compiler{}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": true,
 		}),
 		Permissions:      NewPermissionsContentsRead(),
@@ -768,7 +768,7 @@ func TestCollectPromptSections_NoTrialLogicalRepoKeepsHostRepo(t *testing.T) {
 	compiler := &Compiler{}
 
 	data := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": true,
 		}),
 		Permissions: NewPermissionsContentsRead(),

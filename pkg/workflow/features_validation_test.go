@@ -235,7 +235,7 @@ func TestValidateFeatures(t *testing.T) {
 				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 					"disable-xpia-prompt": true,
 				}}},
-				ParsedTools: NewTools(map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash": true,
 				}),
 			},

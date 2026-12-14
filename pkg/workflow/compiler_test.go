@@ -596,9 +596,9 @@ func TestValidateWorkflowData(t *testing.T) {
 				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"agentic-workflows": map[string]any{},
-				},
+				}),
 				Permissions: nil, // No permissions
 			},
 			strictMode:    false,
@@ -733,10 +733,10 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash":   []string{"echo", "ls"},
 					"github": map[string]any{"allowed": []string{"list_issues"}},
-				},
+				}),
 			},
 			shouldError: false,
 		},

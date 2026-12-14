@@ -135,7 +135,7 @@ func TestValidateCloudHypervisorEnclaves(t *testing.T) {
 			data.Slices.Sandbox.Agent.Runtime = AgentRuntimeDockerSudoIptables
 		}, "sandbox.agent.runtime: docker-sudo-iptables"},
 		{"gh-proxy", func(data *WorkflowData) {
-			data.Tools["github"] = map[string]any{"mode": "gh-proxy"}
+			data.Tools.GitHub = &GitHubToolConfig{Mode: "gh-proxy"}
 		}, "tools.github.mode: gh-proxy"},
 		{"agent path prefix", func(data *WorkflowData) {
 			data.Slices.Sandbox.Agent.Args = []string{"--docker-host-path-prefix", "/shared"}

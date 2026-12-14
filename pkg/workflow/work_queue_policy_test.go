@@ -387,7 +387,7 @@ func TestWorkQueueFalseRejectedBySliceDecoder(t *testing.T) {
 	require.ErrorContains(t, err, "tools.work-queue: scheduling cannot be disabled")
 }
 
-func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingToolsMap(t *testing.T) {
+func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingSource(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "claude-observer.md")
 	source := "---\non: workflow_dispatch\nengine: claude\ntools:\n  work-queue: true\n---\nInspect queue.\n"
@@ -400,12 +400,13 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingToolsMap(t *t
 
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
-	require.Equal(t, true, data.Tools["work-queue"])
+	require.True(t, isWorkQueueEnabled(data))
+	require.NotContains(t, data.Tools.ToMap(), "work-queue")
 
 	compiler.SetDryRun(true)
 	dryData := compiler.dryRunWorkflowData(data)
 	require.False(t, isWorkQueueEnabled(dryData))
-	require.Equal(t, true, dryData.Tools["work-queue"], "dry-run must suppress via slice rather than mutating Tools[\"work-queue\"]")
+	require.True(t, isWorkQueueEnabled(data), "dry-run must not mutate the source queue")
 	require.NotContains(t, dryData.gatewaySetupServers().names, "work-queue")
 
 	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(dryData, "/tmp/claude.log")

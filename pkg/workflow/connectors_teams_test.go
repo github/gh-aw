@@ -55,8 +55,8 @@ func TestTeamsConnectorWorkflowCompilation(t *testing.T) {
 			combined := fixture == "legacy/workflow.yaml"
 			require.Equal(t, combined, config.Agent != nil)
 			require.Equal(t, combined, config.SafeOutputs != nil)
-			require.Equal(t, combined, data.Tools["teams"] != nil)
-			require.NotContains(t, data.Tools, "connector-teams")
+			require.Equal(t, combined, data.Tools.ToMap()["teams"] != nil)
+			require.NotContains(t, data.Tools.ToMap(), "connector-teams")
 			if combined {
 				require.Equal(t, []string{"TEAMS_GRAPH_READ_ACCESS_TOKEN"}, config.Agent.Secrets())
 				require.Equal(t, []string{"TEAMS_BOT_ACCESS_TOKEN"}, config.SafeOutputs.Secrets())

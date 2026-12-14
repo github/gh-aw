@@ -103,7 +103,7 @@ func TestConnectorPlanRenderedMCPPreservesGraphQLVariables(t *testing.T) {
 	plan := data.Connectors.Resolved["linear"].Agent
 	snapshot, err := plan.EncodeJSON()
 	require.NoError(t, err)
-	tool, ok := data.Tools["linear"].(map[string]any)
+	tool, ok := data.Tools.ToMap()["linear"].(map[string]any)
 	require.True(t, ok)
 	var rendered strings.Builder
 	require.NoError(t, renderCustomMCPConfigWrapperWithContext(&rendered, "linear", tool, true, data))

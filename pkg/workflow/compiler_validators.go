@@ -456,13 +456,13 @@ func (c *Compiler) validateCachedConcurrencyGroupExpr(workflowData *WorkflowData
 }
 
 func (c *Compiler) cachedParsedGitHubToolsets(workflowData *WorkflowData) []string {
-	if workflowData == nil || workflowData.ParsedTools == nil || workflowData.ParsedTools.GitHub == nil {
+	if workflowData == nil || workflowData.Tools == nil || workflowData.Tools.GitHub == nil {
 		return nil
 	}
 	if c != nil && c.compileState.parsedToolsetsData == workflowData {
 		return c.compileState.parsedToolsets
 	}
-	parsed := ParseGitHubToolsets(workflowData.ParsedTools.GitHub.GetToolsets())
+	parsed := ParseGitHubToolsets(workflowData.Tools.GitHub.GetToolsets())
 	if c != nil {
 		c.compileState.parsedToolsetsData = workflowData
 		c.compileState.parsedToolsets = parsed
@@ -751,20 +751,20 @@ func hasContinualExperiment(configs map[string]*ExperimentConfig) bool {
 
 func (c *Compiler) validateGitHubToolsAndPermissions(workflowData *WorkflowData, markdownPath string, workflowPermissions *Permissions) error {
 	workflowLog.Printf("Validating GitHub tools against enabled toolsets")
-	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil {
-		allowedTools := workflowData.ParsedTools.GitHub.Allowed.ToStringSlice()
+	if workflowData.Tools != nil && workflowData.Tools.GitHub != nil {
+		allowedTools := workflowData.Tools.GitHub.Allowed.ToStringSlice()
 		enabledToolsets := c.cachedParsedGitHubToolsets(workflowData)
 		if err := ValidateGitHubToolsAgainstToolsets(allowedTools, enabledToolsets); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
-		originalToolsets := workflowData.ParsedTools.GitHub.Toolset.ToStringSlice()
+		originalToolsets := workflowData.Tools.GitHub.Toolset.ToStringSlice()
 		if slices.Contains(originalToolsets, "projects") {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("The 'projects' toolset requires additional authentication."))
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessageStderr("See: https://github.github.com/gh-aw/reference/auth-projects/"))
 		}
 	}
 	workflowLog.Printf("Validating permissions for agentic-workflows tool")
-	if _, hasAgenticWorkflows := workflowData.Tools["agentic-workflows"]; hasAgenticWorkflows {
+	if workflowData.Tools.HasTool("agentic-workflows") {
 		actionsLevel, hasActions := workflowPermissions.Get(PermissionActions)
 		if !hasActions || actionsLevel == PermissionNone {
 			message := "ERROR: Missing required permission for agentic-workflows tool:\n"
