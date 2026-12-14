@@ -83,7 +83,7 @@ func (r Resolved) Strict() bool {
 
 // StrictForCompile applies the compiling compiler's overrides to the authored setting.
 func (r Resolved) StrictForCompile(forceStrict bool) bool {
-	return forceStrict || !(r.authoredStrictDisabled || r.StrictDisabled)
+	return forceStrict || (!r.authoredStrictDisabled && !r.StrictDisabled)
 }
 
 // Decode decodes the workflow policy and top-level metadata keys from section.

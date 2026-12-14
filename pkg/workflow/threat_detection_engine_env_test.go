@@ -206,7 +206,10 @@ func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *test
 					AI:           "copilot",
 					EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{}},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-					Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}}, Network: NetworkPermissions{Allowed: []string{"defaults", providerHost}}},
+					Slices: FeatureSlices{
+						Network:        NetworkPermissions{Allowed: []string{"defaults", providerHost}},
+						WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}},
+					},
 				}
 				if baseURL != "" {
 					data.EngineConfig.Env[constants.CopilotProviderBaseURL] = baseURL

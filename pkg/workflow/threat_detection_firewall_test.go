@@ -159,7 +159,10 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 			data := &WorkflowData{
 				AI:          "copilot",
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}}, Network: NetworkPermissions{Allowed: tt.allowed, Blocked: tt.blocked, ExplicitlyDefined: true}},
+				Slices: FeatureSlices{
+					Network:        NetworkPermissions{Allowed: tt.allowed, Blocked: tt.blocked, ExplicitlyDefined: true},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}},
+				},
 			}
 			command := strings.Join(NewCompiler().buildDetectionEngineExecutionStep(data), "")
 			allowed := firewallDomainRules(t, command, "allowDomains")

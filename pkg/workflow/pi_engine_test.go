@@ -19,7 +19,10 @@ import (
 func TestPiSystemPromptSetupFailsClosed(t *testing.T) {
 	data := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "pi", Bare: true},
-		Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"system-prompt": "lazy"}}, Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		Slices: FeatureSlices{
+			Network:        NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"system-prompt": "lazy"}},
+		},
 	}
 	require.True(t, lazySystemPromptSupported(data))
 	for _, tc := range []struct {
