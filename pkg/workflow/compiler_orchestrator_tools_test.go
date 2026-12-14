@@ -88,6 +88,7 @@ tools:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	require.NoError(t, err)
@@ -146,6 +147,7 @@ tools:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	require.NoError(t, err)
@@ -192,6 +194,7 @@ mcp-servers:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	require.NoError(t, err)
@@ -238,6 +241,7 @@ runtimes:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	require.NoError(t, err)
@@ -282,6 +286,7 @@ tools:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	require.NoError(t, err)
@@ -326,6 +331,7 @@ tools:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	require.NoError(t, err)
@@ -370,6 +376,7 @@ tools:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	// Should error with invalid timeout
@@ -413,6 +420,7 @@ tools:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	require.NoError(t, err)
@@ -470,6 +478,7 @@ engine: copilot
 				agenticEngine,
 				"copilot",
 				importsResult,
+				false,
 			)
 
 			require.NoError(t, err)
@@ -526,6 +535,7 @@ func TestProcessToolsAndMarkdown_TextOutputDetection(t *testing.T) {
 				agenticEngine,
 				"copilot",
 				importsResult,
+				false,
 			)
 
 			require.NoError(t, err)
@@ -572,6 +582,7 @@ safe-outputs:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	require.NoError(t, err)
@@ -613,6 +624,7 @@ tracker-id: TEST-123
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	require.NoError(t, err)
@@ -656,6 +668,7 @@ tools:
 		agenticEngine,
 		"codex",
 		importsResult,
+		false,
 	)
 
 	// Codex engine does not support restricted bash allowlists - should produce a compile error
@@ -698,6 +711,7 @@ tools:
 		agenticEngine,
 		"codex",
 		importsResult,
+		false,
 	)
 
 	// Codex engine with wildcard bash should compile without error
@@ -739,6 +753,7 @@ engine: copilot
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 
 	// Include expansion happens via parser.ExpandIncludesWithManifest
@@ -816,6 +831,7 @@ mcp-servers:
 		agenticEngine,
 		"copilot",
 		importsResult,
+		false,
 	)
 	require.NoError(t, err)
 	require.NotNil(t, result)

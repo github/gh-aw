@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1015,10 +1016,10 @@ func TestCodexEngineMCPScriptsSecrets(t *testing.T) {
 	// Create workflow data with mcp-scripts that have env secrets
 	workflowData := &WorkflowData{
 		Name: "test-workflow-with-mcp-scripts",
-		Features: map[string]any{
-			"mcp-scripts": true, // Feature flag is optional now
-		},
 		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				"mcp-scripts": true, // Feature flag is optional now
+			}},
 			MCPScripts: MCPScriptsConfig{
 				Tools: map[string]*MCPScriptToolConfig{
 					"gh": {

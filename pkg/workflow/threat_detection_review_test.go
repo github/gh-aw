@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -208,7 +209,7 @@ func TestBundledDetectionPreservesExplicitlyClearedAPITarget(t *testing.T) {
 			ID:        "copilot",
 			APITarget: "api.example.com",
 		},
-		Features: map[string]any{"gh-aw-detection": true},
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "copilot"},
 			engineFields: map[string]any{"api-target": ""},
@@ -225,7 +226,7 @@ func TestBundledGeminiDetectionRejectsCustomCommand(t *testing.T) {
 			data := &WorkflowData{
 				AI:           "gemini",
 				EngineConfig: &EngineConfig{ID: "gemini"},
-				Features:     map[string]any{"gh-aw-detection": true},
+				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}},
 				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
 			if location == "main" {

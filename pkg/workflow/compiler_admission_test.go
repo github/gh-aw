@@ -286,7 +286,7 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 				assert.NotContains(t, evals, "needs.activation.outputs.admission-max-ai-credits-threat-detection")
 				assert.NotContains(t, evals, "GH_AW_MAX_AI_CREDITS")
 				for _, external := range []bool{false, true} {
-					data.Features = map[string]any{string(constants.GHAWDetectionFeatureFlag): external}
+					data.Slices.WorkflowPolicy.Features = map[string]any{string(constants.GHAWDetectionFeatureFlag): external}
 					detection := strings.Join(compiler.buildDetectionJobSteps(data), "")
 					assert.Equal(t, !dryRun, strings.Contains(detection, "GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}"))
 					assert.Equal(t, !dryRun, strings.Contains(detection, "GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}"))

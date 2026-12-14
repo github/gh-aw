@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -50,12 +51,12 @@ func TestMCPScriptsStepCodeGenerationStability(t *testing.T) {
 	workflowData := &WorkflowData{
 		Slices: FeatureSlices{
 			MCPScripts: *mcpScriptsConfig,
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+				"mcp-scripts": true, // Feature flag is optional now
+			}},
 		},
 		Tools:           make(map[string]any),
 		FrontmatterHash: "stabletesthash1234567890abcdef",
-		Features: map[string]any{
-			"mcp-scripts": true, // Feature flag is optional now
-		},
 	}
 
 	// Generate MCP setup code multiple times using the actual compiler method

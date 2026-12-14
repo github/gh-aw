@@ -25,7 +25,7 @@ func (c *Compiler) resolveActivationChecks(
 	if err != nil {
 		return err
 	}
-	resolved, warning, err := activationchecks.Resolve(cfg, c.effectiveStrictMode(frontmatter))
+	resolved, warning, err := activationchecks.Resolve(cfg, workflowData.Slices.WorkflowPolicy.Strict())
 	if err != nil {
 		return err
 	}

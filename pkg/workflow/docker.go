@@ -314,14 +314,10 @@ func mergeDockerImagePins(existing, newPins []GHAWManifestContainer) []GHAWManif
 
 // dockerImagePullPolicy returns the configured Docker image pull policy.
 func dockerImagePullPolicy(data *WorkflowData) string {
-	if data == nil || data.RawFrontmatter == nil {
+	if data == nil {
 		return ""
 	}
-	policy, ok := data.RawFrontmatter["docker-image-pull-policy"].(string)
-	if !ok {
-		return ""
-	}
-	return policy
+	return string(data.Slices.WorkflowPolicy.DockerImagePullPolicy)
 }
 
 // generateDownloadDockerImagesStep generates the step to download Docker images
