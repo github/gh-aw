@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -351,6 +352,36 @@ func TestFetchAndParseActionYAMLUsesMappedTargetMetadata(t *testing.T) {
 	assert.Equal(t, "internal/script@"+targetSHA+" # v1 "+exactPinMappingMarker, config.ResolvedRef)
 	assert.Equal(t, targetInputs, config.Inputs)
 	assert.Equal(t, "Mapped action", config.ActionDescription)
+}
+
+func TestFetchAndParseActionYAMLIsolatesMetadata(t *testing.T) {
+	contents := base64.StdEncoding.EncodeToString([]byte("description: Fetched action\ninputs:\n  title:\n    required: true\n"))
+	fakeGHBin(t, "echo "+contents)
+	cache := NewActionCache(t.TempDir())
+	compiler := NewCompiler()
+	compiler.actionCache = cache
+	compiler.actionResolver = NewActionResolver(cache)
+
+	config := &SafeOutputActionConfig{Uses: "actions/upload-artifact@v7.0.2"}
+	require.NoError(t, compiler.fetchAndParseActionYAML("upload", config, "workflow.md", &WorkflowData{GHES: true}))
+	require.Equal(t, "Fetched action", config.ActionDescription)
+	_, found := cache.Get("actions/upload-artifact", "v7.0.2")
+	assert.False(t, found, "GHES override must not seed the explicit version")
+
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	cache.setActionMetadata("internal/tools", "v1", sha, &actionYAMLFile{
+		Inputs: map[string]*ActionYAMLInput{"other": {}}, Description: "Root action",
+	})
+	cache.Set("internal/tools/nested", "v1", sha)
+	data := &WorkflowData{ActionPinMappings: map[string]string{"actions/source@v1": "internal/tools/nested@v1"}}
+	config = &SafeOutputActionConfig{Uses: "actions/source@v1"}
+	require.NoError(t, compiler.fetchAndParseActionYAML("nested", config, "workflow.md", data))
+	assert.Contains(t, config.Inputs, "title")
+	assert.Equal(t, "Fetched action", config.ActionDescription)
+	nested, _ := cache.getEntry("internal/tools/nested@v1")
+	assert.Equal(t, "Fetched action", nested.ActionDescription)
+	root, _ := cache.getEntry("internal/tools@v1")
+	assert.Equal(t, "Root action", root.ActionDescription)
 }
 
 // TestBuildActionStepsEmpty verifies no steps when no actions
