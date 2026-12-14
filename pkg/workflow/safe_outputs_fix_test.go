@@ -63,7 +63,6 @@ func TestHasSafeOutputTypeNewKeys(t *testing.T) {
 		"missing-tool",
 		"noop",
 		"report-incomplete",
-		"threat-detection",
 	}
 
 	for _, key := range legacySwitchKeys {
@@ -93,6 +92,11 @@ func TestHasSafeOutputTypeNewKeys(t *testing.T) {
 			assert.False(t, hasSafeOutputType(&SafeOutputsConfig{}, key), "hasSafeOutputType should return false for key %q when field is nil", key)
 		})
 	}
+}
+
+func TestHasSafeOutputTypeThreatDetectionPolicy(t *testing.T) {
+	assert.True(t, hasSafeOutputType(&SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}, "threat-detection"))
+	assert.False(t, hasSafeOutputType(&SafeOutputsConfig{}, "threat-detection"))
 }
 
 // ========================================
