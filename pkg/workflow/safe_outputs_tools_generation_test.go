@@ -347,11 +347,19 @@ func TestAddRepoParameterIfNeededClosePullRequestWithAllowedRepos(t *testing.T) 
 
 func TestRepoTargetAccessorsMatchHandlerMetadata(t *testing.T) {
 	for _, handler := range safeOutputHandlers {
-		if handler.typed.repoTarget == nil {
+		if handler.NewConfig == nil {
+			continue
+		}
+		configType := reflect.TypeOf(handler.NewConfig()).Elem()
+		if _, ok := configType.FieldByName("AllowedRepos"); !ok {
+			continue
+		}
+		if _, ok := configType.FieldByName("TargetRepoSlug"); !ok {
 			continue
 		}
 
 		t.Run(handler.ToolName, func(t *testing.T) {
+			require.NotNil(t, handler.typed.repoTarget, "repo target handler must have an accessor")
 			config := &SafeOutputsConfig{}
 			output := reflect.ValueOf(config).Elem().FieldByName(handler.StructField)
 			require.True(t, output.IsValid(), "handler struct field must exist")
