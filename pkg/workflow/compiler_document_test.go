@@ -188,12 +188,19 @@ func TestSourceDocumentDiagnostics(t *testing.T) {
 			source := "---\non: workflow_dispatch\nengine: copilot\n" + tc.field + "---\nTest.\n"
 			path := filepath.Join(t.TempDir(), "workflow.md")
 			var want string
-			for _, mode := range []string{"file", "string", "dry-run", "parsed text"} {
+			for _, mode := range []string{"file", "string", "dry-run", "resolved YAML preferred", "authored YAML only"} {
 				compiler, data := parseSourceForCompile(t, mode, source, path)
-				if mode == "parsed text" {
+				switch mode {
+				case "resolved YAML preferred":
 					data.SourceDocument = nil
+					data.ResolvedFrontmatterYAML = data.FrontmatterYAML
+					data.FrontmatterYAML = "on: workflow_dispatch"
+				case "authored YAML only":
+					data.SourceDocument = nil
+					data.ResolvedFrontmatterYAML = ""
 				}
-				// Isolate the authored scan from the resolved step scan.
+				// Isolate the authored scan from the resolved step scan and
+				// prove its findings do not depend on the mutable map.
 				data.CustomSteps = ""
 				delete(data.RawFrontmatter, "env")
 				delete(data.RawFrontmatter, "steps")

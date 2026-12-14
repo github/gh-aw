@@ -134,8 +134,9 @@ type WorkflowData struct {
 	GHES                           bool                            // select action versions compatible with GitHub Enterprise Server
 }
 
-// authoredFrontmatter is read-only. Programmatic workflows may supply only
-// YAML, which must be decoded before scanning quoted or folded scalars.
+// authoredFrontmatter is read-only. Without a source document, prefer the
+// self-contained YAML with imported constant aliases resolved, if available.
+// Decode the YAML before scanning so quoted and folded scalars are preserved.
 func (d *WorkflowData) authoredFrontmatter() (map[string]any, error) {
 	if d.SourceDocument != nil {
 		return d.SourceDocument.Frontmatter, nil
