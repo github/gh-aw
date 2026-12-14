@@ -408,7 +408,7 @@ func (c *Compiler) resolveEngineFromIncludesAndImports(
 			return "", nil, "", nil, fmt.Errorf("failed to register engine definition from included file: %w", err)
 		}
 	}
-	engineConfig, model, err = c.mergeImportedEngineConfig(engineSetting, selectsEngine, allEngines, engineConfig, model)
+	engineConfig, model, err = c.mergeImportedEngineConfig(selectsEngine, allEngines, engineConfig, model)
 	if err != nil {
 		return "", nil, "", nil, err
 	}
@@ -497,7 +497,6 @@ func (c *Compiler) mergeImportedModelRoutingConfigs(engineConfig *EngineConfig, 
 // re-applied on top of it; otherwise imported settings such as `engine.auth` would be
 // silently dropped.
 func (c *Compiler) mergeImportedEngineConfig(
-	selectedID string,
 	selectsEngine bool,
 	allEngines []string,
 	engineConfig *EngineConfig,
@@ -519,13 +518,16 @@ func (c *Compiler) mergeImportedEngineConfig(
 		return engineConfig, model, nil
 	}
 	orchestratorEngineLog.Printf("Extracting engine config from included file")
+	if c.engineOverride == "" {
+		allEngines = allEngines[:1]
+	}
 	for _, spec := range allEngines {
 		importedConfig, extractedModel, err := c.extractEngineConfigFromJSON(spec)
 		if err != nil {
 			return nil, "", fmt.Errorf("failed to extract engine config from included file: %w", err)
 		}
 		// An imported definition registers an engine, but cannot replace a CLI override.
-		if importedConfig == nil || (selectedID != "" && importedConfig.ID != "" && importedConfig.ID != selectedID) {
+		if importedConfig == nil || (c.engineOverride != "" && importedConfig.ID != "" && !strings.EqualFold(importedConfig.ID, c.engineOverride)) {
 			continue
 		}
 		applyMainWorkflowEngineOverrides(importedConfig, engineConfig)
