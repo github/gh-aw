@@ -26,7 +26,6 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 			t.Run(map[bool]string{false: "inline", true: "external"}[external]+"/"+string(topology), func(t *testing.T) {
 				data := &WorkflowData{
 					AI:               "copilot",
-					Slices:           FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}}},
 					Env:              "env:\n  PRIVATE: ${{ secrets.ARBITRARY_SECRET }}",
 					FrontmatterYAML:  "${{ secrets.FRONTMATTER_ONLY_SECRET }}",
 					MarkdownContent:  "${{ secrets.PROMPT_SECRET }}",
@@ -34,7 +33,10 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 						PostSteps: []any{map[string]any{"name": "Late detection output", "run": "echo output"}},
 					}},
-					Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
+					Slices: FeatureSlices{
+						WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
+						Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+					},
 				}
 				if topology != "" {
 					data.Slices.Runner = runner.Config{Topology: topology}
