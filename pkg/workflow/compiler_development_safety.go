@@ -122,7 +122,7 @@ func (c *Compiler) disableDryRunCustomJobs(data *WorkflowData) {
 	}
 	// Reusable calls have no caller-side Outputs map. Capture their consumers'
 	// contract before removing uses, including remote callees we cannot inspect.
-	outputs := dryRunReferencedOutputs(data.On, data.Env, c.jobManager.GetAllJobs())
+	outputs := dryRunReferencedOutputs(data.Triggers.YAML, data.Env, c.jobManager.GetAllJobs())
 	for name := range data.Jobs {
 		if !isBuiltinJobName(normalizeBuiltinJobAlias(name)) {
 			c.disableDryRunCustomJob(name, data, outputs[strings.ToLower(name)])

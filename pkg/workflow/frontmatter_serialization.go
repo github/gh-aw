@@ -58,10 +58,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 		result["labels"] = fc.Labels
 	}
 
-	// Event and trigger configuration
-	if fc.On != nil {
-		result["on"] = fc.On
-	}
 	if fc.If != "" {
 		result["if"] = fc.If
 	}

@@ -66,7 +66,7 @@ func buildActivationAppTokenPermissions(ctx *activationJobBuildContext) *Permiss
 func addActivationAppInteractionPermissions(appPerms *Permissions, ctx *activationJobBuildContext) {
 	addActivationInteractionPermissions(
 		appPerms,
-		ctx.interactionPermissionsOptions(ctx.data.On),
+		ctx.interactionPermissionsOptions(ctx.data.Triggers.YAML),
 	)
 	if ctx.data.Slices.Commands.Slash.Centralized && (ctx.hasReaction || ctx.hasStatusComment) {
 		syntheticOn := buildCentralizedCommandOnSection(ctx.data.Slices.Commands.Slash.Events)
@@ -77,7 +77,7 @@ func addActivationAppInteractionPermissions(appPerms *Permissions, ctx *activati
 			)
 		}
 	}
-	if hasWorkflowCallTrigger(ctx.data.On) && (ctx.hasReaction || ctx.hasStatusComment) {
+	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) && (ctx.hasReaction || ctx.hasStatusComment) {
 		addActivationInteractionPermissions(
 			appPerms,
 			ctx.interactionPermissionsOptions(""),
@@ -145,7 +145,7 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 	if c.activationBlockedVersionIssueEnabled(ctx) {
 		permsMap[PermissionIssues] = PermissionWrite
 	}
-	addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(ctx.data.On))
+	addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(ctx.data.Triggers.YAML))
 	return permsMap
 }
 
@@ -236,7 +236,7 @@ func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[Permi
 // Because the caller event type is unknown at compile time, this path always uses the broad
 // fallback (addBroadActivationInteractionPermissions) instead of event-aware trigger parsing.
 func (c *Compiler) addWorkflowCallActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
-	if !hasWorkflowCallTrigger(ctx.data.On) {
+	if !hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		return
 	}
 	if !ctx.hasReaction && !ctx.hasStatusComment {

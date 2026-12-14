@@ -24,7 +24,7 @@ import (
 func TestDryRunMutationLogging(t *testing.T) {
 	if os.Getenv("GH_AW_TEST_DRY_RUN_LOGGING") == "1" {
 		data := &WorkflowData{
-			On: "on: push\n",
+			Triggers: TriggerSummary{YAML: "on: push\n"},
 			Slices: FeatureSlices{
 				TriggerAccess: triggeraccess.Config{
 					Roles: []string{"all"},
@@ -97,7 +97,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 		"Slices.DailyAICredits.Limit", "Slices.DailyAICredits.Disabled", "Slices.Budgets.MaxAICredits.Numeric", "Tools.github", "Slices.WorkQueue.DryRunSuppressed",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",
 		"Slices.Memory.Cache.Caches[0].RestoreOnly", "Slices.Memory.Drive.Drives[0].RestoreOnly",
-		"OTEL_SERVICE_NAME", "RawFrontmatter.on", "push_custom",
+		"OTEL_SERVICE_NAME", "Triggers.YAML", "push_custom",
 	} {
 		assert.Contains(t, string(output), path)
 	}

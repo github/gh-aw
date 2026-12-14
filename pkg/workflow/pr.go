@@ -31,7 +31,7 @@ func (c *Compiler) shouldGeneratePRCheckoutStep(data *WorkflowData) bool {
 }
 
 func shouldGeneratePRCheckoutStepWithPerms(data *WorkflowData, perms *Permissions) bool {
-	if data.Slices.Checkout.Disabled || data.IsPullRequestTarget || isPRCheckoutDisabled(data) {
+	if data.Slices.Checkout.Disabled || data.Triggers.pullRequestTargetOnly() || isPRCheckoutDisabled(data) {
 		return false
 	}
 	if !canRestoreAgentConfigFolders(data) {

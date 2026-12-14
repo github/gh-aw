@@ -29,7 +29,7 @@ func validateCompiledWebhookTriggers(data *WorkflowData) error {
 	var frontmatter struct {
 		On map[string]any `yaml:"on"`
 	}
-	if err := yaml.Unmarshal([]byte(data.On), &frontmatter); err != nil {
+	if err := yaml.Unmarshal([]byte(data.Triggers.YAML), &frontmatter); err != nil {
 		return fmt.Errorf("cannot validate exclusive gateway dispatch route: %w", err)
 	}
 	const message = "on.gateway-dispatch is exclusive; gateway subscriptions require only the compiler-generated repository_dispatch route"

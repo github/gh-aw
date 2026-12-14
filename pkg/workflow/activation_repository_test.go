@@ -37,10 +37,10 @@ func TestMainCheckoutUsesExportedHostRepository(t *testing.T) {
 		t.Run(map[bool]string{false: "host imports", true: "inlined imports"}[inlined], func(t *testing.T) {
 			compiler := NewCompiler()
 			data := &WorkflowData{
-				Name:   "repository-checkout",
-				On:     "on:\n  workflow_call:\n",
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: inlined}},
-				AI:     "copilot",
+				Name:     "repository-checkout",
+				Triggers: TriggerSummary{YAML: "on:\n  workflow_call:\n"},
+				Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: inlined}},
+				AI:       "copilot",
 			}
 			activation, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
@@ -69,10 +69,10 @@ func TestInlinedWorkflowCallRepositoryFallbacks(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 	app := &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 	data := &WorkflowData{
-		Name:   "inlined-repository-fallbacks",
-		On:     "on:\n  workflow_call:\n",
-		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
-		AI:     "copilot",
+		Name:     "inlined-repository-fallbacks",
+		Triggers: TriggerSummary{YAML: "on:\n  workflow_call:\n"},
+		Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
+		AI:       "copilot",
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp:        app,
 			AddComments:      &AddCommentsConfig{},

@@ -111,7 +111,7 @@ func TestOutputCollectionGitHubAppOwnerAndWildcard(t *testing.T) {
 				app.Repositories = []string{"*"}
 			}
 			data := &WorkflowData{
-				On:          "on:\n  workflow_call:\n",
+				Triggers:    TriggerSummary{YAML: "on:\n  workflow_call:\n"},
 				SafeOutputs: &SafeOutputsConfig{Mentions: &MentionsConfig{GitHubApp: app}},
 			}
 			compiler := NewCompiler()

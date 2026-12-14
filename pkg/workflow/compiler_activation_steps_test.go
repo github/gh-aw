@@ -161,7 +161,7 @@ func TestActivationStepsAddCrossRepoGuidanceStep(t *testing.T) {
 
 	t.Run("adds workflow_call guidance", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			On: "\"on\":\n  workflow_call:\n",
+			Triggers: TriggerSummary{YAML: "\"on\":\n  workflow_call:\n"},
 		})
 
 		compiler.addActivationCrossRepoGuidanceStep(ctx)
@@ -174,8 +174,8 @@ func TestActivationStepsAddCrossRepoGuidanceStep(t *testing.T) {
 
 	t.Run("skips for inlined imports", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			On:     "\"on\":\n  workflow_call:\n",
-			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
+			Triggers: TriggerSummary{YAML: "\"on\":\n  workflow_call:\n"},
+			Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
 		})
 
 		compiler.addActivationCrossRepoGuidanceStep(ctx)
@@ -238,7 +238,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 	t.Run("stages SDK agents even when the PR checkout is disabled", func(t *testing.T) {
 		prCheckout := false
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			On:           "on:\n  pull_request:\n  workflow_call:\n",
+			Triggers:     TriggerSummary{YAML: "on:\n  pull_request:\n  workflow_call:\n"},
 			EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
 			Slices: FeatureSlices{
 				Checkout:       checkout.Resolved{Entries: []*CheckoutConfig{{PullRequest: &prCheckout}}},
@@ -256,7 +256,7 @@ func TestActivationStepsAddCheckoutAndBaseRestoreStep(t *testing.T) {
 
 	t.Run("SDK staging uses the callee ref when activation-context is current", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
-			On: "on:\n  pull_request:\n  workflow_call:\n",
+			Triggers: TriggerSummary{YAML: "on:\n  pull_request:\n  workflow_call:\n"},
 
 			EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
 			Slices: FeatureSlices{

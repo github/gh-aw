@@ -39,7 +39,7 @@ func hasPlaywrightTool(parsedTools *Tools) bool {
 
 // hasCommentRelatedTriggers checks if the workflow has any comment-related event triggers
 func (c *Compiler) hasCommentRelatedTriggers(data *WorkflowData) bool {
-	promptsLog.Printf("Checking for comment-related triggers: command_count=%d, on=%s", len(data.Slices.Commands.Slash.Names), data.On)
+	promptsLog.Printf("Checking for comment-related triggers: command_count=%d, on=%s", len(data.Slices.Commands.Slash.Names), data.Triggers.YAML)
 
 	// Check for command trigger (which expands to comment events)
 	if data.Slices.Commands.Slash.Enabled() {
@@ -47,7 +47,7 @@ func (c *Compiler) hasCommentRelatedTriggers(data *WorkflowData) bool {
 		return true
 	}
 
-	if data.On == "" {
+	if data.Triggers.YAML == "" {
 		promptsLog.Print("No 'on' trigger defined")
 		return false
 	}
@@ -55,7 +55,7 @@ func (c *Compiler) hasCommentRelatedTriggers(data *WorkflowData) bool {
 	// Check for comment-related event types in the "on" configuration
 	commentEvents := []string{"issue_comment", "pull_request_review_comment", "pull_request_review"}
 	for _, event := range commentEvents {
-		if strings.Contains(data.On, event) {
+		if strings.Contains(data.Triggers.YAML, event) {
 			promptsLog.Printf("Found comment-related event trigger: %s", event)
 			return true
 		}

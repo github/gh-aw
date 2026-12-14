@@ -113,7 +113,7 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 
 	// Enhance entity number expressions with || inputs.item_number fallback when the
 	// workflow has a workflow_dispatch trigger with item_number.
-	applyWorkflowDispatchFallbacks(expressionMappings, data.HasDispatchItemNumber)
+	applyWorkflowDispatchFallbacks(expressionMappings, data.Triggers.HasDispatchItemNumber)
 
 	activationNeeds := beforeActivationJobs
 	if preActivationJobCreated {

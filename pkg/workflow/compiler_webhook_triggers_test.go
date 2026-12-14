@@ -191,7 +191,7 @@ func TestWebhookMinimumRoles(t *testing.T) {
 					assert.NotContains(t, preActivation, "check_membership.cjs")
 					assert.Contains(t, preActivation, "needs.gateway_provenance.outputs.verified == 'true'")
 					assert.Contains(t, extractJobSection(output, "gateway_provenance"), "check_gateway_provenance.cjs")
-					assert.True(t, compiler.needsRoleCheck(data, map[string]any{"on": map[string]any{"workflow_dispatch": nil}}))
+					assert.True(t, compiler.needsRoleCheck(data))
 				})
 			}
 		}
@@ -255,9 +255,9 @@ func TestGatewayDispatchSettingsSchemaParity(t *testing.T) {
 
 func TestGatewayExclusiveRouteCannotBeBypassedByPreparsedData(t *testing.T) {
 	for _, mutate := range []func(*WorkflowData){
-		func(data *WorkflowData) { data.On += "\n  push: {}\n" },
-		func(data *WorkflowData) { data.On = "on:\n  workflow_call:\n" },
-		func(data *WorkflowData) { data.On = "on:\n  repository_dispatch: {}\n" },
+		func(data *WorkflowData) { data.Triggers.YAML += "\n  push: {}\n" },
+		func(data *WorkflowData) { data.Triggers.YAML = "on:\n  workflow_call:\n" },
+		func(data *WorkflowData) { data.Triggers.YAML = "on:\n  repository_dispatch: {}\n" },
 		func(data *WorkflowData) { data.Slices.Commands.Slash.Names = []string{"review"} },
 		func(data *WorkflowData) { data.Slices.Commands.Label.Names = []string{"review"} },
 	} {

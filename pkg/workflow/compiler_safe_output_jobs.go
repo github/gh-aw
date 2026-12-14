@@ -326,7 +326,7 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 		// Preserve dependency/output metadata before stripping the call. An inert
 		// job invokes no worker, so importing its secrets or permissions is unsafe
 		// and unnecessary; placeholders need neither credential postprocessing.
-		callJob.Outputs = dryRunReferencedOutputs(data.On, data.Jobs, c.jobManager.GetAllJobs())[jobName]
+		callJob.Outputs = dryRunReferencedOutputs(data.Triggers.YAML, data.Jobs, c.jobManager.GetAllJobs())[jobName]
 		makeDryRunJobInert(callJob, c.dryRunPlaceholderRunsOn(data, callJob))
 		return callJob, nil
 	}

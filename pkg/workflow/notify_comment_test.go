@@ -416,7 +416,7 @@ func TestConclusionIssueOverridePreservesPrerequisiteDiagnostics(t *testing.T) {
 			compiler := NewCompiler()
 			disabled := false
 			data := &WorkflowData{
-				On:          tt.on,
+				Triggers:    TriggerSummary{YAML: tt.on},
 				SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled},
 				Jobs:        map[string]any{"snapshot": map[string]any{}},
 			}
@@ -1523,8 +1523,8 @@ func TestConclusionJobWorkflowCallArtifactPrefix(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "workflow_call",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "workflow_call"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1563,8 +1563,8 @@ func TestConclusionJobNonWorkflowCallNoArtifactPrefix(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "issues",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1708,8 +1708,8 @@ func TestConclusionUsageArtifactIncludesDetectionOutcome(t *testing.T) {
 func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "issues",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1932,8 +1932,8 @@ func TestConclusionJobIncludesUsageArtifactSteps(t *testing.T) {
 func TestConclusionJobIncludesEvalsInUsageArtifact(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
-		Name: "Test Workflow",
-		On:   "issues",
+		Name:     "Test Workflow",
+		Triggers: TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{
 			NoOp: &NoOpConfig{},
 		},
@@ -1994,7 +1994,7 @@ func TestConclusionJobIncludesExperimentsInUsageArtifact(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
 		WorkflowID:  "my-workflow",
-		On:          "issues",
+		Triggers:    TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 		Slices:      FeatureSlices{Experiments: testExperiment("style", "concise", "detailed")},
 	}
@@ -2049,7 +2049,7 @@ func TestConclusionJobOmitsExperimentDownloadWithoutExperiments(t *testing.T) {
 	compiler := NewCompiler()
 	workflowData := &WorkflowData{
 		Name:        "Test Workflow",
-		On:          "issues",
+		Triggers:    TriggerSummary{YAML: "issues"},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
 	job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})

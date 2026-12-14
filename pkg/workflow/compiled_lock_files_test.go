@@ -308,7 +308,7 @@ func parseSafeOutputsForLockFileTest(mdPath string) (*SafeOutputsConfig, string,
 	if err != nil {
 		return nil, "", err
 	}
-	return data.SafeOutputs, data.On, nil
+	return data.SafeOutputs, data.Triggers.YAML, nil
 }
 
 // TestCompiledLockFiles_SafeOutputsJobOutputs validates that every compiled lock file exposes

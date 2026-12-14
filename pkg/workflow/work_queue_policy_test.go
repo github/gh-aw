@@ -17,7 +17,7 @@ func workQueueObserverSlice() workqueueslice.Resolved {
 }
 
 func decodeWorkQueue(frontmatter, tools map[string]any) (workqueueslice.Resolved, error) {
-	resolved := captureWorkQueue(frontmatter, tools)
+	resolved := captureWorkQueue(frontmatter, tools, summarizeTriggers(frontmatter))
 	return resolved, resolved.DecodeError()
 }
 

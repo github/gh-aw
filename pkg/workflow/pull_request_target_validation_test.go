@@ -10,9 +10,22 @@ import (
 	"testing"
 
 	"github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
 
 	"github.com/github/gh-aw/pkg/testutil"
 )
+
+func TestPullRequestTargetChangedAfterParsing(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nengine: copilot\n---\nReview.\n"
+	path := filepath.Join(t.TempDir(), "review.md")
+	data, err := NewCompiler().ParseWorkflowString(source, path)
+	require.NoError(t, err)
+	data.Triggers.YAML = "on: pull_request_target"
+	_, err = NewCompiler().CompileToYAML(data, path)
+	require.ErrorContains(t, err, "pull_request_target changed after parsing")
+	require.ErrorContains(t, NewCompiler().CompileWorkflowData(data, path), "pull_request_target changed after parsing")
+	require.NoFileExists(t, filepath.Join(filepath.Dir(path), "review.lock.yml"))
+}
 
 // TestPullRequestTargetValidation tests security validation for the pull_request_target trigger.
 func TestPullRequestTargetValidation(t *testing.T) {
@@ -776,11 +789,11 @@ func TestAllowedPullRequestTargetCheckoutFailsClosed(t *testing.T) {
 		{Repository: "dotnet/AspNetCore.Docs", Ref: ""},
 		{Repository: "dotnet/AspNetCore.Docs", Ref: "main", Wiki: true},
 	} {
-		pair := map[string]any{}
+		var pair checkoutPair
 		if cfg != nil {
-			pair["repository"], pair["ref"] = cfg.Repository, cfg.Ref
+			pair.repository, pair.ref = cfg.Repository, cfg.Ref
 		}
-		if isAllowedPullRequestTargetCheckout(cfg, []any{pair}) {
+		if isAllowedPullRequestTargetCheckout(cfg, []checkoutPair{pair}) {
 			t.Errorf("Unexpectedly allowed checkout %+v", cfg)
 		}
 	}

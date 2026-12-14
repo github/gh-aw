@@ -168,14 +168,14 @@ func addCommentHasKnownIssueTarget(data *WorkflowData) bool {
 	if level, ok := ComputePermissionsForSafeOutputs(&outputs).Get(PermissionPullRequests); ok && level != PermissionNone {
 		return false
 	}
-	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call") {
+	if onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call") {
 		return false
 	}
 	switch config.Target {
 	case "*":
 		return false
 	case "", "triggering":
-		return onSectionHasAnyTrigger(data.On, "issues")
+		return onSectionHasAnyTrigger(data.Triggers.YAML, "issues")
 	default:
 		return true
 	}

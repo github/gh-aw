@@ -29,15 +29,14 @@ func TestResolveCommandsAdapterPopulatesSlice(t *testing.T) {
 		"workflow_dispatch": nil,
 	}
 	data := &WorkflowData{
-		Name:              "commands-test",
-		On:                "on:\n  workflow_dispatch:\n",
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+		Name:     "commands-test",
+		Triggers: TriggerSummary{YAML: "on:\n  workflow_dispatch:\n"},
 	}
 
 	c := NewCompiler()
 	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "/repo/.github/workflows/triage.md"))
 
-	assert.Empty(t, data.On, "command triggers clear On for applyDefaults")
+	assert.Empty(t, data.Triggers.YAML, "command triggers clear On for applyDefaults")
 	assert.Equal(t, []string{"review", "check"}, data.Slices.Commands.Slash.Names)
 	assert.Equal(t, []string{"issue_comment"}, data.Slices.Commands.Slash.Events)
 	assert.True(t, data.Slices.Commands.Slash.Centralized)
@@ -53,9 +52,7 @@ func TestResolveCommandsAdapterPopulatesSlice(t *testing.T) {
 
 func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
 	onMap := map[string]any{"command": "legacy-cmd"}
-	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
-	}
+	data := &WorkflowData{}
 
 	c := NewCompiler()
 	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "legacy.md"))
@@ -72,7 +69,7 @@ func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
 	conflictCompiler := NewCompiler()
 	err := conflictCompiler.parseOnSection(
 		map[string]any{"on": conflictOn},
-		&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{On: conflictOn}},
+		&WorkflowData{},
 		"conflict.md",
 	)
 	require.ErrorContains(t, err, "'command' and 'issues' triggers are mutually exclusive")
@@ -81,9 +78,7 @@ func TestResolveCommandsDeprecatedCommandIncrementsWarningCount(t *testing.T) {
 
 func TestResolveCommandsUnconfiguredLeavesZeroSlice(t *testing.T) {
 	onMap := map[string]any{"push": map[string]any{}}
-	data := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
-	}
+	data := &WorkflowData{}
 
 	c := NewCompiler()
 	require.NoError(t, c.parseOnSection(map[string]any{"on": onMap}, data, "push.md"))
@@ -100,7 +95,7 @@ func TestApplyDefaultsReadsCommandsOnlyFromSlice(t *testing.T) {
 	// When Slices.Commands is empty, applyDefaults does not fall back to re-parsing raw frontmatter from disk.
 	unconfigured := &WorkflowData{Name: "No Slice Command"}
 	require.NoError(t, NewCompiler().applyDefaults(unconfigured, diskPath))
-	assert.Contains(t, unconfigured.On, "schedule:")
+	assert.Contains(t, unconfigured.Triggers.YAML, "schedule:")
 	assert.Empty(t, unconfigured.If)
 
 	// When Slices.Commands is populated, applyDefaults generates command triggers even without a file on disk.
@@ -113,6 +108,6 @@ func TestApplyDefaultsReadsCommandsOnlyFromSlice(t *testing.T) {
 		},
 	}
 	require.NoError(t, NewCompiler().applyDefaults(fromSlice, filepath.Join(tmpDir, "missing.md")))
-	assert.Contains(t, fromSlice.On, "issue_comment:")
+	assert.Contains(t, fromSlice.Triggers.YAML, "issue_comment:")
 	assert.Contains(t, fromSlice.If, "/review")
 }

@@ -151,7 +151,7 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 		"connectors":           len(data.Connectors.Resolved) > 0,
 		"comment-memory":       data.Slices.Memory.Comment != nil,
 		"pr-checkout":          c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && contentsRead,
-		"dispatch-item-number": data.HasDispatchItemNumber,
+		"dispatch-item-number": data.Triggers.HasDispatchItemNumber,
 		"repo-memory-ledger":   data.Slices.Memory.Repo != nil && data.Slices.Memory.Repo.LedgerEntry() != nil,
 	}
 	if c.trialMode {

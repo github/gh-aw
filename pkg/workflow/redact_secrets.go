@@ -203,7 +203,7 @@ func actionReferenceFromLine(line string) (string, bool) {
 func (c *Compiler) generateSecretRedactionStep(yaml *strings.Builder, yamlContent string, data *WorkflowData, stagedDurableFiles bool) {
 	// Extract secret references from the generated YAML
 	secretReferences := CollectSecretReferences(yamlContent)
-	secretReferences = append(secretReferences, workflowCallSecretNames(data.On)...)
+	secretReferences = append(secretReferences, workflowCallSecretNames(data.Triggers.YAML)...)
 	secretReferences = sliceutil.Deduplicate(secretReferences)
 	dynamicSecretReferences := CollectDynamicSecretReferences(yamlContent)
 	dynamicSecretReferences = append(dynamicSecretReferences, c.compileState.dynamicSecretReferences...)

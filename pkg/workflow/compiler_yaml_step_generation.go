@@ -191,7 +191,7 @@ func (c *Compiler) generateSetupStepForJob(jobName string, data *WorkflowData, s
 			if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 				setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint))
 			}
-			if hasWorkflowCallOrDispatchTrigger(data.On) {
+			if data.Triggers.acceptsAwContext() {
 				setupLines = append(setupLines, "          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}\n")
 			}
 		}
@@ -264,7 +264,7 @@ func (c *Compiler) generateSetupStepForJob(jobName string, data *WorkflowData, s
 	if endpoint := resolveBYOKGenAIEndpoint(data); endpoint != "" {
 		setupLines = append(setupLines, fmt.Sprintf("          GH_AW_INFO_GENAI_ENDPOINT: %q\n", endpoint))
 	}
-	if hasWorkflowCallOrDispatchTrigger(data.On) {
+	if data.Triggers.acceptsAwContext() {
 		setupLines = append(setupLines, "          GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}\n")
 	}
 	lines = append(lines, setupLines...)

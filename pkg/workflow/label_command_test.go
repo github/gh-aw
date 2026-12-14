@@ -353,6 +353,20 @@ Run when the state:approved label is added to an open issue.
 	assert.Contains(t, activationIf, "github.event.issue.state == 'open'")
 }
 
+func TestSlashAndLabelCommandFiltersMergedActions(t *testing.T) {
+	issues := map[string]any{"types": []any{"unlabeled"}, "names": []any{"bug"}}
+	frontmatter := map[string]any{"on": map[string]any{
+		"slash_command": "triage",
+		"label_command": "approved",
+		"issues":        issues,
+	}}
+	data := &WorkflowData{Triggers: summarizeTriggers(frontmatter)}
+	require.NoError(t, NewCompiler().processOnSectionAndFilters(frontmatter, data, "triage.md"))
+	assert.Equal(t, []any{"unlabeled"}, issues["types"])
+	assert.Contains(t, data.If, "github.event.action != 'labeled' && github.event.action != 'unlabeled'")
+	assert.Contains(t, data.If, "github.event.label.name == 'bug'")
+}
+
 func TestSlashAndLabelCommandWorkflowCompileCombinesCustomIf(t *testing.T) {
 	tempDir := t.TempDir()
 

@@ -94,7 +94,7 @@ func (c *Compiler) omitCompilerLintWarning(data *WorkflowData, diagnostic workfl
 	}
 	// Deduplicate CTR-008 only when validation emitted the equivalent warning.
 	if diagnostic.RuleID == "dangerous-triggers" && diagnostic.ThreatRuleID == "CTR-008" &&
-		data.pullRequestTargetWarned {
+		data.Triggers.pullRequestTargetWarned {
 		return true
 	}
 	_, exemptCheckout := checkouts[diagnostic.Path]

@@ -254,7 +254,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	// Propagate the artifact prefix from the activation job so that downstream jobs depending
 	// only on the agent job (e.g. update_cache_memory, safe-jobs) can still access the prefix
 	// without needing a direct dependency on the activation job.
-	if hasWorkflowCallTrigger(data.On) {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) {
 		outputs[constants.ArtifactPrefixOutputName] = "${{ needs.activation.outputs.artifact_prefix }}"
 		compilerMainJobLog.Print("Added artifact_prefix output to agent job (workflow_call context)")
 	}

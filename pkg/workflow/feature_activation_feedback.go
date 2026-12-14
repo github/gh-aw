@@ -8,12 +8,9 @@ import (
 
 func (c *Compiler) resolveActivationFeedback(
 	workflowData *WorkflowData,
+	onMap map[string]any,
 	hasCommandTrigger bool,
 ) error {
-	var onMap map[string]any
-	if workflowData.ParsedFrontmatter != nil {
-		onMap = workflowData.ParsedFrontmatter.On
-	}
 	cfg, err := activationfeedback.Decode(onMap)
 	if err != nil {
 		return err

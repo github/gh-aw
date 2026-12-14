@@ -108,11 +108,11 @@ func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
 		{name: "default snapshot", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read"}, wantFull: true},
 		{name: "no snapshot", data: &WorkflowData{Name: "test", AI: "claude", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}}, EngineConfig: &EngineConfig{ID: "claude", DynamicWorkflows: &disabled}}},
 		{name: "checkout disabled", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Disabled: true}}}},
-		{name: "pull request target", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", IsPullRequestTarget: true}},
+		{name: "pull request target", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", Triggers: TriggerSummary{hasPullRequestTarget: true}}},
 		{name: "no contents permission", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "issues: read"}},
 		{name: "different root repository", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "other/repo"}}}}}},
-		{name: "reusable workflow", data: &WorkflowData{Name: "test", AI: "claude", On: `"on":
-  workflow_call:`, Permissions: "contents: read"}, wantFull: true, wantRepoRef: true},
+		{name: "reusable workflow", data: &WorkflowData{Name: "test", AI: "claude", Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`}, Permissions: "contents: read"}, wantFull: true, wantRepoRef: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			job, err := NewCompiler().buildActivationJob(tt.data, false, "", "test.lock.yml")
@@ -441,7 +441,7 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 				activationContext = activationchecks.ActivationContextCurrent
 			}
 			data := &WorkflowData{
-				On: tt.onSection,
+				Triggers: TriggerSummary{YAML: tt.onSection},
 
 				Slices: FeatureSlices{
 					ActivationChecks: activationchecks.Config{
@@ -603,8 +603,8 @@ func TestCheckoutDoesNotUseEventNameExpression(t *testing.T) {
 	c.SetActionMode(ActionModeDev)
 
 	data := &WorkflowData{
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 	}
 
 	result := c.generateCheckoutGitHubFolderForActivation(data, false)
@@ -652,8 +652,8 @@ func TestActivationCrossRepoGuidanceStepRequiresResolveHostRepo(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:            "Test Workflow",
 				MarkdownContent: "# Test\n\nContent",
-				On: `"on":
-  workflow_call:`,
+				Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 				Slices: FeatureSlices{
 					Commands:       commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
 					WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports},
@@ -735,10 +735,10 @@ func TestActivationJobTargetRepoOutput(t *testing.T) {
 			compiler.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				Name:   "test-workflow",
-				On:     tt.onSection,
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
-				AI:     "copilot",
+				Name:     "test-workflow",
+				Triggers: TriggerSummary{YAML: tt.onSection},
+				Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				AI:       "copilot",
 			}
 
 			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
@@ -806,10 +806,10 @@ func TestActivationJobTargetRefOutput(t *testing.T) {
 			compiler.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				Name:   "test-workflow",
-				On:     tt.onSection,
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
-				AI:     "copilot",
+				Name:     "test-workflow",
+				Triggers: TriggerSummary{YAML: tt.onSection},
+				Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				AI:       "copilot",
 			}
 
 			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
@@ -879,10 +879,10 @@ func TestActivationJobTargetCheckoutRefOutput(t *testing.T) {
 			compiler.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				Name:   "test-workflow",
-				On:     tt.onSection,
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
-				AI:     "copilot",
+				Name:     "test-workflow",
+				Triggers: TriggerSummary{YAML: tt.onSection},
+				Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				AI:       "copilot",
 			}
 
 			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
@@ -913,8 +913,8 @@ func TestActivationJobTargetRefIsDispatchCompatible(t *testing.T) {
 
 	data := &WorkflowData{
 		Name: "test-workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		AI: "copilot",
 	}
 
@@ -990,10 +990,10 @@ func TestActivationJobTargetRepoNameOutput(t *testing.T) {
 			compiler.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				Name:   "test-workflow",
-				On:     tt.onSection,
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
-				AI:     "copilot",
+				Name:     "test-workflow",
+				Triggers: TriggerSummary{YAML: tt.onSection},
+				Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				AI:       "copilot",
 			}
 
 			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
@@ -1061,8 +1061,8 @@ func TestCheckoutGitHubFolderIncludesRef(t *testing.T) {
 			c.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				On:     tt.onSection,
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				Triggers: TriggerSummary{YAML: tt.onSection},
+				Slices:   FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
 			}
 
 			result := c.generateCheckoutGitHubFolderForActivation(data, false)
@@ -1117,9 +1117,9 @@ func TestGenerateCheckoutGitHubFolderForActivation_ActionsModeSetupPath(t *testi
 			c.SetActionMode(tt.mode)
 
 			data := &WorkflowData{
-				On: `"on":
+				Triggers: TriggerSummary{YAML: `"on":
   issues:
-    types: [opened]`,
+    types: [opened]`},
 			}
 
 			result := c.generateCheckoutGitHubFolderForActivation(data, false)
@@ -1141,9 +1141,9 @@ func TestGenerateCheckoutGitHubFolderForActivation_LocalSkillSparseCheckout(t *t
 	c := NewCompiler(WithVersion("dev"))
 	c.SetActionMode(ActionModeRelease)
 	data := &WorkflowData{
-		On: `"on":
+		Triggers: TriggerSummary{YAML: `"on":
   issues:
-    types: [opened]`,
+    types: [opened]`},
 		Slices: testSkillSlices(
 			"skills/rig", "./skills/another", ".github/skills/infra",
 			"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
@@ -1274,7 +1274,7 @@ func TestCheckoutTokenPropagatedToActivation(t *testing.T) {
 			c.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				On: tt.onSection,
+				Triggers: TriggerSummary{YAML: tt.onSection},
 				Slices: FeatureSlices{
 					ActivationCredentials: activationcredentials.Config{GitHubToken: tt.activationToken},
 				},
@@ -1364,7 +1364,7 @@ func TestCheckoutSameRepoGuardWithCustomToken(t *testing.T) {
 			c.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				On: tt.onSection,
+				Triggers: TriggerSummary{YAML: tt.onSection},
 				Slices: FeatureSlices{
 					ActivationCredentials: activationcredentials.Config{
 						GitHubToken: tt.activationToken,
@@ -1416,8 +1416,8 @@ func TestHashCheckTokenPropagation(t *testing.T) {
 
 			data := &WorkflowData{
 				Name: "test-workflow",
-				On: `"on":
-  workflow_call:`,
+				Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 				Slices: FeatureSlices{
 					ActivationCredentials: activationcredentials.Config{GitHubToken: tt.activationToken},
 				},

@@ -212,7 +212,7 @@ func (c *Compiler) addJobLevelSafeOutputConfig(envVars map[string]string, data *
 	// For workflow_run triggers this prevents attribution drift when a new commit lands
 	// on the PR while the agent is running (the safe_outputs job runs after the agent job
 	// and pulls.get() would otherwise return the new HEAD sha).
-	if headSHAExpr := headSHAExpressionForTrigger(data.RawFrontmatter["on"]); headSHAExpr != "" {
+	if headSHAExpr := data.Triggers.headSHAExpression; headSHAExpr != "" {
 		envVars["GH_AW_HEAD_SHA"] = headSHAExpr
 	}
 }

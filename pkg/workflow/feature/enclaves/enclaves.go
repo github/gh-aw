@@ -59,12 +59,10 @@ func DefaultAgentGitHubTools() []string {
 }
 
 // Config holds decoded enclave executor configurations from workflow
-// frontmatter, together with the narrow parse-time workflow_dispatch-only
-// trigger fact supplied by the compiler adapter for acceptance validation.
+// frontmatter.
 // Its zero value means no enclaves are configured.
 type Config struct {
-	Entries              []*Entry
-	WorkflowDispatchOnly bool
+	Entries []*Entry
 }
 
 // Repository declares a static repository and its disclosure sensitivity level.

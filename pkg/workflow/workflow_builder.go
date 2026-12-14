@@ -35,7 +35,8 @@ func (c *Compiler) buildInitialWorkflowData(
 	if err != nil {
 		return nil, err
 	}
-	workQueueCfg := captureWorkQueue(result.Frontmatter, toolsResult.tools)
+	triggers := summarizeTriggers(result.Frontmatter)
+	workQueueCfg := captureWorkQueue(result.Frontmatter, toolsResult.tools, triggers)
 
 	// When inlined-imports is true, agent file content is already inlined via ImportPaths → step 1b.
 	// Clear AgentFile/AgentImportSpec so engines don't read it from disk separately at runtime.
@@ -54,6 +55,7 @@ func (c *Compiler) buildInitialWorkflowData(
 	resolvedSandbox := engineSetup.sandboxSlice.WithDefaults(sandboxEngineID)
 
 	workflowData := &WorkflowData{
+		Triggers:                  triggers,
 		Name:                      toolsResult.workflowName,
 		FrontmatterName:           parsedFrontmatter.Name,
 		FrontmatterEmoji:          parsedFrontmatter.Emoji,
@@ -122,14 +124,6 @@ func (c *Compiler) buildInitialWorkflowData(
 		if importedConcurrency := resolveImportedConcurrencyGroup(importsResult.Frontmatters); importedConcurrency != nil {
 			workflowData.Concurrency = c.extractTopLevelYAMLSection(map[string]any{"concurrency": importedConcurrency}, "concurrency")
 		}
-	}
-
-	// Mark pull_request_target-only workflows so checkout resolution and
-	// ShouldGeneratePRCheckoutStep suppress PR head checkout regardless of
-	// checkout configuration.
-	onVal := result.Frontmatter["on"]
-	if frontmatterHasTrigger(onVal, "pull_request_target") && !frontmatterHasTrigger(onVal, "pull_request") {
-		workflowData.IsPullRequestTarget = true
 	}
 
 	if err := wrapModelPolicyError(engineSetup.modelPolicy.ValidatePolicy()); err != nil {

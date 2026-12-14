@@ -108,7 +108,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:        "Test Workflow",
-					On:          "on:\n  push:",
+					Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 					Permissions: "permissions:\n  contents: read",
 					AI:          "copilot",
 					EngineConfig: &EngineConfig{
@@ -333,7 +333,7 @@ func TestGenerateWorkflowBody(t *testing.T) {
 			name: "basic workflow body",
 			data: &WorkflowData{
 				Name:        "Test Workflow",
-				On:          "on:\n  push:",
+				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test Run",
 			},
@@ -350,9 +350,9 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "workflow with env",
 			data: &WorkflowData{
-				Name: "Test Workflow",
-				On:   "on:\n  push:",
-				Env:  "env:\n  FOO: bar",
+				Name:     "Test Workflow",
+				Triggers: TriggerSummary{YAML: "on:\n  push:"},
+				Env:      "env:\n  FOO: bar",
 			},
 			expectInStr: []string{
 				`name: "Test Workflow"`,
@@ -363,9 +363,9 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "workflow with cache comment",
 			data: &WorkflowData{
-				Name:  "Test Workflow",
-				On:    "on:\n  push:",
-				Cache: "cache: true",
+				Name:     "Test Workflow",
+				Triggers: TriggerSummary{YAML: "on:\n  push:"},
+				Cache:    "cache: true",
 			},
 			expectInStr: []string{
 				`name: "Test Workflow"`,
@@ -410,7 +410,7 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 				Name:        "Test Workflow",
 				Description: "Test description",
 				Source:      "test.md",
-				On:          "on:\n  push:",
+				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 				Permissions: "permissions:\n  contents: read",
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test",

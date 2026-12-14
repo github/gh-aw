@@ -506,9 +506,9 @@ func TestDispatchWorkflowRelayInjectsDispatchCompatibleRef(t *testing.T) {
 
 	data := &WorkflowData{
 		Name: "test-relay",
-		On: `"on":
+		Triggers: TriggerSummary{YAML: `"on":
   workflow_call:
-  workflow_dispatch:`,
+  workflow_dispatch:`},
 		SafeOutputs: safeOutputs,
 		AI:          "copilot",
 	}

@@ -13,9 +13,8 @@ import (
 func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData *WorkflowData) error {
 	workflowBuilderLog.Print("Extracting YAML sections from frontmatter")
 
-	workflowData.On = c.extractTopLevelYAMLSection(frontmatter, "on")
-	workflowData.scheduleSources = slices.Clone(c.scheduleSources)
-	workflowData.HasDispatchItemNumber = extractDispatchItemNumber(frontmatter)
+	workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
+	workflowData.Triggers.scheduleSources = slices.Clone(c.scheduleSources)
 	workflowData.Permissions = c.extractPermissions(frontmatter)
 	workflowData.ConcurrencyJobDiscriminator = extractConcurrencyJobDiscriminator(frontmatter)
 	if workflowData.Concurrency == "" {
@@ -157,37 +156,4 @@ func (c *Compiler) extractConcurrencySection(frontmatter map[string]any) string 
 	// Use a minimal temporary frontmatter containing only the concurrency key to avoid
 	// copying the entire (potentially large) frontmatter map.
 	return c.extractTopLevelYAMLSection(map[string]any{"concurrency": cleanMap}, "concurrency")
-}
-
-// extractDispatchItemNumber reports whether the frontmatter's on.workflow_dispatch
-// trigger exposes an item_number input. This is the signature produced by the label
-// trigger shorthand (e.g. "on: pull_request labeled my-label"). Reading the
-// structured map avoids re-parsing the rendered YAML string later.
-func extractDispatchItemNumber(frontmatter map[string]any) bool {
-	onVal, ok := frontmatter["on"]
-	if !ok {
-		return false
-	}
-	onMap, ok := onVal.(map[string]any)
-	if !ok {
-		return false
-	}
-	wdVal, ok := onMap["workflow_dispatch"]
-	if !ok {
-		return false
-	}
-	wdMap, ok := wdVal.(map[string]any)
-	if !ok {
-		return false
-	}
-	inputsVal, ok := wdMap["inputs"]
-	if !ok {
-		return false
-	}
-	inputsMap, ok := inputsVal.(map[string]any)
-	if !ok {
-		return false
-	}
-	_, ok = inputsMap["item_number"]
-	return ok
 }

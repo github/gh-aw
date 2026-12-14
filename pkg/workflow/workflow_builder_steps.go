@@ -313,25 +313,3 @@ func (c *Compiler) processAndMergePostSteps(frontmatter map[string]any, workflow
 	}
 	return nil
 }
-
-// frontmatterHasTrigger reports whether the given "on:" frontmatter value contains
-// the specified trigger name. It handles all three YAML "on:" forms:
-//   - string scalar:  on: pull_request_target
-//   - sequence:       on: [pull_request_target, push]
-//   - mapping:        on:\n  pull_request_target:\n    types: [closed]
-func frontmatterHasTrigger(onVal any, trigger string) bool {
-	switch v := onVal.(type) {
-	case string:
-		return v == trigger
-	case []any:
-		for _, item := range v {
-			if s, ok := item.(string); ok && s == trigger {
-				return true
-			}
-		}
-	case map[string]any:
-		_, ok := v[trigger]
-		return ok
-	}
-	return false
-}

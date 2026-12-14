@@ -2875,7 +2875,7 @@ func TestBuildAWFCommand_WorkflowCallNetworkAllowedUpdaterUsesRunnerTempEnv(t *t
 		LogFile:        "/tmp/gh-aw/agent-stdio.log",
 		AllowedDomains: "github.com",
 		WorkflowData: &WorkflowData{
-			On:           "workflow_call",
+			Triggers:     TriggerSummary{YAML: "workflow_call"},
 			EngineConfig: &EngineConfig{ID: "copilot"},
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Allowed:      []string{"defaults"},

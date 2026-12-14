@@ -62,7 +62,8 @@ func TestParseFrontmatterConfigShorthands(t *testing.T) {
 		config, err := ParseFrontmatterConfig(frontmatter)
 		require.NoError(t, err)
 		assert.Equal(t, "shorthand-workflow", config.Name)
-		assert.Equal(t, map[string]any{"workflow_dispatch": nil}, config.On)
+		assert.NotContains(t, config.ToMap(), "on")
+		assert.Equal(t, []string{"workflow_dispatch"}, TriggerNames(trigger))
 		assert.NotContains(t, config.ToMap(), "excluded-env")
 
 		after, err := json.Marshal(frontmatter)
@@ -551,7 +552,7 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 		// Convert back to map
 		reconstructed := config.ToMap()
 
-		// Verify key fields are preserved and engine is owned outside FrontmatterConfig
+		// Verify key fields are preserved and engine and triggers are owned outside FrontmatterConfig.
 		if reconstructed["name"] != "test-workflow" {
 			t.Errorf("name mismatch: got %v", reconstructed["name"])
 		}
@@ -568,9 +569,8 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 			t.Errorf("timeout-minutes mismatch: got %v", reconstructed["timeout-minutes"])
 		}
 
-		// Verify nested structures
-		if reconstructed["on"] == nil {
-			t.Error("on should not be nil")
+		if _, hasOn := reconstructed["on"]; hasOn {
+			t.Errorf("expected on to be omitted from FrontmatterConfig.ToMap(), got %v", reconstructed["on"])
 		}
 	})
 

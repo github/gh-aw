@@ -208,8 +208,8 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 	compiler.extractYAMLSections(frontmatter, workflowData)
 
 	// Verify all sections were extracted
-	assert.NotEmpty(t, workflowData.On)
-	assert.Contains(t, workflowData.On, "push")
+	assert.NotEmpty(t, workflowData.Triggers.YAML)
+	assert.Contains(t, workflowData.Triggers.YAML, "push")
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.Contains(t, workflowData.Permissions, "contents")
 	assert.NotEmpty(t, workflowData.Concurrency)
@@ -243,7 +243,7 @@ func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	compiler.extractYAMLSections(frontmatter, workflowData)
 
 	// All fields should be empty strings when not present
-	assert.Empty(t, workflowData.On)
+	assert.Empty(t, workflowData.Triggers.YAML)
 	assert.Empty(t, workflowData.Permissions)
 	assert.Empty(t, workflowData.Concurrency)
 	assert.Empty(t, workflowData.RunName)
@@ -1409,38 +1409,6 @@ func TestMergeJobsFromImports_EmptyEntries(t *testing.T) {
 	assert.Contains(t, result, "job-2")
 }
 
-// TestExtractAdditionalConfigurations_BasicConfig tests extractAdditionalConfigurations with basic config
-func TestExtractAdditionalConfigurations_BasicConfig(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "additional-config")
-	compiler := NewCompiler()
-
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"labels": []any{"bug", "triage"},
-		},
-	}
-
-	tools := map[string]any{
-		"bash": []string{"echo", "ls"},
-	}
-
-	workflowData := &WorkflowData{}
-	importsResult := &parser.ImportsResult{}
-
-	err := compiler.extractAdditionalConfigurations(
-		frontmatter,
-		tools,
-		tmpDir,
-		workflowData,
-		importsResult,
-		"# Test\n\nContent",
-		nil, // safeOutputs
-	)
-
-	require.NoError(t, err)
-	assert.Equal(t, []string{"bug", "triage"}, workflowData.LabelNames)
-}
-
 // TestExtractAdditionalConfigurations_WithSafeOutputs tests safe-outputs extraction
 func TestExtractAdditionalConfigurations_WithSafeOutputs(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "safe-outputs-config")
@@ -1526,8 +1494,8 @@ func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools:       NewTools(map[string]any{}),
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+		ParsedTools: NewTools(map[string]any{}),
+		Triggers:    summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
@@ -1552,8 +1520,8 @@ func TestProcessOnSectionAndFilters_DraftFilter(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools:       NewTools(map[string]any{}),
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+		ParsedTools: NewTools(map[string]any{}),
+		Triggers:    summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "draft-workflow.md")
@@ -1578,8 +1546,8 @@ func TestProcessOnSectionAndFilters_LabelFilter(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools:       NewTools(map[string]any{}),
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+		ParsedTools: NewTools(map[string]any{}),
+		Triggers:    summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "label-workflow.md")
@@ -1603,8 +1571,8 @@ func TestProcessOnSectionAndFilters_ForkFilter(t *testing.T) {
 	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools:       NewTools(map[string]any{}),
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+		ParsedTools: NewTools(map[string]any{}),
+		Triggers:    summarizeTriggers(frontmatter),
 	}
 
 	testFile := filepath.Join(tmpDir, "fork-workflow.md")
@@ -1910,7 +1878,7 @@ This workflow tests all sections.
 	assert.Equal(t, "Test all sections", workflowData.Description)
 	assert.Equal(t, "complete-test", workflowData.Source)
 	assert.Equal(t, "copilot", workflowData.AI)
-	assert.NotEmpty(t, workflowData.On)
+	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.True(t, workflowData.Slices.Network.ExplicitlyDefined)
 	assert.NotEmpty(t, workflowData.Concurrency)
@@ -2036,7 +2004,7 @@ func TestExtractYAMLSections_PartialSections(t *testing.T) {
 	compiler.extractYAMLSections(frontmatter, workflowData)
 
 	// Verify present sections were extracted
-	assert.NotEmpty(t, workflowData.On)
+	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.NotEmpty(t, workflowData.Permissions)
 	assert.NotEmpty(t, workflowData.TimeoutMinutes)
 
@@ -2293,47 +2261,10 @@ func TestExtractDispatchItemNumber(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := extractDispatchItemNumber(tt.frontmatter)
-			assert.Equal(t, tt.want, got, "extractDispatchItemNumber() mismatch")
+			got := summarizeTriggers(tt.frontmatter).HasDispatchItemNumber
+			assert.Equal(t, tt.want, got)
 		})
 	}
-}
-
-// TestExtractYAMLSections_HasDispatchItemNumber verifies that extractYAMLSections
-// populates WorkflowData.HasDispatchItemNumber from the frontmatter map.
-func TestExtractYAMLSections_HasDispatchItemNumber(t *testing.T) {
-	compiler := NewCompiler()
-
-	t.Run("label trigger shorthand workflow sets HasDispatchItemNumber", func(t *testing.T) {
-		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
-		frontmatter := map[string]any{
-			"on": map[string]any{
-				"pull_request": map[string]any{"types": []any{"labeled"}},
-				"workflow_dispatch": map[string]any{
-					"inputs": map[string]any{
-						"item_number": map[string]any{
-							"description": "The number of the pull request",
-							"required":    true,
-							"type":        "string",
-						},
-					},
-				},
-			},
-		}
-		compiler.extractYAMLSections(frontmatter, workflowData)
-		assert.True(t, workflowData.HasDispatchItemNumber, "should detect item_number from label trigger shorthand")
-	})
-
-	t.Run("plain workflow does not set HasDispatchItemNumber", func(t *testing.T) {
-		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
-		frontmatter := map[string]any{
-			"on": map[string]any{
-				"pull_request": map[string]any{"types": []any{"opened"}},
-			},
-		}
-		compiler.extractYAMLSections(frontmatter, workflowData)
-		assert.False(t, workflowData.HasDispatchItemNumber, "should not set HasDispatchItemNumber for plain workflow")
-	})
 }
 
 // TestExtractConcurrencyJobDiscriminator tests extraction of job-discriminator from the concurrency block

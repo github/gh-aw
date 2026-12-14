@@ -540,7 +540,7 @@ Test content
 	require.NotNil(t, workflowData)
 
 	// Verify all YAML sections were extracted
-	assert.NotEmpty(t, workflowData.On, "On section should be extracted")
+	assert.NotEmpty(t, workflowData.Triggers.YAML, "On section should be extracted")
 	assert.NotEmpty(t, workflowData.Permissions, "Permissions should be extracted")
 	assert.True(t, workflowData.Slices.Network.ExplicitlyDefined, "Network slice should be resolved")
 	assert.NotEmpty(t, workflowData.Concurrency, "Concurrency should be extracted")
@@ -649,8 +649,8 @@ engine: copilot
 	require.NotNil(t, workflowData)
 
 	// Verify on section was processed
-	assert.NotEmpty(t, workflowData.On, "On section should be processed")
-	assert.Contains(t, workflowData.On, "pull_request", "Should contain pull_request trigger")
+	assert.NotEmpty(t, workflowData.Triggers.YAML, "On section should be processed")
+	assert.Contains(t, workflowData.Triggers.YAML, "pull_request", "Should contain pull_request trigger")
 }
 
 // TestBuildInitialWorkflowData tests the buildInitialWorkflowData helper function

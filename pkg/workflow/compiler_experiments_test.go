@@ -511,7 +511,7 @@ func TestBuildExperimentArtifactDownloadStep_Generated(t *testing.T) {
 	data := &WorkflowData{
 		WorkflowID: "my-wf",
 		Slices:     FeatureSlices{Experiments: testExperiment("caveman", "yes", "no")},
-		On:         "workflow_call:",
+		Triggers:   TriggerSummary{YAML: "workflow_call:"},
 	}
 	steps := buildExperimentArtifactDownloadSteps(data, getActionPin)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
