@@ -113,6 +113,43 @@ func TestAzureFoundryIQRejectsBothServers(t *testing.T) {
 	require.ErrorContains(t, err, "select either knowledge-base or knowledge-base-federated, not both")
 }
 
+func TestAzureFoundryIQRenameAliasSelection(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		servers []string
+	}{
+		{"stored token", []string{"knowledge-base"}},
+		{"federated", []string{"knowledge-base-federated"}},
+		{"both", []string{"knowledge-base", "knowledge-base-federated"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, func(consumer, _ map[string]any) {
+				tools := consumer["tools"].(map[string]any)
+				delete(tools, "azure-foundry-iq")
+				servers := map[string]any{}
+				for _, server := range test.servers {
+					servers[server] = []any{"knowledge_base_retrieve"}
+				}
+				tools["renamed-foundry"] = servers
+			})
+			declarationPath := filepath.Join(filepath.Dir(path), "connectors", "azure-foundry-iq.md")
+			declaration, err := os.ReadFile(declarationPath)
+			require.NoError(t, err)
+			require.Contains(t, string(declaration), "\n  azure-foundry-iq:\n")
+			renamed := strings.Replace(string(declaration), "\n  azure-foundry-iq:\n", "\n  renamed-foundry:\n", 1)
+			require.NoError(t, os.WriteFile(declarationPath, []byte(renamed), 0600))
+
+			data, err := compiler.ParseWorkflowFile(path)
+			if len(test.servers) == 2 {
+				require.ErrorContains(t, err, "select either knowledge-base or knowledge-base-federated, not both")
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, []string{test.servers[0] + "__knowledge_base_retrieve"}, data.Connectors.Resolved["renamed-foundry"].Agent.ToolNames())
+		})
+	}
+}
+
 func TestAzureFoundryIQStoredTokenCompatibility(t *testing.T) {
 	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, nil)
 	data, err := compiler.ParseWorkflowFile(path)

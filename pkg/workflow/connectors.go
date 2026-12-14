@@ -102,10 +102,7 @@ func resolveConnectorSelection(registration ConnectorRegistration, service *conn
 	return selection, nil
 }
 
-func validateAzureFoundryIQSelection(spec *connectors.ConnectorSpec, selection connectors.Selection) error {
-	if spec == nil || spec.ID != "aw.github.com/azure-foundry-iq" {
-		return nil
-	}
+func validateAzureFoundryIQSelection(selection connectors.Selection) error {
 	if slices.Contains(selection.HTTPMCP, "knowledge-base") &&
 		slices.Contains(selection.HTTPMCP, "knowledge-base-federated") {
 		return errors.New("select either knowledge-base or knowledge-base-federated, not both")
@@ -185,7 +182,7 @@ func (c *Compiler) resolveWorkflowConnectors(frontmatter map[string]any) (map[st
 		if err != nil {
 			return nil, fmt.Errorf("connectors.%s: %w", alias, err)
 		}
-		if err := validateAzureFoundryIQSelection(registration.Spec, selection); err != nil {
+		if err := validateAzureFoundryIQSelection(selection); err != nil {
 			return nil, fmt.Errorf("connectors.%s.tools: %w", alias, err)
 		}
 		hasRuntimeSelection := len(selection.Triggers)+len(selection.MCP)+len(selection.HTTPMCP)+len(selection.Context)+len(selection.SafeOutputs) != 0
