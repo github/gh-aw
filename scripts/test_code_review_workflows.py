@@ -91,6 +91,12 @@ class CodeReviewWorkflowTests(unittest.TestCase):
             self.assertNotEqual(first["target_key"], second["target_key"])
             state.unlink()
 
+        visited = {"dir:push_routing": self.now, "dir:other": self.now}
+        state.write_text(json.dumps({"completed_runs": 2, "last_run": 2, "visited": visited}))
+        self.assertTrue(self.select("code-architecture", run=3, mode="boundary")["skip"])
+        self.assertEqual(self.select("code-architecture", run=4)["mode"], "type")
+        state.unlink()
+
         for workflow, filename, label, field, key in (
             ("code-architecture", "open_arch.json", "Code-architecture target", "target_key", "Config@push_routing/types.go"),
             ("code-contracts", "open_issues.json", "Code-contracts family", "family", "push_routing/types"),
@@ -99,7 +105,7 @@ class CodeReviewWorkflowTests(unittest.TestCase):
                 with self.subTest(workflow=workflow, footer=footer):
                     (self.root / "agent" / filename).write_text(json.dumps([{"body": f"{label}: {footer}"}]))
                     result = self.select(workflow)
-                    self.assertEqual(result["recent_items"][0][field.replace("target_key", "target")], key)
+                    self.assertEqual(result["recent_items"][0][field.removesuffix("_key")], key)
                     self.assertNotEqual(result[field], key)
                     (self.cache / f"{workflow}-state.json").unlink()
 

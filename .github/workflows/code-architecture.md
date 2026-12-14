@@ -226,9 +226,6 @@ steps:
           "newest_sampled_commit_at": datetime.fromtimestamp(max(history_times), timezone.utc).isoformat(),
       }
 
-      # Decide mode: every 3rd run uses boundary mode (unless manually overridden).
-      mode = manual_mode if manual_mode in ("type", "boundary") else ("boundary" if (completed_runs % 3 == 2) else "type")
-
       # ---- TYPE MODE: score central structs/classes/interfaces and compute structural fact sheet ----
       def parse_type_decls():
           cands = []
@@ -481,15 +478,13 @@ steps:
               "recent_items": recent_items,
           }
 
-      selected_key, output = None, None
-      if mode == "type":
+      def select_type():
           cands = parse_type_decls()
           if manual_target:
               matches = [c for c in cands if c["name"].lower() == manual_target.lower() or manual_target in c["path"]]
               if matches:
                   chosen = sorted(matches, key=lambda c: -len(c["fields"]))[0]
-                  selected_key = f"{chosen['name']}@{chosen['path']}"
-                  output = build_type_factsheet(chosen)
+                  return build_type_factsheet(chosen)
           else:
               # Rank central types by field count & definition-file activity, picking least-recently-visited eligible.
               scored = []
@@ -514,27 +509,32 @@ steps:
                       weighted.append((visited.get(key, 0), -(len(refs) * (-neg_base)), key, c))
                   if weighted:
                       chosen_tuple = sorted(weighted, key=lambda x: (x[0], x[1]))[offset % len(weighted)]
-                      selected_key = chosen_tuple[2]
-                      output = build_type_factsheet(chosen_tuple[3])
-      else:
+                      return build_type_factsheet(chosen_tuple[3])
+
+      def select_boundary():
           dir_counts = Counter(os.path.dirname(f) for f in src_files)
           if manual_target:
               target_dir = manual_target.strip("/")
               if dir_counts.get(target_dir, 0) > 0:
-                  selected_key = f"dir:{target_dir}"
-                  output = build_boundary_factsheet(target_dir)
+                  return build_boundary_factsheet(target_dir)
           else:
               top_dirs = [d for d, cnt in dir_counts.most_common(10) if cnt >= 10 and f"dir:{d}" not in cooled and (now - visited.get(f"dir:{d}", 0)) >= 90 * 86400]
               if top_dirs:
                   d = sorted(top_dirs, key=lambda x: (visited.get(f"dir:{x}", 0), -dir_counts[x]))[offset % len(top_dirs)]
-                  selected_key = f"dir:{d}"
-                  output = build_boundary_factsheet(d)
+                  return build_boundary_factsheet(d)
+
+      # A skipped run cannot advance the saved counter. Try the other pool before skipping.
+      automatic = manual_mode not in ("type", "boundary")
+      boundary = completed_runs % 3 == 2 if automatic else manual_mode == "boundary"
+      output = select_boundary() if boundary else select_type()
+      if not output and automatic and not manual_target:
+          output = select_type() if boundary else select_boundary()
 
       if not output:
           print(json.dumps({"skip": True, "reason": "no eligible central type or module boundary outside 90-day cooldown", "history_sample": history_sample}))
           raise SystemExit(0)
 
-      visited[selected_key] = int(now)
+      visited[output["target_key"]] = int(now)
       state["last_run"] = run_number
       state["completed_runs"] = completed_runs + 1
       state["visited"] = visited
