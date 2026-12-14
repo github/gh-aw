@@ -151,7 +151,7 @@ func TestReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 		main.WriteString(strings.Join(step, "\n"))
 	}
 	detection := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
-	evals := strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), "")
+	evals := strings.Join(evalsDecisionSteps(compiler, data), "")
 	awfDetection := strings.Join(compiler.buildInstallAWFForExternalDetectorStep(data), "")
 	for name, content := range map[string]string{"main": main.String(), "detection": detection} {
 		assert.Contains(t, content, "--checksums-sha256 "+testEngineChecksumsPin, name)

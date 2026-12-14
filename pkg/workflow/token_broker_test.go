@@ -352,7 +352,7 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 		},
 	}
 	require.True(t, usesTokenBrokerTasks(data))
-	assert.False(t, usesTokenBrokerTasks(compiler.buildEvalsDecisionData(data)))
+	assert.NotEqual(t, tokenBrokerCopilotRequestOutput, compiler.buildEvalsDecisionData(data).apiKey)
 	assert.NotNil(t, data.SafeOutputs)
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)
@@ -492,6 +492,14 @@ func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 	assert.Contains(t, steps, "GH_AW_DECISIONS_API_KEY: "+tokenBrokerCopilotRequestOutput)
 	assert.Contains(t, strings.Join(job.Steps, ""), "name: Invalidate brokered Copilot credentials\n        if: always()")
 	assertTokenBrokerInvalidationLast(t, job)
+	data.Slices.Evals.Model = "codex/gpt-6-luna"
+	job, err = compiler.buildEvalsJob(data)
+	require.NoError(t, err)
+	require.NotNil(t, job)
+	assert.NotContains(t, job.Permissions, "id-token")
+	steps = strings.Join(job.Steps, "")
+	assert.Contains(t, steps, "GH_AW_DECISIONS_PROVIDER: openai")
+	assert.NotContains(t, steps, tokenBrokerURLEnv)
 }
 
 func assertTokenBrokerInvalidationLast(t *testing.T, job *Job) {

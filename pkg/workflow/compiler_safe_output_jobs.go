@@ -214,12 +214,12 @@ func (c *Compiler) addSafeOutputConclusionJobs(data *WorkflowData, jobName strin
 		if err := c.jobManager.AddJob(conclusionJob); err != nil {
 			return fmt.Errorf("failed to add conclusion job: %w", err)
 		}
-		customGradersJob, err := c.buildCustomGradersJob(data)
+		graders, err := c.newGraderJobInput(data)
 		if err != nil {
 			return err
 		}
-		if customGradersJob != nil {
-			if err := c.jobManager.AddJob(customGradersJob); err != nil {
+		if graders != nil {
+			if err := c.jobManager.AddJob(c.buildCustomGradersJob(graders)); err != nil {
 				return fmt.Errorf("failed to add custom graders job: %w", err)
 			}
 		}

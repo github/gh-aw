@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/goccy/go-yaml"
@@ -23,6 +24,54 @@ func evalsTestData() *WorkflowData {
 		{ID: "builds", Question: "Does it build?"},
 		{ID: "tests", Question: "Did tests pass?"},
 	}}}}
+}
+
+func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
+	compiler := NewCompiler()
+	data := evalsTestData()
+	graders, err := ParseGradersFromFrontmatter(map[string]any{"graders": map[string]any{
+		"custom-count": map[string]any{"script": "return 1"},
+	}})
+	require.NoError(t, err)
+	data.Slices.Graders = *graders
+	wantGrader, err := compiler.newGraderJobInput(data)
+	require.NoError(t, err)
+	require.NotNil(t, wantGrader)
+	wantDecisions := compiler.buildEvalsDecisionData(data)
+
+	data.EngineConfig = &EngineConfig{
+		ID: "claude", HarnessScript: "custom.cjs", HarnessMaxRetries: "7",
+		Env: map[string]string{"AGENT_AUTH": "${{ secrets.AGENT_AUTH }}"},
+	}
+	data.ParsedTools = &Tools{GitHub: &GitHubToolConfig{GitHubToken: "${{ secrets.WORKFLOW_AUTH }}"}}
+	data.Tools = map[string]any{"github": map[string]any{}}
+	data.ResolvedMCPServers = map[string]any{"private-server": map[string]any{"command": "custom-mcp"}}
+	data.Slices.Network.Allowed = []string{"agent.example.com"}
+	data.Slices.Sandbox.Agent = &AgentSandboxConfig{Mounts: []string{"/agent:/agent:ro"}}
+	data.Slices.Budgets.MaxTurns = "12"
+	data.Slices.SkipIfDecision.Questions = []string{"Skip the agent?"}
+	data.Slices.Observability.Endpoints = []observability.ResolvedEndpoint{{URL: "https://telemetry.example.com"}}
+	data.Slices.Observability.WorkloadIdentity = &observability.WorkloadIdentity{Provider: "azure", Audience: "agent-only"}
+	data.Environment = "production"
+	data.Permissions = "permissions:\n  issues: write"
+
+	run := newMainEngineRun(data)
+	assert.Contains(t, run.Tools, "github")
+	assert.Contains(t, run.MCPServers, "private-server")
+	assert.Equal(t, "7", run.HarnessMaxRetries)
+	assert.Contains(t, run.Network.Allowed, "agent.example.com")
+	assert.Contains(t, run.Sandbox.Agent.Mounts, "/agent:/agent:ro")
+	assert.Equal(t, "12", run.Budgets.MaxTurns)
+	assert.Contains(t, run.Env, "AGENT_AUTH")
+	assert.Equal(t, []string{"Skip the agent?"}, run.SkipQuestions)
+	assert.Equal(t, wantDecisions, compiler.buildEvalsDecisionData(data))
+	gotGrader, err := compiler.newGraderJobInput(data)
+	require.NoError(t, err)
+	assert.Equal(t, wantGrader, gotGrader)
+}
+
+func evalsDecisionSteps(c *Compiler, data *WorkflowData) []string {
+	return buildEvalsDecisionSteps(c.getCachedActionPin("actions/github-script", data), c.buildEvalsDecisionData(data))
 }
 
 func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
@@ -55,7 +104,7 @@ func TestEvalsDecisionsQuestionsAreYAMLData(t *testing.T) {
 		Env map[string]string `yaml:"env"`
 	}
 	compiler := NewCompiler()
-	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), "")), &steps))
+	require.NoError(t, yaml.Unmarshal([]byte(strings.Join(evalsDecisionSteps(compiler, data), "")), &steps))
 	require.Len(t, steps, 1)
 	var decoded []struct{ ID, Question string }
 	require.NoError(t, json.Unmarshal([]byte(steps[0].Env["GH_AW_EVALS_QUESTIONS"]), &decoded))
@@ -72,7 +121,7 @@ func TestEvalsDecisionsModelAndProvider(t *testing.T) {
 	t.Setenv(compilerenv.DefaultEvalsModel, "copilot/decision-model")
 	assert.Equal(t, "copilot/decision-model", compiler.resolveEvalsExecutionModel(data))
 	data.Slices.Evals.Model = "openai/gpt-6-luna"
-	steps := strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), "")
+	steps := strings.Join(evalsDecisionSteps(compiler, data), "")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_BASE_URL: https://api.openai.com/v1")
 	assert.Contains(t, steps, "GH_AW_DECISIONS_PROVIDER: openai")
 	assert.Contains(t, steps, `GH_AW_EVALS_MODEL: "openai/gpt-6-luna"`)
@@ -83,10 +132,10 @@ func TestEvalsDecisionsModelAndProvider(t *testing.T) {
 func TestEvalsDecisionsIndependentOfSandboxTopology(t *testing.T) {
 	compiler := NewCompiler()
 	data := evalsTestData()
-	expected := strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), "")
+	expected := strings.Join(evalsDecisionSteps(compiler, data), "")
 	data.Slices.Runner = runner.Config{Topology: runner.TopologyArcDind}
 	data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24.21.0"}}
-	assert.Equal(t, expected, strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), ""))
+	assert.Equal(t, expected, strings.Join(evalsDecisionSteps(compiler, data), ""))
 }
 
 func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
@@ -168,7 +217,7 @@ func TestEvalsDecisionsPermissions(t *testing.T) {
 	decisionsData := compiler.buildEvalsDecisionData(data)
 	permissions := compiler.buildEvalsJobPermissions(data, decisionsData)
 	assert.Contains(t, permissions, "copilot-requests: write")
-	assert.Contains(t, strings.Join(compiler.buildEvalsDecisionSteps(data, decisionsData), ""), "GH_AW_DECISIONS_API_KEY: ${{ github.token }}")
+	assert.Contains(t, strings.Join(evalsDecisionSteps(compiler, data), ""), "GH_AW_DECISIONS_API_KEY: ${{ github.token }}")
 	data.Slices.Evals.Model = "openai/gpt-6-luna"
 	permissions = compiler.buildEvalsJobPermissions(data, compiler.buildEvalsDecisionData(data))
 	assert.NotContains(t, permissions, "copilot-requests")

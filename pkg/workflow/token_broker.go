@@ -184,6 +184,10 @@ func (c *Compiler) buildTokenBrokerRequestStep(data *WorkflowData, condition str
 	if !usesTokenBrokerInference(data) {
 		return nil
 	}
+	return renderTokenBrokerRequestStep(c.getCachedActionPin("actions/github-script", data), condition)
+}
+
+func renderTokenBrokerRequestStep(scriptPin, condition string) []string {
 	var step []string
 	step = append(step,
 		"      - name: Request brokered Copilot inference credential\n",
@@ -193,7 +197,7 @@ func (c *Compiler) buildTokenBrokerRequestStep(data *WorkflowData, condition str
 		step = append(step, "        if: "+condition+"\n")
 	}
 	step = append(step,
-		"        uses: "+c.getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+scriptPin+"\n",
 		"        env:\n",
 		"          "+tokenBrokerURLEnv+": "+tokenBrokerURLExpression+"\n",
 		"        with:\n",
@@ -212,14 +216,18 @@ func (c *Compiler) buildTokenBrokerInvalidationStep(data *WorkflowData) []string
 }
 
 func (c *Compiler) buildBrokerInvalidationStep(data *WorkflowData) []string {
+	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), usesTokenBrokerGitHubTool(data) || usesTokenBrokerSafeOutputs(data))
+}
+
+func renderBrokerInvalidationStep(scriptPin string, includesGitHubApp bool) []string {
 	name := "Invalidate brokered Copilot credentials"
-	if usesTokenBrokerGitHubTool(data) || usesTokenBrokerSafeOutputs(data) {
+	if includesGitHubApp {
 		name = "Invalidate brokered credentials"
 	}
 	return []string{
 		"      - name: " + name + "\n",
 		"        if: always()\n",
-		"        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n",
+		"        uses: " + scriptPin + "\n",
 		"        env:\n",
 		"          " + tokenBrokerURLEnv + ": " + tokenBrokerURLExpression + "\n",
 		"        with:\n",

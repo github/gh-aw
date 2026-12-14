@@ -77,7 +77,9 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	}
 
 	permissions := c.buildEvalsJobPermissions(data, decisionsData)
-	steps = append(steps, c.buildTokenBrokerInvalidationStep(decisionsData)...)
+	if decisionsData.apiKey == tokenBrokerCopilotRequestOutput {
+		steps = append(steps, renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), false)...)
+	}
 
 	job := &Job{
 		Name:        string(constants.EvalsJobName),
@@ -123,17 +125,12 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 	return append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 }
 
-func (c *Compiler) buildEvalsJobPermissions(data, decisionsData *WorkflowData) string {
-	brokeredInference := usesTokenBrokerInference(decisionsData)
-	copilotRequestsEnabled := decisionsData.AI == "copilot" && c.cachedPermissions(data).HasCopilotRequestsWrite() && !brokeredInference
+func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData, input DecisionsInput) string {
 	perms := NewPermissionsContentsRead()
-	if copilotRequestsEnabled {
+	if input.apiKey == decisionsGitHubToken {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
 	}
-	if brokeredInference {
-		perms.Set(PermissionIdToken, PermissionWrite)
-	}
-	if hasOTLPGitHubOIDCAuth(data) {
+	if input.apiKey == tokenBrokerCopilotRequestOutput || hasOTLPGitHubOIDCAuth(data) {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
 	return perms.RenderToYAML()
