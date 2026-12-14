@@ -290,7 +290,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 	// awmg-mcpg topology hostname is already in the firewall allowlist.
 	hostDomain := domain
 	isolated := isAWFNetworkIsolationEnabled(workflowData)
-	if (domain == "host.docker.internal" || isolated) && !(isolated && engine.GetCapabilities().MCPGatewayTopologyHost) {
+	if (domain == "host.docker.internal" || isolated) && !(isolated && builtinEngineCapabilities(engine.GetID()).MCPGatewayTopologyHost) {
 		hostDomain = "localhost"
 	}
 	yaml.WriteString("          export MCP_GATEWAY_HOST_DOMAIN=\"" + hostDomain + "\"\n")
@@ -434,7 +434,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 }
 
 func needsRemoteGitHubTokenAlias(engine CodingAgentEngine, hasGitHub bool, githubTool map[string]any) bool {
-	return hasGitHub && getGitHubType(githubTool) == GitHubMCPModeRemote && engine.GetCapabilities().RemoteGitHubTokenAlias
+	return hasGitHub && getGitHubType(githubTool) == GitHubMCPModeRemote && builtinEngineCapabilities(engine.GetID()).RemoteGitHubTokenAlias
 }
 
 // buildMCPGatewayContainerCommandOptions holds configuration for buildMCPGatewayContainerCommand.

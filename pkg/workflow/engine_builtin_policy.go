@@ -54,6 +54,15 @@ func builtinEngine(id string) CodingAgentEngine {
 	return GetGlobalEngineRegistry().engines[id]
 }
 
+// Gateway setup follows the exact engine ID, not an imported replacement's
+// adapter. These capabilities cannot be enabled by declarative frontmatter.
+func builtinEngineCapabilities(id string) EngineCapabilities {
+	if engine := builtinEngine(id); engine != nil {
+		return engine.GetCapabilities()
+	}
+	return EngineCapabilities{}
+}
+
 var builtinEnginePolicies = map[string]builtinEnginePolicy{
 	"copilot": {
 		harness:  NewCopilotEngine().GetHarnessScriptName(),
