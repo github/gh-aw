@@ -28,6 +28,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Model: "detector-model"}},
 					Tools: &ToolsConfig{
 						GitHub:             &GitHubToolConfig{},
+						Custom:             map[string]MCPServerConfig{"private": {Command: "private-mcp"}},
 						resolvedMCPServers: map[string]*MCPServerConfig{"private": {Command: "private-mcp"}},
 					},
 				}
@@ -53,6 +54,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				assert.NotContains(t, run.Slices.Sandbox.Agent.Mounts, "/agent:/agent:rw")
 				assert.Empty(t, run.SkipQuestions)
 				assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.engineVisibleTools())
+				assert.Empty(t, run.Tools.resolvedMCPServers)
 				if engine.GetID() == "copilot" {
 					require.Equal(t, []string{"agent-model"}, run.Slices.ModelPolicy.Aliases["private-model"])
 					run.Slices.ModelPolicy.Aliases["private-model"][0] = "changed"
