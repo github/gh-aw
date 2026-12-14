@@ -728,6 +728,7 @@ At compile time, an implementation MUST:
 - **V-MAF-010**: Detect and report all circular alias references using the DFS algorithm described in Section 8.6.1. Compilation MUST be aborted on any detected cycle.
 - **V-MAF-011**: Emit a warning for unrecognized parameter keys (after applying Section 6 known parameters).
 - **V-MAF-012**: Emit a warning when `effort` is attached to a model known not to support extended reasoning.
+- For `engine.fallback-models`, a primary size alias with an unchanged built-in chain resolves within the configured provider. Its other vendor patterns do not request additional providers. Overrides and retry entries remain subject to same-provider validation.
 - **V-MAF-014**: During `engine.fallback-models` validation, treat an unshadowed automatic primary (`auto`, `copilot/auto`, `github-copilot/auto`, with or without query parameters such as `?effort=...`) as belonging to the resolved backend without expanding it through built-in multi-provider chains (such as `large`), and reject any automatic retry entry (`auto` or `<provider>/auto`, with or without query parameters) independently of the built-in alias table.
 
 At runtime, an implementation MUST:

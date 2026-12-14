@@ -175,7 +175,7 @@ func implicitRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCach
 		if len(admitted) >= remaining {
 			break
 		}
-		if !(autoEnabled && isMatchingAutoSubagentModel(agent.model, provider)) && sizeAliasMode(data, agent.model) == "" {
+		if !(autoEnabled && isMatchingAutoSubagentModel(agent.model, provider)) && routableSizeAlias(data, agent.model) == "" {
 			continue
 		}
 		if !isValidRoutedSubAgentRole(agent.role) || roleCounts[agent.role] > 1 || !hasRoutedSubAgentPrompt(agent, data.EngineConfig.ID) {

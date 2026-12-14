@@ -27,11 +27,7 @@ var modelRouterValueLog = logger.New("workflow:model_router_value")
 // routerModelGoal is the routing goal every router value uses.
 const routerModelGoal = "cost"
 
-func sizeAliasMode(data *EngineRun, model string) string {
-	if data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled || len(data.EngineConfig.FallbackModels) > 0 ||
-		data.Slices.ModelPolicy.HasCustomAlias(model) || enclavesEnabled(data) {
-		return ""
-	}
+func sizeAliasMode(model string) string {
 	switch model {
 	case "small":
 		return "economy"
@@ -44,9 +40,18 @@ func sizeAliasMode(data *EngineRun, model string) string {
 	}
 }
 
+func routableSizeAlias(data *EngineRun, model string) string {
+	mode := sizeAliasMode(model)
+	if mode == "" || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled || len(data.EngineConfig.FallbackModels) > 0 ||
+		data.Slices.ModelPolicy.HasCustomAlias(model) || enclavesEnabled(data) {
+		return ""
+	}
+	return mode
+}
+
 func (c *Compiler) applySizeAliasRouting(data *WorkflowData) {
 	run := engineSettings(data)
-	mode := sizeAliasMode(run, data.Model)
+	mode := routableSizeAlias(run, data.Model)
 	if mode == "" || isModelRoutingEnabled(run) {
 		return
 	}
