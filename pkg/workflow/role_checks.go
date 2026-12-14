@@ -75,7 +75,7 @@ func (c *Compiler) needsRoleCheck(data *WorkflowData, frontmatter map[string]any
 	}
 
 	// Command workflows always need permission checks
-	if len(data.Command) > 0 {
+	if data.Slices.Commands.Slash.Enabled() {
 		roleLog.Print("Role check needed: command workflow")
 		return true
 	}

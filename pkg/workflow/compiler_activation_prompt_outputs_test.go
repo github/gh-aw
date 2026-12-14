@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,7 +15,11 @@ func TestActivationPromptUsesLocalOutputBindings(t *testing.T) {
 		t.Run(map[bool]string{false: "retain label", true: "remove label"}[removeLabel], func(t *testing.T) {
 			data := &WorkflowData{
 				Name: "Label prompt", MainWorkflowMarkdown: "${{ needs.activation.outputs.label_command }}",
-				LabelCommand: []string{"review"}, LabelCommandRemoveLabel: removeLabel,
+				Slices: FeatureSlices{
+					Commands: commands.Config{
+						Label: commands.LabelConfig{Names: []string{"review"}, RemoveLabel: removeLabel},
+					},
+				},
 			}
 			job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)

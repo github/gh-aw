@@ -111,9 +111,9 @@ Check the triggering item.
 					},
 				}
 				if tt.slash {
-					workflow.Command, workflow.CommandCentralized = []string{"check"}, true
+					workflow.Slices.Commands.Slash.Names, workflow.Slices.Commands.Slash.Centralized = []string{"check"}, true
 				} else {
-					workflow.LabelCommand, workflow.LabelCommandDecentralized = []string{"check"}, true
+					workflow.Slices.Commands.Label.Names, workflow.Slices.Commands.Label.Decentralized = []string{"check"}, true
 				}
 				slashRoutes, labelRoutes, _ := collectCentralCommandRoutes([]*WorkflowData{workflow})
 				routes := slashRoutes["check"]

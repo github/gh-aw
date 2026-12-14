@@ -106,11 +106,11 @@ func newActivationBuildContext(data *WorkflowData, preActivationJobCreated bool,
 		reactionPullRequests:   data.Slices.ActivationFeedback.Reaction.IncludesPullRequests(),
 		reactionDiscussions:    data.Slices.ActivationFeedback.Reaction.IncludesDiscussions(),
 		hasStatusComment:       data.Slices.ActivationFeedback.StatusComment.Started(),
-		hasLabelCommand:        len(data.LabelCommand) > 0,
-		filteredLabelEvents:    FilterLabelCommandEvents(data.LabelCommandEvents),
+		hasLabelCommand:        data.Slices.Commands.Label.Enabled(),
+		filteredLabelEvents:    FilterLabelCommandEvents(data.Slices.Commands.Label.Events),
 		needsAppTokenForAccess: data.Slices.ActivationCredentials.GitHubApp != nil && data.Slices.ActivationChecks.StaleCheckEnabled(),
 	}
-	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.LabelCommandRemoveLabel
+	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.Slices.Commands.Label.RemoveLabel
 	return ctx
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
@@ -17,7 +18,11 @@ func TestCommentMemoryWorkflowConcurrencyNoCancellation(t *testing.T) {
 		data := &WorkflowData{
 			On:                  "on:\n  pull_request:",
 			CommentMemoryConfig: &CommentMemoryConfig{},
-			CommandOtherEvents:  map[string]any{"pull_request": nil},
+			Slices: FeatureSlices{
+				Commands: commands.Config{
+					Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
+				},
+			},
 		}
 		config := GenerateConcurrencyConfig(data, command)
 		if strings.Contains(config, "cancel-in-progress:") || !strings.Contains(config, "queue: max") {
@@ -238,7 +243,11 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
   pull_request:
     types: [opened, synchronize]
   workflow_dispatch:`,
-				CommandOtherEvents: map[string]any{"pull_request": nil},
+				Slices: FeatureSlices{
+					Commands: commands.Config{
+						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
+					},
+				},
 			},
 			isAliasTrigger: true,
 			expected: `concurrency:
@@ -249,9 +258,13 @@ func TestGenerateConcurrencyConfig(t *testing.T) {
 		{
 			name: "Mixed command and PR workflow can disable queue max",
 			workflowData: &WorkflowData{
-				On:                 "on:\n  pull_request:\n  workflow_dispatch:",
-				CommandOtherEvents: map[string]any{"pull_request": nil},
-				Slices:             FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"group-concurrency-queue": false}}},
+				On: "on:\n  pull_request:\n  workflow_dispatch:",
+				Slices: FeatureSlices{
+					Commands: commands.Config{
+						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
+					},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"group-concurrency-queue": false}},
+				},
 			},
 			isAliasTrigger: true,
 			expected: `concurrency:
@@ -1226,7 +1239,11 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 				On: `on:
   pull_request:
     types: [opened, synchronize]`,
-				CommandOtherEvents: map[string]any{"pull_request": nil},
+				Slices: FeatureSlices{
+					Commands: commands.Config{
+						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
+					},
+				},
 			},
 			isAliasTrigger: true,
 			expected:       true,
@@ -1250,7 +1267,11 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
   pull_request_review_comment:
   pull_request_target:
   workflow_dispatch:`,
-				CommandOtherEvents: map[string]any{"pull_request_review_comment": nil, "pull_request_target": nil},
+				Slices: FeatureSlices{
+					Commands: commands.Config{
+						Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request_review_comment": nil, "pull_request_target": nil}},
+					},
+				},
 			},
 			isAliasTrigger: true,
 			expected:       false,
@@ -1259,8 +1280,12 @@ func TestShouldEnableCancelInProgress(t *testing.T) {
 		{
 			name: "Label command with explicit PR trigger should enable cancellation",
 			workflowData: &WorkflowData{
-				On:                      "on:\n  pull_request:",
-				LabelCommandOtherEvents: map[string]any{"pull_request": nil},
+				On: "on:\n  pull_request:",
+				Slices: FeatureSlices{
+					Commands: commands.Config{
+						Label: commands.LabelConfig{OtherEvents: map[string]any{"pull_request": nil}},
+					},
+				},
 			},
 			isAliasTrigger: true,
 			expected:       true,
@@ -1564,8 +1589,10 @@ func TestHasBotSelfCancelRisk(t *testing.T) {
 		{
 			name: "command trigger with github-app is at risk",
 			workflowData: &WorkflowData{
-				On:          `on:`,
-				Command:     []string{"test-bot"},
+				On: `on:`,
+				Slices: FeatureSlices{
+					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}},
+				},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			expected:    true,
@@ -1671,8 +1698,10 @@ func TestBotActorIsolationInConcurrencyKeys(t *testing.T) {
 		{
 			name: "command trigger with github-app gets bot-actor isolation",
 			workflowData: &WorkflowData{
-				On:          `on:`,
-				Command:     []string{"test-bot"},
+				On: `on:`,
+				Slices: FeatureSlices{
+					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test-bot"}}},
+				},
 				SafeOutputs: &SafeOutputsConfig{GitHubApp: appConfig},
 			},
 			isAliasTrigger: true,

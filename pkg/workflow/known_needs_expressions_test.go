@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,7 +39,9 @@ func TestGenerateKnownNeedsExpressions(t *testing.T) {
 		{
 			name: "pre_activation with command - includes matched_command",
 			data: &WorkflowData{
-				Command: []string{"/bot"},
+				Slices: FeatureSlices{
+					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"/bot"}}},
+				},
 			},
 			preActivationJobCreated: true,
 			expectedMinCount:        2, // activated + matched_command

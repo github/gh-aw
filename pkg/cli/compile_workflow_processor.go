@@ -286,7 +286,7 @@ func extractSafeOutputLabels(data *workflow.WorkflowData) []string {
 		}
 	}
 
-	for _, l := range data.LabelCommand {
+	for _, l := range data.Slices.Commands.Label.Names {
 		addLabel(l)
 	}
 
