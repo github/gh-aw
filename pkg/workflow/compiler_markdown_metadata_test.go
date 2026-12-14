@@ -155,11 +155,25 @@ func TestCompilerEmbedsPiRuntimeImportSkillDescription(t *testing.T) {
 
 func TestCompilerEmbedsLargeActivationMarkdownMetadata(t *testing.T) {
 	var content strings.Builder
-	content.WriteString("---\non: workflow_dispatch\nstrict: false\nengine: copilot\n---\n# Work\n\n")
+	content.WriteString(`---
+on: workflow_dispatch
+strict: false
+engine: copilot
+jobs:
+  activation:
+    steps:
+      - name: Write activation metadata chunk 1
+        run: echo authored
+---
+# Work
+
+`)
 	for i := range 200 {
 		fmt.Fprintf(&content, "## agent: reader-%d\n---\nmodel: model-%d-%s\ntools: [Read]\n---\nRead files.\n## end agent: reader-%d\n\n", i, i, strings.Repeat("é", 300), i)
 	}
 	generated, _, env := compileActivationMetadataWorkflow(t, content.String())
+	require.Contains(t, generated, "echo authored")
+	require.Contains(t, generated, "      - name: Write activation metadata chunk 1\n        shell: bash\n        run: |\n          printf ")
 	require.NoError(t, NewCompiler().validateExpressionSizes(generated))
 	require.NotContains(t, env, "GH_AW_INFO_MARKDOWN_METADATA")
 	require.Equal(t, "${{ runner.temp }}/gh-aw-markdown-metadata.json", env["GH_AW_INFO_MARKDOWN_METADATA_FILE"])
@@ -220,6 +234,43 @@ func TestCompilerActivationMarkdownMetadataQuoting(t *testing.T) {
 		require.NoError(t, json.Unmarshal(catalog.Records[0].Value, &value))
 		require.Equal(t, model, value.Model)
 	})
+}
+
+func TestActivationMetadataUsesCompilerSlotAfterPreSteps(t *testing.T) {
+	compiler := NewCompiler()
+	const header = "      - id: generate_aw_info\n        name: Run info\n        env:\n"
+	job := &Job{
+		Name: "activation",
+		Steps: []string{
+			"      - name: Setup\n        id: setup\n        run: echo setup\n",
+			header + "          ENGINE: copilot\n        run: echo info\n",
+		},
+		stepSlots: []jobStepSlot{{name: activationRunInfoSlot, before: 1, envStart: len(header)}},
+	}
+	require.NoError(t, compiler.jobManager.AddJob(job))
+	const authored = "      - name: Lookalike\n        id: generate_aw_info\n        env:\n          USER: authored\n        run: echo authored\n"
+	job.insertPreStepsAtEarliestBoundary([]string{authored}, false)
+	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{{Value: json.RawMessage(`{"model":"small"}`)}}}
+	require.NoError(t, compiler.embedActivationMarkdownMetadata(catalog))
+	require.Equal(t, authored, job.Steps[1])
+	require.Contains(t, job.Steps[2], "          GH_AW_INFO_MARKDOWN_METADATA: '")
+}
+
+func TestActivationMetadataChunkPreservesUsesText(t *testing.T) {
+	compiler := NewCompiler()
+	job, err := compiler.buildActivationJob(&WorkflowData{Name: "Test", MarkdownContent: "# Work"}, false, "", "test.lock.yml")
+	require.NoError(t, err)
+	require.NoError(t, compiler.jobManager.AddJob(job))
+	value := json.RawMessage(`{"description":"See # example uses: ","model":"` + strings.Repeat("x", activationMetadataChunkSize) + `"}`)
+	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{{Value: value}}}
+	require.NoError(t, compiler.embedActivationMarkdownMetadata(catalog))
+	runInfo := job.Steps[job.stepSlot(activationRunInfoSlot).before]
+	require.Contains(t, runInfo, "GH_AW_INFO_MARKDOWN_METADATA_FILE")
+	require.Contains(t, runInfo, "GH_AW_INFO_ENGINE_ID", "augmentation must see run info as a single step")
+	payload := executeActivationMetadataChunks(t, "jobs:\n  activation:\n    steps:\n"+strings.Join(job.Steps, ""), t.TempDir())
+	expected, err := json.Marshal(catalog)
+	require.NoError(t, err)
+	require.Equal(t, expected, payload)
 }
 
 func TestCompilerActivationMarkdownMetadataErrors(t *testing.T) {

@@ -1016,7 +1016,9 @@ func TestInsertSetupStepsAtStartCustomJobs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := insertSetupStepsAtStart(tt.steps, tt.setupSteps)
+			job := Job{Steps: tt.steps}
+			job.insertLegacySteps(0, tt.setupSteps)
+			result := job.Steps
 			if len(tt.setupSteps) == 0 {
 				assert.Equal(t, tt.steps, result)
 				return
@@ -1081,7 +1083,9 @@ func TestInsertPreStepsAtEarliestBoundary(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := insertPreStepsAtEarliestBoundary(tt.steps, tt.preSteps, false)
+			job := Job{Steps: tt.steps}
+			job.insertPreStepsAtEarliestBoundary(tt.preSteps, false)
+			result := job.Steps
 			assert.Len(t, result, tt.expectedLength)
 			for _, expected := range tt.expectContains {
 				assert.Contains(t, result, expected)
@@ -1104,7 +1108,9 @@ func TestInsertActivationStepsBeforeArtifactStaging(t *testing.T) {
 		"        run: echo squad\n",
 	}
 
-	result := insertActivationStepsBeforeArtifactStaging(string(constants.ActivationJobName), steps, activationSteps)
+	job := Job{Name: string(constants.ActivationJobName), Steps: steps}
+	job.insertActivationStepsBeforeArtifactStaging(activationSteps)
+	result := job.Steps
 
 	squadIndex := indexOfStep(result, "Initialize Squad team")
 	stageIndex := indexOfStep(result, "Stage ambient folders for activation artifact")
