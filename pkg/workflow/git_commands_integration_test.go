@@ -215,7 +215,7 @@ func (c *Compiler) parseWorkflowMarkdownContentWithToolsString(content string) (
 		SafeOutputs:  safeOutputs,
 		EngineConfig: &EngineConfig{ID: "claude"},
 	}
-	allowedToolsStr := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(topTools, safeOutputs, cacheMemoryConfig, nil, nil, nil, false)
+	allowedToolsStr := engine.computeAllowedClaudeToolsStringWithDynamicWorkflows(topTools, safeOutputs != nil, cacheMemoryConfig, nil, nil, nil, false)
 
 	return workflowData, allowedToolsStr, nil
 }

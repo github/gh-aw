@@ -129,7 +129,7 @@ func (c *Compiler) parseCopilotWorkflowMarkdownContentWithToolArgs(content strin
 		SafeOutputs:  safeOutputs,
 		EngineConfig: &EngineConfig{ID: "copilot"},
 	}
-	allowedToolArgs := engine.computeCopilotToolArguments(workflowData)
+	allowedToolArgs := engine.computeCopilotToolArguments(NewMainEngineRun(workflowData))
 
 	return workflowData, allowedToolArgs, nil
 }
