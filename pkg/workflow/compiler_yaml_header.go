@@ -98,8 +98,8 @@ func (c *Compiler) generateLockMetadataHeader(yaml *strings.Builder, data *Workf
 		}
 		agentInfo.EngineVersions = c.collectEngineVersionsForMetadata(data)
 		agentInfo.AgentImageRunner = data.AgentImageRunner
-		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.effectiveStrictMode(data.RawFrontmatter), agentInfo)
-		metadata.Docs = data.Docs
+		metadata := GenerateLockMetadata(LockHashInfo{FrontmatterHash: frontmatterHash, BodyHash: bodyHash}, data.Slices.RunGating.StopTime, c.workflowStrict(data), agentInfo)
+		metadata.Docs = data.Slices.WorkflowPolicy.Docs
 		metadata.DryRun = data.DryRun
 		if metadata.CompilerVersion == "" && c.GetActionTag() != "" {
 			metadata.CompilerVersion = c.GetVersion()
@@ -239,7 +239,7 @@ func generateSourceHeader(yaml *strings.Builder, data *WorkflowData) {
 	}
 
 	// Add inlined-imports comment to indicate the field was used at compile time
-	if data.InlinedImports {
+	if data.Slices.WorkflowPolicy.InlinedImports {
 		yaml.WriteString("#\n")
 		yaml.WriteString("# inlined-imports: true\n")
 	}

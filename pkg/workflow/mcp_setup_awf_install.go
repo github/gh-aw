@@ -50,10 +50,10 @@ func resolveAgenticWorkflowsCLIVersion(c *Compiler, workflowData *WorkflowData) 
 }
 
 func getActionTagFromFeatures(workflowData *WorkflowData) string {
-	if workflowData == nil || workflowData.Features == nil {
+	if workflowData == nil || workflowData.Slices.WorkflowPolicy.Features == nil {
 		return ""
 	}
-	actionTagVal, exists := workflowData.Features["action-tag"]
+	actionTagVal, exists := workflowData.Slices.WorkflowPolicy.Features["action-tag"]
 	if !exists {
 		return ""
 	}

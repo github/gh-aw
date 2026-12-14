@@ -64,10 +64,8 @@ type FrontmatterConfig struct {
 	TrackerID                   string                       `json:"tracker-id,omitempty"`
 	ThreatDetectionSuppressions []ThreatDetectionSuppression `json:"threat-detection-suppress,omitempty"`
 	TimeoutMinutes              *TemplatableInt32            `json:"timeout-minutes,omitempty"`
-	Strict                      *bool                        `json:"strict,omitempty"`  // Pointer to distinguish unset from false
 	Private                     *bool                        `json:"private,omitempty"` // If true, workflow cannot be added to other repositories
 	Labels                      []string                     `json:"labels,omitempty"`
-	GitHubApp                   *GitHubAppConfig             `json:"github-app,omitempty"`
 
 	// Configuration sections - using strongly-typed structs
 	RuntimesTyped *RuntimesConfig `json:"-"`                  // New typed field (not in JSON to avoid conflict)
@@ -77,9 +75,8 @@ type FrontmatterConfig struct {
 	On map[string]any `json:"on,omitempty"` // Complex trigger config with many variants (too dynamic to type)
 	If string         `json:"if,omitempty"`
 
-	// Feature flags and other settings
-	Features map[string]any `json:"features,omitempty"` // Dynamic feature flags
-	Secrets  map[string]any `json:"secrets,omitempty"`
+	// Secrets
+	Secrets map[string]any `json:"secrets,omitempty"`
 
 	// Workflow execution settings
 	RunName     string         `json:"run-name,omitempty"`
@@ -87,10 +84,9 @@ type FrontmatterConfig struct {
 	Container   map[string]any `json:"container,omitempty"`
 
 	// Import and inclusion
-	Imports        any            `json:"imports,omitempty"`         // Can be string or array
-	ImportSchema   map[string]any `json:"import-schema,omitempty"`   // Schema for validating 'with' values when this workflow is imported
-	InlinedImports bool           `json:"inlined-imports,omitempty"` // If true, inline all imports at compile time instead of using runtime-import macros
-	Resources      []string       `json:"resources,omitempty"`       // Additional workflow .md or action .yml files to fetch alongside this workflow
+	Imports      any            `json:"imports,omitempty"`       // Can be string or array
+	ImportSchema map[string]any `json:"import-schema,omitempty"` // Schema for validating 'with' values when this workflow is imported
+	Resources    []string       `json:"resources,omitempty"`     // Additional workflow .md or action .yml files to fetch alongside this workflow
 
 	// Metadata
 	Metadata map[string]string `json:"metadata,omitempty"` // Custom metadata key-value pairs

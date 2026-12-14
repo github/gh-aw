@@ -212,7 +212,7 @@ func warnGitHubAppPermissionsUnsupportedContexts(workflowData *WorkflowData) {
 	}
 	unsupported := []context{
 		{"on.github-app", workflowData.Slices.ActivationCredentials.GitHubApp},
-		{"github-app (top-level fallback)", workflowData.TopLevelGitHubApp},
+		{"github-app (top-level fallback)", workflowData.Slices.WorkflowPolicy.GitHubApp},
 	}
 	for _, ctx := range unsupported {
 		if ctx.app != nil && len(ctx.app.Permissions) > 0 {

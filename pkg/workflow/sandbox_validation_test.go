@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -199,12 +200,10 @@ func TestValidateSandboxConfigRejectsCodexCopilotWithoutAgentSandbox(t *testing.
 	workflowData := &WorkflowData{
 		Model:        "copilot/auto",
 		EngineConfig: &EngineConfig{ID: "codex"},
-		Features: map[string]any{
-			"dangerously-disable-sandbox-agent": true,
+		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{Disabled: true},
-		}},
 	}
 
 	err := validateSandboxConfig(workflowData)

@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -433,7 +434,7 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 					"bash": []any{"echo"},
 				},
 				SafeOutputs: tt.safeOutputs,
-				Features:    tt.features,
+				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
 
 			engine, err := GetGlobalEngineRegistry().GetEngine("copilot")

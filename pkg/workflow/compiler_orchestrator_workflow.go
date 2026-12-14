@@ -118,6 +118,14 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 			return err
 		}
 	}
+	workflowPolicy, err := c.resolveWorkflowPolicy(ctx.frontmatter.Frontmatter, engineSetup.importsResult)
+	if err != nil {
+		var fcErr *frontmatterConfigError
+		if errors.As(err, &fcErr) {
+			return formatFrontmatterConfigError(ctx, fcErr)
+		}
+		return c.formatToolsProcessingError(ctx.cleanPath, err)
+	}
 	toolsResult, err := c.processToolsAndMarkdown(
 		ctx.frontmatter,
 		ctx.cleanPath,
@@ -125,6 +133,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 		engineSetup.agenticEngine,
 		engineSetup.engineSetting,
 		engineSetup.importsResult,
+		workflowPolicy.InlinedImports,
 	)
 	if err != nil {
 		var fcErr *frontmatterConfigError
@@ -135,7 +144,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	}
 	ctx.engineSetup = engineSetup
 	ctx.toolsResult = toolsResult
-	ctx.workflowData, err = c.buildInitialWorkflowData(ctx.frontmatter, toolsResult, engineSetup, engineSetup.importsResult)
+	ctx.workflowData, err = c.buildInitialWorkflowData(ctx.frontmatter, toolsResult, engineSetup, engineSetup.importsResult, workflowPolicy)
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
@@ -284,7 +293,7 @@ func (c *Compiler) validateWorkflowEngineSettings(cleanPath string, workflowData
 }
 
 func (c *Compiler) validateWorkflowToolConfigurations(ctx *workflowBuildContext) error {
-	if ctx.workflowData.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
+	if ctx.workflowData.Slices.WorkflowPolicy.InlinedImports && ctx.engineSetup.importsResult.AgentFile != "" {
 		return formatCompilerError(ctx.cleanPath, "error",
 			fmt.Sprintf("inlined-imports cannot be used with agent file imports: '%s'. "+
 				"Agent files require runtime access and will not be resolved without sources. "+
@@ -458,7 +467,7 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 		return err
 	}
 	if frontmatterDeclaresImports(frontmatter) {
-		if err := c.withEffectiveStrictMode(frontmatter, func() error {
+		if err := c.withStrictMode(workflowData.Slices.WorkflowPolicy.Strict(), func() error {
 			return c.validateEnvSecretsSection(map[string]any{"env": mergedEnvMap}, "env", nil)
 		}); err != nil {
 			return err
@@ -575,16 +584,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 		workflowData.SafeOutputs = &SafeOutputsConfig{}
 	}
 
-	// Force-disable threat detection when samples replay is active. This mirrors the
-	// force-disable in extractSafeOutputsConfig, but is re-applied here because
-	// workflowData.UseSamples can become true only after imported `features.samples: true`
-	// is resolved by the workflow policy slice, which happens after the main
-	// frontmatter's safe-outputs were first extracted.
-	if workflowData.UseSamples && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
-		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled (via imports)")
-		workflowData.SafeOutputs.ThreatDetection = nil
-	}
-
 	// Apply default threat detection when safe-outputs came entirely from imports/includes
 	// (i.e. the main frontmatter has no safe-outputs: section). In this case the merge
 	// produces a non-nil SafeOutputs but leaves ThreatDetection nil, which would suppress
@@ -596,6 +595,13 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 			orchestratorWorkflowLog.Print("Applying default threat-detection for safe-outputs assembled from imports/includes")
 			workflowData.SafeOutputs.ThreatDetection = &ThreatDetectionConfig{}
 		}
+	}
+
+	// Force-disable threat detection when samples replay is active (including when
+	// safe-outputs or features.samples came from imports/includes).
+	if workflowData.Slices.WorkflowPolicy.UseSamples && workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
+		orchestratorWorkflowLog.Print("Disabling threat-detection because samples replay is enabled")
+		workflowData.SafeOutputs.ThreatDetection = nil
 	}
 
 	// Auto-inject create-issues if safe-outputs is configured but has no non-builtin outputs.

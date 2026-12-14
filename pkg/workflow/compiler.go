@@ -102,9 +102,12 @@ func (c *Compiler) resetForParse(markdownPath string) {
 func (c *Compiler) resetForCompile(workflowData *WorkflowData, markdownPath string) {
 	c.ensureSharedActionCacheAndResolver()
 	c.markdownPath = markdownPath
+	policyOptions := c.workflowPolicyOptions()
+	forceStrict := policyOptions.CLIStrict || policyOptions.RepoStrict
 	c.compileState = compileState{
 		active:          true,
 		compiledVersion: GetCompiledVersionForEmission(c.version),
+		forceStrict:     &forceStrict,
 	}
 	c.stepOrderTracker = NewStepOrderTracker()
 	c.wildcardAppTokenSteps = nil
@@ -375,7 +378,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 	}
 
 	if needsAppTokenCheck {
-		if err := c.validateAppTokenPermissions(parsedWorkflow, c.effectiveStrictMode(workflowData.RawFrontmatter), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
+		if err := c.validateAppTokenPermissions(parsedWorkflow, c.workflowStrict(workflowData), len(workflowData.Connectors.WebhookSubscriptions) > 0); err != nil {
 			return "", nil, nil, formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
@@ -684,7 +687,7 @@ func (c *Compiler) compileWorkflowDataWithResult(workflowData *WorkflowData, mar
 	// CompileWorkflowData is also a public entry point, so enforce the
 	// strict-mode sandbox restriction here rather than relying on the
 	// orchestrator path to validate it.
-	if err := c.withEffectiveStrictMode(workflowData.RawFrontmatter, func() error {
+	if err := c.withStrictMode(c.workflowStrict(workflowData), func() error {
 		return c.validateStrictFirewall("", nil, &workflowData.Slices.Sandbox)
 	}); err != nil {
 		return nil, formatCompilerError(markdownPath, "error", err.Error(), err)

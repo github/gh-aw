@@ -20,12 +20,12 @@ func systemPromptMode(data *WorkflowData) string {
 	if data == nil {
 		return ""
 	}
-	mode, _ := data.Features[systemPromptFeature].(string)
+	mode, _ := data.Slices.WorkflowPolicy.Features[systemPromptFeature].(string)
 	return mode
 }
 
 func validateSystemPromptMode(data *WorkflowData) error {
-	if _, configured := data.Features[systemPromptFeature]; !configured {
+	if _, configured := data.Slices.WorkflowPolicy.Features[systemPromptFeature]; !configured {
 		return nil
 	}
 	mode := systemPromptMode(data)
@@ -58,7 +58,7 @@ func lazySystemPromptSupported(data *WorkflowData) bool {
 		engine.Driver != "" || engine.InlineDriver != nil || engine.HarnessScript != "" ||
 		engine.Durable != nil || engine.Version != "" || engine.Agent != "" ||
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0 ||
-		data.UseSamples || data.IsDetectionRun || enclavesEnabled(data) ||
+		data.Slices.WorkflowPolicy.UseSamples || data.IsDetectionRun || enclavesEnabled(data) ||
 		!isFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
 		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.BashDisabled {
@@ -96,7 +96,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 		return "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"
 	case len(data.Plugins)+len(ambientFolders(data))+len(data.Skills)+len(data.SkillReferences) != 0:
 		return "plugins, ambient folders, and external skills are unsupported"
-	case data.UseSamples || data.IsDetectionRun:
+	case data.Slices.WorkflowPolicy.UseSamples || data.IsDetectionRun:
 		return "sample and detection jobs are unsupported"
 	case isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data):
 		return "requires XPIA prompt protection"

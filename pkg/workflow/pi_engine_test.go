@@ -11,15 +11,18 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestPiSystemPromptSetupFailsClosed(t *testing.T) {
 	data := &WorkflowData{
-		Features:     map[string]any{"system-prompt": "lazy"},
 		EngineConfig: &EngineConfig{ID: "pi", Bare: true},
-		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+		Slices: FeatureSlices{
+			Network:        NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"system-prompt": "lazy"}},
+		},
 	}
 	require.True(t, lazySystemPromptSupported(data))
 	for _, tc := range []struct {
@@ -82,7 +85,7 @@ func TestPiEngine_SystemPromptSetupGatesLaunch(t *testing.T) {
 	legacy := e.buildPiCommand(data, "stub_pi", nil, "", false)
 	assert.Contains(t, legacy, "--append-system-prompt /tmp/gh-aw/aw-prompts/system.txt")
 	assert.NotContains(t, legacy, "GH_AW_SYSTEM_PROMPT_MODE")
-	data.Features = map[string]any{systemPromptFeature: "lazy"}
+	data.Slices.WorkflowPolicy.Features = map[string]any{systemPromptFeature: "lazy"}
 	modelSetup, _ := e.buildPiModelsJSONSetup(data, universalLLMBackendProfile{}, UniversalLLMBackendCopilot, nil, true, true, false)
 	require.NotEmpty(t, modelSetup)
 	command := e.buildPiCommand(data, "stub_pi", nil, modelSetup, false)
@@ -210,7 +213,7 @@ stub_pi() {
 			if selection == "" {
 				selection = "${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}"
 			}
-			data.Features = map[string]any{systemPromptFeature: selection}
+			data.Slices.WorkflowPolicy.Features = map[string]any{systemPromptFeature: selection}
 			script := engine.buildPiCommand(data, "stub_pi", engine.buildPiArgs(data), `( exit "$MODEL_STATUS" ) && `, false)
 			script = strings.ReplaceAll(script, `"$GH_AW_NODE_EXEC"`, "stub_node")
 			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-o", "pipefail", "-c", stubs+script)

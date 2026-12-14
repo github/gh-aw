@@ -127,7 +127,6 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	}
 	detectionData := &WorkflowData{
 		AI:                   engineID,
-		Features:             data.Features,
 		Jobs:                 data.Jobs,
 		Permissions:          data.Permissions,
 		ParsedFrontmatter:    data.ParsedFrontmatter,
@@ -143,6 +142,7 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 			CACert:          resolveThreatDetectionCACert(data, engineID),
 		},
 	}
+	detectionData.Slices.WorkflowPolicy = data.Slices.WorkflowPolicy
 	detectionData.Slices.RunGating = rungating.Resolved{Admission: admissionBudgetOutputsEnabled(data)}
 	detectionData.Slices.TokenBroker = data.Slices.TokenBroker
 	detectionData.Slices.Runner = data.Slices.Runner
@@ -159,9 +159,6 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 		}
 	} else {
 		detectionData.Slices.ModelPolicy.Aliases = MergeImportedModelAliases(nil, nil)
-	}
-	if pullPolicy := dockerImagePullPolicy(data); pullPolicy != "" {
-		detectionData.RawFrontmatter = map[string]any{"docker-image-pull-policy": pullPolicy}
 	}
 
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil {
