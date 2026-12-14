@@ -99,7 +99,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		return nil
 	}
 
-	effectiveStrictMode := c.effectiveStrictMode(workflowData.RawFrontmatter)
+	effectiveStrictMode := c.workflowStrict(workflowData)
 	for _, role := range workflowData.Slices.TriggerAccess.Roles {
 		if role != "all" && role != "read" {
 			continue
@@ -114,7 +114,7 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 			return formatCompilerError(markdownPath, "error", message, nil)
 		}
 		if !dangerouslyAllowsFeatureFlag(
-			workflowData.Features,
+			workflowData.Slices.WorkflowPolicy.Features,
 			constants.DangerouslyAllowRolesReadAndPullRequestTargetFeatureFlag,
 		) {
 			message += "\nTo suppress this warning in non-strict mode only, set " +
@@ -152,12 +152,8 @@ func (c *Compiler) validatePullRequestTargetTrigger(workflowData *WorkflowData, 
 		}
 	}
 
-	var features map[string]any
-	if topLevelFeatures, ok := workflowData.RawFrontmatter["features"].(map[string]any); ok {
-		features = topLevelFeatures
-	}
 	allowUnrestrictedForks := dangerouslyAllowsFeatureFlag(
-		features,
+		workflowData.Slices.WorkflowPolicy.MainFeatures,
 		constants.DangerouslyAllowPullRequestTargetForksAllFeatureFlag,
 	)
 	if effectiveStrictMode && unrestrictedForks && !allowUnrestrictedForks {

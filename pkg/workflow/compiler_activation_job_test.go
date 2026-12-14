@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationcredentials"
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -440,14 +441,13 @@ func TestGenerateCheckoutGitHubFolderForActivation_WorkflowCall(t *testing.T) {
 				activationContext = activationchecks.ActivationContextCurrent
 			}
 			data := &WorkflowData{
-				On:             tt.onSection,
-				Features:       tt.features,
-				InlinedImports: tt.inlinedImports,
+				On: tt.onSection,
+
 				Slices: FeatureSlices{
 					ActivationChecks: activationchecks.Config{
 						ActivationContext: activationContext,
 					},
-				},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features, InlinedImports: tt.inlinedImports}},
 			}
 
 			result := c.generateCheckoutGitHubFolderForActivation(data, false)
@@ -651,11 +651,13 @@ func TestActivationCrossRepoGuidanceStepRequiresResolveHostRepo(t *testing.T) {
 
 			workflowData := &WorkflowData{
 				Name:            "Test Workflow",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test\n\nContent",
 				On: `"on":
   workflow_call:`,
-				InlinedImports: tt.inlinedImports,
+				Slices: FeatureSlices{
+					Commands:       commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
+					WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports},
+				},
 			}
 
 			job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -733,10 +735,10 @@ func TestActivationJobTargetRepoOutput(t *testing.T) {
 			compiler.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				Name:           "test-workflow",
-				On:             tt.onSection,
-				InlinedImports: tt.inlinedImports,
-				AI:             "copilot",
+				Name:   "test-workflow",
+				On:     tt.onSection,
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				AI:     "copilot",
 			}
 
 			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
@@ -804,10 +806,10 @@ func TestActivationJobTargetRefOutput(t *testing.T) {
 			compiler.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				Name:           "test-workflow",
-				On:             tt.onSection,
-				InlinedImports: tt.inlinedImports,
-				AI:             "copilot",
+				Name:   "test-workflow",
+				On:     tt.onSection,
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				AI:     "copilot",
 			}
 
 			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
@@ -877,10 +879,10 @@ func TestActivationJobTargetCheckoutRefOutput(t *testing.T) {
 			compiler.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				Name:           "test-workflow",
-				On:             tt.onSection,
-				InlinedImports: tt.inlinedImports,
-				AI:             "copilot",
+				Name:   "test-workflow",
+				On:     tt.onSection,
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				AI:     "copilot",
 			}
 
 			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
@@ -988,10 +990,10 @@ func TestActivationJobTargetRepoNameOutput(t *testing.T) {
 			compiler.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				Name:           "test-workflow",
-				On:             tt.onSection,
-				InlinedImports: tt.inlinedImports,
-				AI:             "copilot",
+				Name:   "test-workflow",
+				On:     tt.onSection,
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				AI:     "copilot",
 			}
 
 			job, err := compiler.buildActivationJob(data, false, "", "test.lock.yml")
@@ -1059,8 +1061,8 @@ func TestCheckoutGitHubFolderIncludesRef(t *testing.T) {
 			c.SetActionMode(ActionModeDev)
 
 			data := &WorkflowData{
-				On:             tt.onSection,
-				InlinedImports: tt.inlinedImports,
+				On:     tt.onSection,
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
 			}
 
 			result := c.generateCheckoutGitHubFolderForActivation(data, false)

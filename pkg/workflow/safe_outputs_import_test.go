@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -2407,9 +2408,9 @@ func TestSafeOutputsImportPreservesDisabledDiagnostics(t *testing.T) {
 		require.NoError(t, err)
 		data := &WorkflowData{
 			SafeOutputs: safeOutputs,
-			RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
+			Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
 				ID: "events", Ledger: &RepoMemoryLedgerConfig{},
-			}}},
+			}}}}},
 		}
 
 		applyDefaultCreateIssue(data)

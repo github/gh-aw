@@ -236,8 +236,6 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 		{"cache", []any{42}, []string{"cache", "expected"}, nil},
 		{"timeout-minutes", "20K", []string{"timeout-minutes", "integer"}, []string{"<field>"}},
 		{"labels", "not-an-array", []string{"'labels'", "expected array of strings", "got string"}, []string{"alias."}},
-		{"strict", "yes", []string{"'strict'", "expected boolean", "got string"}, []string{"alias."}},
-		{"github-app", "invalid", []string{"github-app", "expected an object"}, nil},
 	} {
 		t.Run(fmt.Sprintf("%s/%v", tc.field, tc.value), func(t *testing.T) {
 			config, err := ParseFrontmatterConfig(map[string]any{tc.field: tc.value})

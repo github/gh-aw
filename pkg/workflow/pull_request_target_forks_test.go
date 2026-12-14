@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -147,8 +148,6 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				features[string(constants.DangerouslyAllowPullRequestTargetForksAllFeatureFlag)] = true
 			}
 			frontmatter := map[string]any{
-				"strict":   strict,
-				"features": features,
 				"on": map[string]any{
 					"pull_request_target": map[string]any{
 						"forks":            forks,
@@ -159,10 +158,14 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 			data := &WorkflowData{
 				On:             "on:\n  pull_request_target:\n    types: [labeled]",
 				RawFrontmatter: frontmatter,
-				Features:       features,
 				Slices: FeatureSlices{
 					TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}},
 					Checkout:      checkout.Resolved{ExplicitlyDisabled: true},
+					WorkflowPolicy: workflowpolicy.Resolved{
+						StrictDisabled: !strict,
+						MainFeatures:   features,
+						Features:       features,
+					},
 				},
 			}
 			output := testutil.CaptureStderr(t, func() {

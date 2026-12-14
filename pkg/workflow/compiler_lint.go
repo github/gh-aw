@@ -221,7 +221,7 @@ func (c *Compiler) lintPolicyDocument(data *WorkflowData) *aw.Document {
 	}
 	document := *data.SourceDocument
 	document.Frontmatter = data.SourceDocument.FrontmatterResult().Frontmatter
-	document.Frontmatter["strict"] = c.effectiveStrictMode(data.RawFrontmatter)
+	document.Frontmatter["strict"] = c.workflowStrict(data)
 	return &document
 }
 

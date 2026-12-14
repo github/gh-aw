@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/ambientfolders"
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -441,7 +442,7 @@ func TestEngineConfigRestorePrecedesAgentSteps(t *testing.T) {
 			afterPRCheckout bool
 		}{
 			{name: "default", data: &WorkflowData{Permissions: "contents: read"}, want: true, afterPRCheckout: true},
-			{name: "PR checkout with no activation checkout", data: &WorkflowData{Permissions: "contents: read", Features: map[string]any{"action-tag": "v1.0.0"}}, want: true, afterPRCheckout: true},
+			{name: "PR checkout with no activation checkout", data: &WorkflowData{Permissions: "contents: read", Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"action-tag": "v1.0.0"}}}}, want: true, afterPRCheckout: true},
 			{name: "PR checkout disabled", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}}}},
 			{name: "checkout disabled", data: &WorkflowData{Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Disabled: true}}}},
 			{name: "opt-in with PR checkout disabled", data: &WorkflowData{EngineConfig: &EngineConfig{DynamicWorkflows: &enabled}, Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}}}, want: true},

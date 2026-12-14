@@ -11,7 +11,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
-	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 )
 
 type frontmatterConfigError struct {
@@ -41,11 +40,6 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 
 func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, runtimes.Config, error) {
 	frontmatterTypesLog.Printf("Parsing frontmatter config with %d fields", len(frontmatter))
-	policyCfg, err := workflowpolicy.Decode(workflowpolicy.Section{GitHubApp: frontmatter["github-app"]})
-	if err != nil {
-		return nil, runtimes.Config{}, &frontmatterConfigError{field: "github-app", cause: err}
-	}
-	githubApp := policyCfg.GitHubApp
 	runtimesCfg, err := decodeMainRuntimes(frontmatter)
 	if err != nil {
 		return nil, runtimes.Config{}, err
@@ -83,7 +77,6 @@ func parseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, run
 		return nil, runtimes.Config{}, err
 	}
 	config.ExperimentConfigs = experimentsCfg.Experiments
-	config.GitHubApp = githubApp
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s", config.Name)
 	return config, runtimesCfg, nil
 }

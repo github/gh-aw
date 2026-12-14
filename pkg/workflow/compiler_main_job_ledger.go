@@ -6,14 +6,14 @@ import (
 )
 
 func (c *Compiler) generateLedgerProjectionStep(yaml *strings.Builder, data *WorkflowData) error {
-	if data.LedgerConfig == nil || !data.LedgerConfig.Enabled() {
+	if data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled() {
 		return nil
 	}
-	ledgerConfig, err := encodeLedgerConfigBase64(data.LedgerConfig)
+	ledgerConfig, err := encodeLedgerConfigBase64(data.Slices.Memory.Ledger)
 	if err != nil {
 		return fmt.Errorf("failed to encode ledger projection configuration: %w", err)
 	}
-	if data.LedgerConfig.hasCommentStorage() {
+	if data.Slices.Memory.Ledger.HasCommentStorage() {
 		c.generateCommentMemoryEarlyConfigStep(yaml, data)
 	}
 	yaml.WriteString("      - name: Create read-only ledger projections\n")

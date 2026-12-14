@@ -74,6 +74,35 @@ func (c *LedgerToolConfig) HasCommentStorage() bool {
 	})
 }
 
+// HasGeneralAppendTool reports whether any configured ledger uses the general
+// ledger_append safe-output tool (as opposed to map/notes specialized tools).
+func (c *LedgerToolConfig) HasGeneralAppendTool() bool {
+	if c == nil {
+		return false
+	}
+	for _, ledger := range c.Ledgers {
+		if ledger.Type != "map" && ledger.Type != "notes" {
+			return true
+		}
+	}
+	return false
+}
+
+// CompactionEnabledLedgers returns the ledgers that Agentic Maintenance should
+// compact.
+func (c *LedgerToolConfig) CompactionEnabledLedgers() []LedgerConfig {
+	if c == nil {
+		return nil
+	}
+	var ledgers []LedgerConfig
+	for _, ledger := range c.Ledgers {
+		if ledger.Compaction != nil {
+			ledgers = append(ledgers, ledger)
+		}
+	}
+	return ledgers
+}
+
 // LedgerBranchName returns the default git branch name for a named ledger.
 func LedgerBranchName(name string) string { return "ledgers/" + name }
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 	"github.com/stretchr/testify/require"
 )
@@ -270,21 +271,21 @@ func TestWorkQueueRejectsUnscopedDelegation(t *testing.T) {
 
 func TestWorkQueueDispatcherAllowsOnlyRepoMemory(t *testing.T) {
 	data := awQueueDispatcherFixture()
-	data.RepoMemoryConfig = &RepoMemoryConfig{}
+	data.Slices.Memory.Repo = &RepoMemoryConfig{}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 
-	data.LedgerConfig = &LedgerToolConfig{}
+	data.Slices.Memory.Ledger = &LedgerToolConfig{}
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")
-	data.LedgerConfig = nil
-	data.DriveMemoryConfig = &DriveMemoryConfig{}
+	data.Slices.Memory.Ledger = nil
+	data.Slices.Memory.Drive = &DriveMemoryConfig{}
 	require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")
 }
 
 func TestWorkQueueRejectsPersistentStandaloneWrites(t *testing.T) {
 	for _, data := range []*WorkflowData{
-		{LedgerConfig: &LedgerToolConfig{}},
-		{RepoMemoryConfig: &RepoMemoryConfig{}},
-		{DriveMemoryConfig: &DriveMemoryConfig{}},
+		{Slices: FeatureSlices{Memory: memory.Config{Ledger: &LedgerToolConfig{}}}},
+		{Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{}}}},
+		{Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{}}}},
 	} {
 		data.Slices.WorkQueue = workQueueWorkerSlice()
 		require.ErrorContains(t, validateWorkQueueConfiguration(data), "trusted per-Claim delivery adapter")

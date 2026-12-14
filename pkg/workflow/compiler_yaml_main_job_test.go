@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1333,19 +1334,18 @@ func TestMemoryRestoreStepsOrderBeforeCustomSteps(t *testing.T) {
 		CustomSteps: `steps:
   - name: My Custom Step
     run: echo "hello"`,
-		CacheMemoryConfig: &CacheMemoryConfig{
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 			Caches: []CacheMemoryEntry{
 				{ID: "default", Key: "memory-test-${{ github.run_id }}"},
 			},
-		},
-		RepoMemoryConfig: &RepoMemoryConfig{
+		}, Repo: &RepoMemoryConfig{
 			Memories: []RepoMemoryEntry{
 				{
 					ID:         "default",
 					BranchName: "memory/default",
 				},
 			},
-		},
+		}}},
 	}
 
 	var buf strings.Builder

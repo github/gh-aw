@@ -240,7 +240,7 @@ func (c *Compiler) addActivationEngineOutputs(ctx *activationJobBuildContext, en
 	if ctx.data.Slices.ActivationChecks.StaleCheckEnabled() {
 		ctx.outputs["stale_lock_file_failed"] = "${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}"
 	}
-	if hasWorkflowCallTrigger(ctx.data.On) && !ctx.data.InlinedImports {
+	if hasWorkflowCallTrigger(ctx.data.On) && !ctx.data.Slices.WorkflowPolicy.InlinedImports {
 		ctx.outputs["target_repo"] = "${{ steps.resolve-host-repo.outputs.target_repo }}"
 		ctx.outputs["target_repo_name"] = "${{ steps.resolve-host-repo.outputs.target_repo_name }}"
 		// target_ref: dispatch-compatible branch/tag ref (e.g. refs/heads/main) parsed from

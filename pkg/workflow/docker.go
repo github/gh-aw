@@ -59,7 +59,7 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 	}
 
 	// Safe outputs and ledger MCP servers share the published gh-aw node container.
-	if workflowData != nil && (HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.RepoMemoryConfig.ledgerEntry() != nil) {
+	if workflowData != nil && (HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.Slices.Memory.Repo.LedgerEntry() != nil) {
 		image := constants.DefaultGhAwNodeImage
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)
@@ -314,14 +314,10 @@ func mergeDockerImagePins(existing, newPins []GHAWManifestContainer) []GHAWManif
 
 // dockerImagePullPolicy returns the configured Docker image pull policy.
 func dockerImagePullPolicy(data *WorkflowData) string {
-	if data == nil || data.RawFrontmatter == nil {
+	if data == nil {
 		return ""
 	}
-	policy, ok := data.RawFrontmatter["docker-image-pull-policy"].(string)
-	if !ok {
-		return ""
-	}
-	return policy
+	return string(data.Slices.WorkflowPolicy.DockerImagePullPolicy)
 }
 
 // generateDownloadDockerImagesStep generates the step to download Docker images
