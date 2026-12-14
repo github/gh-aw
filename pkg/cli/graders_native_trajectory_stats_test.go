@@ -8,10 +8,11 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"os/exec"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -134,13 +135,8 @@ func trajectoryStatsFixtures() []trajectoryStatsFixture {
 }
 
 func TestNativeTrajectoryStatsMatchJavaScript(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
-	}
-	flag, err := graderNodePermissionFlag(t.Context(), node)
-	if err != nil {
-		t.Skip(err.Error())
 	}
 	runtimeDir, err := stageGraderRuntime(t.TempDir())
 	require.NoError(t, err)
@@ -152,22 +148,11 @@ func TestNativeTrajectoryStatsMatchJavaScript(t *testing.T) {
 	}
 	input, err := json.Marshal(map[string]any{"sessions": sessions, "graders": nativeTrajectoryStatsGraderIDs})
 	require.NoError(t, err)
-	oracle := `
-const fs = require("node:fs");
-const path = require("node:path");
-const root = process.argv[1];
-const { createSessionLookups } = require(path.join(root, "grader_session.cjs"));
-const { TRAJECTORY_GRADERS } = require(path.join(root, "trajectory_graders.cjs"));
-const input = JSON.parse(fs.readFileSync(0, "utf8"));
-process.stdout.write(JSON.stringify(input.sessions.map(session => {
-  const { trace } = createSessionLookups(session);
-  return {
-    trace: { toolCalls: trace.toolCalls, trajectoryIR: trace.trajectoryIR },
-    results: input.graders.map(id => TRAJECTORY_GRADERS[id](trace, {})),
-  };
-})));
-`
-	command := exec.Command(node, flag, "--allow-fs-read="+runtimeDir, "--eval", oracle, runtimeDir)
+	command := nodejstest.Program(t, nodejs.Program{
+		File:        nodejstest.Fixture(t, "graders_native_trajectory_stats_native_trajectory_stats_match_java_script.cjs"),
+		Args:        []string{runtimeDir},
+		Permissions: &nodejs.Permissions{FSRead: []string{runtimeDir}},
+	})
 	command.Env = []string{}
 	command.Stdin = bytes.NewReader(input)
 	output, err := command.CombinedOutput()
@@ -215,8 +200,7 @@ func TestNativeTrajectoryStatsUnsupportedInputs(t *testing.T) {
 }
 
 func TestNativeTrajectoryStatsNumericHelpersMatchJavaScript(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	values := []float64{0, 0.03125, 0.00005, 1.00005, 2.5, 0.99995, 1234.56785, 1e-7, 1e21, 123.456e20}
@@ -232,16 +216,7 @@ func TestNativeTrajectoryStatsNumericHelpersMatchJavaScript(t *testing.T) {
 	texts := []string{"", " 12 ", "0x1F", "0b101", "0o17", "-0x1", "1e3", ".5", "5.", "+.5e-1", "Infinity", "-Infinity", "infinity", "1_0", "\u00a07\ufeff", "1 2", "0x", "12abc"}
 	input, err := json.Marshal(map[string]any{"values": values, "ratios": ratios, "strings": texts, "arrays": []any{[]any{}, []any{"3"}, []any{nil}, []any{1, 2}, []any{[]any{4}}}})
 	require.NoError(t, err)
-	command := exec.Command(node, "--eval", `
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-process.stdout.write(JSON.stringify({
-  fixed: input.values.map(value => value.toFixed(4)),
-  log: input.ratios.map(value => [Math.log(value), Math.log2(value)]),
-  strings: input.strings.map(value => String(Number(value))),
-  arrays: input.arrays.map(value => String(Number(value))),
-  numbers: input.values.concat(input.ratios.slice(0, 50)).map(value => String(value)),
-}));
-`)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "graders_native_trajectory_stats_native_trajectory_stats_numeric_helpers_match_java_script.cjs"))
 	command.Stdin = bytes.NewReader(input)
 	output, err := command.Output()
 	require.NoError(t, err)

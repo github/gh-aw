@@ -247,15 +247,13 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	}
 	commits := func() []workqueue.QueueCommit {
 		t.Helper()
-		parsed, err := workqueue.Parse([]byte(queue.read(t)))
-		require.NoError(t, err)
-		return parsed
+		return workQueueParseCommits(t, queue.read(t))
 	}
 
 	// Admission: the payload-hash root identity is stable across protocol versions.
 	const rootGraphID = "b6bd7716590080313f39cf62b6867584109cd484ac4c78a48d8a4160ecac4785"
 	submitted := run(`{"task":"review"}`, "submit-work", "--file", "-", "--worker-profile", "worker")
-	id := workqueue.NodeID(rootGraphID, "root")
+	id := workQueueTestNodeID(t, rootGraphID, "root")
 	require.Equal(t, "f096f37384d5cea26021021248638442ed2bb42a3b0b01e10e85224c130f97c5", id)
 	require.Equal(t, true, submitted["created"])
 	require.Equal(t, id, submitted["work_id"])
@@ -287,7 +285,7 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	require.NoError(t, err)
 	withExpiry := strings.Replace(string(nodeGraph), `"kind":"Work"`, `"kind":"Work","expires_at":1`, 1)
 	require.NotEqual(t, string(nodeGraph), withExpiry)
-	reject(withExpiry, "graph_invalid", "submit-graph", "--file", "-")
+	reject(withExpiry, "request_invalid", "submit-graph", "--file", "-")
 	forged := node
 	forged.NodeKey = "forged"
 	forgedGraph, err := json.Marshal([]workqueue.WorkDefinition{forged})
@@ -297,13 +295,14 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	// Distinct node keys and graph IDs over the same payload are distinct Work.
 	distinct := run(`{"task":"review"}`, "submit-work", "--file", "-", "--worker-profile", "worker", "--node-key", "distinct")
 	require.Equal(t, true, distinct["created"])
-	require.Equal(t, workqueue.NodeID(rootGraphID, "distinct"), distinct["work_id"])
+	require.Equal(t, workQueueTestNodeID(t, rootGraphID, "distinct"), distinct["work_id"])
 	distinctGraph := run(`{"task":"review"}`, "submit-work", "--file", "-", "--worker-profile", "worker", "--graph-id", "distinct")
-	require.Equal(t, workqueue.NodeID("distinct", "root"), distinctGraph["work_id"])
+	require.Equal(t, workQueueTestNodeID(t, "distinct", "root"), distinctGraph["work_id"])
 
 	// A dispatcher claims and launches the oldest Work and a worker binds to it.
 	log := newWorkQueueTestLog(t)
-	log.commits = commits()
+	log.ledger = queue.read(t)
+	log.count = len(commits())
 	dispatchID := log.dispatch(1)[0]
 	log.launch(dispatchID, "301")
 	log.bind(dispatchID, workQueueTestWorker("301"))
@@ -331,7 +330,7 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 
 	// Cancellation of exact available Work.
 	require.Equal(t, true, run("", "cancel-work", "--work-id", id)["committed"])
-	distinctID := workqueue.NodeID(rootGraphID, "distinct")
+	distinctID := workQueueTestNodeID(t, rootGraphID, "distinct")
 	reject("", "work_missing", "cancel-work", "--work-id", "missing")
 	reject("", "reason_invalid", "cancel-work", "--work-id", distinctID, "--reason", "abandoned")
 	cancelled := run("", "cancel-work", "--work-id", distinctID+","+distinctID)
@@ -354,9 +353,6 @@ func TestWorkCommandCurrentProtocolWithoutCheckout(t *testing.T) {
 	unchanged(func() {
 		require.Equal(t, false, run("", "compact", "--min-lines", "100")["checkpointed"])
 	})
-	t.Setenv("WORK_QUEUE_TEST_INVALID_REF", "true")
-	reject("", "invalid queue branch reference", "compact")
-	t.Setenv("WORK_QUEUE_TEST_INVALID_REF", "false")
 	checkpointed := run("", "compact")
 	require.Equal(t, true, checkpointed["checkpointed"])
 	require.InDelta(t, priorLines, checkpointed["lines"], 0)

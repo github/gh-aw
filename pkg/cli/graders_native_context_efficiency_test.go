@@ -1,24 +1,18 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/stretchr/testify/require"
 )
 
 func TestNativeBuiltinGradersMatchJavaScriptContextEfficiency(t *testing.T) {
-	nodePath, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
-	}
-	permissionFlag, err := graderNodePermissionFlag(context.Background(), nodePath)
-	if err != nil {
-		t.Skipf("Node.js permission support unavailable: %v", err)
 	}
 	fixtures := nativeContextEfficiencyFixtures(t)
 	var definitions []graderRunDefinition
@@ -30,7 +24,7 @@ func TestNativeBuiltinGradersMatchJavaScriptContextEfficiency(t *testing.T) {
 			}
 		}
 	}
-	jsResults := runJavaScriptBuiltinGraders(t, nodePath, permissionFlag, fixtures, definitions)
+	jsResults := runJavaScriptBuiltinGraders(t, fixtures, definitions)
 	for i, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {
 			for j, definition := range definitions {

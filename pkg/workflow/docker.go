@@ -59,7 +59,7 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 	}
 
 	// Safe outputs and ledger MCP servers share the published gh-aw node container.
-	if workflowData != nil && (HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.RepoMemoryConfig.ledgerEntry() != nil) {
+	if workflowData != nil && (HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.Slices.Memory.Repo.LedgerEntry() != nil) {
 		image := constants.DefaultGhAwNodeImage
 		if !setutil.Contains(imageSet, image) {
 			images = append(images, image)
@@ -97,6 +97,11 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 		// every AWF consumer is predownloaded under --skip-pull. A closed manifest
 		// is authoritative: its literal references bypass aw.json container_pins.
 		for _, role := range requiredAWFImageRolesWithCache(workflowData, pins.effectiveCache()) {
+			// Cloud Hypervisor boots the agent from the bundle. Validation
+			// rules out Docker enclaves alongside a Cloud Hypervisor primary.
+			if role == awfImageRoleAgent && isCloudHypervisorRuntime(workflowData) {
+				continue
+			}
 			image := defaultAWFImageForRole(role, awfImageTag)
 			if sandboxImages != nil {
 				image = sandboxImages[role]
@@ -118,12 +123,12 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 
 	// Collect sandbox.mcp container (MCP gateway)
 	// Skip if sandbox is disabled (sandbox: false)
-	if workflowData != nil && workflowData.SandboxConfig != nil {
+	if workflowData != nil && workflowData.Slices.Sandbox.Configured() {
 		// Check if sandbox is disabled
-		sandboxDisabled := workflowData.SandboxConfig.Agent != nil && workflowData.SandboxConfig.Agent.Disabled
+		sandboxDisabled := workflowData.Slices.Sandbox.AgentDisabled()
 
-		if !sandboxDisabled && workflowData.SandboxConfig.MCP != nil {
-			mcpGateway := workflowData.SandboxConfig.MCP
+		if !sandboxDisabled && workflowData.Slices.Sandbox.MCP != nil {
+			mcpGateway := workflowData.Slices.Sandbox.MCP
 			if mcpGateway.Container != "" {
 				image := mcpGateway.Container
 				if mcpGateway.Version != "" {
@@ -197,7 +202,7 @@ func collectDockerImagesWithPins(tools map[string]any, workflowData *WorkflowDat
 		authoritativePins = append(authoritativePins, GHAWManifestContainer{Image: image})
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
-	if workflowData != nil && (len(workflowData.lspMCPExtensions) > 0 || workflowData.LSPStructuralDiffs) {
+	if workflowData != nil && (workflowData.Slices.LSP.MCPEnabled() || workflowData.Slices.LSP.StructuralDiffs) {
 		pinned := workflowData.isolatedLSPImage()
 		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
 		image, _, _ := strings.Cut(pinned, "@")
@@ -309,14 +314,10 @@ func mergeDockerImagePins(existing, newPins []GHAWManifestContainer) []GHAWManif
 
 // dockerImagePullPolicy returns the configured Docker image pull policy.
 func dockerImagePullPolicy(data *WorkflowData) string {
-	if data == nil || data.RawFrontmatter == nil {
+	if data == nil {
 		return ""
 	}
-	policy, ok := data.RawFrontmatter["docker-image-pull-policy"].(string)
-	if !ok {
-		return ""
-	}
-	return policy
+	return string(data.Slices.WorkflowPolicy.DockerImagePullPolicy)
 }
 
 // generateDownloadDockerImagesStep generates the step to download Docker images

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
 	"github.com/goccy/go-yaml"
@@ -404,8 +406,7 @@ func TestMarkdownLSPCompilerProvisioning(t *testing.T) {
 }
 
 func TestStructuralDiffCaptureScriptsRunInGitHubScriptWrapper(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for compiler-to-runtime coverage")
 	}
 	runtimeDir, err := filepath.Abs("../../actions/setup/js")
@@ -460,20 +461,8 @@ func TestStructuralDiffCaptureScriptsRunInGitHubScriptWrapper(t *testing.T) {
 	serialized, err := json.Marshal(steps)
 	require.NoError(t, err)
 	// Mirrors actions/github-script: the step body runs inside an AsyncFunction.
-	command := exec.Command(node, "-e", `
-const fs = require("fs");
-const steps = JSON.parse(process.argv[1]);
-const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-const core = { info() {}, warning() {}, setFailed(message) { throw new Error(message); } };
-(async () => {
-  for (const [index, step] of steps.entries()) {
-    Object.assign(process.env, step.env);
-    await new AsyncFunction("require", "core", "github", "context", "exec", "io", "getOctokit", step.script)(require, core, {}, {}, {}, {}, () => {});
-    if (index === 0) fs.writeFileSync(process.env.GITHUB_WORKSPACE + "/b.go", "package a\n\nfunc B() {}\n");
-  }
-  process.stdout.write(fs.readFileSync(process.env.RUNNER_TEMP + "/gh-aw/structural-diff-input/snapshots.json", "utf8"));
-})().catch(error => { console.error(error); process.exitCode = 1; });
-`, string(serialized))
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "compiler_lsp_structural_diffs_structural_diff_capture_scripts_run_in_github_script_wrapper.cjs"), string(serialized))
+
 	command.Env = append(os.Environ(), "RUNNER_TEMP="+runnerTemp, "GITHUB_WORKSPACE="+workspace)
 	var stderr strings.Builder
 	command.Stderr = &stderr

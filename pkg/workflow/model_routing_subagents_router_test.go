@@ -286,11 +286,12 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 
 	t.Run("copilot token-broker rejected", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+
 			Slices: FeatureSlices{
 				TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
-			},
+
+				Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			SubAgents: []parser.InlineSubAgent{
 				{Name: "helper", Content: "---\nmodel: router/economy\n---\nClassify.\n"},
 			},
@@ -309,8 +310,8 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 
 	t.Run("subagentsFile-only AWF config satisfies embedded schema", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			SubAgents: []parser.InlineSubAgent{
 				{Name: "helper", Content: "---\nmodel: router/economy\n---\nClassify.\n"},
 			},

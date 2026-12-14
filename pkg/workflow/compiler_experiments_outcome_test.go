@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -93,14 +94,16 @@ func TestExperimentOutcomeWindow(t *testing.T) {
 			if window != "" {
 				raw["adoption_window"] = window
 			}
-			cfg := extractOneExperimentConfig("quality", raw)
+			decoded, err := experiments.Decode(map[string]any{"quality": raw})
+			require.NoError(t, err)
+			cfg := decoded.Experiments["quality"]
 			require.NotNil(t, cfg)
 			assert.Equal(t, window, cfg.OutcomeWindow)
-			err := validateExperimentMetricReferences(map[string]*ExperimentConfig{"quality": cfg}, evals.Config{}, nil)
+			err = validateExperimentMetricReferences(decoded.Experiments, evals.Config{}, nil)
 			switch window {
 			case "", "auto", "72h", "1h30m", "0.5h", "1ns":
 				require.NoError(t, err)
-				spec := buildExperimentSpecJSON(nil, map[string]*ExperimentConfig{"quality": cfg}, []string{"quality"})
+				spec := buildExperimentSpecJSON(decoded.Experiments)
 				if window == "" {
 					assert.NotContains(t, spec, "adoption_window", "omission preserves the analysis default of auto")
 				} else {
@@ -140,7 +143,7 @@ func TestParseWorkflowExperimentOutcomes(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			cfg := data.ExperimentConfigs["quality"]
+			cfg := data.Slices.Experiments.Experiments["quality"]
 			require.NotNil(t, cfg)
 			if strings.Contains(tt.fields, "metric: adoption:accepted") {
 				assert.Equal(t, "adoption:accepted", cfg.Metric)

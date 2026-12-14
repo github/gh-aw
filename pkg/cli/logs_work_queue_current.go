@@ -1,15 +1,15 @@
 package cli
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/github/gh-aw/pkg/workqueue"
 )
@@ -69,39 +69,6 @@ func readBoundedWorkQueueArtifact(path string, limit int64) (data []byte, err er
 	return data, err
 }
 
-func decodeClosedWorkQueueObject(data []byte, required, optional []string, target any) error {
-	canonical, err := workqueue.Canonical(data)
-	if err != nil {
-		return currentWorkQueueDiagnosticError("artifact", err)
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(canonical, &fields); err != nil {
-		return err
-	}
-	if fields == nil {
-		return errors.New("work queue artifact must be an object")
-	}
-	for _, key := range required {
-		if _, present := fields[key]; !present {
-			return fmt.Errorf("work queue artifact missing %q", key)
-		}
-	}
-	for key := range fields {
-		if !slices.Contains(required, key) && !slices.Contains(optional, key) {
-			return errors.New("work queue artifact has an unknown field")
-		}
-	}
-	decoder := json.NewDecoder(bytes.NewReader(canonical))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		return errors.New("invalid typed work queue artifact")
-	}
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
-		return errors.New("invalid typed work queue artifact")
-	}
-	return nil
-}
-
 func currentWorkQueueDiagnosticError(stage string, err error) error {
 	code, _, _ := strings.Cut(err.Error(), ":")
 	if code == "" || len(code) > 64 || strings.ContainsFunc(code, func(r rune) bool {
@@ -113,6 +80,8 @@ func currentWorkQueueDiagnosticError(stage string, err error) error {
 	return fmt.Errorf("current snapshot %s rejected (%s)", stage, code)
 }
 
+// currentWorkQueueEnvelope defines cli.WorkQueueSnapshot. TransactionLog is a
+// field-set source only: the runtime replays the ledger and omits it from its reply.
 type currentWorkQueueEnvelope struct {
 	Version        int                   `json:"version"`
 	SHA            *string               `json:"sha"`
@@ -123,13 +92,17 @@ type currentWorkQueueEnvelope struct {
 	VisibleWorkIDs []string              `json:"visible_work_ids,omitempty"`
 }
 
-func parseCurrentWorkQueueSnapshot(data []byte) (*WorkQueueSnapshot, error) {
-	envelope, state, err := replayCurrentWorkQueueSnapshot(data)
-	if err != nil {
-		return nil, err
-	}
+type currentWorkQueueReplay struct {
+	Envelope      currentWorkQueueEnvelope
+	State         workqueue.Projection
+	FinishIntents []workQueueFinishIntent
+	Prediction    *workqueue.Prediction
+}
+
+func buildCurrentWorkQueueSnapshot(envelope currentWorkQueueEnvelope, state workqueue.Projection) (*WorkQueueSnapshot, error) {
 	current := &WorkQueueCurrentSnapshot{Role: envelope.Role, Tip: state.Tip, CommitCount: state.Stats.Transactions}
 	if envelope.Worker != nil {
+		var err error
 		if current.Assignment, err = currentWorkQueueAssignmentReceipt(state, *envelope.Worker, envelope.Origin); err != nil {
 			return nil, err
 		}
@@ -138,37 +111,53 @@ func parseCurrentWorkQueueSnapshot(data []byte) (*WorkQueueSnapshot, error) {
 	return &WorkQueueSnapshot{Version: workqueue.Version, SHA: envelope.SHA, Current: current}, nil
 }
 
-// replayCurrentWorkQueueSnapshot validates a v5 activation snapshot and replays its captured ledger.
-func replayCurrentWorkQueueSnapshot(data []byte) (currentWorkQueueEnvelope, workqueue.Projection, error) {
-	var envelope currentWorkQueueEnvelope
-	state := workqueue.NewProjection()
-	if err := decodeClosedWorkQueueObject(data,
-		[]string{"version", "sha", "transactionLog", "origin", "role", "worker"},
-		[]string{"visible_work_ids"}, &envelope); err != nil {
-		return envelope, state, err
-	}
-	if envelope.Version != workqueue.Version || envelope.SHA != nil && !validWorkQueueReceiptID(*envelope.SHA) {
-		return envelope, state, errors.New("invalid current work queue snapshot")
-	}
-	if !slices.Contains([]string{"observer", "dispatcher", "worker"}, envelope.Role) ||
-		envelope.Origin.Role != envelope.Role || workqueue.ValidateActor(envelope.Origin) != nil {
-		return envelope, state, errors.New("invalid current work queue snapshot origin")
-	}
-	if envelope.Worker != nil && envelope.Role != "worker" {
-		return envelope, state, errors.New("current snapshot role conflicts with its assignment")
-	}
-	if envelope.TransactionLog == "" {
-		state.Repository = envelope.Origin.Repository
-		return envelope, state, nil
-	}
-	state, err := workqueue.ReplayLog([]byte(envelope.TransactionLog))
+func parseCurrentWorkQueueSnapshot(data []byte) (*WorkQueueSnapshot, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	replay, err := replayCurrentWorkQueueSnapshot(ctx, data, "", nil)
 	if err != nil {
-		return envelope, state, currentWorkQueueDiagnosticError("ledger", err)
+		return nil, err
 	}
-	if !strings.EqualFold(state.Repository, envelope.Origin.Repository) {
-		return envelope, state, errors.New("current snapshot origin repository differs from its captured queue")
+	return buildCurrentWorkQueueSnapshot(replay.Envelope, replay.State)
+}
+
+// replayCurrentWorkQueueSnapshot validates a v5 activation snapshot and replays its captured ledger.
+func replayCurrentWorkQueueSnapshot(ctx context.Context, data []byte, finishPath string, prediction *workqueue.PredictionRequest) (currentWorkQueueReplay, error) {
+	replayed, err := workqueue.ReplaySnapshot(ctx, data, finishPath, prediction)
+	if err != nil {
+		switch workqueue.ErrorCode(err) {
+		case "snapshot_invalid":
+			return currentWorkQueueReplay{}, currentWorkQueueDiagnosticError("artifact", err)
+		case "finish_intents_invalid":
+			return currentWorkQueueReplay{}, fmt.Errorf("failed to read current work queue intents: %w", err)
+		case "":
+			return currentWorkQueueReplay{}, err
+		default:
+			return currentWorkQueueReplay{}, currentWorkQueueDiagnosticError("ledger", err)
+		}
 	}
-	return envelope, state, nil
+	var envelope currentWorkQueueEnvelope
+	if err := json.Unmarshal(replayed.Envelope, &envelope); err != nil {
+		return currentWorkQueueReplay{}, fmt.Errorf("failed to decode work queue snapshot envelope: %w", err)
+	}
+	var intents []workQueueFinishIntent
+	if len(replayed.FinishIntents) > 0 {
+		if err := json.Unmarshal(replayed.FinishIntents, &intents); err != nil {
+			return currentWorkQueueReplay{}, fmt.Errorf("failed to decode work queue finish intents: %w", err)
+		}
+	}
+	if envelope.SHA != nil && !validWorkQueueReceiptID(*envelope.SHA) {
+		return currentWorkQueueReplay{}, errors.New("invalid current work queue snapshot")
+	}
+	if !strings.EqualFold(replayed.State.Repository, envelope.Origin.Repository) {
+		return currentWorkQueueReplay{}, errors.New("current snapshot origin repository differs from its captured queue")
+	}
+	return currentWorkQueueReplay{
+		Envelope:      envelope,
+		State:         replayed.State,
+		FinishIntents: intents,
+		Prediction:    replayed.Prediction,
+	}, nil
 }
 
 // currentWorkQueueAssignmentReceipt checks a worker snapshot against its captured
@@ -194,47 +183,24 @@ func currentWorkQueueAssignmentReceipt(state workqueue.Projection, assignment wo
 	return &WorkQueueAssignmentReceipt{DispatchID: dispatch.DispatchID, State: dispatch.State, Run: dispatch.Run, Claims: claims}, nil
 }
 
-// readCurrentWorkQueueFinishIntents reads staged `{"version":5,"claim_handle","outcome"}` lines.
-func readCurrentWorkQueueFinishIntents(path string, snapshot *WorkQueueCurrentSnapshot) ([]WorkQueueFinishReceipt, error) {
-	data, err := readBoundedWorkQueueArtifact(path, 4<<20)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to read current work queue intents: %w", err)
-	}
+// workQueueFinishIntent is one line of work-queue.finish.jsonl, written by work_queue_intents.cjs.
+type workQueueFinishIntent struct {
+	Version int    `json:"version"`
+	Handle  string `json:"claim_handle"`
+	Outcome string `json:"outcome"`
+}
+
+// currentWorkQueueFinishReceipts verifies validated finish intents against the captured assignment.
+func currentWorkQueueFinishReceipts(intents []workQueueFinishIntent, snapshot *WorkQueueCurrentSnapshot) ([]WorkQueueFinishReceipt, error) {
 	var receipts []WorkQueueFinishReceipt
-	outcomes := map[string]string{}
-	lines := 0
-	for index, line := range bytes.Split(data, []byte{'\n'}) {
-		if len(bytes.TrimSpace(line)) == 0 {
-			continue
-		}
-		if lines++; lines > 256 {
-			return nil, errors.New("work queue finish intent exceeds 256 entries")
-		}
-		var intent struct {
-			Version int    `json:"version"`
-			Handle  string `json:"claim_handle"`
-			Outcome string `json:"outcome"`
-		}
-		if err := decodeClosedWorkQueueObject(line, []string{"version", "claim_handle", "outcome"}, nil, &intent); err != nil {
-			return nil, fmt.Errorf("finish intent line %d: %w", index+1, err)
-		}
-		if intent.Version != workqueue.Version || !validWorkQueueReceiptID(intent.Handle) || !slices.Contains([]string{"completed", "failed"}, intent.Outcome) {
+	for index, intent := range intents {
+		if !validWorkQueueReceiptID(intent.Handle) {
 			return nil, fmt.Errorf("invalid current finish intent at line %d", index+1)
 		}
 		if snapshot == nil || snapshot.Assignment == nil ||
 			!slices.ContainsFunc(snapshot.Assignment.Claims, func(c WorkQueueClaimReceipt) bool { return c.Handle == intent.Handle }) {
 			return nil, errors.New("finish intent is foreign to the captured assignment")
 		}
-		if previous, ok := outcomes[intent.Handle]; ok {
-			if previous != intent.Outcome {
-				return nil, errors.New("conflicting per-Claim work queue finish intents")
-			}
-			continue
-		}
-		outcomes[intent.Handle] = intent.Outcome
 		receipts = append(receipts, WorkQueueFinishReceipt{Handle: intent.Handle, Outcome: intent.Outcome})
 	}
 	return receipts, nil

@@ -95,7 +95,7 @@ func TestIssueOnlyAddCommentPermissions(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				On: tt.on,
+				Triggers: TriggerSummary{YAML: tt.on},
 				SafeOutputs: &SafeOutputsConfig{
 					AddComments: &AddCommentsConfig{Target: tt.target, PullRequests: &disabled},
 				},
@@ -137,7 +137,7 @@ func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
 	for _, withPROutput := range []bool{false, true} {
 		t.Run(strconv.FormatBool(withPROutput), func(t *testing.T) {
 			data := &WorkflowData{
-				On: "on: workflow_dispatch",
+				Triggers: TriggerSummary{YAML: "on: workflow_dispatch"},
 				SafeOutputs: &SafeOutputsConfig{
 					TokenBroker: true,
 					AddComments: &AddCommentsConfig{Target: "123", PullRequests: &disabled},
@@ -204,7 +204,7 @@ func TestConclusionIssueReportingDiagnosticPermissions(t *testing.T) {
 		{"reusable workflow", "on: workflow_call", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{On: tt.on, SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
+			data := &WorkflowData{Triggers: TriggerSummary{YAML: tt.on}, SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
 			perms := computeConclusionJobPermissions(data)
 			checks, ok := perms.Get(PermissionChecks)
 			require.True(t, ok)
@@ -224,7 +224,7 @@ func TestConclusionIssueReportingDiagnosticPermissions(t *testing.T) {
 
 func TestLimitConclusionIssuePermissionsPreservesOtherScopes(t *testing.T) {
 	disabled := false
-	data := &WorkflowData{On: "on: workflow_dispatch", SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
+	data := &WorkflowData{Triggers: TriggerSummary{YAML: "on: workflow_dispatch"}, SafeOutputs: &SafeOutputsConfig{ReportIssues: &disabled}}
 	perms := NewPermissions()
 	perms.Set(PermissionIssues, PermissionWrite)
 	perms.Set(PermissionChecks, PermissionWrite)
@@ -250,8 +250,8 @@ func TestConclusionIssueReportingCompatibility(t *testing.T) {
 		{"steering", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steer: true}}, "steer"},
 		{"issue queue worker", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"worker": true, "issues": true})}}, "work queue"},
 		{"queue without issues", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}, ""},
-		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}}}}, "status comments"},
-		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, On: "issues:\n  types: [opened]", Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}}}, "reaction cleanup"},
+		{"issue status", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Triggers: TriggerSummary{YAML: "issues:\n  types: [opened]"}, Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{StatusComment: activationfeedback.StatusCommentConfig{Mode: activationfeedback.StatusCommentEnabled}}}}, "status comments"},
+		{"issue reaction", WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Triggers: TriggerSummary{YAML: "issues:\n  types: [opened]"}, Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}}}, "reaction cleanup"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

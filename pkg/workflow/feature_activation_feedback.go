@@ -8,12 +8,9 @@ import (
 
 func (c *Compiler) resolveActivationFeedback(
 	workflowData *WorkflowData,
+	onMap map[string]any,
 	hasCommandTrigger bool,
 ) error {
-	var onMap map[string]any
-	if workflowData.ParsedFrontmatter != nil {
-		onMap = workflowData.ParsedFrontmatter.On
-	}
 	cfg, err := activationfeedback.Decode(onMap)
 	if err != nil {
 		return err
@@ -35,7 +32,7 @@ func (c *Compiler) addActivationStatusCommentStep(ctx *activationJobBuildContext
 		sc.IncludesIssues(),
 		sc.IncludesPullRequests(),
 		sc.IncludesDiscussions(),
-		ctx.data.CommandCentralized,
+		ctx.data.Slices.Commands.Slash.Centralized,
 	)
 	ctx.steps = append(ctx.steps, "      - name: Add comment with workflow run link\n")
 	ctx.steps = append(ctx.steps, "        id: add-comment\n")
@@ -95,7 +92,7 @@ func (c *Compiler) addActivationReactionStep(ctx *activationJobBuildContext) {
 		ctx.reactionIssues,
 		ctx.reactionPullRequests,
 		ctx.reactionDiscussions,
-		ctx.data.CommandCentralized,
+		ctx.data.Slices.Commands.Slash.Centralized,
 	)
 	reactionType := ctx.data.Slices.ActivationFeedback.Reaction.Type
 	ctx.steps = append(ctx.steps, fmt.Sprintf("      - name: Add %s reaction for immediate feedback\n", reactionType))

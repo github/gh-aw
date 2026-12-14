@@ -711,10 +711,7 @@ func parseDeploymentTrigger(input string) (*TriggerIR, error) {
 // and trigger-dependent features while detecting conflicts with other event types.
 func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *WorkflowData, markdownPath string) error {
 	triggerParserLog.Printf("Parsing on section: workflow=%s, markdownPath=%s", workflowData.Name, markdownPath)
-	var onMap map[string]any
-	if workflowData.ParsedFrontmatter != nil {
-		onMap = workflowData.ParsedFrontmatter.On
-	}
+	onMap := triggerMapping(frontmatter["on"])
 	var otherEvents map[string]any
 	if onMap != nil {
 		otherEvents = excludeMapKeys(onMap, "slash_command", "command", "label_command", "reaction", "status-comment", "stop-after", "github-token", "github-app", "needs", "activation-context")
@@ -725,7 +722,7 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 	}
 
 	hasCommandTrigger := workflowData.Slices.Commands.HasAny()
-	if err := c.resolveTriggerFeatures(workflowData, hasCommandTrigger); err != nil {
+	if err := c.resolveActivationFeedback(workflowData, onMap, hasCommandTrigger); err != nil {
 		return err
 	}
 
@@ -756,8 +753,8 @@ func (c *Compiler) finalizeNonCommandOnSection(
 		yamlStr = parser.QuoteCronExpressions(yamlStr)
 		yamlStr = c.commentOutProcessedFieldsInOnSection(yamlStr, frontmatter)
 		yamlStr = c.addZizmorIgnoreForWorkflowRun(yamlStr)
-		workflowData.On = yamlStr
+		workflowData.Triggers.YAML = yamlStr
 	} else {
-		workflowData.On = c.extractTopLevelYAMLSection(frontmatter, "on")
+		workflowData.Triggers.YAML = c.extractTopLevelYAMLSection(frontmatter, "on")
 	}
 }

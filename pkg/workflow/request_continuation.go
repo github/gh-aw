@@ -227,7 +227,7 @@ func (c *Compiler) validateRequestContinuationRoute(data *WorkflowData, markdown
 		if isWorkQueueEnabled(data) {
 			return errors.New("safe-outputs.request-continuation.route: dispatch requires an ordinary workflow; work-queue participants use route: workqueue or issue")
 		}
-		if hasWorkflowCallTrigger(data.On) {
+		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			return errors.New("safe-outputs.request-continuation.route: dispatch is not supported for workflow_call workflows; the follow-up must be dispatched by the repository that owns the target")
 		}
 		file, awContext, err := resolveRequestContinuationDispatchTarget(config.Workflow, markdownPath, c.getSharedImportCache())

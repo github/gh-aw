@@ -35,7 +35,11 @@ func TestResolveBYOKGenAIProviderName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := resolveBYOKGenAIProviderName(&WorkflowData{EngineConfig: tt.engine, NetworkPermissions: tt.network})
+			var networkCfg NetworkPermissions
+			if tt.network != nil {
+				networkCfg = *tt.network
+			}
+			got := resolveBYOKGenAIProviderName(&WorkflowData{EngineConfig: tt.engine, Slices: FeatureSlices{Network: networkCfg}})
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -47,8 +51,8 @@ func TestResolveBYOKGenAIEndpoint(t *testing.T) {
 	assert.Empty(t, resolveBYOKGenAIEndpoint(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot", APITarget: "api.githubcopilot.com"}}))
 
 	data := &WorkflowData{
-		EngineConfig:       &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI, APITarget: "copilot-gateway.example.com:8443", Env: map[string]string{"OPENAI_BASE_URL": "https://openai-gateway.example.com/v1"}},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		EngineConfig: &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI, APITarget: "copilot-gateway.example.com:8443", Env: map[string]string{"OPENAI_BASE_URL": "https://openai-gateway.example.com/v1"}},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	assert.Equal(t, "https://openai-gateway.example.com/v1", resolveBYOKGenAIEndpoint(data))
 	data.EngineConfig.Env = map[string]string{"ANTHROPIC_BASE_URL": "${{ vars.ANTHROPIC_URL }}"}

@@ -13,7 +13,10 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	yamlparser "github.com/goccy/go-yaml"
 )
 
@@ -108,7 +111,7 @@ func codexProxyWebsocketBaseURL(apiBase string) string {
 
 // buildThreatDetectionWorkflowData creates the shared minimal WorkflowData used by
 // detection-job helper steps so topology- and feature-dependent behavior stays in sync.
-// It always initializes SandboxConfig.Agent because downstream detection helpers
+// It always initializes Slices.Sandbox.Agent because downstream detection helpers
 // extend the agent sandbox configuration (for example, external-detector mounts).
 // Callers can pass an empty engineID to inherit the detection job's default engine
 // resolution from the source WorkflowData.
@@ -125,52 +128,48 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	}
 	detectionData := &WorkflowData{
 		AI:                   engineID,
-		Features:             data.Features,
 		Jobs:                 data.Jobs,
 		Permissions:          data.Permissions,
 		ParsedFrontmatter:    data.ParsedFrontmatter,
 		IsDetectionRun:       true,
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
 		ContainerPinMappings: maps.Clone(data.ContainerPinMappings),
-		SandboxConfig: &SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				Type:            SandboxTypeAWF,
-				ChecksumsSHA256: getAWFChecksumsSHA256(data),
-				Images:          maps.Clone(getSandboxAgentImagesWithCache(data, pins.effectiveCache())),
-				CACert:          resolveThreatDetectionCACert(data, engineID),
-			},
+	}
+	detectionData.Slices.Sandbox = sandbox.Config{
+		Agent: &sandbox.AgentConfig{
+			Type:            SandboxTypeAWF,
+			ChecksumsSHA256: getAWFChecksumsSHA256(data),
+			Images:          maps.Clone(getSandboxAgentImagesWithCache(data, pins.effectiveCache())),
+			CACert:          resolveThreatDetectionCACert(data, engineID),
 		},
 	}
+	detectionData.Slices.WorkflowPolicy = data.Slices.WorkflowPolicy
 	detectionData.Slices.RunGating = rungating.Resolved{Admission: admissionBudgetOutputsEnabled(data)}
 	detectionData.Slices.TokenBroker = data.Slices.TokenBroker
 	detectionData.Slices.Runner = data.Slices.Runner
 	if isOTLPEnabled(data) {
 		detectionData.Slices.ExcludedEnv = detectionData.Slices.ExcludedEnv.Append(otlpSandboxExcludedEnvVarNames...)
 	}
-	delete(detectionData.SandboxConfig.Agent.Images, awfImageRoleRouter)
+	delete(detectionData.Slices.Sandbox.Agent.Images, awfImageRoleRouter)
 	if sameThreatDetectionEngine(data, engineID) {
-		detectionData.SandboxConfig.Agent.Targets = cloneAgentAPITargets(data)
-		detectionData.ModelMappings = data.ModelMappings
+		detectionData.Slices.Sandbox.Agent.Targets = cloneAgentAPITargets(data)
+		detectionData.Slices.ModelPolicy.Aliases = data.Slices.ModelPolicy.Aliases
 		if usesConnectorInference(data) {
-			disabled := TemplatableBool("false")
-			detectionData.SandboxConfig.Agent.ModelFallback = &disabled
+			disabled := "false"
+			detectionData.Slices.Sandbox.Agent.ModelFallback = &disabled
 		}
 	} else {
-		detectionData.ModelMappings = MergeImportedModelAliases(nil, nil)
-	}
-	if pullPolicy := dockerImagePullPolicy(data); pullPolicy != "" {
-		detectionData.RawFrontmatter = map[string]any{"docker-image-pull-policy": pullPolicy}
+		detectionData.Slices.ModelPolicy.Aliases = MergeImportedModelAliases(nil, nil)
 	}
 
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil {
-		firewallCopy := *firewallConfig
-		detectionData.NetworkPermissions = &NetworkPermissions{Firewall: &firewallCopy}
-		detectionData.SandboxConfig.Agent.Version = firewallCopy.Version
+		detectionData.Slices.Network = network.Config{}.WithFirewall(firewallConfig)
+		detectionData.Slices.Sandbox.Agent.Version = firewallConfig.Version
 	}
-	if len(detectionData.SandboxConfig.Agent.Images) == 0 {
-		detectionData.SandboxConfig.Agent.Images = buildThreatDetectionContainerImagesWithPins(detectionData, pins)
+	if len(detectionData.Slices.Sandbox.Agent.Images) == 0 {
+		detectionData.Slices.Sandbox.Agent.Images = buildThreatDetectionContainerImagesWithPins(detectionData, pins)
 	}
-	detectionData.ModelCosts, detectionData.ModelCostOverrides = data.ModelCosts, data.ModelCostOverrides
+	detectionData.Slices.ModelPolicy.Costs = data.Slices.ModelPolicy.Costs
 	return detectionData
 }
 
@@ -266,10 +265,12 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 	}
 
 	images := collectDockerImagesWithPins(map[string]any{}, detectionData, c.actionMode, pins)
+	mergeDetectionDockerInventory(data, detectionData)
 	if len(images) == 0 {
 		threatLog.Print("No AWF container images to pre-pull for detection job")
 		return nil
 	}
+
 	threatLog.Printf("Pre-pulling %d AWF container image(s) for detection job", len(images))
 
 	var b strings.Builder
@@ -287,6 +288,11 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 		}
 	}
 	return steps
+}
+
+func mergeDetectionDockerInventory(data, detectionData *WorkflowData) {
+	data.DockerImages = mergeDockerImages(data.DockerImages, detectionData.DockerImages)
+	data.DockerImagePins = mergeDockerImagePins(data.DockerImagePins, detectionData.DockerImagePins)
 }
 
 // getThreatDetectionEngineID returns the effective engine ID for the detection job.
@@ -499,6 +505,16 @@ func (c *Compiler) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
 	return len(c.buildInstallAWFForExternalDetectorStep(data)) > 0
 }
 
+// Bundled setup starts with the main Node pin before merged overrides are
+// applied. Keep this installation-only input out of detector network grants.
+func bundledDetectorInstallSteps(engine CodingAgentEngine, detector, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	install := *detector
+	if version := data.Slices.Runtimes.Main["node"].Version; version != "" {
+		install.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: version}}
+	}
+	return getEngineInstallationStepsWithPins(engine, &install, pins)
+}
+
 // buildInstallDetectionEngineForExternalDetectorStep installs the selected detection
 // engine in the external detector path so threat-detect can invoke the engine binary.
 func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *WorkflowData) []string {
@@ -518,7 +534,7 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 	}
 
 	pins := c.pinServices()
-	installSteps := getEngineInstallationStepsWithPins(engine, threatDetectionData, pins)
+	installSteps := bundledDetectorInstallSteps(engine, threatDetectionData, data, pins)
 	filteredInstallSteps := make([]GitHubActionStep, 0, len(installSteps))
 	for _, step := range installSteps {
 		if isAWFBinaryInstallStep(step) {
@@ -562,10 +578,10 @@ func (c *Compiler) buildImportedDetectorInstallation(data, detectionData *Workfl
 	}
 	// Only the definition contributes runtimes, not the primary job's steps, MCP
 	// servers, or runtime overrides. Use the original workflow's pin context.
-	runtimes := map[string]any{"node": map[string]any{}} // the harness always needs Node
-	maps.Copy(runtimes, prereqs.Runtimes)
+	entries := map[string]runtimes.Entry{"node": {}} // the harness always needs Node
+	maps.Copy(entries, prereqs.Runtimes)
 	pins := c.pinServices()
-	requirements := DetectRuntimeRequirements(&WorkflowData{Runtimes: runtimes, ParsedFrontmatter: &FrontmatterConfig{}})
+	requirements := DetectRuntimeRequirements(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: entries}}})
 	steps := generateRuntimeSetupStepsWithPins(requirements, data, pins)
 	for _, step := range getEngineInstallationStepsWithPins(engine, detectionData, pins) {
 		// Node was provisioned above, and AWF is installed separately.
@@ -660,13 +676,6 @@ func isAWFBinaryInstallStep(step GitHubActionStep) bool {
 	return false
 }
 
-func appendThreatDetectionRWMount(mounts []string) []string {
-	if slices.Contains(mounts, threatDetectionRWMount) {
-		return mounts
-	}
-	return append(mounts, threatDetectionRWMount)
-}
-
 // buildExternalDetectorExecutionStep creates the AWF execution step for the external
 // detector. Imported harnesses and AWF-confined Codex submit candidates for host publication.
 //
@@ -721,20 +730,20 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	threatDetectionData.Model = resolvedDetectionModel
 	// Propagate default AI credits pricing so the detection AWF config includes
 	// apiProxy.defaultAiCreditsPricing when the main workflow configures it.
-	threatDetectionData.DefaultAiCreditsPricing = data.DefaultAiCreditsPricing
+	threatDetectionData.Slices.ModelPolicy.DefaultPricing = data.Slices.ModelPolicy.DefaultPricing
 
-	threatDetectionData.NetworkPermissions = &NetworkPermissions{ExplicitlyDefined: true}
-	if data.NetworkPermissions != nil {
-		threatDetectionData.NetworkPermissions.Blocked = slices.Clone(data.NetworkPermissions.Blocked)
+	threatDetectionData.Slices.Network = network.Config{
+		ExplicitlyDefined: true,
+		Blocked:           slices.Clone(data.Slices.Network.Blocked),
 	}
 	// Keep the final publication directory outside the candidate-producing shell's write policy.
 	threatDetectionData.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, engineID)
 	threatDetectionData.hostPublishesDetectorCandidate = detectorUsesHostPublication(engineID) || threatDetectionData.codexDetectorAWFSandbox
 	if !threatDetectionData.hostPublishesDetectorCandidate {
-		threatDetectionData.SandboxConfig.Agent.Mounts = appendThreatDetectionRWMount(threatDetectionData.SandboxConfig.Agent.Mounts)
+		threatDetectionData.Slices.Sandbox = threatDetectionData.Slices.Sandbox.WithAgentMounts(threatDetectionRWMount)
 	}
 	if !isArcDindTopology(threatDetectionData) {
-		threatDetectionData.SandboxConfig.Agent.Mounts = append(threatDetectionData.SandboxConfig.Agent.Mounts, constants.ThreatDetectionInputDir+":"+constants.ThreatDetectionInputDir+":ro")
+		threatDetectionData.Slices.Sandbox = threatDetectionData.Slices.Sandbox.WithAgentMounts(constants.ThreatDetectionInputDir + ":" + constants.ThreatDetectionInputDir + ":ro")
 	}
 
 	// Compute which env vars to exclude from the AWF container. The API proxy

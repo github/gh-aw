@@ -240,13 +240,15 @@ func TestValidateRuntimePackages(t *testing.T) {
 		{
 			name: "invalid mcp-scripts pip dependency name",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"fetch-url": {
-							Name:         "fetch-url",
-							Description:  "Fetch URL",
-							Py:           "print('ok')",
-							Dependencies: []string{"re quests"},
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"fetch-url": {
+								Name:         "fetch-url",
+								Description:  "Fetch URL",
+								Py:           "print('ok')",
+								Dependencies: []string{"re quests"},
+							},
 						},
 					},
 				},
@@ -256,13 +258,15 @@ func TestValidateRuntimePackages(t *testing.T) {
 		{
 			name: "floating mcp-scripts pip dependency",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"fetch-url": {
-							Name:         "fetch-url",
-							Description:  "Fetch URL",
-							Py:           "print('ok')",
-							Dependencies: []string{"requests"},
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"fetch-url": {
+								Name:         "fetch-url",
+								Description:  "Fetch URL",
+								Py:           "print('ok')",
+								Dependencies: []string{"requests"},
+							},
 						},
 					},
 				},

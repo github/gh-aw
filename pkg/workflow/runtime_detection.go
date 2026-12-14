@@ -60,8 +60,8 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 	if workflowData.ParsedTools != nil {
 		detectFromMCPConfigs(workflowData.ParsedTools, requirements)
 	}
-	if workflowData.MCPScripts != nil {
-		detectFromMCPScripts(workflowData.MCPScripts, requirements)
+	if workflowData.Slices.MCPScripts.Enabled() {
+		detectFromMCPScripts(&workflowData.Slices.MCPScripts, requirements)
 	}
 	detectFromInlineEngineDriver(workflowData, requirements)
 
@@ -104,12 +104,13 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 	// "node" for npm-based servers). Feeding these through the runtime manager ensures
 	// the runtime is set up via a properly SHA-pinned setup action rather than
 	// relying on whatever version happens to be pre-installed on the runner.
-	detectFromLSPServers(workflowData.LSP, requirements)
-	if len(workflowData.lspMCPExtensions) > 0 {
+	detectFromLSPServers(workflowData.Slices.LSP.AgentServers, requirements)
+	if workflowData.Slices.LSP.MCPEnabled() {
 		if nodeRuntime := findRuntimeByID("node"); nodeRuntime != nil {
 			updateRequiredRuntime(nodeRuntime, string(constants.DefaultNodeVersion), requirements)
 		}
-		for _, backend := range enabledLSPMCPBackends(workflowData) {
+		for _, name := range workflowData.Slices.LSP.MCPBackends {
+			backend := lspMCPBackends[name]
 			if backend.RuntimeID == "" {
 				continue
 			}
@@ -119,10 +120,7 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 		}
 	}
 
-	// Apply runtime overrides from frontmatter
-	if workflowData.Runtimes != nil {
-		applyRuntimeOverrides(workflowData.Runtimes, requirements)
-	}
+	applyRuntimeOverrides(workflowData.Slices.Runtimes.Merged, requirements)
 
 	// Add Python as dependency when uv is detected (uv requires Python)
 	if _, hasUV := requirements["uv"]; hasUV {

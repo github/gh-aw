@@ -63,10 +63,10 @@ func extractIssueStatusFilter(frontmatter map[string]any) (*IssueStatusFilterCon
 }
 
 func (c *Compiler) appendIssueStatusFilterStep(data *WorkflowData, steps []string) []string {
-	if data.IssueStatusFilter == nil {
+	if data.Triggers.IssueStatusFilter == nil {
 		return steps
 	}
-	configJSON, _ := json.Marshal(data.IssueStatusFilter) //nolint:jsonmarshalignoredeerror // Only integer and string slices.
+	configJSON, _ := json.Marshal(data.Triggers.IssueStatusFilter) //nolint:jsonmarshalignoredeerror // Only integer and string slices.
 	steps = append(steps,
 		"      - name: Check issue status filters\n",
 		"        id: check_issue_status\n",

@@ -132,11 +132,8 @@ func buildInlineCopilotSDKDriverWriteStep(workflowData *WorkflowData) GitHubActi
 	// Resolve the effective Go version: honour an explicit runtimes.go.version pin,
 	// falling back to the repository default when no explicit version is configured.
 	goVersion := string(constants.DefaultGoVersion)
-	if workflowData.ParsedFrontmatter != nil &&
-		workflowData.ParsedFrontmatter.RuntimesTyped != nil &&
-		workflowData.ParsedFrontmatter.RuntimesTyped.Go != nil &&
-		workflowData.ParsedFrontmatter.RuntimesTyped.Go.Version != "" {
-		goVersion = workflowData.ParsedFrontmatter.RuntimesTyped.Go.Version
+	if version := workflowData.Slices.Runtimes.Main["go"].Version; version != "" {
+		goVersion = version
 	}
 	inlineDriverLog.Printf("Building inline Copilot SDK driver write step: runtime=%s source=%s goVersion=%s", inlineDriver.Runtime, sourcePath, goVersion)
 

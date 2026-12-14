@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/require"
 )
 
@@ -472,9 +473,14 @@ func TestSafeOutputAuthorizationInjectedMemoryCoverage(t *testing.T) {
 			"staged":        staged,
 		})
 		data := &WorkflowData{
-			SafeOutputs: config, CommentMemoryConfig: &CommentMemoryConfig{},
-			RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes", Ledger: &RepoMemoryLedgerConfig{}}}},
-			LedgerConfig:     &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "events", Compaction: &LedgerCompactionConfig{}}}},
+			SafeOutputs: config,
+			Slices: FeatureSlices{
+				Memory: memory.Config{
+					Comment: &CommentMemoryConfig{},
+					Repo:    &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes", Ledger: &RepoMemoryLedgerConfig{}}}},
+					Ledger:  &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "events", Compaction: &LedgerCompactionConfig{}}}},
+				},
+			},
 		}
 		require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 		for _, name := range []string{commentMemoryHandlerKey, ledgerMutationHandlerKey, "ledger_append", ledgerRequestCompactionHandlerKey} {
@@ -491,11 +497,13 @@ func TestSafeOutputAuthorizationInjectedMemoryCoverage(t *testing.T) {
 	config := authorizationTestConfig(t, map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")})
 	config.IDToken = &none
 	require.ErrorContains(t, resolveWorkflowSafeOutputAuthorizations(&WorkflowData{
-		SafeOutputs: config, CommentMemoryConfig: &CommentMemoryConfig{},
+		SafeOutputs: config,
+		Slices:      FeatureSlices{Memory: memory.Config{Comment: &CommentMemoryConfig{}}},
 	}), "requires id-token: write")
-	staged := TemplatableBool("true")
+	staged := "true"
 	require.NoError(t, resolveWorkflowSafeOutputAuthorizations(&WorkflowData{
-		SafeOutputs: config, CommentMemoryConfig: &CommentMemoryConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Staged: &staged}},
+		SafeOutputs: config,
+		Slices:      FeatureSlices{Memory: memory.Config{Comment: &CommentMemoryConfig{Staged: &staged}}},
 	}))
 	require.False(t, safeOutputsAuthorizationNeedsOIDC(config))
 }

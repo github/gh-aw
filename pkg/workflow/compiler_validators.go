@@ -42,7 +42,7 @@ func (c *Compiler) validateExpressions(workflowData *WorkflowData, markdownPath 
 	// In non-strict mode, ${{ toJSON(secrets) }} occurrences were already warned about above;
 	// neutralize them so the allowlist does not re-surface them as errors.
 	markdownForAllowlist := removeXMLComments(expressionData.MarkdownContent)
-	if !c.effectiveStrictMode(workflowData.RawFrontmatter) {
+	if !c.workflowStrict(workflowData) {
 		markdownForAllowlist = neutralizeSecretsSerializationExpressions(markdownForAllowlist)
 	}
 	if err := validateExpressionSafety(markdownForAllowlist); err != nil {
@@ -160,8 +160,9 @@ func (c *Compiler) validatePromptTmpPaths(workflowData *WorkflowData, markdownPa
 // validateFeatureConfig validates feature flags declared in the workflow frontmatter
 // and applies any action-mode override specified via the "action-mode" feature flag.
 func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPath string) error {
+	features := workflowData.Slices.WorkflowPolicy.Features
 	if c.dryRun {
-		if err := validateDryRunFeatures(workflowData.Features); err != nil {
+		if err := validateDryRunFeatures(features); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
 		}
 	}
@@ -172,8 +173,8 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 	}
 
 	// Check for action-mode feature flag override
-	if workflowData.Features != nil {
-		if actionModeVal, exists := workflowData.Features["action-mode"]; exists {
+	if features != nil {
+		if actionModeVal, exists := features["action-mode"]; exists {
 			if actionModeStr, ok := actionModeVal.(string); ok && actionModeStr != "" {
 				mode := ActionMode(actionModeStr)
 				if !mode.IsValid() {
@@ -237,10 +238,7 @@ func (c *Compiler) validateToolConfiguration(workflowData *WorkflowData, markdow
 	}
 	c.emitGeneralToolWarnings(workflowData, markdownPath)
 	c.resolveFrontmatterSkillRefs(workflowData, markdownPath)
-	if err := c.validatePlugins(workflowData); err != nil {
-		return err
-	}
-	if err := c.validatePluginSupport(workflowData); err != nil {
+	if err := c.validateResolvedPlugins(workflowData); err != nil {
 		return err
 	}
 	if err := c.resolveFrontmatterPluginRefs(workflowData); err != nil {
@@ -302,9 +300,9 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		{logMessage: "Validating on.needs declarations", validateFn: func() error { return c.validateOnNeeds(workflowData) }},
 		{logMessage: "Validating safe-job needs declarations", validateFn: func() error { return validateSafeJobNeeds(workflowData) }},
 		{logMessage: "Validating safe-outputs allowed-labels glob scope", validateFn: func() error { return c.validateSafeOutputsAllowedLabelsGlobScope(workflowData.SafeOutputs) }},
-		{logMessage: "Validating network allowed domains", validateFn: func() error { return c.validateNetworkAllowedDomains(workflowData.NetworkPermissions) }},
+		{logMessage: "Validating network allowed domains", validateFn: func() error { return c.validateNetworkAllowedDomains(&workflowData.Slices.Network) }},
 		{logMessage: "Validating hosted web policy", validateFn: func() error { return c.validateHostedWebPolicy(workflowData) }},
-		{logMessage: "Validating network firewall configuration", validateFn: func() error { return validateNetworkFirewallConfig(workflowData.NetworkPermissions) }},
+		{logMessage: "Validating network firewall configuration", validateFn: func() error { return validateNetworkFirewallConfig(&workflowData.Slices.Network) }},
 		{logMessage: "Validating safe-outputs allow-workflows", validateFn: func() error { return validateSafeOutputsAllowWorkflows(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs approve-workflow-run authentication", validateFn: func() error { return validateSafeOutputsApproveWorkflowRun(workflowData.SafeOutputs) }},
 		{logMessage: "Validating safe-outputs create-security-advisory authentication", validateFn: func() error { return validateSafeOutputsCreateSecurityAdvisory(workflowData.SafeOutputs) }},
@@ -337,11 +335,11 @@ func (c *Compiler) validateCoreToolConfiguration(workflowData *WorkflowData, mar
 		return err
 	}
 	workflowLog.Printf("Validating cross-repo checkout paths")
-	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.CheckoutConfigs, markdownPath)
+	c.deriveAndWarnCrossRepoCheckoutPaths(workflowData.Slices.Checkout.Entries, markdownPath)
 	c.warnCheckoutRefWithSteps(workflowData, markdownPath)
 	c.warnActivationContextCurrentPullRequest(workflowData, markdownPath)
 	workflowLog.Printf("Validating push-to-pull-request-branch configuration")
-	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.CheckoutConfigs)
+	c.validatePushToPullRequestBranchWarnings(workflowData.SafeOutputs, workflowData.Slices.Checkout.Entries)
 	c.warnNestedPublicationAlerts(workflowData.SafeOutputs, markdownPath)
 	for _, validation := range validations {
 		workflowLog.Printf("%s", validation.logMessage)
@@ -555,7 +553,7 @@ func (c *Compiler) emitCustomEngineThreatDetectionWarning(workflowData *Workflow
 }
 
 func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownPath string) {
-	if workflowData.SafeOutputs != nil && hasWorkflowDispatchInputs(workflowData.On) && workflowData.ConcurrencyJobDiscriminator == "" {
+	if workflowData.SafeOutputs != nil && workflowData.Triggers.hasDispatchInputs && workflowData.ConcurrencyJobDiscriminator == "" {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
 			"workflow_dispatch workflow has no concurrency.job-discriminator; the generated conclusion concurrency group is shared by all dispatches of this workflow. "+
 				"Set a discriminator (for example, `${{ github.run_id }}`) to give each dispatch its own slot."))
@@ -588,12 +586,12 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 	}
 
 	c.emitExperimentalFeatureWarnings(workflowData)
-	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.RepoMemoryConfig) {
+	for _, warning := range repoMemoryLedgerLimitWarnings(workflowData.Slices.Memory.Repo) {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", warning))
 		c.IncrementWarningCount()
 	}
 	c.emitSamplesCoverageWarnings(workflowData, markdownPath)
-	if len(workflowData.Command) > 0 && len(workflowData.Slices.TriggerAccess.Bots) > 0 {
+	if workflowData.Slices.Commands.Slash.Enabled() && len(workflowData.Slices.TriggerAccess.Bots) > 0 {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning",
 			"Both slash_command and bots triggers are configured. If a bot listed in bots: "+
 				"posts a comment that starts with the slash command text (e.g., /command-name), "+
@@ -605,23 +603,6 @@ func (c *Compiler) emitGeneralToolWarnings(workflowData *WorkflowData, markdownP
 	if workflowData.Redirect != "" {
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "info", "workflow redirect configured: updates move to "+workflowData.Redirect))
 	}
-}
-
-func hasWorkflowDispatchInputs(onYAML string) bool {
-	var parsedData map[string]any
-	if err := yaml.Unmarshal([]byte(onYAML), &parsedData); err != nil {
-		return false
-	}
-	onMap, ok := parsedData["on"].(map[string]any)
-	if !ok {
-		return false
-	}
-	workflowDispatch, ok := onMap["workflow_dispatch"].(map[string]any)
-	if !ok {
-		return false
-	}
-	inputs, ok := workflowDispatch["inputs"].(map[string]any)
-	return ok && len(inputs) > 0
 }
 
 func (c *Compiler) emitExperimentalFeatureWarnings(workflowData *WorkflowData) {
@@ -656,7 +637,7 @@ var experimentalFeatureChecks = []struct {
 	{"gateway-dispatch-code-scanning-alert", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "code_scanning_alert") }},
 	{"gateway-dispatch-dependabot-alerts", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "dependabot_alert") }},
 	{"graders", func(w *WorkflowData) bool {
-		return w.RawFrontmatter["graders"] != nil && w.Graders != nil && w.Graders.HasGraders()
+		return w.Slices.Graders.MainConfigured && w.Slices.Graders.HasGraders()
 	}},
 	{"merge-pull-request", func(w *WorkflowData) bool { return w.SafeOutputs != nil && w.SafeOutputs.MergePullRequest != nil }},
 	{"create-issue-artifact", func(w *WorkflowData) bool { return w.SafeOutputs != nil && w.SafeOutputs.CreateIssueArtifact != nil }},
@@ -664,12 +645,14 @@ var experimentalFeatureChecks = []struct {
 		return w.SafeOutputs != nil && (w.SafeOutputs.CreateSecurityAdvisory != nil || w.SafeOutputs.AddSecurityAdvisoryComment != nil)
 	}},
 	{"lsp", func(w *WorkflowData) bool {
-		return len(w.LSP) > 0 || w.LSPStructuralDiffs || len(w.lspMCPExtensions) > 0
+		return w.Slices.LSP.Enabled()
 	}},
 	{"enclaves", hasCloudHypervisorEnclaves},
-	{"plugins", func(w *WorkflowData) bool { return len(w.Plugins) > 0 }},
-	{"drive-memory", func(w *WorkflowData) bool { return w.DriveMemoryConfig != nil && len(w.DriveMemoryConfig.Drives) > 0 }},
-	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.ExperimentConfigs) }},
+	{"plugins", isPluginsEnabled},
+	{"drive-memory", func(w *WorkflowData) bool {
+		return w.Slices.Memory.Drive != nil && len(w.Slices.Memory.Drive.Drives) > 0
+	}},
+	{"continual-experiments", func(w *WorkflowData) bool { return hasContinualExperiment(w.Slices.Experiments.Experiments) }},
 	{"issue-intent", hasIssueIntentEnabled},
 }
 
@@ -813,10 +796,10 @@ func (c *Compiler) validateResourcesAndDispatches(workflowData *WorkflowData, ma
 // shouldWarnSparseInteractionCells reports whether the compiler should emit a
 // sparse-cell interaction warning.
 func shouldWarnSparseInteractionCells(workflowData *WorkflowData) bool {
-	if workflowData == nil || len(workflowData.Experiments) <= 1 {
+	if workflowData == nil || len(workflowData.Slices.Experiments.Experiments) <= 1 {
 		return false
 	}
-	return hasWeightedTrafficExperiment(workflowData.ExperimentConfigs)
+	return hasWeightedTrafficExperiment(workflowData.Slices.Experiments.Experiments)
 }
 
 // hasWeightedTrafficExperiment returns true when any declared experiment config
@@ -1175,7 +1158,7 @@ func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
 // succeeds without performing the configured operation — a failure mode that is
 // otherwise only visible by inspecting `GH_AW_SAMPLES` in the lock file.
 func (c *Compiler) emitSamplesCoverageWarnings(workflowData *WorkflowData, markdownPath string) {
-	if workflowData == nil || !workflowData.UseSamples {
+	if workflowData == nil || !workflowData.Slices.WorkflowPolicy.UseSamples {
 		return
 	}
 	missing := safeOutputsMissingSamples(workflowData.SafeOutputs)

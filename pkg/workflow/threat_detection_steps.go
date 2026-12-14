@@ -149,15 +149,15 @@ const detectionSkippedCondition = "always() && steps.detection_guard.outputs.run
 
 func buildNpmLockfileMetadataStep(data *WorkflowData) string {
 	const registry = "registry.npmjs.org"
-	network := data.NetworkPermissions
-	allowed := network != nil && (slices.Contains(network.Allowed, registry) || slices.Contains(network.Allowed, "node"))
+	netCfg := data.Slices.Network
+	allowed := slices.Contains(netCfg.Allowed, registry) || slices.Contains(netCfg.Allowed, "node")
 	if len(customAWFArgs(data)) > 0 {
 		allowed = false
 	}
 	if firewall := getFirewallConfig(data); firewall != nil && (firewall.SSLBump || len(firewall.AllowURLs) > 0) {
 		allowed = false
 	}
-	for _, rule := range GetBlockedDomains(network) {
+	for _, rule := range GetBlockedDomains(&netCfg) {
 		suffix := strings.TrimPrefix(strings.ToLower(rule), "*.")
 		// Treat unfamiliar rules as a denial rather than bypassing runner policy.
 		if strings.ContainsAny(suffix, "*:/?$[]") || registry == suffix || strings.HasSuffix(registry, "."+suffix) {

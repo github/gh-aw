@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-func (state *importBFSState) extractImportFields(content []byte, item importQueueItem, includeOrderedSteps bool) error {
+func (state *importBFSState) extractImportFields(content []byte, item importQueueItem) error {
 	acc := state.acc
 	parserLog.Printf("Extracting all import fields: path=%s, section=%s, inputs=%d, content_size=%d bytes", item.fullPath, item.sectionName, len(item.inputs), len(content))
 
@@ -38,35 +38,24 @@ func (state *importBFSState) extractImportFields(content []byte, item importQueu
 		acc.connectors = append(acc.connectors, ConnectorImport{Source: item.importPath, Registrations: registrations})
 	}
 
-	// Record each imported workflow's substituted frontmatter in BFS extraction order.
+	// Record each imported workflow's substituted frontmatter in shared BFS encounter order.
+	imported.Sequence = acc.nextImportSequence()
 	acc.frontmatters = append(acc.frontmatters, imported)
 
-	// Phase 3: Extract engine configuration (id, runtime, mcp timeouts, model preference).
+	// Phase 3: Validate legacy model-routing warnings and capture declarative engine prerequisites.
 	if warning := LegacyModelRoutingWarning(fm); warning != "" {
 		if disabled, ok := fm["model-routing"].(bool); ok && !disabled {
 			return fmt.Errorf("import %q: use top-level model-routing: false or nested engine.model-routing, not both", item.importPath)
 		}
 		acc.warnings = append(acc.warnings, fmt.Sprintf("import %q: %s", item.importPath, warning))
 	}
-	acc.extractEngineConfig(fm, item.fullPath)
-	if err := acc.extractDetectionPrerequisites(fm); err != nil {
+	if err := acc.extractDetectionPrerequisites(len(acc.frontmatters) - 1); err != nil {
 		return fmt.Errorf("import %q: %w", item.importPath, err)
 	}
 
-	// Phase 4: Extract scalar and builder-based configuration fields.
-	acc.extractConfigFields(fm, item.fullPath)
-
-	// Phase 5: Extract step and job fields and validate imported env conflicts.
-	acc.extractStepAndJobFields(fm)
+	// Phase 4: Validate imported env conflicts.
 	if err := validateImportedEnvConflicts(state.envConflictIndex, fm, item.importPath); err != nil {
 		return err
-	}
-
-	// Phase 6: Extract run-install-scripts flag.
-	acc.extractRunInstallScripts(fm, item.fullPath)
-
-	if includeOrderedSteps {
-		acc.extractOrderedStepFields(fm)
 	}
 
 	return nil
@@ -127,6 +116,9 @@ func (acc *importAccumulator) prepareFrontmatter(content []byte, item importQueu
 			return nil, ImportedFrontmatter{}, err
 		}
 		imported.RelaxedValidation = relaxed
+		imported.RelaxedRuntimeValidation = relaxed
+	} else {
+		imported.RelaxedRuntimeValidation = !isUnderWorkflowsDirectory(item.fullPath)
 	}
 
 	importRelPath := computeImportRelPath(item.fullPath, item.importPath)

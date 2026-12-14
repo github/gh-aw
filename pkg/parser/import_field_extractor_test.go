@@ -145,7 +145,7 @@ func TestComputeImportRelPath(t *testing.T) {
 }
 
 // TestJobsFieldExtractedFromMdImport verifies that jobs: in a shared .md workflow's
-// frontmatter is captured into ImportsResult.MergedJobs and merged correctly.
+// frontmatter is preserved in ImportsResult.Frontmatters.
 func TestJobsFieldExtractedFromMdImport(t *testing.T) {
 	tmpDir := t.TempDir()
 
@@ -197,9 +197,12 @@ imports:
 		t.Fatalf("ProcessImportsFromFrontmatterWithSource() error = %v", err)
 	}
 
-	assert.NotEmpty(t, importsResult.MergedJobs, "MergedJobs should be populated from shared .md import")
-	assert.Contains(t, importsResult.MergedJobs, "apm", "MergedJobs should contain the 'apm' job")
-	assert.Contains(t, importsResult.MergedJobs, "ubuntu-slim", "MergedJobs should contain the job runner")
+	require.Len(t, importsResult.Frontmatters, 1, "Frontmatters should contain the shared .md import")
+	jobsMap, ok := importsResult.Frontmatters[0].Frontmatter["jobs"].(map[string]any)
+	require.True(t, ok, "Imported frontmatter should preserve jobs map")
+	apmJob, ok := jobsMap["apm"].(map[string]any)
+	require.True(t, ok, "Imported jobs should contain the 'apm' job")
+	assert.Equal(t, "ubuntu-slim", apmJob["runs-on"], "Imported job should preserve runner")
 }
 
 // TestEnvFieldExtractedFromMdImport verifies that env: in a shared .md workflow's
@@ -276,9 +279,13 @@ imports:
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.NoError(t, err, "ProcessImportsFromFrontmatterWithSource should succeed")
 
-	assert.NotEmpty(t, importsResult.MergedGraders, "MergedGraders should be populated from shared .md import")
-	assert.Contains(t, importsResult.MergedGraders, "custom-score", "MergedGraders should contain the imported grader")
-	assert.Contains(t, importsResult.MergedGraders, "lower_is_better", "MergedGraders should contain grader metadata")
+	require.Len(t, importsResult.Frontmatters, 1, "Frontmatters should contain the shared .md import")
+	assert.Equal(t, "shared/grader.md", importsResult.Frontmatters[0].Path, "Frontmatter entry should track the import path")
+	gradersMap, ok := importsResult.Frontmatters[0].Frontmatter["graders"].(map[string]any)
+	require.True(t, ok, "Frontmatter graders should be a map")
+	customScore, ok := gradersMap["custom-score"].(map[string]any)
+	require.True(t, ok, "Imported graders should contain custom-score")
+	assert.Equal(t, "lower_is_better", customScore["direction"], "Imported grader should preserve metadata")
 }
 
 // TestEnvFieldConflictBetweenImports verifies that defining the same env var in two different
@@ -361,12 +368,12 @@ engine: claude
 		sectionName: "",
 		inputs:      nil,
 	}
-	err = state.extractImportFields(content, item, true)
+	err = state.extractImportFields(content, item)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file without inputs")
 
-	// Verify engine was extracted from the cached frontmatter
-	assert.NotEmpty(t, state.acc.engines, "engines should be populated from cached builtin file")
-	assert.Contains(t, state.acc.engines[0], "claude", "engine should be 'claude' from the builtin file")
+	// Verify engine was preserved on the ordered frontmatter from the cached builtin file
+	require.Len(t, state.acc.frontmatters, 1, "frontmatters should be populated from cached builtin file")
+	assert.Equal(t, "claude", state.acc.frontmatters[0].Frontmatter["engine"], "engine should be 'claude' from the builtin file")
 }
 
 // TestExtractAllImportFields_BuiltinWithInputsBypassesCache verifies that builtin files
@@ -397,12 +404,12 @@ engine: copilot
 		sectionName: "",
 		inputs:      map[string]any{"key": "value"},
 	}
-	err = state.extractImportFields(content, item, true)
+	err = state.extractImportFields(content, item)
 	require.NoError(t, err, "extractAllImportFields should succeed for builtin file with inputs")
 
-	// Verify engine was still extracted (from direct parse, not cache)
-	assert.NotEmpty(t, state.acc.engines, "engines should be populated even when bypassing cache")
-	assert.Contains(t, state.acc.engines[0], "copilot", "engine should be 'copilot' from the builtin file")
+	// Verify engine was still preserved on the ordered frontmatter (from direct parse, not cache)
+	require.Len(t, state.acc.frontmatters, 1, "frontmatters should be populated even when bypassing cache")
+	assert.Equal(t, "copilot", state.acc.frontmatters[0].Frontmatter["engine"], "engine should be 'copilot' from the builtin file")
 }
 
 func TestValidateImportInputType_Number(t *testing.T) {
@@ -435,121 +442,4 @@ func TestValidateImportInputType_Number(t *testing.T) {
 		require.Error(t, err, "string value should be rejected for number type")
 		require.ErrorContains(t, err, "must be a number", "error should explain expected type")
 	})
-}
-
-func TestExtractConfigFields_FirstWinsAndAccumulates(t *testing.T) {
-	acc := newImportAccumulator()
-
-	first := map[string]any{
-		"max-turns":             10,
-		"max-tool-denials":      5,
-		"max-tool-calls":        17,
-		"max-runs":              3,
-		"max-turn-cache-misses": 4,
-		"max-ai-credits":        1234,
-		"mcp-servers":           map[string]any{"server-a": map[string]any{"url": "https://a.example.com"}},
-		"runtimes":              map[string]any{"node": map[string]any{"version": "24"}},
-		"permissions":           map[string]any{"contents": "read"},
-	}
-	second := map[string]any{
-		"max-turns":             99,
-		"max-tool-denials":      11,
-		"max-runs":              88,
-		"max-turn-cache-misses": 99,
-		"max-ai-credits":        55,
-		"mcp-servers":           map[string]any{"server-b": map[string]any{"url": "https://b.example.com"}},
-		"runtimes":              map[string]any{"python": map[string]any{"version": "3.12"}},
-		"permissions":           map[string]any{"issues": "write"},
-	}
-
-	acc.extractConfigFields(first, "first.md")
-	acc.extractConfigFields(second, "second.md")
-
-	assert.Contains(t, acc.runtimesBuilder.String(), "node")
-	assert.Contains(t, acc.runtimesBuilder.String(), "python")
-}
-
-// TestHasNodeRuntimeRunInstallScripts verifies that hasNodeRuntimeRunInstallScripts
-// correctly navigates the nested runtimes.node.run-install-scripts frontmatter path
-// and safely handles missing keys or unexpected value types at every level.
-func TestHasNodeRuntimeRunInstallScripts(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name string
-		fm   map[string]any
-		want bool
-	}{
-		{
-			name: "nil frontmatter",
-			fm:   nil,
-			want: false,
-		},
-		{
-			name: "empty frontmatter",
-			fm:   map[string]any{},
-			want: false,
-		},
-		{
-			name: "missing runtimes key",
-			fm:   map[string]any{"other": "value"},
-			want: false,
-		},
-		{
-			name: "runtimes not a map",
-			fm:   map[string]any{"runtimes": "not-a-map"},
-			want: false,
-		},
-		{
-			name: "runtimes missing node key",
-			fm:   map[string]any{"runtimes": map[string]any{"python": map[string]any{}}},
-			want: false,
-		},
-		{
-			name: "node not a map",
-			fm:   map[string]any{"runtimes": map[string]any{"node": "not-a-map"}},
-			want: false,
-		},
-		{
-			name: "node missing run-install-scripts key",
-			fm:   map[string]any{"runtimes": map[string]any{"node": map[string]any{}}},
-			want: false,
-		},
-		{
-			name: "run-install-scripts not a bool",
-			fm: map[string]any{"runtimes": map[string]any{"node": map[string]any{
-				"run-install-scripts": "true",
-			}}},
-			want: false,
-		},
-		{
-			name: "run-install-scripts false",
-			fm: map[string]any{"runtimes": map[string]any{"node": map[string]any{
-				"run-install-scripts": false,
-			}}},
-			want: false,
-		},
-		{
-			name: "run-install-scripts true",
-			fm: map[string]any{"runtimes": map[string]any{"node": map[string]any{
-				"run-install-scripts": true,
-			}}},
-			want: true,
-		},
-		{
-			name: "run-install-scripts true with sibling runtimes",
-			fm: map[string]any{"runtimes": map[string]any{
-				"python": map[string]any{"run-install-scripts": true},
-				"node":   map[string]any{"run-install-scripts": true},
-			}},
-			want: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got := hasNodeRuntimeRunInstallScripts(tt.fm)
-			assert.Equal(t, tt.want, got)
-		})
-	}
 }

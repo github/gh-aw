@@ -10,12 +10,14 @@ import (
 	"maps"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workflow"
 )
 
@@ -89,63 +91,111 @@ func runSessionParserWithSources(ctx context.Context, additionalSources map[stri
 	return runSessionParserWithInput(ctx, nil, additionalSources, args...)
 }
 
+type sessionParserRequest struct {
+	Args      []string `json:"args"`
+	InputPath string   `json:"input_path,omitempty"`
+}
+
+type sessionParserReply struct {
+	Output string `json:"output"`
+}
+
+var runSessionParserFunc = nodejs.Bind[sessionParserRequest, sessionParserReply](
+	setup.JavaScript.Module("session_cli.cjs"),
+	"run",
+)
+
 func runSessionParserWithInput(ctx context.Context, input []byte, additionalSources map[string][]byte, args ...string) ([]byte, error) {
 	additionalSources, err := sessionParserEngineSources(additionalSources, args)
 	if err != nil {
 		return nil, err
 	}
-	tempDir, err := os.MkdirTemp("", "gh-aw-session-parser-*")
-	if err != nil {
-		return nil, fmt.Errorf("failed to create session parser directory: %w", err)
-	}
-	defer os.RemoveAll(tempDir)
 
-	if err := fs.WalkDir(setup.SessionParserSources, "js", func(path string, entry fs.DirEntry, err error) error {
+	callArgs := slices.Clone(args)
+	binding := runSessionParserFunc
+	req := sessionParserRequest{Args: callArgs}
+
+	if len(additionalSources) > 0 || input != nil {
+		tempDir, err := os.MkdirTemp("", "gh-aw-session-parser-*")
 		if err != nil {
-			return err
+			return nil, fmt.Errorf("failed to create session parser directory: %w", err)
 		}
-		if entry.IsDir() {
-			return nil
+		defer os.RemoveAll(tempDir)
+
+		if len(additionalSources) > 0 {
+			if err := fs.WalkDir(setup.SessionParserSources, "js", func(path string, entry fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if entry.IsDir() {
+					return nil
+				}
+				content, err := setup.SessionParserSources.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				return os.WriteFile(filepath.Join(tempDir, entry.Name()), content, constants.FilePermSensitive)
+			}); err != nil {
+				return nil, fmt.Errorf("failed to prepare session parser sources: %w", err)
+			}
+			for name, content := range additionalSources {
+				if filepath.Base(name) != name || name == "." || name == ".." {
+					return nil, fmt.Errorf("invalid additional session parser source name %q", name)
+				}
+				if err := os.WriteFile(filepath.Join(tempDir, name), content, constants.FilePermSensitive); err != nil {
+					return nil, fmt.Errorf("failed to prepare additional session parser source %s: %w", name, err)
+				}
+			}
+			binding = nodejs.Bind[sessionParserRequest, sessionParserReply](
+				nodejs.Dir(tempDir).Module("session_cli.cjs"),
+				"run",
+			)
+			if len(callArgs) > 1 {
+				if _, ok := additionalSources[callArgs[1]]; ok {
+					callArgs[1] = filepath.Join(tempDir, callArgs[1])
+				}
+			}
 		}
-		content, err := setup.SessionParserSources.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(tempDir, entry.Name()), content, constants.FilePermSensitive)
-	}); err != nil {
-		return nil, fmt.Errorf("failed to prepare session parser sources: %w", err)
-	}
-	for name, content := range additionalSources {
-		if filepath.Base(name) != name || name == "." || name == ".." {
-			return nil, fmt.Errorf("invalid additional session parser source name %q", name)
-		}
-		if err := os.WriteFile(filepath.Join(tempDir, name), content, constants.FilePermSensitive); err != nil {
-			return nil, fmt.Errorf("failed to prepare additional session parser source %s: %w", name, err)
+
+		if input != nil {
+			stdinPath := filepath.Join(tempDir, "stdin")
+			if err := os.WriteFile(stdinPath, input, constants.FilePermSensitive); err != nil {
+				return nil, fmt.Errorf("failed to stage session parser input: %w", err)
+			}
+			req.InputPath = stdinPath
 		}
 	}
 
-	cmd := exec.CommandContext(ctx, "node", append([]string{filepath.Join(tempDir, "session_cli.cjs")}, args...)...)
-	cmd.Dir = tempDir
-	if input != nil {
-		cmd.Stdin = bytes.NewReader(input)
+	if len(callArgs) > 1 && callArgs[1] != "" && !filepath.IsAbs(callArgs[1]) {
+		if abs, absErr := filepath.Abs(callArgs[1]); absErr == nil {
+			callArgs[1] = abs
+		}
 	}
+
 	var diagnostics bytes.Buffer
-	cmd.Stderr = &diagnostics
-	output, err := cmd.Output()
+	reply, err := nodejs.Call(ctx, nodejs.Default(), binding.Output(&diagnostics), req)
 	if diagnostics.Len() > 0 {
 		if _, writeErr := fmt.Fprint(os.Stderr, diagnostics.String()); writeErr != nil {
 			return nil, fmt.Errorf("failed to write session parser diagnostics: %w", writeErr)
 		}
 	}
 	if err != nil {
-		var exitError *exec.ExitError
-		if errors.As(err, &exitError) && exitError.ExitCode() == 2 {
-			return nil, fmt.Errorf("%w: %s", errNoRecognizableAgentSession, diagnostics.String())
+		var jsErr *nodejs.Error
+		if errors.As(err, &jsErr) && jsErr.Name == "UnrecognizedSessionError" {
+			detail := strings.TrimSpace(diagnostics.String())
+			if jsErr.Message != "" {
+				if detail != "" {
+					detail += "\n" + jsErr.Message
+				} else {
+					detail = jsErr.Message
+				}
+			}
+			return nil, fmt.Errorf("%w: %s", errNoRecognizableAgentSession, detail)
 		}
 		return nil, fmt.Errorf("failed to execute session parser (Node.js is required): %w: %s", err, diagnostics.String())
 	}
 
-	return output, nil
+	return []byte(reply.Output), nil
 }
 
 func sessionParserEngineSources(additionalSources map[string][]byte, args []string) (map[string][]byte, error) {

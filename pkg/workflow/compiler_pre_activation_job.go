@@ -111,8 +111,9 @@ func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupAction
 	}
 	// Auto-grant pull-requests: read when check_membership.cjs may call the pulls API
 	// to verify PR provenance.
-	if (data.CommandCentralized && len(data.Command) > 0) ||
-		(data.LabelCommandDecentralized && slices.Contains(FilterLabelCommandEvents(data.LabelCommandEvents), "pull_request")) {
+	cmds := data.Slices.Commands
+	if (cmds.Slash.Centralized && cmds.Slash.Enabled()) ||
+		(cmds.Label.Decentralized && slices.Contains(FilterLabelCommandEvents(cmds.Label.Events), "pull_request")) {
 		if perms == nil {
 			perms = NewPermissions()
 		}
@@ -134,7 +135,7 @@ func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []stri
 	// check_membership uses an if: condition that requires command_position_ok == 'true',
 	// so the command check must execute first. This prevents a confusing "access denied"
 	// warning from appearing when an issue is opened without the slash command.
-	if len(data.Command) > 0 {
+	if data.Slices.Commands.Slash.Enabled() {
 		steps = c.appendPreActivationCommandPositionStep(data, steps)
 	}
 	if needsPermissionCheck && len(data.Connectors.WebhookSubscriptions) == 0 {
@@ -170,10 +171,11 @@ func (c *Compiler) appendPreActivationCommandPositionStep(data *WorkflowData, st
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCommandPositionStepID))
 	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
-	commandsJSON, _ := json.Marshal(data.Command) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail
+	slash := data.Slices.Commands.Slash
+	commandsJSON, _ := json.Marshal(slash.Names) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail
 	steps = append(steps, fmt.Sprintf("          GH_AW_COMMANDS: %q\n", string(commandsJSON)))
-	if data.CommandPlaceholder != "" {
-		steps = append(steps, fmt.Sprintf("          GH_AW_COMMAND_PLACEHOLDER: %q\n", data.CommandPlaceholder))
+	if slash.Placeholder != "" {
+		steps = append(steps, fmt.Sprintf("          GH_AW_COMMAND_PLACEHOLDER: %q\n", slash.Placeholder))
 	}
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          script: |\n")
@@ -193,7 +195,7 @@ func (c *Compiler) injectPreActivationOnSteps(data *WorkflowData, steps, customS
 
 func buildPreActivationActivatedConditions(data *WorkflowData, needsPermissionCheck bool) []ConditionNode {
 	conditions := buildPreActivationMembershipAndTimeConditions(data, needsPermissionCheck)
-	conditions = appendPreActivationCondition(conditions, data.IssueStatusFilter != nil, "check_issue_status", "status_match")
+	conditions = appendPreActivationCondition(conditions, data.Triggers.IssueStatusFilter != nil, "check_issue_status", "status_match")
 	return append(conditions, buildPreActivationSkipAndCommandConditions(data)...)
 }
 
@@ -214,7 +216,7 @@ func buildPreActivationMembershipAndTimeConditions(data *WorkflowData, needsPerm
 
 func buildPreActivationSkipAndCommandConditions(data *WorkflowData) []ConditionNode {
 	conditions := appendSkipConditionsActivatedConditions(nil, data)
-	return appendPreActivationCondition(conditions, len(data.Command) > 0, constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput)
+	return appendPreActivationCondition(conditions, data.Slices.Commands.Slash.Enabled(), constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput)
 }
 
 func appendPreActivationCondition(conditions []ConditionNode, enabled bool, stepID constants.StepID, outputName string) []ConditionNode {
@@ -277,7 +279,7 @@ func buildPreActivationJobOutputs(data *WorkflowData, activatedExpression string
 	// Always declare matched_command output so actionlint can resolve the type.
 	// For command workflows, reference the check_command_position step output.
 	// For non-command workflows, emit an empty string so the output key is defined.
-	if len(data.Command) > 0 {
+	if data.Slices.Commands.Slash.Enabled() {
 		outputs[constants.MatchedCommandOutput] = fmt.Sprintf("${{ steps.%s.outputs.%s }}", constants.CheckCommandPositionStepID, constants.MatchedCommandOutput)
 	} else {
 		outputs[constants.MatchedCommandOutput] = "''"
@@ -319,8 +321,8 @@ func (c *Compiler) applyPreActivationIfConditionGuards(data *WorkflowData, needs
 	// This causes the entire job to be skipped (gray ⊘) rather than failed (red ❌) when
 	// the triggering label does not match, keeping CI dashboards noise-free.
 	// workflow_dispatch is always allowed so manual runs are not blocked.
-	if len(data.LabelNames) > 0 {
-		jobIfCondition = combinePreActivationIfCondition(buildLabelNamesCondition(data.LabelNames), jobIfCondition)
+	if len(data.Triggers.LabelNames) > 0 {
+		jobIfCondition = combinePreActivationIfCondition(buildLabelNamesCondition(data.Triggers.LabelNames), jobIfCondition)
 	}
 	// For comment-triggered workflows that require permission checks, add an author_association
 	// guard to the job-level if: condition. This prevents the job from running at all for
@@ -336,8 +338,8 @@ func (c *Compiler) applyPreActivationIfConditionGuards(data *WorkflowData, needs
 	//      originate from imported shared agentic workflows.
 	//   2. The compiled on: section itself contains a GitHub Actions expression (contains ${{):
 	//      event detection cannot be performed reliably at compile time.
-	if needsPermissionCheck && hasCommentEventInOn(data.On) && !botsContainExpression(data.Slices.TriggerAccess.Bots) && !strings.Contains(data.On, "${{") {
-		jobIfCondition = combinePreActivationIfCondition(RenderCondition(buildCommentAuthorAssociationCondition(data.Slices.TriggerAccess.Bots, activeCommentEventsInOn(data.On))), jobIfCondition)
+	if needsPermissionCheck && hasCommentEventInOn(data.Triggers.YAML) && !botsContainExpression(data.Slices.TriggerAccess.Bots) && !strings.Contains(data.Triggers.YAML, "${{") {
+		jobIfCondition = combinePreActivationIfCondition(RenderCondition(buildCommentAuthorAssociationCondition(data.Slices.TriggerAccess.Bots, activeCommentEventsInOn(data.Triggers.YAML))), jobIfCondition)
 	}
 	// Add optional skip-author-associations event guards as a job-level if condition.
 	// This compiles to a static expression so skipped runs exit early without pre-activation
@@ -386,7 +388,7 @@ func buildLabelNamesCondition(labelNames []string) string {
 // hasCommentEventInOn reports whether the rendered on: section includes issue_comment or
 // pull_request_review_comment events. These are the events flagged by RGS-004 because
 // any GitHub user (including unaffiliated outsiders) can post a comment and trigger the workflow.
-// data.On is compiled YAML generated by the compiler, so checking for the event name followed by a
+// data.Triggers.YAML is compiled YAML generated by the compiler, so checking for the event name followed by a
 // colon (':') reliably identifies a trigger key without false-positives from embedded strings.
 func hasCommentEventInOn(on string) bool {
 	return strings.Contains(on, "issue_comment:") || strings.Contains(on, "pull_request_review_comment:")

@@ -81,7 +81,7 @@ func prHandlersUseGlobalApp(safeOutputs *SafeOutputsConfig) bool {
 
 func prepareSharedPRCheckout(data *WorkflowData) (*CheckoutManager, string) {
 	// Build the same CheckoutManager the agent job builds from the workflow's checkout: config.
-	checkoutMgr := NewCheckoutManager(data.CheckoutConfigs)
+	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
 
 	// Unlike the agent job, the safe_outputs job performs git fetch/push against the
 	// checked-out repositories (create_pull_request, push_to_pull_request_branch), so its
@@ -112,7 +112,7 @@ func prepareSharedPRCheckout(data *WorkflowData) (*CheckoutManager, string) {
 
 	// The default workspace checkout is skipped below when permissions.contents: none
 	// signals a target-only checkout; suppress its app-token minting step too.
-	checkoutMgr.SetSkipDefaultCheckout(data.CheckoutSkipDefault)
+	checkoutMgr.SetSkipDefaultCheckout(data.Slices.Checkout.SkipDefault)
 	return checkoutMgr, prCheckoutToken
 }
 
@@ -142,7 +142,7 @@ func (c *Compiler) buildSharedPRCheckoutLayout(data *WorkflowData, checkoutMgr *
 	// permissions.contents: none signals a target-only checkout (see
 	// Compiler.shouldAddCheckoutStep for the equivalent agent-job gating); the
 	// hosting repository is then never cloned (or credentialed) in either job.
-	if !data.CheckoutSkipDefault {
+	if !data.Slices.Checkout.SkipDefault {
 		steps = append(steps, injectStepCondition(
 			checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin),
 			condition,
@@ -201,7 +201,7 @@ func (c *Compiler) buildHandlerManagerStep(data *WorkflowData) ([]string, error)
 	if err := c.addSafeOutputCoreEnvVars(&steps, data); err != nil {
 		return nil, err
 	}
-	if data.LedgerConfig != nil && data.LedgerConfig.Enabled() {
+	if data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled() {
 		steps = append(steps, fmt.Sprintf("          GH_AW_LEDGER_TRANSACTIONS: %s\n", ledgerTransactionsArtifactPath))
 	}
 	c.addSafeOutputTokenEnvVars(&steps, data)
@@ -266,8 +266,8 @@ func (c *Compiler) addAppTokenMintingSteps(data *WorkflowData) []string {
 			stepID,
 		)...)
 	}
-	if commentMemory := data.CommentMemoryConfig; commentMemory != nil && commentMemory.GitHubApp != nil &&
-		!isHandlerStaged(templatableBoolIsTrue(data.SafeOutputs.Staged), commentMemory.Staged) {
+	if commentMemory := data.Slices.Memory.Comment; commentMemory != nil && commentMemory.GitHubApp != nil &&
+		!templatableBoolIsTrue(data.SafeOutputs.Staged) && !commentMemory.IsStaged() {
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
 			"safe_outputs",
 			commentMemory.GitHubApp,
@@ -313,7 +313,7 @@ func (c *Compiler) buildDispatchRepositoryAppTokenSteps(data *WorkflowData) []st
 
 	if mentions := data.SafeOutputs.Mentions; mentions != nil && mentions.GitHubApp != nil {
 		fallbackRepo := ""
-		if hasWorkflowCallTrigger(data.On) {
+		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			fallbackRepo = activationTargetRepoNameExpr
 		}
 		steps = append(steps, c.buildGitHubAppTokenMintStepForJob(
@@ -740,7 +740,7 @@ func (c *Compiler) addSafeOutputCheckoutTokenEnvVars(steps *[]string, data *Work
 	// scenarios (allowed-repos). Without this, the handler falls back to the default
 	// repo-scoped token which lacks access to other repos.
 	if usesPatchesAndCheckouts(data.SafeOutputs) {
-		gitToken, isCustom := resolvePRCheckoutToken(data.SafeOutputs, NewCheckoutManager(data.CheckoutConfigs))
+		gitToken, isCustom := resolvePRCheckoutToken(data.SafeOutputs, NewCheckoutManager(data.Slices.Checkout.Entries))
 		// Only override GITHUB_TOKEN when a custom token (app or PAT) is explicitly configured.
 		// When no custom token is set, the default repo-scoped GITHUB_TOKEN from GitHub Actions
 		// is already in the environment and overriding it with the same default is unnecessary.

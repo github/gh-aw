@@ -92,6 +92,9 @@ func modelRoutingDefaultImagesWithCache(workflowData *WorkflowData, configuredIm
 	var missing []string
 	imageTag := getAWFImageTag(getFirewallConfig(workflowData))
 	roles := []string{awfImageRoleSquid, awfImageRoleAgent, awfImageRoleAPIProxy, awfImageRoleCliProxy}
+	if workflowData != nil && workflowData.Slices.Enclaves.Server() != nil {
+		roles = append(roles, awfImageRoleEnclaveMcpServer)
+	}
 	for _, role := range roles {
 		if _, configured := configuredImages[role]; configured {
 			continue

@@ -164,35 +164,7 @@ function registerTests({ describe, it }) {
   });
 }
 
-/**
- * Differential harness for the Go engine: stdin `{transactions, parameters?, request_id?, checkpoint?}`,
- * stdout canonical `{state, canonical, decision?, checkpoint?}` or `{error}` when replay rejects;
- * `checkpoint` names the actor that builds the replayed projection's Checkpoint commit.
- */
-function replayCommand(input) {
-  try {
-    const state = replayTransactions(input.transactions);
-    const output = { state: serializeProjection(state), canonical: serializeTransactionLog(input.transactions) };
-    if (input.parameters) output.decision = planDispatch(state, input.parameters, input.request_id);
-    if (input.checkpoint) output.checkpoint = checkpointCommit(state, input.checkpoint, 1);
-    return output;
-  } catch (error) {
-    const code = errorCode(error);
-    if (typeof code !== "string") throw error;
-    return { error: code };
-  }
-}
-
 if (require.main === module) {
-  if (process.argv.includes("--replay")) {
-    let source;
-    try {
-      source = require("node:fs").readFileSync(0, "utf8");
-    } catch (error) {
-      throw new Error("Failed to read replay input from stdin", { cause: error });
-    }
-    const input = parseStrictJSON(source, { maxBytes: 80 * 1024 * 1024 });
-    process.stdout.write(canonical(replayCommand(input)) + "\n");
-  } else registerTests(require("node:test"));
+  registerTests(require("node:test"));
 }
-module.exports = { registerTests, replayCommand, runSelection };
+module.exports = { registerTests, runSelection };

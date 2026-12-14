@@ -18,7 +18,8 @@ func (c *Compiler) resolveSkipConditions(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	mainCfg, err := skipconditions.Decode(lookupSkipConditionsOnSection(workflowData, frontmatter))
+	on, present := frontmatter["on"]
+	mainCfg, err := skipconditions.Decode(on)
 	if err != nil {
 		return err
 	}
@@ -34,27 +35,11 @@ func (c *Compiler) resolveSkipConditions(
 	if err != nil {
 		return err
 	}
-	resolved := skipconditions.Resolve(mainCfg, importedCfgs, acceptsImportedSkipSearchGates(frontmatter, workflowData))
+	_, mapping := on.(map[string]any)
+	resolved := skipconditions.Resolve(mainCfg, importedCfgs, !present || mapping)
 	workflowData.Slices.SkipConditions = resolved
 	logResolvedSkipConditions(resolved)
 	return nil
-}
-
-// acceptsImportedSkipSearchGates reports whether the main workflow's on:
-// section inherits imported skip-if-match and skip-if-no-match gates.
-// Absent on: and mapping on: inherit them; scalar, list, and explicit null
-// on: (such as `on: push`) ignore imported search gates while still unioning
-// skip-roles and skip-bots.
-func acceptsImportedSkipSearchGates(frontmatter map[string]any, data *WorkflowData) bool {
-	if frontmatter != nil {
-		onVal, exists := frontmatter["on"]
-		if !exists {
-			return true
-		}
-		_, isMap := onVal.(map[string]any)
-		return isMap
-	}
-	return data != nil && data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil
 }
 
 // addDisplayImportedSkipSearchGates populates a caller-owned trigger render map
@@ -86,19 +71,6 @@ func formatDisplaySkipSearchGate(query, boundField string, bound int, scope stri
 		entry["scope"] = scope
 	}
 	return entry
-}
-
-func lookupSkipConditionsOnSection(data *WorkflowData, frontmatter map[string]any) any {
-	if data != nil && data.ParsedFrontmatter != nil {
-		if data.ParsedFrontmatter.On == nil {
-			return nil
-		}
-		return data.ParsedFrontmatter.On
-	}
-	if frontmatter == nil {
-		return nil
-	}
-	return frontmatter["on"]
 }
 
 func logResolvedSkipConditions(cfg skipconditions.Config) {

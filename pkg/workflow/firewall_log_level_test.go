@@ -37,11 +37,11 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -61,12 +61,12 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled:  true,
 					LogLevel: "debug",
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -89,12 +89,12 @@ func TestFirewallLogLevelInCopilotEngine(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled:  true,
 						LogLevel: level,
 					},
-				},
+				}},
 			}
 
 			engine := NewCopilotEngine()

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -69,15 +70,15 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID:      "awf",
-						Runtime: tt.runtime,
-					},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID:      "awf",
+							Runtime: tt.runtime,
+						},
+					}},
 			}
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
@@ -110,9 +111,9 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				ID:      "copilot",
 				Command: "custom-copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
@@ -262,7 +263,7 @@ func TestCopilotGeneratedHarnessCommandSupportsSpacedRunnerPaths(t *testing.T) {
 }
 
 func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
-	node, err := exec.LookPath("node")
+	node, err := nodejs.Executable()
 	if err != nil {
 		t.Skip("node is required to execute the generated Copilot harness command")
 	}
@@ -280,8 +281,8 @@ func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig:  &EngineConfig{ID: "copilot", CopilotSDK: sdk},
-					SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}},
+					EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: sdk},
+					Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}},
 				}
 				commandName, _ := engine.resolveCopilotCommand(data, true)
 				invocation := buildAWFInvocationCommand(buildAWFCommandScriptInput{

@@ -3,27 +3,27 @@ package connectors
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
-func connectorNodeRuntime(t *testing.T) (string, string) {
+func connectorNodeRuntime(t *testing.T) string {
 	t.Helper()
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for bundled connector runtime parity")
 	}
 	runtime, err := filepath.Abs(filepath.Join("..", "..", "actions", "setup", "js", "connector_runtime.cjs"))
 	require.NoError(t, err)
-	return node, runtime
+	return runtime
 }
 
 func TestConnectorNodeDecodesGoPhaseSnapshots(t *testing.T) {
-	node, runtime := connectorNodeRuntime(t)
+	runtime := connectorNodeRuntime(t)
 	full := fixturePlan(t, "https://api.example.com")
 	for _, phase := range []string{"agent", "context", "safe-output"} {
 		t.Run(phase, func(t *testing.T) {
@@ -33,11 +33,7 @@ func TestConnectorNodeDecodesGoPhaseSnapshots(t *testing.T) {
 				t.Run(format, func(t *testing.T) {
 					encoded, err := encode()
 					require.NoError(t, err)
-					command := exec.CommandContext(t.Context(), node, "-e", `
-const { decodePlan } = require(process.argv[1]);
-const plan = decodePlan(require("node:fs").readFileSync(0, "utf8"));
-process.stdout.write(plan.digest);
-`, runtime)
+					command := nodejstest.Command(t, nodejstest.Fixture(t, "runtime_node_parity_connector_node_decodes_go_phase_snapshots.cjs"), runtime)
 					command.Stdin = strings.NewReader(encoded)
 					output, err := command.CombinedOutput()
 					require.NoError(t, err, "%s", output)
@@ -49,7 +45,7 @@ process.stdout.write(plan.digest);
 }
 
 func TestConnectorNodeStagesGoSafeOutputSnapshot(t *testing.T) {
-	node, runtime := connectorNodeRuntime(t)
+	runtime := connectorNodeRuntime(t)
 	full := fixturePlan(t, "https://api.example.com")
 	plan, err := full.ForPhase("safe-output")
 	require.NoError(t, err)
@@ -62,7 +58,7 @@ func TestConnectorNodeStagesGoSafeOutputSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	input, err := json.Marshal(args)
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), node, runtime, "invoke", "safe-output", "add-comment", "--stage")
+	command := nodejstest.Command(t, runtime, "invoke", "safe-output", "add-comment", "--stage")
 	command.Env = append(os.Environ(), "GH_AW_CONNECTOR_PLAN="+encoded)
 	command.Stdin = strings.NewReader(string(input))
 	output, err := command.CombinedOutput()

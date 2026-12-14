@@ -12,6 +12,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -392,9 +393,9 @@ func TestBehaviorEngineGitHubTransportEffectiveRules(t *testing.T) {
 			for _, config := range githubTransportNetworkConfigs {
 				t.Run(config.name, func(t *testing.T) {
 					data := &WorkflowData{
-						Model:              "copilot/auto",
-						EngineConfig:       &EngineConfig{ID: tt.name},
-						NetworkPermissions: &NetworkPermissions{Allowed: config.allowed, Blocked: config.blocked, ExplicitlyDefined: true},
+						Model:        "copilot/auto",
+						EngineConfig: &EngineConfig{ID: tt.name},
+						Slices:       FeatureSlices{Network: NetworkPermissions{Allowed: config.allowed, Blocked: config.blocked, ExplicitlyDefined: true}},
 					}
 					command := engine.buildFirewallCommand(frontmatter.Engine.Behaviors.Execution, data, "/tmp/gh-aw/agent-stdio.log", "agent", UniversalLLMBackendCopilot)
 					allowed := firewallDomainRules(t, command, "allowDomains")
@@ -422,7 +423,7 @@ func TestNetworkPermissionsGatePackageRegistries(t *testing.T) {
 	tests := []struct {
 		name              string
 		network           *NetworkPermissions
-		runtimes          map[string]any
+		runtimes          map[string]runtimes.Entry
 		expectContains    []string
 		expectNotContains []string
 	}{
@@ -457,13 +458,13 @@ func TestNetworkPermissionsGatePackageRegistries(t *testing.T) {
 		{
 			name:           "node runtime declaration includes npm",
 			network:        &NetworkPermissions{Allowed: []string{"defaults"}},
-			runtimes:       map[string]any{"node": map[string]any{"version": "24"}},
+			runtimes:       map[string]runtimes.Entry{"node": {Version: "24"}},
 			expectContains: []string{"registry.npmjs.org"},
 		},
 		{
 			name:           "python runtime declaration includes pypi",
 			network:        &NetworkPermissions{Allowed: []string{"defaults"}},
-			runtimes:       map[string]any{"python": map[string]any{"version": "3.12"}},
+			runtimes:       map[string]runtimes.Entry{"python": {Version: "3.12"}},
 			expectContains: []string{"pypi.org", "files.pythonhosted.org"},
 		},
 	}

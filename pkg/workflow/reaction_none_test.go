@@ -53,8 +53,8 @@ Test command workflow with reaction explicitly disabled.
 	}
 
 	// Verify command and reaction fields are parsed correctly
-	if len(workflowData.Command) != 1 || workflowData.Command[0] != "test-bot" {
-		t.Errorf("Expected Command to be ['test-bot'], got %v", workflowData.Command)
+	if len(workflowData.Slices.Commands.Slash.Names) != 1 || workflowData.Slices.Commands.Slash.Names[0] != "test-bot" {
+		t.Errorf("Expected Slash.Names to be ['test-bot'], got %v", workflowData.Slices.Commands.Slash.Names)
 	}
 
 	if workflowData.Slices.ActivationFeedback.Reaction.Type != "none" {
@@ -140,8 +140,8 @@ Test command workflow with default (eyes) reaction.
 	}
 
 	// Verify command is parsed correctly
-	if len(workflowData.Command) != 1 || workflowData.Command[0] != "test-bot" {
-		t.Errorf("Expected Command to be ['test-bot'], got %v", workflowData.Command)
+	if len(workflowData.Slices.Commands.Slash.Names) != 1 || workflowData.Slices.Commands.Slash.Names[0] != "test-bot" {
+		t.Errorf("Expected Slash.Names to be ['test-bot'], got %v", workflowData.Slices.Commands.Slash.Names)
 	}
 
 	// Verify reaction defaults to "eyes" for command workflows

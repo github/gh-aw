@@ -397,7 +397,7 @@ func TestCallWorkflowConclusionDependencies(t *testing.T) {
 				},
 			},
 		},
-		On:              "issues",
+		Triggers:        TriggerSummary{YAML: "issues"},
 		FrontmatterHash: strings.Repeat("a", 64),
 		BodyHash:        strings.Repeat("b", 64),
 	}

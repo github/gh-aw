@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -15,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -115,10 +116,10 @@ func TestOpenCodeTierSelectorCompilerWiring(t *testing.T) {
 	shadowedAuto["auto"] = []string{"copilot/claude-haiku-5.5"}
 
 	data := &WorkflowData{
-		Name:          "OpenCode Tier Selector",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "opencode", Version: def.Version, ModelCatalogDisabled: true},
-		ModelMappings: shadowedAuto,
+		Name:         "OpenCode Tier Selector",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "opencode", Version: def.Version, ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")
@@ -272,7 +273,7 @@ process.stdout.write(JSON.stringify({ type: "step_finish", sessionID: "ses", par
 	if tc.rosterIncludesLead {
 		rosterModels += ", " + tc.wireModel
 	}
-	cmd := exec.Command("node", harnessPath, fakeCLI, "run", "--standalone")
+	cmd := nodejstest.Command(t, harnessPath, fakeCLI, "run", "--standalone")
 	cmd.Env = append(os.Environ(),
 		"AWF_REFLECT_ENABLED=1",
 		"TEST_AWF_REFLECT_URL="+srv.URL+"/reflect",

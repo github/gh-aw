@@ -11,7 +11,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -129,11 +131,7 @@ func TestPullRequestTargetBoundedForkAdmissionShorthand(t *testing.T) {
 
 func TestHasSupportedPullRequestTargetForksRejectsMalformedValues(t *testing.T) {
 	for _, forks := range []any{nil, true, 1, []any{nil}, []any{true}, []any{"*", "trusted/repo*"}, map[string]any{"author-association": []any{"OWNER"}}} {
-		assert.False(t, hasSupportedPullRequestTargetForks(map[string]any{
-			"on": map[string]any{
-				"pull_request_target": map[string]any{"forks": forks},
-			},
-		}), "forks: %#v", forks)
+		assert.False(t, hasSupportedPullRequestTargetForks(map[string]any{"forks": forks}), "forks: %#v", forks)
 	}
 }
 
@@ -146,8 +144,6 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				features[string(constants.DangerouslyAllowPullRequestTargetForksAllFeatureFlag)] = true
 			}
 			frontmatter := map[string]any{
-				"strict":   strict,
-				"features": features,
 				"on": map[string]any{
 					"pull_request_target": map[string]any{
 						"forks":            forks,
@@ -156,11 +152,16 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				},
 			}
 			data := &WorkflowData{
-				On:                         "on:\n  pull_request_target:\n    types: [labeled]",
-				RawFrontmatter:             frontmatter,
-				Features:                   features,
-				CheckoutExplicitlyDisabled: true,
-				Slices:                     FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}}},
+				Triggers: summarizeTriggers(frontmatter),
+				Slices: FeatureSlices{
+					TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}},
+					Checkout:      checkout.Resolved{ExplicitlyDisabled: true},
+					WorkflowPolicy: workflowpolicy.Resolved{
+						StrictDisabled: !strict,
+						MainFeatures:   features,
+						Features:       features,
+					},
+				},
 			}
 			output := testutil.CaptureStderr(t, func() {
 				require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "workflow.md"))
@@ -176,14 +177,14 @@ func TestPullRequestTargetWildcardWarning(t *testing.T) {
 				assert.Contains(t, output, "acknowledge-risk does not suppress")
 			}
 			compiler.ResetWarningCount()
-			data.CheckoutExplicitlyDisabled = false
+			data.Slices.Checkout.ExplicitlyDisabled = false
 			err := compiler.validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {
 				require.ErrorContains(t, err, "checkout enabled is extremely insecure")
 			} else {
 				require.NoError(t, err)
 			}
-			data.CheckoutExplicitlyDisabled = true
+			data.Slices.Checkout.ExplicitlyDisabled = true
 			data.Slices.TriggerAccess.Roles = []string{"all"}
 			err = compiler.validatePullRequestTargetTrigger(data, "workflow.md")
 			if strict {

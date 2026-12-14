@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
-	data := &WorkflowData{AI: "codex", NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Version: "v0.29.21"}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+	data := &WorkflowData{AI: "codex", Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Version: "v0.29.21"}}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 	steps := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
 	require.NotContains(t, steps, "--awf-codex-sandbox")
 	require.NotContains(t, steps, "--candidate")
@@ -106,7 +107,7 @@ func TestExternalDetectorMaxTurnsSetsAWFInvocationLimit(t *testing.T) {
 	}
 
 	detection := buildExternalDetectorWorkflowData(data, "claude")
-	assert.Equal(t, 3, detection.EngineConfig.MaxRuns)
+	assert.Equal(t, 3, detection.Slices.Budgets.MaxRuns)
 	assert.Contains(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), `\"maxRuns\":3`)
 }
 
@@ -117,28 +118,26 @@ func TestImportedDetectorProxyBudget(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
 		maxTurns    *int
-		override    int
 		wantMaxRuns int
 	}{
-		{"explicit", &three, 0, 3},
-		{"unset", nil, 0, 50},
-		{"zero still caps proxy", &zero, 0, 50},
-		{"narrower detector budget", &three, 1, 1},
+		{"explicit", &three, 3},
+		{"unset", nil, 50},
+		{"zero still caps proxy", &zero, 50},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			detector := &ThreatDetectionConfig{MaxTurns: tt.maxTurns}
-			if tt.override > 0 {
-				detector.EngineConfig = &EngineConfig{ID: "fixture-agent", MaxRuns: tt.override}
-			}
 			data := &WorkflowData{
 				AI: "fixture-agent", Model: "copilot/gpt-5.2",
-				EngineConfig: &EngineConfig{ID: "fixture-agent", MaxRuns: 700},
-				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: detector},
+				EngineConfig: &EngineConfig{ID: "fixture-agent"},
+				Slices: FeatureSlices{
+					Budgets: budgets.Config{MaxRuns: 700},
+				},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: detector},
 			}
 			step := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
 			require.Contains(t, step, `stage_threat_detection_runtime.cjs" fixture-agent`)
 			require.Contains(t, step, fmt.Sprintf(`\"maxRuns\":%d,`, tt.wantMaxRuns))
-			require.Equal(t, 700, data.EngineConfig.MaxRuns)
+			require.Equal(t, 700, data.Slices.Budgets.MaxRuns)
 		})
 	}
 }

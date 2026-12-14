@@ -139,10 +139,10 @@ func applyOptionalEngineToolTimeouts(env map[string]string, workflowData *Workfl
 	}
 }
 
-// applyEngineMaxTurnsEnv sets GH_AW_MAX_TURNS from engine.max-turns or the default expression.
+// applyEngineMaxTurnsEnv sets GH_AW_MAX_TURNS from the budgets slice or the default expression.
 func applyEngineMaxTurnsEnv(env map[string]string, workflowData *WorkflowData) {
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxTurns != "" {
-		env["GH_AW_MAX_TURNS"] = workflowData.EngineConfig.MaxTurns
+	if workflowData != nil && workflowData.Slices.Budgets.MaxTurns != "" {
+		env["GH_AW_MAX_TURNS"] = workflowData.Slices.Budgets.MaxTurns
 		return
 	}
 	env["GH_AW_MAX_TURNS"] = compilerenv.BuildDefaultMaxTurnsExpression()

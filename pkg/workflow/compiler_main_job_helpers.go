@@ -238,10 +238,10 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if needsDetectionCheckoutState(data) {
 		outputs["checkout_state"] = "${{ steps.capture_checkout_state.outputs.state }}"
 	}
-	if checkoutError := dynamicCheckoutFailureOutput(data.CheckoutConfigs); checkoutError != "" {
+	if checkoutError := dynamicCheckoutFailureOutput(data.Slices.Checkout.Entries); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}
-	if data.LSPStructuralDiffs && !data.UseSamples {
+	if data.Slices.LSP.StructuralDiffs && !data.Slices.WorkflowPolicy.UseSamples {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
 	if isFirewallEnabled(data) {
@@ -254,7 +254,7 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	// Propagate the artifact prefix from the activation job so that downstream jobs depending
 	// only on the agent job (e.g. update_cache_memory, safe-jobs) can still access the prefix
 	// without needing a direct dependency on the activation job.
-	if hasWorkflowCallTrigger(data.On) {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) {
 		outputs[constants.ArtifactPrefixOutputName] = "${{ needs.activation.outputs.artifact_prefix }}"
 		compilerMainJobLog.Print("Added artifact_prefix output to agent job (workflow_call context)")
 	}
@@ -285,8 +285,8 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 
 	// Expose restore step outputs so downstream failure handling can compute whether
 	// any cache-memory restore matched an existing cache entry.
-	if data.CacheMemoryConfig != nil && len(data.CacheMemoryConfig.Caches) > 0 {
-		for i := range data.CacheMemoryConfig.Caches {
+	if data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0 {
+		for i := range data.Slices.Memory.Cache.Caches {
 			stepID := fmt.Sprintf("restore_cache_memory_%d", i)
 			outputs[fmt.Sprintf("cache_memory_restore_%d_matched_key", i)] = fmt.Sprintf("${{ steps.%s.outputs.cache-matched-key || '' }}", stepID)
 			outputs[fmt.Sprintf("cache_memory_restore_%d_cache_hit", i)] = fmt.Sprintf("${{ steps.%s.outputs.cache-hit || 'false' }}", stepID)
@@ -455,7 +455,7 @@ func (c *Compiler) buildMainJobPermissions(data *WorkflowData) (string, error) {
 }
 
 func augmentPermissionsForLedger(data *WorkflowData, permissions string) string {
-	if data.LedgerConfig == nil || !data.LedgerConfig.Enabled() {
+	if data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled() {
 		return permissions
 	}
 	if permissions == "" {

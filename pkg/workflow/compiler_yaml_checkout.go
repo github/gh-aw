@@ -50,13 +50,13 @@ func (c *Compiler) generateInitialAndCheckoutSteps(yaml *strings.Builder, data *
 	compilerYamlLog.Printf("Checkout step needed: %t", needsCheckout)
 
 	// Build a CheckoutManager with any user-configured checkouts
-	checkoutMgr := NewCheckoutManager(data.CheckoutConfigs)
+	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
 
 	// Propagate the platform (host) repo resolved by the activation job so that
 	// checkout steps in this job and in safe_outputs can use the correct repository
 	// for .github/.agents sparse checkouts when called cross-repo.
 	// The activation job exposes this as needs.activation.outputs.target_repo.
-	if hasWorkflowCallTrigger(data.On) && !data.InlinedImports {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Slices.WorkflowPolicy.InlinedImports {
 		checkoutMgr.SetCrossRepoTargetRepo("${{ needs.activation.outputs.target_repo }}")
 	}
 

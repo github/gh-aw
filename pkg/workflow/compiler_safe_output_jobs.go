@@ -18,7 +18,7 @@ var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
 // (one per allowed worker workflow) that run after safe_outputs.
 func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPath string) error {
 	if data.SafeOutputs == nil {
-		if len(data.Graders.CustomGraderIDs()) > 0 {
+		if len(data.Slices.Graders.CustomGraderIDs()) > 0 {
 			return errors.New("custom graders require a conclusion job publishing the unified session")
 		}
 		compilerSafeOutputJobsLog.Print("No safe outputs configured, skipping safe outputs jobs")
@@ -326,7 +326,7 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 		// Preserve dependency/output metadata before stripping the call. An inert
 		// job invokes no worker, so importing its secrets or permissions is unsafe
 		// and unnecessary; placeholders need neither credential postprocessing.
-		callJob.Outputs = dryRunReferencedOutputs(data.On, data.Jobs, c.jobManager.GetAllJobs())[jobName]
+		callJob.Outputs = dryRunReferencedOutputs(data.Triggers.YAML, data.Jobs, c.jobManager.GetAllJobs())[jobName]
 		makeDryRunJobInert(callJob, c.dryRunPlaceholderRunsOn(data, callJob))
 		return callJob, nil
 	}

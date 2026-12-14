@@ -10,32 +10,40 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/require"
 )
 
+const mcpGatewayConfigSchemaPath = "../../docs/public/schemas/mcp-gateway-config.schema.json"
+
+func compileMCPGatewayConfigSchema(t *testing.T) *jsonschema.Schema {
+	t.Helper()
+	schemaJSON, err := os.ReadFile(mcpGatewayConfigSchemaPath)
+	require.NoError(t, err)
+	schema, err := compileSchema(string(schemaJSON), "https://docs.github.com/gh-aw/schemas/mcp-gateway-config.schema.json")
+	require.NoError(t, err)
+	return schema
+}
+
 func TestMCPGatewayAzureAuthSchema(t *testing.T) {
-	for _, path := range []string{"schemas/mcp-gateway-config.schema.json", "../../docs/public/schemas/mcp-gateway-config.schema.json"} {
-		t.Run(path, func(t *testing.T) {
-			raw, err := os.ReadFile(path)
-			require.NoError(t, err)
-			var doc map[string]any
-			require.NoError(t, json.Unmarshal(raw, &doc))
-			http := requireObject(t, requireObject(t, doc, "definitions"), "httpServerConfig")
-			authSchema, err := json.Marshal(requireObject(t, requireObject(t, http, "properties"), "auth"))
-			require.NoError(t, err)
-			schema, err := compileSchema(string(authSchema), "auth.json")
-			require.NoError(t, err)
-			auth := map[string]any{
-				"type": "github-oidc", "provider": "azure",
-				"azureTenantId": "tenant", "azureClientId": "client",
-				"azureScope": "https://ai.gateway.azure.com/.default", "azureCloud": "public",
-			}
-			require.NoError(t, schema.Validate(auth))
-			delete(auth, "azureClientId")
-			require.Error(t, schema.Validate(auth))
-			require.NoError(t, schema.Validate(map[string]any{"type": "github-oidc"}))
-		})
+	raw, err := os.ReadFile(mcpGatewayConfigSchemaPath)
+	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(raw, &doc))
+	http := requireObject(t, requireObject(t, doc, "definitions"), "httpServerConfig")
+	authSchema, err := json.Marshal(requireObject(t, requireObject(t, http, "properties"), "auth"))
+	require.NoError(t, err)
+	schema, err := compileSchema(string(authSchema), "auth.json")
+	require.NoError(t, err)
+	auth := map[string]any{
+		"type": "github-oidc", "provider": "azure",
+		"azureTenantId": "tenant", "azureClientId": "client",
+		"azureScope": "https://ai.gateway.azure.com/.default", "azureCloud": "public",
 	}
+	require.NoError(t, schema.Validate(auth))
+	delete(auth, "azureClientId")
+	require.Error(t, schema.Validate(auth))
+	require.NoError(t, schema.Validate(map[string]any{"type": "github-oidc"}))
 }
 
 func TestMCPGatewayConfigSchemaContainerImages(t *testing.T) {
@@ -59,102 +67,70 @@ func TestMCPGatewayConfigSchemaContainerImages(t *testing.T) {
 		{name: "empty image", container: "", wantErr: true},
 	}
 
-	for _, schemaPath := range []string{
-		"schemas/mcp-gateway-config.schema.json",
-		"../../docs/public/schemas/mcp-gateway-config.schema.json",
-	} {
-		t.Run(schemaPath, func(t *testing.T) {
-			schemaJSON, err := os.ReadFile(schemaPath)
-			if err != nil {
-				t.Fatalf("failed to read schema: %v", err)
-			}
-			var document map[string]any
-			if err := json.Unmarshal(schemaJSON, &document); err != nil {
-				t.Fatalf("failed to parse schema: %v", err)
-			}
-			definitions := requireObject(t, document, "definitions")
-			stdio := requireObject(t, definitions, "stdioServerConfig")
-			properties := requireObject(t, stdio, "properties")
-			containerJSON, err := json.Marshal(requireObject(t, properties, "container"))
-			if err != nil {
-				t.Fatalf("failed to marshal container schema: %v", err)
-			}
-			containerSchema, err := compileSchema(string(containerJSON), "container.json")
-			if err != nil {
-				t.Fatalf("failed to compile container schema: %v", err)
-			}
+	schemaJSON, err := os.ReadFile(mcpGatewayConfigSchemaPath)
+	if err != nil {
+		t.Fatalf("failed to read schema: %v", err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(schemaJSON, &document); err != nil {
+		t.Fatalf("failed to parse schema: %v", err)
+	}
+	definitions := requireObject(t, document, "definitions")
+	stdio := requireObject(t, definitions, "stdioServerConfig")
+	properties := requireObject(t, stdio, "properties")
+	containerJSON, err := json.Marshal(requireObject(t, properties, "container"))
+	if err != nil {
+		t.Fatalf("failed to marshal container schema: %v", err)
+	}
+	containerSchema, err := compileSchema(string(containerJSON), "container.json")
+	if err != nil {
+		t.Fatalf("failed to compile container schema: %v", err)
+	}
 
-			for _, tc := range tests {
-				t.Run(tc.name, func(t *testing.T) {
-					if err := containerSchema.Validate(tc.container); (err != nil) != tc.wantErr {
-						t.Fatalf("container validation error = %v, wantErr %v", err, tc.wantErr)
-					}
-				})
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := containerSchema.Validate(tc.container); (err != nil) != tc.wantErr {
+				t.Fatalf("container validation error = %v, wantErr %v", err, tc.wantErr)
 			}
+		})
+	}
 
-			// The public schema contains an unrelated negative-lookahead pattern
-			// unsupported by the Go schema compiler; validate full configs with the package copy.
-			if schemaPath != "schemas/mcp-gateway-config.schema.json" {
-				return
+	schema := compileMCPGatewayConfigSchema(t)
+	for _, tc := range tests {
+		t.Run("config/"+tc.name, func(t *testing.T) {
+			config := map[string]any{
+				"mcpServers": map[string]any{
+					"test": map[string]any{"container": tc.container},
+				},
+				"gateway": map[string]any{
+					"port": 8080, "domain": "localhost", "agentId": "test-agent",
+				},
 			}
-			schema, err := compileSchema(string(schemaJSON), "https://docs.github.com/gh-aw/schemas/mcp-gateway-config.schema.json")
-			if err != nil {
-				t.Fatalf("failed to compile gateway schema: %v", err)
-			}
-			for _, tc := range tests {
-				t.Run("config/"+tc.name, func(t *testing.T) {
-					config := map[string]any{
-						"mcpServers": map[string]any{
-							"test": map[string]any{"container": tc.container},
-						},
-						"gateway": map[string]any{
-							"port": 8080, "domain": "localhost", "agentId": "test-agent",
-						},
-					}
-					if err := schema.Validate(config); (err != nil) != tc.wantErr {
-						t.Fatalf("config validation error = %v, wantErr %v", err, tc.wantErr)
-					}
-				})
+			if err := schema.Validate(config); (err != nil) != tc.wantErr {
+				t.Fatalf("config validation error = %v, wantErr %v", err, tc.wantErr)
 			}
 		})
 	}
 }
 
 func TestMCPGatewayConfigSchemaAcceptsHTTPOTLPEndpoint(t *testing.T) {
-	schemaPaths := []string{
-		"schemas/mcp-gateway-config.schema.json",
-		"../../docs/public/schemas/mcp-gateway-config.schema.json",
-	}
-
-	for _, schemaPath := range schemaPaths {
-		t.Run(schemaPath, func(t *testing.T) {
-			pattern := mcpGatewayOTLPEndpointPattern(t, schemaPath)
-			matched, err := regexp.MatchString(pattern, "http://127.0.0.1:4318/v1/traces")
-			if err != nil {
-				t.Fatalf("invalid endpoint pattern: %v", err)
-			}
-			if !matched {
-				t.Fatal("expected endpoint pattern to accept HTTP OTLP endpoint")
-			}
-			matched, err = regexp.MatchString(pattern, "ftp://127.0.0.1:4318/v1/traces")
-			if err != nil {
-				t.Fatalf("invalid endpoint pattern: %v", err)
-			}
-			if matched {
-				t.Fatal("expected endpoint pattern to reject non-HTTP(S) OTLP endpoint")
-			}
-		})
-	}
-
-	schemaJSON, err := os.ReadFile("schemas/mcp-gateway-config.schema.json")
+	pattern := mcpGatewayOTLPEndpointPattern(t, mcpGatewayConfigSchemaPath)
+	matched, err := regexp.MatchString(pattern, "http://127.0.0.1:4318/v1/traces")
 	if err != nil {
-		t.Fatalf("failed to read package schema: %v", err)
+		t.Fatalf("invalid endpoint pattern: %v", err)
+	}
+	if !matched {
+		t.Fatal("expected endpoint pattern to accept HTTP OTLP endpoint")
+	}
+	matched, err = regexp.MatchString(pattern, "ftp://127.0.0.1:4318/v1/traces")
+	if err != nil {
+		t.Fatalf("invalid endpoint pattern: %v", err)
+	}
+	if matched {
+		t.Fatal("expected endpoint pattern to reject non-HTTP(S) OTLP endpoint")
 	}
 
-	schema, err := compileSchema(string(schemaJSON), "https://docs.github.com/gh-aw/schemas/mcp-gateway-config.schema.json")
-	if err != nil {
-		t.Fatalf("failed to compile package schema: %v", err)
-	}
+	schema := compileMCPGatewayConfigSchema(t)
 
 	config := map[string]any{
 		"mcpServers": map[string]any{},
@@ -178,15 +154,6 @@ func TestMCPGatewayConfigSchemaAcceptsHTTPOTLPEndpoint(t *testing.T) {
 }
 
 func TestMCPGatewayConfigSchemaAgentIdentifiers(t *testing.T) {
-	// The docs/public copy is intentionally excluded here: it additionally defines
-	// customServerConfig with a negative-lookahead regex pattern that the schema
-	// compiler's regex engine does not support (pre-existing, unrelated to
-	// agentId/agentIds). Both copies still enforce the same agentId/agentIds
-	// constraints — see the package schema below.
-	schemaPaths := []string{
-		"schemas/mcp-gateway-config.schema.json",
-	}
-
 	baseConfig := func() map[string]any {
 		return map[string]any{
 			"mcpServers": map[string]any{},
@@ -249,142 +216,54 @@ func TestMCPGatewayConfigSchemaAgentIdentifiers(t *testing.T) {
 		},
 	}
 
-	for _, schemaPath := range schemaPaths {
-		t.Run(schemaPath, func(t *testing.T) {
-			schemaJSON, err := os.ReadFile(schemaPath)
-			if err != nil {
-				t.Fatalf("failed to read schema: %v", err)
+	schema := compileMCPGatewayConfigSchema(t)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			config := baseConfig()
+			gateway := config["gateway"].(map[string]any)
+			maps.Copy(gateway, tc.gateway)
+
+			err := schema.Validate(config)
+			if tc.wantErr && err == nil {
+				t.Fatalf("expected validation error for gateway config %+v, got none", tc.gateway)
 			}
-
-			schema, err := compileSchema(string(schemaJSON), "https://docs.github.com/gh-aw/schemas/mcp-gateway-config.schema.json")
-			if err != nil {
-				t.Fatalf("failed to compile schema: %v", err)
-			}
-
-			for _, tc := range tests {
-				t.Run(tc.name, func(t *testing.T) {
-					config := baseConfig()
-					gateway := config["gateway"].(map[string]any)
-					maps.Copy(gateway, tc.gateway)
-
-					err := schema.Validate(config)
-					if tc.wantErr && err == nil {
-						t.Fatalf("expected validation error for gateway config %+v, got none", tc.gateway)
-					}
-					if !tc.wantErr && err != nil {
-						t.Fatalf("expected gateway config %+v to validate, got error: %v", tc.gateway, err)
-					}
-				})
+			if !tc.wantErr && err != nil {
+				t.Fatalf("expected gateway config %+v to validate, got error: %v", tc.gateway, err)
 			}
 		})
 	}
 }
 
-// TestMCPGatewayConfigSchemaCopiesStayInSync verifies that every published
-// mcp-gateway-config.schema.json copy defines agentId/agentIds identically
-// (same minLength/minItems/item type constraints) and enforces the same
-// required/oneOf mutual-exclusion structure, and no longer defines apiKey,
-// even for copies (like docs/public) that embed additional definitions the
-// schema compiler's regex engine cannot compile.
-func TestMCPGatewayConfigSchemaCopiesStayInSync(t *testing.T) {
-	schemaPaths := []string{
-		"schemas/mcp-gateway-config.schema.json",
-		"../../docs/public/schemas/mcp-gateway-config.schema.json",
-	}
-
-	type agentIdentityConstraints struct {
-		AgentID  any `json:"agentId"`
-		AgentIDs any `json:"agentIds"`
-		Required any `json:"required"`
-		OneOf    any `json:"oneOf"`
-	}
-
-	var reference *agentIdentityConstraints
-	var referencePath string
-
-	for _, schemaPath := range schemaPaths {
-		t.Run(schemaPath, func(t *testing.T) {
-			schemaJSON, err := os.ReadFile(schemaPath)
-			if err != nil {
-				t.Fatalf("failed to read schema: %v", err)
-			}
-
-			var schema map[string]any
-			if err := json.Unmarshal(schemaJSON, &schema); err != nil {
-				t.Fatalf("failed to parse schema: %v", err)
-			}
-
-			definitions := requireObject(t, schema, "definitions")
-			gatewayConfig := requireObject(t, definitions, "gatewayConfig")
-			properties := requireObject(t, gatewayConfig, "properties")
-
-			if _, hasAPIKey := properties["apiKey"]; hasAPIKey {
-				t.Fatal("expected gatewayConfig.properties to no longer define apiKey")
-			}
-			agentID, hasAgentID := properties["agentId"]
-			if !hasAgentID {
-				t.Fatal("expected gatewayConfig.properties to define agentId")
-			}
-			agentIDs, hasAgentIDs := properties["agentIds"]
-			if !hasAgentIDs {
-				t.Fatal("expected gatewayConfig.properties to define agentIds")
-			}
-
-			required, ok := gatewayConfig["required"].([]any)
-			if !ok {
-				t.Fatal("expected gatewayConfig.required to be an array")
-			}
-			for _, r := range required {
-				if r == "apiKey" {
-					t.Fatal("expected gatewayConfig.required to no longer require apiKey")
-				}
-				if r == "agentId" || r == "agentIds" {
-					t.Fatalf("expected agentId/agentIds to be enforced via oneOf, not required directly, got required entry %q", r)
-				}
-			}
-
-			oneOf, ok := gatewayConfig["oneOf"].([]any)
-			if !ok || len(oneOf) != 2 {
-				t.Fatalf("expected gatewayConfig.oneOf to encode agentId/agentIds mutual exclusion, got %v", gatewayConfig["oneOf"])
-			}
-
-			// Canonicalize via JSON round-trip so map key ordering doesn't
-			// cause spurious mismatches between the two schema copies.
-			canonicalize := func(v any) any {
-				b, err := json.Marshal(v)
-				if err != nil {
-					t.Fatalf("failed to marshal constraint for comparison: %v", err)
-				}
-				var out any
-				if err := json.Unmarshal(b, &out); err != nil {
-					t.Fatalf("failed to unmarshal constraint for comparison: %v", err)
-				}
-				return out
-			}
-
-			constraints := &agentIdentityConstraints{
-				AgentID:  canonicalize(agentID),
-				AgentIDs: canonicalize(agentIDs),
-				Required: canonicalize(required),
-				OneOf:    canonicalize(oneOf),
-			}
-
-			if reference == nil {
-				reference = constraints
-				referencePath = schemaPath
-				return
-			}
-
-			referenceJSON, err := json.Marshal(reference)
-			if err != nil {
-				t.Fatalf("failed to marshal reference constraints: %v", err)
-			}
-			currentJSON, err := json.Marshal(constraints)
-			if err != nil {
-				t.Fatalf("failed to marshal current constraints: %v", err)
-			}
-			if string(referenceJSON) != string(currentJSON) {
-				t.Fatalf("agentId/agentIds constraints in %q do not match %q:\nreference (%s):\n%s\ncurrent (%s):\n%s", schemaPath, referencePath, referencePath, referenceJSON, schemaPath, currentJSON)
+func TestMCPGatewayConfigSchemaServerTypes(t *testing.T) {
+	schema := compileMCPGatewayConfigSchema(t)
+	const gateway = `"gateway":{"port":8080,"domain":"localhost","agentId":"a"}`
+	for _, test := range []struct {
+		name, config string
+		valid        bool
+	}{
+		{"stdio optional at startup", `{"mcpServers":{"s":{"type":"stdio","container":"ghcr.io/x/y","required":false}},` + gateway + `}`, true},
+		{"http optional at startup", `{"mcpServers":{"s":{"type":"http","url":"https://example.com/mcp","required":false}},` + gateway + `}`, true},
+		{"required must be boolean", `{"mcpServers":{"s":{"container":"ghcr.io/x/y","required":"no"}},` + gateway + `}`, false},
+		{"stdio without container", `{"mcpServers":{"s":{"type":"stdio"}},` + gateway + `}`, false},
+		{"http without url", `{"mcpServers":{"s":{"type":"http"}},` + gateway + `}`, false},
+		{"registered custom type", `{"mcpServers":{"s":{"type":"safeinputs","tools":{}}},` + gateway + `,"customSchemas":{"safeinputs":"https://docs.github.com/gh-aw/schemas/mcp-scripts-config.schema.json"}}`, true},
+		{"custom type without validation", `{"mcpServers":{},` + gateway + `,"customSchemas":{"safeinputs":""}}`, true},
+		{"custom names may extend reserved names", `{"mcpServers":{},` + gateway + `,"customSchemas":{"stdio-x":"https://example.com/s.json","httpx":""}}`, true},
+		{"stdio is reserved", `{"mcpServers":{},` + gateway + `,"customSchemas":{"stdio":"https://example.com/s.json"}}`, false},
+		{"http is reserved", `{"mcpServers":{},` + gateway + `,"customSchemas":{"http":"https://example.com/s.json"}}`, false},
+		{"custom name must be lowercase", `{"mcpServers":{},` + gateway + `,"customSchemas":{"Safe":"https://example.com/s.json"}}`, false},
+		{"custom schema must be HTTPS", `{"mcpServers":{},` + gateway + `,"customSchemas":{"safeinputs":"http://example.com/s.json"}}`, false},
+		{"custom server type must be lowercase", `{"mcpServers":{"s":{"type":"Safe"}},` + gateway + `}`, false},
+		{"removed delegationControllers", `{"mcpServers":{},"gateway":{"port":8080,"domain":"localhost","agentId":"a","delegationControllers":{}}}`, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var config any
+			require.NoError(t, json.Unmarshal([]byte(test.config), &config))
+			err := schema.Validate(config)
+			if test.valid {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
 			}
 		})
 	}

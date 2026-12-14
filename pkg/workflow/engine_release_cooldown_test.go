@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -408,7 +409,7 @@ func TestEngineReleaseCooldownInlineDetectorResetsCopilotSDK(t *testing.T) {
 	data := &WorkflowData{
 		AI:           "pi",
 		EngineConfig: &EngineConfig{ID: "pi", Command: "custom"},
-		Features:     map[string]any{string(constants.GHAWDetectionFeatureFlag): false},
+		Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}}},
 		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: detectorConfig}},
 	}
 	require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
@@ -514,7 +515,7 @@ func TestEngineReleaseCooldownExternalCommand(t *testing.T) {
 				return engineReleaseResponse(string(body), 200), nil
 			})}
 			data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", Command: "custom"},
-				Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
+				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}}},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 			err := c.validateEngineReleaseCooldowns(data, "workflow.md")
 			if external {

@@ -504,37 +504,6 @@ func TestExtractMCPServersMapFromFrontmatter(t *testing.T) {
 	}
 }
 
-func TestExtractRuntimesMapFromFrontmatter(t *testing.T) {
-	frontmatter := map[string]any{
-		"tools": map[string]any{
-			"github": nil,
-		},
-		"runtimes": map[string]any{
-			"node":   map[string]any{"version": "18"},
-			"python": map[string]any{"version": "3.11"},
-		},
-	}
-
-	result := extractRuntimesMapFromFrontmatter(frontmatter)
-
-	if len(result) != 2 {
-		t.Errorf("expected 2 runtimes, got %d", len(result))
-	}
-
-	if _, ok := result["node"]; !ok {
-		t.Error("expected 'node' key in result")
-	}
-
-	if _, ok := result["python"]; !ok {
-		t.Error("expected 'python' key in result")
-	}
-
-	// Should not include tools
-	if _, ok := result["github"]; ok {
-		t.Error("unexpected 'github' key in result")
-	}
-}
-
 func TestParseToolsConfig(t *testing.T) {
 	t.Run("parses valid tools map", func(t *testing.T) {
 		toolsMap := map[string]any{

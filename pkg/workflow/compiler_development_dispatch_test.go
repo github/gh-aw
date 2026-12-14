@@ -29,26 +29,32 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 		{name: "admin-only", on: "on: push\n", roles: []string{"admin"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			var source map[string]any
+			require.NoError(t, yaml.Unmarshal([]byte(tc.on), &source))
 			data := &WorkflowData{
-				On:                tc.on,
+				Triggers:          summarizeTriggers(source),
 				Slices:            FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tc.roles, Bots: []string{"trusted[bot]"}}},
 				ParsedFrontmatter: &FrontmatterConfig{},
 				RawFrontmatter:    map[string]any{"on": map[string]any{"roles": "all", "bots": []string{"trusted[bot]"}}},
 			}
+			data.Triggers.YAML = tc.on
 			compiler := NewCompiler()
 			compiler.SetDryRun(true)
 			result, err := compiler.prepareDryRunWorkflowData(data)
 			require.NoError(t, err)
 			var compiled struct{ On map[string]any }
-			require.NoError(t, yaml.Unmarshal([]byte(result.On), &compiled))
+			require.NoError(t, yaml.Unmarshal([]byte(result.Triggers.YAML), &compiled))
 			assert.Contains(t, compiled.On, "workflow_dispatch")
+			assert.Contains(t, result.Triggers.Names, "workflow_dispatch")
+			assert.Equal(t, data.RawFrontmatter, result.RawFrontmatter)
 			if tc.name == "existing-inputs" || tc.name == "reusable-inputs" {
-				assert.Contains(t, result.On, "note:")
-				assert.Contains(t, result.On, "required: true")
+				assert.True(t, result.Triggers.dispatchInputs["note"].required)
+				assert.Contains(t, result.Triggers.YAML, "note:")
+				assert.Contains(t, result.Triggers.YAML, "required: true")
 			}
 			if tc.name == "existing-inputs" {
-				assert.Contains(t, result.On, `default: 2026-01-01`)
-				assert.NotContains(t, result.On, "T00:00:00")
+				assert.Contains(t, result.Triggers.YAML, `default: 2026-01-01`)
+				assert.NotContains(t, result.Triggers.YAML, "T00:00:00")
 			}
 			if tc.name == "admin-only" {
 				assert.Equal(t, []string{"admin"}, result.Slices.TriggerAccess.Roles)
@@ -56,8 +62,8 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 				assert.Equal(t, []string{"admin", "maintainer"}, result.Slices.TriggerAccess.Roles)
 			}
 			assert.Empty(t, result.Slices.TriggerAccess.Bots)
-			assert.True(t, compiler.needsRoleCheck(result, data.RawFrontmatter))
-			assert.Equal(t, tc.on, data.On)
+			assert.True(t, compiler.needsRoleCheck(result))
+			assert.Equal(t, tc.on, data.Triggers.YAML)
 			assert.Equal(t, tc.roles, data.Slices.TriggerAccess.Roles)
 			assert.Equal(t, []string{"trusted[bot]"}, data.Slices.TriggerAccess.Bots)
 			assert.Equal(t, "all", data.RawFrontmatter["on"].(map[string]any)["roles"])
@@ -68,7 +74,7 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 func TestDryRunWorkflowDispatchRejectsInvalidTriggers(t *testing.T) {
 	for _, source := range []string{"on: 42\n", "on: true\n", "on: [push, 42]\n", "on: [push, {}]\n", "- push\n"} {
 		t.Run(source, func(t *testing.T) {
-			require.Error(t, prepareDryRunWorkflowDispatch(&WorkflowData{On: source}))
+			require.Error(t, prepareDryRunWorkflowDispatch(&WorkflowData{Triggers: TriggerSummary{YAML: source}}))
 		})
 	}
 }
@@ -99,23 +105,23 @@ func TestDryRunWorkflowDispatchPreservesTriggers(t *testing.T) {
 `,
 	} {
 		t.Run(source, func(t *testing.T) {
-			data := &WorkflowData{On: source, ParsedFrontmatter: &FrontmatterConfig{}}
+			data := &WorkflowData{Triggers: TriggerSummary{YAML: source}, ParsedFrontmatter: &FrontmatterConfig{}}
 			var before struct{ On map[string]any }
 			require.NoError(t, yaml.Unmarshal([]byte(source), &before))
 			require.NoError(t, prepareDryRunWorkflowDispatch(data))
 			var after struct{ On map[string]any }
-			require.NoError(t, yaml.Unmarshal([]byte(data.On), &after))
+			require.NoError(t, yaml.Unmarshal([]byte(data.Triggers.YAML), &after))
 			require.Contains(t, after.On, "workflow_dispatch")
 			for event, config := range before.On {
 				assert.Equal(t, config, after.On[event], event)
 			}
-			assert.Contains(t, data.On, "# zizmor: ignore[dangerous-triggers]")
+			assert.Contains(t, data.Triggers.YAML, "# zizmor: ignore[dangerous-triggers]")
 			if _, exists := before.On["workflow_dispatch"]; exists {
-				assert.Equal(t, source, data.On, "existing dispatch should not rewrite triggers")
+				assert.Equal(t, source, data.Triggers.YAML, "existing dispatch should not rewrite triggers")
 			}
-			first := data.On
+			first := data.Triggers.YAML
 			require.NoError(t, prepareDryRunWorkflowDispatch(data))
-			assert.Equal(t, first, data.On, "dispatch preparation should be idempotent")
+			assert.Equal(t, first, data.Triggers.YAML, "dispatch preparation should be idempotent")
 		})
 	}
 }

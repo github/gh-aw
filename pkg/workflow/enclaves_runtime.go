@@ -13,21 +13,23 @@ func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
 }
 
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
+	if isCloudHypervisorRuntime(workflowData) && workflowData.Slices.Enclaves.Server() != nil {
+		return validateCloudHypervisorEnclaveVersion(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion)
+	}
 	if !hasCloudHypervisorEnclaves(workflowData) {
 		return nil
 	}
 	agent := getAgentConfig(workflowData)
-	if agent == nil {
-		return nil
+	if agent != nil {
+		switch agent.Runtime {
+		case AgentRuntimeDockerSudoIptables, "sbx", "nvx":
+			return fmt.Errorf("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: %s", agent.Runtime)
+		}
 	}
-	switch agent.Runtime {
-	case AgentRuntimeDockerSudoIptables:
-		return errors.New("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: docker-sudo-iptables; use sandbox.agent.runtime: docker")
-	case "sbx", "nvx":
-		return fmt.Errorf("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: %s; use a Docker primary agent runtime", agent.Runtime)
-	default:
-		return nil
+	if !isCloudHypervisorRuntime(workflowData) && awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion) {
+		return errors.New("cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor; for a Docker primary, select docker on every enclave, including server.runtime")
 	}
+	return nil
 }
 
 func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
@@ -52,7 +54,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 		return err
 	}
 	for i, enclave := range workflowData.Slices.Enclaves.Entries {
-		if enclave.Runtime != string(AgentRuntimeCloudHypervisor) {
+		if !enclave.IsCloudHypervisor() {
 			return errors.New("enclaves cloud-hypervisor runtime cannot be mixed with Docker or default enclave runtimes; set runtime: cloud-hypervisor on every enclave entry")
 		}
 		if isCloudHypervisorRuntime(workflowData) && enclave.Agent != nil {
@@ -109,14 +111,14 @@ const (
 
 func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *EnclaveConfig) error {
 	// Require a checked-in boolean opt-in, not an ambient GH_AW_FEATURES override.
-	if enabled, ok := data.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
+	if enabled, ok := data.Slices.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
 		return fmt.Errorf("set features.%s: true only for the official acceptance fixture", cloudHypervisorAgentAcceptanceFeature)
 	}
 	if data.WorkflowID != cloudHypervisorAgentAcceptanceWorkflowID ||
 		strings.TrimSpace(stripExpressionWrapper(data.If)) != cloudHypervisorAgentAcceptanceCondition {
 		return fmt.Errorf("agent acceptance requires workflow %s and if: %s", cloudHypervisorAgentAcceptanceWorkflowID, cloudHypervisorAgentAcceptanceCondition)
 	}
-	if !data.Slices.Enclaves.WorkflowDispatchOnly {
+	if !data.Triggers.dispatchOnly {
 		return errors.New("agent acceptance requires on: workflow_dispatch without other triggers")
 	}
 	if len(data.Slices.Enclaves.Entries) != 1 || len(enclave.Repos) != 1 {

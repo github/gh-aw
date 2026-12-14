@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	featurememory "github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -223,8 +224,7 @@ func TestRepoMemoryGitHubAppDailyLedger(t *testing.T) {
 					}
 				}
 				data := &WorkflowData{
-					RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}},
-					Slices:           FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory}},
+					Slices: FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Backend: dailyaicredits.BackendRepoMemory}, Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}},
 				}
 				c := NewCompiler()
 				activation := strings.Join(c.buildActivationDailyAICGuardrailStep(data), "")
@@ -298,7 +298,7 @@ func TestRepoMemoryGitHubAppParsing(t *testing.T) {
 					assert.Contains(t, err.Error(), "tools.repo-memory."+field)
 				} else {
 					require.NoError(t, err)
-					assert.True(t, entry.githubApp(PermissionRead) != nil || entry.githubApp(PermissionWrite) != nil)
+					assert.True(t, entry.GitHubAppForRead() != nil || entry.GitHubAppForWrite() != nil)
 				}
 			})
 		}
@@ -448,7 +448,7 @@ func TestRepoMemoryGitHubAppClone(t *testing.T) {
 			memory.TargetRepo = target
 			memory.GitHubApp = &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}"}
 			var b strings.Builder
-			NewCompiler().generateRepoMemorySteps(&b, &WorkflowData{RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}, "agent")
+			NewCompiler().generateRepoMemorySteps(&b, &WorkflowData{Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}}}, "agent")
 			if target == "" {
 				assert.NotContains(t, b.String(), "actions/create-github-app-token")
 				assert.Contains(t, b.String(), "GH_TOKEN: ${{ github.token }}")
@@ -477,7 +477,7 @@ func TestRepoMemoryGitHubAppOverridesAndFallback(t *testing.T) {
 	assert.Contains(t, mint, "if:")
 	assert.Contains(t, mint, "always() &&")
 	assert.Contains(t, repoMemoryAppToken(memory, PermissionWrite), "outputs.token || github.token")
-	job, err := c.buildPushRepoMemoryJob(&WorkflowData{RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}, false)
+	job, err := c.buildPushRepoMemoryJob(&WorkflowData{Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{memory}}}}}, false)
 	require.NoError(t, err)
 	assert.Contains(t, job.Permissions, "contents: write")
 }
@@ -586,7 +586,7 @@ func TestRepoMemoryGitHubAppStepIDsDoNotCollide(t *testing.T) {
 	second := first
 	second.ID = "foo-target"
 	job, err := NewCompiler().buildPushRepoMemoryJob(&WorkflowData{
-		RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{first, second}},
+		Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{first, second}}}},
 	}, false)
 	require.NoError(t, err)
 	var parsed struct {

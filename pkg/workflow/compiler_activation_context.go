@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 // compiler_activation_context contains activation job build context initialization and engine-resolution helpers.
@@ -106,11 +107,11 @@ func newActivationBuildContext(data *WorkflowData, preActivationJobCreated bool,
 		reactionPullRequests:   data.Slices.ActivationFeedback.Reaction.IncludesPullRequests(),
 		reactionDiscussions:    data.Slices.ActivationFeedback.Reaction.IncludesDiscussions(),
 		hasStatusComment:       data.Slices.ActivationFeedback.StatusComment.Started(),
-		hasLabelCommand:        len(data.LabelCommand) > 0,
-		filteredLabelEvents:    FilterLabelCommandEvents(data.LabelCommandEvents),
+		hasLabelCommand:        data.Slices.Commands.Label.Enabled(),
+		filteredLabelEvents:    FilterLabelCommandEvents(data.Slices.Commands.Label.Events),
 		needsAppTokenForAccess: data.Slices.ActivationCredentials.GitHubApp != nil && data.Slices.ActivationChecks.StaleCheckEnabled(),
 	}
-	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.LabelCommandRemoveLabel
+	ctx.shouldRemoveLabel = ctx.hasLabelCommand && data.Slices.Commands.Label.RemoveLabel
 	return ctx
 }
 
@@ -181,7 +182,7 @@ func (c *Compiler) addActivationWorkflowCallResolutionSteps(ctx *activationJobBu
 		compilerActivationJobLog.Print("Adding resolve-host-repo step for workflow_call trigger")
 		ctx.steps = append(ctx.steps, c.generateResolveHostRepoStep(ctx.data))
 	}
-	if hasWorkflowCallTrigger(ctx.data.On) {
+	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) {
 		compilerActivationJobLog.Print("Adding artifact prefix computation step for workflow_call trigger")
 		ctx.steps = append(ctx.steps, generateArtifactPrefixStep()...)
 		ctx.outputs[constants.ArtifactPrefixOutputName] = "${{ steps.artifact-prefix.outputs.prefix }}"
@@ -197,7 +198,7 @@ func (c *Compiler) addActivationExperimentSteps(ctx *activationJobBuildContext) 
 	if len(experimentSteps) == 0 {
 		return
 	}
-	compilerActivationJobLog.Printf("Adding %d experiment step(s) for %d experiment(s)", len(experimentSteps), len(ctx.data.Experiments))
+	compilerActivationJobLog.Printf("Adding %d experiment step(s) for %d experiment(s)", len(experimentSteps), len(ctx.data.Slices.Experiments.Experiments))
 	ctx.steps = append(ctx.steps, experimentSteps...)
 }
 
@@ -205,7 +206,7 @@ func (c *Compiler) addActivationExperimentSteps(ctx *activationJobBuildContext) 
 // outputs. It is called after addActivationEngineOutputs so that a declared experiment name
 // keeps precedence over a same-named built-in output.
 func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
-	if len(ctx.data.Experiments) == 0 {
+	if len(ctx.data.Slices.Experiments.Experiments) == 0 {
 		return
 	}
 	// Expose the combined experiment JSON as a job output so downstream jobs can access
@@ -213,7 +214,7 @@ func addActivationExperimentOutputs(ctx *activationJobBuildContext) {
 	ctx.outputs["experiments"] = "${{ steps.pick-experiment.outputs.experiments }}"
 	// Also expose each experiment variant individually so downstream jobs can reference
 	// needs.activation.outputs.<name> in timeout-minutes or other expressions.
-	for _, name := range sortedExperimentNames(ctx.data.Experiments) {
+	for _, name := range sliceutil.SortedKeys(ctx.data.Slices.Experiments.Experiments) {
 		ctx.outputs[name] = "${{ steps.pick-experiment.outputs." + name + " }}"
 	}
 }
@@ -240,7 +241,7 @@ func (c *Compiler) addActivationEngineOutputs(ctx *activationJobBuildContext, en
 	if ctx.data.Slices.ActivationChecks.StaleCheckEnabled() {
 		ctx.outputs["stale_lock_file_failed"] = "${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}"
 	}
-	if hasWorkflowCallTrigger(ctx.data.On) && !ctx.data.InlinedImports {
+	if hasWorkflowCallTrigger(ctx.data.Triggers.YAML) && !ctx.data.Slices.WorkflowPolicy.InlinedImports {
 		ctx.outputs["target_repo"] = "${{ steps.resolve-host-repo.outputs.target_repo }}"
 		ctx.outputs["target_repo_name"] = "${{ steps.resolve-host-repo.outputs.target_repo_name }}"
 		// target_ref: dispatch-compatible branch/tag ref (e.g. refs/heads/main) parsed from

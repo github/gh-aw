@@ -89,7 +89,7 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 	}
 	providers := []LLMProvider{primary}
 	appendProviders := func(model string) {
-		entries := expandModelPatterns(model, data.ModelMappings, string(primary))
+		entries := expandModelPatterns(model, data.Slices.ModelPolicy.Aliases, string(primary))
 		if len(entries) == 0 {
 			entries = []string{model}
 		}
@@ -100,7 +100,7 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 			}
 		}
 	}
-	if provider, isAuto := automaticFallbackModelProvider(data.Model, primary); isAuto && isUnshadowedAutoAlias(data.ModelMappings) {
+	if provider, isAuto := automaticFallbackModelProvider(data.Model, primary); isAuto && isUnshadowedAutoAlias(data.Slices.ModelPolicy.Aliases) {
 		if !slices.Contains(providers, provider) {
 			providers = append(providers, provider)
 		}

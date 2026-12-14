@@ -36,7 +36,7 @@ func validateDailyAICredits(data *WorkflowData) error {
 	if data == nil {
 		return nil
 	}
-	hasRepoMemory := data.RepoMemoryConfig != nil && len(data.RepoMemoryConfig.Memories) > 0
+	hasRepoMemory := data.Slices.Memory.Repo != nil && len(data.Slices.Memory.Repo.Memories) > 0
 	return data.Slices.DailyAICredits.Validate(hasRepoMemory)
 }
 
@@ -67,6 +67,5 @@ func dailyAICLimitPtr(data *WorkflowData) *string {
 // applyDryRunDailyAICredits suppresses the daily guardrail in dry-run mode.
 // Per-run credit-limit fallback conversion is owned by the budgets slice.
 func applyDryRunDailyAICredits(result, original *WorkflowData) {
-	delete(result.RawFrontmatter, dailyaicredits.FieldName)
 	result.Slices.DailyAICredits = original.Slices.DailyAICredits.DryRun()
 }

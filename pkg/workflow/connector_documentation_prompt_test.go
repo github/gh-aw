@@ -5,12 +5,13 @@ package workflow
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -108,7 +109,7 @@ Visible approved instruction.
 						ImportedMarkdown: result.MergedMarkdown,
 						ImportPaths:      result.ImportPaths,
 						ImportInputs:     result.ImportInputs,
-						InlinedImports:   mode.inline,
+						Slices:           FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: mode.inline}},
 					}
 					if mode.legacy {
 						data.PromptImports = nil
@@ -119,17 +120,8 @@ Visible approved instruction.
 					if mode.payload != "" {
 						require.NotEmpty(t, result.MergedMarkdown, "visible input substitution exercises compile-time inlining")
 					}
-					command := exec.Command("node", "-e", `
-global.core = {info() {}, warning() {}, debug() {}};
-global.fetch = () => { throw new Error("Network access is forbidden"); };
-const fs = require("fs");
-fs.writeFileSync = fs.mkdirSync = () => { throw new Error("Runtime writes are forbidden"); };
-const {processRuntimeImports} = require(process.env.AW_TEST_RUNTIME);
-const {renderMarkdownTemplate} = require(process.env.AW_TEST_RENDER);
-processRuntimeImports(process.env.AW_TEST_PROMPT, process.env.AW_TEST_WORKSPACE)
-  .then(content => process.stdout.write(renderMarkdownTemplate(content)))
-  .catch(error => { console.error(error); process.exitCode = 1; });
-`)
+					command := nodejstest.Command(t, nodejstest.Fixture(t, "connector_documentation_prompt_connector_documentation_import_prompt_boundary.cjs"))
+
 					command.Env = []string{
 						"AW_TEST_RUNTIME=" + runtimePath, "AW_TEST_RENDER=" + renderPath,
 						"AW_TEST_PROMPT=" + strings.Join(chunks, "\n"), "AW_TEST_WORKSPACE=" + root,

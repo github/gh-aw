@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"github.com/goccy/go-yaml"
@@ -548,10 +550,10 @@ Read the queue and dispatch an available Work identity.
 
 func assertWorkQueueScriptSyntax(t *testing.T, script string) {
 	t.Helper()
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err)
-	command := exec.Command(node, "--check", "--input-type=commonjs")
-	command.Stdin = strings.NewReader("(async () => {\n" + script + "\n});")
+	file := nodejstest.Script(t, "check.cjs", "(async () => {\n"+script+"\n});")
+	command := nodejstest.Program(t, nodejs.Program{File: file, CheckOnly: true})
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
 }

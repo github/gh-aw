@@ -267,8 +267,8 @@ func TestAWFFallbackValidationSharesContainerMappingWarnings(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.gitRoot = t.TempDir()
 	data := &WorkflowData{
-		EngineConfig:       &EngineConfig{ID: "copilot", FallbackModels: []string{"secondary"}},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		EngineConfig: &EngineConfig{ID: "copilot", FallbackModels: []string{"secondary"}},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	image := defaultAWFImageForRole(awfImageRoleAPIProxy, getAWFImageTag(getFirewallConfig(data)))
 	data.ContainerPinMappings = map[string]string{

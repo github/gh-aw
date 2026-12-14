@@ -9,6 +9,9 @@
 package parser
 
 import (
+	"cmp"
+	"slices"
+
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/types"
 )
@@ -36,49 +39,51 @@ type ImportedFrontmatter struct {
 	Frontmatter map[string]any
 	// RelaxedValidation keeps MCP servers on the separate last-wins path.
 	RelaxedValidation bool
+	// RelaxedRuntimeValidation applies to non-workflow Markdown even after import rewrites.
+	RelaxedRuntimeValidation bool
+	// Sequence records the shared breadth-first encounter order across Markdown
+	// and YAML workflow imports.
+	Sequence int
+	// DependencyOrder records the 1-based topological (dependency-first) order
+	// of this Markdown import so step sections preserve setup/teardown order.
+	DependencyOrder int
+}
+
+// ImportedYAMLWorkflow holds one imported GitHub Actions .yml/.yaml workflow's
+// extracted payload in shared breadth-first encounter order with Markdown imports.
+type ImportedYAMLWorkflow struct {
+	Path                string
+	Sequence            int
+	IsCopilotSetupSteps bool
+	Jobs                map[string]any
+	SetupSteps          []any
+	Services            map[string]any
 }
 
 // EnginePrerequisites are the job prerequisites declared alongside an imported
 // engine definition, before unrelated workflow and import fields are merged.
 type EnginePrerequisites struct {
-	Runtimes      map[string]any
-	PreAgentSteps string
+	FrontmatterIndex int // Index of the definition in ImportsResult.Frontmatters.
+	PreAgentSteps    string
 }
 
 // ImportsResult holds the result of processing imports from frontmatter
 type ImportsResult struct {
-	EnginePrerequisites           map[string]EnginePrerequisites
-	Connectors                    []ConnectorImport
-	MergedEngines                 []string              // Merged engine configurations from all imports
-	MergedPlugins                 []string              // Agent Plugin references from all imports (merged after main-workflow plugins)
-	MergedPluginObjects           []map[string]any      // Object-form Agent Plugin references from all imports
-	MergedGraders                 string                // Merged graders configuration from all imports (JSON objects, one per line)
-	MergedExperiments             string                // Experiment configuration from imports (JSON objects, one per line)
-	MergedMarkdown                string                // Only contains imports WITH inputs (for compile-time substitution)
-	ImportPaths                   []string              // List of import file paths for runtime-import macro generation (replaces MergedMarkdown)
-	PromptImports                 []PromptImportEntry   // Ordered import prompt contributions (runtime-import and inlined markdown interleaved)
-	MergedSteps                   string                // Merged steps configuration from all imports (excluding copilot-setup-steps)
-	CopilotSetupSteps             string                // Steps from copilot-setup-steps.yml (inserted at start)
-	MergedPreSteps                string                // Merged pre-steps configuration from all imports (prepended in order)
-	MergedPreAgentSteps           string                // Merged pre-agent-steps configuration from all imports (prepended in order)
-	MergedRuntimes                string                // Merged runtimes configuration from all imports
-	MergedRunInstallScripts       bool                  // true if any imported workflow sets runtimes.node.run-install-scripts: true
-	MergedServices                string                // Merged services configuration from all imports
-	MergedPostSteps               string                // Merged post-steps configuration from all imports (appended in order)
-	ActionPinSourceVersions       map[string]string     // Inline labels for imported SHA-pinned action references
-	MergedJobs                    string                // Merged jobs from imported YAML workflows (JSON format)
-	MergedEngineMCPToolTimeout    string                // First engine.mcp.tool-timeout found across all imports (Go duration string, e.g. "10m")
-	MergedEngineMCPSessionTimeout string                // First engine.mcp.session-timeout found across all imports (Go duration string, e.g. "4h")
-	MergedEngineModel             string                // First engine.model found in imports that have no engine.id (model preference without engine selection)
-	EngineModelChoiceDeclared     bool                  // An import declares a top-level model, or a preference-only engine object declares model, model-routing, or fallback-models (including empty values)
-	ImportedFiles                 []string              // List of imported file paths (for manifest)
-	Frontmatters                  []ImportedFrontmatter // Ordered imported workflow frontmatters after defaults and with: substitution (BFS extraction order)
-	MetadataDocuments             map[string]string     // Raw selected Markdown imports, keyed by compiler-resolved path
-	AgentFile                     string                // Path to custom agent file (if imported)
-	SubAgentModels                []SubAgentModel       // models declared by imported inline agents and agent files
-	SubAgents                     []InlineSubAgent      // imported inline definitions for engine-specific validation
-	AgentImportSpec               string                // Original import specification for agent file (e.g., "owner/repo/path@ref")
-	RepositoryImports             []string              // List of repository imports (format: "owner/repo@ref") for .github folder merging
+	EnginePrerequisites     map[string]EnginePrerequisites
+	Connectors              []ConnectorImport
+	MergedMarkdown          string                 // Only contains imports WITH inputs (for compile-time substitution)
+	ImportPaths             []string               // List of import file paths for runtime-import macro generation (replaces MergedMarkdown)
+	PromptImports           []PromptImportEntry    // Ordered import prompt contributions (runtime-import and inlined markdown interleaved)
+	ActionPinSourceVersions map[string]string      // Inline labels for imported SHA-pinned action references
+	ImportedFiles           []string               // List of imported file paths (for manifest)
+	Frontmatters            []ImportedFrontmatter  // Ordered imported workflow frontmatters after defaults and with: substitution (BFS extraction order)
+	YAMLWorkflowImports     []ImportedYAMLWorkflow // Ordered imported .yml/.yaml workflow payloads (shared BFS encounter order with Frontmatters)
+	MetadataDocuments       map[string]string      // Raw selected Markdown imports, keyed by compiler-resolved path
+	AgentFile               string                 // Path to custom agent file (if imported)
+	SubAgentModels          []SubAgentModel        // models declared by imported inline agents and agent files
+	SubAgents               []InlineSubAgent       // imported inline definitions for engine-specific validation
+	AgentImportSpec         string                 // Original import specification for agent file (e.g., "owner/repo/path@ref")
+	RepositoryImports       []string               // List of repository imports (format: "owner/repo@ref") for .github folder merging
 	// RoutingHashImports contains Markdown imports in compiler traversal order.
 	RoutingHashImports []RoutingHashImport
 	// ImportInputs uses map[string]any because input values can be different types (string, number, boolean).
@@ -90,6 +95,20 @@ type ImportsResult struct {
 	// (e.g. unknown frontmatter fields in inline sub-agent blocks). Callers should surface
 	// these to the user but must not treat them as compilation failures.
 	Warnings []string
+}
+
+// FrontmattersInDependencyOrder returns imported Markdown frontmatters sorted
+// so dependencies precede the files that import them. When DependencyOrder is
+// unset (all zero, as in minimal unit tests), entries keep their slice order.
+func (r *ImportsResult) FrontmattersInDependencyOrder() []ImportedFrontmatter {
+	if r == nil || len(r.Frontmatters) == 0 {
+		return nil
+	}
+	ordered := slices.Clone(r.Frontmatters)
+	slices.SortStableFunc(ordered, func(a, b ImportedFrontmatter) int {
+		return cmp.Compare(a.DependencyOrder, b.DependencyOrder)
+	})
+	return ordered
 }
 
 // ImportInputDefinition defines an input parameter for a shared workflow import.

@@ -38,9 +38,9 @@ func TestGetGitIdentityEnvVars(t *testing.T) {
 func sandboxWorkflowData(name string) *WorkflowData {
 	return &WorkflowData{
 		Name: name,
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 	}
 }
 

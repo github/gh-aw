@@ -147,6 +147,7 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 		"ambient-folders":        []any{"../outside-repo"},
 		"observability":          map[string]any{"otlp": map[string]any{"if-missing": 123}},
 		"checkout":               true,
+		"skills":                 "non-array-shape",
 		dailyaicredits.FieldName: map[string]any{"backend": "repo-memory"},
 	}
 	before, err := json.Marshal(frontmatter)
@@ -159,6 +160,7 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 	assert.NotContains(t, config.ToMap(), budgets.FieldMaxAICredits)
 	assert.NotContains(t, config.ToMap(), "ambient-folders")
 	assert.NotContains(t, config.ToMap(), "secret-masking")
+	assert.NotContains(t, config.ToMap(), "skills")
 
 	after, err := json.Marshal(frontmatter)
 	require.NoError(t, err)
@@ -234,10 +236,6 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 		{"cache", []any{42}, []string{"cache", "expected"}, nil},
 		{"timeout-minutes", "20K", []string{"timeout-minutes", "integer"}, []string{"<field>"}},
 		{"labels", "not-an-array", []string{"'labels'", "expected array of strings", "got string"}, []string{"alias."}},
-		{"strict", "yes", []string{"'strict'", "expected boolean", "got string"}, []string{"alias."}},
-		{"network", map[string]any{"hosted-web": true}, []string{"network.hosted-web"}, nil},
-		{"network", map[string]any{"hosted-web": map[string]any{"max-uses": "bad"}}, []string{"network.hosted-web.max-uses", "expected integer", "got string"}, []string{"network.network"}},
-		{"github-app", "invalid", []string{"github-app", "expected an object"}, nil},
 	} {
 		t.Run(fmt.Sprintf("%s/%v", tc.field, tc.value), func(t *testing.T) {
 			config, err := ParseFrontmatterConfig(map[string]any{tc.field: tc.value})
@@ -254,8 +252,8 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 
 	t.Run("normalizes case-mismatched decoder field names without duplicating key", func(t *testing.T) {
 		assert.Equal(t, "labels", normalizeDecodeErrorFieldPath(map[string]any{"labels": "bad"}, "Labels"))
-		assert.Equal(t, "network.Allowed", normalizeDecodeErrorFieldPath(map[string]any{"network": "bad"}, "Network.Allowed"))
-		assert.Equal(t, "network.max-uses", normalizeDecodeErrorFieldPath(map[string]any{"network": map[string]any{"hosted-web": map[string]any{"max-uses": "bad"}}}, "max-uses"))
+		assert.Equal(t, "metadata.Key", normalizeDecodeErrorFieldPath(map[string]any{"metadata": "bad"}, "Metadata.Key"))
+		assert.Equal(t, "metadata.version", normalizeDecodeErrorFieldPath(map[string]any{"metadata": map[string]any{"version": 123}}, "version"))
 	})
 }
 

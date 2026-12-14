@@ -3,6 +3,8 @@
 package workflow
 
 import (
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+
 	"slices"
 	"strings"
 	"testing"
@@ -76,7 +78,7 @@ func TestEcosystemPriorityCoversAllEcosystems(t *testing.T) {
 
 func TestRuntimeSelectedEcosystemsExcludeTelemetryDomains(t *testing.T) {
 	for runtime := range runtimeToEcosystem {
-		domains := getDomainsFromRuntimes(map[string]any{runtime: nil})
+		domains := getDomainsFromRuntimes(map[string]runtimes.Entry{runtime: {}})
 		for _, domain := range domains {
 			if strings.Contains(strings.ToLower(domain), "telemetry") {
 				t.Errorf("runtime %q automatically includes telemetry domain %q", runtime, domain)
@@ -84,7 +86,7 @@ func TestRuntimeSelectedEcosystemsExcludeTelemetryDomains(t *testing.T) {
 		}
 	}
 
-	dotnetDomains := getDomainsFromRuntimes(map[string]any{"dotnet": nil})
+	dotnetDomains := getDomainsFromRuntimes(map[string]runtimes.Entry{"dotnet": {}})
 	if slices.Contains(dotnetDomains, "dc.services.visualstudio.com") {
 		t.Error("dotnet runtime automatically includes dc.services.visualstudio.com")
 	}

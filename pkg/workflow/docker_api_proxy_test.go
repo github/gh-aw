@@ -43,12 +43,12 @@ func TestCollectDockerImages_APIProxyForEnginesWithLLMGateway(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				AI: tt.engine,
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: awfImageTag,
 					},
-				},
+				}},
 			}
 
 			images := collectDockerImages(nil, workflowData, ActionModeRelease)

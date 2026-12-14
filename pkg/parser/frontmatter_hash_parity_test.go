@@ -9,13 +9,14 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,7 +33,7 @@ type nestedHashParityResult struct {
 }
 
 func TestNestedImportHashGoJavaScriptParity(t *testing.T) {
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err, "Node.js is required to enforce Go/JavaScript hash parity")
 	modulePath := filepath.Join(findRepoRoot(t), "actions", "setup", "js", "frontmatter_hash_pure.cjs")
 	var fixture struct {
@@ -91,7 +92,7 @@ func TestNestedImportHashGoJavaScriptParity(t *testing.T) {
 				}
 				goResult := computeNestedHashParityGo(t, input)
 				for _, mode := range []string{"local", "github-api"} {
-					jsResult := computeNestedHashParityJS(t, node, modulePath, mode, input)
+					jsResult := computeNestedHashParityJS(t, modulePath, mode, input)
 					assert.Equal(t, goResult, jsResult, "mode=%s, baseDir=%s", mode, baseDir)
 				}
 			}
@@ -127,35 +128,14 @@ func computeNestedHashParityGo(t *testing.T, input nestedHashParityInput) nested
 	return nestedHashParityResult{Frontmatter: frontmatter, Body: body, ReadPaths: paths}
 }
 
-func computeNestedHashParityJS(t *testing.T, node, modulePath, mode string, input nestedHashParityInput) nestedHashParityResult {
+func computeNestedHashParityJS(t *testing.T, modulePath, mode string, input nestedHashParityInput) nestedHashParityResult {
 	t.Helper()
-	const script = `
-const fs = require("fs");
-const { computeFrontmatterHash, computeBodyHash, createGitHubFileReader } = require(process.argv[1]);
-const input = JSON.parse(fs.readFileSync(0, "utf8"));
-const reads = new Set();
-async function read(filePath) {
-  if (!Object.hasOwn(input.files, filePath)) throw new Error("Unexpected parity fixture read: " + filePath);
-  reads.add(filePath);
-  return input.files[filePath];
-}
-const mode = process.argv[2];
-const fileReader = mode === "github-api"
-  ? createGitHubFileReader({ rest: { repos: { getContent: async ({ path }) => ({
-      data: { encoding: "base64", content: Buffer.from(await read(path)).toString("base64") }
-    }) } } }, "fixture-owner", "fixture-repo", "fixture-revision")
-  : read;
-(async () => {
-  const frontmatter = await computeFrontmatterHash(input.workflowPath, { fileReader, readerMode: mode });
-  const body = await computeBodyHash(input.workflowPath, { fileReader });
-  process.stdout.write(JSON.stringify({ frontmatter, body, readPaths: [...reads].sort() }));
-})().catch(error => { console.error(error); process.exitCode = 1; });
-`
 	data, err := json.Marshal(input)
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, node, "-e", script, modulePath, mode)
+	cmd, err := nodejs.Command(ctx, nodejstest.Fixture(t, "frontmatter_hash_parity_compute_nested_hash_parity_js.cjs"), modulePath, mode)
+	require.NoError(t, err)
 	cmd.Stdin = bytes.NewReader(data)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

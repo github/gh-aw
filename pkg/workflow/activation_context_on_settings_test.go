@@ -20,14 +20,14 @@ func TestActivationContextNotTreatedAsCommandOtherEvent(t *testing.T) {
 		"activation-context": "current",
 	}
 	frontmatter := map[string]any{"on": onMap}
-	data := &WorkflowData{Name: "combined", ParsedFrontmatter: &FrontmatterConfig{On: onMap}}
+	data := &WorkflowData{Name: "combined"}
 
 	require.NoError(t, NewCompiler().parseOnSection(frontmatter, data, "combined.md"), "parseOnSection should succeed")
 
-	assert.NotContains(t, data.CommandOtherEvents, "activation-context", "activation-context must not be a command other event")
-	assert.NotContains(t, data.LabelCommandOtherEvents, "activation-context", "activation-context must not be a label-command other event")
-	assert.Empty(t, data.CommandOtherEvents, "no other events should be recorded for a command-only workflow")
-	assert.Empty(t, data.LabelCommandOtherEvents, "no other events should be recorded for a label-command-only workflow")
+	assert.NotContains(t, data.Slices.Commands.Slash.OtherEvents, "activation-context", "activation-context must not be a command other event")
+	assert.NotContains(t, data.Slices.Commands.Label.OtherEvents, "activation-context", "activation-context must not be a label-command other event")
+	assert.Empty(t, data.Slices.Commands.Slash.OtherEvents, "no other events should be recorded for a command-only workflow")
+	assert.Empty(t, data.Slices.Commands.Label.OtherEvents, "no other events should be recorded for a label-command-only workflow")
 }
 
 // TestActivationContextDoesNotAddRoleCheckToDispatchOnlyWorkflow verifies that setting
@@ -38,10 +38,12 @@ func TestActivationContextDoesNotAddRoleCheckToDispatchOnlyWorkflow(t *testing.T
 	data := &WorkflowData{Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: []string{"admin", "maintainer", "write"}}}}
 
 	baseline := map[string]any{"on": map[string]any{"workflow_dispatch": nil}}
-	require.False(t, compiler.needsRoleCheck(data, baseline), "dispatch-only workflow should not need a role check")
+	data.Triggers = summarizeTriggers(baseline)
+	require.False(t, compiler.needsRoleCheck(data), "dispatch-only workflow should not need a role check")
 
 	for _, value := range []string{"base", "current"} {
 		frontmatter := map[string]any{"on": map[string]any{"workflow_dispatch": nil, "activation-context": value}}
-		assert.False(t, compiler.needsRoleCheck(data, frontmatter), "activation-context: %s should not add a role check", value)
+		data.Triggers = summarizeTriggers(frontmatter)
+		assert.False(t, compiler.needsRoleCheck(data), "activation-context: %s should not add a role check", value)
 	}
 }

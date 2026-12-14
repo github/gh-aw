@@ -141,9 +141,9 @@ func TestCopilotEngineBYOKOmitsCopilotGitHubToken(t *testing.T) {
 					constants.CopilotProviderBaseURL: "http://localhost:11434/v1",
 				},
 			},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Type: SandboxTypeAWF},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
@@ -165,9 +165,9 @@ func TestCopilotEngineSetsDummyAPIKey(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Type: SandboxTypeAWF},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
@@ -205,9 +205,9 @@ func TestCopilotEngineSetsDummyAPIKey(t *testing.T) {
 		workflowData := &WorkflowData{
 			Name:         "test-workflow",
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{Disabled: true},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
@@ -235,12 +235,12 @@ func TestCopilotEngineLLMProviderAnthropicAutoBYOK(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			LLMProvider: LLMProviderAnthropic,
 		},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true},
-		},
-		SandboxConfig: &SandboxConfig{
-			Agent: &AgentSandboxConfig{ID: "awf"},
-		},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			}, Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{ID: "awf"},
+			}},
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
@@ -271,8 +271,7 @@ func TestCopilotEngineLLMProviderOpenAIAutoBYOKUsesIsolatedGateway(t *testing.T)
 		EngineConfig: &EngineConfig{
 			LLMProvider: LLMProviderOpenAI,
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")

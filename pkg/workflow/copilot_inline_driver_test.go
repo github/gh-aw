@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -214,16 +215,15 @@ func TestInlineGoDriverWriteStep_UsesEffectiveGoVersion(t *testing.T) {
 			InlineDriver: &InlineEngineDriver{Runtime: "go", Source: "package main"},
 			Driver:       inlineCopilotSDKDriverWrapperPath,
 		},
-		ParsedFrontmatter: &FrontmatterConfig{
-			RuntimesTyped: &RuntimesConfig{
-				Go: &RuntimeConfig{Version: "1.22"},
-			},
-		},
+		Slices: FeatureSlices{Runtimes: runtimes.Resolved{
+			Main:   map[string]runtimes.Entry{"go": {Version: "1.22"}},
+			Merged: map[string]runtimes.Entry{"go": {Version: "1.25"}},
+		}},
 	})
 
 	content := strings.Join(step, "\n")
 	assert.Contains(t, content, "go 1.22", "go.mod should use the explicitly pinned Go version")
-	assert.NotContains(t, content, "go 1.26", "go.mod must not use the default version when an explicit pin is set")
+	assert.NotContains(t, content, "go 1.25", "go.mod must not inherit an imported Go pin")
 }
 
 func flattenStepText(steps []GitHubActionStep) string {

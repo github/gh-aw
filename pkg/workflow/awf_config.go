@@ -88,7 +88,7 @@ type AWFConfigFile struct {
 	// APIProxy contains API proxy (LLM gateway) configuration.
 	APIProxy *AWFAPIProxyConfig `json:"apiProxy,omitempty"`
 
-	// Enclaves configures the unified AWF-owned script and agent enclave subsystem.
+	// Enclaves configures repository executors or a standalone HTTP server.
 	Enclaves           []map[string]any `json:"enclaves,omitempty"`
 	EnclaveDebugPublic *bool            `json:"enclaveDebugPublic,omitempty"`
 

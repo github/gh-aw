@@ -6,10 +6,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/github/gh-aw/pkg/nodejs"
 )
 
 // FuzzSkipIfQueryParser checks the skip-if search query parser in
@@ -20,8 +21,7 @@ import (
 //
 //	go test -run='^$' -fuzz=FuzzSkipIfQueryParser -fuzztime=30s ./pkg/workflow
 func FuzzSkipIfQueryParser(f *testing.F) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		f.Skip("Node.js is required for the skip-if query fuzz harness")
 	}
 	harness, err := filepath.Abs("../../actions/setup/js/fuzz_skip_if_query_harness.cjs")
@@ -47,12 +47,12 @@ func FuzzSkipIfQueryParser(f *testing.F) {
 			{"query": query},
 			{"bytes": ints, "payload": payload},
 		} {
-			runSkipIfQueryHarness(t, node, harness, request)
+			runSkipIfQueryHarness(t, harness, request)
 		}
 	})
 }
 
-func runSkipIfQueryHarness(t *testing.T, node, harness string, request map[string]any) {
+func runSkipIfQueryHarness(t *testing.T, harness string, request map[string]any) {
 	t.Helper()
 	input, err := json.Marshal(request)
 	if err != nil {
@@ -60,7 +60,11 @@ func runSkipIfQueryHarness(t *testing.T, node, harness string, request map[strin
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, node, harness)
+	cmd, err := nodejs.Command(ctx, harness)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	cmd.Stdin = bytes.NewReader(input)
 	output, err := cmd.CombinedOutput()
 	if err != nil {

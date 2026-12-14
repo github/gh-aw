@@ -3,19 +3,19 @@
 const log = require("./work_queue_logging.cjs").createWorkQueueLogger("scheduler");
 
 const { createHash } = require("node:crypto");
-const { closed, identity, integer, queueError } = require("./work_queue_codec.cjs");
+const { closed, fields, identity, integer, queueError } = require("./work_queue_codec.cjs");
 const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
 const { dependencyStatus, resultReferences } = require("./work_queue_graph.cjs");
 const { openClaim } = require("./work_queue_replay.cjs");
 
-const DISPATCH_PARAMETERS = ["pool", "max_claims", "max_dispatches", "concurrency", "profiles"];
+const DISPATCH_PARAMETERS = fields("dispatch_next.parameters");
 
 function fifoCompare(a, b) {
   return a.position.commit - b.position.commit || a.position.operation - b.position.operation;
 }
 
 function validateDispatchParameters(parameters) {
-  closed(parameters, DISPATCH_PARAMETERS, [], "dispatch_next parameters", "request_invalid");
+  closed(parameters, ...DISPATCH_PARAMETERS, "dispatch_next parameters", "request_invalid");
   identity(parameters.pool, "pool");
   integer(parameters.max_claims, 1, OPERATIONS_PER_COMMIT, "max_claims");
   integer(parameters.max_dispatches, 1, OPERATIONS_PER_COMMIT, "max_dispatches");

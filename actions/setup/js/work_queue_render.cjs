@@ -1,9 +1,8 @@
 // @ts-check
 "use strict";
 
-// Port of pkg/workqueue/render.go: one pool's kanban board as a Markdown table whose
-// columns are the issue statuses of task Issues. Output is ASCII by construction and
-// byte-identical to Go's RenderPool.
+// Render one pool's kanban board as a Markdown table whose columns are the issue
+// statuses of task Issues. Output is ASCII by construction.
 
 const { fifoCompare } = require("./work_queue_scheduler.cjs");
 const { dependencyStatus } = require("./work_queue_graph.cjs");

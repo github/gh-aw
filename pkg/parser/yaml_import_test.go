@@ -134,12 +134,13 @@ jobs:
 		err := os.WriteFile(workflowFile, []byte(workflowContent), 0644)
 		require.NoError(t, err, "Should write test workflow file")
 
-		jobs, services, _, err := processYAMLWorkflowImportWithSourceVersions(workflowFile)
+		imported, _, err := processYAMLWorkflowImportWithSourceVersions(workflowFile)
 		require.NoError(t, err, "Should process YAML workflow")
-		assert.NotEmpty(t, jobs, "Should extract jobs")
-		assert.Contains(t, jobs, "test", "Should contain test job")
-		assert.Contains(t, jobs, "build", "Should contain build job")
-		assert.Empty(t, services, "Should not have services")
+		assert.False(t, imported.IsCopilotSetupSteps, "Regular workflow should not be copilot-setup-steps")
+		assert.NotEmpty(t, imported.Jobs, "Should extract jobs")
+		assert.Contains(t, imported.Jobs, "test", "Should contain test job")
+		assert.Contains(t, imported.Jobs, "build", "Should contain build job")
+		assert.Empty(t, imported.Services, "Should not have services")
 	})
 
 	t.Run("workflow with services", func(t *testing.T) {
@@ -160,11 +161,11 @@ jobs:
 		err := os.WriteFile(workflowFile, []byte(workflowContent), 0644)
 		require.NoError(t, err, "Should write test workflow file")
 
-		jobs, services, _, err := processYAMLWorkflowImportWithSourceVersions(workflowFile)
+		imported, _, err := processYAMLWorkflowImportWithSourceVersions(workflowFile)
 		require.NoError(t, err, "Should process YAML workflow")
-		assert.NotEmpty(t, jobs, "Should extract jobs")
-		assert.NotEmpty(t, services, "Should extract services")
-		assert.Contains(t, services, "test_postgres", "Should contain prefixed service name")
+		assert.NotEmpty(t, imported.Jobs, "Should extract jobs")
+		assert.NotEmpty(t, imported.Services, "Should extract services")
+		assert.Contains(t, imported.Services, "test_postgres", "Should contain prefixed service name")
 	})
 
 	t.Run("reject action definition", func(t *testing.T) {
@@ -177,7 +178,7 @@ runs:
 		err := os.WriteFile(actionFile, []byte(actionContent), 0644)
 		require.NoError(t, err, "Should write test action file")
 
-		_, _, _, err = processYAMLWorkflowImportWithSourceVersions(actionFile)
+		_, _, err = processYAMLWorkflowImportWithSourceVersions(actionFile)
 		require.Error(t, err, "Should reject action definition")
 		require.ErrorContains(t, err, "cannot import action definition", "Error should mention action definition")
 	})
@@ -190,7 +191,7 @@ description: This is not a valid workflow`
 		err := os.WriteFile(invalidFile, []byte(invalidContent), 0644)
 		require.NoError(t, err, "Should write test invalid file")
 
-		_, _, _, err = processYAMLWorkflowImportWithSourceVersions(invalidFile)
+		_, _, err = processYAMLWorkflowImportWithSourceVersions(invalidFile)
 		require.Error(t, err, "Should reject invalid workflow")
 		require.ErrorContains(t, err, "not a valid GitHub Actions workflow", "Error should mention invalid workflow")
 	})
@@ -235,9 +236,12 @@ This imports a YAML workflow.`
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.NoError(t, err, "Should process imports")
 
-	// Verify jobs were imported
-	assert.NotEmpty(t, importsResult.MergedJobs, "Should have merged jobs from YAML workflow")
-	assert.Contains(t, importsResult.MergedJobs, "test", "Should contain test job from YAML workflow")
+	// Verify jobs were imported as a structured YAML workflow entry
+	require.Len(t, importsResult.YAMLWorkflowImports, 1, "Should have one structured YAML workflow import")
+	assert.Equal(t, "ci.yml", importsResult.YAMLWorkflowImports[0].Path)
+	assert.Equal(t, 1, importsResult.YAMLWorkflowImports[0].Sequence)
+	assert.False(t, importsResult.YAMLWorkflowImports[0].IsCopilotSetupSteps)
+	assert.Contains(t, importsResult.YAMLWorkflowImports[0].Jobs, "test", "Should contain test job from YAML workflow")
 }
 
 func TestRejectLockYMLImport(t *testing.T) {

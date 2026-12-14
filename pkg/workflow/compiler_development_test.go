@@ -10,7 +10,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,17 +57,16 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 				Cache: &memory.CacheConfig{Caches: []memory.CacheEntry{{ID: "default"}}},
 				Drive: &memory.DriveConfig{Drives: []memory.DriveEntry{{ID: "default"}}},
 			},
+			ModelPolicy: modelpolicy.Resolved{
+				AdaptiveRouting: true,
+			},
 		},
-		LabelCommandRemoveLabel: true,
-		AdaptiveRouting:         true,
-		Tools:                   map[string]any{"github": true},
-		ParsedTools:             &Tools{GitHub: &GitHubToolConfig{}},
-		CacheMemoryConfig:       &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
-		DriveMemoryConfig:       &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default"}}},
-		SafeOutputs:             &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
-		Cache:                   "cache:\n  key: example\n  path: example\n",
-		RunName:                 workQueueWorkerRunName,
-		ParsedFrontmatter:       &FrontmatterConfig{},
+		Tools:             map[string]any{"github": true},
+		ParsedTools:       &Tools{GitHub: &GitHubToolConfig{}},
+		SafeOutputs:       &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
+		Cache:             "cache:\n  key: example\n  path: example\n",
+		RunName:           workQueueWorkerRunName,
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 	compiler := NewCompiler()
 	compiler.SetDryRun(true)
@@ -75,20 +76,17 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.False(t, result.Slices.ActivationFeedback.StatusComment.Enabled())
 	assert.False(t, result.Slices.ActivationFeedback.LockForAgent)
 	assert.False(t, result.Slices.Commands.Label.RemoveLabel)
-	assert.False(t, result.LabelCommandRemoveLabel)
 	assert.False(t, result.Slices.ActivationChecks.ReportBlockedVersionEnabled())
 	assert.True(t, result.Slices.ActivationChecks.UpdateCheckEnabled())
-	assert.False(t, result.AdaptiveRouting)
+	assert.False(t, result.Slices.ModelPolicy.AdaptiveRouting)
 	assert.False(t, isWorkQueueEnabled(result))
 	assert.Empty(t, result.RunName)
 	assert.Equal(t, workQueueWorkerRunName, data.RunName)
-	assert.True(t, data.AdaptiveRouting)
+	assert.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
 	assert.True(t, result.ParsedTools.GitHub.ReadOnly)
 	assert.True(t, templatableBoolIsTrue(result.SafeOutputs.Staged))
 	assert.True(t, result.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.True(t, result.Slices.Memory.Drive.Drives[0].RestoreOnly)
-	assert.True(t, result.CacheMemoryConfig.Caches[0].RestoreOnly)
-	assert.True(t, result.DriveMemoryConfig.Drives[0].RestoreOnly)
 	var steps strings.Builder
 	generateCacheMemorySteps(&steps, result)
 	generateCacheSteps(&steps, result, false)
@@ -103,12 +101,9 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 	assert.True(t, data.Slices.ActivationFeedback.StatusComment.Started())
 	assert.True(t, data.Slices.ActivationFeedback.LockForAgent)
 	assert.True(t, data.Slices.Commands.Label.RemoveLabel)
-	assert.True(t, data.LabelCommandRemoveLabel)
 	assert.True(t, isWorkQueueEnabled(data))
 	assert.False(t, data.Slices.Memory.Cache.Caches[0].RestoreOnly)
 	assert.False(t, data.Slices.Memory.Drive.Drives[0].RestoreOnly)
-	assert.False(t, data.CacheMemoryConfig.Caches[0].RestoreOnly)
-	assert.False(t, data.DriveMemoryConfig.Drives[0].RestoreOnly)
 	assert.Nil(t, data.SafeOutputs.Staged)
 	compiler.SetDryRun(false)
 	assert.Same(t, data, compiler.dryRunWorkflowData(data))
@@ -238,8 +233,11 @@ func TestDevelopmentConclusion(t *testing.T) {
 func TestDryRunExperimentCacheKeepsArtifacts(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		WorkflowID: "dry-run-experiment", ExperimentsStorage: ExperimentsStorageCache,
-		Experiments: map[string][]string{"variant": {"a", "b"}},
+		WorkflowID: "dry-run-experiment",
+		Slices: FeatureSlices{Experiments: experiments.Config{
+			Storage:     experiments.StorageCache,
+			Experiments: map[string]*ExperimentConfig{"variant": {Variants: []string{"a", "b"}}},
+		}},
 	}
 	normal := strings.Join(compiler.generateExperimentSteps(data), "")
 	assert.Contains(t, normal, "actions/cache/save@")
@@ -254,9 +252,13 @@ func TestDryRunExperimentCacheKeepsArtifacts(t *testing.T) {
 func TestDryRunMemoryStepsWithAndWithoutDetection(t *testing.T) {
 	for _, detection := range []bool{false, true} {
 		data := &WorkflowData{
-			CacheMemoryConfig: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
-			DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default", DriveName: "memory"}}},
-			SafeOutputs:       &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: !detection}},
+			Slices: FeatureSlices{
+				Memory: memory.Config{
+					Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}},
+					Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "default", DriveName: "memory"}}},
+				},
+			},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: !detection}},
 		}
 		var normal strings.Builder
 		generateCacheMemorySteps(&normal, data)
@@ -428,10 +430,12 @@ Test development job controls.
 			}
 		}
 		if enabled {
+			assert.Contains(t, activation, "get_trigger_label.cjs")
 			assert.Contains(t, string(content), `GH_AW_INFO_DRY_RUN: "true"`)
 			assert.NotContains(t, compiled.Jobs, "unlock")
 			assert.Contains(t, extractJobSection(string(content), "safe_outputs"), `GH_AW_SAFE_OUTPUTS_STAGED: "true"`)
 		} else {
+			assert.NotContains(t, activation, "get_trigger_label.cjs")
 			assert.NotContains(t, string(content), "GH_AW_INFO_DRY_RUN:")
 			assert.Contains(t, compiled.Jobs, "unlock")
 		}

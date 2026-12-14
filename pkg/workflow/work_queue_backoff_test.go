@@ -29,7 +29,7 @@ func backoffWorkerData(cfg workqueueslice.Config, sources ...scheduleSource) *Wo
 	cfg.Enabled = true
 	cfg.Worker = true
 	data.Slices.WorkQueue = workqueueslice.FromConfig(cfg, workqueueslice.ParseFacts{})
-	data.scheduleSources = sources
+	data.Triggers.scheduleSources = sources
 	return data
 }
 
@@ -49,10 +49,9 @@ func TestWorkQueueBackoffCompilesScheduleLadder(t *testing.T) {
 
 func TestWorkQueueBackoffOmitsUnsetStep(t *testing.T) {
 	data := &WorkflowData{
-		On:              "on:\n  schedule:\n    - cron: \"17 9 * * *\"\n",
-		Slices:          FeatureSlices{WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{Enabled: true, BackoffSize: 3, HasBackoffSize: true}, workqueueslice.ParseFacts{})},
-		SafeOutputs:     &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
-		scheduleSources: []scheduleSource{{fuzzyCron: "FUZZY:HOURLY/8 * * *", seed: "s"}},
+		Triggers:    TriggerSummary{Names: []string{"schedule"}, scheduleSources: []scheduleSource{{fuzzyCron: "FUZZY:HOURLY/8 * * *", seed: "s"}}},
+		Slices:      FeatureSlices{WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{Enabled: true, BackoffSize: 3, HasBackoffSize: true}, workqueueslice.ParseFacts{})},
+		SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}},
 	}
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	require.NotNil(t, data.Slices.WorkQueue.Backoff)
@@ -70,7 +69,7 @@ func TestWorkQueueBackoffErrors(t *testing.T) {
 		{"step without size", backoffWorkerData(workqueueslice.Config{BackoffStep: 1, HasBackoffStep: true}, daily), "tools.work-queue.backoff-step: requires backoff-size"},
 		{
 			"not a scheduled producer",
-			&WorkflowData{On: "on:\n  workflow_dispatch:\n", Slices: FeatureSlices{WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{Enabled: true, Worker: true, BackoffSize: 1, HasBackoffSize: true}, workqueueslice.ParseFacts{})}, scheduleSources: []scheduleSource{daily}},
+			&WorkflowData{Triggers: TriggerSummary{Names: []string{"workflow_dispatch"}, scheduleSources: []scheduleSource{daily}}, Slices: FeatureSlices{WorkQueue: workqueueslice.FromConfig(workqueueslice.Config{Enabled: true, Worker: true, BackoffSize: 1, HasBackoffSize: true}, workqueueslice.ParseFacts{})}},
 			"tools.work-queue.backoff-size: requires on.schedule and a workflow that submits Work: worker: true, or a dispatcher with safe-outputs.dispatch-workflow.workflows",
 		},
 		{"two schedules", backoffWorkerData(workqueueslice.Config{BackoffSize: 1, HasBackoffSize: true}, daily, daily), "tools.work-queue.backoff-size: requires exactly one on.schedule entry, got 2"},

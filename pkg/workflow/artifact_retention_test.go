@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -352,7 +353,7 @@ func TestMaintenanceArtifactRetention(t *testing.T) {
 	for _, config := range []*RepoConfig{nil, {ArtifactRetentionDays: new(TemplatableInt32("7"))}} {
 		dir := t.TempDir()
 		require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-			WorkflowDataList: []*WorkflowData{{Name: "test", WorkflowID: "test", LedgerConfig: ledger}},
+			WorkflowDataList: []*WorkflowData{{Name: "test", WorkflowID: "test", Slices: FeatureSlices{Memory: memory.Config{Ledger: ledger}}}},
 			WorkflowDir:      dir,
 			Version:          "v1.0.0",
 			ActionMode:       ActionModeDev,

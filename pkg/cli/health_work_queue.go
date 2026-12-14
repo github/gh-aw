@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/workqueue"
 	"go.yaml.in/yaml/v3"
 )
@@ -148,14 +149,22 @@ func readHealthWorkQueueStats(repository string, collection *HealthCollection) (
 		return nil, budgetErr
 	}
 	if err != nil {
+		if errors.Is(err, nodejs.ErrUnavailable) {
+			return nil, fmt.Errorf("cannot read work-queue ledger: %w", err)
+		}
 		var protocol *workqueue.ProtocolError
 		if errors.As(err, &protocol) {
-			return nil, fmt.Errorf("cannot read work-queue ledger: %w", currentWorkQueueDiagnosticError("read", protocol))
+			switch protocol.Code {
+			case "git_transport_failed", "repository_unavailable", "queue_missing":
+				return nil, fmt.Errorf("cannot read work-queue ledger: %w", healthWorkQueueAccessError(err))
+			default:
+				return nil, fmt.Errorf("cannot read work-queue ledger: %w", currentWorkQueueDiagnosticError("read", protocol))
+			}
 		}
 		return nil, fmt.Errorf("cannot read work-queue ledger: %w", healthWorkQueueAccessError(err))
 	}
 	state := snapshot.State
-	if snapshot.Head == "" || len(state.Transactions) == 0 {
+	if snapshot.Head == "" || state.Tip == "" {
 		return nil, errors.New("work-queue ledger is empty; the first dispatcher run creates it")
 	}
 	if !strings.EqualFold(state.Repository, repository) {

@@ -16,6 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,7 +35,7 @@ func loadCrushSample(t *testing.T) *EngineDefinition {
 
 func crushHarnessCommand(t *testing.T, directory string, env ...string) *exec.Cmd {
 	t.Helper()
-	node, err := exec.LookPath("node")
+	node, err := nodejs.Executable()
 	require.NoError(t, err)
 	harness := filepath.Join(directory, "crush_harness.cjs")
 	require.NoError(t, os.WriteFile(harness, []byte(loadCrushSample(t).Behaviors.HarnessScript), 0o600))
@@ -59,8 +62,9 @@ process.exitCode = Number(process.env.CRUSH_TEST_EXIT || 0);
 `), 0o600))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
-	args := append([]string{harness, node, fixture}, loadCrushSample(t).Behaviors.Execution.Args...)
-	cmd := exec.CommandContext(ctx, node, args...)
+	args := append([]string{node, fixture}, loadCrushSample(t).Behaviors.Execution.Args...)
+	cmd, err := nodejs.Command(ctx, harness, args...)
+	require.NoError(t, err)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second
@@ -466,7 +470,8 @@ func TestCrushMCPAdapter(t *testing.T) {
 	script := loadCrushSample(t).Behaviors.MCP.ConfigAdapter
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "-e", script)
+	cmd, err := nodejs.Command(ctx, nodejstest.Inline(t, script))
+	require.NoError(t, err)
 	cmd.Env = []string{"MCP_GATEWAY_OUTPUT=" + gateway, "GITHUB_WORKSPACE=" + directory,
 		"MCP_GATEWAY_PORT=1234", `GH_AW_MCP_CLI_SERVERS=["safeoutputs"]`}
 	output, err := cmd.CombinedOutput()
@@ -725,10 +730,10 @@ func TestCrushTierSelectorCompilerIntegration(t *testing.T) {
 	require.NoError(t, err)
 
 	data := &WorkflowData{
-		Name:          "Crush Auto",
-		Model:         "copilot/auto",
-		EngineConfig:  &EngineConfig{ID: "crush", Version: def.Version, ModelCatalogDisabled: true},
-		ModelMappings: map[string][]string{"auto": {"copilot/gpt-5.6-luna"}},
+		Name:         "Crush Auto",
+		Model:        "copilot/auto",
+		EngineConfig: &EngineConfig{ID: "crush", Version: def.Version, ModelCatalogDisabled: true},
+		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"auto": {"copilot/gpt-5.6-luna"}}}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	require.NotEmpty(t, steps)

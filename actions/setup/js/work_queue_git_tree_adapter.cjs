@@ -27,6 +27,8 @@ const REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 function validateGitTreeAdapter(adapter) {
   const config = adapter["git-tree"];
   const memoryPath = config?.["orphan-memory-path"];
+  // Two mutually exclusive closed shapes (parentless memory vs trusted code); kept
+  // hand-maintained because one Go struct's tags cannot express both shapes.
   if (memoryPath !== undefined) {
     closed(config, ["orphan-memory-path", "branch-prefix"], [], "parentless memory adapter");
     if (adapter.mode !== "script" || !validPath(memoryPath) || !memoryPath.endsWith(".json") || adapter["field-map"]?.files !== "files" || adapter.expected !== undefined)

@@ -14,7 +14,7 @@ func TestBranchNormalizationInlinedInMainJob(t *testing.T) {
 	// Create test workflow data with upload-assets configured
 	data := &WorkflowData{
 		Name:        "Test Workflow",
-		On:          "on:\n  push:\n",
+		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
 		Permissions: "permissions:\n  contents: read\n",
 		SafeOutputs: &SafeOutputsConfig{
 			UploadAssets: &UploadAssetsConfig{
@@ -55,7 +55,7 @@ func TestBranchNormalizationStepNotAddedWhenNoUploadAssets(t *testing.T) {
 	// Create test workflow data WITHOUT upload-assets
 	data := &WorkflowData{
 		Name:        "Test Workflow",
-		On:          "on:\n  push:\n",
+		Triggers:    TriggerSummary{YAML: "on:\n  push:\n"},
 		Permissions: "permissions:\n  contents: read\n",
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},

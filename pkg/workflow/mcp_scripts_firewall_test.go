@@ -17,21 +17,24 @@ func TestMCPScriptsWithFirewallIncludesHostDockerInternal(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{
-				Enabled: true,
-			},
-			Allowed: []string{"copilot", "github.com"},
-		},
-		MCPScripts: &MCPScriptsConfig{
-			Tools: map[string]*MCPScriptToolConfig{
-				"test-tool": {
-					Name:        "test-tool",
-					Description: "A test tool",
-					Script:      "return 'test';",
+
+		Slices: FeatureSlices{
+			MCPScripts: MCPScriptsConfig{
+				Tools: map[string]*MCPScriptToolConfig{
+					"test-tool": {
+						Name:        "test-tool",
+						Description: "A test tool",
+						Script:      "return 'test';",
+					},
 				},
 			},
-		},
+
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{
+					Enabled: true,
+				},
+				Allowed: []string{"copilot", "github.com"},
+			}},
 	}
 
 	engine := NewCopilotEngine()

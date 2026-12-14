@@ -318,21 +318,21 @@ func TestParseOnSection(t *testing.T) {
 			} else {
 				require.NoError(t, err, "Expected no error but got one")
 				if len(tt.expectedCommand) > 0 {
-					assert.Equal(t, tt.expectedCommand, tt.workflowData.Command, "Command mismatch")
+					assert.Equal(t, tt.expectedCommand, tt.workflowData.Slices.Commands.Slash.Names, "Command mismatch")
 				}
 				if tt.expectedReaction != "" {
 					assert.Equal(t, tt.expectedReaction, tt.workflowData.Slices.ActivationFeedback.Reaction.Type, "Reaction mismatch")
 				}
-				assert.Equal(t, tt.expectedCentralized, tt.workflowData.CommandCentralized, "CommandCentralized mismatch")
-				assert.Equal(t, tt.expectedLabelDecentralized, tt.workflowData.LabelCommandDecentralized, "LabelCommandDecentralized mismatch")
+				assert.Equal(t, tt.expectedCentralized, tt.workflowData.Slices.Commands.Slash.Centralized, "CommandCentralized mismatch")
+				assert.Equal(t, tt.expectedLabelDecentralized, tt.workflowData.Slices.Commands.Label.Decentralized, "LabelCommandDecentralized mismatch")
 				assert.Equal(t, tt.expectedLockAgent, tt.workflowData.Slices.ActivationFeedback.LockForAgent, "LockForAgent mismatch")
 				if tt.expectedConcurrencyContains != "" {
 					assert.Contains(t, tt.workflowData.Concurrency, tt.expectedConcurrencyContains)
 				}
 				if tt.checkCommandEvents {
-					assert.NotNil(t, tt.workflowData.CommandOtherEvents, "CommandOtherEvents should be set")
+					assert.NotNil(t, tt.workflowData.Slices.Commands.Slash.OtherEvents, "CommandOtherEvents should be set")
 					if tt.expectedOtherEvents != nil {
-						assert.Equal(t, tt.expectedOtherEvents, tt.workflowData.CommandOtherEvents, "CommandOtherEvents mismatch")
+						assert.Equal(t, tt.expectedOtherEvents, tt.workflowData.Slices.Commands.Slash.OtherEvents, "CommandOtherEvents mismatch")
 					}
 				}
 			}
@@ -834,54 +834,14 @@ func TestCompilerIsSandboxEnabled(t *testing.T) {
 	}
 }
 
-// TestParseOnSectionWithParsedFrontmatter tests parseOnSection using cached parsed frontmatter
-func TestParseOnSectionWithParsedFrontmatter(t *testing.T) {
-	tests := []struct {
-		name              string
-		parsedFrontmatter *FrontmatterConfig
-		expectedReaction  activationfeedback.ReactionType
-		expectedError     bool
-	}{
-		{
-			name: "cached on field used",
-			parsedFrontmatter: &FrontmatterConfig{
-				On: map[string]any{
-					"reaction": "rocket",
-				},
-			},
-			expectedReaction: "rocket",
-			expectedError:    false,
-		},
-		{
-			name: "cached on with slash_command",
-			parsedFrontmatter: &FrontmatterConfig{
-				On: map[string]any{
-					"slash_command": map[string]any{},
-					"reaction":      "heart",
-				},
-			},
-			expectedReaction: "heart",
-			expectedError:    false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			c := &Compiler{}
-			workflowData := &WorkflowData{
-				ParsedFrontmatter: tt.parsedFrontmatter,
-			}
-			err := c.parseOnSection(map[string]any{}, workflowData, "/path/to/test.md")
-
-			if tt.expectedError {
-				assert.Error(t, err, "Expected an error but got none")
-			} else {
-				require.NoError(t, err, "Expected no error but got one")
-				if tt.expectedReaction != "" {
-					assert.Equal(t, tt.expectedReaction, workflowData.Slices.ActivationFeedback.Reaction.Type, "Reaction mismatch")
-				}
-			}
-		})
+func TestParseOnSectionReaction(t *testing.T) {
+	for _, on := range []map[string]any{
+		{"reaction": "rocket"},
+		{"slash_command": map[string]any{}, "reaction": "heart"},
+	} {
+		data := &WorkflowData{}
+		require.NoError(t, NewCompiler().parseOnSection(map[string]any{"on": on}, data, "test.md"))
+		assert.Equal(t, activationfeedback.ReactionType(on["reaction"].(string)), data.Slices.ActivationFeedback.Reaction.Type)
 	}
 }
 
@@ -1123,9 +1083,7 @@ func TestParseOnSectionReactionMapFormat(t *testing.T) {
 			"pull-requests": false,
 		},
 	}
-	workflowData := &WorkflowData{
-		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
-	}
+	workflowData := &WorkflowData{}
 
 	frontmatter := map[string]any{
 		"on": onMap,

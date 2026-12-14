@@ -117,30 +117,30 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 	}
 
 	// 6. Cache memory instructions (if enabled)
-	if data.CacheMemoryConfig != nil && len(data.CacheMemoryConfig.Caches) > 0 {
-		unifiedPromptLog.Printf("Adding cache memory section: caches=%d", len(data.CacheMemoryConfig.Caches))
-		section := buildCacheMemoryPromptSection(data.CacheMemoryConfig)
+	if data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0 {
+		unifiedPromptLog.Printf("Adding cache memory section: caches=%d", len(data.Slices.Memory.Cache.Caches))
+		section := buildCacheMemoryPromptSection(data.Slices.Memory.Cache)
 		if section != nil {
 			sections = append(sections, *section)
 		}
 	}
 
 	// Experimental drive memory instructions (if enabled).
-	if section := buildDriveMemoryPromptSection(data.DriveMemoryConfig); section != nil {
+	if section := buildDriveMemoryPromptSection(data.Slices.Memory.Drive); section != nil {
 		sections = append(sections, *section)
 	}
-	if section := buildLedgerPromptSection(data.LedgerConfig); section != nil {
+	if section := buildLedgerPromptSection(data.Slices.Memory.Ledger); section != nil {
 		sections = append(sections, *section)
 	}
 
 	// 7. Repo memory instructions (if enabled)
-	if data.RepoMemoryConfig != nil && len(data.RepoMemoryConfig.Memories) > 0 {
-		unifiedPromptLog.Printf("Adding repo memory section: memories=%d", len(data.RepoMemoryConfig.Memories))
-		section := buildRepoMemoryPromptSection(data.RepoMemoryConfig)
+	if data.Slices.Memory.Repo != nil && len(data.Slices.Memory.Repo.Memories) > 0 {
+		unifiedPromptLog.Printf("Adding repo memory section: memories=%d", len(data.Slices.Memory.Repo.Memories))
+		section := buildRepoMemoryPromptSection(data.Slices.Memory.Repo)
 		if section != nil {
 			sections = append(sections, *section)
 		}
-		if memory := data.RepoMemoryConfig.ledgerEntry(); memory != nil {
+		if memory := data.Slices.Memory.Repo.LedgerEntry(); memory != nil {
 			sections = append(sections, PromptSection{
 				Content: "Use `ledger_append`, `ledger_query`, `ledger_get`, and `ledger_status` to record and inspect structured events. " +
 					"Do not edit ledger storage directly.",
@@ -149,7 +149,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 	}
 
 	// 8. Safe outputs instructions (if enabled)
-	if HasSafeOutputsEnabled(data.SafeOutputs) || data.CommentMemoryConfig != nil || data.LedgerConfig.Enabled() {
+	if HasSafeOutputsEnabled(data.SafeOutputs) || data.Slices.Memory.Comment != nil || data.Slices.Memory.Ledger.Enabled() {
 		unifiedPromptLog.Print("Adding safe outputs section")
 		cliOnlySafeOutputs := !engineSupportsMCPToolCalls(c.engineCatalog, data) ||
 			slices.Contains(getMCPCLIExcludeFromAgentConfig(data), constants.SafeOutputsMCPServerID.String())
@@ -167,7 +167,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 			IsFile:  true,
 		})
 		// Per-tool sections: opening tag + tools list (inline), tool instruction files, closing tag
-		safeOutputsSections := buildSafeOutputsSections(data.SafeOutputs, data.CommentMemoryConfig, data.LedgerConfig)
+		safeOutputsSections := buildSafeOutputsSections(data.SafeOutputs, data.Slices.Memory.Comment, data.Slices.Memory.Ledger)
 		if githubCLIOnly || isGitHubCLIModeEnabled(data) {
 			for i := range safeOutputsSections {
 				if safeOutputsSections[i].IsFile && safeOutputsSections[i].Content == safeOutputsSteeringIssueFile {
@@ -204,8 +204,8 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 		if data.TrialMode && data.TrialLogicalRepo != "" {
 			combinedPromptText = applyTrialLogicalRepoToGitHubContext(combinedPromptText, data.TrialLogicalRepo)
 		}
-		if checkoutsContent := buildCheckoutsPromptContent(data.CheckoutConfigs); checkoutsContent != "" {
-			unifiedPromptLog.Printf("Injecting checkout list into GitHub context (%d checkouts)", len(data.CheckoutConfigs))
+		if checkoutsContent := buildCheckoutsPromptContent(data.Slices.Checkout.Entries); checkoutsContent != "" {
+			unifiedPromptLog.Printf("Injecting checkout list into GitHub context (%d checkouts)", len(data.Slices.Checkout.Entries))
 			const closeTag = "</github-context>"
 			if idx := strings.LastIndex(combinedPromptText, closeTag); idx >= 0 {
 				combinedPromptText = combinedPromptText[:idx] + checkoutsContent + combinedPromptText[idx:]
