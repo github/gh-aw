@@ -440,7 +440,7 @@ func TestPromptToolEngineCapabilities(t *testing.T) {
 }
 
 func TestPromptToolWorkQueueAvailability(t *testing.T) {
-	data := &WorkflowData{AI: "copilot"}
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}
 	read := promptToolRequirement{server: "work-queue", tool: "work_queue_read", nativeMCP: true}
 	submit := promptToolRequirement{server: "work-queue", tool: "work_queue_submit", nativeMCP: true}
 	require.False(t, promptToolAvailable(data, read, EngineCapabilities{}))
