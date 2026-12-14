@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/exp/golden"
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -31,6 +33,8 @@ engine:
 ---
 `
 
+// Review intentional compiler changes before refreshing with:
+// go test ./pkg/workflow -run '^TestCompilerHostContract$' -update
 func TestCompilerHostContract(t *testing.T) {
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -41,6 +45,8 @@ func TestCompilerHostContract(t *testing.T) {
 	t.Setenv("GH_HOST", "github.com")
 	t.Setenv("NO_COLOR", "1")
 	t.Setenv("GH_AW_DEFAULT_UTC", "+00:00")
+	t.Setenv("PATH", "")
+	t.Setenv("HOME", ".")
 	defer SetVersion(GetVersion())
 	SetVersion("dev")
 	defer SetIsRelease(IsRelease())
@@ -53,12 +59,16 @@ func TestCompilerHostContract(t *testing.T) {
 		return nil, fmt.Errorf("offline compilation")
 	})
 
+	packageDir, err := os.Getwd()
+	require.NoError(t, err)
+	var baseline strings.Builder
 	for _, fixture := range []struct {
 		name, frontmatter string
 	}{
 		{"imported", `on: workflow_dispatch
 engine:
   id: harness-engine
+  model: copilot/gpt-5
 imports:
   - shared/engine.md`},
 		{"reusable", `on:
@@ -79,45 +89,55 @@ safe-outputs:
   dispatch-workflow:
     workflows: [invalid, missing]`},
 	} {
-		source := "---\n" + fixture.frontmatter + "\npermissions:\n  contents: read\n---\n# Host contract\nSummarize changes.\n"
+		source := "---\n" + fixture.frontmatter + "\npermissions:\n  contents: read\n  copilot-requests: none\n---\n# Host contract\nSummarize changes.\n"
 		for _, host := range []string{"file", "string", "verification"} {
-			t.Run(fixture.name+"/"+host, func(t *testing.T) {
-				t.Chdir(t.TempDir())
-				t.Setenv("PATH", "")
-				t.Setenv("HOME", ".")
-				path := filepath.Join(constants.WorkflowsDir, fixture.name+".md")
-				lock := filepath.Join(constants.WorkflowsDir, fixture.name+".lock.yml")
-				shared := filepath.Join(constants.WorkflowsDir, "shared", "engine.md")
-				require.NoError(t, os.MkdirAll(filepath.Dir(shared), constants.DirPermOwnerOnly))
-				require.NoError(t, os.WriteFile(shared, []byte(hostContractEngine), constants.FilePermSensitive))
-				require.NoError(t, os.WriteFile(path, []byte(source), constants.FilePermSensitive))
-				want := hostContractTree(t)
-
-				var output string
-				var err error
-				stderr := testutil.CaptureStderr(t, func() {
-					output, err = compileContractHost(host, path, source)
-				})
-				if fixture.name == "invalid" {
-					require.Error(t, err)
-					require.Empty(t, output)
-					t.Logf("error: %q", err.Error())
-				} else {
-					require.NoError(t, err, stderr)
-					if host == "file" {
-						raw, readErr := os.ReadFile(lock)
-						require.NoError(t, readErr)
-						output = string(raw)
-						want[filepath.ToSlash(lock)] = output
-					}
-					require.NotEmpty(t, output)
-					t.Logf("sha256=%x bytes=%d awf=%t digest=%t", sha256.Sum256([]byte(output)), len(output), testAWFConfigPayloadRE.MatchString(output), testContainerPinRE.MatchString(output))
-				}
-				t.Logf("stderr: %q", stderr)
-				require.Equal(t, want, hostContractTree(t))
-			})
+			t.Logf("%s/%s", fixture.name, host)
+			fmt.Fprintf(&baseline, "[%s/%s]\n", fixture.name, host)
+			checkContractHost(t, &baseline, host, fixture.name, source)
 		}
 	}
+	t.Chdir(packageDir)
+	golden.RequireEqual(t, baseline.String())
+}
+
+func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, source string) {
+	t.Chdir(t.TempDir())
+	path := filepath.Join(constants.WorkflowsDir, name+".md")
+	shared := filepath.Join(constants.WorkflowsDir, "shared", "engine.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(shared), constants.DirPermOwnerOnly))
+	require.NoError(t, os.WriteFile(shared, []byte(hostContractEngine), constants.FilePermSensitive))
+	require.NoError(t, os.WriteFile(path, []byte(source), constants.FilePermSensitive))
+	want := hostContractTree(t)
+
+	var output string
+	var err error
+	stderr := testutil.CaptureStderr(t, func() {
+		output, err = compileContractHost(host, path, source)
+	})
+	fmt.Fprintf(baseline, "stderr: %q\n", stderr)
+	if name == "invalid" {
+		require.Error(t, err)
+		require.Empty(t, output)
+		require.ErrorContains(t, err, "Found 2 dispatch-workflow errors:")
+		fmt.Fprintf(baseline, "error: %q\n", err.Error())
+	} else {
+		require.NoError(t, err, "%s", stderr)
+		if host == "file" {
+			lock := stringutil.MarkdownToLockFile(path)
+			raw, readErr := os.ReadFile(lock)
+			require.NoError(t, readErr)
+			output = string(raw)
+			want[filepath.ToSlash(lock)] = output
+		}
+		require.NotEmpty(t, output)
+		if name == "staged" {
+			require.True(t, testAWFConfigPayloadRE.MatchString(output), "missing AWF config")
+			require.True(t, testContainerPinRE.MatchString(output), "missing container digest")
+		}
+		// Fingerprint every byte, including headers, inline prompts and runtime pins.
+		fmt.Fprintf(baseline, "yaml sha256: %x\n", sha256.Sum256([]byte(output)))
+	}
+	require.Equal(t, want, hostContractTree(t))
 }
 
 func compileContractHost(host, path, source string) (string, error) {
@@ -130,10 +150,11 @@ func compileContractHost(host, path, source string) (string, error) {
 		c.GetSharedActionResolver().offline = true
 		c.getSharedImportCache().SetLocalOnlyRoot(".")
 		c.SetPriorManifests(map[string]*GHAWManifest{
-			strings.TrimSuffix(path, ".md") + ".lock.yml": {Version: currentGHAWManifestVersion},
+			stringutil.MarkdownToLockFile(path): {Version: currentGHAWManifestVersion},
 		})
 	}
 	c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+	c.engineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
 	c.SetRepositorySlug("example/project")
 	switch host {
 	case "file":
