@@ -92,6 +92,16 @@ test("GHES action requirements are scoped and ARC paths remain daemon-visible", 
   await expect(content).toContainText("a symlink alone does not expose a daemon-private socket");
 });
 
+test("GHES FAQ explains the init CI exception", async ({ page }) => {
+  await page.goto("/gh-aw/reference/faq/");
+  const content = page.locator(".sl-markdown-content");
+  const answer = content.locator("p").filter({ hasText: "In CI environments such as GitHub Actions, init skips this auto-configuration." });
+  await expect(answer).toContainText("Running gh aw init outside CI inside a GHES repository");
+  await expect(answer).toContainText('Set "ghes": true in .github/workflows/aw.json manually');
+  await expect(answer).toContainText("This does not verify dependent service availability.");
+  await expect(answer.getByRole("link", { name: "auto-detection with gh aw init" })).toHaveAttribute("href", "/gh-aw/reference/enterprise-configuration/#auto-detection-with-gh-aw-init");
+});
+
 test("GHES troubleshooting distinguishes inference availability from repository credentials", async ({ page }) => {
   await page.goto("/gh-aw/troubleshooting/common-issues/#copilot-engine-prerequisites-on-ghes");
   const content = page.locator(".sl-markdown-content");

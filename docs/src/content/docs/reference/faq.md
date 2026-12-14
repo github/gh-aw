@@ -615,7 +615,7 @@ For a server without the `@actions/artifact` v2.0.0+ backend or `cache-mode` syn
 gh aw compile --ghes my-workflow.md
 ```
 
-`gh aw init` auto-detects GHES and writes `ghes: true` for you. This does not verify dependent service availability. See [Enterprise Configuration](/gh-aw/reference/enterprise-configuration/#ghes-compatibility-mode) for the action-runtime requirement and cache security caveat, and [AWF enterprise configuration](https://github.com/github/gh-aw-firewall/blob/main/docs/enterprise-configuration.md) for endpoint routing.
+Running `gh aw init` outside CI inside a GHES repository automatically detects the deployment and writes `ghes: true` to `.github/workflows/aw.json`. In CI environments such as GitHub Actions, `init` skips this auto-configuration. Set `"ghes": true` in `.github/workflows/aw.json` manually, or run `init` from a developer checkout outside CI. See [auto-detection with `gh aw init`](/gh-aw/reference/enterprise-configuration/#auto-detection-with-gh-aw-init). This does not verify dependent service availability. See [Enterprise Configuration](/gh-aw/reference/enterprise-configuration/#ghes-compatibility-mode) for the action-runtime requirement and cache security caveat, and [AWF enterprise configuration](https://github.com/github/gh-aw-firewall/blob/main/docs/enterprise-configuration.md) for endpoint routing.
 
 ### Does ARC/DinD configuration imply GHES or GHEC support?
 
