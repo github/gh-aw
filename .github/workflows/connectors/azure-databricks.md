@@ -193,7 +193,8 @@ import-schema:
     run-job requests one run of an exactly granted job with job_id and a single
     job parameter named reason. The target job must declare a reason parameter.
     The reason value includes the generated workflow footer and provenance line,
-    about 500 characters, within its 2000 limit; agent text is trimmed to fit.
+    up to about 500 characters (about 480 measured in CI), within its 2000
+    limit; agent text is trimmed to fit.
     The response run_id is projected. The run executes as the job owner or its
     configured run-as identity, not as the writer. This declaration does not
     wait for completion, read run output, cancel runs or pass other parameters.

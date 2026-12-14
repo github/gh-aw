@@ -31,7 +31,7 @@ Forces:
 - **Writer isolation:** the writer identity must never be available during the agent phase.
 - **Bounded jobs:** only jobs the workflow author approved may run, and a run must never be retried.
 - **No custom code:** the connector must be a declaration with no provider runtime code and no shared-infrastructure change.
-- **Body-plain footer:** agent-supplied text published through `body-plain` carries a protected footer of about 480 characters in CI. The footer counts against `maxLength`.
+- **Body-plain footer:** agent-supplied text published through `body-plain` carries a protected footer of up to about 500 characters (about 480 measured in CI). The footer counts against `maxLength`.
 
 ## Decision
 
@@ -98,4 +98,4 @@ Add an experimental, declaration-only connector, `.github/workflows/connectors/a
 - Failed SQL statements are reported with `isError: false`, so session audits and graders count them as successful until Databricks changes this.
 - Job runs execute as the job owner or run-as identity, so Databricks run metadata does not show the writer principal.
 - Operators provision two Entra apps, federated credentials and a protected environment, and grant `CAN_MANAGE_RUN` per job.
-- The body-plain footer still consumes about 480 characters of `reason`. The shared-infrastructure issue (silent trimming) is not solved here.
+- The body-plain footer still consumes up to about 500 characters of `reason` (about 480 measured in CI). The shared-infrastructure issue (silent trimming) is not solved here.

@@ -114,6 +114,31 @@ func TestAzureDatabricksInvalidReadsBeforeCredentials(t *testing.T) {
 	require.Error(t, err, "an unselected registration is pruned")
 }
 
+func TestAzureDatabricksImportValuesRejectedAtCompile(t *testing.T) {
+	const host = "adb-1234567890123456.7.azuredatabricks.net"
+	for _, test := range []struct{ host, space, want string }{
+		{"adb-1.example.com/x", "", "must be a named HTTPS origin"},
+		{"user@adb-1.example.com", "", "must be a named HTTPS origin"},
+		{"adb-1.example.com?x=1", "", "must be a named HTTPS origin"},
+		{"adb-1.example.com#x", "", "must be a named HTTPS origin"},
+		{host, "../x", "invalid exact tool name"},
+		{host, "a/b", "invalid exact tool name"},
+	} {
+		t.Run(test.host+" "+test.space, func(t *testing.T) {
+			compiler, path := prepareConnectorScenario(t, databricksScenario(), false, func(consumer, _ map[string]any) {
+				with := consumer["imports"].([]any)[0].(map[string]any)["with"].(map[string]any)
+				with["host"] = test.host
+				if test.space != "" {
+					with["genie-space"] = test.space
+					consumer["tools"].(map[string]any)["azure-databricks"] = map[string]any{"genie": []any{"query_space_" + test.space}}
+				}
+			})
+			_, err := compiler.ParseWorkflowFile(path)
+			require.ErrorContains(t, err, test.want)
+		})
+	}
+}
+
 func TestAzureDatabricksRunJob(t *testing.T) {
 	_, write := databricksPlans(t)
 	calls, secrets := 0, 0

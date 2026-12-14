@@ -1292,6 +1292,12 @@ The adapter does not independently verify document identity, completeness, fresh
 source ACLs or sensitivity-label policy. The MCP content is not the REST
 activity/references envelope, and citation IDs do not authorize URL fetches.
 
+The golden stages one GitHub issue and makes no provider mutation. Staging does not
+suppress retrieval or its possible Azure/model charges. No plugin installation,
+resource provisioning, ingestion, graph tools or native triggers are included.
+Offline compilation/mocks are not live compatibility or answer-quality evidence.
+See [MCP retrieval and authentication](https://learn.microsoft.com/en-us/azure/search/agentic-retrieval-how-to-retrieve#call-the-mcp-endpoint).
+
 ### Azure Databricks
 
 Import `.github/workflows/connectors/azure-databricks.md` with the workspace `host`
@@ -1357,18 +1363,12 @@ statements, including rejected writes and syntax errors, as normal MCP results w
 `isError: false`; the failure is in `status.state: FAILED` and `status.error`. Prompts
 should check `status.state`, and session audits count these calls as successful. The target job must declare a
 `reason` parameter and runs as its owner or run-as identity, not as the writer. The
-`reason` value carries the generated footer and provenance line (about 500 characters)
+`reason` value carries the generated footer and provenance line (up to about 500 characters; about 480 measured in CI)
 inside its 2,000-character limit, so job code should not parse it as agent text only. The
 effect does not wait for completion, read run output or pass other parameters. Unity
 Catalog function and Vector Search MCP servers are not declared because their native
 tool names and inputs are per-resource; extend a reviewed local copy for those.
 Approve disclosure to the agent and intended GitHub audience before live use.
-
-The golden stages one GitHub issue and makes no provider mutation. Staging does not
-suppress retrieval or its possible Azure/model charges. No plugin installation,
-resource provisioning, ingestion, graph tools or native triggers are included.
-Offline compilation/mocks are not live compatibility or answer-quality evidence.
-See [MCP retrieval and authentication](https://learn.microsoft.com/en-us/azure/search/agentic-retrieval-how-to-retrieve#call-the-mcp-endpoint).
 
 ### Sentry
 
