@@ -570,10 +570,10 @@ Read `/tmp/gh-aw/agent/factsheet.json`.
 
 Reason from timeless software-architecture principles rather than hunting a fixed checklist of patterns. Ask what structural flaw, if fixed, would meaningfully reduce cognitive load, coupling, or future change cost:
 
-1. **Information Hiding & Encapsulation:** Does this type or module hide its internal representation and invariants behind a clear, narrow surface? Or must outside callers know internal storage formats, reach into mutable internals, or maintain invariants that belong to the owner?
-2. **State Ownership & Lifetimes:** Does mutable state have a clear owner and well-defined lifecycle (immutable options vs. long-lived services vs. batch accumulators vs. per-operation state)? Or do independent stages and callers mutate shared state across phases, rely on repeated manual resets, or mix incompatible lifecycles in one structure?
-3. **Low Coupling & Narrow Dependencies:** Are consumers forced to import, construct, or depend on far more than they actually use? Does a single conceptual change ripple across unrelated subsystems because dependencies point the wrong way or pass through an overly wide hub?
-4. **Cohesion & Clean Abstractions:** Does this boundary represent one coherent domain concept with one clear representation? Or does it blend unrelated responsibilities, carry competing representations of the same concept, or lack an abstraction where many call sites repeat the same structural dispatch?
+- **Information Hiding & Encapsulation:** Does this type or module hide its internal representation and invariants behind a clear, narrow surface? Or must outside callers know internal storage formats, reach into mutable internals, or maintain invariants that belong to the owner?
+- **State Ownership & Lifetimes:** Does mutable state have a clear owner and well-defined lifecycle (immutable options vs. long-lived services vs. batch accumulators vs. per-operation state)? Or do independent stages and callers mutate shared state across phases, rely on repeated manual resets, or mix incompatible lifecycles in one structure?
+- **Low Coupling & Narrow Dependencies:** Are consumers forced to import, construct, or depend on far more than they actually use? Does a single conceptual change ripple across unrelated subsystems because dependencies point the wrong way or pass through an overly wide hub?
+- **Cohesion & Clean Abstractions:** Does this boundary represent one coherent domain concept with one clear representation? Or does it blend unrelated responsibilities, carry competing representations of the same concept, or lack an abstraction where many call sites repeat the same structural dispatch?
 
 ## Step 3: Apply the Structural Evidence Bar (Emit At Most ONE Issue, or `noop`)
 
@@ -581,13 +581,18 @@ Reason from timeless software-architecture principles rather than hunting a fixe
 
 To file an issue, **verify all four elements using current source and the available history from Step 1** (if any element is missing, emit `noop`):
 
-1. **Verified structural relationship:** Cite the owner and concrete independent witnesses (`file:line` and reproducible counts/commands) showing how callers, writers, or layers actually interact.
+1. **Verified structural relationship:** Verify the owner and concrete independent witnesses in current source (reproducible counts/commands showing how callers, writers, or layers actually interact).
 2. **Present cost already paid:** Show concrete evidence that this structure is actively hurting the codebase today (for example: recent focused commits forced to edit many files, multiple callers repeating the same initialization/reset protocol, tests forced to construct unrelated dependencies, or post-initialization mutations creating order-dependent stages).
 3. **Clear target boundary & concrete first step:** Name the cleaner boundary/owner and quantify what shrinks (e.g. `writers 7 -> 1`, `external surface 450 -> 180`, `disjoint subsystem extracted`). Give a **concrete, behavior-preserving first PR** (touching <=10 files where possible, or explicitly note when a larger staged plan is needed while still giving a standalone PR #1) plus a native unit test or lint check that keeps the boundary from regressing.
 4. **Checked falsifier:** Explicitly verify why this is *not* an intentional data-transfer object, composition root, cohesive state machine, or already-enforced lifecycle.
 
-Keep the issue crisp and scannable (**under ~400 words plus one compact evidence table**), ending with a visible footer line:
-Use plain text `Code-architecture target:` followed by the target key in a single inline code span.
+Write for a maintainer who does not have the files open: name the relevant **design principle(s) by name** (never by number) and avoid brittle line numbers (name components or repository-relative file paths instead). Every issue MUST include:
+- **Named design principle(s) & summary:** name the relevant principle(s) (for example, `State Ownership & Lifetimes`) followed by a 2-sentence plain-English summary of the structural flaw and its present cost.
+- **Concrete example:** a short before/after scenario (such as a real caller sequence, lifecycle interaction, or recent multi-file change) showing how the current boundary hurts today versus how it behaves after the change.
+- **Where & supporting evidence:** affected components or repository-relative file paths (without line numbers), verified counts in a compact table or short bullets, why exceptions do not apply, and the concrete behavior-preserving first PR plus enforcing test or lint check.
+- A visible footer line at the bottom: plain text `Code-architecture target:` followed by the target key in a single inline code span.
+
+Keep the issue crisp and scannable (**under ~400 words plus one compact evidence table**).
 
 ### Strictly Banned Outputs (Emit `noop` Instead)
 - Standalone point bugs or edge-case disagreements (those belong in `code-contracts`).
