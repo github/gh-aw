@@ -207,27 +207,12 @@ func mountedCLICommands(data *WorkflowData, tools map[string]any) []string {
 	return commands
 }
 
-// hasBashRestrictedAllowlist reports true when tools contains an explicit, finite bash
-// command allowlist (not a wildcard). Used to decide whether implicit commands must be
-// injected for auto-allowed tools such as playwright-cli.
-func hasBashRestrictedAllowlist(tools map[string]any) bool {
-	if tools == nil {
-		return false
+func restrictedBashCommands(tools map[string]any) []any {
+	commands, ok := tools["bash"].([]any)
+	if !ok || slices.Contains(commands, any("*")) || slices.Contains(commands, any(":*")) {
+		return nil
 	}
-	bashConfig, hasBash := tools["bash"]
-	if !hasBash {
-		return false
-	}
-	bashCommands, ok := bashConfig.([]any)
-	if !ok || len(bashCommands) == 0 {
-		return false
-	}
-	for _, cmd := range bashCommands {
-		if cmdStr, ok := cmd.(string); ok && (cmdStr == "*" || cmdStr == ":*") {
-			return false
-		}
-	}
-	return true
+	return commands
 }
 
 func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map[string]any {
@@ -235,11 +220,11 @@ func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map
 		return nil
 	}
 	tools := workflowData.engineVisibleTools()
-	if !hasBashRestrictedAllowlist(tools) {
+	bashCommands := restrictedBashCommands(tools)
+	if len(bashCommands) == 0 {
 		return tools
 	}
 
-	bashCommands := tools["bash"].([]any)
 	for _, command := range mountedCLICommands(workflowData, tools) {
 		if !slices.Contains(bashCommands, any(command)) {
 			bashCommands = append(bashCommands, command)

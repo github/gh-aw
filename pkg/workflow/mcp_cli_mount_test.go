@@ -227,7 +227,7 @@ func TestHasBashRestrictedAllowlist(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := hasBashRestrictedAllowlist(tt.tools)
+			result := len(restrictedBashCommands(tt.tools)) > 0
 			assert.Equal(t, tt.expected, result, "unexpected result for hasBashRestrictedAllowlist")
 		})
 	}
