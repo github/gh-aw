@@ -485,13 +485,34 @@ func TestLSPMCPWorkspaceMountRejectsUnsafeCheckoutPaths(t *testing.T) {
 }
 
 func TestLSPMCPDisabledDoesNotReserveCustomServer(t *testing.T) {
-	const source = "---\non: workflow_dispatch\nstrict: false\nmcp-servers:\n  lsp:\n    url: https://example.com/mcp\ntools:\n  lsp:\n    languages: [go]\n    agent: false\n    mcp: false\n---\nInspect symbols.\n"
+	const source = `---
+on: workflow_dispatch
+strict: false
+engine: copilot
+mcp-servers:
+  lsp:
+    url: https://example.com/mcp
+    allowed: [search_custom]
+tools:
+  lsp:
+    languages: [go]
+    mcp: false
+---
+Inspect symbols.
+`
 	lock, err := compileLSPMCPFixture(t, source)
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
+	assert.Contains(t, agent, "Install Go LSP dependencies")
+	assert.Contains(t, agent, `"lspServers":{"go":{"command":"gopls"`)
 	assert.Contains(t, agent, `"lsp": {`)
 	assert.Contains(t, agent, "https://example.com/mcp")
 	assert.NotContains(t, agent, "Snapshot source for LSP MCP")
+
+	manifest, err := ExtractGHAWManifestFromLockFile(lock)
+	require.NoError(t, err)
+	require.NotNil(t, manifest)
+	assert.Contains(t, manifest.MCPServers, GHAWManifestMCPServer{Name: "lsp", Tools: []string{"search_custom"}})
 }
 
 func TestIncludedMCPServersRemainSeparateFromTools(t *testing.T) {
