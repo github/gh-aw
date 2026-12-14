@@ -29,25 +29,27 @@ func (c *Compiler) buildPrepareDetectionEngineConfigForExternalDetectorStep(data
 
 	const emptyMCPServersJSON = `{"mcpServers":{}}`
 	shellCodexConfigPath := constants.ShellMcpConfigDir + "/config.toml"
-	codexHomeConfigPath := constants.TmpMcpConfigDir + "/config.toml"
-	codexHomeDir := constants.TmpMcpConfigDir
+	arcDind := isArcDindTopology(data)
+	codexHomeDir := externalDetectorCodexManagedHome(arcDind)
+	codexHomeConfigPath := path.Join(codexHomeDir, "config.toml")
 	codexLogsDir := constants.TmpMcpConfigLogsDir
-	if isArcDindTopology(data) {
-		// Stage Codex's writable home with the detector inputs; the runner's
-		// private /tmp/mcp-config is not visible to the DinD daemon.
-		codexHomeDir = constants.ThreatDetectionDir + "/codex-home"
-		codexHomeConfigPath = path.Join(codexHomeDir, "config.toml")
+	if arcDind {
 		codexLogsDir = path.Join(codexHomeDir, "logs")
 	}
 	detectionData := bundledDetectorSetup(data, "codex")
+	codexEngine := NewCodexEngine()
 	// Reuse the agent job's provider endpoint resolution so detection never pins
 	// Codex at a non-OpenAI api-proxy ingress (e.g. the Anthropic port 10001,
 	// which rejects Codex requests with 403 "Credentials for Anthropic ... are
 	// not configured"). Codex speaks the OpenAI Responses wire API, so only the
 	// OpenAI (10000) or Copilot (10002) ingress can serve it.
-	codexAPIBase := NewCodexEngine().getOpenAIProxyProviderBaseURL(detectionData)
+	codexAPIBase := codexEngine.getOpenAIProxyProviderBaseURL(detectionData)
 	codexWSSBase := codexProxyWebsocketBaseURL(codexAPIBase)
-	codexConfig := buildExternalDetectorCodexConfig(codexAPIBase, codexWSSBase, isCodexAzureOIDC(detectionData) || isCodexOpenAIWIF(detectionData))
+	modelCatalogPath := ""
+	if codexEngine.ResolveLLMProvider(detectionData) == LLMProviderGitHub {
+		modelCatalogPath = externalDetectorCodexRuntimeHome(arcDind, useCodexDetectorAWFSandbox(data, engineID)) + "/models.json"
+	}
+	codexConfig := buildExternalDetectorCodexConfig(codexAPIBase, codexWSSBase, isCodexAzureOIDC(detectionData) || isCodexOpenAIWIF(detectionData), modelCatalogPath)
 	codexConfigDelimiter := GenerateHeredocDelimiterFromContent("CODEX_DETECTION_CONFIG", codexConfig)
 
 	return []string{
@@ -65,24 +67,71 @@ func (c *Compiler) buildPrepareDetectionEngineConfigForExternalDetectorStep(data
 	}
 }
 
-func buildExternalDetectorCodexConfig(apiBase, wssBase string, keyless bool) string {
-	// The top-level model_provider selector must precede any table header
-	// ([history], [model_providers.*], ...). TOML assigns bare keys to the most
-	// recent table, so emitting model_provider after [history] would parse it as
-	// history.model_provider, which Codex ignores (falling back to the default
-	// openai provider and bypassing the AWF api-proxy sidecar).
+func externalDetectorCodexManagedHome(arcDind bool) string {
+	if arcDind {
+		// Stage Codex's writable home with the detector inputs; the runner's
+		// private /tmp/mcp-config is not visible to the DinD daemon.
+		return constants.ThreatDetectionDir + "/codex-home"
+	}
+	return constants.TmpMcpConfigDir
+}
+
+func externalDetectorCodexRuntimeHome(arcDind, candidateMode bool) string {
+	if candidateMode {
+		return detectorCandidateDir + "/codex-home"
+	}
+	if arcDind {
+		return constants.GhAwRootDirShell + "/threat-detection/codex-home"
+	}
+	return constants.TmpMcpConfigDir
+}
+
+// buildExternalDetectorCodexCatalogSetup generates the direct-tool model catalog
+// inside the continue-on-error execution step so CLI/catalog failures honor detector
+// warn mode instead of hard-failing the detection job.
+func buildExternalDetectorCodexCatalogSetup(detectionData *WorkflowData, arcDind, candidateMode bool) string {
+	managedHome := externalDetectorCodexManagedHome(arcDind)
+	// Unset CODEX_HOME for codex so it does not load the pre-written config.toml
+	// referencing model_catalog_json before models.json exists.
+	lines := []string{
+		fmt.Sprintf(`env -u CODEX_HOME %s debug models --bundled | CODEX_HOME=%q "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --direct-tools || exit 1`, NewCodexEngine().codexCommandName(detectionData), managedHome),
+	}
+	if candidateMode {
+		lines = append(lines, fmt.Sprintf(`install -m 600 %q %q || exit 1`, path.Join(managedHome, "models.json"), constants.ShellMcpConfigDir+"/models.json"))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func buildExternalDetectorCodexConfig(apiBase, wssBase string, keyless bool, modelCatalogPath string) string {
+	// Top-level keys (model_provider, model_catalog_json) must precede any table
+	// header ([features], [history], [model_providers.*], ...). TOML assigns bare
+	// keys to the most recent table, so emitting them after a table header would
+	// bind them to that table instead of the document root.
 	lines := []string{
 		"          model_provider = \"" + codexOpenAIProxyProviderID + "\"",
+	}
+	if modelCatalogPath != "" {
+		lines = append(lines,
+			"          model_catalog_json = \""+modelCatalogPath+"\"",
+			"",
+			"          [features]",
+			"          code_mode = false",
+			"          code_mode_only = false",
+			"          plugins = false",
+			"          shell_tool = true",
+		)
+	}
+	lines = append(lines,
 		"",
 		"          [history]",
 		"          persistence = \"none\"",
 		"",
-		"          [model_providers." + codexOpenAIProxyProviderID + "]",
-		"          name = \"" + codexOpenAIProxyProviderName + "\"",
-		"          base_url = \"" + apiBase + "\"",
-		"          api_base = \"" + apiBase + "\"",
-		"          wss_base = \"" + wssBase + "\"",
-	}
+		"          [model_providers."+codexOpenAIProxyProviderID+"]",
+		"          name = \""+codexOpenAIProxyProviderName+"\"",
+		"          base_url = \""+apiBase+"\"",
+		"          api_base = \""+apiBase+"\"",
+		"          wss_base = \""+wssBase+"\"",
+	)
 	if !keyless {
 		lines = append(lines, "          env_key = \"CODEX_API_KEY\"")
 	}
@@ -370,7 +419,7 @@ func (c *Compiler) buildExternalDetectorPathSetup(data *EngineRun, engineID stri
 		setup.hostSetup = `bash "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_arc_dind.sh" stage`
 		setup.commandPrefix = `export PATH="${RUNNER_TEMP}/gh-aw/bin:$PATH" && `
 		if engineID == "codex" {
-			setup.commandPrefix += `export CODEX_HOME="${RUNNER_TEMP}/gh-aw/threat-detection/codex-home" && `
+			setup.commandPrefix += `export CODEX_HOME="` + externalDetectorCodexRuntimeHome(true, false) + `" && `
 		}
 	}
 	if engineID == "codex" && NewCodexEngine().ResolveLLMProvider(data) == LLMProviderGitHub {
@@ -674,10 +723,22 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	// ${RUNNER_TEMP}/gh-aw/bin/ directory on the host when required. The paired
 	// command prefix prepends that staged bin dir to PATH in the AWF container.
 	pathSetup := c.buildExternalDetectorPathSetup(threatDetectionData, engineID)
+	codexGitHubProvider := engineID == "codex" && NewCodexEngine().ResolveLLMProvider(threatDetectionData) == LLMProviderGitHub
+	if codexGitHubProvider {
+		catalogSetup := buildExternalDetectorCodexCatalogSetup(threatDetectionData, isArcDindTopology(threatDetectionData), threatDetectionData.codexDetectorAWFSandbox)
+		if pathSetup.hostSetup != "" {
+			pathSetup.hostSetup = catalogSetup + "\n" + pathSetup.hostSetup
+		} else {
+			pathSetup.hostSetup = catalogSetup
+		}
+	}
 	if threatDetectionData.codexDetectorAWFSandbox {
 		// Use the same read-only provider configuration on single-host and split-fs runners.
 		// Only the dedicated handoff is writable on the host.
-		pathSetup.commandPrefix += `export CODEX_HOME="` + detectorCandidateDir + `/codex-home" GH_AW_HARNESS_TELEMETRY_DIR="` + detectorCandidateDir + `" && mkdir -p "$CODEX_HOME" && cp "${RUNNER_TEMP}/gh-aw/mcp-config/config.toml" "$CODEX_HOME/config.toml" && `
+		pathSetup.commandPrefix += `export CODEX_HOME="` + externalDetectorCodexRuntimeHome(false, true) + `" GH_AW_HARNESS_TELEMETRY_DIR="` + detectorCandidateDir + `" && mkdir -p "$CODEX_HOME" && cp "${RUNNER_TEMP}/gh-aw/mcp-config/config.toml" "$CODEX_HOME/config.toml" && `
+		if codexGitHubProvider {
+			pathSetup.commandPrefix += `cp "${RUNNER_TEMP}/gh-aw/mcp-config/models.json" "$CODEX_HOME/models.json" || exit 1; `
+		}
 	}
 	threatDetectCmd := buildThreatDetectCommand(npmPathSetup, data.SafeOutputs.ThreatDetection, isArcDindTopology(threatDetectionData), threatDetectionData.hostPublishesDetectorCandidate)
 	if pathSetup.commandPrefix != "" {
