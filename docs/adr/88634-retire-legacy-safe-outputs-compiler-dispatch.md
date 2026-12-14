@@ -1,7 +1,7 @@
 # Retire legacy safe-outputs compiler dispatch
 
-- **Status:** Draft
-- **Deciders:** rabeckett (PR author), pending review
+- **Status:** Accepted
+- **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88634](https://github.com/github/gh-aw/pull/88634)
 - **Issue:** [#88618](https://github.com/github/gh-aw/issues/88618)
@@ -28,8 +28,9 @@ Make `safeOutputHandlers`, built by `builtinSafeOutputHandlers()` in `pkg/workfl
 - Ordering that previously lived in per-field cascades is recorded explicitly on each row as two ranks, `maxOrder` (max-validation order) and `promptOrder` (prompt-section order), set with `orderedSafeOutput`.
 - Runtime lookups go through `runtimeSafeOutputBuilder(name)`. The duplicate `handlerRegistry` map is removed.
 - Production lookup no longer uses reflection. Field access goes through the typed bindings in `pkg/workflow/safe_output_bindings.go`.
-- Custom safe jobs, inline scripts, and per-target dispatch and call tools keep their own generation paths. Dispatch and call handlers register only their runtime configuration builders in the table.
-- A test checks that every built-in config field has a row and that every static built-in tool matches the embedded MCP schemas. Reflection is confined to that test.
+- Custom safe jobs, inline scripts, memory schemas, and per-target dispatch and call tools stay outside static tool matching. Dispatch and call handlers keep their runtime configuration builders in the table. The secondary `create_report_incomplete_issue` builder remains runtime-only.
+- Tests check built-in config field coverage and match static built-in tools against the embedded MCP schemas in both directions. Reflection is confined to test coverage, not production field lookup.
+- Keep imported authorization decoding separate from config mutation. Threat detection remains a policy, not a tool handler, and is still covered by conformance checks.
 
 ## Alternatives considered
 
@@ -43,12 +44,12 @@ Make `safeOutputHandlers`, built by `builtinSafeOutputHandlers()` in `pkg/workfl
 
 - Each built-in handler has one typed row. Adding a built-in config field without a row fails the exhaustiveness test.
 - Production code no longer uses reflection to look up handler fields. The `reflect` import is removed from `safe_output_handlers.go`.
-- The duplicate runtime registry and its call sites are removed. 80 removed lines in the diff reference `handlerRegistry`.
-- The PR author reports that all 381 workflows recompile with no lock-file changes.
+- The duplicate runtime registry and its call sites are removed without changing runtime wire shapes or JavaScript behavior.
+- All 381 workflows recompiled with no lock-file changes.
 
 **Negative**
 
 - Ordering is now a hand-maintained number on each row (`maxOrder`, `promptOrder`). A wrong rank changes validation or prompt order, and only tests catch the mistake.
 - The table is still not the only mechanism. Custom jobs, inline scripts, and per-target dispatch and call tools keep separate paths, so contributors must know which path applies to a given handler.
 
-*Drafted by the Design Decision Gate from PR #88634 evidence. Pending author review.*
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
