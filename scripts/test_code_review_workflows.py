@@ -21,7 +21,9 @@ class CodeReviewWorkflowTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.repo = self.root / "repo"
         self.repo.mkdir()
-        (self.root / "state").mkdir()
+        self.cache = self.root / "cache-memory"
+        self.cache.mkdir()
+        (self.root / "agent").mkdir()
         self.now = int(time.time())
         self.git("init", "--quiet")
         self.git("config", "user.name", "Test")
@@ -38,19 +40,20 @@ class CodeReviewWorkflowTests(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "--quiet", "--allow-empty", "-m", "Test @@@ subject", days_ago=days_ago)
 
-    def select(self, workflow, target=""):
+    def select(self, workflow, target="", run=1, mode=""):
         source = (WORKFLOWS / f"{workflow}.md").read_text(encoding="utf-8")
         script = re.search(r"python3 - <<'PY'[^\n]*\n(.*?)^      PY$", source, re.M | re.S)[1]
         script = textwrap.dedent(script).replace("/tmp/gh-aw", str(self.root))
         return json.loads(subprocess.check_output(
             ["python3", "-c", script], cwd=self.repo, text=True,
-            env=dict(os.environ, MANUAL_TARGET=target, MANUAL_MODE="", CODE_CONTRACTS_EXTRA_EXTS=""),
+            env=dict(os.environ, MANUAL_TARGET=target, MANUAL_MODE=mode, GITHUB_RUN_NUMBER=str(run),
+                     CODE_CONTRACTS_EXTRA_EXTS=""),
         ))
 
     def test_contract_cooldown_does_not_assume_unobserved_edits(self):
         (self.repo / "module.go").write_text("package module\n")
         self.commit(8)
-        state = self.root / "state" / "code-contracts-state.json"
+        state = self.cache / "code-contracts-state.json"
         visit = {"completed_runs": 1, "visited": {"module": self.now - 10 * 86400}}
         state.write_text(json.dumps(visit))
         self.assertEqual(self.select("code-contracts")["family"], "module")
@@ -58,6 +61,47 @@ class CodeReviewWorkflowTests(unittest.TestCase):
         visit["visited"]["module"] = self.now - 7 * 86400 - 1
         state.write_text(json.dumps(visit))
         self.assertTrue(self.select("code-contracts")["skip"])
+
+    def test_contract_rotation_with_missing_and_restored_visits(self):
+        (self.repo / "quiet.go").write_text("package example\n")
+        self.commit(20)
+        (self.repo / "active.go").write_text("package example\n")
+        self.commit(2)
+        self.assertEqual(self.select("code-contracts", run=1)["family"], "active")
+        state = self.cache / "code-contracts-state.json"
+        saved = state.read_text()
+        state.unlink()
+        self.assertEqual(self.select("code-contracts", run=2)["family"], "quiet")
+        state.write_text(saved)
+        self.assertEqual(self.select("code-contracts", run=3)["family"], "quiet")
+
+    def test_architecture_rotation_and_issue_cooldowns(self):
+        for directory, name in (("push_routing", "Config"), ("other", "Options")):
+            folder = self.repo / directory
+            folder.mkdir()
+            (folder / "types.go").write_text(f"type {name} struct {{\nA int\nB int\nC int\nD int\nE int\nF int\n}}\n")
+            for i in range(9):
+                (folder / f"caller{i}.go").write_text(f"var value {name}\n")
+        self.commit(2)
+        state = self.cache / "code-architecture-state.json"
+        for mode in ("type", "boundary"):
+            first = self.select("code-architecture", run=1, mode=mode)
+            state.unlink()
+            second = self.select("code-architecture", run=2, mode=mode)
+            self.assertNotEqual(first["target_key"], second["target_key"])
+            state.unlink()
+
+        for workflow, filename, label, field, key in (
+            ("code-architecture", "open_arch.json", "Code-architecture target", "target_key", "Config@push_routing/types.go"),
+            ("code-contracts", "open_issues.json", "Code-contracts family", "family", "push_routing/types"),
+        ):
+            for footer in (key, key.replace("_", r"\_"), f"`{key}`"):
+                with self.subTest(workflow=workflow, footer=footer):
+                    (self.root / "agent" / filename).write_text(json.dumps([{"body": f"{label}: {footer}"}]))
+                    result = self.select(workflow)
+                    self.assertEqual(result["recent_items"][0][field.replace("target_key", "target")], key)
+                    self.assertNotEqual(result[field], key)
+                    (self.cache / f"{workflow}-state.json").unlink()
 
     def test_both_workflows_apply_the_time_window_within_the_commit_cap(self):
         (self.repo / "module.go").write_text("package module\n")
@@ -75,6 +119,7 @@ class CodeReviewWorkflowTests(unittest.TestCase):
                 self.assertEqual(sample["commits_in_window"], expected)
 
     def test_architecture_detects_nearby_multiline_reparsing_only(self):
+        self.commit(3)
         (self.repo / "config.go").write_text(
             "package config\n\ntype Config struct {\n"
             "Valid string\nDistant string\nA string\nB string\nC string\nD string\n}\n"
@@ -85,6 +130,8 @@ class CodeReviewWorkflowTests(unittest.TestCase):
         )
         self.commit(2)
         result = self.select("code-architecture", target="Config")
+        sample = result["recent_definition_commits"]["samples"][0]
+        self.assertEqual(sample["source_files"], ["caller.go", "config.go"])
         self.assertEqual([entry["field"] for entry in result["potentially_reparsed_fields"]], ["Valid"])
 
 

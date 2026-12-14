@@ -59,6 +59,7 @@ env:
   CODE_ARCHITECTURE_EXTRA_EXTS: ""
 
 tools:
+  cache-memory: true
   bash:
     - "cat:*"
     - "ls:*"
@@ -83,27 +84,18 @@ safe-outputs:
   noop:
 
 steps:
-  - name: Restore code-architecture visit state
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    with:
-      path: /tmp/gh-aw/state/code-architecture-state.json
-      key: code-architecture-state-${{ github.run_id }}-${{ github.run_attempt }}
-      restore-keys: |
-        code-architecture-state-
-
   - name: Collect open issue and PR state
     env:
       GH_TOKEN: ${{ github.token }}
     run: |
       set -euo pipefail
-      mkdir -p /tmp/gh-aw/agent /tmp/gh-aw/state
+      mkdir -p /tmp/gh-aw/agent
       gh issue list --label code-architecture --state open --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/open_arch.json
       gh issue list --label code-architecture --state closed --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/closed_arch.json
       gh issue list --label code-contracts --state open --limit 50 --json number,title,state,body > /tmp/gh-aw/agent/open_contracts.json
       gh pr list --state open --limit 100 --json files --jq '.[].files[].path' | sort -u > /tmp/gh-aw/agent/busy_pr_files.txt
 
   - name: Build structural fact sheet for one central type or module boundary
-    id: select
     env:
       MANUAL_MODE: ${{ github.event.inputs.mode }}
       MANUAL_TARGET: ${{ github.event.inputs.target }}
@@ -126,7 +118,7 @@ steps:
       manual_mode = (os.environ.get("MANUAL_MODE") or "").strip().lower()
       manual_target = (os.environ.get("MANUAL_TARGET") or "").strip()
       extra_exts = [e.strip().lstrip(".") for e in os.environ.get("CODE_ARCHITECTURE_EXTRA_EXTS", "").split(",") if e.strip()]
-      state_path = "/tmp/gh-aw/state/code-architecture-state.json"
+      state_path = "/tmp/gh-aw/cache-memory/code-architecture-state.json"
 
       default_exts = ["go", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "rs", "java", "kt", "cs", "rb", "php", "c", "cc", "cpp", "h", "hpp", "swift"]
       all_exts = sorted(set(default_exts + extra_exts))
@@ -171,7 +163,7 @@ steps:
           for it in load_json(path):
               body = it.get("body") or ""
               m = footer_re.search(body)
-              tgt = m.group(1) if m else ""
+              tgt = m.group(1).replace(r"\_", "_") if m else ""
               age = (now - parse_ts(it.get("closedAt"))) / 86400.0 if it.get("closedAt") else 0
               if is_open or age <= 90:
                   recent_items.append({
@@ -189,6 +181,9 @@ steps:
           state = {"completed_runs": 0, "visited": {}}
       visited = state.get("visited", {})
       completed_runs = int(state.get("completed_runs", 0))
+      # Keep the top rank after a saved visit; advance for each unsaved run.
+      run_number = int(os.environ["GITHUB_RUN_NUMBER"])
+      offset = run_number - 1 - state.get("last_run", 0)
 
       busy = set()
       try:
@@ -219,7 +214,7 @@ steps:
               continue
           touched = [p for p in lines[1:] if p in src_set]
           if 0 < len(touched) <= 40:
-              rec = {"sha": sha, "files_touched": len(touched), "subject": subj[:90]}
+              rec = {"sha": sha, "files_touched": len(touched), "source_files": touched, "subject": subj[:90]}
               for p in touched:
                   commits_by_file[p].append(rec)
 
@@ -518,7 +513,7 @@ steps:
                           continue
                       weighted.append((visited.get(key, 0), -(len(refs) * (-neg_base)), key, c))
                   if weighted:
-                      chosen_tuple = sorted(weighted, key=lambda x: (x[0], x[1]))[0]
+                      chosen_tuple = sorted(weighted, key=lambda x: (x[0], x[1]))[offset % len(weighted)]
                       selected_key = chosen_tuple[2]
                       output = build_type_factsheet(chosen_tuple[3])
       else:
@@ -531,7 +526,7 @@ steps:
           else:
               top_dirs = [d for d, cnt in dir_counts.most_common(10) if cnt >= 10 and f"dir:{d}" not in cooled and (now - visited.get(f"dir:{d}", 0)) >= 90 * 86400]
               if top_dirs:
-                  d = sorted(top_dirs, key=lambda x: (visited.get(f"dir:{x}", 0), -dir_counts[x]))[0]
+                  d = sorted(top_dirs, key=lambda x: (visited.get(f"dir:{x}", 0), -dir_counts[x]))[offset % len(top_dirs)]
                   selected_key = f"dir:{d}"
                   output = build_boundary_factsheet(d)
 
@@ -540,6 +535,7 @@ steps:
           raise SystemExit(0)
 
       visited[selected_key] = int(now)
+      state["last_run"] = run_number
       state["completed_runs"] = completed_runs + 1
       state["visited"] = visited
       json.dump(state, open(state_path, "w"))
@@ -547,16 +543,6 @@ steps:
       print(json.dumps(output, indent=2))
       PY
       cat /tmp/gh-aw/agent/factsheet.json
-      if [ -f /tmp/gh-aw/state/code-architecture-state.json ] && ! grep -q '"skip": true' /tmp/gh-aw/agent/factsheet.json; then
-        echo "state_updated=true" >> "$GITHUB_OUTPUT"
-      fi
-
-  - name: Persist code-architecture visit state
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    if: steps.select.outputs.state_updated == 'true'
-    with:
-      path: /tmp/gh-aw/state/code-architecture-state.json
-      key: code-architecture-state-${{ github.run_id }}-${{ github.run_attempt }}
 ---
 
 # Code Architecture Review
@@ -569,7 +555,8 @@ Read `/tmp/gh-aw/agent/factsheet.json`.
 
 - If `"skip": true`, call `noop` with the skip reason and stop immediately.
 - Read `recent_items` first so you **never duplicate an open or recently closed architectural or contract issue**.
-- Treat the fact sheet as **computed leads, not final proof**. Open targeted source ranges, caller files, and git commits to verify the true relationships, ownership, and lifecycle before forming any conclusion.
+- Treat structural counts as **leads, not final proof**. Verify relationships, ownership, and lifecycle in current source and callers.
+- For historical cost, use the sampled commit subjects and `source_files` in `recent_definition_commits.samples` plus local Git metadata (`git log --no-patch`). The checkout is partial. Do not fetch or request historical diffs. Co-changes alone do not prove causation. Missing older blobs are not a reason to call `report_incomplete`; use `noop` if the evidence falls short.
 - **Investigation budget:** Around ~30 tool calls, commit to your single strongest structural candidate (or `noop`) and use remaining calls only to verify it and check counter-evidence. Never file a speculative essay to justify effort spent.
 
 ## Step 2: Evaluate Structural Health From Core Design Principles
@@ -585,7 +572,7 @@ Reason from timeless software-architecture principles rather than hunting a fixe
 
 **`noop` is a normal, successful outcome.** A large type or busy package is *not* a finding by itself.
 
-To file an issue, **all four elements must be verified directly in source and git history** (if any element is missing, emit `noop`):
+To file an issue, **verify all four elements using current source and the available history from Step 1** (if any element is missing, emit `noop`):
 
 1. **Verified structural relationship:** Cite the owner and concrete independent witnesses (`file:line` and reproducible counts/commands) showing how callers, writers, or layers actually interact.
 2. **Present cost already paid:** Show concrete evidence that this structure is actively hurting the codebase today (for example: recent focused commits forced to edit many files, multiple callers repeating the same initialization/reset protocol, tests forced to construct unrelated dependencies, or post-initialization mutations creating order-dependent stages).
@@ -593,7 +580,7 @@ To file an issue, **all four elements must be verified directly in source and gi
 4. **Checked falsifier:** Explicitly verify why this is *not* an intentional data-transfer object, composition root, cohesive state machine, or already-enforced lifecycle.
 
 Keep the issue crisp and scannable (**under ~400 words plus one compact evidence table**), ending with a visible footer line:
-`Code-architecture target: <target_key>`
+``Code-architecture target: `<target_key>` ``
 
 ### Strictly Banned Outputs (Emit `noop` Instead)
 - Standalone point bugs or edge-case disagreements (those belong in `code-contracts`).
