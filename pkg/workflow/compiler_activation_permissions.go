@@ -66,8 +66,8 @@ func addActivationAppInteractionPermissions(appPerms *Permissions, ctx *activati
 		appPerms,
 		ctx.interactionPermissionsOptions(ctx.data.On),
 	)
-	if ctx.data.CommandCentralized && (ctx.hasReaction || ctx.hasStatusComment) {
-		syntheticOn := buildCentralizedCommandOnSection(ctx.data.CommandEvents)
+	if ctx.data.Slices.Commands.Slash.Centralized && (ctx.hasReaction || ctx.hasStatusComment) {
+		syntheticOn := buildCentralizedCommandOnSection(ctx.data.Slices.Commands.Slash.Events)
 		if syntheticOn != "" {
 			addActivationInteractionPermissions(
 				appPerms,
@@ -191,8 +191,9 @@ func activationBlockedVersionReportAsIssueValue(ctx *activationJobBuildContext) 
 }
 
 func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[PermissionScope]PermissionLevel, ctx *activationJobBuildContext) {
-	if ctx.data.CommandCentralized && ctx.data.NeedsTextOutput {
-		for _, event := range FilterCommentEvents(ctx.data.CommandEvents) {
+	slash := ctx.data.Slices.Commands.Slash
+	if slash.Centralized && ctx.data.NeedsTextOutput {
+		for _, event := range FilterCommentEvents(slash.Events) {
 			var scope PermissionScope
 			switch event.EventName {
 			case "issues", "issue_comment":
@@ -213,8 +214,8 @@ func (c *Compiler) addCentralizedCommandActivationPermissions(permsMap map[Permi
 	// workflow_dispatch, so addActivationInteractionPermissionsMap above cannot detect the
 	// original event types and skips write permissions. Supplement with a synthetic section
 	// built from the declared command events so reactions and status-comments work correctly.
-	if ctx.data.CommandCentralized && (ctx.hasReaction || ctx.hasStatusComment) {
-		syntheticOn := buildCentralizedCommandOnSection(ctx.data.CommandEvents)
+	if slash.Centralized && (ctx.hasReaction || ctx.hasStatusComment) {
+		syntheticOn := buildCentralizedCommandOnSection(slash.Events)
 		if syntheticOn != "" {
 			addActivationInteractionPermissionsMap(permsMap, ctx.interactionPermissionsOptions(syntheticOn))
 		}

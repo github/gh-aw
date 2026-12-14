@@ -17,8 +17,8 @@ func validateCommandWorkflowDispatchInputs(workflowData *WorkflowData) error {
 		return nil
 	}
 
-	hasSlashCommand := len(workflowData.Command) > 0
-	hasLabelCommand := len(workflowData.LabelCommand) > 0
+	hasSlashCommand := workflowData.Slices.Commands.Slash.Enabled()
+	hasLabelCommand := workflowData.Slices.Commands.Label.Enabled()
 	if !hasSlashCommand && !hasLabelCommand {
 		return nil
 	}

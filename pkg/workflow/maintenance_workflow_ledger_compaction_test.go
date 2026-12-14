@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -191,11 +192,19 @@ func TestGeneratedWorkflowActionPinNotificationsAreShared(t *testing.T) {
 	warnings := make(map[string]bool)
 	data := &WorkflowData{
 		Name: "test", WorkflowID: "test",
-		Command: []string{"test"}, CommandEvents: []string{"issue_comment"}, CommandCentralized: true,
-		Slices: FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
-			{Repository: "org/side-a", Current: true},
-			{Repository: "org/side-b", Current: true},
-		}}},
+		Slices: FeatureSlices{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{
+					Names:       []string{"test"},
+					Events:      []string{"issue_comment"},
+					Centralized: true,
+				},
+			},
+			Checkout: checkout.Resolved{Entries: []*CheckoutConfig{
+				{Repository: "org/side-a", Current: true},
+				{Repository: "org/side-b", Current: true},
+			}},
+		},
 		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 	}
 	script := getActionPin("actions/github-script")

@@ -24,10 +24,10 @@ func TestActivationContextNotTreatedAsCommandOtherEvent(t *testing.T) {
 
 	require.NoError(t, NewCompiler().parseOnSection(frontmatter, data, "combined.md"), "parseOnSection should succeed")
 
-	assert.NotContains(t, data.CommandOtherEvents, "activation-context", "activation-context must not be a command other event")
-	assert.NotContains(t, data.LabelCommandOtherEvents, "activation-context", "activation-context must not be a label-command other event")
-	assert.Empty(t, data.CommandOtherEvents, "no other events should be recorded for a command-only workflow")
-	assert.Empty(t, data.LabelCommandOtherEvents, "no other events should be recorded for a label-command-only workflow")
+	assert.NotContains(t, data.Slices.Commands.Slash.OtherEvents, "activation-context", "activation-context must not be a command other event")
+	assert.NotContains(t, data.Slices.Commands.Label.OtherEvents, "activation-context", "activation-context must not be a label-command other event")
+	assert.Empty(t, data.Slices.Commands.Slash.OtherEvents, "no other events should be recorded for a command-only workflow")
+	assert.Empty(t, data.Slices.Commands.Label.OtherEvents, "no other events should be recorded for a label-command-only workflow")
 }
 
 // TestActivationContextDoesNotAddRoleCheckToDispatchOnlyWorkflow verifies that setting
