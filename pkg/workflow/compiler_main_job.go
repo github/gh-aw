@@ -65,8 +65,10 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 	if err != nil {
 		return nil, err
 	}
+	layout := standardPermissions
 	if usesTokenBrokerGitHubTool(data) {
 		permissions.Set(PermissionIdToken, PermissionWrite)
+		layout = wideAgentPermissions
 		steps = append(steps, c.buildBrokerInvalidationStep(data)...)
 	}
 
@@ -92,6 +94,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 		Container:                c.indentYAMLLines(data.Container, "    "),
 		Services:                 c.indentYAMLLines(data.Services, "    "),
 		Permissions:              permissions,
+		permissionLayout:         layout,
 		CacheMode:                cacheMode,
 		Concurrency:              c.indentYAMLLines(agentConcurrency, "    "),
 		Env:                      env,

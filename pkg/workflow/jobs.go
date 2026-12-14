@@ -58,7 +58,7 @@ type Job struct {
 	HasWorkflowRunSafetyChecks bool // If true, the job's if condition includes workflow_run safety checks
 	PermissionsComment         string
 	Permissions                *Permissions
-	contentsFirst              bool // Work-queue preparers historically emit contents before actions.
+	permissionLayout           permissionLayout
 	CacheMode                  string
 	TimeoutMinutes             int
 	TimeoutMinutesExpression   string
@@ -87,6 +87,8 @@ type Job struct {
 }
 
 func (job *Job) ensurePermissions() *Permissions {
+	// Later augmentations historically replaced the initial block in standard layout.
+	job.permissionLayout = standardPermissions
 	if job.Permissions == nil {
 		job.Permissions = NewPermissions()
 	}
@@ -340,7 +342,7 @@ func (jm *JobManager) renderJobTo(b *strings.Builder, job *Job) {
 			fmt.Fprintf(b, "    %s\n", line) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 		}
 	}
-	if permissions := job.Permissions.renderToYAML(job.contentsFirst); permissions != "" {
+	if permissions := job.Permissions.renderToYAML(job.permissionLayout); permissions != "" {
 		if job.Name == string(constants.ConclusionJobName) {
 			permissions = strings.Replace(permissions, "      issues: write", "      issues: write # Enabled by issue reporting, safe outputs, steering, work queues, reaction cleanup, or explicit job permissions.", 1)
 		}

@@ -127,7 +127,6 @@ func (c *Compiler) ensureConnectorOIDCJobPermissions(data *WorkflowData) {
 			len(c.connectorOIDCSteps(data, phase))+len(cleanup) == 0 {
 			continue
 		}
-		permissions := job.ensurePermissions()
-		permissions.Set(PermissionIdToken, PermissionWrite)
+		job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 	}
 }

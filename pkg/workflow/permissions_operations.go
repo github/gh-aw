@@ -374,12 +374,21 @@ func (p *Permissions) jobScopes() map[PermissionScope]PermissionLevel {
 	return allPerms
 }
 
+// Two builders historically used nonstandard layouts in checked-in lock files.
+type permissionLayout uint8
+
+const (
+	standardPermissions permissionLayout = iota
+	contentsFirstPermissions
+	wideAgentPermissions
+)
+
 // RenderToYAML renders the Permissions to GitHub Actions YAML format.
 func (p *Permissions) RenderToYAML() string {
-	return p.renderToYAML(false)
+	return p.renderToYAML(standardPermissions)
 }
 
-func (p *Permissions) renderToYAML(contentsFirst bool) string {
+func (p *Permissions) renderToYAML(layout permissionLayout) string {
 	if p == nil {
 		return ""
 	}
@@ -401,15 +410,19 @@ func (p *Permissions) renderToYAML(contentsFirst bool) string {
 		}
 		return ""
 	}
-	if contentsFirst {
+	if layout == contentsFirstPermissions {
 		if i := slices.Index(scopes, PermissionContents); i > 0 {
 			copy(scopes[1:i+1], scopes[:i])
 			scopes[0] = PermissionContents
 		}
 	}
+	indent := "      "
+	if layout == wideAgentPermissions {
+		indent = "          "
+	}
 	lines := []string{"permissions:"}
 	for _, scope := range scopes {
-		lines = append(lines, fmt.Sprintf("      %s: %s", scope, allPerms[scope]))
+		lines = append(lines, fmt.Sprintf("%s%s: %s", indent, scope, allPerms[scope]))
 	}
 	return strings.Join(lines, "\n")
 }

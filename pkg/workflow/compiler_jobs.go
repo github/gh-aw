@@ -459,8 +459,7 @@ func (c *Compiler) ensureDurableArtifactJobPermissions(data *WorkflowData) {
 	for _, job := range c.jobManager.GetAllJobs() {
 		for _, step := range job.Steps {
 			if strings.Contains(step, "id: durable_checkpoint") {
-				perms := job.ensurePermissions()
-				perms.Set(PermissionActions, PermissionRead)
+				job.ensurePermissions().Set(PermissionActions, PermissionRead)
 				break
 			}
 		}
@@ -478,11 +477,10 @@ func (c *Compiler) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
 		if !jobStepsMintOTLPOIDCToken(job) {
 			continue
 		}
-		perms := job.ensurePermissions()
-		if level, exists := perms.Get(PermissionIdToken); exists && level == PermissionWrite {
+		if level, exists := job.Permissions.Get(PermissionIdToken); exists && level == PermissionWrite {
 			continue
 		}
-		perms.Set(PermissionIdToken, PermissionWrite)
+		job.ensurePermissions().Set(PermissionIdToken, PermissionWrite)
 		compilerJobsLog.Printf("Granted id-token: write to job %s for OTLP OIDC token mint", job.Name)
 	}
 }
