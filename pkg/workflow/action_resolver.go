@@ -28,6 +28,7 @@ type ActionResolver struct {
 	mu                sync.Mutex
 	failedResolutions map[string]struct{} // tracks failed resolution attempts in current run (key: "repo@version")
 	usedCacheKeys     map[string]struct{} // tracks cache keys that were hit or newly set during this run
+	resolvedUpstream  map[string]string   // keeps upstream results when Save removes duplicate aliases
 
 	// Impostor-commit verification state (see action_commit_reachability.go).
 	ghAPI                   ghAPIFunc // nil uses the gh CLI; tests inject a stub
@@ -44,6 +45,7 @@ func NewActionResolver(cache *ActionCache) *ActionResolver {
 		lookup:            resolveFromGitHub,
 		failedResolutions: make(map[string]struct{}),
 		usedCacheKeys:     make(map[string]struct{}),
+		resolvedUpstream:  make(map[string]string),
 	}
 }
 
@@ -76,6 +78,12 @@ func (r *ActionResolver) markFailed(cacheKey string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.failedResolutions[cacheKey] = struct{}{}
+}
+
+func (r *ActionResolver) clearResolvedUpstream() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	clear(r.resolvedUpstream)
 }
 
 // MarkCompilerGeneratedActionsAsUsed scans the cache for any entries matching
@@ -149,6 +157,12 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 		resolverLog.Printf("Resolved %s@%s from %s cache in %s: %s", repo, version, CacheFileName, time.Since(start), sha)
 		return sha, nil
 	}
+	r.mu.Lock()
+	memoizedSHA := r.resolvedUpstream[cacheKey]
+	r.mu.Unlock()
+	if memoizedSHA != "" {
+		return memoizedSHA, nil
+	}
 
 	resolverLog.Printf("%s cache miss for %s@%s, checking embedded action pins", CacheFileName, repo, version)
 
@@ -182,7 +196,11 @@ func (r *ActionResolver) resolveSHA(ctx context.Context, repo, version, cacheKey
 
 	// Cache the result
 	resolverLog.Printf("Caching result: %s@%s → %s", repo, version, sha)
-	r.cache.Set(repo, version, sha)
+	if r.cache.Set(repo, version, sha) {
+		r.mu.Lock()
+		r.resolvedUpstream[cacheKey] = sha
+		r.mu.Unlock()
+	}
 
 	return sha, nil
 }

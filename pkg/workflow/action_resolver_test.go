@@ -131,6 +131,39 @@ func TestActionResolverConcurrentMisses(t *testing.T) {
 	})
 }
 
+func TestActionResolverRetainsUpstreamResolutionAcrossSave(t *testing.T) {
+	const repo, sha = "owner/action", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	cache := NewActionCache(t.TempDir())
+	resolver := NewActionResolver(cache)
+	calls := 0
+	resolver.lookup = func(context.Context, string, string) (string, error) {
+		calls++
+		return sha, nil
+	}
+	resolve := func(want string) {
+		t.Helper()
+		got, err := resolver.ResolveSHA(t.Context(), repo, "v1")
+		if err != nil || got != want {
+			t.Fatalf("ResolveSHA = %q, %v; want %q", got, err, want)
+		}
+	}
+	resolve(sha)
+	cache.Set(repo, "v1.0.0", sha)
+	if err := cache.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.Get(repo, "v1"); ok {
+		t.Fatal("expected Save to remove the floating alias")
+	}
+	resolve(sha)
+	const newerSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	cache.Set(repo, "v1", newerSHA)
+	resolve(newerSHA)
+	if calls != 1 {
+		t.Fatalf("got %d upstream calls, want 1", calls)
+	}
+}
+
 func TestActionResolverFailedResolutionCache(t *testing.T) {
 	// Create a cache and resolver
 	tmpDir := testutil.TempDir(t, "test-*")

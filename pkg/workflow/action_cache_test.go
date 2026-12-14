@@ -51,7 +51,7 @@ func TestActionCacheConcurrentMetadata(t *testing.T) {
 				Description: name,
 			}
 			for range 100 {
-				cache.setActionMetadata(repo, "v1", sha, metadata)
+				cache.setActionMetadata(repo, "v1", sha, repo, metadata)
 				cache.SetContainerPin("image", name, "image@"+name)
 				entry, ok := cache.getEntry(repo + "@v1")
 				if !ok || entry.SHA != sha || entry.Inputs[entry.ActionDescription] == nil {
@@ -75,7 +75,7 @@ func TestActionCacheConcurrentMetadata(t *testing.T) {
 	}
 	wg.Wait()
 	cache.Set(repo, "v1", "new-sha")
-	cache.setActionMetadata(repo, "v1", sha, &actionYAMLFile{Description: "stale"})
+	cache.setActionMetadata(repo, "v1", sha, repo, &actionYAMLFile{Description: "stale"})
 	if entry, _ := cache.getEntry(repo + "@v1"); entry.SHA != "new-sha" || entry.ActionDescription != "" || entry.Inputs != nil {
 		t.Fatalf("late metadata replaced a newer pin: %+v", entry)
 	}

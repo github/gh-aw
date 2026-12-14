@@ -227,7 +227,7 @@ func (c *Compiler) fetchAndParseActionYAML(actionName string, config *SafeOutput
 		}
 
 		if !inputsFromFrontmatter {
-			actionYAML = c.fetchActionYAMLFromCacheOrRemote(actionName, config, metadataRef, fetchRef)
+			actionYAML = c.fetchActionYAMLFromCacheOrRemote(actionName, config, metadataRef, fetchRef, exactMapped)
 		}
 	}
 
@@ -275,13 +275,13 @@ func applyResolvedActionYAML(config *SafeOutputActionConfig, resolvedRef string,
 	}
 }
 
-func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef string) *actionYAMLFile {
+func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *SafeOutputActionConfig, metadataRef *actionRef, fetchRef string, exactMapped bool) *actionYAMLFile {
 	actionPath := metadataRef.Repo
 	if metadataRef.Subdir != "" {
 		actionPath += "/" + metadataRef.Subdir
 	}
+	key := formatActionCacheKey(actionPath, metadataRef.Ref)
 	if c != nil && c.actionCache != nil {
-		key := formatActionCacheKey(actionPath, metadataRef.Ref)
 		if entry, ok := c.actionCache.getEntry(key); ok && (!gitutil.IsValidFullSHA(fetchRef) || entry.SHA == fetchRef) {
 			safeOutputActionsLog.Printf("Using cached metadata for %q (%s)", actionName, key)
 			config.Inputs = entry.Inputs
@@ -289,6 +289,9 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 		}
 	}
 	if config.Inputs != nil {
+		if c != nil && c.actionResolver != nil {
+			c.actionResolver.MarkCacheKeyAsUsed(key)
+		}
 		return nil
 	}
 
@@ -297,7 +300,13 @@ func (c *Compiler) fetchActionYAMLFromCacheOrRemote(actionName string, config *S
 		safeOutputActionsLog.Printf("Warning: failed to fetch action.yml for %q (%s): %v", actionName, config.Uses, err)
 	}
 	if actionYAML != nil && c != nil && c.actionCache != nil && gitutil.IsValidFullSHA(fetchRef) {
-		c.actionCache.setActionMetadata(actionPath, metadataRef.Ref, fetchRef, actionYAML)
+		pinRepo := metadataRef.Repo
+		if exactMapped {
+			pinRepo = actionPath
+		}
+		if c.actionCache.setActionMetadata(actionPath, metadataRef.Ref, fetchRef, pinRepo, actionYAML) && c.actionResolver != nil {
+			c.actionResolver.MarkCacheKeyAsUsed(key)
+		}
 	}
 	return actionYAML
 }

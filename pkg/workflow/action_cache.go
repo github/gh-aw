@@ -50,7 +50,8 @@ type ActionCache struct {
 }
 
 // FreezePinView snapshots implicit pin and advisory lookups for a batch.
-// Exact lookups and persistence stay live. Call again to start a new batch.
+// Exact lookups and persistence stay live. Parallel batch setup will opt in;
+// sequential compilation does not freeze its view.
 func (c *ActionCache) FreezePinView() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -566,11 +567,11 @@ func (c *ActionCache) FindNewestEntryForRepo(repo string) (string, ActionCacheEn
 // is unchanged. If the SHA changes (e.g. a moving tag points to a new commit),
 // cached inputs are cleared to stay consistent with the newly-pinned commit.
 func (c *ActionCache) Set(repo, version, sha string) bool {
-	return c.setActionMetadata(repo, version, sha, nil)
+	return c.setActionMetadata(repo, version, sha, repo, nil)
 }
 
 // setActionMetadata publishes the pin and its fetched action.yml as one record.
-func (c *ActionCache) setActionMetadata(repo, version, sha string, metadata *actionYAMLFile) bool {
+func (c *ActionCache) setActionMetadata(repo, version, sha, pinRepo string, metadata *actionYAMLFile) bool {
 	if sha == "" {
 		actionCacheLog.Printf("refusing to store action pin entry with empty SHA for %s@%s; entry skipped", repo, version)
 		return false
@@ -580,11 +581,18 @@ func (c *ActionCache) setActionMetadata(repo, version, sha string, metadata *act
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	existing := c.Entries[key]
-	// A metadata fetch can finish after a tag moved, or use a GHES override.
-	// Only explicit pin resolution may replace a different live SHA.
-	if metadata != nil && existing.SHA != "" && existing.SHA != sha {
-		actionCacheLog.Printf("Skipping metadata for %s: fetched SHA differs from cached pin", key)
-		return false
+	if metadata != nil {
+		pin := existing.SHA
+		// Unmapped nested actions resolve the base repo's tag, not a separate pin.
+		if pinRepo != repo {
+			if base := c.Entries[formatActionCacheKey(pinRepo, version)].SHA; base != "" {
+				pin = base
+			}
+		}
+		if pin != "" && pin != sha {
+			actionCacheLog.Printf("Skipping metadata for %s: fetched SHA differs from cached pin", key)
+			return false
+		}
 	}
 	// Check if there are existing entries with the same repo+SHA but different version
 	for existingKey, entry := range c.Entries {
