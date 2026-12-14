@@ -19034,7 +19034,7 @@
         "div",
         { class: "slide-head" },
         h("div", { class: "kicker" }, `Matt Pocock Skills Reviewer · ${fmt(TOT[0][0])} ${TOT[0][2]} · ${TOT[2][0]}${TOT[2][1]} ${TOT[2][2]}`),
-        h("h2", {}, letters(`${PCT}%`, "l-grad"), letters(" of skill-tagged comments"), h("br"), letters("saw a reply, a code change or a resolve"))
+        h("h2", {}, letters(`${PCT}%`, "l-grad"), letters(" of skill-tagged comments "), h("br"), letters("saw a reply, a code change or a resolve"))
       ),
       svg,
       ...Object.values(EV)

@@ -1256,7 +1256,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-simplifier.md?plain=1#L288-L292",
   ],
   ["Any agent, any provider", "Real engine and model provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L30-L33"],
-  ["Bring your own key", "A real bring-your-own-key provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-aoai-apikey.md?plain=1#L26-L32"],
+  ["Your key reaches the proxy, never the agent", "A real bring-your-own-key provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-aoai-apikey.md?plain=1#L26-L32"],
   ["MCP through the gateway", "A real MCP server with an integrity floor", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L36-L42"],
   ["Read the hits, not the files", "The documented indexing job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/qmd.md?plain=1#L69-L74"],
   ["Precision checkout", "A real sparse checkout", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L31-L35"],
@@ -1293,19 +1293,10 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "Real OpenTelemetry session logs",
     "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L157",
   ],
-  ["Skills in review", "Skills reviewer trigger", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L30-L37"],
-  ["Skills in review", "Skills reviewer front matter", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L7-L13"],
-  ["Skills in review", "pr-triage sub-agent", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L173-L178"],
-  ["Skills in review", "Allowed @copilot mention", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L55-L59"],
-  ["Skills in review", "Pinned skills front matter", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L71"],
-  ["Skills in review", "Triage fallback skill", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L230-L234"],
-  ["Skills in review", "Skill inventory and invoked events", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158"],
-  ["Skills in review", "OTLP session log events", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L156"],
-  ["Skills in review", "Reviewer footer and outputs", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66"],
-  ["Skills in review", "Skill-tagged inline comment", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L252-L255"],
-  ["Skills in review", "Comments ask @copilot", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L256-L258"],
-  ["Skills in review", "One overall review verdict", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L260-L266"],
-  ["Skills in review", "Sentry and Grafana exporters", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13"],
+  ["46% of skill-tagged comments saw a reply, a code change or a resolve", "Sentry and Grafana exporters", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13"],
+  ["46% of skill-tagged comments saw a reply, a code change or a resolve", "Reviewer footer and outputs", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66"],
+  ["46% of skill-tagged comments saw a reply, a code change or a resolve", "Skill-tagged inline comment", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L252-L255"],
+  ["46% of skill-tagged comments saw a reply, a code change or a resolve", "Comments ask @copilot", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L256-L258"],
   ["Instructions Janitor", "Real daily janitor trigger", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/instructions-janitor.md?plain=1#L3-L5"],
   ["Instructions Janitor", "Real release change audit", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/instructions-janitor.md?plain=1#L114-L123"],
   ["Instructions Janitor", "Real byte and line count", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/instructions-janitor.md?plain=1#L128-L136"],
@@ -1329,7 +1320,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["It’s ok to say no(op)", "Real honest outcomes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ci-front-door-researcher.md?plain=1#L33-L38"],
   ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
   ["Memory with a History", "A real ledger table", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45"],
-  ["Durable execution", "A real request-continuation", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91"],
+  ["Resume the session, not the side effects", "A real durable engine", "https://github.com/github/gh-aw/blob/dc0b1fc291e4b45f818ae336db0b974bf286ea86/.github/workflows/daily-arxiv-researcher.md?plain=1#L14-L18"],
   [
     "Agents Trigger Agents",
     "A real dispatch to a worker agent",
@@ -1710,7 +1701,7 @@ test("publishes synthetic examples without profile assets or private source refe
   const unpinned = source.replace(EVIDENCE_LINK, "");
   expect(unpinned.replaceAll(GO_FAN_REPO, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
-  // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
+  // Your key reaches the proxy shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
   const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
   // runtime.js holds the avatar base for decks that set `people: github`; gh-aw keeps the default `people: mascots` and never uses it.
   expect(unpinned.match(/https:\/\/[^"'\s]+/g)).toEqual([
