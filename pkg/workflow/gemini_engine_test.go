@@ -361,9 +361,9 @@ func TestGeminiEngineFirewallIntegration(t *testing.T) {
 					Enabled: true,
 				},
 			},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{ID: "awf"},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")

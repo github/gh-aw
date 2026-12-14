@@ -196,11 +196,7 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	emitMinIntegrityNoneBashWarning(c, workflowData.ParsedTools, cleanPath)
 
 	// Validate integrity-reactions feature configuration
-	var gatewayConfig *MCPGatewayRuntimeConfig
-	if workflowData.SandboxConfig != nil {
-		gatewayConfig = workflowData.SandboxConfig.MCP
-	}
-	if err := validateIntegrityReactions(workflowData.ParsedTools, workflowData.Name, workflowData, gatewayConfig); err != nil {
+	if err := validateIntegrityReactions(workflowData.ParsedTools, workflowData.Name, workflowData, workflowData.Slices.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 	return nil

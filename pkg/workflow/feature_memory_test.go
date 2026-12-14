@@ -95,12 +95,12 @@ Test memory slice resolution.
 	assert.Equal(t, "object", data.LedgerConfig.Ledgers[0].Schema["type"])
 
 	// Sandbox write paths were added by the adapter.
-	require.NotNil(t, data.SandboxConfig)
-	require.NotNil(t, data.SandboxConfig.Agent)
-	require.NotNil(t, data.SandboxConfig.Agent.Config)
-	require.NotNil(t, data.SandboxConfig.Agent.Config.Filesystem)
-	assert.Contains(t, data.SandboxConfig.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/cache-memory-scratch")
-	assert.Contains(t, data.SandboxConfig.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/default")
+	require.True(t, data.Slices.Sandbox.Configured())
+	require.NotNil(t, data.Slices.Sandbox.Agent)
+	require.NotNil(t, data.Slices.Sandbox.Agent.Config)
+	require.NotNil(t, data.Slices.Sandbox.Agent.Config.Filesystem)
+	assert.Contains(t, data.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/cache-memory-scratch")
+	assert.Contains(t, data.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite, "/tmp/gh-aw/repo-memory/default")
 
 	// Dry-run updates both slice and compatibility fields without mutating original.
 	compiler.SetDryRun(true)

@@ -326,9 +326,9 @@ func TestCompileWorkflowData_RejectsDisabledSandboxInStrictMode(t *testing.T) {
 		Features: map[string]any{
 			"dangerously-disable-sandbox-agent": true,
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Disabled: true},
-		},
+		}},
 	}
 
 	err := compiler.CompileWorkflowData(workflowData, markdownPath)

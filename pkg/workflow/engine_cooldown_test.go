@@ -104,8 +104,8 @@ func TestEngineCooldownInstalls(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%d/%s", engine.GetID(), days, version), func(t *testing.T) {
 					data := &WorkflowData{
 						Name: "cooldown", EngineConfig: &EngineConfig{ID: engine.GetID(), Version: version, Cooldown: &days},
-						SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeNVX}},
-						Runtimes:      map[string]any{"node": map[string]any{"cooldown": false}},
+						Slices:   FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeNVX}}},
+						Runtimes: map[string]any{"node": map[string]any{"cooldown": false}},
 					}
 					if days == 3 {
 						data.EngineConfig.Cooldown = nil

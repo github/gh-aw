@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
 	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -148,11 +149,11 @@ func TestApplyContainerPins_DefaultFirewallVersion(t *testing.T) {
 // populates workflowData.DockerImages and DockerImagePins with the collected image refs.
 func TestCollectDockerImages_StoresInWorkflowData(t *testing.T) {
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{
-			MCP: &MCPGatewayRuntimeConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
+			MCP: &sandbox.MCPConfig{
 				Container: constants.DefaultMCPGatewayContainer,
 			},
-		},
+		}},
 	}
 
 	tools := map[string]any{}
@@ -174,9 +175,9 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
 		t.Run(string(runtime), func(t *testing.T) {
 			data := &WorkflowData{
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{Runtime: runtime},
-				},
+				}},
 			}
 
 			images := collectDockerImages(nil, data, ActionModeRelease)
@@ -190,9 +191,9 @@ func TestCollectDockerImages_MicroVMsAddPinnedBusyBoxProbe(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Runtime: AgentRuntimeDocker},
-		},
+		}},
 	}
 	assert.NotContains(t, collectDockerImages(nil, data, ActionModeRelease), defaultMicroVMProbeImage)
 }
@@ -227,7 +228,7 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 				Version: "0.28.4",
 			},
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Images: map[string]string{
 					awfImageRoleSquid:    pinnedSquid,
@@ -235,7 +236,7 @@ func TestCollectDockerImages_SandboxAgentImagesAndProjectMappings(t *testing.T) 
 					awfImageRoleAPIProxy: pinnedAPIProxy,
 				},
 			},
-		},
+		}},
 		ContainerPinMappings: map[string]string{
 			constants.DefaultFirewallRegistry + "/squid:0.28.4": mappedSquid,
 			constants.DefaultAlpineImage:                        mappedAlpine,
@@ -266,7 +267,7 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: "0.28.4"},
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Images: map[string]string{
 					awfImageRoleSquid:    pinnedSquid,
@@ -274,7 +275,7 @@ func TestCollectDockerImages_ManifestAndMappedContainerReferenceCollision(t *tes
 					awfImageRoleAPIProxy: testPinnedAPIProxy,
 				},
 			},
-		},
+		}},
 		ContainerPinMappings: map[string]string{pinnedSquid: mappedMCP},
 	}
 	tools := map[string]any{
@@ -314,7 +315,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("raw DIFC proxy configuration includes the CLI proxy sidecar", func(t *testing.T) {
 		data := newData()
-		data.SandboxConfig = &SandboxConfig{
+		data.Slices.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{Args: []string{"--difc-proxy-host=awmg-mcpg:18443"}},
 		}
 
@@ -325,7 +326,7 @@ func TestCollectDockerImages_EnabledOptionalAWFRoles(t *testing.T) {
 
 	t.Run("legacy DNS-over-HTTPS includes the DoH sidecar", func(t *testing.T) {
 		data := newData()
-		data.SandboxConfig = &SandboxConfig{
+		data.Slices.Sandbox = SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Runtime: AgentRuntimeDockerSudoIptables,
 				Args:    []string{"--dns-over-https=https://dns.google/dns-query"},

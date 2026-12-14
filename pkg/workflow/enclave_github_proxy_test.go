@@ -125,7 +125,7 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	workflowData := dynamicEnclaveWorkflowData()
 	workflowData.Tools["github"] = false
 	workflowData.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	workflowData.SandboxConfig.MCP.Version = ""
+	workflowData.Slices.Sandbox.MCP.Version = ""
 	workflowData.TimeoutMinutes = "timeout-minutes: 20"
 	workflowData.Slices.Enclaves.Entries[0].Dynamic.Sensitivity = "internal"
 	workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
@@ -602,7 +602,7 @@ func TestEnclaveGitHubMCPVersionGates(t *testing.T) {
 	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
 
-	data.SandboxConfig.MCP.Version = "v0.4.14"
+	data.Slices.Sandbox.MCP.Version = "v0.4.14"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGEnclaveGitHubIssuesMinVersion))
@@ -610,13 +610,13 @@ func TestEnclaveGitHubMCPVersionGates(t *testing.T) {
 
 func TestDynamicEnclaveMCPVersionGatesAndDefaults(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
-	data.SandboxConfig.MCP.Version = ""
+	data.Slices.Sandbox.MCP.Version = ""
 	require.NoError(t, validateEnclavesConfig(data))
 	ensureDefaultMCPGatewayConfig(data)
-	assert.Equal(t, string(constants.DefaultMCPGatewayVersion), data.SandboxConfig.MCP.Version)
+	assert.Equal(t, string(constants.DefaultMCPGatewayVersion), data.Slices.Sandbox.MCP.Version)
 
 	data = dynamicEnclaveWorkflowData()
-	data.SandboxConfig.MCP.Version = "v0.4.18"
+	data.Slices.Sandbox.MCP.Version = "v0.4.18"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGDynamicRepositoryDelegationMinVersion))
@@ -634,7 +634,7 @@ func TestEnclaveGitHubToolsVersionGates(t *testing.T) {
 	assert.Contains(t, err.Error(), string(constants.AWFEnclaveAgentToolsMinVersion))
 
 	data = enclaveGitHubToolsWorkflowData()
-	data.SandboxConfig.MCP.Version = "v0.4.14"
+	data.Slices.Sandbox.MCP.Version = "v0.4.14"
 	err = validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGEnclaveAgentToolsMinVersion))

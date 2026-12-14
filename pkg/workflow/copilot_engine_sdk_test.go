@@ -132,7 +132,7 @@ func TestCopilotEngineExecutionStepsWithCopilotSDKCloudHypervisorBindHost(t *tes
 		EngineConfig: &EngineConfig{
 			CopilotSDK: true,
 		},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}},
+		Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}}},
 	}
 
 	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")

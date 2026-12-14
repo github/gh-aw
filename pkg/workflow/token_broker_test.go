@@ -393,11 +393,11 @@ func TestTokenBrokerRejectsUnsupportedInference(t *testing.T) {
 	data := &WorkflowData{
 		Slices: FeatureSlices{
 			TokenBroker: tokenbroker.Resolved{CopilotRequest: true},
+			Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+				Type: SandboxTypeAWF, Version: "v0.25.0",
+			}},
 		},
 		AI: "copilot",
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
-			Type: SandboxTypeAWF, Version: "v0.25.0",
-		}},
 	}
 	require.ErrorIs(t, compiler.validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
 	data.Slices.TokenBroker.CopilotRequest = false

@@ -86,8 +86,7 @@ func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		Slices:        FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}},
+		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}}},
 	}
 	detectionData := buildThreatDetectionWorkflowData(data, "")
 	assert.False(t, isFirewallEnabled(data))

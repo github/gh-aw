@@ -24,9 +24,9 @@ func TestClaudeRestrictivePermissions(t *testing.T) {
 
 func TestClaudeWebFetchOnlyAllowedTools(t *testing.T) {
 	data := &WorkflowData{
-		Tools:         map[string]any{"web-fetch": nil},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
-		EngineConfig:  &EngineConfig{ID: "claude", LLMProvider: LLMProviderAnthropic},
+		Tools:        map[string]any{"web-fetch": nil},
+		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
+		EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderAnthropic},
 	}
 	_, _, allowed := NewClaudeEngine().buildClaudeCliArgs(data, data.Tools, "/tmp/log")
 	assert.Contains(t, strings.Split(allowed, ","), "WebFetch")

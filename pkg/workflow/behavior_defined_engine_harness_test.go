@@ -123,10 +123,10 @@ func TestBehaviorDefinedEngineHarnessScript(t *testing.T) {
 			EngineConfig: &EngineConfig{Env: map[string]string{
 				"RUNNER_TEMP": "/tmp/engine-overridden",
 			}},
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Env: map[string]string{
 				"RUNNER_TEMP":                     "/tmp/agent-overridden",
 				"GH_AW_PROTECTED_SESSION_CAPTURE": "0",
-			}}},
+			}}}},
 		}, "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 3)
 		execStepContent := strings.Join(steps[len(steps)-1], "\n")
@@ -313,7 +313,7 @@ func TestBehaviorDefinedEngineProtectedSessionCaptureValidation(t *testing.T) {
 	require.NoError(t, validateProtectedSessionCaptureSandbox(engine, nil))
 	require.ErrorContains(
 		t,
-		validateProtectedSessionCaptureSandbox(engine, &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}),
+		validateProtectedSessionCaptureSandbox(engine, &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}}}),
 		"protected-session-capture requires sandbox.agent to be enabled",
 	)
 
@@ -343,7 +343,7 @@ func TestProtectedSessionCaptureRequiresNativeAWF(t *testing.T) {
 		{name: "runtime_equals_argument", args: []string{"--container-runtime=nvx"}, wantErr: "does not support sandbox.agent.args flag --container-runtime"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			data := &WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Version: test.version, Runtime: test.runtime, Args: test.args}}}
+			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Version: test.version, Runtime: test.runtime, Args: test.args}}}}
 			err := validateNativeSessionCapture(data)
 			if test.wantErr == "" {
 				require.NoError(t, err)

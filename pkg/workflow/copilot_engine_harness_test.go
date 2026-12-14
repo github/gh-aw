@@ -70,12 +70,12 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
+				Slices: FeatureSlices{Sandbox: SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						ID:      "awf",
 						Runtime: tt.runtime,
 					},
-				},
+				}},
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				},
@@ -281,8 +281,8 @@ func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig:  &EngineConfig{ID: "copilot", CopilotSDK: sdk},
-					SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}},
+					EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: sdk},
+					Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}},
 				}
 				commandName, _ := engine.resolveCopilotCommand(data, true)
 				invocation := buildAWFInvocationCommand(buildAWFCommandScriptInput{
