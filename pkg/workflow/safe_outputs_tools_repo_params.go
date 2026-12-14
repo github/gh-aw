@@ -28,6 +28,12 @@ func getRepoTargetAccessors() map[string]repoTargetAccessor {
 func buildRepoTargetAccessors() map[string]repoTargetAccessor {
 	accessors := make(map[string]repoTargetAccessor)
 	for _, handler := range safeOutputHandlers {
+		if handler.typed != nil {
+			if handler.typed.repoTarget != nil {
+				accessors[handler.ToolName] = handler.typed.repoTarget
+			}
+			continue
+		}
 		if !isRepoTargetHandler(handler) {
 			continue
 		}

@@ -375,6 +375,30 @@ func TestSafeOutputAuthorizationImportCannotOverrideAuthority(t *testing.T) {
 	}
 }
 
+func TestSafeOutputAuthorizationApprovalOverride(t *testing.T) {
+	c := NewCompiler()
+	raw := map[string]any{"approve-workflow-run": map[string]any{"max": 2, "comment": false}}
+	top := c.extractSafeOutputsConfig(map[string]any{"safe-outputs": raw})
+	importApproval := func(endpoint string) (*SafeOutputsConfig, error) {
+		imported, err := json.Marshal(map[string]any{
+			"approve-workflow-run": map[string]any{"authorization": authorizationTestAuthority(endpoint), "max": 5, "staged": true},
+		})
+		require.NoError(t, err)
+		return c.MergeSafeOutputs(top, []string{string(imported)}, raw)
+	}
+	merged, err := importApproval("https://authority.example/a")
+	require.NoError(t, err)
+	require.NoError(t, resolveSafeOutputAuthorizations(merged))
+	require.Equal(t, "https://authority.example/a", merged.AuthorizationRequirements["approve_workflow_run"].Endpoint)
+	require.Equal(t, 2, templatableIntValue(merged.ApproveWorkflowRun.Max))
+	require.False(t, merged.ApproveWorkflowRun.Comment)
+	require.True(t, safeOutputsAnyAuthorizationNeedsOIDC(merged))
+
+	top = merged
+	_, err = importApproval("https://different.example/a")
+	require.ErrorContains(t, err, `conflicting authorization authorities for safe-output "approve-workflow-run"`)
+}
+
 func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 	for _, staged := range []bool{false, true} {
 		c := NewCompiler()

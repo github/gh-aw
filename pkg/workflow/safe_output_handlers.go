@@ -18,6 +18,7 @@ type safeOutputHandlerDescriptor struct {
 	Builtin           bool
 	NewConfig         func() any
 	PermissionBuilder func(*SafeOutputsConfig) *Permissions
+	typed             *safeOutputBinding
 }
 
 var safeOutputHandlers = []safeOutputHandlerDescriptor{
@@ -134,39 +135,8 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 			return NewPermissionsPRWrite()
 		},
 	},
-	{
-		Key:         "mark-pull-request-as-ready-for-review",
-		StructField: "MarkPullRequestAsReadyForReview",
-		ToolName:    "mark_pull_request_as_ready_for_review",
-		NewConfig:   func() any { return &MarkPullRequestAsReadyForReviewConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "MarkPullRequestAsReadyForReview") {
-				return nil
-			}
-			return NewPermissionsPRWrite()
-		},
-	},
-	{
-		Key:         "approve-workflow-run",
-		StructField: "ApproveWorkflowRun",
-		ToolName:    "approve_workflow_run",
-		NewConfig:   func() any { return &ApproveWorkflowRunConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "ApproveWorkflowRun") {
-				return nil
-			}
-			// pull-requests write is only needed when the handler posts a comment on the
-			// pull request associated with the approved run; otherwise read is sufficient.
-			pullRequestsLevel := PermissionRead
-			if safeOutputs.ApproveWorkflowRun != nil && safeOutputs.ApproveWorkflowRun.Comment {
-				pullRequestsLevel = PermissionWrite
-			}
-			return NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
-				PermissionActions:      PermissionWrite,
-				PermissionPullRequests: pullRequestsLevel,
-			})
-		},
-	},
+	markReadyHandler,
+	approveRunHandler,
 	{
 		Key:         "dismiss-pull-request-review",
 		Aliases:     []string{"dismiss-review"},
@@ -676,7 +646,28 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 	},
 }
 
-var safeOutputHandlersByKey = buildSafeOutputHandlersByKey()
+var (
+	safeOutputHandlersByKey map[string]safeOutputHandlerDescriptor
+	typedSafeOutputHandlers []safeOutputHandlerDescriptor
+	typedSafeOutputFields   = make(map[string]*safeOutputBinding)
+)
+
+// Build indexes after the table: runtime builders consult the key index when
+// resolving per-handler App tokens. Keep legacy consumers on the same rows.
+func init() {
+	safeOutputHandlersByKey = buildSafeOutputHandlersByKey()
+	for _, handler := range safeOutputHandlers {
+		if handler.typed == nil {
+			continue
+		}
+		typedSafeOutputHandlers = append(typedSafeOutputHandlers, handler)
+		typedSafeOutputFields[handler.StructField] = handler.typed
+		handlerRegistry[handler.ToolName] = handler.typed.build
+		if handler.typed.constraints != nil {
+			toolConstraintBuilders[handler.ToolName] = handler.typed.constraints
+		}
+	}
+}
 
 func buildSafeOutputHandlersByKey() map[string]safeOutputHandlerDescriptor {
 	result := make(map[string]safeOutputHandlerDescriptor, typeutil.SafeAllocationCapacity(len(safeOutputHandlers), 1))
@@ -729,11 +720,17 @@ func safeOutputPointerFieldValue(config *SafeOutputsConfig, fieldName string) (r
 }
 
 func hasSafeOutputFieldSet(config *SafeOutputsConfig, fieldName string) bool {
+	if binding := typedSafeOutputFields[fieldName]; binding != nil {
+		return binding.base(config) != nil
+	}
 	field, ok := safeOutputPointerFieldValue(config, fieldName)
 	return ok && !field.IsNil()
 }
 
 func setSafeOutputField(config *SafeOutputsConfig, fieldName string, value any) bool {
+	if binding := typedSafeOutputFields[fieldName]; binding != nil {
+		return binding.set(config, value)
+	}
 	field, ok := safeOutputPointerFieldValue(config, fieldName)
 	if !ok {
 		return false
@@ -750,10 +747,16 @@ func setSafeOutputField(config *SafeOutputsConfig, fieldName string, value any) 
 }
 
 // getHandlerGitHubApp extracts the GitHubApp from the handler config at the given
-// SafeOutputsConfig field using reflection. It first looks for a direct GitHubApp
+// SafeOutputsConfig field. For legacy rows it first looks for a direct GitHubApp
 // field, then falls back to the embedded BaseSafeOutputConfig.GitHubApp. Returns
 // nil if the field is absent, the handler is not configured, or no GitHubApp is set.
 func getHandlerGitHubApp(config *SafeOutputsConfig, fieldName string) *GitHubAppConfig {
+	if binding := typedSafeOutputFields[fieldName]; binding != nil {
+		if base := binding.base(config); base != nil {
+			return base.GitHubApp
+		}
+		return nil
+	}
 	field, ok := safeOutputPointerFieldValue(config, fieldName)
 	if !ok || field.IsNil() {
 		return nil
@@ -783,10 +786,16 @@ func getHandlerGitHubApp(config *SafeOutputsConfig, fieldName string) *GitHubApp
 }
 
 // getHandlerGitHubToken extracts the GitHub token from the handler config at the
-// given SafeOutputsConfig field using reflection. It first looks for a direct
+// given SafeOutputsConfig field. For legacy rows it first looks for a direct
 // GitHubToken field, then falls back to the embedded BaseSafeOutputConfig.GitHubToken.
 // Returns an empty string if no handler token is set.
 func getHandlerGitHubToken(config *SafeOutputsConfig, fieldName string) string {
+	if binding := typedSafeOutputFields[fieldName]; binding != nil {
+		if base := binding.base(config); base != nil {
+			return base.GitHubToken
+		}
+		return ""
+	}
 	field, ok := safeOutputPointerFieldValue(config, fieldName)
 	if !ok || field.IsNil() {
 		return ""
@@ -810,6 +819,10 @@ func getHandlerGitHubToken(config *SafeOutputsConfig, fieldName string) string {
 }
 
 func mergeSafeOutputFieldIfNil(result, imported *SafeOutputsConfig, fieldName string) {
+	if binding := typedSafeOutputFields[fieldName]; binding != nil {
+		binding.merge(result, imported)
+		return
+	}
 	resultField, ok := safeOutputPointerFieldValue(result, fieldName)
 	if !ok || !resultField.IsNil() {
 		return
@@ -823,13 +836,23 @@ func mergeSafeOutputFieldIfNil(result, imported *SafeOutputsConfig, fieldName st
 	resultField.Set(importedField)
 }
 
-func isSafeOutputHandlerEnabledAndUnstaged(safeOutputs *SafeOutputsConfig, fieldName string) bool {
-	field, ok := safeOutputPointerFieldValue(safeOutputs, fieldName)
-	if !ok || field.IsNil() {
-		return false
+func handlerStaging(config *SafeOutputsConfig, fieldName string) (*TemplatableBool, bool) {
+	if binding := typedSafeOutputFields[fieldName]; binding != nil {
+		if base := binding.base(config); base != nil {
+			return base.Staged, true
+		}
+		return nil, false
 	}
+	field, ok := safeOutputPointerFieldValue(config, fieldName)
+	if !ok || field.IsNil() {
+		return nil, false
+	}
+	return safeOutputHandlerStaged(field), true
+}
 
-	return !isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), safeOutputHandlerStaged(field))
+func isSafeOutputHandlerEnabledAndUnstaged(safeOutputs *SafeOutputsConfig, fieldName string) bool {
+	staged, enabled := handlerStaging(safeOutputs, fieldName)
+	return enabled && !isHandlerStaged(templatableBoolIsTrue(safeOutputs.Staged), staged)
 }
 
 func safeOutputHandlerStaged(field reflect.Value) *TemplatableBool {

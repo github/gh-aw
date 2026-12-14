@@ -123,22 +123,6 @@ var pullRequestHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"mark_pull_request_as_ready_for_review": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.MarkPullRequestAsReadyForReview == nil {
-			return nil
-		}
-		c := cfg.MarkPullRequestAsReadyForReview
-		return newHandlerConfigBuilder().
-			AddTemplatableInt("max", c.Max).
-			AddIfNotEmpty("target", c.Target).
-			AddStringSlice("required_labels", c.RequiredLabels).
-			AddIfNotEmpty("required_title_prefix", c.RequiredTitlePrefix).
-			AddIfNotEmpty("target-repo", c.TargetRepoSlug).
-			AddStringSlice("allowed_repos", c.AllowedRepos).
-			AddIfNotEmpty("github-token", resolveHandlerGitHubToken(c.GitHubApp, "mark-pull-request-as-ready-for-review", c.GitHubToken)).
-			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
-			Build()
-	},
 	"add_reviewer": func(cfg *SafeOutputsConfig) map[string]any {
 		if cfg.AddReviewer == nil {
 			return nil

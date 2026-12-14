@@ -52,9 +52,7 @@ func checkMaxField(toolName string, maxPtr *string) error {
 // GitHub Actions expressions (e.g. "${{ inputs.max }}") are not evaluable at compile time
 // and are therefore skipped.
 //
-// This function uses direct struct field access instead of reflection for performance;
-// it is on the hot path and called on every compilation. The field ordering matches
-// the sorted safeOutputFieldMapping keys for deterministic error reporting.
+// Preserve historical first-error order, including approval after marking a PR ready.
 //
 //nolint:largefunc // Direct field access intentionally keeps all safe-output max checks together.
 func validateSafeOutputsMax(config *SafeOutputsConfig) error {
@@ -64,10 +62,6 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 
 	safeOutputsMaxValidationLog.Print("Validating safe-outputs max fields")
 
-	// Direct field access — no reflection, no heap allocation.
-	// Fields are checked in the alphabetical order of their struct field names,
-	// matching the sort order of safeOutputFieldMapping keys for deterministic
-	// error reporting.
 	if config.AddComments != nil {
 		if err := checkMaxField("add_comment", config.AddComments.Max); err != nil {
 			return err
@@ -209,15 +203,11 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 			return err
 		}
 	}
-	if config.MarkPullRequestAsReadyForReview != nil {
-		if err := checkMaxField("mark_pull_request_as_ready_for_review", config.MarkPullRequestAsReadyForReview.Max); err != nil {
-			return err
-		}
-
-	}
-	if config.ApproveWorkflowRun != nil {
-		if err := checkMaxField("approve_workflow_run", config.ApproveWorkflowRun.Max); err != nil {
-			return err
+	for _, handler := range typedSafeOutputHandlers {
+		if base := handler.typed.base(config); base != nil {
+			if err := checkMaxField(handler.ToolName, base.Max); err != nil {
+				return err
+			}
 		}
 	}
 	if config.MergePullRequest != nil {

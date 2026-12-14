@@ -3,7 +3,10 @@ package workflow
 import (
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestHandlerRegistryDomainComposition(t *testing.T) {
@@ -14,8 +17,8 @@ func TestHandlerRegistryDomainComposition(t *testing.T) {
 	}{
 		{name: "issueHandlerRegistry", registry: issueHandlerRegistry, wantKeys: []string{"create_issue", "create_issue_artifact", "close_issue", "update_issue", "link_sub_issue", "set_issue_type", "set_issue_status", "set_issue_field", "add_labels", "remove_labels", "replace_label", "assign_milestone"}},
 		{name: "discussionHandlerRegistry", registry: discussionHandlerRegistry, wantKeys: []string{"create_discussion", "close_discussion", "update_discussion"}},
-		{name: "pullRequestHandlerRegistry", registry: pullRequestHandlerRegistry, wantKeys: []string{"create_pull_request", "push_to_pull_request_branch", "update_pull_request", "merge_pull_request", "close_pull_request", "mark_pull_request_as_ready_for_review", "add_reviewer", "dismiss_pull_request_review", "submit_pull_request_review", "resolve_pull_request_review_thread", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"}},
-		{name: "workflowHandlerRegistry", registry: workflowHandlerRegistry, wantKeys: []string{"create_security_advisory", "approve_workflow_run", "create_code_scanning_alert", "create_check_run", "dispatch_workflow", "dispatch_repository", "call_workflow", "autofix_code_scanning_alert", "upload_code_coverage", "upload_asset", "upload_artifact"}},
+		{name: "pullRequestHandlerRegistry", registry: pullRequestHandlerRegistry, wantKeys: []string{"create_pull_request", "push_to_pull_request_branch", "update_pull_request", "merge_pull_request", "close_pull_request", "add_reviewer", "dismiss_pull_request_review", "submit_pull_request_review", "resolve_pull_request_review_thread", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"}},
+		{name: "workflowHandlerRegistry", registry: workflowHandlerRegistry, wantKeys: []string{"create_security_advisory", "create_code_scanning_alert", "create_check_run", "dispatch_workflow", "dispatch_repository", "call_workflow", "autofix_code_scanning_alert", "upload_code_coverage", "upload_asset", "upload_artifact"}},
 		{name: "projectHandlerRegistry", registry: projectHandlerRegistry, wantKeys: []string{"create_project", "update_project", "create_project_status_update"}},
 		{name: "assignmentHandlerRegistry", registry: assignmentHandlerRegistry, wantKeys: []string{"assign_to_agent", "assign_to_user", "unassign_from_user", "create_agent_session"}},
 		{name: "commentHandlerRegistry", registry: commentHandlerRegistry, wantKeys: []string{"add_security_advisory_comment", "add_comment", "hide_comment"}},
@@ -23,7 +26,7 @@ func TestHandlerRegistryDomainComposition(t *testing.T) {
 		{name: "diagnosticHandlerRegistry", registry: diagnosticHandlerRegistry, wantKeys: []string{"report_missing_tool", "report_missing_data", "noop", "report_incomplete", "request_continuation", "create_report_incomplete_issue"}},
 	}
 
-	wantAll := map[string]struct{}{}
+	wantAll := map[string]struct{}{"mark_pull_request_as_ready_for_review": {}, "approve_workflow_run": {}}
 	for _, domain := range domains {
 		t.Run(domain.name, func(t *testing.T) {
 			gotKeys := sortedHandlerKeys(domain.registry)
@@ -49,6 +52,35 @@ func TestHandlerRegistryDomainComposition(t *testing.T) {
 			t.Fatalf("handlerRegistry missing %q", key)
 		}
 	}
+}
+
+func TestTypedSafeOutputCoverage(t *testing.T) {
+	var tools []struct {
+		Name string `json:"name"`
+	}
+	require.NoError(t, decodeSafeOutputsToolsJSON(&tools))
+	schemas := map[string]int{}
+	for _, tool := range tools {
+		schemas[tool.Name]++
+	}
+	var fields []string
+	for _, h := range typedSafeOutputHandlers {
+		fields = append(fields, h.StructField)
+		field, ok := reflect.TypeFor[SafeOutputsConfig]().FieldByName(h.StructField)
+		require.True(t, ok, h.StructField)
+		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
+		require.Equal(t, key, h.Key)
+		require.Equal(t, strings.ReplaceAll(key, "-", "_"), h.ToolName)
+		require.Equal(t, 1, schemas[h.ToolName], h.ToolName)
+
+		cfg := NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{key: map[string]any{"max": 3}}})
+		parsed := reflect.ValueOf(cfg).Elem().FieldByIndex(field.Index)
+		require.False(t, parsed.IsNil(), key)
+		require.Same(t, parsed.Elem().FieldByName("BaseSafeOutputConfig").Addr().Interface(), h.typed.base(cfg))
+		require.Contains(t, computeEnabledToolNames(&WorkflowData{SafeOutputs: cfg}), h.ToolName)
+		require.NotNil(t, handlerRegistry[h.ToolName](cfg))
+	}
+	require.ElementsMatch(t, []string{"MarkPullRequestAsReadyForReview", "ApproveWorkflowRun"}, fields)
 }
 
 func TestPullRequestRequiredAuthorExpressionsUseJSONTemplating(t *testing.T) {
