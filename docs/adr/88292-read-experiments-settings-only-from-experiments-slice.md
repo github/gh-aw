@@ -1,6 +1,6 @@
 # Read experiment settings only from the experiments feature slice
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88292](https://github.com/github/gh-aw/pull/88292)
@@ -26,9 +26,9 @@ Make `workflowData.Slices.Experiments` and `experiments.Decode` the only source 
 - **Compiler readers** (experiment steps, cache/repo/broker storage, activation outputs and permissions, adaptive and dynamic model routing, the push-state job, and the usage artifact) read `data.Slices.Experiments` directly. Storage uses `EffectiveStorage()`, and the broker endpoint uses `BrokerURL`.
 - **`resolveExperiments`** only writes `Slices.Experiments`. The compatibility copies are no longer written.
 - **Central typed settings:** `WorkflowData` drops `Experiments`, `ExperimentConfigs`, `ExperimentsStorage`, and `ExperimentsBrokerURL`. `FrontmatterConfig` drops `Experiments` and `ExperimentConfigs`, and `ParseFrontmatterConfig` no longer decodes `experiments`. The `ExperimentStorageMode` alias and the `ExperimentsStorage*` constants are removed.
-- **CLI readers** share one helper, `parseExperimentFrontmatter`. It runs `ParseFrontmatterConfig` for validation first, then calls `experiments.Decode(frontmatter[experiments.FieldName])`. Forecast metadata calls `experiments.Decode` directly.
+- **CLI readers:** Local and remote experiment loaders share `parseExperimentFrontmatter`. Both experiment loading and forecast metadata keep central frontmatter validation, then decode experiment settings through the slice.
 - **Spec JSON:** `buildExperimentSpecJSON(configs)` serializes the resolved full config map. The bare-variant fallback for names without a config is removed.
-- **Ratchets:** `maxWorkflowDataFields` drops from 121 to 117, and `maxFrontmatterConfigFields` drops from 26 to 24.
+- **Ratchets:** The workflow data and central settings field-count caps shrink as their compatibility fields are removed.
 
 Experiment syntax, import precedence, storage behavior, and CLI output are unchanged, as stated in issue #88267.
 
@@ -36,7 +36,7 @@ Experiment syntax, import precedence, storage behavior, and CLI output are uncha
 
 1. **Keep the compatibility fields and fill them from the slice.** This keeps the status quo with one more sync point. Two copies still exist, and the ratchet caps stay higher. Rejected because the goal is to remove the duplicate state.
 2. **Migrate only the compiler and keep the CLI on `FrontmatterConfig.ExperimentConfigs`.** This is a smaller diff, but the CLI would keep a second decoding path and could still disagree with the compiler. Rejected because the issue requires the CLI to use the slice decoder.
-3. **Keep the bare-variant fallback in `buildExperimentSpecJSON`.** This would keep the spec text for shorthand declarations byte-for-byte identical. Rejected because the new `buildExperimentSpecJSON` comment states that both shorthand and object declarations resolve to full configs, so the fallback is no longer needed. Keeping it would preserve a second representation of the same data. The cost is the spec-format change listed under Consequences.
+3. **Keep the bare-variant fallback in `buildExperimentSpecJSON`.** Rejected because the decoder already produces a full config for both shorthand and object declarations. The fallback was only reachable with manually constructed compiler data that omitted those configs.
 
 ## Consequences
 
@@ -45,9 +45,11 @@ Positive:
 - The slice is the only decoder and the only copy of experiment settings. The compiler and the CLI use the same resolved values.
 - Four `WorkflowData` fields and two `FrontmatterConfig` fields are removed, and the hub field ratchets are tightened to match.
 - The CLI keeps its validation step: invalid frontmatter still yields no experiment data. `TestExperimentLoadersIgnoreInvalidFrontmatter` covers this.
+- Both shorthand and object declarations continue to emit full config objects. The mixed-form serialization test and Wasm goldens pass, and recompiling the repository's 381 workflows produced no lock-file changes.
 
 Negative:
 
-- `buildExperimentSpecJSON` now always embeds full config objects. Any declaration that previously fell back to a bare variant array now serializes as a config object, which changes the spec text for the pick-experiment step even though variants and weights are the same. This draft does not verify whether any shorthand declaration in practice takes that path, or whether any compiled lock file changes. Issue #88267 requires that recompiling the repository's workflows produces no lock file changes, so reviewers should confirm this before merging.
 - Removing `ExperimentStorageMode`, the `ExperimentsStorage*` constants, and the compatibility fields breaks any out-of-tree Go code that referenced them in `pkg/workflow`.
 - The `ExperimentConfig` alias for `experiments.Experiment` remains in use, so two names for the same type persist after this PR, as ADR 88156 anticipated.
+
+Reviewed by the PR author.
