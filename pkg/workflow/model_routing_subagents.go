@@ -136,7 +136,7 @@ func autoRoutedInlineSubAgentsWithCache(data *WorkflowData, cache *ActionCache) 
 	if data == nil || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled {
 		return nil
 	}
-	if !isDirectAutoAliasUnshadowed(data.ModelMappings) {
+	if !isDirectAutoAliasUnshadowed(data.Slices.ModelPolicy.Aliases) {
 		return nil
 	}
 	agents := inlineSubAgentRoutingMetadata(data)
@@ -206,7 +206,7 @@ func routedInlineSubAgentRolesWithCache(data *WorkflowData, cache *ActionCache) 
 	roles := make(map[string]string)
 	autoProvider := ""
 	if data.EngineConfig != nil && !data.EngineConfig.ModelRoutingDisabled &&
-		isDirectAutoAliasUnshadowed(data.ModelMappings) && hasAWFRouterSidecarWithCache(data, cache) {
+		isDirectAutoAliasUnshadowed(data.Slices.ModelPolicy.Aliases) && hasAWFRouterSidecarWithCache(data, cache) {
 		if provider, err := subagentRoutingProvider(data, data.EngineConfig.ID); err == nil {
 			autoProvider = provider
 		}
@@ -306,7 +306,7 @@ func subagentRoutingProvider(data *WorkflowData, engineName string) (string, err
 
 	case string(constants.PiEngine):
 		p := piSubagentProvider(piExecutionProvider(data))
-		if data.Model == "" && len(data.ModelMappings[""]) > 0 {
+		if data.Model == "" && len(data.Slices.ModelPolicy.Aliases[""]) > 0 {
 			p = piSubagentProvider(piReflectProviderName(resolvePiBackend(data)))
 		}
 		switch p {

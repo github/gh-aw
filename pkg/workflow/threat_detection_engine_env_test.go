@@ -11,6 +11,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
@@ -781,7 +782,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 }
 
 // TestBuildDetectionEngineExecutionStepPropagatesModelMappings verifies that the
-// ModelMappings from the main WorkflowData are propagated to the threat detection
+// model aliases from the main WorkflowData are propagated to the threat detection
 // WorkflowData so the detection awf-config.json includes the apiProxy.models alias map.
 // Without this, copilot_harness.cjs cannot resolve alias model names (e.g. "small")
 // to concrete ids before spawning the Copilot CLI in the detection job.
@@ -794,9 +795,13 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelMappings(t *testing.T) 
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		ModelMappings: map[string][]string{
-			"small": {"mini"},
-			"mini":  {"copilot/claude-haiku-4.5"},
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Aliases: map[string][]string{
+					"small": {"mini"},
+					"mini":  {"copilot/claude-haiku-4.5"},
+				},
+			},
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
@@ -834,14 +839,23 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 		EngineConfig: &EngineConfig{
 			ID: "claude",
 		},
-		ModelCostOverrides: map[string]any{
-			"providers": map[string]any{
-				"anthropic": map[string]any{
-					"models": map[string]any{
-						"accounts/fireworks/models/minimax-m3": map[string]any{
-							"cost": map[string]any{
-								"input":  "3e-07",
-								"output": "1.5e-06",
+		Slices: FeatureSlices{
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Version: string(constants.AWFAPIProxyProvidersMinVersion),
+				},
+			},
+			ModelPolicy: modelpolicy.Resolved{
+				Costs: map[string]any{
+					"providers": map[string]any{
+						"anthropic": map[string]any{
+							"models": map[string]any{
+								"accounts/fireworks/models/minimax-m3": map[string]any{
+									"cost": map[string]any{
+										"input":  "3e-07",
+										"output": "1.5e-06",
+									},
+								},
 							},
 						},
 					},
@@ -854,11 +868,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 		NetworkPermissions: &NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyProvidersMinVersion)},
 		},
-		Slices: FeatureSlices{Sandbox: SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				Version: string(constants.AWFAPIProxyProvidersMinVersion),
-			},
-		}},
 	}
 
 	steps := compiler.buildDetectionEngineExecutionStep(data)

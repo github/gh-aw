@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1011,7 +1012,7 @@ Body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err)
-	require.True(t, data.AdaptiveRouting)
+	require.True(t, data.Slices.ModelPolicy.AdaptiveRouting)
 	require.True(t, data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue)
 
 	lockYAML, err := compiler.CompileToYAML(data, testFile)
@@ -1046,13 +1047,17 @@ Body.
 	// Direct unit checks: adaptive opt-in emits fallback even when SafeOutputs is nil,
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
-	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{AdaptiveRouting: true}, "", false)
+	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{
+		Slices: FeatureSlices{ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true}},
+	}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
-		AdaptiveRouting: true,
-		Slices:          FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{AdaptiveRouting: true},
+			Runner:      runner.Config{Topology: runner.TopologyArcDind},
+		},
 	}, "", false)
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/routing-refusal.json")
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/upstream-errors-fallback.jsonl")

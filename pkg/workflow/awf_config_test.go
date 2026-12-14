@@ -14,6 +14,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1570,9 +1571,13 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				DefaultAiCreditsPricing: &AiCreditsPricingConfig{
-					Input:  0,
-					Output: 0,
+				Slices: FeatureSlices{
+					ModelPolicy: modelpolicy.Resolved{
+						DefaultPricing: &AiCreditsPricingConfig{
+							Input:  0,
+							Output: 0,
+						},
+					},
 				},
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
@@ -1597,11 +1602,15 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				DefaultAiCreditsPricing: &AiCreditsPricingConfig{
-					Input:       3.0,
-					Output:      15.0,
-					CachedInput: &cachedInput,
-					CacheWrite:  &cacheWrite,
+				Slices: FeatureSlices{
+					ModelPolicy: modelpolicy.Resolved{
+						DefaultPricing: &AiCreditsPricingConfig{
+							Input:       3.0,
+							Output:      15.0,
+							CachedInput: &cachedInput,
+							CacheWrite:  &cacheWrite,
+						},
+					},
 				},
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
@@ -1645,31 +1654,24 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "claude",
 				},
-				ModelCosts: map[string]any{
-					"providers": map[string]any{
-						"anthropic": map[string]any{
-							"models": map[string]any{
-								"compiler-default": map[string]any{
-									"cost": map[string]any{"input": "0.000001"},
-								},
-							},
-						},
-					},
-				},
-				ModelCostOverrides: map[string]any{
-					"providers": map[string]any{
-						"anthropic": map[string]any{
-							"models": map[string]any{
-								"accounts/fireworks/models/minimax-m3": map[string]any{
-									"cost": map[string]any{
-										"input":       "3e-07",
-										"output":      "1.5e-06",
-										"cache_read":  "3e-08",
-										"cache_write": "3.75e-07",
+				Slices: FeatureSlices{
+					ModelPolicy: modelpolicy.Resolved{
+						Costs: map[string]any{
+							"providers": map[string]any{
+								"anthropic": map[string]any{
+									"models": map[string]any{
+										"accounts/fireworks/models/minimax-m3": map[string]any{
+											"cost": map[string]any{
+												"input":       "3e-07",
+												"output":      "1.5e-06",
+												"cache_read":  "3e-08",
+												"cache_write": "3.75e-07",
+											},
+										},
+										"authored-free-model": map[string]any{
+											"cost": map[string]any{"input": "0"},
+										},
 									},
-								},
-								"authored-free-model": map[string]any{
-									"cost": map[string]any{"input": "0"},
 								},
 							},
 						},
@@ -1699,7 +1701,6 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 		cost, ok := model["cost"].(map[string]any)
 		require.True(t, ok, "expected model cost object")
 		assert.Equal(t, "3e-08", cost["cache_read"], "apiProxy.providers should preserve custom cache_read pricing")
-		assert.NotContains(t, models, "compiler-default", "reporting-only defaults must not become apiProxy overrides")
 		freeModel := models["authored-free-model"].(map[string]any)
 		assert.Equal(t, "0", freeModel["cost"].(map[string]any)["input"], "explicit zero rates must remain operator overrides")
 	})
@@ -1712,14 +1713,18 @@ func TestBuildAWFConfigJSON(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "claude",
 				},
-				ModelCostOverrides: map[string]any{
-					"providers": map[string]any{
-						"anthropic": map[string]any{
-							"models": map[string]any{
-								"accounts/fireworks/models/minimax-m3": map[string]any{
-									"cost": map[string]any{
-										"input":  "3e-07",
-										"output": "1.5e-06",
+				Slices: FeatureSlices{
+					ModelPolicy: modelpolicy.Resolved{
+						Costs: map[string]any{
+							"providers": map[string]any{
+								"anthropic": map[string]any{
+									"models": map[string]any{
+										"accounts/fireworks/models/minimax-m3": map[string]any{
+											"cost": map[string]any{
+												"input":  "3e-07",
+												"output": "1.5e-06",
+											},
+										},
 									},
 								},
 							},
@@ -1871,26 +1876,33 @@ func TestBuildAWFConfigJSON_APIProxyCACert(t *testing.T) {
 func TestExtractModelCostProviders(t *testing.T) {
 	t.Run("returns a cloned providers map", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			ModelCostOverrides: map[string]any{
-				"providers": map[string]any{
-					"anthropic": map[string]any{"models": map[string]any{}},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Costs: map[string]any{
+						"providers": map[string]any{
+							"anthropic": map[string]any{"models": map[string]any{}},
+						},
+					},
 				},
 			},
 		}
-
 		got := extractModelCostProviders(workflowData)
 		require.NotNil(t, got)
 		got["openai"] = map[string]any{}
 
-		origProviders := workflowData.ModelCostOverrides["providers"].(map[string]any)
+		origProviders := workflowData.Slices.ModelPolicy.Costs["providers"].(map[string]any)
 		_, mutatedOriginal := origProviders["openai"]
-		assert.False(t, mutatedOriginal, "returned providers map should not alias ModelCostOverrides.providers")
+		assert.False(t, mutatedOriginal, "returned providers map should not alias Slices.ModelPolicy.Costs.providers")
 	})
 
 	t.Run("returns nil when providers has unexpected type", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			ModelCostOverrides: map[string]any{
-				"providers": map[string]string{"anthropic": "invalid"},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Costs: map[string]any{
+						"providers": map[string]string{"anthropic": "invalid"},
+					},
+				},
 			},
 		}
 		assert.Nil(t, extractModelCostProviders(workflowData))
@@ -2977,8 +2989,12 @@ func TestBuildAWFConfigJSON_EmitsModelPolicyFromWorkflowData(t *testing.T) {
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			ModelPolicyAllowed: []string{"gpt-5", "claude-sonnet"},
-			ModelPolicyBlocked: []string{"gpt-5-pro", "claude-opus"},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Allowed: []string{"gpt-5", "claude-sonnet"},
+					Blocked: []string{"gpt-5-pro", "claude-opus"},
+				},
+			},
 		},
 	}
 
@@ -3000,8 +3016,12 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvOverridePrecedence(t *testing.T) {
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			ModelPolicyAllowed: []string{"frontmatter-allowed", "gpt-5-mini"},
-			ModelPolicyBlocked: []string{"frontmatter-blocked"},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Allowed: []string{"frontmatter-allowed", "gpt-5-mini"},
+					Blocked: []string{"frontmatter-blocked"},
+				},
+			},
 		},
 	}
 
@@ -3025,8 +3045,12 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvOverride_IsPerList(t *testing.T) {
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			ModelPolicyAllowed: []string{"frontmatter-allowed", "gemini-pro"},
-			ModelPolicyBlocked: []string{"frontmatter-disallowed"},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Allowed: []string{"frontmatter-allowed", "gemini-pro"},
+					Blocked: []string{"frontmatter-disallowed"},
+				},
+			},
 		},
 	}
 
@@ -3048,8 +3072,12 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvBlockedUnionOnly(t *testing.T) {
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			ModelPolicyAllowed: []string{"frontmatter-allowed"},
-			ModelPolicyBlocked: []string{"frontmatter-blocked"},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Allowed: []string{"frontmatter-allowed"},
+					Blocked: []string{"frontmatter-blocked"},
+				},
+			},
 		},
 	}
 
@@ -3071,8 +3099,12 @@ func TestBuildAWFConfigJSON_ModelPolicyEnvAllowedIntersectionCanBeEmpty(t *testi
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			ModelPolicyAllowed: []string{"frontmatter-allowed"},
-			ModelPolicyBlocked: []string{"frontmatter-blocked"},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Allowed: []string{"frontmatter-allowed"},
+					Blocked: []string{"frontmatter-blocked"},
+				},
+			},
 		},
 	}
 
@@ -3159,8 +3191,12 @@ func TestBuildAWFConfigJSON_ModelPolicyConflictDisallowedWins(t *testing.T) {
 			NetworkPermissions: &NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
 			},
-			ModelPolicyAllowed: []string{"gpt-5", "claude-sonnet"},
-			ModelPolicyBlocked: []string{"gpt-5"},
+			Slices: FeatureSlices{
+				ModelPolicy: modelpolicy.Resolved{
+					Allowed: []string{"gpt-5", "claude-sonnet"},
+					Blocked: []string{"gpt-5"},
+				},
+			},
 		},
 	}
 

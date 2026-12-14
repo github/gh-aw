@@ -114,7 +114,6 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 	if data.EngineConfig == nil {
 		outcome := modelpolicy.KeepAutoRoutingOutcome(authored, "", fromImport, "no engine configuration")
 		data.Slices.ModelPolicy.AutoRouting = outcome
-		data.AutoModelRouting = outcome
 		return
 	}
 	if data.EngineConfig.ModelRouting != nil {
@@ -125,13 +124,11 @@ func (c *Compiler) applyAutoModelRouting(ctx *workflowBuildContext) {
 			AlreadyConfiguredRouting: true,
 		}
 		data.Slices.ModelPolicy.AutoRouting = outcome
-		data.AutoModelRouting = outcome
 		modelRoutingAutoLog.Printf("Model %q is overridden by existing model-routing config in %s", authored, filepath.Base(ctx.cleanPath))
 		return
 	}
 	outcome := c.resolveAutoModelRouting(data, authored, fromImport, canPinLocalProvider, filepath.Base(ctx.cleanPath))
 	data.Slices.ModelPolicy.AutoRouting = outcome
-	data.AutoModelRouting = outcome
 }
 
 func (c *Compiler) resolveAutoModelRouting(data *WorkflowData, authored string, fromImport, canPinLocalProvider bool, workflowFile string) *AutoModelRoutingOutcome {
@@ -222,10 +219,10 @@ func autoModelThreatDetectionProviderChange(data *WorkflowData, authored string)
 // and rollback have settled. It runs only from the compilation path so
 // parse-only callers stay quiet, and remains a warning even in strict mode.
 func (c *Compiler) reportAutoModelRouting(data *WorkflowData, markdownPath string) {
-	if data == nil || data.AutoModelRouting == nil {
+	if data == nil || data.Slices.ModelPolicy.AutoRouting == nil {
 		return
 	}
-	message := FormatAutoModelRoutingWarning(data.AutoModelRouting)
+	message := FormatAutoModelRoutingWarning(data.Slices.ModelPolicy.AutoRouting)
 	c.diagnostics = append(c.diagnostics, CompilerDiagnostic{
 		Path:    markdownPath,
 		Level:   "warning",
@@ -336,5 +333,5 @@ func InspectAutoModelRouting(content, filePath string, readOnly ...bool) (*AutoM
 		}
 		return nil, err
 	}
-	return data.AutoModelRouting, nil
+	return data.Slices.ModelPolicy.AutoRouting, nil
 }

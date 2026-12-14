@@ -88,14 +88,14 @@ func findUnknownConfiguredModels(data *workflow.WorkflowData, inventory *activeM
 	candidates := make(map[string][]string)
 	add := func(field string, values []string) {
 		for _, value := range values {
-			if !inventory.contains(value, data.ModelMappings) {
+			if !inventory.contains(value, data.Slices.ModelPolicy.Aliases) {
 				candidates[value] = append(candidates[value], field)
 			}
 		}
 	}
 
-	add("models.allowed", data.ModelPolicyAllowed)
-	add("models.blocked", data.ModelPolicyBlocked)
+	add("models.allowed", data.Slices.ModelPolicy.Allowed)
+	add("models.blocked", data.Slices.ModelPolicy.Blocked)
 
 	if engine, ok := data.RawFrontmatter["engine"].(map[string]any); ok {
 		if models, ok := engine["models"].(map[string]any); ok {
@@ -165,7 +165,7 @@ func unknownConfiguredModelMessages(data *workflow.WorkflowData, inventory *acti
 
 func configuredModelValidationMessages(data *workflow.WorkflowData, inventory *activeModelInventory, requireInventory bool) []string {
 	if requireInventory && inventory == nil && data != nil {
-		hasConfiguredModels := len(data.ModelPolicyAllowed) > 0 || len(data.ModelPolicyBlocked) > 0
+		hasConfiguredModels := len(data.Slices.ModelPolicy.Allowed) > 0 || len(data.Slices.ModelPolicy.Blocked) > 0
 		if engine, ok := data.RawFrontmatter["engine"].(map[string]any); ok {
 			if models, ok := engine["models"].(map[string]any); ok {
 				defaultModel, hasDefaultModel := models["default"].(string)

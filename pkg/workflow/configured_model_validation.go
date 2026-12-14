@@ -49,7 +49,7 @@ func (c *Compiler) warnCodexCopilotModelCompatibility(data *WorkflowData, markdo
 		return
 	}
 	// An alias is resolved at runtime by the Codex harness; its result cannot be judged here.
-	if configuredModelAliasKey(data.Model, data.ModelMappings) != "" {
+	if configuredModelAliasKey(data.Model, data.Slices.ModelPolicy.Aliases) != "" {
 		return
 	}
 
@@ -90,7 +90,7 @@ func engineHandlesDeclarativeAutoSelector(data *WorkflowData, engineID string) b
 	if isFirewallDisabledBySandboxAgent(data) || !apiProxySupportsModelSelector(data) {
 		return false
 	}
-	if overrides := workflowModelAliasOverrides(data.ModelMappings); overrides != nil {
+	if overrides := workflowModelAliasOverrides(data.Slices.ModelPolicy.Aliases); overrides != nil {
 		if _, shadowed := overrides["auto"]; shadowed {
 			return false
 		}
@@ -119,7 +119,7 @@ func (c *Compiler) warnEngineCannotResolveModelAlias(data *WorkflowData, markdow
 	if engineID == "" || engineRunsSharedModelResolution(engineID) {
 		return
 	}
-	alias := configuredModelAliasKey(data.Model, data.ModelMappings)
+	alias := configuredModelAliasKey(data.Model, data.Slices.ModelPolicy.Aliases)
 	if alias == "" {
 		return
 	}

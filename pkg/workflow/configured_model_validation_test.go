@@ -8,6 +8,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -299,7 +300,7 @@ func TestWarnsWhenEngineCannotResolveAlias(t *testing.T) {
 				Model:              tt.model,
 				EngineConfig:       &EngineConfig{ID: tt.engine, ModelCatalogDisabled: tt.catalogOff},
 				NetworkPermissions: network,
-				ModelMappings:      aliases,
+				Slices:             FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: aliases}},
 			}, "test.md")
 			require.NoError(t, writer.Close())
 			output, err := io.ReadAll(reader)

@@ -151,13 +151,13 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	delete(detectionData.Slices.Sandbox.Agent.Images, awfImageRoleRouter)
 	if sameThreatDetectionEngine(data, engineID) {
 		detectionData.Slices.Sandbox.Agent.Targets = cloneAgentAPITargets(data)
-		detectionData.ModelMappings = data.ModelMappings
+		detectionData.Slices.ModelPolicy.Aliases = data.Slices.ModelPolicy.Aliases
 		if usesConnectorInference(data) {
 			disabled := "false"
 			detectionData.Slices.Sandbox.Agent.ModelFallback = &disabled
 		}
 	} else {
-		detectionData.ModelMappings = MergeImportedModelAliases(nil, nil)
+		detectionData.Slices.ModelPolicy.Aliases = MergeImportedModelAliases(nil, nil)
 	}
 	if pullPolicy := dockerImagePullPolicy(data); pullPolicy != "" {
 		detectionData.RawFrontmatter = map[string]any{"docker-image-pull-policy": pullPolicy}
@@ -171,7 +171,7 @@ func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID strin
 	if len(detectionData.Slices.Sandbox.Agent.Images) == 0 {
 		detectionData.Slices.Sandbox.Agent.Images = buildThreatDetectionContainerImagesWithPins(detectionData, pins)
 	}
-	detectionData.ModelCosts, detectionData.ModelCostOverrides = data.ModelCosts, data.ModelCostOverrides
+	detectionData.Slices.ModelPolicy.Costs = data.Slices.ModelPolicy.Costs
 	return detectionData
 }
 
@@ -722,7 +722,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	threatDetectionData.Model = resolvedDetectionModel
 	// Propagate default AI credits pricing so the detection AWF config includes
 	// apiProxy.defaultAiCreditsPricing when the main workflow configures it.
-	threatDetectionData.DefaultAiCreditsPricing = data.DefaultAiCreditsPricing
+	threatDetectionData.Slices.ModelPolicy.DefaultPricing = data.Slices.ModelPolicy.DefaultPricing
 
 	threatDetectionData.NetworkPermissions = &NetworkPermissions{ExplicitlyDefined: true}
 	if data.NetworkPermissions != nil {
