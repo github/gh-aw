@@ -206,6 +206,9 @@ func validateSafeOutputsSamples(config *SafeOutputsConfig) error {
 // non-nil safe-output config at SafeOutputsConfig.<fieldName>, or nil if the
 // field is unset or the struct does not embed BaseSafeOutputConfig.
 func extractBaseSafeOutputConfig(config *SafeOutputsConfig, fieldName string) *BaseSafeOutputConfig {
+	if binding := typedSafeOutputFields[fieldName]; binding != nil {
+		return binding.base(config)
+	}
 	field, ok := safeOutputPointerFieldValue(config, fieldName)
 	if !ok || field.IsNil() {
 		return nil

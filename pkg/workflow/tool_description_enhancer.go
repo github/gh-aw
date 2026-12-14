@@ -36,9 +36,6 @@ var toolConstraintBuilders = map[string]toolConstraintBuilder{
 	"close_pull_request": func(safeOutputs *SafeOutputsConfig) []string {
 		return closePullRequestConstraints(safeOutputs.ClosePullRequests)
 	},
-	"mark_pull_request_as_ready_for_review": func(safeOutputs *SafeOutputsConfig) []string {
-		return markPullRequestAsReadyForReviewConstraints(safeOutputs.MarkPullRequestAsReadyForReview)
-	},
 	"add_comment": func(safeOutputs *SafeOutputsConfig) []string { return addCommentConstraints(safeOutputs.AddComments) },
 	"create_pull_request": func(safeOutputs *SafeOutputsConfig) []string {
 		return createPullRequestConstraints(safeOutputs.CreatePullRequests)

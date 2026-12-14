@@ -63,13 +63,10 @@ func computeEnabledToolNames(data *WorkflowData) map[string]struct {
 		enabledTools["close_pull_request"] = struct {
 		}{}
 	}
-	if data.SafeOutputs.MarkPullRequestAsReadyForReview != nil {
-		enabledTools["mark_pull_request_as_ready_for_review"] = struct {
-		}{}
-	}
-	if data.SafeOutputs.ApproveWorkflowRun != nil {
-		enabledTools["approve_workflow_run"] = struct {
-		}{}
+	for _, handler := range typedSafeOutputHandlers {
+		if handler.typed.base(data.SafeOutputs) != nil {
+			enabledTools[handler.ToolName] = struct{}{}
+		}
 	}
 	if data.SafeOutputs.DismissPullRequestReview != nil {
 		enabledTools["dismiss_pull_request_review"] = struct {

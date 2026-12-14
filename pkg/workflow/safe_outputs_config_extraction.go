@@ -126,20 +126,11 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 				config.ClosePullRequests = closePullRequestsConfig
 			}
 
-			// Handle mark-pull-request-as-ready-for-review
-			markPRReadyConfig := c.parseMarkPullRequestAsReadyForReviewConfig(outputMap)
-			if markPRReadyConfig != nil {
-				config.MarkPullRequestAsReadyForReview = markPRReadyConfig
-			}
-
+			// Preserve the extraction order around the legacy advisory parsers.
+			markReadyHandler.typed.decode(c, config, outputMap)
 			config.CreateSecurityAdvisory = c.parseCreateSecurityAdvisoryConfig(outputMap)
 			config.AddSecurityAdvisoryComment = c.parseAddSecurityAdvisoryCommentConfig(outputMap)
-
-			// Handle approve-workflow-run
-			approveWorkflowRunConfig := c.parseApproveWorkflowRunConfig(outputMap)
-			if approveWorkflowRunConfig != nil {
-				config.ApproveWorkflowRun = approveWorkflowRunConfig
-			}
+			approveRunHandler.typed.decode(c, config, outputMap)
 
 			// Handle dismiss-pull-request-review (and dismiss-review alias)
 			dismissPRReviewConfig := c.parseDismissPullRequestReviewConfig(outputMap)

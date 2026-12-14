@@ -608,11 +608,10 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	if safeOutputs.UpdatePullRequests != nil {
 		tools = append(tools, toolWithMaxBudget("update_pull_request", safeOutputs.UpdatePullRequests.Max))
 	}
-	if safeOutputs.MarkPullRequestAsReadyForReview != nil {
-		tools = append(tools, toolWithMaxBudget("mark_pull_request_as_ready_for_review", safeOutputs.MarkPullRequestAsReadyForReview.Max))
-	}
-	if safeOutputs.ApproveWorkflowRun != nil {
-		tools = append(tools, toolWithMaxBudget("approve_workflow_run", safeOutputs.ApproveWorkflowRun.Max))
+	for _, handler := range typedSafeOutputHandlers {
+		if base := handler.typed.base(safeOutputs); base != nil {
+			tools = append(tools, toolWithMaxBudget(handler.ToolName, base.Max))
+		}
 	}
 	if safeOutputs.DismissPullRequestReview != nil {
 		tools = append(tools, toolWithMaxBudget("dismiss_pull_request_review", safeOutputs.DismissPullRequestReview.Max))

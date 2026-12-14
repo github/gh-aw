@@ -134,6 +134,12 @@ func sameSafeOutputAuthority(a, b *SafeOutputAuthorization) bool {
 }
 
 func nativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *SafeOutputAuthorization {
+	if handler.typed != nil {
+		if base := handler.typed.base(config); base != nil {
+			return base.Authorization
+		}
+		return nil
+	}
 	field, ok := safeOutputPointerFieldValue(config, handler.StructField)
 	if !ok || field.IsNil() {
 		return nil
@@ -150,6 +156,12 @@ func nativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutput
 }
 
 func setNativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor, value *SafeOutputAuthorization) {
+	if handler.typed != nil {
+		if base := handler.typed.base(config); base != nil {
+			base.Authorization = value
+		}
+		return
+	}
 	field, ok := safeOutputPointerFieldValue(config, handler.StructField)
 	if !ok || field.IsNil() {
 		return
@@ -430,8 +442,8 @@ func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
 		if handler.ToolName == "" {
 			continue
 		}
-		if field, ok := safeOutputPointerFieldValue(config, handler.StructField); ok && !field.IsNil() {
-			add(handler.ToolName, safeOutputAuthorizationExecutor(handler.ToolName), safeOutputHandlerBuiltin(config, handler), safeOutputHandlerStaged(field))
+		if staged, enabled := handlerStaging(config, handler.StructField); enabled {
+			add(handler.ToolName, safeOutputAuthorizationExecutor(handler.ToolName), safeOutputHandlerBuiltin(config, handler), staged)
 		}
 	}
 	for name, script := range config.Scripts {

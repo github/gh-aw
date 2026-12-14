@@ -24,6 +24,15 @@ import (
 // hasNonBuiltinSafeOutputsEnabled for the performance-critical direct-field versions.
 var safeOutputFieldMapping = buildSafeOutputFieldMapping()
 
+func hasTypedSafeOutputEnabled(config *SafeOutputsConfig) bool {
+	for _, handler := range typedSafeOutputHandlers {
+		if handler.typed.base(config) != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func defaultReportIncompleteCreateIssue(config *SafeOutputsConfig) string {
 	withoutConnectors := *config
 	withoutConnectors.Scripts = maps.Clone(config.Scripts)
@@ -67,8 +76,7 @@ func hasAnySafeOutputEnabled(safeOutputs *SafeOutputsConfig) bool { //nolint:lar
 		safeOutputs.CloseDiscussions != nil ||
 		safeOutputs.CloseIssues != nil ||
 		safeOutputs.ClosePullRequests != nil ||
-		safeOutputs.MarkPullRequestAsReadyForReview != nil ||
-		safeOutputs.ApproveWorkflowRun != nil ||
+		hasTypedSafeOutputEnabled(safeOutputs) ||
 		safeOutputs.DismissPullRequestReview != nil ||
 		safeOutputs.AddComments != nil ||
 		safeOutputs.CreatePullRequests != nil ||
@@ -139,8 +147,7 @@ func hasNonBuiltinSafeOutputsEnabled(safeOutputs *SafeOutputsConfig) bool { //no
 		safeOutputs.CloseDiscussions != nil ||
 		safeOutputs.CloseIssues != nil ||
 		safeOutputs.ClosePullRequests != nil ||
-		safeOutputs.MarkPullRequestAsReadyForReview != nil ||
-		safeOutputs.ApproveWorkflowRun != nil ||
+		hasTypedSafeOutputEnabled(safeOutputs) ||
 		safeOutputs.DismissPullRequestReview != nil ||
 		safeOutputs.AddComments != nil ||
 		safeOutputs.CreatePullRequests != nil ||

@@ -66,8 +66,7 @@ func hasHandlerManagerTypes(data *WorkflowData) bool {
 		data.SafeOutputs.UpdatePullRequests != nil ||
 		data.SafeOutputs.ClosePullRequests != nil ||
 		data.SafeOutputs.MergePullRequest != nil ||
-		data.SafeOutputs.MarkPullRequestAsReadyForReview != nil ||
-		data.SafeOutputs.ApproveWorkflowRun != nil ||
+		hasTypedSafeOutputEnabled(data.SafeOutputs) ||
 		data.SafeOutputs.HideComment != nil ||
 		data.SafeOutputs.SetIssueStatus != nil ||
 		data.SafeOutputs.SetIssueType != nil ||
