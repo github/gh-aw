@@ -42,7 +42,7 @@ func TestReportedWorkflowToolPermissions(t *testing.T) {
 			case "claude":
 				assert.False(t, data.BashDisabled)
 				allowed := NewClaudeEngine().computeAllowedClaudeToolsStringWithDynamicWorkflows(
-					data.Tools, data.SafeOutputs, data.CacheMemoryConfig, data.DriveMemoryConfig, &data.Slices.MCPScripts, &data.Slices.Sandbox, false)
+					data.Tools, data.SafeOutputs, data.Slices.Memory.Cache, data.Slices.Memory.Drive, &data.Slices.MCPScripts, &data.Slices.Sandbox, false)
 				for _, grant := range tt.grants {
 					assert.Contains(t, strings.Split(allowed, ","), grant)
 				}

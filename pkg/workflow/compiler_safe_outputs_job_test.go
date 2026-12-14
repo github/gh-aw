@@ -16,6 +16,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
@@ -655,13 +656,13 @@ func TestBuildConsolidatedSafeOutputsJobConcurrencyGroup(t *testing.T) {
 			compiler.jobManager = NewJobManager()
 
 			workflowData := &WorkflowData{
-				Name:                tt.name,
-				CommentMemoryConfig: tt.commentMemory,
-				Features:            tt.features,
+				Name:     tt.name,
+				Features: tt.features,
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues:     &CreateIssuesConfig{TitlePrefix: "[Test] "},
 					ConcurrencyGroup: tt.concurrencyGroup,
 				},
+				Slices: FeatureSlices{Memory: memory.Config{Comment: tt.commentMemory}},
 			}
 
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(workflowData, string(constants.AgentJobName), "test-workflow.md")

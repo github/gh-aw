@@ -298,15 +298,15 @@ func (e *CopilotEngine) buildCopilotFeatureArgs(workflowData *WorkflowData, copi
 		copilotArgs = append(copilotArgs, "--deny-tool", "workflow")
 	}
 	// Add --add-dir for each configured memory backend.
-	if workflowData.CacheMemoryConfig != nil {
-		for _, cache := range workflowData.CacheMemoryConfig.Caches {
+	if workflowData.Slices.Memory.Cache != nil {
+		for _, cache := range workflowData.Slices.Memory.Cache.Caches {
 			cacheDir := cacheMemoryDirFor(cache.ID) + "/"
 			copilotArgs = append(copilotArgs, "--add-dir", cacheDir)
 		}
 	}
 	// Drive-memory is exposed through /tmp symlinks outside the repository workspace.
-	if workflowData.DriveMemoryConfig != nil {
-		for _, drive := range workflowData.DriveMemoryConfig.Drives {
+	if workflowData.Slices.Memory.Drive != nil {
+		for _, drive := range workflowData.Slices.Memory.Drive.Drives {
 			copilotArgs = append(copilotArgs, "--add-dir", driveMemoryDirFor(drive.ID)+"/")
 		}
 	}

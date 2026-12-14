@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1466,11 +1467,11 @@ func TestConclusionJobPushRepoMemoryResult(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{
 			MissingTool: &MissingToolConfig{},
 		},
-		RepoMemoryConfig: &RepoMemoryConfig{
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
 			Memories: []RepoMemoryEntry{
 				{ID: "default", BranchName: "memory/default"},
 			},
-		},
+		}}},
 	}
 
 	job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})

@@ -317,7 +317,7 @@ func GenerateMaintenanceWorkflow(ctx context.Context, opts GenerateMaintenanceWo
 		issueLabel = repoConfig.IssueLabel
 	}
 	for _, data := range workflowDataList {
-		if data != nil && data.CacheMemoryConfig != nil && len(data.CacheMemoryConfig.Caches) > 0 {
+		if data != nil && data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0 {
 			hasCacheMemory = true
 			break
 		}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -25,17 +26,16 @@ func TestCollectPromptSections_Order(t *testing.T) {
 			"playwright": true,
 			"github":     true,
 		}),
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{{ID: "default"}},
-		},
-		RepoMemoryConfig: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
 		Permissions: "contents: read",
 		On:          "issue_comment",
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{{ID: "default"}},
+		}, Repo: &RepoMemoryConfig{
+			Memories: []RepoMemoryEntry{{ID: "default", BranchName: "memory"}},
+		}}},
 	}
 
 	sections := compiler.collectPromptSections(data)

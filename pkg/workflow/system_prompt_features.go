@@ -149,10 +149,10 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 		"github-cli":           slices.Contains(cliOnly, constants.GitHubMCPServerID.String()),
 		"safe-outputs-cli":     !engineSupportsMCPToolCalls(c.engineCatalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
 		"connectors":           len(data.Connectors.Resolved) > 0,
-		"comment-memory":       data.CommentMemoryConfig != nil,
+		"comment-memory":       data.Slices.Memory.Comment != nil,
 		"pr-checkout":          c.hasCommentRelatedTriggers(data) && c.shouldAddCheckoutStep(data) && contentsRead,
 		"dispatch-item-number": data.HasDispatchItemNumber,
-		"repo-memory-ledger":   data.RepoMemoryConfig != nil && data.RepoMemoryConfig.ledgerEntry() != nil,
+		"repo-memory-ledger":   data.Slices.Memory.Repo != nil && data.Slices.Memory.Repo.LedgerEntry() != nil,
 	}
 	if c.trialMode {
 		features["trial-repository"] = c.trialLogicalRepoSlug
@@ -238,14 +238,14 @@ func systemPromptCheckoutExpressionAvailable(value string, activationNeeds []str
 
 func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 	features := make(map[string]any)
-	if config := data.CacheMemoryConfig; config != nil {
+	if config := data.Slices.Memory.Cache; config != nil {
 		caches := make([]map[string]any, 0, len(config.Caches))
 		for _, cache := range config.Caches {
 			caches = append(caches, map[string]any{"id": cache.ID, "path": cacheMemoryDirFor(cache.ID), "description": cache.Description, "extensions": cache.AllowedExtensions})
 		}
 		features["cache-memory"] = caches
 	}
-	if config := data.RepoMemoryConfig; config != nil {
+	if config := data.Slices.Memory.Repo; config != nil {
 		memories := make([]map[string]any, 0, len(config.Memories))
 		for _, memory := range config.Memories {
 			memories = append(memories, map[string]any{
@@ -256,20 +256,20 @@ func systemPromptMemoryFeatures(data *WorkflowData) map[string]any {
 		}
 		features["repo-memory"] = memories
 	}
-	if config := data.DriveMemoryConfig; config != nil {
+	if config := data.Slices.Memory.Drive; config != nil {
 		drives := make([]map[string]any, 0, len(config.Drives))
 		for _, drive := range config.Drives {
 			drives = append(drives, map[string]any{"id": drive.ID, "path": driveMemoryDirFor(drive.ID), "description": drive.Description, "restore-only": drive.RestoreOnly})
 		}
 		features["drive-memory"] = drives
 	}
-	if data.LedgerConfig.Enabled() {
+	if data.Slices.Memory.Ledger.Enabled() {
 		var ledgers []map[string]string
-		for _, ledger := range data.LedgerConfig.Ledgers {
+		for _, ledger := range data.Slices.Memory.Ledger.Ledgers {
 			ledgers = append(ledgers, map[string]string{"name": ledger.Name, "type": ledger.Type, "key": ledger.Key})
 		}
 		features["ledger"] = ledgers
-		features["ledger-compaction"] = len(data.LedgerConfig.compactionEnabledLedgers()) > 0
+		features["ledger-compaction"] = len(data.Slices.Memory.Ledger.CompactionEnabledLedgers()) > 0
 	}
 	return features
 }
@@ -316,7 +316,7 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 	for name := range config.Scripts {
 		tools[name] = 1
 	}
-	for _, name := range collectLedgerSafeOutputToolNames(data.LedgerConfig) {
+	for _, name := range collectLedgerSafeOutputToolNames(data.Slices.Memory.Ledger) {
 		tools[name] = 1
 	}
 	shared := make(map[string]any)

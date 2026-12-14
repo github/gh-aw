@@ -7,6 +7,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/feature/activationhooks"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 var activationHooksLog = logger.New("workflow:activation_hooks")
@@ -81,16 +82,16 @@ func applyActivationHooksPreActivationPermissions(data *WorkflowData, perms *Per
 }
 
 func activationHooksRequireUbuntuLatestRunner(data *WorkflowData) bool {
-	hasDriveMemory := data.DriveMemoryConfig != nil && len(data.DriveMemoryConfig.Drives) > 0
+	hasDriveMemory := data.Slices.Memory.Drive != nil && len(data.Slices.Memory.Drive.Drives) > 0
 	return data.Slices.ActivationHooks.RequiresUbuntuLatestRunner(hasDriveMemory)
 }
 
 func workflowMemoryStores(data *WorkflowData) activationhooks.MemoryStores {
 	return activationhooks.MemoryStores{
-		Cache:   data.CacheMemoryConfig != nil && len(data.CacheMemoryConfig.Caches) > 0,
-		Drive:   data.DriveMemoryConfig != nil && len(data.DriveMemoryConfig.Drives) > 0,
-		Repo:    data.RepoMemoryConfig != nil && len(data.RepoMemoryConfig.Memories) > 0,
-		Comment: data.CommentMemoryConfig != nil,
+		Cache:   data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0,
+		Drive:   data.Slices.Memory.Drive != nil && len(data.Slices.Memory.Drive.Drives) > 0,
+		Repo:    data.Slices.Memory.Repo != nil && len(data.Slices.Memory.Repo.Memories) > 0,
+		Comment: data.Slices.Memory.Comment != nil,
 	}
 }
 
@@ -130,7 +131,7 @@ func (c *Compiler) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, st
 			commentMemorySteps.WriteString("      - name: Prepare comment memory files\n")
 			fmt.Fprintf(&commentMemorySteps, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("        with:\n")
-			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.CommentMemoryConfig.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+			fmt.Fprintf(&commentMemorySteps, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.Slices.Memory.Comment.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 			commentMemorySteps.WriteString("          script: |\n")
 			commentMemorySteps.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 			commentMemorySteps.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
@@ -144,43 +145,22 @@ func (c *Compiler) buildActivationHooksMemoryRestoreSteps(data *WorkflowData, st
 }
 
 func (c *Compiler) generatePreActivationDriveMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.DriveMemoryConfig == nil || len(data.DriveMemoryConfig.Drives) == 0 {
+	if data.Slices.Memory.Drive == nil || len(data.Slices.Memory.Drive.Drives) == 0 {
 		return
 	}
 	generateDriveMemorySteps(builder, driveMemoryRestoreOnlyData(data), c.getActionPin)
 }
 
 func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data *WorkflowData) {
-	if data.CacheMemoryConfig == nil || len(data.CacheMemoryConfig.Caches) == 0 {
+	if data.Slices.Memory.Cache == nil || len(data.Slices.Memory.Cache.Caches) == 0 {
 		return
 	}
 
 	preActivationData := &WorkflowData{
 		ParsedTools: data.ParsedTools,
 		SafeOutputs: data.SafeOutputs,
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: make([]CacheMemoryEntry, len(data.CacheMemoryConfig.Caches)),
-		},
+		Slices:      FeatureSlices{Memory: memory.Config{Cache: data.Slices.Memory.Cache}.DryRun()},
 	}
-	restoreCaches := make([]CacheMemoryEntry, 0, len(data.CacheMemoryConfig.Caches))
-	for _, cache := range data.CacheMemoryConfig.Caches {
-		cacheCopy := CacheMemoryEntry{
-			ID:          cache.ID,
-			Key:         cache.Key,
-			Description: cache.Description,
-			RestoreOnly: true,
-			Scope:       cache.Scope,
-		}
-		if cache.AllowedExtensions != nil {
-			cacheCopy.AllowedExtensions = append([]string(nil), cache.AllowedExtensions...)
-		}
-		if cache.RetentionDays != nil {
-			retentionDays := *cache.RetentionDays
-			cacheCopy.RetentionDays = &retentionDays
-		}
-		restoreCaches = append(restoreCaches, cacheCopy)
-	}
-	preActivationData.CacheMemoryConfig.Caches = restoreCaches
 
 	generateCacheMemorySteps(builder, preActivationData)
 }

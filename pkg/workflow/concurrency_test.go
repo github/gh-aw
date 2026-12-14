@@ -10,17 +10,18 @@ import (
 
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 func TestCommentMemoryWorkflowConcurrencyNoCancellation(t *testing.T) {
 	for _, command := range []bool{false, true} {
 		data := &WorkflowData{
-			On:                  "on:\n  pull_request:",
-			CommentMemoryConfig: &CommentMemoryConfig{},
+			On: "on:\n  pull_request:",
 			Slices: FeatureSlices{
 				Commands: commands.Config{
 					Slash: commands.SlashConfig{OtherEvents: map[string]any{"pull_request": nil}},
 				},
+				Memory: memory.Config{Comment: &CommentMemoryConfig{}},
 			},
 		}
 		config := GenerateConcurrencyConfig(data, command)
