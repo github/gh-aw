@@ -62,6 +62,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 	"github.com/goccy/go-yaml"
 )
 
@@ -168,7 +169,7 @@ func hasPreAgentStepsWithGHToken(data *WorkflowData) bool {
 // endorser-min-integrity) are also included in the proxy policy.
 //
 // Returns an empty string if no guard policy fields are found.
-func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatewayConfig *MCPGatewayRuntimeConfig) string {
+func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) string {
 	policy := make(map[string]any)
 
 	repos, hasRepos := githubGuardRepositoryScope(githubTool)
@@ -207,12 +208,20 @@ func getDIFCProxyPolicyJSON(githubTool map[string]any, data *WorkflowData, gatew
 
 // resolveProxyContainerImage returns the pinned container image reference for the
 // DIFC/CLI proxy, using the same version fallback and pins as the MCP gateway.
-func resolveProxyContainerImage(gatewayConfig *MCPGatewayRuntimeConfig, data *WorkflowData) string {
+func resolveProxyContainerImage(gatewayConfig *sandbox.MCPConfig, data *WorkflowData) string {
+	return resolveProxyContainerImageWithPins(gatewayConfig, data, actionPinServices{})
+}
+
+func resolveProxyContainerImageWithPins(gatewayConfig *sandbox.MCPConfig, data *WorkflowData, pins actionPinServices) string {
 	version := gatewayConfig.Version
 	if version == "" {
 		version = effectiveMCPGatewayVersion(data)
 	}
-	return resolveContainerImage(gatewayConfig.Container+":"+version, data)
+	return resolveContainerImageWithPins(gatewayConfig.Container+":"+version, data, pins)
+}
+
+func (c *Compiler) resolveProxyContainerImage(gatewayConfig *sandbox.MCPConfig, data *WorkflowData) string {
+	return resolveProxyContainerImageWithPins(gatewayConfig, data, c.pinServices())
 }
 
 // writeProxyUpstreamEnv writes the curated upstream GitHub env passed to DIFC/CLI
@@ -244,7 +253,7 @@ func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 	// Build the simplified guard policy JSON (static fields only)
 	// (plus reaction fields when integrity-reactions feature flag is enabled)
 	ensureDefaultMCPGatewayConfig(data)
-	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, data.SandboxConfig.MCP)
+	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, data.Slices.Sandbox.MCP)
 	if policyJSON == "" {
 		difcProxyLog.Print("Could not build DIFC proxy policy JSON, skipping proxy start")
 		return ""
@@ -252,7 +261,7 @@ func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 
 	// Resolve the container image from the MCP gateway configuration
 	// (proxy uses the same image as the gateway, just in "proxy" mode)
-	containerImage := resolveProxyContainerImage(data.SandboxConfig.MCP, data)
+	containerImage := c.resolveProxyContainerImage(data.Slices.Sandbox.MCP, data)
 
 	var sb strings.Builder
 	sb.WriteString("      - name: Start DIFC Proxy\n")
@@ -512,7 +521,7 @@ const defaultMinIntegrityStepOutputTemplate = "${{ steps.determine-automatic-loc
 // buildCLIProxyPolicyJSON applies runtime defaults for any guard-policy fields omitted
 // in workflow frontmatter while preserving explicitly configured fields.
 func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData) string {
-	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, data.SandboxConfig.MCP)
+	policyJSON := getDIFCProxyPolicyJSON(githubToolConfig, data, data.Slices.Sandbox.MCP)
 	if policyJSON == "" {
 		return defaultCliProxyPolicyJSONTemplate
 	}
@@ -573,7 +582,7 @@ func (c *Compiler) buildStartCliProxyStepYAML(data *WorkflowData) string {
 	policyJSON := buildCLIProxyPolicyJSON(githubToolConfig, data)
 
 	// Resolve the container image from the MCP gateway configuration
-	containerImage := resolveProxyContainerImage(data.SandboxConfig.MCP, data)
+	containerImage := c.resolveProxyContainerImage(data.Slices.Sandbox.MCP, data)
 
 	var sb strings.Builder
 	sb.WriteString("      - name: Start CLI Proxy\n")

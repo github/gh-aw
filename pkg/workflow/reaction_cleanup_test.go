@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,8 +55,8 @@ func TestReactionCleanupConfiguration(t *testing.T) {
 
 func TestReactionCleanupConclusion(t *testing.T) {
 	data := &WorkflowData{
-		AI: "copilot", On: "on:\n  issues:\n    types: [opened]",
-		AIReaction: ReactionTypeEyes, ReactionRemoveOnComplete: true,
+		AI: "copilot", Triggers: TriggerSummary{YAML: "on:\n  issues:\n    types: [opened]"},
+		Slices:      FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}},
 		SafeOutputs: &SafeOutputsConfig{},
 	}
 	c := NewCompiler()
@@ -70,14 +71,14 @@ func TestReactionCleanupConclusion(t *testing.T) {
 	assert.Contains(t, steps, "github-token: ${{ secrets.GITHUB_TOKEN }}")
 	assert.NotContains(t, steps, "Update reaction comment")
 
-	data.ActivationGitHubToken = "${{ secrets.REACTION_TOKEN }}"
+	data.Slices.ActivationCredentials.GitHubToken = "${{ secrets.REACTION_TOKEN }}"
 	steps = strings.Join(c.buildReactionCleanupSteps(data), "")
 	assert.Contains(t, steps, "github-token: ${{ secrets.REACTION_TOKEN }}")
 	baseline := *data
-	baseline.ReactionRemoveOnComplete = false
+	baseline.Slices.ActivationFeedback.Reaction.RemoveOnComplete = false
 	assert.Equal(t, computeConclusionJobPermissions(&baseline).RenderToYAML(), computeConclusionJobPermissions(data).RenderToYAML())
 
-	data.ActivationGitHubApp = &GitHubAppConfig{
+	data.Slices.ActivationCredentials.GitHubApp = &GitHubAppConfig{
 		AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_KEY }}",
 	}
 	steps = strings.Join(c.buildReactionCleanupSteps(data), "")
@@ -87,7 +88,7 @@ func TestReactionCleanupConclusion(t *testing.T) {
 	assert.NotContains(t, steps, "permission-discussions: write")
 	assert.Contains(t, steps, "skip-token-revoke: false")
 
-	data.On = "on:\n  workflow_call:"
+	data.Triggers.YAML = "on:\n  workflow_call:"
 	steps = strings.Join(c.buildReactionCleanupSteps(data), "")
 	assert.Contains(t, steps, "repositories: ${{ github.event.repository.name }}")
 	assert.NotContains(t, steps, "repositories: ${{ needs.activation.outputs.target_repo_name }}")
@@ -104,12 +105,12 @@ func TestReactionCleanupRunsAfterConclusionReporting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI: "copilot", On: "on:\n  issues:\n    types: [opened]",
-				AIReaction: ReactionTypeEyes, ReactionRemoveOnComplete: true,
+				AI: "copilot", Triggers: TriggerSummary{YAML: "on:\n  issues:\n    types: [opened]"},
+				Slices:      FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}},
 				SafeOutputs: &SafeOutputsConfig{},
 			}
 			if tc.workQueue {
-				data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
+				data.Slices.WorkQueue = workQueueWorkerSlice()
 			}
 			steps, err := NewCompiler().buildConclusionJobSteps(data, "agent", nil)
 			require.NoError(t, err)
@@ -135,8 +136,8 @@ func TestReactionCleanupTargetPermissions(t *testing.T) {
 	} {
 		t.Run(tc.trigger, func(t *testing.T) {
 			data := &WorkflowData{
-				On:         "on:\n  " + tc.trigger + ":\n    types: [created]",
-				AIReaction: ReactionTypeEyes, ReactionRemoveOnComplete: true,
+				Triggers:    TriggerSummary{YAML: "on:\n  " + tc.trigger + ":\n    types: [created]"},
+				Slices:      FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}},
 				SafeOutputs: &SafeOutputsConfig{},
 			}
 			level, ok := computeConclusionJobPermissions(data).Get(tc.scope)
@@ -147,19 +148,21 @@ func TestReactionCleanupTargetPermissions(t *testing.T) {
 }
 
 func TestReactionCleanupDryRun(t *testing.T) {
-	data := &WorkflowData{AIReaction: ReactionTypeEyes, ReactionRemoveOnComplete: true, SafeOutputs: &SafeOutputsConfig{}, ParsedFrontmatter: &FrontmatterConfig{}}
+	data := &WorkflowData{Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}}, SafeOutputs: &SafeOutputsConfig{}, ParsedFrontmatter: &FrontmatterConfig{}}
 	c := NewCompiler()
 	c.dryRun = true
 	dry := c.dryRunConclusionData(data)
-	assert.False(t, dry.ReactionRemoveOnComplete)
+	assert.False(t, dry.Slices.ActivationFeedback.Reaction.RemoveOnComplete)
+	assert.Equal(t, activationfeedback.ReactionNone, dry.Slices.ActivationFeedback.Reaction.Type)
 	assert.Empty(t, c.buildReactionCleanupSteps(dry))
-	assert.True(t, data.ReactionRemoveOnComplete)
+	assert.True(t, data.Slices.ActivationFeedback.Reaction.RemoveOnComplete)
+	assert.Equal(t, activationfeedback.ReactionEyes, data.Slices.ActivationFeedback.Reaction.Type)
 }
 
 func TestReactionCleanupDoesNotExpandSafeOutputAppToken(t *testing.T) {
 	data := &WorkflowData{
-		On:         "on:\n  discussion:\n    types: [created]",
-		AIReaction: ReactionTypeEyes, ReactionRemoveOnComplete: true,
+		Triggers: TriggerSummary{YAML: "on:\n  discussion:\n    types: [created]"},
+		Slices:   FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes, RemoveOnComplete: true}}},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID: "${{ vars.SAFE_OUTPUT_APP_ID }}", PrivateKey: "${{ secrets.SAFE_OUTPUT_APP_KEY }}",

@@ -44,11 +44,11 @@ func TestConnectorDeclarationMetadata(t *testing.T) {
 					data, err := c.ParseWorkflowString(awConnectorHeader+source+selection+"---\nRead approved evidence.\n", filepath.Join(root, "proof.md"))
 					require.NoError(t, err)
 					if !selected {
-						require.Empty(t, data.Connectors)
+						require.Empty(t, data.Connectors.Resolved)
 						continue
 					}
-					require.Equal(t, experimental, data.Connectors["tracker"].Experimental)
-					require.Equal(t, []string{reference}, data.Connectors["tracker"].Docs)
+					require.Equal(t, experimental, data.Connectors.Resolved["tracker"].Experimental)
+					require.Equal(t, []string{reference}, data.Connectors.Resolved["tracker"].Docs)
 					for _, batchMode := range []bool{false, true} {
 						compiler := NewCompiler()
 						compiler.SetBatchMode(batchMode)
@@ -125,8 +125,8 @@ func TestAWConnectorWithSkipIfDecision(t *testing.T) {
 	path := filepath.Join(root, "connector-decision.md")
 	data, err := c.ParseWorkflowString(source, path)
 	require.NoError(t, err)
-	require.Equal(t, []string{"Is there no actionable work remaining?"}, data.SkipIfDecision)
-	connector := data.Connectors["tracker"]
+	require.Equal(t, []string{"Is there no actionable work remaining?"}, data.Slices.SkipIfDecision.Questions)
+	connector := data.Connectors.Resolved["tracker"]
 	require.NotNil(t, connector)
 	require.NotNil(t, connector.Agent)
 	require.NotNil(t, connector.SafeOutputs)

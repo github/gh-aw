@@ -45,7 +45,7 @@ func TestConnectorGoldenWorkflows(t *testing.T) {
 			data, err := compiler.ParseWorkflowFile(path)
 			require.NoError(t, err)
 			assertConnectorScenarioAuthority(t, data, scenario)
-			connector := data.Connectors[provider]
+			connector := data.Connectors.Resolved[provider]
 			if connector.Agent != nil {
 				encoded, err := connector.Agent.Encode()
 				require.NoError(t, err)

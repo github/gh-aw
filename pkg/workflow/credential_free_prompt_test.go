@@ -2,19 +2,19 @@ package workflow
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestCredentialFreePromptEnvironment(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for prompt process coverage")
 	}
 	var output strings.Builder
@@ -48,12 +48,8 @@ func TestCredentialFreePromptEnvironment(t *testing.T) {
 	assert.NotContains(t, script, "Object.keys(process.env)")
 	assert.NotContains(t, script, "global.core =")
 	assert.NotContains(t, script, "global.context =")
-	harness := `process.env.NODE_OPTIONS = "--require=/nonexistent-injected-startup.cjs";
-process.env.NODE_PATH = "/nonexistent-injected-modules";
-const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-new AsyncFunction("core", "context", process.env.GH_AW_TEST_SCRIPT)({marker: "core"}, {marker: "context"})
-  .catch(error => { console.error(error); process.exitCode = 1; });`
-	command := exec.Command(node, "-e", harness)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "credential_free_prompt_credential_free_prompt_environment.cjs"))
+
 	command.Env = append(os.Environ(),
 		"GITHUB_TOKEN=synthetic-token", "GH_TOKEN=synthetic-token", "INPUT_GITHUB-TOKEN=synthetic-token",
 		"ACTIONS_RUNTIME_TOKEN=synthetic-token", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=synthetic-token",
@@ -62,6 +58,7 @@ new AsyncFunction("core", "context", process.env.GH_AW_TEST_SCRIPT)({marker: "co
 		"NODE_OPTIONS=", "NODE_PATH=")
 	for key, value := range step.Env {
 		if key == "GH_AW_ACTIONS_DIR" {
+			var err error
 			value, err = filepath.Abs("../../actions/setup/js")
 			require.NoError(t, err)
 		}

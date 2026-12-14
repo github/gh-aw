@@ -44,10 +44,13 @@ func linearMutationResponse(name string) map[string]any {
 }
 
 func TestLinearConnectorSafeOutputs(t *testing.T) {
+	t.Parallel()
+
 	plan := linearPlan(t)
 	spec := loadLinear(t)
 	for _, name := range []string{"create-issue", "update-issue", "add-comment"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			args := linearOutputArguments(name)
 			calls := 0
 			transport := linearTransport(func(request *http.Request) (*http.Response, error) {
@@ -89,10 +92,13 @@ func TestLinearConnectorSafeOutputs(t *testing.T) {
 }
 
 func TestLinearConnectorMutationResponseFailures(t *testing.T) {
+	t.Parallel()
+
 	plan := linearPlan(t)
 	for _, name := range []string{"create-issue", "update-issue", "add-comment"} {
 		for _, failure := range []string{"false success", "missing success", "missing id", "missing entity", "wrong target", "GraphQL partial failure", "network failure"} {
 			t.Run(name+"/"+failure, func(t *testing.T) {
+				t.Parallel()
 				response := linearMutationResponse(name)
 				root, entity := "issueUpdate", "issue"
 				if name == "create-issue" {
@@ -146,6 +152,8 @@ func TestLinearConnectorMutationResponseFailures(t *testing.T) {
 }
 
 func TestLinearConnectorDeniesBeforeCredentials(t *testing.T) {
+	t.Parallel()
+
 	plan := linearPlan(t)
 	secretCalls, requests := 0, 0
 	runtime := connectors.Runtime{
@@ -199,10 +207,13 @@ func TestLinearConnectorDeniesBeforeCredentials(t *testing.T) {
 }
 
 func TestLinearConnectorResolution(t *testing.T) {
+	t.Parallel()
+
 	plan := linearPlan(t)
 	for _, kind := range []string{"team", "project"} {
 		for _, outcome := range []string{"unique", "missing", "ambiguous", "out-of-scope"} {
 			t.Run(kind+"/"+outcome, func(t *testing.T) {
+				t.Parallel()
 				field, input, value, id := "teams", "team-key", "ENG", linearTeam
 				if kind == "project" {
 					field, input, value, id = "projects", "project-slug", "abcdef123456", linearProject

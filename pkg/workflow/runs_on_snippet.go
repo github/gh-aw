@@ -120,6 +120,18 @@ func normalizeRunsOnSnippet(value string) string {
 	return ensureRunsOnContinuationIndent(snippet)
 }
 
+// parseRunsOnSnippetValue decodes the YAML value inside a rendered "runs-on: ..." snippet.
+func parseRunsOnSnippetValue(runsOn string) any {
+	if strings.TrimSpace(runsOn) == "" {
+		return nil
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(runsOn), &parsed); err != nil {
+		return nil
+	}
+	return parsed["runs-on"]
+}
+
 func ensureRunsOnContinuationIndent(snippet string) string {
 	lines := strings.Split(snippet, "\n")
 	if len(lines) <= 1 {

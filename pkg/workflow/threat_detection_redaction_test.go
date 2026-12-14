@@ -5,13 +5,16 @@ package workflow
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,11 +22,10 @@ import (
 
 func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 	for _, external := range []bool{false, true} {
-		for _, topology := range []RunnerTopology{"", RunnerTopologyArcDind} {
+		for _, topology := range []runner.Topology{"", runner.TopologyArcDind} {
 			t.Run(map[bool]string{false: "flag=false", true: "flag=true"}[external]+"/"+string(topology), func(t *testing.T) {
 				data := &WorkflowData{
 					AI:               "copilot",
-					Features:         map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
 					Env:              "env:\n  PRIVATE: ${{ secrets.ARBITRARY_SECRET }}",
 					FrontmatterYAML:  "${{ secrets.FRONTMATTER_ONLY_SECRET }}",
 					MarkdownContent:  "${{ secrets.PROMPT_SECRET }}",
@@ -31,10 +33,13 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 						PostSteps: []any{map[string]any{"name": "Late detection output", "run": "echo output"}},
 					}},
-					SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+					Slices: FeatureSlices{
+						WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}},
+						Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}},
+					},
 				}
 				if topology != "" {
-					data.RunnerConfig = &RunnerConfig{Topology: topology}
+					data.Slices.Runner = runner.Config{Topology: topology}
 				}
 				content := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
 				var parsed struct {
@@ -230,7 +235,7 @@ func TestDetectionRedactionSameEngineInheritedSecret(t *testing.T) {
 				ID:  "copilot",
 				Env: map[string]string{"COPILOT_GITHUB_TOKEN": "${{ secrets.INHERITED_ENGINE_SECRET }}"},
 			},
-			Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
+			Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
 		steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
@@ -242,31 +247,14 @@ func TestDetectionRedactionSameEngineInheritedSecret(t *testing.T) {
 }
 
 func TestDetectionRedactionInlineSkipConclusion(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required to verify the inline no-output conclusion")
 	}
 	// Loading is allowed, but a no-output conclusion must not read any payload.
-	script := `
-const { main } = require('../../actions/setup/js/parse_threat_detection_results.cjs');
-const assert = require('node:assert/strict');
-require('node:fs').readFileSync = () => { throw new Error('unexpected payload read'); };
-const outputs = {};
-global.core = {
-  info() {}, exportVariable() {},
-  error(message) { throw new Error(message); },
-  setFailed(message) { throw new Error(message); },
-  setOutput(name, value) { outputs[name] = value; },
-};
-main().then(() => {
-  assert.equal(outputs.conclusion, 'skipped');
-  assert.equal(outputs.success, 'true');
-  assert.equal(outputs.reason, '');
-}).catch(error => { console.error(error); process.exitCode = 1; });
-`
 	for _, warnMode := range []string{"false", "true"} {
 		t.Run("warn="+warnMode, func(t *testing.T) {
-			cmd := exec.Command(node, "-e", script)
+			cmd := nodejstest.Command(t, nodejstest.Fixture(t, "threat_detection_redaction_detection_redaction_inline_skip_conclusion.cjs"))
+
 			cmd.Env = append(os.Environ(), "RUN_DETECTION=false", "GH_AW_DETECTION_CONTINUE_ON_ERROR="+warnMode)
 			output, err := cmd.CombinedOutput()
 			require.NoError(t, err, "%s", output)

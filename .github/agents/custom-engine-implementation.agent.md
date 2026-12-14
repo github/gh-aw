@@ -52,8 +52,7 @@ WorkflowExecutor (compilation - required)
 MCPConfigProvider (MCP servers - optional)
 └── RenderMCPConfig()
 
-LogParser (log analysis - optional)
-├── ParseLogMetrics()
+LogParser (workflow log-parser script metadata - optional)
 ├── GetLogParserScriptId()
 └── GetLogFileForParsing()
 
@@ -506,21 +505,15 @@ func (e *MyEngine) renderCacheMemoryMCPConfig(yaml *strings.Builder, isLast bool
 
 ### Step 6: Implement Log Parsing (Optional)
 
-```go
-func (e *MyEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
-    myEngineLog.Printf("Parsing log metrics: log_size=%d bytes", len(logContent))
-    
-    var metrics LogMetrics
-    lines := strings.Split(logContent, "\n")
-    
-    for _, line := range lines {
-        // Parse engine-specific log format
-        // Extract: turns, token usage, tool calls, errors
-    }
-    
-    return metrics
-}
+For native metrics in `gh aw audit` and `gh aw logs`, implement a package-level
+`Decoder` in `pkg/agentlogs`, add it to the built-in decoder map in
+`pkg/agentlogs/decoder.go` under the exact engine ID, and test it with native log
+fixtures. Do not add a metrics method to the compiler engine.
 
+For JavaScript log parsing in generated workflows, provide script metadata
+separately on the compiler engine:
+
+```go
 func (e *MyEngine) GetLogParserScriptId() string {
     return "parse_my_engine_log"
 }

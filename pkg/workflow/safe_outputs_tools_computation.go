@@ -14,11 +14,11 @@ func computeEnabledToolNames(data *WorkflowData) map[string]struct {
 	enabledTools := make(map[string]struct {
 	})
 	if data.SafeOutputs == nil {
-		if data.LedgerConfig != nil && data.LedgerConfig.Enabled() {
-			if data.LedgerConfig.hasGeneralAppendTool() {
+		if data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled() {
+			if data.Slices.Memory.Ledger.HasGeneralAppendTool() {
 				enabledTools["ledger_append"] = struct{}{}
 			}
-			if len(data.LedgerConfig.compactionEnabledLedgers()) > 0 {
+			if len(data.Slices.Memory.Ledger.CompactionEnabledLedgers()) > 0 {
 				enabledTools[ledgerRequestCompactionHandlerKey] = struct{}{}
 			}
 		}
@@ -63,13 +63,10 @@ func computeEnabledToolNames(data *WorkflowData) map[string]struct {
 		enabledTools["close_pull_request"] = struct {
 		}{}
 	}
-	if data.SafeOutputs.MarkPullRequestAsReadyForReview != nil {
-		enabledTools["mark_pull_request_as_ready_for_review"] = struct {
-		}{}
-	}
-	if data.SafeOutputs.ApproveWorkflowRun != nil {
-		enabledTools["approve_workflow_run"] = struct {
-		}{}
+	for _, handler := range typedSafeOutputHandlers {
+		if handler.typed.base(data.SafeOutputs) != nil {
+			enabledTools[handler.ToolName] = struct{}{}
+		}
 	}
 	if data.SafeOutputs.DismissPullRequestReview != nil {
 		enabledTools["dismiss_pull_request_review"] = struct {
@@ -222,15 +219,15 @@ func computeEnabledToolNames(data *WorkflowData) map[string]struct {
 	}
 
 	// Add push_repo_memory tool if repo-memory is configured
-	if data.RepoMemoryConfig != nil && len(data.RepoMemoryConfig.Memories) > 0 {
+	if data.Slices.Memory.Repo != nil && len(data.Slices.Memory.Repo.Memories) > 0 {
 		enabledTools["push_repo_memory"] = struct {
 		}{}
 	}
-	if data.LedgerConfig != nil && data.LedgerConfig.Enabled() {
-		if data.LedgerConfig.hasGeneralAppendTool() {
+	if data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled() {
+		if data.Slices.Memory.Ledger.HasGeneralAppendTool() {
 			enabledTools["ledger_append"] = struct{}{}
 		}
-		if len(data.LedgerConfig.compactionEnabledLedgers()) > 0 {
+		if len(data.Slices.Memory.Ledger.CompactionEnabledLedgers()) > 0 {
 			enabledTools[ledgerRequestCompactionHandlerKey] = struct{}{}
 		}
 	}

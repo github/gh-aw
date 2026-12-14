@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -172,16 +172,13 @@ func nativeTrajRefDefinitions() []graderRunDefinition {
 }
 
 func TestNativeTrajectoryReferenceGradersMatchJavaScript(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
-	flag, err := graderNodePermissionFlag(t.Context(), node)
-	require.NoError(t, err)
 
 	fixtures := nativeTrajRefFixtures(t)
 	definitions := nativeTrajRefDefinitions()
-	jsResults := runJavaScriptBuiltinGraders(t, node, flag, fixtures, definitions)
+	jsResults := runJavaScriptBuiltinGraders(t, fixtures, definitions)
 	for i, fixture := range fixtures {
 		t.Run(fixture.name, func(t *testing.T) {
 			for j, definition := range definitions {
@@ -223,6 +220,64 @@ func TestNativeTrajectoryReferenceGradersMatchJavaScript(t *testing.T) {
 	}
 }
 
+func TestNativeTrajectoryNdtwProductionMatchesJavaScriptForFmaSensitiveInput(t *testing.T) {
+	if _, err := nodejs.Executable(); err != nil {
+		t.Skip("node unavailable")
+	}
+
+	var referenceLength, distance int
+	foundSensitiveInput := false
+	for length := 1; length <= 97 && !foundSensitiveInput; length++ {
+		for candidateDistance := 0; candidateDistance <= 3*length+5; candidateDistance++ {
+			input := -float64(candidateDistance) / float64(length)
+			if math.Float64bits(nativeTrajRefFdlibmExp(input, true)) != math.Float64bits(nativeTrajRefFdlibmExp(input, false)) {
+				referenceLength, distance = length, candidateDistance
+				foundSensitiveInput = true
+				break
+			}
+		}
+	}
+	require.True(t, foundSensitiveInput, "expected an exp input where fused and non-fused results differ")
+
+	referenceStates := make([]any, referenceLength)
+	for index := range referenceStates {
+		referenceStates[index] = "a"
+	}
+	observedLength := max(referenceLength, distance)
+	observedStates := make([]any, observedLength)
+	for index := range observedStates {
+		observedStates[index] = "a"
+		if distance > referenceLength || index < distance {
+			observedStates[index] = "b"
+		}
+	}
+	events := make([]any, len(observedStates))
+	for index, state := range observedStates {
+		events[index] = map[string]any{"kind": "state_change", "ref": state}
+	}
+	fixture := nativeGraderParityFixture{
+		name:    "fma-sensitive-ndtw",
+		session: nativeTrajRefSession(t, map[string]any{"reference": map[string]any{"states": referenceStates}, "events": events}),
+	}
+	definition := graderRunDefinition{ID: "trajectory-ndtw", Source: "builtin"}
+	expected := runJavaScriptBuiltinGraders(t, []nativeGraderParityFixture{fixture}, []graderRunDefinition{definition})
+	var oracle struct {
+		Value   *float64 `json:"value"`
+		Details string   `json:"details"`
+	}
+	require.NoError(t, json.Unmarshal(expected[0][0], &oracle))
+	require.NotNil(t, oracle.Value)
+	require.Equal(t, fmt.Sprintf("referenceStates=%d observedStates=%d dtwDistance=%d", referenceLength, observedLength, distance), oracle.Details)
+
+	actual, err := gradeNativeTrajectoryReference(definition, json.RawMessage(fixture.session))
+	require.NoError(t, err)
+	value, ok := actual["value"].(float64)
+	require.True(t, ok)
+	require.Equal(t, math.Float64bits(*oracle.Value), math.Float64bits(value),
+		"production trajectory-ndtw must match the V8 oracle for DTW distance %d and reference length %d", distance, referenceLength)
+	require.Equal(t, oracle.Details, actual["details"])
+}
+
 func TestNativeTrajectoryReferenceRejectsInvalidSession(t *testing.T) {
 	for _, payload := range []string{`{}`, `[{"type":"x","data":{}}]`, `[`} {
 		_, err := gradeNativeTrajectoryReference(graderRunDefinition{ID: "grounding-accuracy", Source: "builtin"}, json.RawMessage(payload))
@@ -233,8 +288,7 @@ func TestNativeTrajectoryReferenceRejectsInvalidSession(t *testing.T) {
 }
 
 func TestNativeTrajectoryReferenceExpMatchesJavaScript(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node unavailable")
 	}
 	var inputs []float64
@@ -246,8 +300,7 @@ func TestNativeTrajectoryReferenceExpMatchesJavaScript(t *testing.T) {
 	inputs = append(inputs, -0.3, 0.2, -1e-9, -700, -745.5, -800, 1, 709, 710, math.Copysign(0, -1))
 	encoded, err := json.Marshal(inputs)
 	require.NoError(t, err)
-	script := `const xs = JSON.parse(require("node:fs").readFileSync(0, "utf8")); const b = new DataView(new ArrayBuffer(8)); process.stdout.write(JSON.stringify({v8: process.versions.v8, bits: xs.map(x => { b.setFloat64(0, Math.exp(x)); return b.getBigUint64(0).toString(); })}));`
-	command := exec.Command(node, "--eval", script)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "graders_native_trajectory_reference_native_trajectory_reference_exp_matches_java_script.cjs"))
 	command.Stdin = strings.NewReader(string(encoded))
 	output, err := command.Output()
 	require.NoError(t, err)
@@ -257,21 +310,11 @@ func TestNativeTrajectoryReferenceExpMatchesJavaScript(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(output, &oracle))
 	require.Len(t, oracle.Bits, len(inputs))
-	// Production runners are x86-64, where V8's fdlibm exp is not FMA-contracted.
-	// Clang contracts it to FMA on arm64, so compare against that variant there.
-	fused := runtime.GOARCH == "arm64"
 	for index, input := range inputs {
 		expected, err := strconv.ParseUint(oracle.Bits[index], 10, 64)
 		require.NoError(t, err)
-		require.Equal(t, expected, math.Float64bits(nativeTrajRefFdlibmExp(input, fused)), "exp(%v) on V8 %s", input, oracle.V8)
+		require.Equal(t, expected, math.Float64bits(nativeTrajRefExp(input)), "exp(%v) on V8 %s", input, oracle.V8)
 	}
-	mismatches := 0
-	for _, input := range inputs {
-		if nativeTrajRefFdlibmExp(input, true) != nativeTrajRefExp(input) {
-			mismatches++
-		}
-	}
-	t.Logf("FMA-contracted and production exp differ on %d of %d inputs", mismatches, len(inputs))
 }
 
 func TestNativeTrajectoryReferenceToFixed2(t *testing.T) {

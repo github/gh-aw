@@ -447,12 +447,16 @@ func TestComputeAllowedDomainsForSanitization(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a compiler and workflow data
 			compiler := NewCompiler()
+			var networkCfg NetworkPermissions
+			if tt.networkPerms != nil {
+				networkCfg = *tt.networkPerms
+			}
 			data := &WorkflowData{
 				EngineConfig: &EngineConfig{
 					ID:        tt.engineID,
 					APITarget: tt.apiTarget,
 				},
-				NetworkPermissions: tt.networkPerms,
+				Slices: FeatureSlices{Network: networkCfg},
 			}
 
 			// Call the function

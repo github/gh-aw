@@ -125,12 +125,12 @@ func runPostProcessingForDirectory(
 		} else if err := generateWorkQueueDispatcherWorkflowsWrapper(ctx, compiler, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo, config.RequireSelfHostedRunners); err != nil {
 			return err
 		}
-		if err := generateWorkQueueEventWorkflowWrapper(ctx, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {
+		if err := generateWorkQueueEventWorkflowWrapper(ctx, compiler, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {
 			if config.Strict {
 				return err
 			}
 		}
-		if err := generateCentralSlashCommandWorkflowWrapper(ctx, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {
+		if err := generateCentralSlashCommandWorkflowWrapper(ctx, compiler, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {
 			if config.Strict {
 				return err
 			}

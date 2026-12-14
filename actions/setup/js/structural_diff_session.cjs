@@ -5,7 +5,7 @@ const path = require("node:path");
 const { isDeepStrictEqual } = require("node:util");
 const { readBoundedRegularFile } = require("./validate_recovery_envelopes.cjs");
 const { collectArtifactSecretValues, redactManifestValue } = require("./safe_output_manifest.cjs");
-const { MAX_ARTIFACT_BYTES, MAX_FILES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, MAX_GROUPS } = require("./structural_diff_limits.cjs");
+const { MAX_ARTIFACT_BYTES, MAX_FILES, MAX_EDITS_PER_FILE, MAX_PUBLISHED_EDITS, MAX_GROUPS, MAX_CROSS_RUN_ARTIFACT_BYTES, CROSS_RUN_FINGERPRINT_VERSION } = require("./structural_diff_limits.cjs");
 
 /** @typedef {import("./types/agent_session").SessionEvent} SessionEvent */
 /** @typedef {import("./types/unified_session").StructuralDiffCoverageData} StructuralDiffCoverageData */
@@ -18,6 +18,7 @@ const GROUP = "sdiff.group";
 const COVERAGE = "sdiff.coverage";
 const PATH_ID = /^p1:[a-f0-9]{64}(?![\s\S])/;
 const FINGERPRINT = /^s1:[a-f0-9]{64}(?![\s\S])/;
+const SHA256 = /^[a-f0-9]{64}(?![\s\S])/;
 /** @type {readonly import("./types/unified_session").StructuralDiffOperation[]} */
 const OPERATIONS = ["added", "deleted", "modified"];
 /** @type {readonly import("./types/unified_session").StructuralDiffObservationData["mode"][]} */
@@ -66,9 +67,10 @@ function projectFeatureCounts(source) {
  * The analysis artifact keeps descriptive keys; only the session wire format is compact.
  * @param {unknown} source
  * @param {boolean} compact
+ * @param {boolean} allowCrossRun
  * @returns {import("./types/unified_session").StructuralDiffObservationData | undefined}
  */
-function projectObservation(source, compact) {
+function projectObservation(source, compact, allowCrossRun) {
   if (!isRecord(source)) return undefined;
   const { pathId, mode, edits } = source;
   const change = source[compact ? "op" : "change"];
@@ -98,7 +100,14 @@ function projectObservation(source, compact) {
     const projectedOperation = OPERATIONS.find(candidate => candidate === operation);
     if (!projectedOperation || !matches(FINGERPRINT, fingerprint) || !Array.isArray(evidence) || evidence.length > FEATURES.length || new Set(evidence).size !== evidence.length || !evidence.every(feature => FEATURES.includes(feature)))
       return undefined;
-    projectedEdits.push({ op: projectedOperation, fp: fingerprint, ev: [...evidence] });
+    const projectedEdit = { op: projectedOperation, fp: fingerprint, ev: [...evidence] };
+    const crossRun = edit[compact ? "xfp" : "crossRunFingerprint"];
+    if (crossRun !== undefined) {
+      if (!allowCrossRun || projectedMode === "textual" || !evidence.length || !isRecord(crossRun) || crossRun.version !== CROSS_RUN_FINGERPRINT_VERSION || !matches(SHA256, crossRun.sha256)) return undefined;
+      projectedEdits.push({ ...projectedEdit, xfp: { version: CROSS_RUN_FINGERPRINT_VERSION, sha256: crossRun.sha256 } });
+    } else {
+      projectedEdits.push(projectedEdit);
+    }
   }
   return { pathId, op: projectedChange, mode: projectedMode, fp: fingerprint, edits: projectedEdits, omitted: omittedEdits };
 }
@@ -163,7 +172,7 @@ function projectCoverage(source) {
 function projectStructuralDiffEvent(type, data) {
   switch (type) {
     case OBSERVATION:
-      return projectObservation(data, true);
+      return projectObservation(data, true, true);
     case GROUP:
       return projectGroup(data, true);
     case COVERAGE:
@@ -173,8 +182,8 @@ function projectStructuralDiffEvent(type, data) {
   }
 }
 
-/** @param {unknown} source @returns {SessionEvent[] | undefined} */
-function projectArtifact(source) {
+/** @param {unknown} source @param {boolean} allowCrossRun @returns {SessionEvent[] | undefined} */
+function projectArtifact(source, allowCrossRun) {
   const result = projectCoverage(source);
   if (!isRecord(source) || !result || !("summary" in result)) return undefined;
   const { summary } = result;
@@ -196,7 +205,7 @@ function projectArtifact(source) {
   const filesByMode = { structural: 0, mixed: 0, textual: 0, unavailable: 0 };
   let remainingEdits = MAX_PUBLISHED_EDITS;
   for (const observation of observations) {
-    const data = projectObservation(observation, false);
+    const data = projectObservation(observation, false, allowCrossRun);
     if (!data || paths.has(data.pathId) || data.edits.length > remainingEdits) return undefined;
     remainingEdits -= data.edits.length;
     paths.add(data.pathId);
@@ -229,9 +238,10 @@ function projectArtifact(source) {
  * @param {string | undefined} directory
  * @param {string[]} maskedValues
  * @param {(reason: string) => void} warn
+ * @param {boolean} [allowCrossRun]
  * @returns {SessionEvent[]}
  */
-function collectStructuralDiffEvents(directory, maskedValues, warn) {
+function collectStructuralDiffEvents(directory, maskedValues, warn, allowCrossRun = false) {
   /** @param {UnavailableReason} reason @returns {SessionEvent[]} */
   const unavailable = reason => {
     warn(reason);
@@ -243,8 +253,8 @@ function collectStructuralDiffEvents(directory, maskedValues, warn) {
   try {
     if (!fs.lstatSync(directory).isDirectory()) return unavailable("invalid_artifact");
     fs.lstatSync(file);
-    const text = readBoundedRegularFile(file, MAX_ARTIFACT_BYTES);
-    if (text !== null) events = projectArtifact(JSON.parse(text));
+    const text = readBoundedRegularFile(file, allowCrossRun ? MAX_CROSS_RUN_ARTIFACT_BYTES : MAX_ARTIFACT_BYTES);
+    if (text !== null) events = projectArtifact(JSON.parse(text), allowCrossRun);
   } catch (error) {
     return unavailable(error instanceof Error && "code" in error && error.code === "ENOENT" ? "missing_artifact" : "invalid_artifact");
   }

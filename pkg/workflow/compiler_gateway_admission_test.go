@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -132,12 +133,14 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 			compiler.jobManager = NewJobManager()
 			data := &WorkflowData{
 				Name: "configured", WorkflowID: "configured",
-				FrontmatterHash:      strings.Repeat("a", 64),
-				WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}},
-				ParsedFrontmatter: &FrontmatterConfig{
-					Observability: &ObservabilityConfig{OTLP: &OTLPConfig{
-						GitHubApp: &OTLPGitHubAppConfig{Audience: "https://example.com/collector"},
-					}},
+				FrontmatterHash: strings.Repeat("a", 64),
+				Connectors:      ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
+				Slices: FeatureSlices{
+					Observability: observability.Resolved{
+						State:     observability.StateConfigured,
+						Endpoints: []observability.ResolvedEndpoint{{URL: "https://example.com/collector"}},
+						GitHubApp: &observability.GitHubAppAuth{Audience: "https://example.com/collector"},
+					},
 				},
 			}
 
@@ -162,8 +165,8 @@ func TestGatewayAdmissionSetupDoesNotMintOtherCredentials(t *testing.T) {
 func TestGatewayAdmissionRequiresCompiledFrontmatterHash(t *testing.T) {
 	compiler := newWebhookCompiler()
 	err := compiler.addGatewayAdmissionJob(&WorkflowData{
-		WorkflowID:           "missing-hash",
-		WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}},
+		WorkflowID: "missing-hash",
+		Connectors: ConnectorState{WebhookSubscriptions: []WebhookSubscription{{Event: "projects_v2_item"}}},
 	})
 	require.ErrorContains(t, err, "compiler-generated frontmatter hash")
 }

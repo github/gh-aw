@@ -1,7 +1,7 @@
 ---
 private: true
 emoji: "🧭"
-description: Smoke Copilot SDK model routing with a cross-family declared sub-agent and deterministic runner and proxy evidence checks
+description: Smoke Copilot SDK model routing with pinned, routed, and auto inline sub-agents and deterministic runner and proxy evidence checks
 on:
   schedule: every 2 days
   workflow_dispatch:
@@ -62,30 +62,36 @@ post-steps:
           allowedModels: ["gpt-5.6-luna"],
           mainEndpoint: "/responses",
           expectedSelectionSource: "router",
-          subAgents: [{ name: "haiku-whoami", model: "claude-haiku-4.5", endpoint: "/chat/completions" }],
+          subAgents: [
+            { name: "haiku-whoami", model: "claude-haiku-4.5", endpoint: "/chat/completions" },
+            { name: "economy-whoami", routed: true, configuredModel: "router/economy", expectedSelectionSource: "router" },
+            { name: "auto-whoami", routed: true, configuredModel: "auto", expectedSelectionSource: "router" },
+          ],
           requireDeclaredAgentNames: true,
           expectModelInventory: true,
           copilotInventory: true,
-          resolutionRoles: [],
+          resolutionRoles: ["haiku-whoami"],
         });
 ---
 
-# Smoke Test: Copilot SDK Model Routing With a Sub-Agent
+# Smoke Test: Copilot SDK Model Routing With Sub-Agents
 
 This run checks model routing and sub-agent delegation, not the task. Keep output short.
 
 ## Tasks
 
-1. Call the `haiku-whoami` agent once with the `task` tool, setting both `agent_type` and `name` to `haiku-whoami` and `mode` to `sync`:
-   `{"description":"Ask haiku-whoami","prompt":"who am i?","agent_type":"haiku-whoami","name":"haiku-whoami","mode":"sync"}`
-   If the tool returns an error, fix the arguments to match the call above and retry exactly once.
-2. Do not answer on its behalf, and do not call any other agent.
+1. Call each declared sub-agent once with the `task` tool, sequentially, setting both `agent_type` and `name` to the agent name and `mode` to `sync`:
+   - `{"description":"Ask haiku-whoami","prompt":"who am i?","agent_type":"haiku-whoami","name":"haiku-whoami","mode":"sync"}`
+   - `{"description":"Ask economy-whoami","prompt":"who am i?","agent_type":"economy-whoami","name":"economy-whoami","mode":"sync"}`
+   - `{"description":"Ask auto-whoami","prompt":"who am i?","agent_type":"auto-whoami","name":"auto-whoami","mode":"sync"}`
+   If a call returns an error, fix the arguments to match the call above and retry that call exactly once.
+2. Do not answer on behalf of any sub-agent, and do not call any other agent.
 3. Do not make other tool calls except the issue below.
 
 ## Output
 
 Create an issue titled **"Smoke Test: Copilot SDK Routed - ${{ github.run_id }}"** with:
-- The `haiku-whoami` response, or the error if delegation failed.
+- One line per sub-agent (`haiku-whoami`, `economy-whoami`, `auto-whoami`): its response, or the error if delegation failed.
 - Run URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 The routing and sub-agent verdict comes from the post-step, which checks runner- and proxy-written evidence, not this report.
@@ -98,5 +104,27 @@ model: claude-haiku-4.5
 When asked `who am i?`, reply with exactly:
 
 `haiku-whoami`
+
+No extra words, punctuation, or formatting.
+
+## agent: `economy-whoami`
+---
+description: Returns a fixed reply for router/economy sub-agent smoke testing
+model: router/economy
+---
+When asked `who am i?`, reply with exactly:
+
+`economy-whoami`
+
+No extra words, punctuation, or formatting.
+
+## agent: `auto-whoami`
+---
+description: Returns a fixed reply for unified auto sub-agent smoke testing
+model: auto
+---
+When asked `who am i?`, reply with exactly:
+
+`auto-whoami`
 
 No extra words, punctuation, or formatting.

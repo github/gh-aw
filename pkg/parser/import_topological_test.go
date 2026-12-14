@@ -5,7 +5,6 @@ package parser_test
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
@@ -504,6 +503,8 @@ tools:
 func TestImportedStepFieldsFollowDependencyOrder(t *testing.T) {
 	files := map[string]string{
 		"shared/base.md": `---
+pre-steps:
+  - name: PRESTEP-BASE
 steps:
   - name: STEP-BASE
 pre-agent-steps:
@@ -514,6 +515,8 @@ post-steps:
 		"shared/a.md": `---
 imports:
   - base.md
+pre-steps:
+  - name: PRESTEP-A
 steps:
   - name: STEP-A
 pre-agent-steps:
@@ -525,6 +528,8 @@ max-turns: 10
 		"shared/b.md": `---
 imports:
   - base.md
+pre-steps:
+  - name: PRESTEP-B
 steps:
   - name: STEP-B
 pre-agent-steps:
@@ -538,22 +543,25 @@ max-turns: 20
 		name          string
 		imports       []string
 		expectedFiles []string
+		expectedBFS   []string
 		expectedNames []string
-		expectedMax   string
+		expectedMax   int
 	}{
 		{
 			name:          "diamond preserves sibling declaration order",
 			imports:       []string{"shared/a.md", "shared/b.md"},
 			expectedFiles: []string{"shared/base.md", "shared/a.md", "shared/b.md"},
+			expectedBFS:   []string{"A", "B", "BASE"},
 			expectedNames: []string{"BASE", "A", "B"},
-			expectedMax:   "10",
+			expectedMax:   10,
 		},
 		{
 			name:          "reversed diamond preserves sibling declaration order",
 			imports:       []string{"shared/b.md", "shared/a.md"},
 			expectedFiles: []string{"shared/base.md", "shared/b.md", "shared/a.md"},
+			expectedBFS:   []string{"B", "A", "BASE"},
 			expectedNames: []string{"BASE", "B", "A"},
-			expectedMax:   "20",
+			expectedMax:   20,
 		},
 	}
 
@@ -570,10 +578,19 @@ max-turns: 20
 				map[string]any{"imports": tt.imports}, tempDir, nil, "", "")
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedFiles, result.ImportedFiles)
-			assert.Equal(t, tt.expectedMax, result.MergedMaxTurns, "scalar precedence must remain discovery-order first-wins")
-			assertNamesInOrder(t, result.MergedSteps, "STEP-", tt.expectedNames)
-			assertNamesInOrder(t, result.MergedPreAgentSteps, "PRE-", tt.expectedNames)
-			assertNamesInOrder(t, result.MergedPostSteps, "POST-", tt.expectedNames)
+			var firstMaxTurns any
+			for _, imp := range result.Frontmatters {
+				if v, ok := imp.Frontmatter["max-turns"]; ok {
+					firstMaxTurns = v
+					break
+				}
+			}
+			assert.EqualValues(t, tt.expectedMax, firstMaxTurns, "Frontmatters must preserve discovery-order first-wins")
+			assertStepNamesInOrder(t, result.Frontmatters, "pre-steps", "PRESTEP-", tt.expectedBFS)
+			ordered := result.FrontmattersInDependencyOrder()
+			assertStepNamesInOrder(t, ordered, "steps", "STEP-", tt.expectedNames)
+			assertStepNamesInOrder(t, ordered, "pre-agent-steps", "PRE-", tt.expectedNames)
+			assertStepNamesInOrder(t, ordered, "post-steps", "POST-", tt.expectedNames)
 		})
 	}
 }
@@ -599,12 +616,18 @@ steps:
 	importedA, err := parser.ProcessImportsFromFrontmatterWithSource(
 		map[string]any{"imports": []string{"a.md"}}, tempDir, nil, "", "")
 	require.NoError(t, err)
-	assertNamesInOrder(t, importedA.MergedSteps, "STEP-", []string{"B", "A"})
+	assertStepNamesInOrder(t, importedA.FrontmattersInDependencyOrder(), "steps", "STEP-", []string{"B", "A"})
 
 	rootA, err := parser.ProcessImportsFromFrontmatterWithSource(
 		map[string]any{"imports": []string{"b.md"}}, tempDir, nil, "", "")
 	require.NoError(t, err)
-	assertNamesInOrder(t, rootA.MergedSteps+"\n"+files["a.md"], "STEP-", []string{"B", "A"})
+	rootParsed, err := parser.ExtractFrontmatterFromContent(files["a.md"])
+	require.NoError(t, err)
+	combined := append(rootA.FrontmattersInDependencyOrder(), parser.ImportedFrontmatter{
+		Path:        "a.md",
+		Frontmatter: rootParsed.Frontmatter,
+	})
+	assertStepNamesInOrder(t, combined, "steps", "STEP-", []string{"B", "A"})
 }
 
 func TestUnrelatedImportedStepsPreserveDeclarationOrder(t *testing.T) {
@@ -621,15 +644,25 @@ func TestUnrelatedImportedStepsPreserveDeclarationOrder(t *testing.T) {
 		map[string]any{"imports": []string{"z.md", "a.md"}}, tempDir, nil, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"z.md", "a.md"}, result.ImportedFiles)
-	assertNamesInOrder(t, result.MergedSteps, "STEP-", []string{"Z", "A"})
+	assertStepNamesInOrder(t, result.FrontmattersInDependencyOrder(), "steps", "STEP-", []string{"Z", "A"})
 }
 
-func assertNamesInOrder(t *testing.T, content, prefix string, names []string) {
+func assertStepNamesInOrder(t *testing.T, frontmatters []parser.ImportedFrontmatter, section, prefix string, expected []string) {
 	t.Helper()
-	previous := -1
-	for _, name := range names {
-		current := strings.Index(content, "name: "+prefix+name+"\n")
-		assert.Greater(t, current, previous, "%s%s must follow the previous entry in %q", prefix, name, content)
-		previous = current
+	var got []string
+	for _, imp := range frontmatters {
+		steps, _ := imp.Frontmatter[section].([]any)
+		for _, raw := range steps {
+			if step, ok := raw.(map[string]any); ok {
+				if name, ok := step["name"].(string); ok {
+					got = append(got, name)
+				}
+			}
+		}
 	}
+	want := make([]string, len(expected))
+	for i, name := range expected {
+		want[i] = prefix + name
+	}
+	assert.Equal(t, want, got, "unexpected %s order", section)
 }

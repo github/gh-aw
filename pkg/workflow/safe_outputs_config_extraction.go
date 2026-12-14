@@ -9,8 +9,8 @@ package workflow
 // MCP tool schemas for Safe Outputs are managed through a hybrid approach:
 //
 // ### Static Schemas (30+ built-in safe output types)
-// Defined in: pkg/workflow/js/safe_outputs_tools.json
-// - Embedded at compile time via //go:embed directive in pkg/workflow/js.go
+// Defined in: actions/setup/js/safe_outputs_tools.json
+// - Embedded at compile time as setup.SafeOutputsTools
 // - Contains complete MCP tool definitions with inputSchema for all built-in types
 // - Examples: create_issue, create_pull_request, add_comment, update_project, etc.
 // - Accessed via GetSafeOutputsToolsJSON() function
@@ -54,7 +54,7 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 			authorizationAliasError := validateSafeOutputAuthorizationAliases(outputMap)
 			outputMap = normalizeMissingReportKeys(outputMap)
 			safeOutputsConfigLog.Printf("Processing safe-outputs configuration with %d top-level keys", len(outputMap))
-			config = &SafeOutputsConfig{}
+			config = &SafeOutputsConfig{authored: captureSafeOutputMergePresence(outputMap)}
 			config.Authorization, config.authorizationParseError = parseSafeOutputAuthorization(outputMap["authorization"])
 			if err := validateRawSafeOutputAuthorizations(outputMap); err != nil {
 				config.authorizationParseError = err
@@ -126,20 +126,11 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 				config.ClosePullRequests = closePullRequestsConfig
 			}
 
-			// Handle mark-pull-request-as-ready-for-review
-			markPRReadyConfig := c.parseMarkPullRequestAsReadyForReviewConfig(outputMap)
-			if markPRReadyConfig != nil {
-				config.MarkPullRequestAsReadyForReview = markPRReadyConfig
-			}
-
+			// Preserve the extraction order around the legacy advisory parsers.
+			c.decodeTypedSafeOutputs(config, outputMap, false)
 			config.CreateSecurityAdvisory = c.parseCreateSecurityAdvisoryConfig(outputMap)
 			config.AddSecurityAdvisoryComment = c.parseAddSecurityAdvisoryCommentConfig(outputMap)
-
-			// Handle approve-workflow-run
-			approveWorkflowRunConfig := c.parseApproveWorkflowRunConfig(outputMap)
-			if approveWorkflowRunConfig != nil {
-				config.ApproveWorkflowRun = approveWorkflowRunConfig
-			}
+			c.decodeTypedSafeOutputs(config, outputMap, true)
 
 			// Handle dismiss-pull-request-review (and dismiss-review alias)
 			dismissPRReviewConfig := c.parseDismissPullRequestReviewConfig(outputMap)
@@ -441,7 +432,7 @@ func (c *Compiler) extractSafeOutputsConfig(frontmatter map[string]any) *SafeOut
 	// Force-disable threat detection when samples replay is active: the replay driver
 	// emits synthetic outputs solely for deterministic end-to-end tests, and running
 	// an LLM-backed detection pass would defeat that determinism.
-	if config != nil && c.samplesEnabled(frontmatter) && config.ThreatDetection != nil {
+	if config != nil && c.useSamples && config.ThreatDetection != nil {
 		safeOutputsConfigLog.Print("Disabling threat-detection because samples replay is enabled")
 		config.ThreatDetection = nil
 	}

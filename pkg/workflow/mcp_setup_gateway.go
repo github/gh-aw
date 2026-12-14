@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 const mcpGatewayCustomEnvNamesVar = "GH_AW_MCP_GATEWAY_CUSTOM_ENV_NAMES"
@@ -30,7 +31,11 @@ var optionalPRHeadEnvVars = []string{
 	"GH_AW_PR_HEAD_REPO",
 }
 
-func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string) error { //nolint:largefunc // Existing setup generation preserves emitted step ordering.
+func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string) error {
+	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, safeOutputsInputEnvVars, actionPinServices{})
+}
+
+func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any, mcpTools []string, engine CodingAgentEngine, workflowData *WorkflowData, hasAgenticWorkflows bool, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error { //nolint:largefunc // Existing setup generation preserves emitted step ordering.
 	for _, name := range mcpTools {
 		config, ok := tools[name].(map[string]any)
 		if !ok {
@@ -55,7 +60,7 @@ func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpToo
 	yaml.WriteString("      - name: Start MCP Gateway\n")
 	yaml.WriteString("        id: start-mcp-gateway\n")
 	ensureDefaultMCPGatewayConfig(workflowData)
-	gatewayConfig := workflowData.SandboxConfig.MCP
+	gatewayConfig := workflowData.Slices.Sandbox.MCP
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
 	stepEnvVars := maps.Clone(mcpEnvVars)
 	stepEnvVars["DEBUG"] = mcpDebugEnv
@@ -103,6 +108,7 @@ func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpToo
 		tools:                   tools,
 		safeOutputsInputEnvVars: safeOutputsInputEnvVars,
 		customGatewayEnvNames:   customGatewayEnvNames,
+		actionPins:              pins,
 	})
 	yaml.WriteString("          MCP_GATEWAY_UID=$(id -u 2>/dev/null || echo '0')\n")
 	yaml.WriteString("          MCP_GATEWAY_GID=$(id -g 2>/dev/null || echo '0')\n")
@@ -114,7 +120,7 @@ func generateMCPGatewaySetup(yaml *strings.Builder, tools map[string]any, mcpToo
 	cmdWithExpandableVars := buildDockerCommandWithExpandableVars(containerCmd)
 	yaml.WriteString("          export MCP_GATEWAY_DOCKER_COMMAND=" + cmdWithExpandableVars + "\n")
 	yaml.WriteString("          \n")
-	return engine.RenderMCPConfig(yaml, tools, mcpTools, workflowData)
+	return renderEngineMCPConfigWithPins(engine, yaml, tools, mcpTools, workflowData, pins)
 }
 
 func writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpEnvVars map[string]string, safeOutputsInputEnvVars map[string]string, gatewayEnvVars map[string]string, customEnvVarNames []string, configuredAgentID string) {
@@ -208,14 +214,14 @@ func isReservedMCPGatewayEnvVar(name string) bool {
 	return strings.HasPrefix(name, mcpGatewayReservedEnvPrefix)
 }
 
-func resolveMCPGatewayValues(workflowData *WorkflowData, gatewayConfig *MCPGatewayRuntimeConfig) (int, string, string, string, int) {
+func resolveMCPGatewayValues(workflowData *WorkflowData, gatewayConfig *sandbox.MCPConfig) (int, string, string, string, int) {
 	port := gatewayConfig.Port
 	if port == 0 {
 		port = int(DefaultMCPGatewayPort)
 	}
 	domain := gatewayConfig.Domain
 	if domain == "" {
-		if workflowData.SandboxConfig.Agent != nil && workflowData.SandboxConfig.Agent.Disabled {
+		if workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled() {
 			domain = "localhost"
 		} else if isAWFNetworkIsolationEnabled(workflowData) {
 			domain = "awmg-mcpg"
@@ -238,7 +244,7 @@ func resolveMCPGatewayValues(workflowData *WorkflowData, gatewayConfig *MCPGatew
 type writeMCPGatewayExportsOptions struct {
 	engine               CodingAgentEngine
 	workflowData         *WorkflowData
-	gatewayConfig        *MCPGatewayRuntimeConfig
+	gatewayConfig        *sandbox.MCPConfig
 	tools                map[string]any
 	hasGitHub            bool
 	githubTool           map[string]any
@@ -391,7 +397,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 		yaml.WriteString("          } >> \"$GITHUB_ENV\"\n")
 	}
 	yaml.WriteString("          export GH_AW_ENGINE=\"" + engine.GetID() + "\"\n")
-	if len(workflowData.lspMCPExtensions) > 0 {
+	if workflowData.Slices.LSP.MCPEnabled() {
 		yaml.WriteString("          export GH_AW_MCP_GATEWAY_WARM_LSP=1\n")
 	}
 	if usesWebFetchMCPForEngine(engine, workflowData) {
@@ -424,7 +430,7 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 type buildMCPGatewayContainerCommandOptions struct {
 	engine                  CodingAgentEngine
 	workflowData            *WorkflowData
-	gatewayConfig           *MCPGatewayRuntimeConfig
+	gatewayConfig           *sandbox.MCPConfig
 	mcpEnvVars              map[string]string
 	payloadDir              string
 	payloadPathPrefix       string
@@ -433,6 +439,7 @@ type buildMCPGatewayContainerCommandOptions struct {
 	tools                   map[string]any
 	safeOutputsInputEnvVars map[string]string
 	customGatewayEnvNames   []string
+	actionPins              actionPinServices
 }
 
 func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions) string { //nolint:largefunc // Existing docker command assembly keeps flag ordering stable.
@@ -453,7 +460,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	} else {
 		containerImage += ":" + effectiveMCPGatewayVersion(workflowData)
 	}
-	containerImage = resolveContainerImage(containerImage, workflowData)
+	containerImage = resolveContainerImageWithPins(containerImage, workflowData, opts.actionPins)
 	var containerCmd strings.Builder
 	// Pre-size the builder to avoid reallocations. The base flags from
 	// appendMCPGatewayBaseEnvFlags alone write ~2KB of -e flags; allocating
@@ -614,7 +621,7 @@ func appendMCPGatewayBaseEnvFlags(containerCmd *strings.Builder, payloadPathPref
 // complete policy, so any host mount the compiler configures for a backend MCP
 // server must be reflected here or that server fails to register with a
 // "mount policy violation" error.
-func buildMCPGatewayAllowedMountRoots(tools map[string]any, gatewayConfig *MCPGatewayRuntimeConfig) string {
+func buildMCPGatewayAllowedMountRoots(tools map[string]any, gatewayConfig *sandbox.MCPConfig) string {
 	rootModes := make(map[string]string)
 	addRoot := func(path, mode string) {
 		if path == "" {
@@ -798,11 +805,11 @@ func appendMCPGatewayConditionalEnvFlags(containerCmd *strings.Builder, workflow
 	if hasGitHub && getGitHubType(githubTool) == GitHubMCPModeRemote && engine.GetID() == "copilot" {
 		containerCmd.WriteString(" -e GITHUB_PERSONAL_ACCESS_TOKEN")
 	}
-	if IsMCPScriptsEnabled(workflowData.MCPScripts) {
+	if workflowData.Slices.MCPScripts.Enabled() {
 		containerCmd.WriteString(" -e GH_AW_MCP_SCRIPTS_PORT")
 		containerCmd.WriteString(" -e GH_AW_MCP_SCRIPTS_API_KEY")
 	}
-	if workflowData.OTLPEndpoint != "" {
+	if observabilityPrimaryEndpoint(workflowData).URL != "" {
 		containerCmd.WriteString(" -e GITHUB_AW_OTEL_TRACE_ID")
 		containerCmd.WriteString(" -e GITHUB_AW_OTEL_PARENT_SPAN_ID")
 		// Pass OTEL_EXPORTER_OTLP_HEADERS as an env var so that auth credentials
@@ -882,11 +889,11 @@ func buildAddedGatewayEnvVarSet(workflowData *WorkflowData, customGatewayEnvName
 	if hasGitHub && getGitHubType(githubTool) == GitHubMCPModeRemote && engine.GetID() == "copilot" {
 		addedEnvVars["GITHUB_PERSONAL_ACCESS_TOKEN"] = struct{}{}
 	}
-	if IsMCPScriptsEnabled(workflowData.MCPScripts) {
+	if workflowData.Slices.MCPScripts.Enabled() {
 		addedEnvVars["GH_AW_MCP_SCRIPTS_PORT"] = struct{}{}
 		addedEnvVars["GH_AW_MCP_SCRIPTS_API_KEY"] = struct{}{}
 	}
-	if workflowData.OTLPEndpoint != "" {
+	if observabilityPrimaryEndpoint(workflowData).URL != "" {
 		addedEnvVars["GITHUB_AW_OTEL_TRACE_ID"] = struct{}{}
 		addedEnvVars["GITHUB_AW_OTEL_PARENT_SPAN_ID"] = struct{}{}
 		addedEnvVars["OTEL_EXPORTER_OTLP_HEADERS"] = struct{}{}

@@ -467,7 +467,7 @@ func (c *Compiler) buildSafeJobs(data *WorkflowData, threatDetectionEnabled bool
 					}
 
 					// Apply action pinning using type-safe version
-					pinnedStep, err := applyActionPinToTypedStep(typedStep, data)
+					pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 					if err != nil {
 						return nil, fmt.Errorf("failed to pin action for step in safe job %s: %w", normalizedJobName, err)
 					}
@@ -540,24 +540,6 @@ func safeJobUnstagedCondition(global, local *TemplatableBool) string {
 		}
 	}
 	return strings.Join(conditions, " && ")
-}
-
-// extractSafeJobsFromFrontmatter extracts safe-jobs configuration from frontmatter.
-// Only checks the safe-outputs.jobs location. The top-level "safe-jobs" syntax is NOT supported.
-func extractSafeJobsFromFrontmatter(frontmatter map[string]any) map[string]*SafeJobConfig {
-	// Check location: safe-outputs.jobs
-	if safeOutputs, exists := frontmatter["safe-outputs"]; exists {
-		if safeOutputsMap, ok := safeOutputs.(map[string]any); ok {
-			if jobs, exists := safeOutputsMap["jobs"]; exists {
-				if jobsMap, ok := jobs.(map[string]any); ok {
-					c := NewCompiler() // Create a temporary compiler instance for parsing
-					return c.parseSafeJobsConfig(jobsMap)
-				}
-			}
-		}
-	}
-
-	return make(map[string]*SafeJobConfig)
 }
 
 // mergeSafeJobs merges safe-jobs from multiple sources and detects name conflicts

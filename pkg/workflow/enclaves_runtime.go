@@ -6,36 +6,40 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/semverutil"
 )
 
 func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
-	if workflowData == nil {
-		return false
-	}
-	for _, enclave := range workflowData.Enclaves {
-		if enclave != nil && enclave.Runtime == string(AgentRuntimeCloudHypervisor) {
-			return true
-		}
-	}
-	return false
+	return workflowData != nil && workflowData.Slices.Enclaves.HasCloudHypervisor()
+}
+
+const selfHostedEnclaveRequirement = "self-hosted cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor and a verified AWF release newer than v0.29.29 that supports self-hosted enclaves; omit sandbox.agent.command and pin sandbox.agent.version, or use a GitHub-hosted Ubuntu x86_64 KVM runner"
+
+// AWF through v0.29.29 rejects enclaves on its self-hosted profile. For newer
+// pins, require AWF itself to accept the profile rather than assuming support.
+func canAttemptSelfHostedEnclaves(data *WorkflowData) bool {
+	return hasCloudHypervisorEnclaves(data) && isCloudHypervisorRuntime(data) && supportsSelfHostedMicroVM(data) &&
+		semverutil.Compare(getAWFImageTag(getFirewallConfig(data)), "v0.29.29") > 0
 }
 
 func validateCloudHypervisorEnclavePrimaryRuntime(workflowData *WorkflowData) error {
+	if isCloudHypervisorRuntime(workflowData) && workflowData.Slices.Enclaves.Server() != nil {
+		return validateCloudHypervisorEnclaveVersion(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion)
+	}
 	if !hasCloudHypervisorEnclaves(workflowData) {
 		return nil
 	}
 	agent := getAgentConfig(workflowData)
-	if agent == nil {
-		return nil
+	if agent != nil {
+		switch agent.Runtime {
+		case AgentRuntimeDockerSudoIptables, "sbx", "nvx":
+			return fmt.Errorf("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: %s", agent.Runtime)
+		}
 	}
-	switch agent.Runtime {
-	case AgentRuntimeDockerSudoIptables:
-		return errors.New("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: docker-sudo-iptables; use sandbox.agent.runtime: docker")
-	case "sbx", "nvx":
-		return fmt.Errorf("enclaves cloud-hypervisor runtime is incompatible with sandbox.agent.runtime: %s; use a Docker primary agent runtime", agent.Runtime)
-	default:
-		return nil
+	if !isCloudHypervisorRuntime(workflowData) && awfVersionAtLeast(getFirewallConfig(workflowData), constants.AWFEnclaveBackendMatchMinVersion) {
+		return errors.New("cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor; for a Docker primary, select docker on every enclave, including server.runtime")
 	}
+	return nil
 }
 
 func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
@@ -43,7 +47,13 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 		return nil
 	}
 	if isArcDindTopology(workflowData) {
-		return errors.New("enclaves cloud-hypervisor runtime is incompatible with runner.topology: arc-dind; use GitHub-hosted Ubuntu x86_64 KVM runners")
+		return errors.New("enclaves cloud-hypervisor runtime is incompatible with runner.topology: arc-dind; run directly on an Ubuntu x86_64 KVM host")
+	}
+	if workflowData.Container != "" {
+		return errors.New("enclaves cloud-hypervisor runtime requires running directly on the host without container")
+	}
+	if explicitlySelfHostedRunner(workflowData) && !canAttemptSelfHostedEnclaves(workflowData) {
+		return errors.New(selfHostedEnclaveRequirement)
 	}
 	if isCliProxyNeeded(workflowData) {
 		return errors.New("enclaves cloud-hypervisor runtime is incompatible with tools.github.mode: gh-proxy and integrity-reactions; remove those settings")
@@ -56,8 +66,8 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 	if err := validateCloudHypervisorEnclaveAWFArgs(args, primaryRuntime); err != nil {
 		return err
 	}
-	for i, enclave := range workflowData.Enclaves {
-		if enclave.Runtime != string(AgentRuntimeCloudHypervisor) {
+	for i, enclave := range workflowData.Slices.Enclaves.Entries {
+		if !enclave.IsCloudHypervisor() {
 			return errors.New("enclaves cloud-hypervisor runtime cannot be mixed with Docker or default enclave runtimes; set runtime: cloud-hypervisor on every enclave entry")
 		}
 		if isCloudHypervisorRuntime(workflowData) && enclave.Agent != nil {
@@ -78,7 +88,7 @@ func validateCloudHypervisorEnclaves(workflowData *WorkflowData) error {
 			if enclave.Agent.Engine != "" && enclave.Agent.Engine != "copilot" {
 				return fmt.Errorf("enclaves[%d].agent.engine %q is not implemented for runtime: cloud-hypervisor; use copilot", i, enclave.Agent.Engine)
 			}
-			if enclave.Agent.GitHub != nil || enclaveGitHubToolsConfig(enclave) != nil {
+			if enclave.Agent.GitHub != nil || enclave.GitHubTools() != nil {
 				return fmt.Errorf("enclaves[%d] cloud-hypervisor static GitHub tools require a scoped executor bearer handoff that is not yet supported; remove agent.github and agent.tools.github", i)
 			}
 			if hasEnabledAWFArg(args, "--no-enable-api-proxy") {
@@ -114,26 +124,17 @@ const (
 
 func validateCloudHypervisorAgentAcceptance(data *WorkflowData, enclave *EnclaveConfig) error {
 	// Require a checked-in boolean opt-in, not an ambient GH_AW_FEATURES override.
-	if enabled, ok := data.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
+	if enabled, ok := data.Slices.WorkflowPolicy.Features[cloudHypervisorAgentAcceptanceFeature].(bool); !ok || !enabled {
 		return fmt.Errorf("set features.%s: true only for the official acceptance fixture", cloudHypervisorAgentAcceptanceFeature)
 	}
 	if data.WorkflowID != cloudHypervisorAgentAcceptanceWorkflowID ||
 		strings.TrimSpace(stripExpressionWrapper(data.If)) != cloudHypervisorAgentAcceptanceCondition {
 		return fmt.Errorf("agent acceptance requires workflow %s and if: %s", cloudHypervisorAgentAcceptanceWorkflowID, cloudHypervisorAgentAcceptanceCondition)
 	}
-	manualOnly := false
-	switch triggers := data.RawFrontmatter["on"].(type) {
-	case string:
-		manualOnly = triggers == "workflow_dispatch"
-	case map[string]any:
-		if len(triggers) == 1 {
-			_, manualOnly = triggers["workflow_dispatch"]
-		}
-	}
-	if !manualOnly {
+	if !data.Triggers.dispatchOnly {
 		return errors.New("agent acceptance requires on: workflow_dispatch without other triggers")
 	}
-	if len(data.Enclaves) != 1 || len(enclave.Repos) != 1 {
+	if len(data.Slices.Enclaves.Entries) != 1 || len(enclave.Repos) != 1 {
 		return fmt.Errorf("agent acceptance requires exactly one agent enclave with only the static public %s repository", cloudHypervisorAgentAcceptanceRepo)
 	}
 	for _, repo := range enclave.Repos {

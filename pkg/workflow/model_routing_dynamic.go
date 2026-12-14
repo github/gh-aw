@@ -87,7 +87,7 @@ func activationModelExpression(data *WorkflowData) string {
 	if isModelRoutingDynamic(data) {
 		return "${{ " + modelSelectorInActivation + " }}"
 	}
-	return RewriteActivationOutputsToLocalStepOutputs(data.Model, data.Experiments)
+	return RewriteActivationOutputsToLocalStepOutputs(data.Model, data.Slices.Experiments.Variants())
 }
 
 // dynamicModelRoutingIneligibility applies the implicit default's eligibility
@@ -102,7 +102,7 @@ func dynamicModelRoutingIneligibility(data *WorkflowData) string {
 	if _, _, ok := modelRoutingRuntimeVariables(data.EngineConfig.ID); !ok {
 		return "the engine has no runtime model variables"
 	}
-	if expression, ok := actionslanguageservice.WrappedExpression(data.Model); !ok || !activationResolvesModelExpression(expression, data.Experiments) {
+	if expression, ok := actionslanguageservice.WrappedExpression(data.Model); !ok || !activationResolvesModelExpression(expression, data.Slices.Experiments.Variants()) {
 		return "the model is not one expression the activation job can resolve"
 	}
 	return ""
@@ -163,7 +163,7 @@ func activationResolvesReference(reference string, experiments map[string][]stri
 // engine's model variables still apply as before.
 func generateDynamicModelRoutingDecisionStep(data *WorkflowData) string {
 	// The activation job reads experiment variants from the pick-experiment step.
-	selector := strings.TrimSpace(RewriteActivationOutputsToLocalStepOutputs(data.EngineConfig.ModelRouting.selector, data.Experiments))
+	selector := strings.TrimSpace(RewriteActivationOutputsToLocalStepOutputs(data.EngineConfig.ModelRouting.selector, data.Slices.Experiments.Variants()))
 	return fmt.Sprintf(`      - name: Resolve model routing
         id: %s
         env:
@@ -176,11 +176,11 @@ func generateDynamicModelRoutingDecisionStep(data *WorkflowData) string {
 // dynamicRoutingAwInfoModelConfig returns the activation-job expression for the
 // aw_info model configuration: the routed configuration for the mode chosen at
 // run time, or the non-routed configuration when routing does not apply.
-func dynamicRoutingAwInfoModelConfig(data *WorkflowData) string {
-	plain, _ := buildAwInfoModelConfig(withoutModelRouting(data))
+func dynamicRoutingAwInfoModelConfig(data *WorkflowData, cache *ActionCache) string {
+	plain, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), cache)
 	branches := make([]string, 0, len(routerModelValues)+1)
 	for _, entry := range routerModelValues {
-		routed, _ := buildAwInfoModelConfig(withDynamicRoutingSelection(data, entry.value, entry.mode))
+		routed, _ := buildAwInfoModelConfigWithCache(withDynamicRoutingSelection(data, entry.value, entry.mode), cache)
 		branches = append(branches, fmt.Sprintf("%s == '%s' && '%s'", modelRoutingModeInActivation, entry.mode, strings.ReplaceAll(routed, "'", "''")))
 	}
 	branches = append(branches, "'"+strings.ReplaceAll(plain, "'", "''")+"'")

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/goccy/go-yaml"
 )
 
@@ -90,7 +91,7 @@ func checkoutWithinCleanupDiscovery(with map[string]any) bool {
 		return false
 	}
 	checkoutPath = strings.TrimSpace(checkoutPath)
-	if validateCheckoutPath(checkoutPath) != nil {
+	if checkout.ValidatePath(checkoutPath) != nil {
 		return false
 	}
 	// Both scripts find regular .git/config files at maxdepth 15 from the

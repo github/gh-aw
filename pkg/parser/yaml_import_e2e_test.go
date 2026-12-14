@@ -3,8 +3,6 @@
 package parser
 
 import (
-	"encoding/json"
-	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -81,31 +79,9 @@ This workflow imports a YAML workflow and adds additional jobs.`
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.NoError(t, err, "Should process imports")
 
-	// Verify that jobs were imported
-	assert.NotEmpty(t, importsResult.MergedJobs, "Should have merged jobs from YAML workflow")
-
-	// Parse the merged jobs JSON and merge all lines
-	allJobs := make(map[string]any)
-	lines := []string{}
-	for _, line := range []string{importsResult.MergedJobs} {
-		if line != "" && line != "{}" {
-			lines = append(lines, line)
-		}
-	}
-
-	// Since we might have multiple JSON objects on separate lines, merge them
-	for _, line := range lines {
-		// Split by newlines in case there are multiple JSON objects
-		for _, jsonLine := range []string{line} {
-			if jsonLine == "" || jsonLine == "{}" {
-				continue
-			}
-			var jobs map[string]any
-			if err := json.Unmarshal([]byte(jsonLine), &jobs); err == nil {
-				maps.Copy(allJobs, jobs)
-			}
-		}
-	}
+	// Verify that jobs were imported in structured YAMLWorkflowImports
+	require.Len(t, importsResult.YAMLWorkflowImports, 1, "Should have one YAML workflow import")
+	allJobs := importsResult.YAMLWorkflowImports[0].Jobs
 
 	// Verify all three jobs from YAML workflow were imported
 	assert.Contains(t, allJobs, "lint", "Should contain lint job from YAML workflow")
@@ -182,11 +158,91 @@ This workflow imports a YAML workflow with services.`
 	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
 	require.NoError(t, err, "Should process imports")
 
-	// Verify that jobs were imported
-	assert.NotEmpty(t, importsResult.MergedJobs, "Should have merged jobs from YAML workflow")
+	// Verify that jobs and services were imported in structured YAMLWorkflowImports
+	require.Len(t, importsResult.YAMLWorkflowImports, 1, "Should have one YAML workflow import")
+	yamlImp := importsResult.YAMLWorkflowImports[0]
+	assert.Equal(t, "db-test.yml", yamlImp.Path)
+	assert.Contains(t, yamlImp.Jobs, "db-test", "Should contain db-test job from YAML workflow")
+	assert.Contains(t, yamlImp.Services, "db-test_postgres", "Should contain prefixed postgres service")
+	assert.Contains(t, yamlImp.Services, "db-test_redis", "Should contain prefixed redis service")
+}
 
-	// Verify that services were imported
-	assert.NotEmpty(t, importsResult.MergedServices, "Should have merged services from YAML workflow")
-	assert.Contains(t, importsResult.MergedServices, "db-test_postgres", "Should contain prefixed postgres service")
-	assert.Contains(t, importsResult.MergedServices, "db-test_redis", "Should contain prefixed redis service")
+func TestSharedEncounterOrderAcrossMarkdownAndYAMLImports(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "first.yml"), []byte(`name: First YAML
+on: push
+jobs:
+  first:
+    runs-on: ubuntu-latest
+`), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "nested.yml"), []byte(`name: Nested YAML
+on: push
+jobs:
+  nested:
+    runs-on: ubuntu-latest
+`), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "second.md"), []byte(`---
+imports:
+  - nested.yml
+jobs:
+  second:
+    runs-on: ubuntu-latest
+---
+Second
+`), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "copilot-setup-steps.yml"), []byte(`name: Copilot Setup
+on: workflow_dispatch
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup
+        run: echo setup
+`), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "third.md"), []byte(`---
+jobs:
+  third:
+    runs-on: ubuntu-latest
+---
+Third
+`), 0644))
+
+	mainWorkflow := `---
+name: Main
+on: workflow_dispatch
+imports:
+  - first.yml
+  - second.md
+  - copilot-setup-steps.yml
+  - third.md
+---
+Main
+`
+	result, err := ExtractFrontmatterFromContent(mainWorkflow)
+	require.NoError(t, err)
+
+	importsResult, err := ProcessImportsFromFrontmatterWithSource(result.Frontmatter, tmpDir, nil, "", "")
+	require.NoError(t, err)
+
+	// BFS order: first.yml (1), second.md (2), copilot-setup-steps.yml (3), third.md (4), nested.yml (5)
+	require.Len(t, importsResult.Frontmatters, 2)
+	assert.Equal(t, "second.md", importsResult.Frontmatters[0].Path)
+	assert.Equal(t, 2, importsResult.Frontmatters[0].Sequence)
+	assert.Equal(t, "third.md", importsResult.Frontmatters[1].Path)
+	assert.Equal(t, 4, importsResult.Frontmatters[1].Sequence)
+
+	require.Len(t, importsResult.YAMLWorkflowImports, 3)
+	assert.Equal(t, "first.yml", importsResult.YAMLWorkflowImports[0].Path)
+	assert.Equal(t, 1, importsResult.YAMLWorkflowImports[0].Sequence)
+	assert.False(t, importsResult.YAMLWorkflowImports[0].IsCopilotSetupSteps)
+
+	assert.Equal(t, "copilot-setup-steps.yml", importsResult.YAMLWorkflowImports[1].Path)
+	assert.Equal(t, 3, importsResult.YAMLWorkflowImports[1].Sequence)
+	assert.True(t, importsResult.YAMLWorkflowImports[1].IsCopilotSetupSteps)
+	assert.Len(t, importsResult.YAMLWorkflowImports[1].SetupSteps, 1)
+
+	assert.Equal(t, "nested.yml", importsResult.YAMLWorkflowImports[2].Path)
+	assert.Equal(t, 5, importsResult.YAMLWorkflowImports[2].Sequence)
+	assert.Contains(t, importsResult.YAMLWorkflowImports[2].Jobs, "nested")
 }

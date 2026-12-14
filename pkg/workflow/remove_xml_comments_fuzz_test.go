@@ -4,10 +4,12 @@ package workflow
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/nodejs"
 )
 
 // FuzzRemoveXmlComments performs fuzz testing on the removeXmlComments function
@@ -182,7 +184,11 @@ func runRemoveXmlCommentsTest(text string) (*removeXmlCommentsTestResult, error)
 
 	harnessPath := filepath.Join("js", "fuzz_remove_xml_comments_harness.cjs")
 
-	cmd := exec.Command("node", harnessPath)
+	cmd, err := nodejs.Command(context.Background(), harnessPath)
+	if err != nil {
+		return nil, err
+	}
+
 	cmd.Stdin = bytes.NewReader(inputJSON)
 
 	var stdout, stderr bytes.Buffer

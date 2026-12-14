@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/github/gh-aw/pkg/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -644,7 +643,7 @@ func TestGenerateAgenticAssessmentFindingsSetsStableCodes(t *testing.T) {
 func TestBuildToolUsageInfoAggregatesAndSorts(t *testing.T) {
 	t.Parallel()
 	metrics := LogMetrics{
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{Name: "bash", CallCount: 3, MaxInputSize: 100, MaxOutputSize: 200, MaxDuration: 1 * time.Second},
 			{Name: "github_issue_read", CallCount: 5, MaxInputSize: 50, MaxOutputSize: 300, MaxDuration: 500 * time.Millisecond},
 			{Name: "bash", CallCount: 2, MaxInputSize: 150, MaxOutputSize: 180, MaxDuration: 2 * time.Second},
@@ -676,7 +675,7 @@ func TestBuildToolUsageInfoEmpty(t *testing.T) {
 func TestBuildToolUsageInfoSortOrderTieBreak(t *testing.T) {
 	t.Parallel()
 	metrics := LogMetrics{
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{Name: "zebra_tool", CallCount: 2},
 			{Name: "alpha_tool", CallCount: 2},
 		},
@@ -692,7 +691,7 @@ func TestBuildToolUsageInfoSortOrderTieBreak(t *testing.T) {
 func TestBuildAuditDataToolUsageMatchesBuildToolUsageInfo(t *testing.T) {
 	t.Parallel()
 	metrics := LogMetrics{
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{Name: "bash", CallCount: 4, MaxInputSize: 100, MaxOutputSize: 200},
 			{Name: "github_issue_read", CallCount: 7, MaxInputSize: 50, MaxOutputSize: 300},
 		},
@@ -757,7 +756,7 @@ func TestDeriveRunAgenticAnalysisFingerprintConsistency(t *testing.T) {
 
 	logMetrics := LogMetrics{
 		Turns: metricsTurns,
-		ToolCalls: []workflow.ToolCallInfo{
+		ToolCalls: []ToolCallInfo{
 			{Name: "bash", CallCount: 5},
 			{Name: "github_issue_read", CallCount: 3},
 		},

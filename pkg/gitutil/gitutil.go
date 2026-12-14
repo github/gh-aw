@@ -176,7 +176,7 @@ func FindGitRootFrom(startDir string) (string, error) {
 				if readErr != nil {
 					return "", fmt.Errorf("failed to read .git file at %q: %w", gitPath, readErr)
 				}
-				if strings.HasPrefix(strings.TrimSpace(string(data)), "gitdir:") {
+				if strings.HasPrefix(string(data), "gitdir:") {
 					return dir, nil
 				}
 			}

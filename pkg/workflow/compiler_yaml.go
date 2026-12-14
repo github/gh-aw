@@ -112,10 +112,12 @@ func nonEmptyMarkdownMetadata(metadata *GHAWMarkdownMetadata) *GHAWMarkdownMetad
 func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string) error {
 	compilerYamlLog.Printf("Building and validating jobs for workflow: %s", data.Name)
 
-	// Reset job manager for this compilation
+	// Reset job manager and emit scratch for this compilation while keeping
+	// per-compile caches populated during validation available to job builders.
 	c.jobManager = NewJobManager()
 	c.prCheckoutLintBlock = ""
 	c.agentCheckoutLintBlocks = nil
+	c.resetJobBuildCompileState()
 
 	// Build all jobs
 	if err := c.validateDryRunEffects(data); err != nil {
@@ -182,7 +184,7 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	fmt.Fprintf(yaml, "name: %q\n", data.Name) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 
 	// Inject on.workflow_call.outputs when workflow_call is configured and safe-outputs are present
-	onSection := data.On
+	onSection := data.Triggers.YAML
 	if data.SafeOutputs != nil {
 		onSection = c.injectWorkflowCallOutputs(onSection, data.SafeOutputs)
 	}
@@ -193,7 +195,7 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 	if isWorkQueueEnabled(data) && isWorkQueueWorker(data) {
 		onSection = injectWorkQueueClaimIntoOnYAML(onSection)
 	}
-	onSection = injectNetworkAllowedIntoOnYAML(onSection, data.NetworkPermissions)
+	onSection = injectNetworkAllowedIntoOnYAML(onSection, data.Slices.Network)
 	onSection = UnquoteYAMLTopLevelKey(onSection, "on")
 	yaml.WriteString(onSection)
 	yaml.WriteString("\n\n")
@@ -232,6 +234,23 @@ func (c *Compiler) generateWorkflowBody(yaml *strings.Builder, data *WorkflowDat
 }
 
 func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string, []string, []string, error) { //nolint:largefunc // Existing workflow YAML assembly keeps generation steps in order.
+	wasActive := c.compileState.active
+	c.compileState.active = true
+	if c.compileState.compiledVersion == "" {
+		c.compileState.compiledVersion = GetCompiledVersionForEmission(c.version)
+	}
+	// Clear emit-time scratch on return so direct generateYAML callers cannot leak
+	// state into later helper calls; generatedActionRefs and compile-result fields
+	// stay until generateAndValidateYAML finishes and calls clearCompileState.
+	defer func() {
+		c.compileState.clearEmitScratch()
+		c.compileState.clearPermissionsCache()
+		c.compileState.allowedDomainsData = nil
+		c.compileState.allowedDomains = ""
+		if !wasActive {
+			c.clearCompileState()
+		}
+	}()
 	compilerYamlLog.Printf("Generating YAML for workflow: %s", data.Name)
 	frontmatterYAML := data.FrontmatterYAML
 	if data.ResolvedFrontmatterYAML != "" {
@@ -241,8 +260,8 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("collect dynamic secret references from frontmatter: %w", err)
 	}
-	data.dynamicSecretReferences = dynamicSecretReferences
-	if len(data.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.On) && len(workflowCallSecretNames(data.On)) == 0 {
+	c.compileState.dynamicSecretReferences = dynamicSecretReferences
+	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.Triggers.YAML) && len(workflowCallSecretNames(data.Triggers.YAML)) == 0 {
 		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
 
@@ -265,13 +284,19 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
 
-		// computeWorkflowHash calls the parsed-content path when RawMarkdown is
-		// available (fast path), falling back to a disk read otherwise.
+		frontmatter, body := data.FrontmatterYAML, data.RawMarkdown
+		if doc := data.SourceDocument; doc != nil && doc.Location.FrontmatterStart > 0 {
+			frontmatter = strings.Join(doc.Location.FrontmatterLines, "\n")
+			body = strings.TrimSpace(doc.Markdown)
+		}
+		// The parser's map-based hash APIs need only the resolved inline policy.
+		hashSettings := map[string]any{"inlined-imports": data.Slices.WorkflowPolicy.InlinedImports}
+		// Direct callers may supply frontmatter without the Markdown body.
 		computeWorkflowHash := func(
 			fromParsed func() (string, error),
 			fromFile func() (string, error),
 		) (string, error) {
-			if data.RawMarkdown != "" {
+			if body != "" {
 				return fromParsed()
 			}
 			compilerYamlLog.Printf("RawMarkdown not set; falling back to reading file from disk: %s", markdownPath)
@@ -280,10 +305,10 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 
 		hash, err := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromParsedContent(data.FrontmatterYAML, data.RawMarkdown, data.RawFrontmatter, baseDir, cache, parser.DefaultFileReader)
+				return parser.ComputeFrontmatterHashFromParsedContent(frontmatter, body, hashSettings, baseDir, cache, parser.DefaultFileReader)
 			},
 			func() (string, error) {
-				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, data.RawFrontmatter, cache, parser.DefaultFileReader)
+				return parser.ComputeFrontmatterHashFromFileWithParsedFrontmatter(markdownPath, hashSettings, cache, parser.DefaultFileReader)
 			},
 		)
 		if err != nil {
@@ -293,7 +318,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		compilerYamlLog.Printf("Computed frontmatter hash: %s", hash)
 
 		if adaptiveActive {
-			frontmatter, body := data.FrontmatterYAML, data.RawMarkdown
+			routingFrontmatter, routingBody := frontmatter, body
 			if body == "" {
 				content, err := parser.DefaultFileReader(markdownPath)
 				if err != nil {
@@ -303,12 +328,12 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 				if err != nil {
 					return "", nil, nil, fmt.Errorf("reading workflow frontmatter %q for routing generation hash: %w", markdownPath, err)
 				}
-				frontmatter, body = strings.Join(source.FrontmatterLines, "\n"), source.Markdown
+				routingFrontmatter, routingBody = strings.Join(source.FrontmatterLines, "\n"), source.Markdown
 			}
 			rHash, rErr := parser.ComputeRoutingFrontmatterHash(
-				frontmatter,
-				body,
-				data.RawFrontmatter,
+				routingFrontmatter,
+				routingBody,
+				hashSettings,
 				data.ImportedFiles,
 				data.routingHashImports,
 				baseDir,
@@ -326,7 +351,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		// by the frontmatter hash. This enables stale-check: full detection.
 		bHash, bErr := computeWorkflowHash(
 			func() (string, error) {
-				return parser.ComputeBodyHashFromParsedContent(data.RawMarkdown, data.FrontmatterYAML, baseDir, parser.DefaultFileReader)
+				return parser.ComputeBodyHashFromParsedContent(body, frontmatter, baseDir, parser.DefaultFileReader)
 			},
 			func() (string, error) {
 				return parser.ComputeBodyHashFromFile(markdownPath)
@@ -351,30 +376,22 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if adaptiveActive && routingGenerationHash(data) == "" {
 		return "", nil, nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
-	data.generatedActionRefs = make(map[string]struct{})
-	sourceData := data
 	data = workflowDataWithArtifactRetention(data, repoConfig)
 	data, err = c.prepareDryRunWorkflowData(data)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	// Appending failures can replace a slice's backing array; generatedActionRefs
-	// is a shared map and needs no copy-back.
-	defer func() {
-		sourceData.ActionResolutionFailures = data.ActionResolutionFailures
-		sourceData.dynamicSecretReferences = data.dynamicSecretReferences
-	}()
 
 	// Build all jobs and validate dependencies
 	if err := c.buildJobsAndValidate(data, markdownPath); err != nil {
 		return "", nil, nil, fmt.Errorf("workflow compilation requires valid jobs and dependencies; check job definitions and needs references: %w", err)
 	}
 	fullMetadata, workflowMetadata := c.collectMarkdownMetadataCatalogs(data)
-	data.compiledMarkdownMetadata = fullMetadata
+	c.compileState.compiledMarkdownMetadata = fullMetadata
 	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return "", nil, nil, err
 	}
-	repoConfig, err = resolvedArtifactRetentionConfig(repoConfig, data)
+	repoConfig, err = resolvedArtifactRetentionConfigWithPins(repoConfig, data, c.pinServices())
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -408,27 +425,27 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// These are returned to the caller so they can be used for safe update enforcement
 	// without requiring a second scan of the full YAML content.
 	secrets := CollectSecretReferences(bodyContent)
-	data.dynamicSecretReferences = append(data.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent)...)
-	slices.Sort(data.dynamicSecretReferences)
-	data.dynamicSecretReferences = slices.Compact(data.dynamicSecretReferences)
-	if len(data.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.On) && len(workflowCallSecretNames(data.On)) == 0 {
+	c.compileState.dynamicSecretReferences = append(c.compileState.dynamicSecretReferences, CollectDynamicSecretReferences(bodyContent)...)
+	slices.Sort(c.compileState.dynamicSecretReferences)
+	c.compileState.dynamicSecretReferences = slices.Compact(c.compileState.dynamicSecretReferences)
+	if len(c.compileState.dynamicSecretReferences) > 0 && hasWorkflowCallTrigger(data.Triggers.YAML) && len(workflowCallSecretNames(data.Triggers.YAML)) == 0 {
 		return "", nil, nil, errors.New("computed secret selection in a workflow_call requires explicitly declared on.workflow_call.secrets names to bound the secret inventory")
 	}
-	if hasWorkflowCallTrigger(data.On) {
-		secrets = append(secrets, workflowCallSecretNames(data.On)...)
+	if hasWorkflowCallTrigger(data.Triggers.YAML) {
+		secrets = append(secrets, workflowCallSecretNames(data.Triggers.YAML)...)
 		slices.Sort(secrets)
 		secrets = slices.Compact(secrets)
 	}
 
 	// If this workflow has a workflow_call trigger, inject on.workflow_call.secrets:
 	// declarations so callers can map secrets explicitly instead of using secrets: inherit.
-	// We update data.On and regenerate the body so the compiled output includes the
+	// We update data.Triggers.YAML and regenerate the body so the compiled output includes the
 	// declarations. The set of secrets does not change between the two passes (the
 	// injected declarations do not add new ${{ secrets.* }} references).
-	if hasWorkflowCallTrigger(data.On) && len(secrets) > 0 {
-		updatedOn := injectWorkflowCallSecretsSection(data.On, secrets)
-		if updatedOn != data.On {
-			data.On = updatedOn
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && len(secrets) > 0 {
+		updatedOn := injectWorkflowCallSecretsSection(data.Triggers.YAML, secrets)
+		if updatedOn != data.Triggers.YAML {
+			data.Triggers.YAML = updatedOn
 			body.Reset()
 			body.Grow(initialBuilderCapacity)
 			c.generateWorkflowBody(&body, data)
@@ -447,10 +464,10 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	}
 
 	var pinResolver SHAResolver
-	if data.ActionResolver != nil {
-		pinResolver = data.ActionResolver
+	if c.actionResolver != nil {
+		pinResolver = c.actionResolver
 	}
-	bodyContent, err = mapPinnedUsesInYAML(bodyContent, data.ActionPinMappings, data.ActionPinPrefixes, data.ActionPinWarnings, pinResolver)
+	bodyContent, err = mapPinnedUsesInYAML(bodyContent, data.ActionPinMappings, data.ActionPinPrefixes, c.GetSharedActionPinWarnings(), pinResolver)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -468,7 +485,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 
 	// If we're in non-cloning trial mode and this workflow has issue triggers,
 	// replace github.event.issue.number with inputs.issue_number
-	if c.trialMode && c.hasIssueTrigger(data.On) {
+	if c.trialMode && c.hasIssueTrigger(data.Triggers.YAML) {
 		compilerYamlLog.Print("Trial mode enabled, replacing issue number references")
 		yamlContent = c.replaceIssueNumberReferences(yamlContent)
 	}

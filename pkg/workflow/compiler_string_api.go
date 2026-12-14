@@ -10,6 +10,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
 var compilerStringAPILog = logger.New("workflow:compiler_string_api")
@@ -18,28 +19,17 @@ var compilerStringAPILog = logger.New("workflow:compiler_string_api")
 // without writing to disk. This is useful for Wasm builds and programmatic usage.
 func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string) (string, error) {
 	compilerStringAPILog.Printf("CompileToYAML: markdownPath=%s", markdownPath)
-	c.markdownPath = markdownPath
-	c.skipHeader = true
-	c.configureGHESCompatibility()
-	if workflowData != nil {
-		workflowData.GHES = c.ghesArtifactCompat
-	}
-	// Clear contentOverride after compilation (set by ParseWorkflowString)
-	defer func() { c.contentOverride = "" }()
-
 	startTime := time.Now()
 	defer func() {
 		workflowLog.Printf("CompileToYAML completed in %v", time.Since(startTime))
 	}()
 
-	c.stepOrderTracker = NewStepOrderTracker()
-	c.scheduleFriendlyFormats = nil
+	c.resetForCompile(workflowData, markdownPath)
+	defer c.clearCompileState()
 
-	if c.artifactManager == nil {
-		c.artifactManager = NewArtifactManager()
-	} else {
-		c.artifactManager.Reset()
-	}
+	prevSkipHeader := c.skipHeader
+	c.skipHeader = true
+	defer func() { c.skipHeader = prevSkipHeader }()
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
@@ -47,13 +37,17 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 		return "", err
 	}
 
-	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile)
+	var output memoryWorkflowOutput
+	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile, &output)
 	if err != nil {
 		return "", err
 	}
 	c.reportAutoModelRouting(workflowData, markdownPath)
 
-	return yamlContent, nil
+	if _, err := output.writeLock(lockFile, yamlContent); err != nil {
+		return "", err
+	}
+	return output.yaml, nil
 }
 
 // ParseWorkflowString parses workflow markdown content from a string rather than a file.
@@ -62,17 +56,14 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*WorkflowData, error) {
 	workflowLog.Printf("ParseWorkflowString: parsing %d bytes with virtual path %s", len(content), virtualPath)
 
-	c.configureGHESCompatibility()
-
 	cleanPath := filepath.Clean(virtualPath)
+	c.resetForParse(cleanPath)
 
-	// Store content so downstream code can use it instead of reading from disk.
-	// Cleared in CompileToYAML after compilation completes.
-	c.contentOverride = content
-
-	// Enable inline prompt mode for string-based compilation (Wasm/browser)
-	// since runtime-import macros cannot resolve without filesystem access
+	// Enable inline prompt expansion only for this parse call; compile-time
+	// inline-prompt and offline release behavior travel on WorkflowData.stringSource.
+	prevInlinePrompt := c.inlinePrompt
 	c.inlinePrompt = true
+	defer func() { c.inlinePrompt = prevInlinePrompt }()
 
 	parseResult, err := c.parseStringFrontmatter(content, cleanPath)
 	if err != nil {
@@ -82,6 +73,8 @@ func (c *Compiler) ParseWorkflowString(content string, virtualPath string) (*Wor
 	if err := c.setupWorkflowBuildContext(ctx); err != nil {
 		return nil, err
 	}
+	ctx.workflowData.stringSource = true
+	c.attachSharedActionResolver(ctx.workflowData)
 	if err := c.validateStringWorkflowData(ctx.workflowData, cleanPath); err != nil {
 		return nil, err
 	}
@@ -112,6 +105,8 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 	if err := c.preprocessScheduleFields(result.Frontmatter, cleanPath, content); err != nil {
 		return nil, err
 	}
+	// Normalize connector syntax on the cloned frontmatter before the native
+	// schema sees it, without modifying the authored source.
 	if err := c.normalizeWorkflowConnectors(result, cleanPath, content, isMainWorkflowFrontmatter(result.Frontmatter)); err != nil {
 		return nil, err
 	}
@@ -138,12 +133,18 @@ func (c *Compiler) parseStringFrontmatter(content, cleanPath string) (*frontmatt
 		compilerStringAPILog.Printf("ParseWorkflowString: schema validation failed for %s", cleanPath)
 		return nil, err
 	}
+	skillsCfg, err := decodeSection(frontmatterForValidation, skills.FieldName, skills.Decode)
+	if err != nil {
+		compilerStringAPILog.Printf("ParseWorkflowString: skills validation failed for %s: %v", cleanPath, err)
+		return nil, err
+	}
 
 	compilerStringAPILog.Printf("ParseWorkflowString: frontmatter validated, frontmatter_fields=%d", len(frontmatterForValidation))
 
 	// Build parse result to reuse the rest of the orchestrator pipeline
 	parsed := createFrontmatterParseResult(cleanPath, []byte(content), result, frontmatterForValidation)
 	parsed.document = document
+	parsed.skills = skillsCfg
 	return parsed, nil
 }
 
@@ -166,7 +167,7 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	}
 
 	// Validate that cli-proxy is not enabled while shell execution is refused
-	if err := validateCLIProxyBashCompatibility(workflowData.Tools, workflowData.Name); err != nil {
+	if err := validateCLIProxyBashCompatibility(workflowData.ParsedTools, workflowData.Name); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 
@@ -198,11 +199,7 @@ func (c *Compiler) validateStringWorkflowData(workflowData *WorkflowData, cleanP
 	emitMinIntegrityNoneBashWarning(c, workflowData.ParsedTools, cleanPath)
 
 	// Validate integrity-reactions feature configuration
-	var gatewayConfig *MCPGatewayRuntimeConfig
-	if workflowData.SandboxConfig != nil {
-		gatewayConfig = workflowData.SandboxConfig.MCP
-	}
-	if err := validateIntegrityReactions(workflowData.ParsedTools, workflowData.Name, workflowData, gatewayConfig); err != nil {
+	if err := validateIntegrityReactions(workflowData.ParsedTools, workflowData.Name, workflowData, workflowData.Slices.Sandbox.MCP); err != nil {
 		return fmt.Errorf("%s: %w", cleanPath, err)
 	}
 	return nil

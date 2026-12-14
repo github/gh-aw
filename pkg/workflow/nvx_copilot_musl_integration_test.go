@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -68,7 +69,7 @@ func TestNVXStagedMuslCopilotInvokesAPIProxy(t *testing.T) {
 	require.NoError(t, extractCopilotBinary(archive, filepath.Join(hostRoot, "nvx-engine", "copilot")))
 	require.NoError(t, archive.Close())
 
-	stage := exec.Command("node", filepath.Join(hostRoot, "actions", "nvx_assets.cjs"), "stage")
+	stage := nodejstest.Command(t, filepath.Join(hostRoot, "actions", "nvx_assets.cjs"), "stage")
 	stage.Env = append(os.Environ(), "GITHUB_WORKSPACE="+workspace, "RUNNER_TEMP="+runnerTemp)
 	output, err := stage.CombinedOutput()
 	require.NoError(t, err, "%s", output)

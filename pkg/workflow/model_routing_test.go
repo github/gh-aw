@@ -13,6 +13,8 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/require"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
@@ -27,9 +29,9 @@ func TestBuildAWFConfigJSON_ModelRouting(t *testing.T) {
 				AllowedModels: []string{"claude-haiku-4.5", "gpt-5.4-mini"},
 			},
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 	}
 
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
@@ -82,9 +84,9 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 			data := &WorkflowData{
 				AI:           "copilot",
 				EngineConfig: &EngineConfig{ID: "copilot", ModelRouting: routing},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				},
+				}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{Model: "gpt-5.4-mini"},
 				},
@@ -404,10 +406,9 @@ func TestBuildAWFConfigJSON_ModelRoutingUsesEffectiveAWFVersion(t *testing.T) {
 			ID:           "copilot",
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.4-mini"}},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Version: "v0.28.31"},
-		},
+		}},
 	}
 
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
@@ -453,10 +454,9 @@ func TestBuildAWFConfigJSON_ModelRoutingRouterImageOverride(t *testing.T) {
 			ID:           "copilot",
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.4-mini"}},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Images: map[string]string{awfImageRoleRouter: routerOverride}},
-		},
+		}},
 	}
 	require.NoError(t, validateSandboxAgentImages(data))
 
@@ -479,10 +479,9 @@ func TestValidateSandboxAgentImagesRejectsUnpinnedModelRoutingVersion(t *testing
 			ID:           "copilot",
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.4-mini"}},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Version: "v0.28.32"},
-		},
+		}},
 	}
 	err := validateSandboxAgentImages(data)
 	require.ErrorContains(t, err, "no digest pins are available for model routing with AWF version 0.28.32")
@@ -495,9 +494,9 @@ func TestValidateModelRoutingRequiresMinimumAWFVersion(t *testing.T) {
 			ID:           "copilot",
 			ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: []string{"gpt-5.4-mini"}},
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.28"},
-		},
+		}},
 	}
 	err := validateModelRouting(data, "copilot")
 	require.ErrorContains(t, err, "requires AWF v0.28.29 or newer")
@@ -550,7 +549,7 @@ func TestValidateModelRoutingEngineCompatibility(t *testing.T) {
 					LLMProvider:  tc.provider,
 					ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced", AllowedModels: []string{tc.model}},
 				},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.37"}},
+				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.28.37"}}},
 			}
 			err := validateModelRouting(data, tc.engine)
 			if tc.wantError != "" {
@@ -620,18 +619,18 @@ func TestCompileModelRoutingProviderSupport(t *testing.T) {
 func TestGenerateModelRoutingConversationStep(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		topology RunnerTopology
+		topology runner.Topology
 		prompt   string
 		fallback string
 	}{
 		{"hosted", "", constants.AwPromptsUserFile, constants.AwPromptsFile},
-		{"arc-dind", RunnerTopologyArcDind, constants.AwPromptsUserFile, constants.AwPromptsFile},
+		{"arc-dind", runner.TopologyArcDind, constants.AwPromptsUserFile, constants.AwPromptsFile},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var output strings.Builder
 			generateModelRoutingConversationStep(&output, &WorkflowData{
 				EngineConfig: &EngineConfig{ModelRouting: &CopilotModelRoutingConfig{}},
-				RunnerConfig: &RunnerConfig{Topology: tc.topology},
+				Slices:       FeatureSlices{Runner: runner.Config{Topology: tc.topology}},
 			})
 
 			require.Contains(t, output.String(), "Prepare model-routing conversation")
@@ -662,7 +661,7 @@ network:
 			dir := t.TempDir()
 			workflowPath := filepath.Join(dir, "routed.md")
 			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
-			if tc.topology == RunnerTopologyArcDind {
+			if tc.topology == runner.TopologyArcDind {
 				// AWF refuses primary-agent routing with Docker-in-Docker.
 				err := NewCompiler().CompileWorkflow(workflowPath)
 				require.ErrorContains(t, err, "Validation failed for field 'runner.topology'")
@@ -871,8 +870,8 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 					LLMProvider:  LLMProviderGitHub,
 					ModelRouting: routing,
 				},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-				SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
+				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
 			detectionData := buildExternalDetectorWorkflowData(data, tc.detectionEngineID)
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
@@ -1254,8 +1253,8 @@ func TestCompileDefaultModelRouting_IneligibleUnchanged(t *testing.T) {
 
 	t.Run("fallback models", func(t *testing.T) {
 		data := &WorkflowData{
-			EngineConfig:       &EngineConfig{ID: "copilot", LLMProvider: LLMProviderGitHub, FallbackModels: []string{"gpt-5.6-luna"}},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+			EngineConfig: &EngineConfig{ID: "copilot", LLMProvider: LLMProviderGitHub, FallbackModels: []string{"gpt-5.6-luna"}},
+			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
 		require.NotEmpty(t, defaultModelRoutingIneligibility(data))
 	})
@@ -1286,7 +1285,12 @@ func TestRecompileDefaultModelRouting_EligibleLocksOnly(t *testing.T) {
 		}
 		lock := string(lockContent)
 		name := filepath.Base(sourcePath)
-		explicitChoice := declaresModelOrRoutingChoice(result.Frontmatter, "", nil, "", false)
+		mainPolicy := modelpolicy.Decode(modelPolicySection(result.Frontmatter))
+		require.NoError(t, mainPolicy.Validate())
+		resolvedPolicy, err := modelpolicy.Resolve(mainPolicy, nil, modelpolicy.ResolveOptions{})
+		require.NoError(t, err)
+		mainEngine := NewCompiler().decodeMainEngine(result.Frontmatter, mainPolicy.Model)
+		explicitChoice := declaresModelOrRoutingChoice(mainEngine.declaresModelChoice, "", nil, "", false, resolvedPolicy)
 		guarded := strings.Contains(lock, "id: "+modelRoutingDecisionStepID)
 		// The dynamic decision step resolves a model expression the workflow declares.
 		if guarded && strings.Contains(lock, "GH_AW_MODEL_SELECTOR:") {
@@ -1405,7 +1409,7 @@ func TestCompileDefaultModelRouting_PiOptOutBeatsImportedRouting(t *testing.T) {
 	})
 	requireNoDefaultRouting(t, compiled)
 	require.True(t, compiled.data.EngineConfig.ModelRoutingDisabled)
-	require.True(t, mainEngineDisablesModelRouting(map[string]any{"engine": map[string]any{"pi": map[string]any{"model-routing": false}}}))
+	require.True(t, engineObjectDisablesModelRouting(map[string]any{"pi": map[string]any{"model-routing": false}}))
 }
 
 // TestCompileDefaultModelRouting_NoticeOncePerCompiledWorkflow emits the notice
@@ -1578,8 +1582,7 @@ func TestCompileModelRoutingRuntimeCompatibility(t *testing.T) {
 func TestModelRoutingRuntimeCompatibilityVersionPrecedence(t *testing.T) {
 	data := func(agentVersion, firewallVersion string) *WorkflowData {
 		return &WorkflowData{
-			SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor, Version: agentVersion}},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: firewallVersion}},
+			Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: firewallVersion}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor, Version: agentVersion}}},
 		}
 	}
 	require.Nil(t, modelRoutingRuntimeCompatibility(data("", "")), "the compiler default supports cloud-hypervisor routing")

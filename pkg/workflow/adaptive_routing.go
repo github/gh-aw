@@ -21,17 +21,15 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 )
 
 var adaptiveRoutingLog = logger.New("workflow:adaptive_routing")
 
 const (
-	// routingHistoryBranchRoot is reserved for the routing histories; no repo-memory
-	// entry may write it, so the agent can never edit its own record.
-	routingHistoryBranchRoot = "memory/adaptive-routing"
 	// RoutingHistoryBranchPrefix is the prefix of per-workflow routing history branches.
-	RoutingHistoryBranchPrefix = routingHistoryBranchRoot + "/"
+	RoutingHistoryBranchPrefix = memory.RoutingHistoryBranchPrefix
 
 	prepareRoutingHistoryStepID          = "prepare_routing_history"
 	verifyRoutingTrustStepID             = "verify_routing_trust"
@@ -51,30 +49,11 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 	return RoutingHistoryBranchPrefix + workflowID, true
 }
 
-type adaptiveRoutingSetting struct {
-	enabled  bool
-	explicit bool
-}
-
-func resolveAdaptiveRoutingSetting(frontmatter map[string]any, imported *bool, repoConfig *RepoConfig) (adaptiveRoutingSetting, error) {
-	if value, exists := ExtractMapField(frontmatter, "model-routing")["adaptive"]; exists {
-		enabled, ok := value.(bool)
-		if !ok {
-			return adaptiveRoutingSetting{}, NewValidationError("model-routing.adaptive", fmt.Sprint(value), "expected a boolean", "Set adaptive to true or false.")
-		}
-		return adaptiveRoutingSetting{enabled: enabled, explicit: true}, nil
-	}
-	if imported != nil {
-		return adaptiveRoutingSetting{enabled: *imported, explicit: true}, nil
-	}
-	return adaptiveRoutingSetting{enabled: repoConfig != nil && repoConfig.AdaptiveRouting}, nil
-}
-
 func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
-		data.AdaptiveRouting &&
+		data.Slices.ModelPolicy.AdaptiveRouting &&
 		!data.DryRun &&
-		!data.UseSamples &&
+		!data.Slices.WorkflowPolicy.UseSamples &&
 		!data.IsDetectionRun &&
 		!data.IsEvalsRun
 }
@@ -85,12 +64,16 @@ func adaptiveRoutingActive(data *WorkflowData) bool {
 // unified session, and it must not be a work-queue worker, a reusable workflow, or
 // run experiments.
 func adaptiveRoutingIneligibility(data *WorkflowData) string {
+	return adaptiveRoutingIneligibilityWithCache(data, nil)
+}
+
+func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *ActionCache) string {
 	routed := isModelRoutingEnabled(data)
 	imageCheck := apiProxyCheckOptionalImage
 	if routed {
 		imageCheck = apiProxyCheckRoutedImage
 	}
-	if !apiProxySupportsVersion(data, constants.AWFAdaptiveRoutingMinVersion, imageCheck) {
+	if !apiProxySupportsVersionWithCache(data, constants.AWFAdaptiveRoutingMinVersion, imageCheck, cache) {
 		return fmt.Sprintf("adaptive routing requires AWF %s or newer and a compatible apiProxy image", constants.AWFAdaptiveRoutingMinVersion)
 	}
 	if !routed {
@@ -104,13 +87,13 @@ func adaptiveRoutingIneligibility(data *WorkflowData) string {
 	if isWorkQueueWorker(data) {
 		return "work-queue workers are not supported"
 	}
-	if len(data.Experiments) > 0 {
+	if len(data.Slices.Experiments.Experiments) > 0 {
 		return "workflows that run experiments are not supported"
 	}
-	if hasWorkflowCallTrigger(data.On) {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) {
 		return "reusable workflows (on: workflow_call) are not supported, because each caller numbers its own runs"
 	}
-	if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.On); len(excluded) > 0 && !hasOther {
+	if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && !hasOther {
 		return fmt.Sprintf("pull request triggers (%s) run from the pull request branch and are excluded from routing history", strings.Join(excluded, ", "))
 	}
 	if _, valid := RoutingHistoryBranchName(data.WorkflowID); !valid {
@@ -161,20 +144,16 @@ func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
 }
 
 func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
-	repoConfig, err := c.loadRepoConfig()
-	if err != nil {
-		repoConfig = nil
-	}
-	setting, err := resolveAdaptiveRoutingSetting(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult.MergedAdaptiveRouting, repoConfig)
-	if err != nil {
+	data := ctx.workflowData
+	if err := wrapModelPolicyError(data.Slices.ModelPolicy.ValidateAdaptive()); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if !setting.enabled {
+	setting := data.Slices.ModelPolicy.AdaptiveSetting
+	if !setting.Enabled {
 		return nil
 	}
-	data := ctx.workflowData
-	if reason := adaptiveRoutingIneligibility(data); reason != "" {
-		if !setting.explicit {
+	if reason := adaptiveRoutingIneligibilityWithCache(data, c.actionCache); reason != "" {
+		if !setting.Explicit {
 			adaptiveRoutingLog.Printf("Repository default model-routing.adaptive skipped for %s: %s", data.WorkflowID, reason)
 			return nil
 		}
@@ -182,15 +161,15 @@ func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 			"Update the workflow to meet the requirement, or set adaptive to false.")
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if setting.explicit {
-		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.On); len(excluded) > 0 && hasOther {
+	if setting.Explicit {
+		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.Triggers.YAML); len(excluded) > 0 && hasOther {
 			warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 				data.WorkflowID, strings.Join(excluded, ", "))
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
 			c.IncrementWarningCount()
 		}
 	}
-	data.AdaptiveRouting = true
+	data.Slices.ModelPolicy.AdaptiveRouting = true
 	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil
 }
@@ -251,11 +230,11 @@ func adaptiveRoutingPullRequestBaseEligibility() ConditionNode {
 // workflows with a pull_request trigger so fork, bot, non-default-base, and
 // re-run PR contexts skip preparation and run ordinary routing cleanly.
 func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNode {
-	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request") {
+	if data == nil || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request") {
 		return nil
 	}
 	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
-	if data.ActivationContextCurrent {
+	if data.Slices.ActivationChecks.UsesCurrentActivationContext() {
 		// The lockfile does not pin activation inputs loaded from the PR commit.
 		return notPR
 	}
@@ -266,7 +245,7 @@ func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNod
 // push_routing_history on workflows with a pull_request trigger. Pull request
 // runs must pass prepare-time trust checks.
 func adaptiveRoutingPullRequestDownstreamCondition(data *WorkflowData) ConditionNode {
-	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request") {
+	if data == nil || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request") {
 		return nil
 	}
 	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
@@ -397,7 +376,7 @@ func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engi
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal)
 }
 
-func generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
+func (c *Compiler) generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
 	if !adaptiveRoutingActive(data) {
 		return
 	}
@@ -406,7 +385,7 @@ func generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowDat
 	if prCond := adaptiveRoutingPullRequestPrepareCondition(data); prCond != nil {
 		yaml.WriteString("        if: " + RenderCondition(prCond) + "\n")
 	}
-	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	yaml.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
 	writeAdaptiveRoutingCoreEnv(yaml, data, strings.ToLower(data.EngineConfig.ID))
 	if isModelRoutingDynamic(data) {
@@ -470,24 +449,6 @@ func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions string
 	return filterJobLevelPermissions(parsed.RenderToYAML())
 }
 
-// validateRepoMemoryBranchesNotReserved rejects repo-memory branches inside the routing
-// histories' namespace, which only push_routing_history and gh aw routing reset write.
-func validateRepoMemoryBranchesNotReserved(config *RepoMemoryConfig) error {
-	if config == nil {
-		return nil
-	}
-	for _, memory := range config.Memories {
-		if memory.Wiki {
-			continue
-		}
-		if memory.BranchName == routingHistoryBranchRoot || strings.HasPrefix(memory.BranchName, RoutingHistoryBranchPrefix) {
-			return NewValidationError("tools.repo-memory.branch-name", memory.BranchName, RoutingHistoryBranchPrefix+" is reserved for adaptive routing histories",
-				"Choose another branch name or branch-prefix for this repo-memory entry.")
-		}
-	}
-	return nil
-}
-
 // addPushRoutingHistoryJob adds the job that records the run in its routing history.
 // It runs after conclusion, which builds the unified session the verdict lives in,
 // and writes through repo-memory's save loop with its own contents: write token.
@@ -517,7 +478,7 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 }
 
 func shouldVerifyPullRequestRoutingTrust(data *WorkflowData) bool {
-	return adaptiveRoutingActive(data) && onSectionHasAnyTrigger(data.On, "pull_request")
+	return adaptiveRoutingActive(data) && onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request")
 }
 
 func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) string {
@@ -525,7 +486,7 @@ func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) st
 	step.WriteString("      - name: Verify pull request routing lockfile\n")
 	step.WriteString("        id: " + verifyRoutingTrustStepID + "\n")
 	step.WriteString("        if: github.event_name == 'pull_request'\n")
-	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	if isModelRoutingRuntimeGuarded(data) {
@@ -590,7 +551,7 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCon
 	if stepCondition != "" {
 		step.WriteString("        if: " + stepCondition + "\n")
 	}
-	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_TOKEN: ${{ github.token }}\n")
 	writeAdaptiveRoutingCoreEnv(&step, data, engineID)
@@ -607,7 +568,7 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCon
 		step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	}
 	step.WriteString("          GH_AW_ROUTING_SESSION_FILE: " + path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl") + "\n")
-	writeSubagentModelDeclarations(&step, data, engineID, false)
+	writeSubagentModelDeclarations(&step, data, engineID, false, c.actionCache)
 	step.WriteString("        with:\n")
 	step.WriteString("          script: |\n")
 	step.WriteString(generateGitHubScriptSetup(false))

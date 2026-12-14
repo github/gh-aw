@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/goccy/go-yaml"
 	"github.com/pelletier/go-toml/v2"
 	"github.com/stretchr/testify/assert"
@@ -26,12 +27,7 @@ func decodeCodexBootstrap(t *testing.T, output string) map[string]any {
 		}
 		var env map[string]string
 		require.NoError(t, yaml.Unmarshal([]byte(strings.TrimSpace(line)), &env))
-		cmd := exec.Command("node", "-e", `
-const {mergeConfig, serializeConfig} = require("./actions/setup/js/codex_config.cjs");
-const cfg = JSON.parse(require("fs").readFileSync(0,"utf8"));
-let merged = mergeConfig(cfg.defaults, cfg.overrides);
-if (cfg.disablePlugins) merged = mergeConfig(merged, {features:{plugins:false}});
-process.stdout.write(serializeConfig(merged));`)
+		cmd := nodejstest.Command(t, nodejstest.Fixture(t, "codex_config_decode_codex_bootstrap.cjs"))
 		cmd.Dir = filepath.Join("..", "..")
 		cmd.Stdin = strings.NewReader(env["GH_AW_CODEX_CONFIG_JSON"])
 		content, err := cmd.CombinedOutput()
@@ -75,10 +71,7 @@ func TestCodexNativeConfigStructuralOverrides(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.json")
 	require.NoError(t, os.WriteFile(configPath, payload, 0o600))
-	cmd := exec.Command("node", "-e", `
-const {buildConfig, serializeConfig} = require("./actions/setup/js/codex_config.cjs");
-process.stdout.write(serializeConfig(buildConfig({github: {headers: {Authorization: 'Bearer "quoted"\\token'}}}, "http://gateway:80")));
-`)
+	cmd := nodejstest.Command(t, nodejstest.Fixture(t, "codex_config_codex_native_config_structural_overrides.cjs"))
 	cmd.Dir = filepath.Join("..", "..")
 	cmd.Env = append(os.Environ(), "GH_AW_CODEX_CONFIG="+configPath, "GH_AW_TOOL_TIMEOUT=150", "GH_AW_STARTUP_TIMEOUT=240")
 	output, err := cmd.CombinedOutput()
@@ -102,7 +95,7 @@ process.stdout.write(serializeConfig(buildConfig({github: {headers: {Authorizati
 func TestCodexWebFetchNativeConfigDefaults(t *testing.T) {
 	data := &WorkflowData{
 		Tools:               map[string]any{"web-fetch": nil},
-		SandboxConfig:       &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}},
+		Slices:              FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		ToolsTimeout:        "90",
 		ToolsStartupTimeout: "180",
 		EngineConfig:        &EngineConfig{ID: "codex", Config: "[mcp_servers.web-fetch]\ntool_timeout_sec = 240\n"},
@@ -135,8 +128,8 @@ func TestCodexStandaloneWebSearchProvider(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", LLMProvider: test.provider},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}, HostedWeb: test.policy},
+				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: test.provider},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}, HostedWeb: test.policy}},
 			}
 			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
@@ -304,7 +297,7 @@ func TestCodexGitHubDirectToolCatalogConfiguration(t *testing.T) {
 	home, err := os.MkdirTemp(constants.TmpGhAwDir, "custom-codex-home-")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(home) })
-	cmd := exec.Command("node", "actions/setup/js/convert_gateway_config_codex.cjs", "--direct-tools")
+	cmd := nodejstest.Command(t, "actions/setup/js/convert_gateway_config_codex.cjs", "--direct-tools")
 	cmd.Dir = filepath.Join("..", "..")
 	cmd.Env = append(os.Environ(), "CODEX_HOME="+home)
 	cmd.Stdin = strings.NewReader(`{"models":[{"slug":"gpt-5.6-sol","tool_mode":"code_mode_only","context_window":400000}]}`)
@@ -380,7 +373,7 @@ func TestCodexNativeConfigShellEnvironment(t *testing.T) {
 			"APP_TOKEN":     "${{ needs.auth.outputs.token }}",
 			"OMITTED":       "excluded",
 		}},
-		ExcludedEnv: []string{"OMITTED"},
+		Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"OMITTED"}}},
 	}
 
 	config, err := NewCodexEngine().buildNativeConfig(data, nil)
@@ -414,11 +407,11 @@ func TestCodexNativeConfigCanonicalFiltersAcrossSetupModes(t *testing.T) {
 			codexHome := filepath.Join(constants.TmpGhAwDir, filepath.Base(dir), "codex-home")
 			t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(codexHome)) })
 			require.NoError(t, os.WriteFile(gatewayPath, []byte(`{"mcpServers":{"github":{"headers":{"Authorization":"fixture-token"}}}}`), 0o600))
-			args := []string{"actions/setup/js/convert_gateway_config_codex.cjs"}
+			var args []string
 			if mode != "gateway" {
 				args = append(args, mode)
 			}
-			cmd := exec.Command("node", args...)
+			cmd := nodejstest.Command(t, "actions/setup/js/convert_gateway_config_codex.cjs", args...)
 			cmd.Dir = filepath.Join("..", "..")
 			cmd.Env = append(os.Environ(),
 				"GH_AW_CODEX_CONFIG_JSON="+string(payload),
@@ -455,7 +448,7 @@ func TestCodexNativeConfigExcludesEnvironmentWithoutOverrides(t *testing.T) {
 		t.Run(fmt.Sprintf("overrides-%d", len(env)), func(t *testing.T) {
 			names := codexShellEnvironmentVars(&WorkflowData{
 				EngineConfig: &EngineConfig{Env: env},
-				ExcludedEnv:  []string{"PATH", "HOME", "CUSTOM_REGION"},
+				Slices:       FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"PATH", "HOME", "CUSTOM_REGION"}}},
 			})
 			assert.NotContains(t, names, "PATH")
 			assert.NotContains(t, names, "HOME")
@@ -506,9 +499,9 @@ func TestCodexExecutionEnvKeepsValidatedCodexHomeAfterOverrides(t *testing.T) {
 			ID:  "codex",
 			Env: map[string]string{"CODEX_HOME": "/tmp/outside-codex"},
 		},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{Env: map[string]string{"CODEX_HOME": constants.TmpGhAwDir + "/agent-codex"}},
-		},
+		}},
 	}
 
 	env := NewCodexEngine().buildCodexExecutionEnv(data, false, false, "MODEL")
@@ -540,8 +533,8 @@ func TestCodexNativeConfigValidation(t *testing.T) {
 	} {
 		t.Run(config, func(t *testing.T) {
 			_, err := NewCodexEngine().buildNativeConfig(&WorkflowData{
-				EngineConfig:       &EngineConfig{Config: config},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				EngineConfig: &EngineConfig{Config: config},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}, []string{"github"})
 			require.Error(t, err)
 		})
@@ -565,9 +558,9 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			err := compiler.validateCodexCompatibility(&WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "codex", LLMProvider: test.provider},
-				Model:              test.model,
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: test.firewall}},
+				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: test.provider},
+				Model:        test.model,
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: test.firewall}}},
 			})
 			if test.wantErr == "" {
 				require.NoError(t, err)
@@ -584,7 +577,7 @@ func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 		Name:         "plugins-order",
 		AI:           "codex",
 		EngineConfig: &EngineConfig{ID: "codex"},
-		Plugins:      []string{"octo-org/agent-plugin@" + testPluginSHA},
+		Slices:       testPluginSlices("octo-org/agent-plugin@" + testPluginSHA),
 	}
 	var generated strings.Builder
 	_, err := compiler.generateEngineInstallAndPreAgentSteps(&generated, data, false)

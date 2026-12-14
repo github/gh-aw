@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +32,11 @@ func TestNpmLockfileEvidence(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			config := c.parseThreatDetectionObjectConfig(map[string]any{"npm-lockfile-packages": tt.packages})
-			data := &WorkflowData{AI: "copilot", NetworkPermissions: tt.network, Features: map[string]any{"gh-aw-detection": tt.bundled}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: config}}
+			var networkCfg NetworkPermissions
+			if tt.network != nil {
+				networkCfg = *tt.network
+			}
+			data := &WorkflowData{AI: "copilot", Slices: FeatureSlices{Network: networkCfg, WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": tt.bundled}}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: config}}
 			job := strings.Join(c.buildDetectionJobSteps(data), "")
 			assert.Equal(t, tt.step, strings.Contains(job, "stage_npm_metadata.cjs"))
 			assert.Equal(t, tt.step, strings.Contains(job, "--npm-lockfile-evidence"))
@@ -51,10 +56,9 @@ func TestNpmLockfileEvidence(t *testing.T) {
 	}
 
 	data := &WorkflowData{
-		AI:                 "copilot",
-		NetworkPermissions: &NetworkPermissions{Allowed: []string{"registry.npmjs.org"}},
-		SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}},
-		SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
+		AI:          "copilot",
+		Slices:      FeatureSlices{Network: NetworkPermissions{Allowed: []string{"registry.npmjs.org"}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Args: []string{"--allow-domains=registry.npmjs.org"}}}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{NpmLockfilePackages: []string{"semver"}}},
 	}
 	job := strings.Join(c.buildDetectionJobSteps(data), "")
 	assert.Contains(t, job, "NPM_METADATA_ALLOWED: 'false'")
@@ -66,9 +70,9 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 			t.Run(engine+map[bool]string{false: "/flag=false", true: "/flag=true"}[external], func(t *testing.T) {
 				data := &WorkflowData{
 					AI: engine,
-					Features: map[string]any{
+					Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 						string(constants.GHAWDetectionFeatureFlag): external,
-					},
+					}}},
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
 				steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
@@ -98,9 +102,9 @@ func TestThreatDetectionDeprecatedFlagStepsDependencies(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Features: map[string]any{
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			string(constants.GHAWDetectionFeatureFlag): false,
-		},
+		}}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -138,9 +142,9 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 
 	t.Run("pre-steps come before engine execution", func(t *testing.T) {
 		data := &WorkflowData{
-			Features: map[string]any{
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				string(constants.GHAWDetectionFeatureFlag): false,
-			},
+			}}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					Steps: []any{
@@ -206,9 +210,9 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 
 	t.Run("post-steps come after engine execution and before upload", func(t *testing.T) {
 		data := &WorkflowData{
-			Features: map[string]any{
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				string(constants.GHAWDetectionFeatureFlag): false,
-			},
+			}}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					PostSteps: []any{
@@ -262,9 +266,9 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 
 	t.Run("pre-steps and post-steps both present in correct order", func(t *testing.T) {
 		data := &WorkflowData{
-			Features: map[string]any{
+			Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 				string(constants.GHAWDetectionFeatureFlag): false,
-			},
+			}}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					Steps: []any{
@@ -393,9 +397,9 @@ func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		Features: map[string]any{
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			string(constants.GHAWDetectionFeatureFlag): false,
-		},
+		}}},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -533,10 +537,11 @@ func TestPrepareDetectionFilesShellRegression(t *testing.T) {
 }
 
 func TestPrepareDetectionFilesStepEnforcesStagingContract(t *testing.T) {
-	data := &WorkflowData{DeferredPromptExpressions: []*ExpressionMapping{
+	compiler := NewCompiler()
+	compiler.compileState.deferredPromptExpressions = []*ExpressionMapping{
 		{EnvVar: "GH_AW_DEFERRED_0A", Content: "needs.release.outputs.release_id"},
-	}}
-	joined := strings.Join(NewCompiler().buildPrepareDetectionFilesStep(data), "")
+	}
+	joined := strings.Join(compiler.buildPrepareDetectionFilesStep(&WorkflowData{}), "")
 	require.Contains(t, joined, "          GH_AW_DEFERRED_0A: ${{ needs.release.outputs.release_id }}\n")
 	require.Contains(t, joined, `prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw" GH_AW_DEFERRED_0A`)
 	require.NotContains(t, joined, "continue-on-error")

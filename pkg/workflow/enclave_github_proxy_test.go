@@ -27,7 +27,7 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 			name: "legacy profile defaults",
 			data: func() *WorkflowData {
 				data := enclaveGitHubIssuesWorkflowData()
-				data.Enclaves[0].Repos = []*EnclaveRepository{
+				data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{
 					{Repo: "octo-org/trusted-service", Sensitivity: "trusted"},
 					{Repo: "octo-org/public-docs", Sensitivity: "public"},
 				}
@@ -41,11 +41,11 @@ func TestEnclaveGitHubMCPAgentPolicy(t *testing.T) {
 			name: "agent tools config overrides defaults",
 			data: func() *WorkflowData {
 				data := enclaveGitHubToolsWorkflowData()
-				data.Enclaves[0].Repos = []*EnclaveRepository{
+				data.Slices.Enclaves.Entries[0].Repos = []*EnclaveRepository{
 					{Repo: "octo-org/private-service", Sensitivity: "confidential"},
 					{Repo: "octo-org/public-docs", Sensitivity: "public"},
 				}
-				data.Enclaves[0].Agent.Tools.GitHub.AllowedRepos = GitHubReposScope{"octo-org/public-docs"}
+				data.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{"octo-org/public-docs"}
 				return data
 			}(),
 			wantTools:        []string{"list_issues", "issue_read"},
@@ -101,6 +101,17 @@ func TestToolsWithEnclaveGitHubIssuesUnionsTypedToolsets(t *testing.T) {
 	assert.Equal(t, []string{"context"}, tools["github"].(map[string]any)["toolsets"], "original tools must remain unchanged")
 }
 
+func TestToolsWithEnclaveGitHubIssuesPreservesCallLimits(t *testing.T) {
+	data := enclaveGitHubIssuesWorkflowData()
+	capped := map[string]any{"name": "issue_read", "max-calls": 2}
+	tools := map[string]any{"github": map[string]any{"allowed": []any{capped}}}
+
+	updated := toolsWithEnclaveGitHubIssues(tools, data)
+
+	assert.Equal(t, []any{capped, "list_issues"}, updated["github"].(map[string]any)["allowed"])
+	assert.Equal(t, []any{capped}, tools["github"].(map[string]any)["allowed"])
+}
+
 func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
 	config := buildMCPGatewayConfig(data)
@@ -125,11 +136,11 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	workflowData := dynamicEnclaveWorkflowData()
 	workflowData.Tools["github"] = false
 	workflowData.SafeOutputs = &SafeOutputsConfig{AddComments: &AddCommentsConfig{}}
-	workflowData.SandboxConfig.MCP.Version = ""
+	workflowData.Slices.Sandbox.MCP.Version = ""
 	workflowData.TimeoutMinutes = "timeout-minutes: 20"
-	workflowData.Enclaves[0].Dynamic.Sensitivity = "internal"
-	workflowData.Enclaves[0].Dynamic.AllowedOwners = []string{"github"}
-	workflowData.Enclaves[0].Dynamic.AllowedRepositories = nil
+	workflowData.Slices.Enclaves.Entries[0].Dynamic.Sensitivity = "internal"
+	workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
+	workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
 
 	ensureDefaultMCPGatewayConfig(workflowData)
 
@@ -156,9 +167,9 @@ func TestDynamicEnclaveWriteSinkPolicyUsesWorkflowDestinationVisibility(t *testi
 		t.Run(sensitivity, func(t *testing.T) {
 			workflowData := dynamicEnclaveWorkflowData()
 			workflowData.Tools["github"] = false
-			workflowData.Enclaves[0].Dynamic.Sensitivity = sensitivity
-			workflowData.Enclaves[0].Dynamic.AllowedOwners = []string{"github"}
-			workflowData.Enclaves[0].Dynamic.AllowedRepositories = nil
+			workflowData.Slices.Enclaves.Entries[0].Dynamic.Sensitivity = sensitivity
+			workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedOwners = []string{"github"}
+			workflowData.Slices.Enclaves.Entries[0].Dynamic.AllowedRepositories = nil
 
 			assert.Equal(t, map[string]any{
 				"write-sink": map[string]any{
@@ -173,7 +184,7 @@ func TestDynamicEnclaveWriteSinkPolicyUsesWorkflowDestinationVisibility(t *testi
 func TestStaticEnclaveWriteSinkPolicyDeduplicatesAcceptEntries(t *testing.T) {
 	workflowData := enclaveGitHubToolsWorkflowData()
 	workflowData.Tools["github"] = false
-	workflowData.Enclaves[0].Agent.Tools.GitHub.AllowedRepos = GitHubReposScope{
+	workflowData.Slices.Enclaves.Entries[0].Agent.Tools.GitHub.AllowedRepos = []string{
 		"octo-org/*",
 		"octo-org/private-service",
 		"octo-org/*",
@@ -599,10 +610,10 @@ func TestGitHubGuardPoliciesFromStepSkipsEnclaveOnlyBackend(t *testing.T) {
 
 func TestEnclaveGitHubMCPVersionGates(t *testing.T) {
 	data := enclaveGitHubIssuesWorkflowData()
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveGitHubIssuesMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
 
-	data.SandboxConfig.MCP.Version = "v0.4.14"
+	data.Slices.Sandbox.MCP.Version = "v0.4.14"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGEnclaveGitHubIssuesMinVersion))
@@ -610,13 +621,13 @@ func TestEnclaveGitHubMCPVersionGates(t *testing.T) {
 
 func TestDynamicEnclaveMCPVersionGatesAndDefaults(t *testing.T) {
 	data := dynamicEnclaveWorkflowData()
-	data.SandboxConfig.MCP.Version = ""
+	data.Slices.Sandbox.MCP.Version = ""
 	require.NoError(t, validateEnclavesConfig(data))
 	ensureDefaultMCPGatewayConfig(data)
-	assert.Equal(t, string(constants.DefaultMCPGatewayVersion), data.SandboxConfig.MCP.Version)
+	assert.Equal(t, string(constants.DefaultMCPGatewayVersion), data.Slices.Sandbox.MCP.Version)
 
 	data = dynamicEnclaveWorkflowData()
-	data.SandboxConfig.MCP.Version = "v0.4.18"
+	data.Slices.Sandbox.MCP.Version = "v0.4.18"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGDynamicRepositoryDelegationMinVersion))
@@ -625,16 +636,16 @@ func TestDynamicEnclaveMCPVersionGatesAndDefaults(t *testing.T) {
 
 func TestEnclaveGitHubToolsVersionGates(t *testing.T) {
 	data := enclaveGitHubToolsWorkflowData()
-	data.NetworkPermissions.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
+	data.Slices.Network.Firewall.Version = string(constants.AWFEnclaveAgentToolsMinVersion)
 	require.NoError(t, validateEnclavesConfig(data))
 
-	data.NetworkPermissions.Firewall.Version = "v0.28.19"
+	data.Slices.Network.Firewall.Version = "v0.28.19"
 	err := validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.AWFEnclaveAgentToolsMinVersion))
 
 	data = enclaveGitHubToolsWorkflowData()
-	data.SandboxConfig.MCP.Version = "v0.4.14"
+	data.Slices.Sandbox.MCP.Version = "v0.4.14"
 	err = validateEnclavesConfig(data)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(constants.MCPGEnclaveAgentToolsMinVersion))

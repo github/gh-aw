@@ -23,24 +23,31 @@ var directPRTargetExpression = regexp.MustCompile(`^\$\{\{\s*(?:inputs|github\.e
 // checkout_pr_branch.cjs fetches refs/pull/<n>/head (the untrusted PR head),
 // which replaces any safe base-SHA checkout and is inaccessible for fork PRs.
 func ShouldGeneratePRCheckoutStep(data *WorkflowData) bool {
-	if data.CheckoutDisabled || data.IsPullRequestTarget || isPRCheckoutDisabled(data) {
+	return shouldGeneratePRCheckoutStepWithPerms(data, nil)
+}
+
+func (c *Compiler) shouldGeneratePRCheckoutStep(data *WorkflowData) bool {
+	return shouldGeneratePRCheckoutStepWithPerms(data, c.cachedPermissions(data))
+}
+
+func shouldGeneratePRCheckoutStepWithPerms(data *WorkflowData, perms *Permissions) bool {
+	if data.Slices.Checkout.Disabled || data.Triggers.pullRequestTargetOnly() || isPRCheckoutDisabled(data) {
 		return false
 	}
 	if !canRestoreAgentConfigFolders(data) {
 		return false
 	}
-	if data.CachedPermissions != nil {
-		return data.CachedPermissions.HasContentsReadAccess()
+	if perms != nil {
+		return perms.HasContentsReadAccess()
 	}
-	permParser := NewPermissionsParser(data.Permissions)
-	return permParser.HasContentsReadAccess()
+	return NewPermissionsParser(data.Permissions).HasContentsReadAccess()
 }
 
 func isPRCheckoutDisabled(data *WorkflowData) bool {
 	if data == nil {
 		return false
 	}
-	for _, checkout := range data.CheckoutConfigs {
+	for _, checkout := range data.Slices.Checkout.Entries {
 		if checkout != nil && checkout.PullRequest != nil && !*checkout.PullRequest {
 			return true
 		}
@@ -48,8 +55,8 @@ func isPRCheckoutDisabled(data *WorkflowData) bool {
 	return false
 }
 
-func shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
-	return ShouldGeneratePRCheckoutStep(data) ||
+func (c *Compiler) shouldRestoreAgentConfigFolders(data *WorkflowData, engine CodingAgentEngine) bool {
+	return c.shouldGeneratePRCheckoutStep(data) ||
 		(dynamicWorkflowsEnabled(engine, data.EngineConfig) && canRestoreAgentConfigFolders(data))
 }
 
@@ -59,7 +66,7 @@ func canRestoreAgentConfigFolders(data *WorkflowData) bool {
 	if data.CustomSteps != "" && ContainsCheckout(data.CustomSteps) {
 		return false
 	}
-	for _, checkout := range data.CheckoutConfigs {
+	for _, checkout := range data.Slices.Checkout.Entries {
 		if checkout == nil {
 			continue
 		}
@@ -77,9 +84,7 @@ func canRestoreAgentConfigFolders(data *WorkflowData) bool {
 
 func resolveAgentManifestPaths(registry *EngineRegistry, data *WorkflowData) (folders, files []string) {
 	folders = []string{".agents", ".github"}
-	if data != nil {
-		folders = append(folders, data.AmbientFolders...)
-	}
+	folders = append(folders, ambientFolders(data)...)
 	files = []string{"AGENTS.md"}
 
 	if registry != nil {
@@ -172,7 +177,7 @@ func generateRestoreBaseGitHubFoldersStep(yaml *strings.Builder, folders, files 
 func (c *Compiler) generatePRReadyForReviewCheckout(yaml *strings.Builder, data *WorkflowData) {
 	prLog.Print("Generating PR checkout step")
 	// Check that permissions allow contents read access
-	if !ShouldGeneratePRCheckoutStep(data) {
+	if !c.shouldGeneratePRCheckoutStep(data) {
 		prLog.Print("Skipping PR checkout step: no contents read access")
 		return // No contents read access, cannot checkout
 	}
@@ -199,12 +204,16 @@ func (c *Compiler) generatePRReadyForReviewCheckout(yaml *strings.Builder, data 
 		BuildEventTypeEquals("workflow_dispatch"),
 	)
 	RenderConditionAsIf(yaml, condition, "          ")
-	writePRReadyForReviewCheckoutAction(yaml, data, useRequire)
+	writePRReadyForReviewCheckoutAction(yaml, data, useRequire, c.pinServices())
 }
 
-func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowData, useRequire bool) {
+func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowData, useRequire bool, pins ...actionPinServices) {
+	var activePins actionPinServices
+	if len(pins) > 0 {
+		activePins = pins[0]
+	}
 	// Use actions/github-script instead of shell script
-	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	yaml.WriteString("        uses: " + getCachedActionPinWithPins("actions/github-script", data, activePins) + "\n")
 
 	// Add env section with GH_TOKEN for gh CLI
 	// Use safe-outputs github-token if available, otherwise default token
@@ -217,14 +226,14 @@ func writePRReadyForReviewCheckoutAction(yaml *strings.Builder, data *WorkflowDa
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_TOKEN: " + resolvedToken + "\n")
 	writeDirectPRCheckoutBindings(yaml, data)
-	for _, checkout := range data.CheckoutConfigs {
+	for _, checkout := range data.Slices.Checkout.Entries {
 		if checkout != nil && checkout.PullRequestFloatingHead {
 			yaml.WriteString("          GH_AW_PULL_REQUEST_FLOATING_HEAD: \"true\"\n")
 			break
 		}
 	}
-	if len(data.Bots) > 0 {
-		yaml.WriteString("          GH_AW_ALLOWED_BOTS: " + strconv.Quote(strings.Join(data.Bots, ",")) + "\n")
+	if len(data.Slices.TriggerAccess.Bots) > 0 {
+		yaml.WriteString("          GH_AW_ALLOWED_BOTS: " + strconv.Quote(strings.Join(data.Slices.TriggerAccess.Bots, ",")) + "\n")
 	}
 
 	yaml.WriteString("        with:\n")
@@ -275,7 +284,7 @@ func writeDirectPRCheckoutBindings(yaml *strings.Builder, data *WorkflowData) {
 	if data.TrialLogicalRepo != "" {
 		yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(data.TrialLogicalRepo) + "\n")
 	} else {
-		for _, checkout := range data.CheckoutConfigs {
+		for _, checkout := range data.Slices.Checkout.Entries {
 			if checkout != nil && checkout.Path == "" && checkout.Repository != "" {
 				yaml.WriteString("          GH_AW_DIRECT_PR_CHECKOUT_REPO: " + strconv.Quote(checkout.Repository) + "\n")
 				break

@@ -63,11 +63,6 @@ func (c *Compiler) expandWorkflowConnectors(frontmatter map[string]any, configs 
 	delete(frontmatter, "connectors")
 	for _, alias := range sliceutil.SortedKeys(configs) {
 		config := configs[alias]
-		if config.Inference != nil {
-			if err := expandConnectorInference(frontmatter, config.Inference); err != nil {
-				return err
-			}
-		}
 		if config.Agent != nil {
 			tools := connectorMap(frontmatter, "mcp-servers")
 			name := alias
@@ -163,7 +158,7 @@ func (c *Compiler) expandConnectorSafeOutputs(frontmatter map[string]any, alias 
 }
 
 func (c *Compiler) attachConnectorInputSchemas(data *WorkflowData) error {
-	for alias, config := range data.Connectors {
+	for alias, config := range data.Connectors.Resolved {
 		if config.SafeOutputs == nil {
 			continue
 		}
@@ -292,8 +287,8 @@ func (c *Compiler) generateAgentConnectorSteps(yaml *strings.Builder, data *Work
 
 // Preserve validation of legacy context selections without fetching their data.
 func validateConnectorContextInputs(data *WorkflowData) error {
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		config := data.Connectors[alias]
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		config := data.Connectors.Resolved[alias]
 		if config.Context == nil {
 			continue
 		}

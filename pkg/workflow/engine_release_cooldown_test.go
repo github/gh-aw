@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -155,12 +156,12 @@ func TestEngineReleaseCooldownCacheDoesNotSerializeLookups(t *testing.T) {
 	lookups.Add(2)
 	go func() {
 		defer lookups.Done()
-		c.engineReleaseMetadata(target("1.2.3"), now)
+		c.engineReleaseMetadata(target("1.2.3"), now, false)
 	}()
 	<-firstStarted
 	go func() {
 		defer lookups.Done()
-		c.engineReleaseMetadata(target("1.2.4"), now)
+		c.engineReleaseMetadata(target("1.2.4"), now, false)
 	}()
 	select {
 	case <-secondStarted:
@@ -216,16 +217,13 @@ func TestEngineReleaseCooldownSkippedLookups(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			c := NewCompiler()
 			c.verifyAuthorization = test.offline
-			if test.editor {
-				c.contentOverride = "content"
-			}
 			calls := 0
 			c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(*http.Request) (*http.Response, error) {
 				calls++
 				return nil, errors.New("unexpected lookup")
 			})}
 			output := captureStderrOutput(t, func() {
-				require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{AI: test.config.ID, EngineConfig: &test.config}, "workflow.md"))
+				require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{AI: test.config.ID, EngineConfig: &test.config, stringSource: test.editor}, "workflow.md"))
 			})
 			if test.warn {
 				assert.Contains(t, output, "validate the release age manually")
@@ -411,7 +409,7 @@ func TestEngineReleaseCooldownDeprecatedFlagPreservesCopilotSDK(t *testing.T) {
 	data := &WorkflowData{
 		AI:           "pi",
 		EngineConfig: &EngineConfig{ID: "pi", Command: "custom"},
-		Features:     map[string]any{string(constants.GHAWDetectionFeatureFlag): false},
+		Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false}}},
 		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: detectorConfig}},
 	}
 	require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
@@ -517,7 +515,7 @@ func TestEngineReleaseCooldownExternalCommand(t *testing.T) {
 				return engineReleaseResponse(string(body), 200), nil
 			})}
 			data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", Command: "custom"},
-				Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
+				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): external}}},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 			err := c.validateEngineReleaseCooldowns(data, "workflow.md")
 			require.ErrorContains(t, err, "safe-outputs.threat-detection")

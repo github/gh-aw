@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
 // buildDetectionEngineExecutionStep creates the engine execution step for inline threat detection.
@@ -57,13 +58,6 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	detectionEngineConfig := resolveExternalDetectorEngineConfig(data, engineSetting)
 	resetDetectionEngineTaskSettings(detectionEngineConfig)
 	detectionEngineConfig.Env = mergeThreatDetectionEngineEnv(data, engineSetting, detectionEngineConfig.Env)
-	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.MaxAICredits != 0 {
-		detectionEngineConfig.MaxAICredits = data.SafeOutputs.ThreatDetection.MaxAICredits
-	}
-	// The cache-miss guardrail is inherited from the workflow so the detection job's AWF
-	// API proxy enforces the same limit as the agent job instead of always falling back
-	// to the compile-time default.
-	inheritDetectionTurnCacheMisses(data, detectionEngineConfig)
 	// Threat detection is a bounded scan of already-completed agent output, not the
 	// primary task. If the harness policy was not explicitly configured (via
 	// engine.harness or threat-detection.engine.harness), default to zero retries so a
@@ -102,32 +96,28 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	// bash: ["*"] allows all shell commands — AWF's network firewall is the primary
 	// constraint, so restricting individual bash commands inside the sandbox adds friction
 	// without meaningful security benefit.
-	// For matching engines, ModelMappings is propagated so the detection awf-config.json includes the alias map
+	// For matching engines, Slices.ModelPolicy.Aliases is propagated so the detection awf-config.json includes the alias map
 	// (apiProxy.models). Without it, copilot_harness.cjs cannot resolve alias model names
 	// (e.g. "small") to concrete ids before spawning the Copilot CLI in the detection job.
-	threatDetectionData := buildThreatDetectionWorkflowData(data, engineSetting)
+	pins := c.pinServices()
+	threatDetectionData := buildThreatDetectionWorkflowDataWithPins(data, engineSetting, pins)
 	threatDetectionData.Tools = map[string]any{
 		"bash": []any{"*"},
 	}
 	threatDetectionData.Model = resolvedDetectionModel
 	threatDetectionData.EngineConfig = detectionEngineConfig
-	var detectionFirewall *FirewallConfig
-	if threatDetectionData.NetworkPermissions != nil {
-		detectionFirewall = threatDetectionData.NetworkPermissions.Firewall
-	}
-	threatDetectionData.NetworkPermissions = &NetworkPermissions{
+	threatDetectionData.Slices.Budgets = buildDetectionBudgets(data)
+	threatDetectionData.Slices.Network = network.Config{
 		ExplicitlyDefined: true,
-		Firewall:          detectionFirewall,
-	}
-	if data.NetworkPermissions != nil {
-		threatDetectionData.NetworkPermissions.Blocked = slices.Clone(data.NetworkPermissions.Blocked)
+		Blocked:           slices.Clone(data.Slices.Network.Blocked),
+		Firewall:          threatDetectionData.Slices.Network.Firewall,
 	}
 
 	var steps []string
 
 	// Install the engine in the detection job. The detection job runs on a separate fresh
 	// runner where the agent's installed tools are not available, so we must install them here.
-	installSteps := applyNodeSetupOverrides(engine.GetInstallationSteps(threatDetectionData), data)
+	installSteps := applyNodeSetupOverridesWithPins(bundledDetectorInstallSteps(engine, threatDetectionData, data, pins), data, pins)
 
 	// Ensure node is on PATH when the engine's execution wraps the CLI with a harness
 	// script (see engineRequiresNodeHarness). The detection job does not go through
@@ -137,7 +127,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	// JobManager.ValidateDuplicateSteps and hard-fail the compile.
 	if engineRequiresNodeHarness(engine) && !installStepsContainNodeSetup(installSteps) {
 		threatLog.Print("Injecting Node.js setup step for detection engine harness")
-		for _, line := range generateNodeJsSetupStepForWorkflow(data) {
+		for _, line := range generateNodeJsSetupStepForWorkflowWithPins(data, pins) {
 			steps = append(steps, line+"\n")
 		}
 	}
@@ -153,6 +143,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	if engine.GetID() == "codex" {
 		var mcpSetup strings.Builder
 		if err := c.generateMCPSetup(&mcpSetup, threatDetectionData.Tools, engine, threatDetectionData); err == nil {
+			mergeDetectionDockerInventory(data, threatDetectionData)
 			for line := range strings.SplitSeq(mcpSetup.String(), "\n") {
 				if line != "" {
 					steps = append(steps, line+"\n")
@@ -165,7 +156,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 
 	steps = append(steps, c.buildTokenBrokerRequestStep(threatDetectionData, detectionExecutionCondition)...)
 	logFile := constants.ThreatDetectionLogPath
-	executionSteps := engine.GetExecutionSteps(threatDetectionData, logFile)
+	executionSteps := getEngineExecutionStepsWithPins(engine, threatDetectionData, logFile, pins)
 	for _, step := range executionSteps {
 		// Determine whether this is the AWF engine execution step so we can inject the
 		// GITHUB_STEP_SUMMARY env override. The override is needed because the AWF

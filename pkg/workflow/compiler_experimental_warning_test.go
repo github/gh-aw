@@ -6,6 +6,9 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/skipifdecision"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -15,8 +18,10 @@ func TestExperimentalFeatureNoticeClassification(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.SetBatchMode(batch)
 		data := &WorkflowData{
-			Features: map[string]any{"gh-aw-detection": true},
-			LSP:      map[string]LSPServerConfig{"typescript": {}},
+			Slices: FeatureSlices{
+				LSP:            lsp.Resolved{AgentServers: map[string]LSPServerConfig{"typescript": {}}},
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}},
+			},
 		}
 		var output bytes.Buffer
 		compiler.emitExperimentalFeatureWarningsTo(data, &output)
@@ -54,7 +59,7 @@ func TestSandboxedRunStepsExperimentalNoticeClassification(t *testing.T) {
 		want int
 	}{
 		{name: "plain steps", data: &WorkflowData{}},
-		{name: "top-level network only", data: &WorkflowData{NetworkPermissions: &NetworkPermissions{Allowed: []string{"defaults"}}}},
+		{name: "top-level network only", data: &WorkflowData{Slices: FeatureSlices{Network: NetworkPermissions{Allowed: []string{"defaults"}}}}},
 		{name: "agent steps", data: &WorkflowData{sandboxedRunStepSections: map[string]bool{"steps": true, "post-steps": true}}, want: 1},
 		{name: "custom job steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"steps": []any{map[string]any{"run": "echo hi", "network": map[string]any{}}}}}}, want: 1},
 		{name: "custom job pre-steps", data: &WorkflowData{Jobs: map[string]any{"build": map[string]any{"pre-steps": []any{map[string]any{"run": "echo hi", "sandbox": map[string]any{}}}}}}, want: 1},
@@ -86,9 +91,9 @@ func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		for _, data := range []*WorkflowData{
 			{},
-			{SkipIfDecision: []string{}},
-			{SkipIfDecision: []string{"Done?"}, IsDetectionRun: true},
-			{SkipIfDecision: []string{"Done?"}, IsEvalsRun: true},
+			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{}}}},
+			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}}, IsDetectionRun: true},
+			{Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}}, IsEvalsRun: true},
 		} {
 			compiler := NewCompiler()
 			compiler.SetBatchMode(batch)
@@ -101,7 +106,9 @@ func TestSkipIfDecisionExperimentalNoticeClassification(t *testing.T) {
 		compiler := NewCompiler()
 		compiler.SetBatchMode(batch)
 		var output bytes.Buffer
-		compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{SkipIfDecision: []string{"Done?"}}, &output)
+		compiler.emitExperimentalFeatureWarningsTo(&WorkflowData{
+			Slices: FeatureSlices{SkipIfDecision: skipifdecision.Config{Questions: []string{"Done?"}}},
+		}, &output)
 		assert.Equal(t, 1, compiler.GetWarningCount())
 		assert.Equal(t, 1, compiler.GetExperimentalWarningCount())
 		const warning = "Using experimental feature: skip-if-decision"

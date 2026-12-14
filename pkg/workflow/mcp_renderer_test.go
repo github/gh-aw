@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -58,14 +59,7 @@ func TestRenderJSONMCPConfig_GatewayAgentIDValidatesAgainstSchema(t *testing.T) 
 		t.Fatalf("rendered gateway config should be valid JSON: %v\njson:\n%s", err, renderedJSON)
 	}
 
-	schemaJSON, err := os.ReadFile("schemas/mcp-gateway-config.schema.json")
-	if err != nil {
-		t.Fatalf("failed to read gateway schema: %v", err)
-	}
-	schema, err := compileSchema(string(schemaJSON), "https://docs.github.com/gh-aw/schemas/mcp-gateway-config.schema.json")
-	if err != nil {
-		t.Fatalf("failed to compile gateway schema: %v", err)
-	}
+	schema := compileMCPGatewayConfigSchema(t)
 	if err := schema.Validate(renderedConfig); err != nil {
 		t.Fatalf("rendered gateway config should validate against schema: %v\njson:\n%s", err, renderedJSON)
 	}
@@ -229,7 +223,7 @@ func TestNewMCPConfigRenderer(t *testing.T) {
 }
 
 func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
-	worker := &WorkflowData{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}
+	worker := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
 	t.Run("JSON Copilot", func(t *testing.T) {
 		var output strings.Builder
 		renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: "json", IncludeCopilotFields: true, IsLast: true})
@@ -279,7 +273,7 @@ func TestRenderWorkQueueMCPUsesSnapshotAndFinishIntentMounts(t *testing.T) {
 }
 
 func TestRenderWorkQueueObserverMCPIsReadOnly(t *testing.T) {
-	observer := &WorkflowData{Tools: map[string]any{"work-queue": true}}
+	observer := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}
 	for _, format := range []string{"json", "toml"} {
 		t.Run(format, func(t *testing.T) {
 			var output strings.Builder
@@ -302,15 +296,14 @@ func TestRenderWorkQueueObserverMCPIsReadOnly(t *testing.T) {
 }
 
 func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node required for work-queue MCP snapshot validation")
 	}
 	for _, format := range []string{"json", "toml"} {
 		t.Run(format, func(t *testing.T) {
 			var output strings.Builder
 			renderer := NewMCPConfigRenderer(MCPRendererOptions{Format: format, IsLast: true})
-			renderer.RenderWorkQueueMCP(&output, &WorkflowData{Tools: map[string]any{"work-queue": true}})
+			renderer.RenderWorkQueueMCP(&output, &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}})
 			source := map[string]string{
 				"GITHUB_SERVER_URL": "https://contoso.example",
 				"RUNNER_TEMP":       ".",
@@ -350,26 +343,8 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer os.RemoveAll(directory)
-			script := `
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const helpers = require("../../actions/setup/js/work_queue_test_helpers.cjs");
-const { loadWorkQueueSnapshot, createWorkQueueTools } = require("../../actions/setup/js/work_queue_mcp_server.cjs");
-const resource = { kind: "issue", host: "contoso.example", repository: "owner/repo", repository_id: "1", resource_id: "2", number: "3" };
-const work = helpers.work("enterprise", { subject: resource, depends_on: [{ kind: "issue", resource, condition: "closed" }] });
-const link = [{ kind: "TrackerLink", work_id: work.work_id, tracker: resource }];
-const log = helpers.commit(helpers.submit([], [work]), helpers.projector, "tracker_link", { operations: link }, link);
-fs.writeFileSync(process.argv[1], JSON.stringify({ version: 5, sha: "activation-head", origin: helpers.dispatcher, role: "observer", worker: null, transactionLog: helpers.ledgerText(log) }));
-const snapshot = loadWorkQueueSnapshot(process.argv[1]);
-const actual = snapshot.projection.works.get(work.work_id);
-assert.deepEqual({ ...actual.subject }, resource);
-assert.deepEqual({ ...actual.depends_on[0].resource }, resource);
-assert.deepEqual({ ...actual.tracker }, resource);
-assert.deepEqual(createWorkQueueTools(snapshot).map(tool => tool.name), ["work_queue_read"]);
-process.env.GITHUB_SERVER_URL = "https://another.example";
-assert.throws(() => loadWorkQueueSnapshot(process.argv[1]), /resource_unauthorized/);
-`
-			command := exec.Command(node, "-e", script, filepath.Join(directory, "snapshot.json"))
+			command := nodejstest.Command(t, nodejstest.Fixture(t, "mcp_renderer_render_work_queue_mcp_environment_loads_enterprise_snapshot.cjs"), filepath.Join(directory, "snapshot.json"))
+
 			command.Env = []string{}
 			for name, value := range environment {
 				command.Env = append(command.Env, name+"="+value)
@@ -382,7 +357,7 @@ assert.throws(() => loadWorkQueueSnapshot(process.argv[1]), /resource_unauthoriz
 }
 
 func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
-	data := &WorkflowData{Tools: map[string]any{"work-queue": true}}
+	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}
 	if !strings.Contains(strings.Join(collectMCPTools(data), ","), "work-queue") {
 		t.Fatal("expected the enabled queue tool to register an MCP server")
 	}
@@ -394,8 +369,8 @@ func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 		t.Fatalf("expected only the observer read tool, got %#v", servers[0].Tools)
 	}
 	for _, participant := range []*WorkflowData{
-		{Tools: map[string]any{"work-queue": map[string]any{"worker": true}}},
-		{Tools: map[string]any{"work-queue": true}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
+		{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}},
+		{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
 	} {
 		servers := collectMCPServersForManifest(participant)
 		found := false

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -291,7 +292,7 @@ func TestCheckoutRefWithStepsWarningMergedCheckouts(t *testing.T) {
 			compiler := NewCompiler()
 			output := captureStderrOutput(t, func() {
 				compiler.warnCheckoutRefWithSteps(&WorkflowData{
-					CheckoutConfigs: tt.configs, CustomSteps: steps, PreAgentSteps: tt.preAgentSteps, CheckoutSkipDefault: tt.skipDefault,
+					Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: tt.configs, SkipDefault: tt.skipDefault}}, CustomSteps: steps, PreAgentSteps: tt.preAgentSteps,
 				}, "workflow.md")
 			})
 			assert.Equal(t, tt.warn, compiler.GetWarningCount() > 0)

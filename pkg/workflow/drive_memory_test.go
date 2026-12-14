@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,8 +97,7 @@ func TestExtractDriveMemoryConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			config, err := compiler.extractDriveMemoryConfig(&ToolsConfig{
+			config, err := testDecodeDriveMemory(&ToolsConfig{
 				DriveMemory: &DriveMemoryToolConfig{Raw: tt.raw},
 			})
 			if tt.wantErr != "" {
@@ -129,7 +129,7 @@ func TestDriveMemoryEmitsExperimentalWarning(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	compiler.SetBatchMode(true)
 	compiler.emitExperimentalFeatureWarnings(&WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: defaultDriveMemoryEntries()},
+		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()}}},
 	})
 
 	assert.Equal(t, 1, compiler.GetExperimentalFeatureUsage()["Using experimental feature: drive-memory"])
@@ -137,7 +137,7 @@ func TestDriveMemoryEmitsExperimentalWarning(t *testing.T) {
 }
 
 func TestValidateDriveMemoryRuntime(t *testing.T) {
-	driveConfig := &DriveMemoryConfig{Drives: defaultDriveMemoryEntries()}
+	driveConfig := &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()}
 	tests := []struct {
 		name    string
 		data    *WorkflowData
@@ -145,39 +145,39 @@ func TestValidateDriveMemoryRuntime(t *testing.T) {
 	}{
 		{
 			name: "default runner",
-			data: &WorkflowData{DriveMemoryConfig: driveConfig},
+			data: &WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Drive: driveConfig}}},
 		},
 		{
 			name: "ubuntu-latest runner",
-			data: &WorkflowData{DriveMemoryConfig: driveConfig, RunsOn: "runs-on: ubuntu-latest"},
+			data: &WorkflowData{RunsOn: "runs-on: ubuntu-latest", Slices: FeatureSlices{Memory: memory.Config{Drive: driveConfig}}},
 		},
 		{
 			name:    "unsupported runner",
-			data:    &WorkflowData{DriveMemoryConfig: driveConfig, RunsOn: "runs-on: windows-latest"},
+			data:    &WorkflowData{RunsOn: "runs-on: windows-latest", Slices: FeatureSlices{Memory: memory.Config{Drive: driveConfig}}},
 			wantErr: "requires runs-on: ubuntu-latest",
 		},
 		{
 			name:    "main job container",
-			data:    &WorkflowData{DriveMemoryConfig: driveConfig, Container: "container: node:24"},
+			data:    &WorkflowData{Container: "container: node:24", Slices: FeatureSlices{Memory: memory.Config{Drive: driveConfig}}},
 			wantErr: "cannot be used with a job container",
 		},
 		{
 			name: "custom restore job runner",
 			data: &WorkflowData{
-				DriveMemoryConfig: driveConfig,
 				Jobs: map[string]any{
 					"reader": map[string]any{"restore-memory": true, "runs-on": "self-hosted"},
 				},
+				Slices: FeatureSlices{Memory: memory.Config{Drive: driveConfig}},
 			},
 			wantErr: "jobs.reader.restore-memory requires runs-on: ubuntu-latest",
 		},
 		{
 			name: "custom restore job container",
 			data: &WorkflowData{
-				DriveMemoryConfig: driveConfig,
 				Jobs: map[string]any{
 					"reader": map[string]any{"restore-memory": true, "container": "node:24"},
 				},
+				Slices: FeatureSlices{Memory: memory.Config{Drive: driveConfig}},
 			},
 			wantErr: "jobs.reader.restore-memory cannot use drive-memory with a job container",
 		},
@@ -197,7 +197,7 @@ func TestValidateDriveMemoryRuntime(t *testing.T) {
 
 func TestGenerateDriveMemorySteps(t *testing.T) {
 	data := &WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
+		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{
 			{
 				ID:                "default",
 				DriveName:         "agent-state",
@@ -211,7 +211,7 @@ func TestGenerateDriveMemorySteps(t *testing.T) {
 				RestoreOnly:       true,
 				AllowedExtensions: []string{".md"},
 			},
-		}},
+		}}}},
 	}
 
 	var setup strings.Builder
@@ -235,7 +235,7 @@ func TestGenerateDriveMemorySteps(t *testing.T) {
 	assert.NotContains(t, persistYAML, "if: always()")
 	assert.NotContains(t, persistYAML, "shared-reference")
 
-	prompt := buildDriveMemoryPromptSection(data.DriveMemoryConfig)
+	prompt := buildDriveMemoryPromptSection(data.Slices.Memory.Drive)
 	require.NotNil(t, prompt)
 	assert.Contains(t, prompt.Content, "/tmp/gh-aw/drive-memory/")
 	assert.Contains(t, prompt.Content, "/tmp/gh-aw/drive-memory-reference/")
@@ -244,7 +244,7 @@ func TestGenerateDriveMemorySteps(t *testing.T) {
 
 func TestCopilotDriveMemoryAddDirWithoutCacheMemory(t *testing.T) {
 	args := (&CopilotEngine{}).buildCopilotFeatureArgs(&WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}},
+		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}}},
 	}, nil, nil)
 
 	assert.Contains(t, args, "--add-dir")
@@ -253,10 +253,10 @@ func TestCopilotDriveMemoryAddDirWithoutCacheMemory(t *testing.T) {
 
 func TestDriveMemoryPersistenceWithoutValidationUsesDefaultSuccessCondition(t *testing.T) {
 	data := &WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{
+		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{
 			ID:        "default",
 			DriveName: "agent-state",
-		}}},
+		}}}}},
 	}
 
 	var persist strings.Builder
@@ -274,8 +274,7 @@ func TestDriveMemoryPersistenceWithoutValidationUsesDefaultSuccessCondition(t *t
 // config, passed through as VALIDATION_SCRIPT_B64 to validate_memory_step.cjs,
 // and gating persistence on the validation step's outcome.
 func TestDriveMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
-	compiler := NewCompiler()
-	config, err := compiler.extractDriveMemoryConfig(&ToolsConfig{
+	config, err := testDecodeDriveMemory(&ToolsConfig{
 		DriveMemory: &DriveMemoryToolConfig{Raw: []any{
 			map[string]any{
 				"id":         "default",
@@ -305,7 +304,7 @@ func TestDriveMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 	assert.Empty(t, config.Drives[1].Validation.Script)
 	require.Len(t, config.Drives[1].Validation.JSONSchemas, 1)
 
-	data := &WorkflowData{DriveMemoryConfig: config}
+	data := &WorkflowData{Slices: FeatureSlices{Memory: memory.Config{Drive: config}}}
 
 	var validation strings.Builder
 	generateDriveMemoryValidation(&validation, data)
@@ -326,10 +325,10 @@ func TestDriveMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 func TestDriveMemoryRestorePreservesIntegrityLevel(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: defaultDriveMemoryEntries()},
 		ParsedTools: &ToolsConfig{GitHub: &GitHubToolConfig{
 			MinIntegrity: GitHubIntegrityApproved,
 		}},
+		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()}}},
 	}
 
 	steps := strings.Join(compiler.generateDriveMemoryRestoreLines(data), "")
@@ -446,12 +445,12 @@ Read drive memory.
 func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		DriveMemoryConfig: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{
 			ID:                "default",
 			DriveName:         "agent-state",
 			AllowedExtensions: []string{".json"},
-		}}},
-		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		}}}}},
 	}
 
 	var setup strings.Builder

@@ -17,7 +17,7 @@ func TestASCIILogoAlignment(t *testing.T) {
 	// computation (which does not require the file to exist on disk).
 	data := &WorkflowData{
 		Name:              "test-workflow",
-		On:                "push",
+		Triggers:          TriggerSummary{YAML: "push"},
 		Permissions:       "contents: read",
 		RawMarkdown:       "# test-workflow",
 		ParsedFrontmatter: &FrontmatterConfig{},

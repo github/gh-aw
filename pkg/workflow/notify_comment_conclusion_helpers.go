@@ -74,7 +74,7 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 		// Reaction cleanup uses the activation credential, not the safe-output App.
 		permissions := conclusionSafeOutputAppPermissions(data)
 		var appTokenFallbackRepo string
-		if hasWorkflowCallTrigger(data.On) {
+		if hasWorkflowCallTrigger(data.Triggers.YAML) {
 			appTokenFallbackRepo = activationTargetRepoNameExpr
 		}
 		steps = append(steps, c.buildGitHubAppTokenMintStepForRepository(
@@ -113,7 +113,7 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 		steps = append(steps, buildDetectionArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.getActionPin)...)
 	}
 	steps = append(steps, buildUsageArtifactInputDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.hasEvalsJob(data), usageExperimentArtifactName(data), c.getActionPin)...)
-	if data.LSPStructuralDiffs {
+	if data.Slices.LSP.StructuralDiffs {
 		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(data)...)
 	}
 	return append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data)...)
@@ -169,7 +169,7 @@ func (c *Compiler) buildAzureBrokerEvidenceDownloadSteps(data *WorkflowData) []s
 
 func conclusionSafeOutputAppPermissions(data *WorkflowData) *Permissions {
 	appData := *data
-	appData.ReactionRemoveOnComplete = false
+	appData.Slices.ActivationFeedback.Reaction.RemoveOnComplete = false
 	return computeConclusionJobPermissions(&appData)
 }
 
@@ -409,7 +409,7 @@ func (c *Compiler) buildAgentFailureCoreVars(data *WorkflowData, mainJobName str
 			}
 		}
 	}
-	if ShouldGeneratePRCheckoutStep(data) {
+	if c.shouldGeneratePRCheckoutStep(data) {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_CHECKOUT_PR_SUCCESS: ${{ needs.%s.outputs.checkout_pr_success }}\n", mainJobName))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_CHECKOUT_PR_INVALIDATED: ${{ needs.%s.outputs.checkout_pr_invalidated }}\n", mainJobName))
 	}
@@ -429,8 +429,8 @@ func (c *Compiler) buildAgentFailureCoreVars(data *WorkflowData, mainJobName str
 	if c.hasEvalsJob(data) {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_EVALS_AIC: ${{ needs.%s.outputs.aic }}\n", constants.EvalsJobName))
 	}
-	if data.EngineConfig != nil && data.EngineConfig.MaxAICredits != 0 {
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_MAX_AI_CREDITS: %q\n", strconv.FormatInt(data.EngineConfig.MaxAICredits, 10)))
+	if numeric := data.Slices.Budgets.MaxAICredits.Numeric; numeric != 0 {
+		envVars = append(envVars, fmt.Sprintf("          GH_AW_MAX_AI_CREDITS: %q\n", strconv.FormatInt(numeric, 10)))
 	} else {
 		expr := compilerenv.BuildDefaultMaxAICreditsExpression(strconv.FormatInt(constants.DefaultMaxAICredits, 10))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_MAX_AI_CREDITS: %s\n", expr))
@@ -495,17 +495,15 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) []string {
 		envVars = append(envVars, "          GH_AW_SAFE_OUTPUTS_APP_TOKEN_MINTING_FAILED: ${{ needs.safe_outputs.outputs.app_token_minting_failed }}\n")
 		envVars = append(envVars, "          GH_AW_CONCLUSION_APP_TOKEN_MINTING_FAILED: ${{ steps.safe-outputs-app-token.outcome == 'failure' }}\n")
 	}
-	if data.ActivationGitHubApp != nil {
+	if data.Slices.ActivationCredentials.GitHubApp != nil {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_ACTIVATION_APP_TOKEN_MINTING_FAILED: ${{ needs.%s.outputs.activation_app_token_minting_failed }}\n", constants.ActivationJobName))
 	}
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_LOCKDOWN_CHECK_FAILED: ${{ needs.%s.outputs.lockdown_check_failed }}\n", constants.ActivationJobName))
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_OAUTH_TOKEN_CHECK_FAILED: ${{ needs.%s.outputs.oauth_token_check_failed }}\n", constants.ActivationJobName))
-	if !data.StaleCheckDisabled {
+	if data.Slices.ActivationChecks.StaleCheckEnabled() {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_STALE_LOCK_FILE_FAILED: ${{ needs.%s.outputs.stale_lock_file_failed }}\n", constants.ActivationJobName))
 	}
-	// SkillReferences holds structured skill refs (with github-token/github-app); Skills holds raw
-	// skill specs from simple frontmatter. Both result in activation-job skill install steps.
-	if len(data.SkillReferences) > 0 || len(data.Skills) > 0 {
+	if data.Slices.Skills.Enabled() {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_SKILL_INSTALL_FAILURE_COUNT: ${{ needs.%s.outputs.skill_install_failure_count || '0' }}\n", constants.ActivationJobName))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_SKILL_INSTALL_ERRORS: ${{ needs.%s.outputs.skill_install_errors || '' }}\n", constants.ActivationJobName))
 	}
@@ -516,7 +514,7 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) []string {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_TOTAL: ${{ needs.%s.outputs.daily_ai_credits_total }}\n", constants.ActivationJobName))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_ESTIMATED: ${{ needs.%s.outputs.daily_ai_credits_estimated }}\n", constants.ActivationJobName))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_THRESHOLD: ${{ needs.%s.outputs.daily_ai_credits_threshold }}\n", constants.ActivationJobName))
-		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_CONTINUE_ON_ERROR: %q\n", strconv.FormatBool(data.MaxDailyAICContinueOnError)))
+		envVars = append(envVars, fmt.Sprintf("          GH_AW_DAILY_AI_CREDITS_CONTINUE_ON_ERROR: %q\n", strconv.FormatBool(data.Slices.DailyAICredits.ContinueOnError)))
 	}
 	return envVars
 }
@@ -525,11 +523,11 @@ func buildAgentFailureActivationStatusVars(data *WorkflowData) []string {
 func buildAgentFailureRepoMemoryVars(data *WorkflowData) []string {
 	// Pass repo-memory failure outputs if repo-memory is configured
 	// This allows the agent failure handler to report both job-level failures and validation issues
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.Slices.Memory.Repo == nil || len(data.Slices.Memory.Repo.Memories) == 0 {
 		return nil
 	}
 	envVars := []string{"          GH_AW_PUSH_REPO_MEMORY_RESULT: ${{ needs.push_repo_memory.result }}\n"}
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.Slices.Memory.Repo.Memories {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_FAILED_%s: ${{ needs.push_repo_memory.outputs.validation_failed_%s }}\n", memory.ID, memory.ID))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_VALIDATION_ERROR_%s: ${{ needs.push_repo_memory.outputs.validation_error_%s }}\n", memory.ID, memory.ID))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_REPO_MEMORY_PATCH_SIZE_EXCEEDED_%s: ${{ needs.push_repo_memory.outputs.patch_size_exceeded_%s }}\n", memory.ID, memory.ID))
@@ -605,11 +603,11 @@ func buildAgentFailureCacheMemoryVars(data *WorkflowData, mainJobName string) []
 	if timeoutValue := strings.TrimPrefix(data.TimeoutMinutes, "timeout-minutes: "); timeoutValue != "" {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_TIMEOUT_MINUTES: %q\n", timeoutValue))
 	}
-	if data.CacheMemoryConfig == nil || len(data.CacheMemoryConfig.Caches) == 0 {
+	if data.Slices.Memory.Cache == nil || len(data.Slices.Memory.Cache.Caches) == 0 {
 		return envVars
 	}
 	envVars = append(envVars, "          GH_AW_CACHE_MEMORY_ENABLED: \"true\"\n")
-	for i := range data.CacheMemoryConfig.Caches {
+	for i := range data.Slices.Memory.Cache.Caches {
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_MATCHED_KEY: ${{ needs.%s.outputs.cache_memory_restore_%d_matched_key || '' }}\n", i, mainJobName, i))
 		envVars = append(envVars, fmt.Sprintf("          GH_AW_CACHE_MEMORY_RESTORE_%d_CACHE_HIT: ${{ needs.%s.outputs.cache_memory_restore_%d_cache_hit || 'false' }}\n", i, mainJobName, i))
 	}
@@ -654,7 +652,7 @@ func (c *Compiler) defaultCheckoutUsesTriggerRef(data *WorkflowData) bool {
 	if c.trialMode || !c.shouldAddCheckoutStep(data) {
 		return false
 	}
-	checkoutMgr := NewCheckoutManager(data.CheckoutConfigs)
+	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
 	override := checkoutMgr.GetDefaultCheckoutOverride()
 	return override == nil || (!override.key.wiki && override.key.repository == "" && override.ref == "")
 }
@@ -767,7 +765,7 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 	lockdownCheckFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.lockdown_check_failed", constants.ActivationJobName)), BuildStringLiteral("true"))
 	oauthTokenCheckFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.oauth_token_check_failed", constants.ActivationJobName)), BuildStringLiteral("true"))
 	var oauthOrStaleCheckFailed ConditionNode = oauthTokenCheckFailed
-	if !data.StaleCheckDisabled {
+	if data.Slices.ActivationChecks.StaleCheckEnabled() {
 		staleLockFileFailed := BuildEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.stale_lock_file_failed", constants.ActivationJobName)), BuildStringLiteral("true"))
 		oauthOrStaleCheckFailed = BuildOr(oauthTokenCheckFailed, staleLockFileFailed)
 	}
@@ -790,7 +788,7 @@ func (c *Compiler) buildConclusionJobCondition(data *WorkflowData, mainJobName s
 		)
 		activationGuardrailsFailed = BuildOr(activationGuardrailsFailed, BuildOr(dailyAICExceeded, dailyAICFailed))
 	}
-	if len(data.SkillReferences) > 0 || len(data.Skills) > 0 {
+	if data.Slices.Skills.Enabled() {
 		skillInstallFailureCount := BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.skill_install_failure_count", constants.ActivationJobName))
 		skillInstallFailed := BuildAnd(
 			BuildNotEquals(skillInstallFailureCount, BuildStringLiteral("")),
@@ -884,7 +882,7 @@ func (c *Compiler) buildConclusionCustomPrerequisitesFailedCondition(data *Workf
 		&NotNode{Child: BuildFunctionCall("cancelled")},
 		BuildEquals(BuildPropertyAccess("needs.activation.result"), BuildStringLiteral("success")),
 	)
-	if hasMaxDailyAICGuardrail(data) && !data.MaxDailyAICContinueOnError {
+	if hasMaxDailyAICGuardrail(data) && !data.Slices.DailyAICredits.ContinueOnError {
 		gate = BuildAnd(gate, BuildNotEquals(BuildPropertyAccess("needs.activation.outputs.daily_ai_credits_guardrail_status"), BuildStringLiteral("quota_blocked")))
 	}
 	return BuildAnd(gate, failed)
@@ -898,7 +896,7 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 		needs = append(needs, string(constants.DetectionJobName))
 		notifyCommentLog.Print("Added detection job dependency to conclusion job")
 	}
-	if data.LSPStructuralDiffs {
+	if data.Slices.LSP.StructuralDiffs {
 		needs = append(needs, structuralDiffsJobName)
 	}
 	return needs
@@ -906,12 +904,12 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 
 // buildConclusionMemorySaveEnv projects trusted persistence metadata, never memory contents or errors.
 func buildConclusionMemorySaveEnv(data *WorkflowData) map[string]string {
-	if data.RepoMemoryConfig == nil || len(data.RepoMemoryConfig.Memories) == 0 {
+	if data.Slices.Memory.Repo == nil || len(data.Slices.Memory.Repo.Memories) == 0 {
 		return nil
 	}
-	results := make(map[string]map[string]string, len(data.RepoMemoryConfig.Memories))
+	results := make(map[string]map[string]string, len(data.Slices.Memory.Repo.Memories))
 	var jsonExpressions []string
-	for _, memory := range data.RepoMemoryConfig.Memories {
+	for _, memory := range data.Slices.Memory.Repo.Memories {
 		results[memory.ID] = map[string]string{
 			"jobResult": "${{ needs.push_repo_memory.result }}",
 			"outcome":   fmt.Sprintf("${{ needs.push_repo_memory.outputs.save_outcome_%s }}", memory.ID),
@@ -1000,7 +998,7 @@ func (c *Compiler) buildConclusionReportFailedJobsStep(data *WorkflowData, mainJ
 	}
 	if adaptiveRoutingActive(data) {
 		reportEvalsFailure := `"false"`
-		if data.Evals.HasEvals() {
+		if data.Slices.Evals.HasEvals() {
 			reportEvalsFailure = "${{ " + RenderCondition(evalsAgentSucceeded()) + " }}"
 		}
 		envVars = append(envVars, "          GH_AW_REPORT_EVALS_FAILURE: "+reportEvalsFailure+"\n")

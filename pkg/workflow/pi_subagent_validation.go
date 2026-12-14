@@ -60,6 +60,10 @@ func validatePiSubagentModel(name string, value any, provider string) error {
 	if containsExpression(model) || strings.ContainsAny(model, "*[]") {
 		return fmt.Errorf("pi sub-agent %q model must be a literal model or alias, not a glob or expression", name)
 	}
+	if isReservedRouterModelName(model) {
+		_, err := routerModelMode(fmt.Sprintf("pi sub-agent %q model", name), strings.TrimSpace(model))
+		return err
+	}
 	identifier, err := ParseModelIdentifier(model)
 	if err != nil {
 		return fmt.Errorf("pi sub-agent %q has invalid model %q: %w", name, model, err)

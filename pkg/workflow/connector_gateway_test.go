@@ -5,11 +5,12 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -43,16 +44,16 @@ func TestConnectorGatewayCompilation(t *testing.T) {
 	} {
 		compiler, data, err := parseConnectorGateway(t, on, true)
 		require.NoError(t, err)
-		require.Len(t, data.WebhookSubscriptions, 1)
-		subscription := data.WebhookSubscriptions[0]
+		require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+		subscription := data.Connectors.WebhookSubscriptions[0]
 		require.NotNil(t, subscription.Connector)
 		require.Equal(t, "example.com/hmac-sha256", subscription.Connector.VerificationProfile)
 		require.Equal(t, []string{"https://api.example.com"}, subscription.Connector.Origins)
 		require.Len(t, subscription.Conditions, 2)
 		require.Equal(t, "connector_scope_0", subscription.Conditions[1].Filter)
 		require.Equal(t, []any{"ISSUE-1"}, subscription.Conditions[1].Values)
-		require.Contains(t, data.On, "repository_dispatch")
-		require.NotContains(t, data.On, "gateway-dispatch")
+		require.Contains(t, data.Triggers.YAML, "repository_dispatch")
+		require.NotContains(t, data.Triggers.YAML, "gateway-dispatch")
 		output, err := compiler.CompileToYAML(data, "connector-gateway.md")
 		require.NoError(t, err)
 		require.Contains(t, output, "gateway_provenance:")
@@ -85,9 +86,9 @@ func TestConnectorGatewayFlatSelectionsAndNativeEvents(t *testing.T) {
 	on := "on:\n  gateway-dispatch:\n    tracker: [issue-created]\n    projects-items:\n      project_id: PVT_example\n      types: [edited]\n"
 	_, data, err := parseConnectorGateway(t, on, true)
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 2)
-	require.Equal(t, "projects_v2_item", data.WebhookSubscriptions[0].Event)
-	require.NotNil(t, data.WebhookSubscriptions[1].Connector)
+	require.Len(t, data.Connectors.WebhookSubscriptions, 2)
+	require.Equal(t, "projects_v2_item", data.Connectors.WebhookSubscriptions[0].Event)
+	require.NotNil(t, data.Connectors.WebhookSubscriptions[1].Connector)
 }
 
 func TestConnectorGatewayRejectsWrapperAndReservedAliases(t *testing.T) {
@@ -117,40 +118,21 @@ func TestConnectorGatewayMultipleFlatAliases(t *testing.T) {
 	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
 	data, err := compiler.ParseWorkflowString("---\n"+string(content)+"---\nInspect approved references.\n", filepath.Join(root, "two.md"))
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 2)
-	require.NotEqual(t, data.WebhookSubscriptions[0].Event, data.WebhookSubscriptions[1].Event)
+	require.Len(t, data.Connectors.WebhookSubscriptions, 2)
+	require.NotEqual(t, data.Connectors.WebhookSubscriptions[0].Event, data.Connectors.WebhookSubscriptions[1].Event)
 }
 
 func TestConnectorGatewayGoToNodeRelay(t *testing.T) {
 	_, data, err := parseConnectorGateway(t, "on:\n  gateway-dispatch:\n    tracker: [issue-created]\n", true)
 	require.NoError(t, err)
-	payload, err := json.Marshal(data.WebhookSubscriptions)
+	payload, err := json.Marshal(data.Connectors.WebhookSubscriptions)
 	require.NoError(t, err)
-	node, err := exec.LookPath("node")
+	_, err = nodejs.Executable()
 	require.NoError(t, err)
 	assets, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
-	driver := `
-const assert = require("node:assert/strict");
-const { validateWebhook } = require(process.argv[1] + "/validate_webhook.cjs");
-const subscriptions = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-const source = subscriptions[0];
-const filters = Object.fromEntries(source.conditions.map(condition => [condition.filter, [condition.values[0]]]));
-const delivery = {delivery_id:"signed-source-delivery",payload:{url:"https://api.example.com/issues/ISSUE-1",type:[source.connector.trigger],filters}};
-const event = {action:source.dispatch.event_type,client_payload:{schema_version:2,aw_context:{webhook:{event:source.event,deliveries:[delivery]}}}};
-const env = {GITHUB_EVENT_NAME:"repository_dispatch",GH_AW_WEBHOOK_SUBSCRIPTIONS:JSON.stringify(subscriptions)};
-assert.equal(validateWebhook(event,env).skipped,false);
-for (const mutate of [
-  value => value.client_payload.aw_context.webhook.deliveries[0].payload.url = "https://evil.example/issues/ISSUE-1",
-  value => value.client_payload.aw_context.webhook.deliveries[0].payload.filters.connector_scope_0 = ["OTHER"],
-  value => value.client_payload.aw_context.webhook.deliveries[0].payload.type = ["other-trigger"],
-  value => value.client_payload.aw_context.webhook.deliveries[0].payload.body = "unfiltered source content",
-]) {
-  const invalid = structuredClone(event); mutate(invalid);
-  assert.throws(() => validateWebhook(invalid,env));
-}
-`
-	command := exec.CommandContext(t.Context(), node, "-e", driver, assets)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "connector_gateway_connector_gateway_go_to_node_relay.cjs"), assets)
+
 	command.Env = []string{}
 	command.Stdin = strings.NewReader(string(payload))
 	output, err := command.CombinedOutput()
@@ -238,9 +220,9 @@ func TestConnectorGatewayImportedProviderSubscriptions(t *testing.T) {
 			require.NoError(t, err)
 			data, err := c.ParseWorkflowString("---\n"+string(consumer)+"---\nRead only event references.\n", filepath.Join(root, ".github", "workflows", "gateway.md"))
 			require.NoError(t, err)
-			require.Len(t, data.WebhookSubscriptions, len(triggers))
-			require.Nil(t, data.Connectors[provider].Agent)
-			require.Nil(t, data.Connectors[provider].SafeOutputs)
+			require.Len(t, data.Connectors.WebhookSubscriptions, len(triggers))
+			require.Nil(t, data.Connectors.Resolved[provider].Agent)
+			require.Nil(t, data.Connectors.Resolved[provider].SafeOutputs)
 		})
 	}
 }

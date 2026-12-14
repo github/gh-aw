@@ -60,6 +60,7 @@ func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPa
 		} else {
 			resetDetectionEngineTaskSettings(detector.EngineConfig)
 		}
+		detector.stringSource = data.stringSource
 		if ResolveEngineID(data) == id {
 			detector.engineDefinition = data.engineDefinition
 		}
@@ -161,7 +162,7 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if c.engineReleaseNow != nil {
 		now = c.engineReleaseNow()
 	}
-	metadata := c.engineReleaseMetadata(target, now)
+	metadata := c.engineReleaseMetadata(target, now, data.stringSource)
 	if c.ctx != nil && c.ctx.Err() != nil {
 		return c.ctx.Err()
 	}
@@ -177,8 +178,8 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	return nil
 }
 
-func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, now time.Time) engineReleaseMetadata {
-	if c.verifyAuthorization || c.contentOverride != "" {
+func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, now time.Time, stringSource bool) engineReleaseMetadata {
+	if c.verifyAuthorization || stringSource {
 		return engineReleaseMetadata{err: errors.New("metadata lookup is unavailable during offline or editor compilation")}
 	}
 	cache := c.engineReleaseCache

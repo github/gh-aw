@@ -14,7 +14,6 @@ import (
 )
 
 func TestExtractLabelNames(t *testing.T) {
-	compiler := &Compiler{}
 
 	tests := []struct {
 		name        string
@@ -65,7 +64,7 @@ func TestExtractLabelNames(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.extractLabelNames(tt.frontmatter)
+			result := summarizeTriggers(tt.frontmatter).LabelNames
 			assert.Equal(t, tt.expected, result, "extractLabelNames should return expected label names")
 		})
 	}

@@ -6,12 +6,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,15 +23,14 @@ func sharedGoMakeTools(t *testing.T) *MCPScriptsConfig {
 	require.NoError(t, err)
 	frontmatter, err := parser.ExtractFrontmatterFromContent(string(content))
 	require.NoError(t, err)
-	scripts, ok := frontmatter.Frontmatter["mcp-scripts"].(map[string]any)
-	require.True(t, ok)
-	config, ok := parseMCPScriptsMap(scripts)
-	require.True(t, ok)
-	return config
+	config, err := mcpscripts.Decode(frontmatter.Frontmatter["mcp-scripts"])
+	require.NoError(t, err)
+	require.True(t, config.Enabled())
+	return &config
 }
 
 func TestSharedGoMakeArguments(t *testing.T) {
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err, "Node.js is required to execute the shared Go/Make wrappers")
 	config := sharedGoMakeTools(t)
 	for _, toolName := range []string{"go", "make"} {
@@ -59,7 +60,7 @@ func TestSharedGoMakeArguments(t *testing.T) {
 					dir, script := prepareSharedGoMakeTool(t, tool)
 					input, err := json.Marshal(map[string]any{"args": test.args})
 					require.NoError(t, err)
-					cmd := exec.Command(node, script)
+					cmd := nodejstest.Command(t, script)
 					cmd.Dir = dir
 					cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 					cmd.Stdin = bytes.NewReader(input)
@@ -86,7 +87,7 @@ func TestSharedGoMakeArguments(t *testing.T) {
 			for _, input := range []string{`{"args":"test ./..."}`, `{"args":["test",1]}`, `{"args":null}`, `{}`, `{"args":[{}]}`} {
 				t.Run("invalid "+input, func(t *testing.T) {
 					dir, script := prepareSharedGoMakeTool(t, tool)
-					cmd := exec.Command(node, script)
+					cmd := nodejstest.Command(t, script)
 					cmd.Dir = dir
 					cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 					cmd.Stdin = strings.NewReader(input)
@@ -98,7 +99,7 @@ func TestSharedGoMakeArguments(t *testing.T) {
 			}
 			t.Run("exit status", func(t *testing.T) {
 				dir, script := prepareSharedGoMakeTool(t, tool)
-				cmd := exec.Command(node, script)
+				cmd := nodejstest.Command(t, script)
 				cmd.Dir = dir
 				cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "TOOL_EXIT_CODE=7")
 				cmd.Stdin = strings.NewReader(`{"args":["test","./..."]}`)
@@ -111,7 +112,7 @@ func TestSharedGoMakeArguments(t *testing.T) {
 			t.Run("missing executable", func(t *testing.T) {
 				dir, script := prepareSharedGoMakeTool(t, tool)
 				require.NoError(t, os.Remove(filepath.Join(dir, tool.Name)))
-				cmd := exec.Command(node, script)
+				cmd := nodejstest.Command(t, script)
 				cmd.Dir = dir
 				cmd.Env = append(os.Environ(), "PATH="+dir)
 				cmd.Stdin = strings.NewReader(`{"args":[]}`)
@@ -158,7 +159,7 @@ func TestSharedGoMakeToolConfig(t *testing.T) {
 		require.Equal(t, "array", args["type"])
 		require.Equal(t, map[string]any{"type": "string"}, args["items"])
 		t.Run(tool.Name+" schema validation", func(t *testing.T) {
-			node, err := exec.LookPath("node")
+			_, err := nodejs.Executable()
 			require.NoError(t, err)
 			for _, test := range []struct {
 				name      string
@@ -179,11 +180,8 @@ func TestSharedGoMakeToolConfig(t *testing.T) {
 				t.Run(test.name, func(t *testing.T) {
 					input, err := json.Marshal(map[string]any{"schema": tool.InputSchema, "value": test.value})
 					require.NoError(t, err)
-					cmd := exec.Command(node, "-e", `
-const { validateValueAgainstSchema } = require("../../actions/setup/js/schema-validation.cjs");
-const { schema, value } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-process.stdout.write(JSON.stringify(validateValueAgainstSchema(value, schema)));
-`)
+					cmd := nodejstest.Command(t, nodejstest.Fixture(t, "shared_go_make_shared_go_make_tool_config.cjs"))
+
 					cmd.Stdin = bytes.NewReader(input)
 					output, err := cmd.CombinedOutput()
 					require.NoError(t, err, string(output))

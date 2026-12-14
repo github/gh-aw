@@ -43,9 +43,9 @@ func zendeskPlan(t *testing.T, phase string) *connectors.Plan {
 	t.Helper()
 	_, data, _, err := parseZendeskWorkflow(t, zendeskFixture(t, "workflow.md"))
 	require.NoError(t, err)
-	plan := data.Connectors["zendesk"].Agent
+	plan := data.Connectors.Resolved["zendesk"].Agent
 	if phase == "safe-output" {
-		plan = data.Connectors["zendesk"].SafeOutputs
+		plan = data.Connectors.Resolved["zendesk"].SafeOutputs
 	}
 	require.NotNil(t, plan)
 	encoded, err := plan.Encode()
@@ -174,10 +174,10 @@ func TestZendeskConnectorIndependentSelections(t *testing.T) {
 			_, err = os.Stat(filepath.Join(compiler.gitRoot, ".github", "workflows", "connectors"))
 			require.NoError(t, err, "normal imports read editable checkout files")
 			if !test.read && !test.write {
-				require.Empty(t, data.Connectors)
+				require.Empty(t, data.Connectors.Resolved)
 				return
 			}
-			config := data.Connectors["zendesk"]
+			config := data.Connectors.Resolved["zendesk"]
 			require.NotNil(t, config)
 			require.Nil(t, config.Context)
 			require.Equal(t, test.read, config.Agent != nil)

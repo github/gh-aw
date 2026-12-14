@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 var awfConfigPolicyLog = logger.New("workflow:awf_config_policy")
@@ -40,8 +41,8 @@ func resolveModelPolicyForAWFConfig(workflowData *WorkflowData) ([]string, []str
 	var allowed []string
 	var blocked []string
 	if workflowData != nil {
-		allowed = workflowData.ModelPolicyAllowed
-		blocked = workflowData.ModelPolicyBlocked
+		allowed = workflowData.Slices.ModelPolicy.Allowed
+		blocked = workflowData.Slices.ModelPolicy.Blocked
 	}
 	awfConfigPolicyLog.Printf("Resolving model policy: workflow_allowed=%d, workflow_blocked=%d, env_allowed_override=%t, env_blocked_override=%t", len(allowed), len(blocked), hasAllowedOverride, hasBlockedOverride)
 	if hasAllowedOverride {
@@ -54,7 +55,7 @@ func resolveModelPolicyForAWFConfig(workflowData *WorkflowData) ([]string, []str
 	for _, model := range blocked {
 		blockedSet[model] = struct{}{}
 	}
-	allowed = filterAllowedModelConflictsWithSet(allowed, blockedSet)
+	allowed = modelpolicy.FilterAllowedConflicts(allowed, blockedSet)
 	awfConfigPolicyLog.Printf("Resolved model policy: allowed=%d, blocked=%d", len(allowed), len(blocked))
 	return allowed, blocked
 }

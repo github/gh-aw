@@ -71,7 +71,7 @@ network:
 
 `allowed` and `blocked` are mutually exclusive, contain lowercase DNS hostnames only, and are never derived from `network.allowed`. The presence of `hosted-web` enables it and requires one non-empty list. Use `hosted-web: false` to reject hosted web tool calls. When `network` is configured for Claude or Codex without `hosted-web`, gh-aw emits `enabled: false` for that engine.
 
-With AWF `v0.29.25`, hosted web is also disabled when the workflow omits `network` entirely. To enable supported Claude or Codex hosted tools, declare `network.hosted-web` and recompile. Gemini and Vertex hosted retrieval are not supported.
+With the default AWF release, hosted web is also disabled when the workflow omits `network` entirely. To enable supported Claude or Codex hosted tools, declare `network.hosted-web` and recompile. Gemini and Vertex hosted retrieval are not supported.
 
 ## Protocol-Specific Domain Filtering
 

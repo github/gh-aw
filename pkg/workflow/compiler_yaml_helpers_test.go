@@ -5,6 +5,8 @@ package workflow
 import (
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 )
 
 func TestGetWorkflowIDFromPath(t *testing.T) {
@@ -106,7 +108,7 @@ func TestBuildJobsAndValidate(t *testing.T) {
 			setupData: func() *WorkflowData {
 				return &WorkflowData{
 					Name:        "Test Workflow",
-					On:          "on:\n  push:",
+					Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 					Permissions: "permissions:\n  contents: read",
 					AI:          "copilot",
 					EngineConfig: &EngineConfig{
@@ -211,7 +213,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with stop-time",
 			data: &WorkflowData{
-				StopTime: "2026-12-31T23:59:59Z",
+				Slices: FeatureSlices{RunGating: rungating.Resolved{StopTime: "2026-12-31T23:59:59Z"}},
 			},
 			expectInStr: []string{
 				"# Effective stop-time: 2026-12-31T23:59:59Z",
@@ -220,7 +222,7 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		{
 			name: "header with manual-approval",
 			data: &WorkflowData{
-				ManualApproval: "production",
+				Slices: FeatureSlices{RunGating: rungating.Resolved{ManualApproval: "production"}},
 			},
 			expectInStr: []string{
 				"# Manual approval required: environment 'production'",
@@ -331,7 +333,7 @@ func TestGenerateWorkflowBody(t *testing.T) {
 			name: "basic workflow body",
 			data: &WorkflowData{
 				Name:        "Test Workflow",
-				On:          "on:\n  push:",
+				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test Run",
 			},
@@ -348,9 +350,9 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "workflow with env",
 			data: &WorkflowData{
-				Name: "Test Workflow",
-				On:   "on:\n  push:",
-				Env:  "env:\n  FOO: bar",
+				Name:     "Test Workflow",
+				Triggers: TriggerSummary{YAML: "on:\n  push:"},
+				Env:      "env:\n  FOO: bar",
 			},
 			expectInStr: []string{
 				`name: "Test Workflow"`,
@@ -361,9 +363,9 @@ func TestGenerateWorkflowBody(t *testing.T) {
 		{
 			name: "workflow with cache comment",
 			data: &WorkflowData{
-				Name:  "Test Workflow",
-				On:    "on:\n  push:",
-				Cache: "cache: true",
+				Name:     "Test Workflow",
+				Triggers: TriggerSummary{YAML: "on:\n  push:"},
+				Cache:    "cache: true",
 			},
 			expectInStr: []string{
 				`name: "Test Workflow"`,
@@ -408,7 +410,7 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 				Name:        "Test Workflow",
 				Description: "Test description",
 				Source:      "test.md",
-				On:          "on:\n  push:",
+				Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 				Permissions: "permissions:\n  contents: read",
 				Concurrency: "concurrency:\n  group: test",
 				RunName:     "run-name: Test",

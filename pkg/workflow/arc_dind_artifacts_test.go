@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,7 +53,7 @@ func TestRewriteTmpGhAwPathsForArcDind(t *testing.T) {
 }
 
 func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
-	data := &WorkflowData{RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind}}
+	data := &WorkflowData{Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}}}
 	compiler := &Compiler{}
 
 	var output strings.Builder
@@ -73,9 +74,9 @@ func TestArcDindPostAgentStepsUseRunnerTempPaths(t *testing.T) {
 
 func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 	data := &WorkflowData{
-		AI:           "copilot",
-		SafeOutputs:  &SafeOutputsConfig{},
-		RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+		AI:          "copilot",
+		SafeOutputs: &SafeOutputsConfig{},
+		Slices:      FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 	}
 	steps, err := NewCompiler().buildAgentFailureStep(data, "agent", "", "", false)
 	require.NoError(t, err)
@@ -85,8 +86,7 @@ func TestArcDindFailureHandlerUsesDownloadedArtifactPaths(t *testing.T) {
 func TestArcDindDetectionHarnessRetryTelemetryCollection(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		RunnerConfig:  &RunnerConfig{Topology: RunnerTopologyArcDind},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}},
+		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Disabled: true}}},
 	}
 	detectionData := buildThreatDetectionWorkflowData(data, "")
 	assert.False(t, isFirewallEnabled(data))

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,8 +33,8 @@ func TestEngineFallbackProviderSecrets(t *testing.T) {
 				fallbacks = []string{"anthropic/secondary", "openai/last", "openai/another"}
 			}
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: id, FallbackModels: fallbacks},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				EngineConfig: &EngineConfig{ID: id, FallbackModels: fallbacks},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}
 			require.ErrorContains(t, validateEngineFallbackModels(data), "same provider")
 			env := map[string]string{}
@@ -70,7 +71,7 @@ func TestPiAzureOIDCFallbackDoesNotRequireOpenAIKey(t *testing.T) {
 			ID: "pi", FallbackModels: []string{"openai/gpt-5.4-mini"},
 			Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "azure", AzureTenantID: "tenant", AzureClientID: "client"},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 
 	require.Empty(t, fallbackProviderSecretNames(data))
@@ -103,8 +104,7 @@ func TestEngineFallbackModelsValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			err := validateEngineFallbackModels(&WorkflowData{
 				Model: tc.model, EngineConfig: &tc.config,
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-				SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: tc.disabled}},
+				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Disabled: tc.disabled}}},
 			})
 			if tc.want == "" {
 				require.NoError(t, err)
@@ -117,8 +117,12 @@ func TestEngineFallbackModelsValidation(t *testing.T) {
 
 func TestEngineFallbackAliases(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig:  &EngineConfig{ID: "copilot", FallbackModels: []string{"recovery", "last"}},
-		ModelMappings: map[string][]string{"recovery": {"openai/secondary", "anthropic/backup"}},
+		EngineConfig: &EngineConfig{ID: "copilot", FallbackModels: []string{"recovery", "last"}},
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Aliases: map[string][]string{"recovery": {"openai/secondary", "anthropic/backup"}},
+			},
+		},
 	}
 	require.Equal(t, []LLMProvider{LLMProviderGitHub, LLMProviderOpenAI, LLMProviderAnthropic}, fallbackModelProviders(data))
 }
@@ -136,8 +140,8 @@ func TestEngineFallbackAliasEnvOverrides(t *testing.T) {
 	require.NoError(t, compiler.validateEnvSecretsWithModels(frontmatter, map[string][]string{"recovery": {"anthropic/secondary"}}))
 	require.Error(t, compiler.validateEnvSecretsWithModels(frontmatter, nil))
 	data := &WorkflowData{
-		EngineConfig:       &EngineConfig{ID: "copilot", FallbackModels: []string{"gemini/secondary"}},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		EngineConfig: &EngineConfig{ID: "copilot", FallbackModels: []string{"gemini/secondary"}},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	require.ErrorContains(t, validateEngineFallbackModels(data), "same provider")
 }
@@ -340,10 +344,9 @@ func TestEngineFallbackModelsWithAutomaticPrimaryAndAutoRetryRejection(t *testin
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Model:              tc.model,
-				EngineConfig:       &EngineConfig{ID: tc.engineID, FallbackModels: tc.fallbacks},
-				ModelMappings:      tc.mappings,
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				Model:        tc.model,
+				EngineConfig: &EngineConfig{ID: tc.engineID, FallbackModels: tc.fallbacks},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, ModelPolicy: modelpolicy.Resolved{Aliases: tc.mappings}},
 			}
 			err := validateEngineFallbackModels(data)
 			if tc.wantErr == "" {

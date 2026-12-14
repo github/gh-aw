@@ -11,7 +11,8 @@ const { newState, replayTransactionLog } = require("./work_queue_replay.cjs");
 const { dependencyStatus } = require("./work_queue_graph.cjs");
 const { eligibleWork, fifoCompare } = require("./work_queue_scheduler.cjs");
 const { MAX_PARSE_BYTES, MAX_SNAPSHOT_PARSE_BYTES, closed, identity, integer, parseStrictJSON, utf8Compare } = require("./work_queue_codec.cjs");
-const { INTENT_VERSION, normalizeDispatchParameters, stageFinishIntent, stageIntent, validateStagedNode } = require("./work_queue_intents.cjs");
+const { fields: wireFields } = require("./wire_shapes.cjs");
+const { INTENT_VERSION, normalizeDispatchParameters, stageFinishIntent, stageIntent, validateStagedNode, workerSubmitAllowed } = require("./work_queue_intents.cjs");
 const { normalizeAssignment } = require("./work_queue_claim_scope.cjs");
 const { sanitizeContinuationMessage } = require("./request_continuation_routes.cjs");
 
@@ -20,6 +21,7 @@ const DEFAULT_FINISH_INTENT_PATH = path.join(process.env.RUNNER_TEMP || "/tmp", 
 const DEFAULT_INTENT_PATH = path.join(process.env.RUNNER_TEMP || "/tmp", "gh-aw", "safeoutputs", "work-queue", "work-queue.intents.jsonl");
 const MAX_READ = 128;
 const ROLES = ["observer", "dispatcher", "worker"];
+const SNAPSHOT_FIELDS = wireFields("cli.WorkQueueSnapshot");
 
 /**
  * @typedef {{handle: string, claim_id: string, work_id: string, work: Record<string, unknown>, result_refs: Array<{work_id: string, result_commit_id: string, descriptor: unknown}>, continuation?: {route: string, message: string, remaining: number}, steering?: Array<{comment_id: string, message: string}>}} AssignedClaim
@@ -35,7 +37,7 @@ const ROLES = ["observer", "dispatcher", "worker"];
 function parseSnapshotEnvelope(text) {
   if (typeof text !== "string" || Buffer.byteLength(text, "utf8") > MAX_SNAPSHOT_PARSE_BYTES) throw new TypeError("work queue snapshot exceeds its bounded input limit");
   const snapshot = parseStrictJSON(text, { maxBytes: MAX_SNAPSHOT_PARSE_BYTES });
-  closed(snapshot, ["version", "sha", "transactionLog", "origin", "role", "worker"], ["visible_work_ids"], "work queue snapshot", "work_queue_snapshot_invalid");
+  closed(snapshot, ...SNAPSHOT_FIELDS, "work queue snapshot", "work_queue_snapshot_invalid");
   if (snapshot.version !== 5) throw new TypeError("work queue snapshot must be protocol v5");
   if ((snapshot.sha !== null && typeof snapshot.sha !== "string") || typeof snapshot.transactionLog !== "string") throw new TypeError("work queue snapshot has an invalid ledger");
   if (Buffer.byteLength(snapshot.transactionLog, "utf8") > MAX_PARSE_BYTES) throw new TypeError("work queue ledger exceeds its bounded input limit");
@@ -259,6 +261,7 @@ function createWorkQueueSubmitTool(snapshot, options = {}) {
       additionalProperties: false,
     },
     handler: args => {
+      if (snapshot.role === "worker" && !workerSubmitAllowed()) throw new Error("work_queue_worker_submit_disabled");
       closed(args, ["nodes"], ["claim_handle"], "work_queue_submit");
       if (!Array.isArray(args.nodes) || args.nodes.length < 1 || args.nodes.length > 256) throw new TypeError("submission must contain 1 to 256 nodes");
       for (const node of args.nodes) validateStagedNode(node);
@@ -267,12 +270,15 @@ function createWorkQueueSubmitTool(snapshot, options = {}) {
   };
 }
 
-/** Observers read; dispatchers submit and dispatch; workers submit children and finish Claims. */
+/** Observers read; dispatchers submit and dispatch; workers finish Claims and optionally submit children. */
 function createWorkQueueTools(snapshot, options = {}) {
   /** @type {import("./mcp_server_core.cjs").Tool[]} */
   const tools = [createWorkQueueStateTool(snapshot)];
   if (snapshot.role === "dispatcher") tools.push(createWorkQueueSubmitTool(snapshot, options), createWorkQueueDispatchTool(snapshot, options));
-  if (snapshot.role === "worker") tools.push(createWorkQueueSubmitTool(snapshot, options), createWorkQueueFinishTool(snapshot, options));
+  if (snapshot.role === "worker") {
+    if (workerSubmitAllowed()) tools.push(createWorkQueueSubmitTool(snapshot, options));
+    tools.push(createWorkQueueFinishTool(snapshot, options));
+  }
   return tools;
 }
 

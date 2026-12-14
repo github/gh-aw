@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	goyaml "github.com/goccy/go-yaml"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -22,9 +21,6 @@ func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,
 	}
 	result := c.dryRunWorkflowData(data)
 	before := *result
-	before.RawFrontmatter = maps.Clone(result.RawFrontmatter)
-	frontmatter := *result.ParsedFrontmatter
-	before.ParsedFrontmatter = &frontmatter
 	defer logDryRunWorkflowChanges(&before, result)
 	// Remove authored code and credentials before job construction and token wiring.
 	result.CustomSteps = ""
@@ -60,7 +56,7 @@ func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,
 
 func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 	var document yaml.Node
-	if err := yaml.Unmarshal([]byte(data.On), &document); err != nil {
+	if err := yaml.Unmarshal([]byte(data.Triggers.YAML), &document); err != nil {
 		return fmt.Errorf("cannot enable dry-run workflow_dispatch: %w", err)
 	}
 	root := &yaml.Node{Kind: yaml.MappingNode}
@@ -89,8 +85,11 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 			}
 		}
 		on.Content = append(on.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "workflow_dispatch"}, dispatch)
+		data.Triggers.dispatchInputs = data.Triggers.callInputs
+		data.Triggers.hasDispatchInputs = len(data.Triggers.callInputs) > 0
 		changed = true
 	}
+	data.Triggers.addDispatch()
 	if changed {
 		var rendered strings.Builder
 		encoder := yaml.NewEncoder(&rendered)
@@ -98,24 +97,9 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 		if err := encoder.Encode(root); err != nil {
 			return fmt.Errorf("cannot render dry-run workflow_dispatch: %w", err)
 		}
-		data.On = strings.TrimSuffix(rendered.String(), "\n")
+		data.Triggers.YAML = strings.TrimSuffix(rendered.String(), "\n")
 	}
-	var parsed map[string]map[string]any
-	if err := goyaml.Unmarshal([]byte(data.On), &parsed); err != nil {
-		return fmt.Errorf("cannot read dry-run workflow_dispatch: %w", err)
-	}
-	rawOn := maps.Clone(parsed["on"])
-	if configured, ok := data.RawFrontmatter["on"].(map[string]any); ok && configured != nil {
-		rawOn = maps.Clone(configured)
-	}
-	rawOn["workflow_dispatch"] = parsed["on"]["workflow_dispatch"]
-	rawOn["roles"] = data.Roles
-	delete(rawOn, "bots")
-	if data.RawFrontmatter == nil {
-		data.RawFrontmatter = make(map[string]any)
-	}
-	data.RawFrontmatter["on"] = rawOn
-	data.ParsedFrontmatter.On = rawOn
+
 	return nil
 }
 

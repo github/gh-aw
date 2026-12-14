@@ -51,6 +51,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 var mcpGatewayConfigLog = logger.New("workflow:mcp_gateway_config")
@@ -68,10 +69,9 @@ func defaultMCPGatewayVersionForWorkflow(workflowData *WorkflowData) string {
 
 func effectiveMCPGatewayVersion(workflowData *WorkflowData) string {
 	if workflowData != nil &&
-		workflowData.SandboxConfig != nil &&
-		workflowData.SandboxConfig.MCP != nil &&
-		workflowData.SandboxConfig.MCP.Version != "" {
-		return workflowData.SandboxConfig.MCP.Version
+		workflowData.Slices.Sandbox.MCP != nil &&
+		workflowData.Slices.Sandbox.MCP.Version != "" {
+		return workflowData.Slices.Sandbox.MCP.Version
 	}
 	return defaultMCPGatewayVersionForWorkflow(workflowData)
 }
@@ -95,57 +95,36 @@ func ensureDefaultMCPGatewayConfig(workflowData *WorkflowData) {
 		return
 	}
 
-	// Ensure SandboxConfig exists
-	if workflowData.SandboxConfig == nil {
-		workflowData.SandboxConfig = &SandboxConfig{}
-	}
-
-	// Ensure MCP gateway config exists with defaults
-	if workflowData.SandboxConfig.MCP == nil {
+	if workflowData.Slices.Sandbox.MCP == nil {
 		mcpGatewayConfigLog.Print("No MCP gateway configuration found, setting default configuration")
-		workflowData.SandboxConfig.MCP = &MCPGatewayRuntimeConfig{
-			Container: constants.DefaultMCPGatewayContainer,
-			Version:   defaultMCPGatewayVersionForWorkflow(workflowData),
-			Port:      int(DefaultMCPGatewayPort),
-		}
-	} else {
-		// Fill in defaults for missing fields
-		if workflowData.SandboxConfig.MCP.Container == "" {
-			workflowData.SandboxConfig.MCP.Container = constants.DefaultMCPGatewayContainer
-		}
-		// Only replace empty version with default - preserve user-specified versions including "latest"
-		if workflowData.SandboxConfig.MCP.Version == "" {
-			workflowData.SandboxConfig.MCP.Version = defaultMCPGatewayVersionForWorkflow(workflowData)
-		}
-		if workflowData.SandboxConfig.MCP.Port == 0 {
-			workflowData.SandboxConfig.MCP.Port = int(DefaultMCPGatewayPort)
-		}
+	} else if len(workflowData.Slices.Sandbox.MCP.Mounts) == 0 {
+		mcpGatewayConfigLog.Print("Setting default gateway mounts")
+	}
+	if workflowData.Slices.Sandbox.MCP == nil || workflowData.Slices.Sandbox.MCP.PayloadDir == "" {
+		mcpGatewayConfigLog.Print("Setting default gateway payloadDir")
 	}
 
-	// Ensure default mounts are set if not provided
-	if len(workflowData.SandboxConfig.MCP.Mounts) == 0 {
-		mcpGatewayConfigLog.Print("Setting default gateway mounts")
-		workflowData.SandboxConfig.MCP.Mounts = []string{
+	defaults := sandbox.MCPConfig{
+		Container: constants.DefaultMCPGatewayContainer,
+		Version:   defaultMCPGatewayVersionForWorkflow(workflowData),
+		Port:      int(DefaultMCPGatewayPort),
+		Mounts: []string{
 			"/opt:/opt:ro",
 			"/tmp:/tmp:rw",
 			"${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:rw",
 			safeOutputsMount,
-		}
+		},
+		PayloadDir: constants.DefaultMCPGatewayPayloadDir,
 	}
 
 	// Ensure safeoutputs mount is present whenever upload assets is configured,
 	// even when users provide custom mounts.
-	if workflowData.SafeOutputs != nil &&
-		workflowData.SafeOutputs.UploadAssets != nil &&
-		!slices.Contains(workflowData.SandboxConfig.MCP.Mounts, safeOutputsMount) {
-		workflowData.SandboxConfig.MCP.Mounts = append(workflowData.SandboxConfig.MCP.Mounts, safeOutputsMount)
+	var extraMounts []string
+	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.UploadAssets != nil {
+		extraMounts = []string{safeOutputsMount}
 	}
 
-	// Ensure default payloadDir is set if not provided
-	if workflowData.SandboxConfig.MCP.PayloadDir == "" {
-		mcpGatewayConfigLog.Print("Setting default gateway payloadDir")
-		workflowData.SandboxConfig.MCP.PayloadDir = constants.DefaultMCPGatewayPayloadDir
-	}
+	workflowData.Slices.Sandbox = workflowData.Slices.Sandbox.WithMCPDefaults(defaults, extraMounts...)
 }
 
 // buildMCPGatewayConfig builds the gateway configuration for inclusion in MCP config files
@@ -165,9 +144,10 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 
 	// Ensure default configuration is set
 	ensureDefaultMCPGatewayConfig(workflowData)
+	mcpCfg := workflowData.Slices.Sandbox.MCP
 
 	// Get payload size threshold (use default if not configured)
-	payloadSizeThreshold := workflowData.SandboxConfig.MCP.PayloadSizeThreshold
+	payloadSizeThreshold := mcpCfg.PayloadSizeThreshold
 	if payloadSizeThreshold == 0 {
 		payloadSizeThreshold = constants.DefaultMCPGatewayPayloadSizeThreshold
 	}
@@ -176,7 +156,7 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	// Use ${...} syntax for environment variable references that will be resolved by the gateway at runtime
 	// Per MCP Gateway Specification v1.0.0 section 4.2, variable expressions use "${VARIABLE_NAME}" syntax
 	//
-	// OTLPEndpoint and OTLPHeaders are read from workflowData fields set by injectOTLPConfig.
+	// OTLPEndpoint and OTLPHeaders are read from the observability slice adapter.
 	// These compile-time values (including GitHub Actions expressions such as ${{ secrets.X }})
 	// are written directly into the gateway config JSON.
 	//
@@ -232,25 +212,26 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 		forcePublicRepos = &falseVal
 	}
 
+	primaryOTLP := observabilityPrimaryEndpoint(workflowData)
+
 	config := &MCPGatewayRuntimeConfig{
-		Port:                        int(DefaultMCPGatewayPort),                       // Will be formatted as "${MCP_GATEWAY_PORT}" in renderer
-		Domain:                      "${MCP_GATEWAY_DOMAIN}",                          // Gateway variable expression
-		AgentID:                     "${MCP_GATEWAY_AGENT_ID}",                        // Gateway variable expression
-		PayloadDir:                  "${MCP_GATEWAY_PAYLOAD_DIR}",                     // Gateway variable expression for payload directory
-		PayloadPathPrefix:           workflowData.SandboxConfig.MCP.PayloadPathPrefix, // Optional path prefix for agent containers
-		PayloadSizeThreshold:        payloadSizeThreshold,                             // Size threshold in bytes
-		TrustedBots:                 workflowData.SandboxConfig.MCP.TrustedBots,       // Additional trusted bot identities from frontmatter
-		KeepaliveInterval:           workflowData.SandboxConfig.MCP.KeepaliveInterval, // Keepalive interval from frontmatter (0=default, -1=disabled, >0=custom)
-		SessionTimeout:              sessionTimeout,                                   // Session timeout from engine.mcp.session-timeout (empty = gateway default 6h)
-		ToolTimeout:                 toolTimeout,                                      // Tool timeout from engine.mcp.tool-timeout (empty = gateway built-in default 60s)
-		StartupTimeout:              startupTimeout,                                   // Startup timeout in seconds; always set (default: 120s to override gateway's built-in 30s)
-		ForcePublicRepos:            forcePublicRepos,                                 // nil = default (true); &false = disable runtime public-repos override
-		SinkVisibilityExemptServers: sinkVisibilityExemptServers,                      // Server IDs exempt from default sink-visibility enforcement
-		// OTLPEndpoint and OTLPHeaders are set from workflowData by injectOTLPConfig, which is
-		// the fully resolved OTLP config (including imports). Using these fields ensures gateway
-		// OTLP config honours observability defined in imported shared workflows.
-		OTLPEndpoint: workflowData.OTLPEndpoint,
-		OTLPHeaders:  workflowData.OTLPHeaders,
+		Port:                        int(DefaultMCPGatewayPort),   // Will be formatted as "${MCP_GATEWAY_PORT}" in renderer
+		Domain:                      "${MCP_GATEWAY_DOMAIN}",      // Gateway variable expression
+		AgentID:                     "${MCP_GATEWAY_AGENT_ID}",    // Gateway variable expression
+		PayloadDir:                  "${MCP_GATEWAY_PAYLOAD_DIR}", // Gateway variable expression for payload directory
+		PayloadPathPrefix:           mcpCfg.PayloadPathPrefix,     // Optional path prefix for agent containers
+		PayloadSizeThreshold:        payloadSizeThreshold,         // Size threshold in bytes
+		TrustedBots:                 mcpCfg.TrustedBots,           // Additional trusted bot identities from frontmatter
+		KeepaliveInterval:           mcpCfg.KeepaliveInterval,     // Keepalive interval from frontmatter (0=default, -1=disabled, >0=custom)
+		SessionTimeout:              sessionTimeout,               // Session timeout from engine.mcp.session-timeout (empty = gateway default 6h)
+		ToolTimeout:                 toolTimeout,                  // Tool timeout from engine.mcp.tool-timeout (empty = gateway built-in default 60s)
+		StartupTimeout:              startupTimeout,               // Startup timeout in seconds; always set (default: 120s to override gateway's built-in 30s)
+		ForcePublicRepos:            forcePublicRepos,             // nil = default (true); &false = disable runtime public-repos override
+		SinkVisibilityExemptServers: sinkVisibilityExemptServers,  // Server IDs exempt from default sink-visibility enforcement
+		// OTLPEndpoint and OTLPHeaders come from the resolved observability slice
+		// (including imports and enterprise defaults) through its compiler adapter.
+		OTLPEndpoint: primaryOTLP.URL,
+		OTLPHeaders:  primaryOTLP.Headers,
 	}
 	if enclaveGitHubDelegationEnabled(workflowData) {
 		manifestServers := collectMCPServersForManifest(workflowData)
@@ -309,11 +290,11 @@ func isSandboxDisabled(workflowData *WorkflowData) bool {
 // isAgentSandboxDisabled checks if the agent sandbox (firewall) is explicitly disabled
 // via sandbox.agent: false. This disables the agent firewall but keeps the MCP gateway enabled.
 func isAgentSandboxDisabled(workflowData *WorkflowData) bool {
-	if workflowData == nil || workflowData.SandboxConfig == nil {
+	if workflowData == nil {
 		return false
 	}
 	// Check if agent sandbox was explicitly disabled via sandbox.agent: false
-	disabled := workflowData.SandboxConfig.Agent != nil && workflowData.SandboxConfig.Agent.Disabled
+	disabled := workflowData.Slices.Sandbox.AgentDisabled()
 	if disabled {
 		mcpGatewayConfigLog.Print("Agent sandbox (firewall) is explicitly disabled via sandbox.agent: false")
 	}

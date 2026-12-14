@@ -16,7 +16,7 @@ const workQueueMCPServerEntrypoint = "${RUNNER_TEMP}/gh-aw/actions/work_queue_mc
 // RenderWorkQueueMCP mounts the activation snapshot read-only; only participants
 // receive a writable intent directory. The server has no Git client or credentials.
 func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, workflowData *WorkflowData) {
-	image := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, workflowData)
+	image := resolveMCPGatewayContainerImageWithPins(constants.DefaultGhAwNodeImage, workflowData, r.options.actionPins)
 	serverName := "work-queue"
 	role := workQueueRuntimeRole(workflowData)
 	mounts := []string{constants.DefaultGhAwMount, constants.WorkQueueSnapshotMount}
@@ -30,7 +30,11 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 		yaml.WriteString("          container = \"" + image + "\"\n")
 		yaml.WriteString("          mounts = [\"" + strings.Join(mounts, "\", \"") + "\"]\n")
 		yaml.WriteString("          env_vars = [\"GITHUB_SERVER_URL\", \"RUNNER_TEMP\"]\n")
-		fmt.Fprintf(yaml, "          env = { GH_AW_WORK_QUEUE_ROLE = %q }\n", role) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		fmt.Fprintf(yaml, "          env = { GH_AW_WORK_QUEUE_ROLE = %q", role) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+		if workQueueSubmitDisabled(workflowData) {
+			yaml.WriteString(", GH_AW_WORK_QUEUE_ALLOW_SUBMIT = \"false\"")
+		}
+		yaml.WriteString(" }\n")
 		yaml.WriteString("          entrypoint = \"node\"\n")
 		yaml.WriteString("          entrypointArgs = [\"" + workQueueMCPServerEntrypoint + "\"]\n")
 		return
@@ -46,6 +50,9 @@ func (r *MCPConfigRendererUnified) RenderWorkQueueMCP(yaml *strings.Builder, wor
 	yaml.WriteString("                \"env\": {\n")
 	yaml.WriteString("                  \"RUNNER_TEMP\": \"\\${RUNNER_TEMP}\",\n")
 	yaml.WriteString("                  \"GITHUB_SERVER_URL\": \"\\${GITHUB_SERVER_URL}\",\n")
+	if workQueueSubmitDisabled(workflowData) {
+		yaml.WriteString("                  \"GH_AW_WORK_QUEUE_ALLOW_SUBMIT\": \"false\",\n")
+	}
 	fmt.Fprintf(yaml, "                  \"GH_AW_WORK_QUEUE_ROLE\": %q\n", role) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("                },\n")
 	yaml.WriteString("                \"entrypoint\": \"node\",\n")
@@ -67,12 +74,12 @@ func (r *MCPConfigRendererUnified) RenderSafeOutputsMCP(yaml *strings.Builder, w
 	}
 
 	// JSON format
-	renderSafeOutputsMCPConfigWithOptions(yaml, r.options.IsLast, r.options.IncludeCopilotFields, workflowData)
+	renderSafeOutputsMCPConfigWithOptions(yaml, r.options.IsLast, r.options.IncludeCopilotFields, workflowData, r.options.actionPins)
 }
 
 // RenderLedgerMCP registers the ledger server in the existing gh-aw node MCP container.
 func (r *MCPConfigRendererUnified) RenderLedgerMCP(yaml *strings.Builder, workflowData *WorkflowData) {
-	image := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, workflowData)
+	image := resolveMCPGatewayContainerImageWithPins(constants.DefaultGhAwNodeImage, workflowData, r.options.actionPins)
 	if r.options.Format == "toml" {
 		yaml.WriteString("          \n")
 		yaml.WriteString("          [mcp_servers.ledger]\n")
@@ -110,7 +117,7 @@ func (r *MCPConfigRendererUnified) RenderLedgerMCP(yaml *strings.Builder, workfl
 }
 
 func ledgerMCPConfiguredEnvNames(workflowData *WorkflowData) []string {
-	memory := workflowData.RepoMemoryConfig.ledgerEntry()
+	memory := workflowData.Slices.Memory.Repo.LedgerEntry()
 	if memory == nil {
 		return nil
 	}
@@ -137,7 +144,7 @@ func ledgerMCPConfiguredEnvNames(workflowData *WorkflowData) []string {
 // Uses containerized stdio transport in the gh-aw-node image, overriding the container's
 // default entrypoint to run the stdio MCP server script.
 func (r *MCPConfigRendererUnified) renderSafeOutputsTOML(yaml *strings.Builder, workflowData *WorkflowData) {
-	containerImage := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, workflowData)
+	containerImage := resolveMCPGatewayContainerImageWithPins(constants.DefaultGhAwNodeImage, workflowData, r.options.actionPins)
 	yaml.WriteString("          \n")
 	yaml.WriteString("          [mcp_servers." + constants.SafeOutputsMCPServerID.String() + "]\n")
 	yaml.WriteString("          container = \"" + containerImage + "\"\n")
@@ -210,7 +217,7 @@ func (r *MCPConfigRendererUnified) renderMCPScriptsTOML(yaml *strings.Builder, m
 
 	// Determine host based on whether agent is disabled
 	host := "host.docker.internal"
-	if workflowData != nil && workflowData.SandboxConfig != nil && workflowData.SandboxConfig.Agent != nil && workflowData.SandboxConfig.Agent.Disabled {
+	if workflowData != nil && workflowData.Slices.Sandbox.AgentDisabled() {
 		// When agent is disabled (no firewall), use localhost instead of host.docker.internal
 		host = "localhost"
 		mcpRendererLog.Print("Using localhost for mcp-scripts (agent disabled)")
@@ -313,9 +320,9 @@ func (r *MCPConfigRendererUnified) renderAgenticWorkflowsTOML(yaml *strings.Buil
 
 // renderSafeOutputsMCPConfigWithOptions generates the Safe Outputs MCP server configuration with engine-specific options.
 // The server runs as a containerized stdio MCP server in the published gh-aw node image.
-func renderSafeOutputsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, includeCopilotFields bool, workflowData *WorkflowData) { //nolint:largefunc // Existing config emission preserves field ordering.
+func renderSafeOutputsMCPConfigWithOptions(yaml *strings.Builder, isLast bool, includeCopilotFields bool, workflowData *WorkflowData, pins actionPinServices) { //nolint:largefunc // Existing config emission preserves field ordering.
 	mcpRendererBuiltinLog.Printf("Rendering Safe Outputs MCP config with options: isLast=%v, includeCopilotFields=%v", isLast, includeCopilotFields)
-	containerImage := resolveMCPGatewayContainerImage(constants.DefaultGhAwNodeImage, workflowData)
+	containerImage := resolveMCPGatewayContainerImageWithPins(constants.DefaultGhAwNodeImage, workflowData, pins)
 	yaml.WriteString("              \"" + constants.SafeOutputsMCPServerID.String() + "\": {\n")
 
 	if includeCopilotFields {

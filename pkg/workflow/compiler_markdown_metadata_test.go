@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -241,8 +243,9 @@ func TestCompilerMarkdownMetadataReusesCatalogWithoutMutation(t *testing.T) {
 		Value:  json.RawMessage(`{"model":"small"}`),
 	}
 	catalog := &GHAWMarkdownMetadata{Version: 2, Records: []GHAWMarkdownMetadataRecord{record}}
-	data := &WorkflowData{compiledMarkdownMetadata: catalog, ParsedFrontmatter: &FrontmatterConfig{}}
+	data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 	compiler := NewCompiler()
+	compiler.compileState.compiledMarkdownMetadata = catalog
 	var header strings.Builder
 	header.WriteString("# gh-aw-metadata: {\"agent_model\":\"small\"}\n")
 	require.NoError(t, compiler.generateManifestHeader(&header, data, nil, nil))
@@ -264,7 +267,7 @@ func TestCompilerMarkdownMetadataManifest(t *testing.T) {
 		RawMarkdown:            "## agent: `inline`\n---\nmodel: large\ntools: [Read]\n---\nBody",
 		CompiledPromptMarkdown: []string{"## skill: `dynamic`\n---\ndescription: __GH_AW_EXPR_TEST__\n---\nBody"},
 		MainWorkflowMarkdown:   "{{#runtime-import .github/agents/import.txt}}",
-		Skills:                 []string{"guidance"},
+		Slices:                 FeatureSlices{Skills: skills.Config{References: []skills.Reference{{Skill: "guidance"}}}},
 	}
 
 	manifest := c.collectMarkdownMetadata(data)
@@ -420,7 +423,7 @@ func TestCompilerMarkdownMetadataAcrossPromptChunks(t *testing.T) {
 	data := &WorkflowData{
 		Name:                 "metadata",
 		WorkflowID:           "metadata",
-		InlinedImports:       true,
+		Slices:               FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: true}},
 		MainWorkflowMarkdown: "## agent: `reader`\n---\ndescription: |-\n" + strings.Repeat("  Read repository files carefully.\n", 800) + "  ${{ github.event.issue.body }}\nmodel: small\ntools: [Read]\n---\nBody\n## end agent: `reader`",
 	}
 	var output strings.Builder

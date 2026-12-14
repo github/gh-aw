@@ -1,0 +1,16 @@
+{
+  "id": "github-agentic-workflows",
+  "title": "Agentic workflows",
+  "extractor": "github-agentic-workflows",
+  "renderer": "agentic-workflows",
+  "comparator": {
+    "file": ".github/projections/github-agentic-workflows/comparator.yaml"
+  },
+  "inputs": {
+    "groups": "prefix"
+  },
+  "relevance": [
+    ".github/workflows/**/*.md",
+    ".github/workflows/**/*.lock.yml"
+  ]
+}

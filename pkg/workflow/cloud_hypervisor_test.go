@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,14 +26,16 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 		require.NotEmpty(t, step)
 		content := strings.Join(step, "\n")
 		assert.Contains(t, content, "Grant runner access to KVM")
+		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_kvm_access.sh")
 	})
 
 	t.Run("host preflight step", func(t *testing.T) {
-		step := generateCloudHypervisorHostPreflightStep()
+		step := generateCloudHypervisorHostPreflightStep(nil)
 		require.NotEmpty(t, step)
 		content := strings.Join(step, "\n")
 		assert.Contains(t, content, "Check host eligibility for cloud-hypervisor")
+		assert.Contains(t, content, "if: runner.environment == 'github-hosted'")
 		assert.Contains(t, content, "cloud_hypervisor_host_preflight.sh")
 	})
 
@@ -43,13 +47,231 @@ func TestGenerateCloudHypervisorSetupSteps(t *testing.T) {
 		assert.Contains(t, content, "id: cloud-hypervisor-bundle")
 		assert.Contains(t, content, "GH_AW_AWF_VERSION: v0.28.1")
 		assert.Contains(t, content, "cloud_hypervisor_setup_bundle.sh")
+		assert.NotContains(t, content, "if:", "both runner profiles must verify the release bundle")
 	})
+}
+
+func TestMicroVMRunnerGuard(t *testing.T) {
+	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
+		t.Run(string(runtime), func(t *testing.T) {
+			data := &WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}}}
+			for _, pin := range []string{"v0.29.25", "latest", "v0.29.26-rc.1"} {
+				data.Slices.Sandbox.Agent.Version = pin
+				step := strings.Join(generateMicroVMRunnerGuard(data), "\n")
+				assert.Contains(t, step, "if: runner.environment != 'github-hosted'", pin)
+				assert.Contains(t, step, "v0.29.26 or newer", pin)
+				assert.Contains(t, step, "exit 1", pin)
+			}
+			data.Slices.Sandbox.Agent.Version = "v0.29.26"
+			assert.Empty(t, generateMicroVMRunnerGuard(data))
+		})
+	}
+	enclave := cloudHypervisorEnclaveWorkflowData(true, false)
+	enclave.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+	enclave.RunsOn = "runs-on: self-hosted"
+	for _, pin := range []string{"v0.29.26", "v0.29.29", "latest", "v0.30.0-rc.1"} {
+		enclave.Slices.Sandbox.Agent.Version = pin
+		err := validateCloudHypervisorEnclaves(enclave)
+		require.ErrorContains(t, err, "self-hosted cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor")
+		require.ErrorContains(t, err, "newer than v0.29.29")
+		guard := strings.Join(generateMicroVMRunnerGuard(enclave), "\n")
+		assert.Contains(t, guard, "if: runner.environment != 'github-hosted'")
+		assert.Contains(t, guard, "exit 1")
+		assert.Contains(t, guard, selfHostedEnclaveRequirement)
+	}
+	enclave.Slices.Sandbox.Agent.Version = "v0.30.0"
+	require.NoError(t, validateCloudHypervisorEnclaves(enclave))
+	assert.Empty(t, generateMicroVMRunnerGuard(enclave))
+	enclave.Slices.Sandbox.Agent.Command = "custom-awf"
+	require.ErrorContains(t, validateCloudHypervisorEnclaves(enclave), "sandbox.agent.command")
+	assert.Contains(t, strings.Join(generateMicroVMRunnerGuard(enclave), "\n"), "exit 1")
+}
+
+func TestCloudHypervisorEnclaveInstallerPreservesChecksums(t *testing.T) {
+	for _, runtime := range []AgentRuntime{AgentRuntimeDocker, AgentRuntimeCloudHypervisor} {
+		t.Run(string(runtime), func(t *testing.T) {
+			data := cloudHypervisorEnclaveWorkflowData(true, false)
+			agent := data.Slices.Sandbox.Agent
+			agent.Runtime = runtime
+			agent.ChecksumsSHA256 = strings.Repeat("a", 64)
+			step := strings.Join(generateAWFInstallationStepForWorkflow("v0.30.0", data), "\n")
+			assert.Contains(t, step, `install_awf_binary.sh" v0.30.0 --checksums-sha256 `+agent.ChecksumsSHA256)
+			assert.NotContains(t, step, "--rootless")
+			assert.Equal(t, runtime, agent.Runtime)
+		})
+	}
+}
+
+func TestCompileSelfHostedCloudHypervisorServer(t *testing.T) {
+	// Synthetic newer pin: only AWF can accept the requested self-hosted profile.
+	var images strings.Builder
+	for _, role := range []string{"squid", "agent", "api-proxy", "router", "enclave-mcp-server"} {
+		fmt.Fprintf(&images, "      %s: ghcr.io/example/%s:0.30.0@sha256:%s\n", role, role, strings.Repeat("b", 64))
+	}
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+runs-on: [self-hosted, linux, x64, awf-kvm]
+network:
+  allowed: [defaults]
+sandbox:
+  agent:
+    runtime: cloud-hypervisor
+    version: v0.30.0
+    images:
+`+images.String()+`enclaves:
+  - server:
+      image: ghcr.io/example/api@sha256:`+strings.Repeat("a", 64)+`
+      port: 3000
+      healthcheck: /health
+      sensitivity: trusted
+---
+Check the server health.
+`)
+	assert.NotContains(t, lock, "Check microVM runner compatibility")
+	assert.Contains(t, lock, "Check host eligibility for cloud-hypervisor\n        run: bash")
+	assert.Contains(t, lock, "Grant runner access to KVM\n        if: runner.environment == 'github-hosted'")
+	assert.Contains(t, lock, constants.AWFCloudHypervisorCommand)
+	assert.Contains(t, lock, "--cloud-hypervisor-self-hosted")
+	assert.Contains(t, lock, `"${awf_runner_args[@]}"`)
+	assert.Contains(t, lock, "cloud_hypervisor_setup_bundle.sh")
+	assert.NotContains(t, lock, "cloud_hypervisor_setup_enclave_artifacts.sh")
+	assert.Contains(t, lock, "enclave_http_request")
+}
+
+func TestCloudHypervisorRunnerScripts(t *testing.T) {
+	for _, tc := range []struct{ script, environment, arch, want string }{
+		{"kvm_access", "self-hosted", "X64", "Skipping hosted KVM ACL setup"},
+		{"host_preflight", "github-hosted", "X64", "ImageOS"},
+		{"host_preflight", "self-hosted", "ARM64", "requires x86_64"},
+		{"host_preflight", "unknown", "X64", "known Actions runner environment"},
+	} {
+		cmd := exec.Command("bash", "../../actions/setup/sh/cloud_hypervisor_"+tc.script+".sh")
+		cmd.Env = []string{"RUNNER_ENVIRONMENT=" + tc.environment, "RUNNER_OS=Linux", "RUNNER_ARCH=" + tc.arch}
+		out, err := cmd.CombinedOutput()
+		if tc.script == "kvm_access" {
+			require.NoError(t, err)
+		} else {
+			require.Error(t, err)
+		}
+		assert.Contains(t, string(out), tc.want)
+	}
+}
+
+func TestCloudHypervisorSelfHostedPreflight(t *testing.T) {
+	script, err := os.ReadFile("../../actions/setup/sh/cloud_hypervisor_host_preflight.sh")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name, env, value, want string
+		fixture                string
+	}{
+		{name: "eligible", want: "runner is eligible"},
+		{name: "not actions", env: "GITHUB_ACTIONS", value: "false", want: "not in a container"},
+		{name: "docker container", fixture: "dockerenv", want: "not in a container"},
+		{name: "containerenv", fixture: "containerenv", want: "not in a container"},
+		{name: "arc", env: "KUBERNETES_SERVICE_HOST", value: "10.0.0.1", want: "not in a container"},
+		{name: "sudo", env: "FIXTURE_SUDO_FAIL", value: "1", want: "non-interactive sudo and Docker Compose"},
+		{name: "compose", env: "FIXTURE_COMPOSE_FAIL", value: "1", want: "non-interactive sudo and Docker Compose"},
+		{name: "tun", fixture: "missing-tun", want: "requires TUN, writable cgroup v2 and Landlock"},
+		{name: "cgroup controllers", fixture: "missing-controllers", want: "usable cgroup v2 hierarchy"},
+		{name: "cgroup writable", env: "FIXTURE_CGROUP_FAIL", value: "1", want: "requires TUN, writable cgroup v2 and Landlock"},
+		{name: "landlock", fixture: "missing-landlock", want: "requires TUN, writable cgroup v2 and Landlock"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			bin := filepath.Join(root, "bin")
+			cgroup := filepath.Join(root, "cgroup")
+			require.NoError(t, os.MkdirAll(bin, 0o755))
+			require.NoError(t, os.MkdirAll(cgroup, 0o755))
+			if tc.fixture != "missing-controllers" {
+				require.NoError(t, os.WriteFile(filepath.Join(cgroup, "cgroup.controllers"), []byte("cpu memory pids\n"), 0o644))
+			}
+			lsm := filepath.Join(root, "lsm")
+			if tc.fixture != "missing-landlock" {
+				require.NoError(t, os.WriteFile(lsm, []byte("landlock\n"), 0o644))
+			}
+			if tc.fixture == "dockerenv" || tc.fixture == "containerenv" {
+				require.NoError(t, os.WriteFile(filepath.Join(root, tc.fixture), nil, 0o644))
+			}
+			for name, content := range map[string]string{
+				"gh":    "#!/bin/bash\nexit 0\n",
+				"rsync": "#!/bin/bash\nexit 0\n",
+				"docker": `#!/bin/bash
+if [[ "$1" == compose && "${FIXTURE_COMPOSE_FAIL:-}" == 1 ]]; then exit 1; fi
+exit 0
+`,
+				"sudo": `#!/bin/bash
+[[ "${FIXTURE_SUDO_FAIL:-}" != 1 ]] || exit 1
+[[ "$1" == -n ]] && shift
+if [[ "$1" == test && "$2" == -w && "${FIXTURE_CGROUP_FAIL:-}" == 1 ]]; then exit 1; fi
+exec "$@"
+`,
+			} {
+				require.NoError(t, os.WriteFile(filepath.Join(bin, name), []byte(content), 0o755))
+			}
+			tun := "/dev/null"
+			if tc.fixture == "missing-tun" {
+				tun = filepath.Join(root, "missing-tun")
+			}
+			fixtureScript := strings.NewReplacer(
+				"/dev/kvm", "/dev/null",
+				"/dev/net/tun", tun,
+				"/sys/fs/cgroup", cgroup,
+				"/sys/kernel/security/lsm", lsm,
+				"/.dockerenv", filepath.Join(root, "dockerenv"),
+				"/run/.containerenv", filepath.Join(root, "containerenv"),
+			).Replace(string(script))
+			cmd := exec.Command("bash")
+			cmd.Stdin = strings.NewReader(fixtureScript)
+			cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "RUNNER_ENVIRONMENT=self-hosted", "RUNNER_OS=Linux", "RUNNER_ARCH=X64", "GITHUB_ACTIONS=true"}
+			if tc.env != "" {
+				cmd.Env = append(cmd.Env, tc.env+"="+tc.value)
+			}
+			out, err := cmd.CombinedOutput()
+			if tc.name == "eligible" {
+				require.NoError(t, err, "%s", out)
+			} else {
+				require.Error(t, err, "%s", out)
+			}
+			assert.Contains(t, string(out), tc.want)
+		})
+	}
+}
+
+func TestCompileSelfHostedMicroVMPrimary(t *testing.T) {
+	for _, runtime := range []AgentRuntime{AgentRuntimeCloudHypervisor, AgentRuntimeNVX} {
+		t.Run(string(runtime), func(t *testing.T) {
+			config := string(runtime)
+			if runtime == AgentRuntimeNVX {
+				config += "\n    nvx: {}"
+			}
+			lock := compileWorkflowAndReadLock(t, fmt.Sprintf(`---
+on: workflow_dispatch
+runs-on: [self-hosted, linux, x64, awf-kvm]
+engine: copilot
+sandbox:
+  agent:
+    runtime: %s
+---
+Report the guest hostname.
+`, config))
+			assert.NotContains(t, lock, "Check microVM runner compatibility", "the default pin supports self-hosted runners")
+			assert.Contains(t, lock, "--container-runtime "+string(runtime))
+			assert.Contains(t, lock, string(constants.DefaultFirewallVersion))
+			if runtime == AgentRuntimeNVX {
+				assert.Contains(t, lock, "nvx_host_preflight.sh")
+			} else {
+				assert.Contains(t, lock, "Grant runner access to KVM\n        if: runner.environment == 'github-hosted'")
+				assert.Contains(t, lock, "Check host eligibility for cloud-hypervisor\n        if: runner.environment == 'github-hosted'")
+				assert.Contains(t, lock, "cloud_hypervisor_setup_bundle.sh")
+			}
+		})
+	}
 }
 
 func TestCloudHypervisorInstallStepOrderInBuildNpmEngineInstallStepsWithAWF(t *testing.T) {
 	workflowData := &WorkflowData{
-		SandboxConfig:      &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}},
 	}
 
 	steps := BuildNpmEngineInstallStepsWithAWF(nil, workflowData)
@@ -90,10 +312,10 @@ func TestCloudHypervisorAWFArgs(t *testing.T) {
 		EngineName: "copilot",
 		WorkflowData: &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
-			},
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
+				}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}},
 		},
 	}
 
@@ -112,14 +334,14 @@ func TestCloudHypervisorAWFCommandOmitsUnsupportedMountsAndTTY(t *testing.T) {
 		UsesTTY:    true,
 		WorkflowData: &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "claude"},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
-			},
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
-				ID:      "awf",
-				Runtime: AgentRuntimeCloudHypervisor,
-				Mounts:  []string{"/tmp/custom:/tmp/custom"},
-			}},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
+				}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+					ID:      "awf",
+					Runtime: AgentRuntimeCloudHypervisor,
+					Mounts:  []string{"/tmp/custom:/tmp/custom"},
+				}}},
 		},
 	}
 
@@ -141,18 +363,18 @@ func TestCloudHypervisorAWFCommandEmitsAwfHomeMkdirBeforeInvocation(t *testing.T
 		EngineName: "copilot",
 		WorkflowData: &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
-			},
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
-				ID:      "awf",
-				Runtime: AgentRuntimeCloudHypervisor,
-				Config: &SandboxRuntimeConfig{
-					Filesystem: &SRTFilesystemConfig{
-						AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
+				}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+					ID:      "awf",
+					Runtime: AgentRuntimeCloudHypervisor,
+					Config: &SandboxRuntimeConfig{
+						Filesystem: &SRTFilesystemConfig{
+							AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
+						},
 					},
-				},
-			}},
+				}}},
 		},
 	}
 
@@ -178,18 +400,18 @@ func TestCloudHypervisorAWFCommandOmitsAwfHomeExcludeWithoutHomeSetup(t *testing
 		EngineName: "copilot",
 		WorkflowData: &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFFilesystemAllowWriteMinVersion)},
-			},
-			SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
-				ID:      "awf",
-				Runtime: AgentRuntimeCloudHypervisor,
-				Config: &SandboxRuntimeConfig{
-					Filesystem: &SRTFilesystemConfig{
-						AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFFilesystemAllowWriteMinVersion)},
+				}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+					ID:      "awf",
+					Runtime: AgentRuntimeCloudHypervisor,
+					Config: &SandboxRuntimeConfig{
+						Filesystem: &SRTFilesystemConfig{
+							AllowWrite: []string{"/workspace", "/workspace/.awf-home", "/tmp/gh-aw/agent"},
+						},
 					},
-				},
-			}},
+				}}},
 		},
 	}
 
@@ -197,29 +419,29 @@ func TestCloudHypervisorAWFCommandOmitsAwfHomeExcludeWithoutHomeSetup(t *testing
 	assert.NotContains(t, command, "mkdir -p \"${GITHUB_WORKSPACE}/.awf-home\"")
 	assert.NotContains(t, command, "GH_AW_GIT_EXCLUDE")
 
-	config.WorkflowData.NetworkPermissions.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
-	config.WorkflowData.SandboxConfig.Agent.Runtime = AgentRuntimeDocker
+	config.WorkflowData.Slices.Network.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
+	config.WorkflowData.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	command = BuildAWFCommand(config)
 	assert.NotContains(t, command, "GH_AW_GIT_EXCLUDE")
 
-	config.WorkflowData.SandboxConfig.Agent.Runtime = AgentRuntimeCloudHypervisor
-	config.WorkflowData.SandboxConfig.Agent.Config.Filesystem.AllowWrite = []string{"/workspace", "/tmp/gh-aw/agent"}
+	config.WorkflowData.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+	config.WorkflowData.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite = []string{"/workspace", "/tmp/gh-aw/agent"}
 	command = BuildAWFCommand(config)
 	assert.NotContains(t, command, "GH_AW_GIT_EXCLUDE")
 }
 
 func TestCloudHypervisorHomeGitExclude(t *testing.T) {
 	workflowData := &WorkflowData{
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
-		},
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
-			ID:      "awf",
-			Runtime: AgentRuntimeCloudHypervisor,
-			Config: &SandboxRuntimeConfig{
-				Filesystem: &SRTFilesystemConfig{AllowWrite: []string{cloudHypervisorAwfHomeWritePath}},
-			},
-		}},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)},
+			}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+				ID:      "awf",
+				Runtime: AgentRuntimeCloudHypervisor,
+				Config: &SandboxRuntimeConfig{
+					Filesystem: &SRTFilesystemConfig{AllowWrite: []string{cloudHypervisorAwfHomeWritePath}},
+				},
+			}}},
 	}
 	script := buildCloudHypervisorFilesystemMkdirScript(workflowData)
 	require.NotEmpty(t, script)
@@ -319,10 +541,10 @@ func TestCloudHypervisorHomeGitExclude(t *testing.T) {
 
 func TestCloudHypervisorFirewallLogsUsePrivilegedMode(t *testing.T) {
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
+		Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
 			ID:      "awf",
 			Runtime: AgentRuntimeCloudHypervisor,
-		}},
+		}}},
 	}
 
 	step := generateFirewallLogParsingStep("cloud-hypervisor", workflowData)
@@ -336,14 +558,13 @@ func TestCloudHypervisorAWFConfigJSON(t *testing.T) {
 		WorkflowData: &WorkflowData{
 			EngineConfig:   &EngineConfig{ID: "copilot"},
 			TimeoutMinutes: "timeout-minutes: 60",
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{Enabled: true},
-			},
-			Tools: map[string]any{"github": map[string]any{"mode": "gh-proxy"}},
-			SandboxConfig: applySandboxDefaults(
-				&SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}},
-				&EngineConfig{ID: "copilot"},
-			),
+			Tools:          map[string]any{"github": map[string]any{"mode": "gh-proxy"}},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{Enabled: true},
+				}, Sandbox: (SandboxConfig{
+					Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor},
+				}).WithDefaults("copilot")},
 		},
 	}
 
@@ -362,11 +583,10 @@ func TestCloudHypervisorAWFConfigJSON(t *testing.T) {
 
 func TestCloudHypervisorValidationArcDindIncompatible(t *testing.T) {
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}},
-		RunnerConfig:  &RunnerConfig{Topology: RunnerTopologyArcDind},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true},
-		},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			}, Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}},
 		Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
 	}
 
@@ -378,25 +598,25 @@ func TestCloudHypervisorValidationArcDindIncompatible(t *testing.T) {
 
 func TestCloudHypervisorValidationRequiresPreviewVersion(t *testing.T) {
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
-			ID:      "awf",
-			Runtime: AgentRuntimeCloudHypervisor,
-			Version: string(constants.AWFCloudHypervisorMinVersion),
-		}},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true},
-		},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true},
+			}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+				ID:      "awf",
+				Runtime: AgentRuntimeCloudHypervisor,
+				Version: string(constants.AWFCloudHypervisorMinVersion),
+			}}},
 		Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
 	}
 
 	require.NoError(t, validateSandboxConfig(workflowData))
 
-	workflowData.SandboxConfig.Agent.Version = "v0.27.44"
+	workflowData.Slices.Sandbox.Agent.Version = "v0.27.44"
 	err := validateSandboxConfig(workflowData)
 	require.Error(t, err)
 	require.ErrorContains(t, err, string(constants.AWFCloudHypervisorMinVersion))
 
-	workflowData.SandboxConfig.Agent.Version = "v0.28.10"
+	workflowData.Slices.Sandbox.Agent.Version = "v0.28.10"
 	err = validateSandboxConfig(workflowData)
 	require.Error(t, err)
 	require.ErrorContains(t, err, string(constants.AWFCloudHypervisorMinVersion))
@@ -404,14 +624,14 @@ func TestCloudHypervisorValidationRequiresPreviewVersion(t *testing.T) {
 
 func TestCloudHypervisorValidationRejectsGHProxy(t *testing.T) {
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
-			ID:      "awf",
-			Runtime: AgentRuntimeCloudHypervisor,
-			Version: string(constants.AWFCloudHypervisorMinVersion),
-		}},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
-		},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
+			}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+				ID:      "awf",
+				Runtime: AgentRuntimeCloudHypervisor,
+				Version: string(constants.AWFCloudHypervisorMinVersion),
+			}}},
 		Tools: map[string]any{"github": map[string]any{"mode": "gh-proxy"}},
 	}
 
@@ -423,15 +643,15 @@ func TestCloudHypervisorValidationRejectsGHProxy(t *testing.T) {
 
 func TestCloudHypervisorValidationRejectsAllowHostPorts(t *testing.T) {
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
-			ID:             "awf",
-			Runtime:        AgentRuntimeCloudHypervisor,
-			Version:        string(constants.AWFCloudHypervisorMinVersion),
-			AllowHostPorts: []int{8080},
-		}},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
-		},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
+			}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+				ID:             "awf",
+				Runtime:        AgentRuntimeCloudHypervisor,
+				Version:        string(constants.AWFCloudHypervisorMinVersion),
+				AllowHostPorts: []int{8080},
+			}}},
 		Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
 	}
 
@@ -443,16 +663,15 @@ func TestCloudHypervisorValidationRejectsAllowHostPorts(t *testing.T) {
 
 func TestCloudHypervisorValidationAllowsEnclaves(t *testing.T) {
 	workflowData := &WorkflowData{
-		SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{
-			ID:      "awf",
-			Runtime: AgentRuntimeCloudHypervisor,
-			Version: string(constants.AWFCloudHypervisorMinVersion),
-		}},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
-		},
-		Tools:    map[string]any{"github": map[string]any{"mode": "remote"}},
-		Enclaves: EnclavesConfig{{}},
+		Tools: map[string]any{"github": map[string]any{"mode": "remote"}},
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
+			}, Enclaves: enclaves.Config{Entries: []*EnclaveConfig{{}}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{
+				ID:      "awf",
+				Runtime: AgentRuntimeCloudHypervisor,
+				Version: string(constants.AWFCloudHypervisorMinVersion),
+			}}},
 	}
 
 	require.NoError(t, validateSandboxConfig(workflowData))
@@ -489,6 +708,8 @@ sandbox:
 	require.NoError(t, err)
 	lockStr := string(lockContent)
 
+	assert.Contains(t, lockStr, "Check microVM runner compatibility")
+	assert.Less(t, strings.Index(lockStr, "Check microVM runner compatibility"), strings.Index(lockStr, "Grant runner access to KVM"))
 	assert.Contains(t, lockStr, "Grant runner access to KVM")
 	assert.Contains(t, lockStr, "Check host eligibility for cloud-hypervisor")
 	assert.Contains(t, lockStr, "Download and verify cloud-hypervisor bundle")
@@ -558,7 +779,7 @@ sandbox:
 func TestIsCloudHypervisorRuntime(t *testing.T) {
 	assert.False(t, isCloudHypervisorRuntime(nil))
 	assert.False(t, isCloudHypervisorRuntime(&WorkflowData{}))
-	assert.True(t, isCloudHypervisorRuntime(&WorkflowData{SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}}}))
+	assert.True(t, isCloudHypervisorRuntime(&WorkflowData{Slices: FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor}}}}))
 }
 
 func TestCloudHypervisorShellScriptContent(t *testing.T) {

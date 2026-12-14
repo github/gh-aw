@@ -11,9 +11,9 @@
 // # Validation Functions
 //
 //   - validateAgentFile() - Validates custom agent file exists
-//   - validateMaxTurnsSupport() - Validates max-turns feature support
+//   - validateMaxTurnsConfig() - Validates max-turns feature support
 //   - validateMaxContinuationsSupport() - Validates max-continuations feature support
-//   - validateMaxToolDenialsSupport() - Validates max-tool-denials support for Copilot SDK mode
+//   - validateMaxToolDenialsConfig() - Validates max-tool-denials support for Copilot SDK mode
 //   - validateWebSearchSupport() - Validates web-search feature support (warning)
 //   - validateBareModeSupport() - Validates bare mode feature support (warning)
 //   - validateBashCommandAllowlistSupport() - Errors when restricted bash allowlist is unsupported
@@ -56,6 +56,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/goccy/go-yaml"
 )
 
@@ -127,13 +128,9 @@ func validateCapabilitySupport(featureName string, featureSet bool, capabilitySu
 	return nil
 }
 
-// validateMaxTurnsSupport validates that max-turns is only used with engines that support this feature
-func (c *Compiler) validateMaxTurnsSupport(frontmatter map[string]any, engine CodingAgentEngine) error {
-	// Check if max-turns is specified in the engine config
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-
-	hasMaxTurns := engineConfig != nil && engineConfig.MaxTurns != ""
-
+// validateMaxTurnsConfig validates that max-turns is only used with engines that support this feature.
+func validateMaxTurnsConfig(budgetsCfg budgets.Config, engine CodingAgentEngine) error {
+	hasMaxTurns := budgetsCfg.MaxTurns != ""
 	if hasMaxTurns {
 		agentValidationLog.Printf("Validating max-turns support: engine=%s", engine.GetID())
 	}
@@ -167,10 +164,7 @@ func (c *Compiler) validateContextWindowSupport(engineConfig *EngineConfig, engi
 }
 
 // validateMaxContinuationsSupport validates that max-continuations is only used with engines that support this feature
-func (c *Compiler) validateMaxContinuationsSupport(frontmatter map[string]any, engine CodingAgentEngine) error {
-	// Check if max-continuations is specified in the engine config
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-
+func (c *Compiler) validateMaxContinuationsSupport(engineConfig *EngineConfig, engine CodingAgentEngine) error {
 	hasMaxContinuations := engineConfig != nil && engineConfig.MaxContinuations != 0
 
 	if hasMaxContinuations {
@@ -179,53 +173,60 @@ func (c *Compiler) validateMaxContinuationsSupport(frontmatter map[string]any, e
 	return validateCapabilitySupport("max-continuations", hasMaxContinuations, engine.GetCapabilities().MaxContinuations, engine.GetID())
 }
 
-// validateMaxToolDenialsSupport validates that max-tool-denials is only used with
-// the Copilot engine in Copilot SDK mode.
-func (c *Compiler) validateMaxToolDenialsSupport(frontmatter map[string]any, engine CodingAgentEngine) error {
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-
-	if engineConfig == nil || engineConfig.MaxToolDenials == "" {
+// validateMaxToolDenialsConfig validates that max-tool-denials is only used with
+// the Copilot engine in Copilot SDK mode or supported built-in Pi drivers.
+func validateMaxToolDenialsConfig(engineConfig *EngineConfig, budgetsCfg budgets.Config, engine CodingAgentEngine) error {
+	if budgetsCfg.MaxToolDenials == "" {
 		return nil
 	}
 
-	agentValidationLog.Printf("Validating max-tool-denials support: engine=%s, maxToolDenials=%s, copilotSDK=%v",
-		engine.GetID(), engineConfig.MaxToolDenials, engineConfig.CopilotSDK)
+	var driver string
+	var copilotSDK bool
+	if engineConfig != nil {
+		driver = engineConfig.Driver
+		copilotSDK = engineConfig.CopilotSDK
+	}
 
-	if engine.GetID() == string(constants.PiEngine) && (engineConfig.Driver == "" || engineConfig.Driver == "pi_agent_core_driver.cjs" || engineConfig.Driver == "pi_rpc_driver.cjs") {
+	agentValidationLog.Printf("Validating max-tool-denials support: engine=%s, maxToolDenials=%s, copilotSDK=%v",
+		engine.GetID(), budgetsCfg.MaxToolDenials, copilotSDK)
+
+	if engine.GetID() == string(constants.PiEngine) && (driver == "" || driver == "pi_agent_core_driver.cjs" || driver == "pi_rpc_driver.cjs") {
 		return nil
 	}
 	if engine.GetID() != string(constants.CopilotEngine) {
 		return fmt.Errorf("max-tool-denials not supported: engine '%s' does not support max-tool-denials (supported only with engine 'copilot' and engine.copilot-sdk: true)", engine.GetID())
 	}
 
-	if !engineConfig.CopilotSDK {
+	if !copilotSDK {
 		return errors.New("max-tool-denials requires Copilot SDK mode: set engine.copilot-sdk: true when using max-tool-denials")
 	}
 
 	return nil
 }
 
-// validateMaxToolCallsSupport limits aggregate tool-call enforcement to the built-in
-// Copilot SDK driver, whose pre-tool hook intercepts primary and subagent dispatches.
-func (c *Compiler) validateMaxToolCallsSupport(frontmatter map[string]any, engine CodingAgentEngine) error {
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-	return validateMaxToolCallsConfig(engineConfig, engine)
-}
-
-func validateMaxToolCallsConfig(engineConfig *EngineConfig, engine CodingAgentEngine) error {
-	if engineConfig == nil || engineConfig.MaxToolCalls == "" {
+// validateMaxToolCallsConfig limits aggregate tool-call enforcement to the built-in
+// Copilot SDK driver and built-in Pi drivers.
+func validateMaxToolCallsConfig(engineConfig *EngineConfig, budgetsCfg budgets.Config, engine CodingAgentEngine) error {
+	if budgetsCfg.MaxToolCalls == "" {
 		return nil
 	}
+	var driver, harnessScript string
+	var copilotSDK bool
+	if engineConfig != nil {
+		driver = engineConfig.Driver
+		harnessScript = engineConfig.HarnessScript
+		copilotSDK = engineConfig.CopilotSDK
+	}
 	if engine.GetID() == string(constants.PiEngine) {
-		if engineConfig.Driver != "" && engineConfig.Driver != "pi_agent_core_driver.cjs" && engineConfig.Driver != "pi_rpc_driver.cjs" {
+		if driver != "" && driver != "pi_agent_core_driver.cjs" && driver != "pi_rpc_driver.cjs" {
 			return errors.New("max-tool-calls requires the built-in Pi CLI, SDK, or RPC driver; custom Pi drivers cannot enforce the aggregate budget")
 		}
 		return nil
 	}
-	if engine.GetID() != string(constants.CopilotEngine) || !engineConfig.CopilotSDK {
+	if engine.GetID() != string(constants.CopilotEngine) || !copilotSDK {
 		return errors.New("max-tool-calls requires engine 'copilot' with engine.copilot-sdk: true; other engines do not currently expose an enforceable tool-dispatch hook")
 	}
-	if engineConfig.Driver != "" || engineConfig.HarnessScript != "" {
+	if driver != "" || harnessScript != "" {
 		return errors.New("max-tool-calls requires the built-in Copilot SDK driver and harness; custom engine.driver or engine.harness overrides cannot enforce the aggregate budget")
 	}
 	return nil
@@ -235,12 +236,16 @@ func validateMaxToolCallsConfig(engineConfig *EngineConfig, engine CodingAgentEn
 // (behavior-defined engines using the universal-llm-consumer secret strategy)
 // declare a provider-qualified engine.model.
 func (c *Compiler) validateUniversalLLMConsumerModel(frontmatter map[string]any, engine CodingAgentEngine) error {
+	_, engineConfig, model := c.ExtractEngineConfig(frontmatter)
+	return c.validateUniversalLLMConsumerModelConfig(engineConfig, model, engine)
+}
+
+func (c *Compiler) validateUniversalLLMConsumerModelConfig(engineConfig *EngineConfig, model string, engine CodingAgentEngine) error {
 	behaviorEngine, ok := engine.(*BehaviorDefinedEngine)
 	if !ok || !behaviorEngine.usesUniversalLLMConsumer() {
 		return nil
 	}
 
-	_, engineConfig, model := c.ExtractEngineConfig(frontmatter)
 	if engineConfig == nil || strings.TrimSpace(model) == "" {
 		return fmt.Errorf("engine.model is required for engine '%s' and must use provider/model format (for example: copilot/gpt-5, anthropic/claude-sonnet-4, openai/gpt-4.1)", engine.GetID())
 	}
@@ -260,7 +265,7 @@ func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data
 		return nil
 	}
 
-	if !isCopilotToolValueEnabled(data.Tools, "web-search") {
+	if data.effectiveTools().WebSearch == nil {
 		return nil
 	}
 	message := "Copilot's native 'web-search' tool is unavailable because offline BYOK mode disables web tools (COPILOT_OFFLINE=true)"
@@ -273,12 +278,8 @@ func (c *Compiler) validateCopilotWebToolsSupport(engine CodingAgentEngine, data
 }
 
 // validateWebSearchSupport validates that web-search tool is only used with engines that support this feature
-func (c *Compiler) validateWebSearchSupport(frontmatter map[string]any, tools map[string]any, engine CodingAgentEngine) {
-	// Check if web-search tool is requested
-	_, hasWebSearch := tools["web-search"]
-
-	if !hasWebSearch {
-		// No web-search specified, no validation needed
+func (c *Compiler) validateWebSearchSupport(tools *Tools, engine CodingAgentEngine) {
+	if tools.WebSearch == nil && !tools.isDisabled("web-search") {
 		return
 	}
 	if engine.GetID() == string(constants.CopilotEngine) {
@@ -299,9 +300,7 @@ func (c *Compiler) validateWebSearchSupport(frontmatter map[string]any, tools ma
 
 // validateBareModeSupport validates that bare mode is only used with engines that support this feature.
 // Emits a warning and has no effect on engines that do not support bare mode.
-func (c *Compiler) validateBareModeSupport(frontmatter map[string]any, engine CodingAgentEngine) {
-	_, engineConfig, _ := c.ExtractEngineConfig(frontmatter)
-
+func (c *Compiler) validateBareModeSupport(engineConfig *EngineConfig, engine CodingAgentEngine) {
 	if engineConfig == nil || !engineConfig.Bare {
 		// bare mode not requested, no validation needed
 		return
@@ -324,22 +323,22 @@ func (c *Compiler) validateBareModeSupport(frontmatter map[string]any, engine Co
 //
 // Engines that do not map these configurations to their own CLI syntax silently ignore them,
 // creating the dangerous illusion of restriction where none exists.
-func (c *Compiler) validateBashCommandAllowlistSupport(tools map[string]any, engine CodingAgentEngine) error {
+func (c *Compiler) validateBashCommandAllowlistSupport(tools *Tools, engine CodingAgentEngine) error {
 	capabilities := engine.GetCapabilities()
 	if capabilities.BashCommandAllowlist {
 		return nil
 	}
-	if !HasBashExplicitRestriction(tools) {
+	if !tools.Bash.restricted() {
 		return nil
 	}
-	if capabilities.BashDisable && hasBashFullyDisabled(tools) {
+	if capabilities.BashDisable && tools.bashRefused() {
 		// The engine cannot enforce a per-command allowlist, but tools.bash here requests a
 		// complete refusal of all bash commands (bash: false, or bash: []), which the engine
 		// can honor directly (e.g. Codex's features.shell_tool=false), so this is safe to allow.
 		agentValidationLog.Printf("Engine %s fully disables bash instead of enforcing an allowlist", engine.GetID())
 		return nil
 	}
-	if hasBashFullyDisabled(tools) {
+	if tools.bashRefused() {
 		return fmt.Errorf("engine '%s' cannot disable bash: tools.bash: false and tools.bash: [] cannot be enforced. "+
 			"Remove the tools.bash restriction or switch to an engine that supports disabling bash (copilot, claude, gemini, or codex)", engine.GetID())
 	}
@@ -360,65 +359,25 @@ func (c *Compiler) validateBashCommandAllowlistSupport(tools map[string]any, eng
 // This function is used for compile-time validation and by the `gh aw fix` codemods.
 // See hasBashRestrictedAllowlist for the variant used in MCP CLI command injection.
 func HasBashExplicitRestriction(tools map[string]any) bool {
-	if tools == nil {
-		return false
-	}
-	bashConfig, hasBash := tools["bash"]
-	if !hasBash || bashConfig == nil {
-		return false
-	}
-	if asBool, ok := bashConfig.(bool); ok {
-		// bash: false disables bash (explicit restriction); bash: true allows all (unrestricted)
-		return !asBool
-	}
-	bashCommands, ok := bashConfig.([]any)
-	if !ok {
-		return false
-	}
-	// empty list explicitly allows no commands — that is a restriction
-	if len(bashCommands) == 0 {
-		return true
-	}
-	for _, cmd := range bashCommands {
-		if cmdStr, ok := cmd.(string); ok && (cmdStr == "*" || cmdStr == ":*") {
-			return false
-		}
-	}
-	return true
+	return tools["bash"] != nil && parseBashTool(tools["bash"]).restricted()
 }
 
 // hasBashFullyDisabled reports true when the tools map's bash configuration represents a
 // complete refusal of all bash commands: bash: false, or bash: [] (empty allowlist). Unlike
 // hasBashExplicitRestriction, this excludes non-empty, non-wildcard command lists, which require
 // per-command allowlist support (EngineCapabilities.BashCommandAllowlist) to enforce safely.
-// It is used to decide whether EngineCapabilities.BashDisable is sufficient to allow an explicit
-// bash restriction that would otherwise be rejected by validateBashCommandAllowlistSupport.
 func hasBashFullyDisabled(tools map[string]any) bool {
-	if tools == nil {
-		return false
-	}
-	bashConfig, hasBash := tools["bash"]
-	if !hasBash || bashConfig == nil {
-		return false
-	}
-	if asBool, ok := bashConfig.(bool); ok {
-		return !asBool
-	}
-	bashCommands, ok := bashConfig.([]any)
-	if !ok {
-		return false
-	}
-	return len(bashCommands) == 0
+	return isBashExplicitlyRefused(tools)
 }
 
 // validateWorkflowRunBranches validates workflow_run trigger requirements.
 // It enforces required workflows and branch restrictions guidance.
 func (c *Compiler) validateWorkflowRunBranches(workflowData *WorkflowData, markdownPath string) error {
-	if !strings.Contains(workflowData.On, "workflow_run") {
+	if !strings.Contains(workflowData.Triggers.YAML, "workflow_run") {
 		return nil
 	}
 	agentValidationLog.Print("Validating workflow_run trigger requirements")
-	workflowRunMap, ok := parseWorkflowRunTrigger(workflowData.On)
+	workflowRunMap, ok := parseWorkflowRunTrigger(workflowData.Triggers.YAML)
 	if !ok {
 		return nil
 	}

@@ -33,6 +33,34 @@ func TestExtractExpressions(t *testing.T) {
 	require.ErrorContains(t, err, "without matching closing")
 }
 
+func TestIsWholeExpression(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   bool
+	}{
+		{name: "simple expression", source: "${{ github.ref }}", want: true},
+		{name: "quoted closing braces inside string", source: "${{ '}}' }}", want: true},
+		{name: "doubled quotes inside string", source: "${{ 'a''}}b' }}", want: true},
+		{name: "empty inner expression skips syntax parsing", source: "${{ }}", want: true},
+		{name: "invalid inner syntax still matches whole span", source: "${{ 1 + }}", want: true},
+		{name: "empty string", source: "", want: false},
+		{name: "plain text", source: "main", want: false},
+		{name: "leading prefix", source: "prefix-${{ github.ref }}", want: false},
+		{name: "trailing suffix", source: "${{ github.ref }}-suffix", want: false},
+		{name: "surrounding whitespace", source: " ${{ github.ref }} ", want: false},
+		{name: "multiple adjacent expressions", source: "${{ inputs.a }}${{ inputs.b }}", want: false},
+		{name: "unclosed expression", source: "${{ github.ref", want: false},
+		{name: "unclosed single quote", source: "${{ 'unclosed }}", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, IsWholeExpression(tt.source))
+		})
+	}
+}
+
 func TestExtractExpressionsSkipsDoubledQuotesInsideStrings(t *testing.T) {
 	source := `${{ contains('it''s }} still a literal', secrets.TOKEN) }}-${{ github.ref }}`
 	expressions, err := ExtractExpressions(source)

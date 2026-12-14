@@ -199,19 +199,15 @@ func TestGenerateMaintenanceWorkflow_RunOperationCLICodegen(t *testing.T) {
 func TestGenerateMaintenanceWorkflow_SetupCLISHAPinning(t *testing.T) {
 	setupCLISHA := "cccccccccccccccccccccccccccccccccccccccc"
 
-	workflowDataListWithResolver := func(resolver *ActionResolver) []*WorkflowData {
-		return []*WorkflowData{
-			{
-				Name:              "test-workflow",
-				ActionResolver:    resolver,
-				ActionPinWarnings: make(map[string]bool),
-				SafeOutputs: &SafeOutputsConfig{
-					CreateIssues: &CreateIssuesConfig{
-						Expires: 48,
-					},
+	workflowDataList := []*WorkflowData{
+		{
+			Name: "test-workflow",
+			SafeOutputs: &SafeOutputsConfig{
+				CreateIssues: &CreateIssuesConfig{
+					Expires: 48,
 				},
 			},
-		}
+		},
 	}
 
 	t.Run("release mode with resolver SHA-pins setup-cli in run_operation", func(t *testing.T) {
@@ -225,13 +221,15 @@ func TestGenerateMaintenanceWorkflow_SetupCLISHAPinning(t *testing.T) {
 		resolver := NewActionResolver(cache)
 
 		err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-			WorkflowDataList: workflowDataListWithResolver(resolver),
+			WorkflowDataList: workflowDataList,
 			WorkflowDir:      tmpDir,
 			Version:          "v1.0.0",
 			ActionMode:       ActionModeRelease,
 			ActionTag:        "v1.0.0",
 			RepoConfig:       nil,
 			RepoSlug:         "",
+			Resolver:         resolver,
+			PinWarnings:      make(map[string]bool),
 		})
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)

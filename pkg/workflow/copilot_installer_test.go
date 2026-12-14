@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -111,12 +112,11 @@ func TestCopilotEngineWithoutVersion(t *testing.T) {
 	engine := NewCopilotEngine()
 
 	workflowData := &WorkflowData{
-		Name:            "test-workflow",
-		EngineConfig:    &EngineConfig{},
-		CompiledVersion: "v0.99.0",
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})
 
 	// EngineConfig.Version must remain empty — no normalization mutation.
 	if workflowData.EngineConfig.Version != "" {
@@ -154,15 +154,14 @@ func TestCopilotEngineWithoutVersion(t *testing.T) {
 func TestCopilotEngineWithWebSearchWithoutPinnedVersionIncludesMinVersion(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
-		Name:            "test-workflow",
-		EngineConfig:    &EngineConfig{},
-		CompiledVersion: "v0.99.0",
+		Name:         "test-workflow",
+		EngineConfig: &EngineConfig{},
 		Tools: map[string]any{
 			"web-search": nil,
 		},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})
 
 	var installStep string
 	for _, step := range steps {
@@ -192,13 +191,12 @@ func TestCopilotEngineWithWebSearchExpressionVersionIncludesMinVersion(t *testin
 		EngineConfig: &EngineConfig{
 			Version: expressionVersion,
 		},
-		CompiledVersion: "v0.99.0",
 		Tools: map[string]any{
 			"web-search": nil,
 		},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})
 
 	var installStep string
 	for _, step := range steps {
@@ -270,7 +268,7 @@ func TestCopilotEngineWithExpressionVersion(t *testing.T) {
 }
 
 func TestCopilotEngineWithExpressionVersionAndCompiledVersion(t *testing.T) {
-	// When engine.version is an expression AND CompiledVersion is set, both ENGINE_VERSION
+	// When engine.version is an expression AND compiledVersion is set, both ENGINE_VERSION
 	// and GH_AW_COMPILED_VERSION must appear in the install step so the script can fall back
 	// to compat.json resolution when the expression evaluates to an empty string at runtime.
 	engine := NewCopilotEngine()
@@ -281,10 +279,9 @@ func TestCopilotEngineWithExpressionVersionAndCompiledVersion(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			Version: expressionVersion,
 		},
-		CompiledVersion: "v0.99.0",
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
+	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})
 
 	var installStep string
 	for _, step := range steps {
@@ -315,9 +312,9 @@ func TestCopilotEngineWithVersionAndByokFeature(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			Version: "1.0.0",
 		},
-		Features: map[string]any{
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
 			string(constants.ByokCopilotFeatureFlag): true,
-		},
+		}}},
 	}
 
 	steps := engine.GetInstallationSteps(workflowData)

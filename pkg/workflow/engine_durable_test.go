@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -88,8 +91,8 @@ func TestDurableArtifactEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "artifact", env["GH_AW_DURABLE_STORAGE"])
 	require.Equal(t, "/tmp/gh-aw/agent/durable/pi-durable-continuable.json", env["GH_AW_DURABLE_CHECKPOINT"])
-	require.Nil(t, data.RepoMemoryConfig)
-	require.Nil(t, data.CacheMemoryConfig)
+	require.Nil(t, data.Slices.Memory.Repo)
+	require.Nil(t, data.Slices.Memory.Cache)
 }
 
 func TestCompileDurableRejectsUnsupportedEngineOrDriver(t *testing.T) {
@@ -127,9 +130,9 @@ func TestDurableWorkflowConcurrency(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
 				WorkflowID:   "continuable",
-				On:           "on:\n  issues:\n  workflow_dispatch:\n",
+				Triggers:     TriggerSummary{YAML: "on:\n  issues:\n  workflow_dispatch:\n"},
 				EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
-				Features:     test.features,
+				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: test.features}},
 			}
 			concurrency := GenerateConcurrencyConfig(data, false)
 			require.Contains(t, concurrency, `group: "gh-aw-durable-continuable"`)
@@ -185,6 +188,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 			Installation: []EngineInstallationDefinition{{
 				PackageManager: "npm", PackageName: "example-durable", Version: "1.2.3",
 				StepName: "Install durable dependency", VerifyCommand: "example-durable --version", VerifyStepName: "Verify durable dependency",
+				IncludeNodeSetup: true,
 			}},
 			Execution:     &EngineExecutionDefinition{CommandName: "example-durable", StepName: "Durable invocation"},
 			HarnessScript: `console.log(process.env.GH_AW_DURABLE_CHECKPOINT)`,
@@ -209,6 +213,33 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 	require.Equal(t, []string{"/tmp/gh-aw/agent/durable/pi-durable-custom.json"}, plan.Files)
 	require.NotContains(t, execution, "Ordinary invocation")
 	require.Equal(t, "ordinary", engine.behavior().Execution.CommandName)
+
+	t.Run("validation uses the request context for installation pins", func(t *testing.T) {
+		logFile := filepath.Join(t.TempDir(), "gh-calls.log")
+		fakeGHBin(t, "echo \"$*\" >> '"+logFile+"'\nprintf '%s\\tcommit\\n' 'abcdef0123456789abcdef0123456789abcdef01'\n")
+		c := NewCompiler(WithVersion("dev"))
+		c.gitRoot = t.TempDir()
+		require.NoError(t, c.engineRegistry.Register(engine))
+		data := *data
+		data.AI = engine.GetID()
+		data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "octo-org/custom-setup-node", ActionVersion: "v9"}}
+		c.attachSharedActionResolver(&data)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		c.SetContext(ctx)
+		require.NoError(t, c.validateEngineDurable(&data))
+		_, err := os.Stat(logFile)
+		require.ErrorIs(t, err, os.ErrNotExist, "canceled validation must not invoke gh")
+
+		c.SetContext(t.Context())
+		c.actionResolver = NewActionResolver(c.GetSharedActionCache())
+		require.NoError(t, c.validateEngineDurable(&data))
+		calls, err := os.ReadFile(logFile)
+		require.NoError(t, err)
+		require.Contains(t, string(calls), "octo-org/custom-setup-node")
+	})
+
 	definition.Behaviors.Durable.Installation[0].VerifyCommand = ""
 	_, err = engine.GetDurableExecutionPlan(data, constants.AgentStdioLogPath)
 	require.ErrorContains(t, err, "verify-command")

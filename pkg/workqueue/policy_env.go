@@ -38,6 +38,8 @@ type PolicyEnv struct {
 	// Workers are the approved worker workflow IDs, sorted and unique.
 	Workers []string
 	Pools   map[string]PoolEnv
+	// PruneClaimBranches applies only to trusted maintenance.
+	PruneClaimBranches bool
 }
 
 // IssuesEnv configures the best-effort Issue projection.
@@ -61,6 +63,8 @@ type policyEnvWire struct {
 	EffectScope  string             `json:"effect_scope"`
 	Workers      []string           `json:"workers"`
 	Pools        map[string]PoolEnv `json:"pools"`
+
+	PruneClaimBranches bool `json:"prune_claim_branches,omitempty"`
 }
 
 // MarshalJSON encodes disabled Issues as false.
@@ -73,7 +77,7 @@ func (env PolicyEnv) MarshalJSON() ([]byte, error) {
 		}
 		issues = encoded
 	}
-	return json.Marshal(policyEnvWire{Version: env.Version, PendingLimit: env.PendingLimit, Issues: issues, EffectScope: env.EffectScope, Workers: env.Workers, Pools: env.Pools})
+	return json.Marshal(policyEnvWire{Version: env.Version, PendingLimit: env.PendingLimit, Issues: issues, EffectScope: env.EffectScope, Workers: env.Workers, Pools: env.Pools, PruneClaimBranches: env.PruneClaimBranches})
 }
 
 // ParsePolicyEnv decodes and validates a closed v5 policy environment.
@@ -82,7 +86,7 @@ func ParsePolicyEnv(data []byte) (PolicyEnv, error) {
 	if err := decodeClosedJSON(data, &wire); err != nil {
 		return PolicyEnv{}, fmt.Errorf("policy_invalid: %w", err)
 	}
-	env := PolicyEnv{Version: wire.Version, PendingLimit: wire.PendingLimit, EffectScope: wire.EffectScope, Workers: wire.Workers, Pools: wire.Pools}
+	env := PolicyEnv{Version: wire.Version, PendingLimit: wire.PendingLimit, EffectScope: wire.EffectScope, Workers: wire.Workers, Pools: wire.Pools, PruneClaimBranches: wire.PruneClaimBranches}
 	if trimmed := bytes.TrimSpace(wire.Issues); !bytes.Equal(trimmed, []byte("false")) {
 		issues := &IssuesEnv{}
 		if err := decodeClosedJSON(trimmed, issues); err != nil {
@@ -180,7 +184,7 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		}
 		return env
 	}
-	env := PolicyEnv{Version: PolicyEnvVersion, PendingLimit: settings.PendingLimit, EffectScope: repository, Workers: names, Pools: map[string]PoolEnv{}}
+	env := PolicyEnv{Version: PolicyEnvVersion, PendingLimit: settings.PendingLimit, EffectScope: repository, Workers: names, Pools: map[string]PoolEnv{}, PruneClaimBranches: settings.PruneClaimBranches}
 	for name, preferences := range settings.ResolvedPools() {
 		env.Pools[name] = pool(preferences)
 	}

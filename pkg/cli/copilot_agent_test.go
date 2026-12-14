@@ -406,7 +406,7 @@ func TestReadLogHeader(t *testing.T) {
 
 func TestWorkflowLogMetricsConversion(t *testing.T) {
 	t.Parallel()
-	// Test that our metrics are compatible with workflow.LogMetrics
+	// Test that our metrics are compatible with LogMetrics
 	logContent := `
 Task iteration 1
 Tool call: github
@@ -414,7 +414,7 @@ ERROR: Test error
 `
 	metrics := ParseCopilotCodingAgentLogMetrics(logContent, false)
 
-	// Verify the returned type is workflow.LogMetrics
+	// Verify the returned type is LogMetrics
 	var _ = metrics
 
 	// Verify fields are properly set

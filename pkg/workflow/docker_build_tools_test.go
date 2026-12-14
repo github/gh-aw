@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
@@ -17,13 +18,13 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 	t.Run("includes build-tools image when topology is arc-dind and firewall enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			AI: "claude",
-			NetworkPermissions: &NetworkPermissions{
+
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: awfImageTag,
 				},
-			},
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -37,12 +38,12 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 	t.Run("excludes build-tools image when topology is not arc-dind", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			AI: "claude",
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: awfImageTag,
 				},
-			},
+			}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -55,8 +56,8 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 
 	t.Run("excludes build-tools image when firewall is disabled even with arc-dind topology", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			AI:           "claude",
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			AI:     "claude",
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -72,13 +73,13 @@ func TestCollectDockerImages_BuildToolsForArcDind(t *testing.T) {
 		customTag := "0.27.5"
 		workflowData := &WorkflowData{
 			AI: "copilot",
-			NetworkPermissions: &NetworkPermissions{
+
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: customTag,
 				},
-			},
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+			}},
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)

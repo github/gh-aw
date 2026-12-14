@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -30,12 +29,6 @@ const detectionSchemaFilePath = "/tmp/gh-aw/threat-detection/detection_schema.js
 // of scraping the log stream, eliminating false parse_error warnings from noisy
 // SSE/tracing output.
 const detectionResultFilePath = "/tmp/gh-aw/threat-detection/detection_result.json"
-
-// Pre-compiled regexes for Codex log parsing (performance optimization)
-var (
-	codexToolCallOldFormat = regexp.MustCompile(`\] tool ([^(]+)\(`)
-	codexToolCallNewFormat = regexp.MustCompile(`^tool ([^(]+)\(`)
-)
 
 // CodexEngine represents the Codex agentic engine
 type CodexEngine struct {
@@ -171,20 +164,26 @@ func codexOIDCAuthMode(workflowData *WorkflowData) string {
 }
 
 func (e *CodexEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *CodexEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	codexEngineLog.Printf("Generating installation steps for Codex engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		codexEngineLog.Printf("Skipping Codex CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false, pins)
 	}
 
-	steps := BuildStandardNpmEngineInstallSteps(
+	steps := buildStandardNpmEngineInstallSteps(
 		codexNpmPackageName,
 		string(constants.DefaultCodexVersion),
 		"Install Codex CLI",
 		"codex",
 		workflowData,
+		true,
+		pins,
 	)
 	if isCloudHypervisorRuntime(workflowData) {
 		steps = append(steps, generateCodexMicroVMCLIInstallStep(workflowData))
@@ -235,7 +234,11 @@ func codexPluginMarketplaceName(index int) string {
 
 // GetPluginInstallationSteps checks out plugins before pre-agent steps.
 func (e *CodexEngine) GetPluginInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
-	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{DeferRecording: true})
+	return e.getPluginInstallationSteps(workflowData, actionPinServices{})
+}
+
+func (e *CodexEngine) getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	return generatePluginInstallationSteps(workflowData, pluginInstallSpec{DeferRecording: true}, pins)
 }
 
 // GetPostConfigPluginInstallationSteps registers plugins in the execution home without
@@ -246,8 +249,8 @@ func (e *CodexEngine) GetPostConfigPluginInstallationSteps(workflowData *Workflo
 	}
 	commandName := e.codexCommandName(workflowData)
 	var steps []GitHubActionStep
-	for index, plugin := range workflowData.Plugins {
-		parsed := parseSkillRefSpec(plugin)
+	for index, ref := range workflowData.Slices.Plugins.References {
+		parsed := parseSkillRefSpec(ref.Plugin)
 		if !parsed.isRemote || parsed.ref == "" {
 			continue
 		}
@@ -304,6 +307,10 @@ func (e *CodexEngine) GetHarnessScriptName() string {
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Codex
 func (e *CodexEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
+}
+
+func (e *CodexEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
 	modelConfigured := workflowData.Model != "" && !isModelRoutingUnconditional(workflowData)
 	firewallEnabled := isFirewallEnabled(workflowData)
 	codexEngineLog.Printf("Building Codex execution steps: workflow=%s, modelConfigured=%v, firewall=%v",
@@ -314,7 +321,7 @@ func (e *CodexEngine) GetExecutionSteps(workflowData *WorkflowData, logFile stri
 	commandName := e.codexCommandName(workflowData)
 	harnessScriptName := e.codexHarnessScriptName(workflowData)
 	codexCommand := e.buildCodexCommand(workflowData, commandName, harnessScriptName, firewallEnabled, modelEnvVar, structuredOutputParam)
-	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd, firewallEnabled)
+	command := e.buildCodexExecutionCommand(workflowData, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd, firewallEnabled, pins)
 	env := e.buildCodexExecutionEnv(workflowData, firewallEnabled, modelConfigured, modelEnvVar)
 	step := e.buildCodexExecutionStep(workflowData, command, env)
 	return []GitHubActionStep{step}
@@ -409,7 +416,7 @@ func codexArgsSelectModel(args []string) bool {
 	return false
 }
 
-func (e *CodexEngine) buildCodexExecutionCommand(workflowData *WorkflowData, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd string, firewallEnabled bool) string {
+func (e *CodexEngine) buildCodexExecutionCommand(workflowData *WorkflowData, logFile, codexCommand, harnessScriptName, detectionSchemaWriteCmd string, firewallEnabled bool, pins actionPinServices) string {
 	if firewallEnabled {
 		var codexCommandWithSetup string
 		if harnessScriptName != "" {
@@ -432,9 +439,10 @@ func (e *CodexEngine) buildCodexExecutionCommand(workflowData *WorkflowData, log
 			LogFile:            logFile,
 			WorkflowData:       workflowData,
 			UsesTTY:            false,
-			AllowedDomains:     e.codexAllowedDomains(workflowData),
+			AllowedDomains:     e.codexAllowedDomains(workflowData, pins),
 			PathSetup:          e.codexPathSetup(workflowData, detectionSchemaWriteCmd),
 			ExcludeEnvVarNames: ComputeAWFExcludeEnvVarNames(workflowData, []string{"CODEX_API_KEY", "OPENAI_API_KEY", "COPILOT_GITHUB_TOKEN"}),
+			actionPins:         pins,
 		})
 	}
 	schemaWritePrefix := ""
@@ -458,10 +466,10 @@ mkdir -p "$CODEX_HOME/logs"
 %s%s 2>&1 | tee %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, schemaWritePrefix, codexCommand, logFile)
 }
 
-func (e *CodexEngine) codexAllowedDomains(workflowData *WorkflowData) string {
-	allowedDomains := workflowData.CachedAllowedDomainsStr
-	if !workflowData.CachedAllowedDomainsComputed {
-		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, workflowData.NetworkPermissions, workflowData.Tools, workflowData.Runtimes)
+func (e *CodexEngine) codexAllowedDomains(workflowData *WorkflowData, pins actionPinServices) string {
+	allowedDomains, ok := pins.cachedAllowedDomains(workflowData)
+	if !ok {
+		allowedDomains = GetAllowedDomainsForEngine(constants.CodexEngine, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)
@@ -583,10 +591,22 @@ func (e *CodexEngine) GetSquidLogsSteps(workflowData *WorkflowData) []GitHubActi
 
 // renderCodexMCPConfig is implemented in codex_mcp.go
 
-// ParseLogMetrics is implemented in codex_logs.go
+// GetLogParserScriptId returns the JavaScript script name for parsing Codex logs
+func (e *CodexEngine) GetLogParserScriptId() string {
+	return "parse_codex_log"
+}
 
-// parseCodexToolCallsWithSequence is implemented in codex_logs.go
+// GetErrorDetectionScriptId returns the JavaScript script name for detecting
+// post-run agent errors from the host runner (including invalid/unsupported model names).
+func (e *CodexEngine) GetErrorDetectionScriptId() string {
+	return "detect_agent_errors"
+}
 
-// updateMostRecentToolWithDuration is implemented in codex_logs.go
-
-// GetLogParserScriptId is implemented in codex_logs.go
+// GetInternalLogsDir returns the host-runner path of the directory containing Codex CLI's own
+// tracing/diagnostic log files ($CODEX_HOME/logs). Codex CLI writes this output (controlled by
+// RUST_LOG) to files rather than to stdout/stderr, so a bare non-zero exit code with no console
+// output can still have a diagnosable error recorded there. The error detection step tails the
+// most recently modified log file under this directory into the step log on failure.
+func (e *CodexEngine) GetInternalLogsDir() string {
+	return strings.TrimSuffix(constants.TmpMcpConfigLogsDir, "/")
+}

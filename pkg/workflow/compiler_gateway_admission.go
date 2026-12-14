@@ -10,7 +10,7 @@ import (
 const gatewayAdmissionJobName = "gateway_admission"
 
 func (c *Compiler) addGatewayAdmissionJob(data *WorkflowData) error {
-	if len(data.WebhookSubscriptions) == 0 {
+	if len(data.Connectors.WebhookSubscriptions) == 0 {
 		return nil
 	}
 	if _, exists := data.Jobs[gatewayAdmissionJobName]; exists {
@@ -29,7 +29,7 @@ func (c *Compiler) addGatewayAdmissionJob(data *WorkflowData) error {
 	steps = append(steps,
 		"      - name: Verify gateway workflow version\n",
 		"        id: verify-gateway-admission\n",
-		"        uses: "+getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+c.getCachedActionPin("actions/github-script", data)+"\n",
 		"        env:\n",
 		"          GH_AW_GATEWAY_GET_TOKEN_URL: ${{ secrets.GH_AW_GATEWAY_GET_TOKEN_URL || vars.GH_AW_GATEWAY_GET_TOKEN_URL }}\n",
 		"          GH_AW_GATEWAY_OIDC_AUDIENCE: ${{ secrets.GH_AW_GATEWAY_OIDC_AUDIENCE || vars.GH_AW_GATEWAY_OIDC_AUDIENCE }}\n",

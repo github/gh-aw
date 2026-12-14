@@ -11,6 +11,9 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,17 +34,17 @@ func TestPushRepoMemoryJobConditionalDetection(t *testing.T) {
 		Name:   "Test Workflow",
 		AI:     "copilot",
 		RunsOn: "runs-on: ubuntu-latest",
-		RepoMemoryConfig: &RepoMemoryConfig{
-			Memories: []RepoMemoryEntry{
-				{ID: "default"},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,
 			},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{
+			Memories: []RepoMemoryEntry{
+				{ID: "default"},
+			},
+		}}},
 	}
 
 	// When detection is conditional, IsDetectionJobEnabled returns true
@@ -84,17 +87,17 @@ func TestUpdateCacheMemoryJobConditionalDetection(t *testing.T) {
 		Name:   "Test Workflow",
 		AI:     "copilot",
 		RunsOn: "runs-on: ubuntu-latest",
-		CacheMemoryConfig: &CacheMemoryConfig{
-			Caches: []CacheMemoryEntry{
-				{ID: "default"},
-			},
-		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{TitlePrefix: "[bot] "},
 			ThreatDetection: &ThreatDetectionConfig{
 				EnabledExpr: &expr,
 			},
 		},
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
+			Caches: []CacheMemoryEntry{
+				{ID: "default"},
+			},
+		}}},
 	}
 
 	// When detection is conditional, IsDetectionJobEnabled returns true
@@ -135,14 +138,14 @@ func TestBuildPushExperimentsStateJob_RepoStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageRepo,
-		Experiments: map[string][]string{
-			"prompt_style": {"concise", "detailed"},
-		},
+		Name:       "Test Workflow",
+		WorkflowID: "my-workflow",
+		AI:         "copilot",
+		RunsOn:     "runs-on: ubuntu-latest",
+		Slices: FeatureSlices{Experiments: experiments.Config{
+			Storage:     experiments.StorageRepo,
+			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
+		}},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -170,14 +173,14 @@ func TestBuildPushExperimentsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageRepo,
-		Experiments: map[string][]string{
-			"prompt_style": {"concise", "detailed"},
-		},
+		Name:       "Test Workflow",
+		WorkflowID: "my-workflow",
+		AI:         "copilot",
+		RunsOn:     "runs-on: ubuntu-latest",
+		Slices: FeatureSlices{Experiments: experiments.Config{
+			Storage:     experiments.StorageRepo,
+			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
+		}},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -198,14 +201,14 @@ func TestBuildPushExperimentsStateJob_CacheStorage(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageCache,
-		Experiments: map[string][]string{
-			"prompt_style": {"concise", "detailed"},
-		},
+		Name:       "Test Workflow",
+		WorkflowID: "my-workflow",
+		AI:         "copilot",
+		RunsOn:     "runs-on: ubuntu-latest",
+		Slices: FeatureSlices{Experiments: experiments.Config{
+			Storage:     experiments.StorageCache,
+			Experiments: map[string]*ExperimentConfig{"prompt_style": {Variants: []string{"concise", "detailed"}}},
+		}},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -220,12 +223,11 @@ func TestBuildPushExperimentsStateJob_NoExperiments(t *testing.T) {
 	compiler.jobManager = NewJobManager()
 
 	data := &WorkflowData{
-		Name:               "Test Workflow",
-		WorkflowID:         "my-workflow",
-		AI:                 "copilot",
-		RunsOn:             "runs-on: ubuntu-latest",
-		ExperimentsStorage: ExperimentsStorageRepo,
-		Experiments:        map[string][]string{},
+		Name:       "Test Workflow",
+		WorkflowID: "my-workflow",
+		AI:         "copilot",
+		RunsOn:     "runs-on: ubuntu-latest",
+		Slices:     FeatureSlices{Experiments: experiments.Config{Storage: experiments.StorageRepo}},
 	}
 
 	job, err := compiler.buildPushExperimentsStateJob(data)
@@ -282,9 +284,11 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 		WorkflowID: "my-workflow",
 		AI:         "copilot",
 		RunsOn:     "runs-on: ubuntu-latest",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
-				{ID: "builds", Question: "Does it build?"},
+		Slices: FeatureSlices{
+			Evals: evals.Config{
+				Questions: []evals.Question{
+					{ID: "builds", Question: "Does it build?"},
+				},
 			},
 		},
 	}
@@ -311,7 +315,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	assert.NotContains(t, stepsYAML, "evals_status.json", "the not-evaluated marker must not be pushed as answer history")
 
 	assert.NotContains(t, job.Needs, string(constants.AgentJobName))
-	data.AdaptiveRouting = true
+	data.Slices.ModelPolicy.AdaptiveRouting = true
 	job, err = compiler.buildPushEvalsStateJob(data)
 	require.NoError(t, err)
 	assert.Contains(t, job.Needs, string(constants.AgentJobName))
@@ -329,9 +333,11 @@ func TestBuildPushEvalsStateJob_GHESUsesExactArtifactName(t *testing.T) {
 		WorkflowID: "my-workflow",
 		AI:         "copilot",
 		RunsOn:     "runs-on: ubuntu-latest",
-		Evals: &EvalsConfig{
-			Questions: []EvalDefinition{
-				{ID: "builds", Question: "Does it build?"},
+		Slices: FeatureSlices{
+			Evals: evals.Config{
+				Questions: []evals.Question{
+					{ID: "builds", Question: "Does it build?"},
+				},
 			},
 		},
 	}

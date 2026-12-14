@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -104,8 +106,10 @@ func TestEngineCooldownInstalls(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%d/%s", engine.GetID(), days, version), func(t *testing.T) {
 					data := &WorkflowData{
 						Name: "cooldown", EngineConfig: &EngineConfig{ID: engine.GetID(), Version: version, Cooldown: &days},
-						SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeNVX}},
-						Runtimes:      map[string]any{"node": map[string]any{"cooldown": false}},
+						Slices: FeatureSlices{
+							Sandbox:  SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Runtime: AgentRuntimeNVX}},
+							Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}},
+						},
 					}
 					if days == 3 {
 						data.EngineConfig.Cooldown = nil
@@ -131,7 +135,7 @@ func TestEngineCooldownInstalls(t *testing.T) {
 	for _, days := range []int{0, 7} {
 		data := &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot", Version: "${{ inputs.engine-version }}", Cooldown: &days, CopilotSDK: true},
-			Runtimes:     map[string]any{"node": map[string]any{"cooldown": false}},
+			Slices:       FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}}},
 		}
 		content := stepsToString(NewCopilotEngine().GetInstallationSteps(data))
 		assert.Contains(t, content, fmt.Sprintf("--cooldown-days %d", days))
@@ -176,7 +180,7 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 	c := NewCompiler()
 	assert.Contains(t, strings.Join(c.buildDetectionEngineExecutionStep(data), ""), "--cooldown-days 0")
 	assert.Contains(t, strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), ""), "--cooldown-days 0")
-	assert.NotContains(t, strings.Join(c.buildEvalsDecisionSteps(data, c.buildEvalsDecisionData(data)), ""), "--cooldown-days")
+	assert.NotContains(t, strings.Join(evalsDecisionSteps(c, data), ""), "--cooldown-days")
 	cloned := cloneThreatDetectionEngineConfig(nil, "copilot", &EngineConfig{ID: "pi", Cooldown: &days})
 	assert.Equal(t, &days, cloned.Cooldown, "age policy is not specific to an engine identity")
 	zero := 0
@@ -187,8 +191,8 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 func TestEngineCooldownInheritedWithDeprecatedDetectionFlag(t *testing.T) {
 	days := 7
 	data := &WorkflowData{
-		AI:       "pi",
-		Features: map[string]any{"gh-aw-detection": false},
+		AI:     "pi",
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 		EngineConfig: &EngineConfig{
 			ID:          "pi",
 			LLMProvider: LLMProviderGitHub,

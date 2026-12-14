@@ -24,6 +24,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
 )
 
@@ -173,22 +174,8 @@ func generateModelRoutingDecisionStep(data *WorkflowData) string {
 // imports choose a model or routing: a top-level or engine model (including
 // aliases, auto, expressions, and empty values), engine.model-routing (including
 // false), fallback models, or a recognized engine.env model override.
-func declaresModelOrRoutingChoice(frontmatter map[string]any, model string, engineSpecs []string, mergedEngineModel string, importedModelChoice bool) bool {
-	if model != "" || mergedEngineModel != "" || importedModelChoice {
-		return true
-	}
-	if _, ok := frontmatter["model"]; ok {
-		return true
-	}
-	if rawModels, ok := frontmatter["models"].(map[string]any); ok {
-		if _, hasDefaultAlias := rawModels[""]; hasDefaultAlias {
-			return true
-		}
-	}
-	if declaresTopLevelRoutingChoice(frontmatter) {
-		return true
-	}
-	if engineObj, ok := frontmatter["engine"].(map[string]any); ok && engineObjectDeclaresModelChoice(engineObj) {
+func declaresModelOrRoutingChoice(mainDeclaresChoice bool, model string, engineSpecs []string, mergedEngineModel string, importedModelChoice bool, modelPolicy modelpolicy.Resolved) bool {
+	if mainDeclaresChoice || model != "" || mergedEngineModel != "" || importedModelChoice || modelPolicy.DeclaresMainModelOrRoutingChoice() {
 		return true
 	}
 	for _, spec := range engineSpecs {
@@ -198,32 +185,6 @@ func declaresModelOrRoutingChoice(frontmatter map[string]any, model string, engi
 		}
 		if engineObj, ok := engine.(map[string]any); ok && engineObjectDeclaresModelChoice(engineObj) {
 			return true
-		}
-	}
-	return false
-}
-
-// normalizedEngineObject returns the engine options of an engine object,
-// unwrapping the `engine.pi` form the same way engine extraction does.
-func normalizedEngineObject(engineObj map[string]any) map[string]any {
-	if pi, ok := engineObj["pi"].(map[string]any); ok {
-		return pi
-	}
-	return engineObj
-}
-
-func engineObjectDeclaresModelChoice(engineObj map[string]any) bool {
-	engineObj = normalizedEngineObject(engineObj)
-	for _, key := range []string{"model", "model-routing", "fallback-models"} {
-		if _, ok := engineObj[key]; ok {
-			return true
-		}
-	}
-	if env, ok := engineObj["env"].(map[string]any); ok {
-		for key := range env {
-			if isModelRoutingOverrideEnvKey(key) {
-				return true
-			}
 		}
 	}
 	return false
@@ -290,7 +251,7 @@ func defaultModelRoutingIneligibility(data *WorkflowData) string {
 	if config := data.EngineConfig; config != nil && config.ModelRouting == nil && !config.ModelRoutingDisabled && data.Model != "" {
 		return "a model is configured"
 	}
-	if len(data.ModelMappings[""]) > 0 {
+	if len(data.Slices.ModelPolicy.Aliases[""]) > 0 {
 		return "a default model alias is configured"
 	}
 	if !apiProxySupportsRoutingFallback(data) {
@@ -352,7 +313,7 @@ func modelRoutingRuntimeIneligibility(data *WorkflowData) string {
 }
 
 func defaultModelRoutingExecutionIneligibility(data *WorkflowData) string {
-	if data.TokenBrokerCopilotRequest || data.TokenBrokerCopilotTask || enclavesEnabled(data) {
+	if data.Slices.TokenBroker.HasCopilotCapability() || enclavesEnabled(data) {
 		return "custom inference credentials or enclaves"
 	}
 	if conflict := modelRoutingRuntimeCompatibility(data); conflict != nil {
@@ -395,10 +356,10 @@ func envMayChooseModel(env map[string]string) bool {
 // Activation would then resolve model variables in a different environment from
 // the agent, so the implicit default is skipped conservatively.
 func manualApprovalEnvironmentDiffers(data *WorkflowData) bool {
-	if data.ManualApproval == "" {
+	if !data.Slices.RunGating.HasManualApproval() {
 		return false
 	}
-	return jobEnvironmentName(data.Environment) != data.ManualApproval
+	return jobEnvironmentName(data.Environment) != data.Slices.RunGating.ManualApproval
 }
 
 // jobEnvironmentName returns the environment name from a job `environment:`
@@ -450,10 +411,10 @@ func argsMayChooseModel(args []string) bool {
 func modelRoutingValidationFailure(c *Compiler, data *WorkflowData, formatErr func(error) string) string {
 	engineID := data.EngineConfig.ID
 	validators := []func() error{
-		func() error { return validateModelRouting(data, engineID) },
-		func() error { return validateSandboxAgentImages(data) },
+		func() error { return validateModelRoutingWithCache(data, engineID, c.actionCache) },
+		func() error { return validateSandboxAgentImagesWithCache(data, c.actionCache) },
 		func() error { return c.validatePiEngineConfig(data) },
-		func() error { return validateEngineFallbackModels(data) },
+		func() error { return c.validateEngineFallbackModels(data) },
 	}
 	for _, validate := range validators {
 		if err := validate(); err != nil {
@@ -463,7 +424,7 @@ func modelRoutingValidationFailure(c *Compiler, data *WorkflowData, formatErr fu
 			return err.Error()
 		}
 	}
-	if warnings := modelRoutingCompileWarnings(data); len(warnings) > 0 {
+	if warnings := modelRoutingCompileWarningsWithCache(data, c.actionCache); len(warnings) > 0 {
 		return strings.Join(warnings, "; ")
 	}
 	return ""

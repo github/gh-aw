@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -66,7 +65,7 @@ var toolsTypesLog = logger.New("workflow:tools_types")
 //   - Built-in tool fields use pointers to distinguish between "not configured" (nil)
 //     and "configured with defaults" (non-nil but empty struct)
 //   - The Custom map stores MCP server configurations that aren't built-in tools
-//   - The raw map is preserved for perfect round-trip conversion when needed
+//   - ToMap derives a fresh compatibility view from the effective settings
 //   - Type alias Tools = ToolsConfig provides backward compatibility for existing code
 type ToolsConfig struct {
 	// Built-in tools - using pointers to distinguish between "not set" and "set to nil/empty"
@@ -97,8 +96,11 @@ type ToolsConfig struct {
 	// Default is false.
 	CLIProxy bool `yaml:"cli-proxy,omitempty"`
 
-	// Raw map for backwards compatibility
-	raw            map[string]any
+	disabled        map[string]struct{}
+	invalidBash     bool
+	defaultsApplied bool
+	// Declarations owned by other slices and non-server shorthand values.
+	passThrough    map[string]any
 	ledgerParseErr error
 }
 
@@ -132,11 +134,6 @@ type Tools = ToolsConfig
 // unknown tools in the Custom map.
 func ParseToolsConfig(toolsMap map[string]any) (*ToolsConfig, error) {
 	toolsTypesLog.Printf("Parsing tools configuration: tool_count=%d", len(toolsMap))
-	if raw, ok := toolsMap["ledger"]; ok {
-		if _, err := parseLedgerToolConfig(raw); err != nil {
-			return nil, err
-		}
-	}
 	config := NewTools(toolsMap)
 	if config.GitHub != nil && config.GitHub.reposParseErr != nil {
 		return nil, config.GitHub.reposParseErr
@@ -156,7 +153,21 @@ func (t *ToolsConfig) ParseError() error {
 	return t.ledgerParseErr
 }
 
-// mcpServerConfigToMap converts an MCPServerConfig to map[string]any for backward compatibility
+func stringMapValues(values map[string]string) map[string]any {
+	result := make(map[string]any, len(values))
+	for key, value := range values {
+		result[key] = value
+	}
+	return result
+}
+
+func copyToolValues(dst, src map[string]any) {
+	for key, value := range src {
+		dst[key] = deepCopyAny(value)
+	}
+}
+
+// mcpServerConfigToMap restores the YAML value shapes expected by legacy readers.
 func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	result := make(map[string]any)
 
@@ -164,11 +175,11 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	if config.Command != "" {
 		result["command"] = config.Command
 	}
-	if len(config.Args) > 0 {
-		result["args"] = config.Args
+	if config.Args != nil {
+		result["args"] = toAnySlice(config.Args)
 	}
-	if len(config.Env) > 0 {
-		result["env"] = config.Env
+	if config.Env != nil {
+		result["env"] = stringMapValues(config.Env)
 	}
 	if config.Mode != "" {
 		result["mode"] = config.Mode
@@ -179,16 +190,16 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	if config.Version != "" {
 		result["version"] = config.Version
 	}
-	if len(config.Toolsets) > 0 {
-		result["toolsets"] = config.Toolsets
+	if config.Toolsets != nil {
+		result["toolsets"] = toAnySlice(config.Toolsets)
 	}
 
 	// Add HTTP-specific fields
 	if config.URL != "" {
 		result["url"] = config.URL
 	}
-	if len(config.Headers) > 0 {
-		result["headers"] = config.Headers
+	if config.Headers != nil {
+		result["headers"] = stringMapValues(config.Headers)
 	}
 	if config.Auth != nil {
 		result["auth"] = config.Auth
@@ -204,11 +215,11 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	if config.Entrypoint != "" {
 		result["entrypoint"] = config.Entrypoint
 	}
-	if len(config.EntrypointArgs) > 0 {
-		result["entrypointArgs"] = config.EntrypointArgs
+	if config.EntrypointArgs != nil {
+		result["entrypointArgs"] = toAnySlice(config.EntrypointArgs)
 	}
-	if len(config.Mounts) > 0 {
-		result["mounts"] = config.Mounts
+	if config.Mounts != nil {
+		result["mounts"] = toAnySlice(config.Mounts)
 	}
 
 	// Add guard policies if set
@@ -217,7 +228,7 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	}
 
 	// Add custom fields (these override standard fields if there are conflicts)
-	maps.Copy(result, config.CustomFields)
+	copyToolValues(result, config.CustomFields)
 
 	return result
 }
@@ -230,33 +241,60 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 		return make(map[string]any)
 	}
 
-	// Return the raw map if it exists
-	if t.raw != nil {
-		toolsTypesLog.Printf("Returning cached raw map with %d entries", len(t.raw))
-		return t.raw
-	}
-
-	// Otherwise construct a new map from the fields
 	toolsTypesLog.Print("Constructing map from ToolsConfig fields")
 	result := make(map[string]any)
+	for name := range t.disabled {
+		if t.defaultsApplied && (name == "github" || name == "bash") {
+			continue
+		}
+		result[name] = false
+	}
 
 	if t.GitHub != nil {
-		result["github"] = t.GitHub
+		result["github"] = t.GitHub.toMap()
 	}
-	if t.Bash != nil {
-		result["bash"] = t.Bash.AllowedCommands
+	if t.invalidBash {
+		result["bash"] = nil
+	} else if t.Bash != nil && !t.isDisabled("bash") {
+		result["bash"] = true
+		if t.Bash.AllowedCommands != nil {
+			result["bash"] = toAnySlice(t.Bash.AllowedCommands)
+		}
 	}
 	if t.WebFetch != nil {
-		result["web-fetch"] = t.WebFetch
+		result["web-fetch"] = nil
 	}
 	if t.WebSearch != nil {
-		result["web-search"] = t.WebSearch
+		result["web-search"] = nil
 	}
 	if t.Edit != nil {
-		result["edit"] = t.Edit
+		switch {
+		case t.Edit.explicitTrue:
+			result["edit"] = true
+		case t.Edit.object:
+			result["edit"] = map[string]any{}
+		default:
+			result["edit"] = nil
+		}
 	}
 	if t.Playwright != nil {
-		result["playwright"] = t.Playwright
+		playwright := make(map[string]any)
+		if t.Playwright.Version != "" {
+			playwright["version"] = t.Playwright.Version
+		}
+		if t.Playwright.Mode != "" {
+			playwright["mode"] = t.Playwright.Mode
+		}
+		if t.Playwright.Browsers != nil {
+			playwright["browsers"] = toAnySlice(t.Playwright.Browsers)
+		}
+		if t.Playwright.Args != nil {
+			playwright["args"] = toAnySlice(t.Playwright.Args)
+		}
+		result["playwright"] = playwright
+	}
+	if t.CLIProxy {
+		result["cli-proxy"] = true
 	}
 	if t.AgenticWorkflows != nil {
 		result["agentic-workflows"] = t.AgenticWorkflows.Enabled
@@ -268,16 +306,16 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 		result["lsp"] = t.LSP
 	}
 	if t.CacheMemory != nil {
-		result["cache-memory"] = t.CacheMemory.Raw
+		result["cache-memory"] = deepCopyAny(t.CacheMemory.Raw)
 	}
 	if t.DriveMemory != nil {
-		result["drive-memory"] = t.DriveMemory.Raw
+		result["drive-memory"] = deepCopyAny(t.DriveMemory.Raw)
 	}
 	if t.CommentMemory != nil {
-		result["comment-memory"] = t.CommentMemory.Raw
+		result["comment-memory"] = deepCopyAny(t.CommentMemory.Raw)
 	}
 	if t.RepoMemory != nil {
-		result["repo-memory"] = t.RepoMemory.Raw
+		result["repo-memory"] = deepCopyAny(t.RepoMemory.Raw)
 	}
 	if t.Timeout != nil {
 		result["timeout"] = t.Timeout.ToValue()
@@ -290,8 +328,91 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 	for name, config := range t.Custom {
 		result[name] = mcpServerConfigToMap(config)
 	}
+	copyToolValues(result, t.passThrough)
 
 	toolsTypesLog.Printf("Constructed map with %d entries from ToolsConfig", len(result))
+	return result
+}
+
+func (t *ToolsConfig) isDisabled(name string) bool {
+	_, disabled := t.disabled[name]
+	return disabled
+}
+
+// Legacy engine and gateway readers use YAML-shaped lists and distinguish
+// omitted settings (notably lockdown and allowlists) from explicit zero values.
+func (g *GitHubToolConfig) toMap() map[string]any {
+	result := make(map[string]any)
+	if !g.omitReadOnly {
+		result["read-only"] = g.ReadOnly
+	}
+	copyToolValues(result, g.extensions)
+	for key, value := range map[string]string{
+		"mode": string(g.Mode), "type": g.Type, "version": g.Version,
+		"github-token": g.GitHubToken, "min-integrity": string(g.MinIntegrity),
+		"disapproval-integrity": string(g.DisapprovalIntegrity), "endorser-min-integrity": string(g.EndorserMinIntegrity),
+		"blocked-users": g.BlockedUsersExpr, "trusted-users": g.TrustedUsersExpr, "approval-labels": g.ApprovalLabelsExpr,
+	} {
+		if value != "" {
+			result[key] = value
+		}
+	}
+	for key, values := range map[string][]string{
+		"args": g.Args, "mounts": g.Mounts, "blocked-users": g.BlockedUsers,
+		"trusted-users": g.TrustedUsers, "approval-labels": g.ApprovalLabels,
+		"endorsement-reactions": g.EndorsementReactions, "disapproval-reactions": g.DisapprovalReactions,
+	} {
+		if values != nil {
+			result[key] = toAnySlice(values)
+		}
+	}
+	if g.Allowed != nil {
+		allowed := make([]any, 0, len(g.Allowed))
+		for _, tool := range g.Allowed {
+			name := string(tool)
+			if limit, ok := g.toolCallLimits[name]; ok {
+				allowed = append(allowed, map[string]any{"name": name, "max-calls": limit})
+			} else {
+				allowed = append(allowed, name)
+			}
+		}
+		result["allowed"] = allowed
+	}
+	if g.Toolset != nil {
+		key := "toolsets"
+		if g.singularToolset {
+			key = "toolset"
+		}
+		result[key] = toAnySlice(g.Toolset.ToStringSlice())
+	}
+	if g.Lockdown || g.lockdownSet {
+		result["lockdown"] = g.Lockdown
+	}
+	if g.IntegrityProxy != nil {
+		result["integrity-proxy"] = *g.IntegrityProxy
+	}
+	if g.Features != nil {
+		result["features"] = *g.Features
+	}
+	if g.TokenBroker {
+		result["token-broker"] = true
+	}
+	if g.GitHubApp != nil {
+		result["github-app"] = githubAppMap(g.GitHubApp)
+	}
+	if g.AllowedRepos != nil {
+		if g.scalarRepos && len(g.AllowedRepos) == 1 {
+			result["allowed-repos"] = g.AllowedRepos[0]
+		} else {
+			result["allowed-repos"] = toAnySlice(g.AllowedRepos)
+		}
+	}
+	if g.PrivateToPublicFlows != nil {
+		result["private-to-public-flows"] = g.PrivateToPublicFlows
+		if servers, ok := g.PrivateToPublicFlows.([]string); ok {
+			result["private-to-public-flows"] = toAnySlice(servers)
+		}
+	}
 	return result
 }
 
@@ -409,22 +530,31 @@ func (s *GitHubReposScope) UnmarshalJSON(data []byte) error {
 // GitHubToolConfig represents the configuration for the GitHub tool
 // Can be nil (enabled with defaults), string, or an object with specific settings
 type GitHubToolConfig struct {
-	Allowed     GitHubAllowedTools `yaml:"allowed,omitempty"`
-	Mode        GitHubMCPMode      `yaml:"mode,omitempty"`
-	Type        string             `yaml:"type,omitempty"`
-	Version     string             `yaml:"version,omitempty"`
-	Args        []string           `yaml:"args,omitempty"`
-	ReadOnly    bool               `yaml:"read-only,omitempty"`
-	GitHubToken string             `yaml:"github-token,omitempty"`
-	Toolset     GitHubToolsets     `yaml:"toolsets,omitempty"`
-	Lockdown    bool               `yaml:"lockdown,omitempty"`
-	GitHubApp   *GitHubAppConfig   `yaml:"github-app,omitempty"` // GitHub App configuration for token minting
-	TokenBroker bool               `yaml:"token-broker,omitempty" json:"token-broker,omitempty"`
+	extensions      map[string]any
+	toolCallLimits  map[string]int
+	omitReadOnly    bool
+	Allowed         GitHubAllowedTools `yaml:"allowed,omitempty"`
+	Mode            GitHubMCPMode      `yaml:"mode,omitempty"`
+	Type            string             `yaml:"type,omitempty"`
+	Version         string             `yaml:"version,omitempty"`
+	Args            []string           `yaml:"args,omitempty"`
+	ReadOnly        bool               `yaml:"read-only,omitempty"`
+	GitHubToken     string             `yaml:"github-token,omitempty"`
+	Toolset         GitHubToolsets     `yaml:"toolsets,omitempty"`
+	Lockdown        bool               `yaml:"lockdown,omitempty"`
+	lockdownSet     bool
+	singularToolset bool
+	IntegrityProxy  *bool            `yaml:"integrity-proxy,omitempty"`
+	Mounts          []string         `yaml:"mounts,omitempty"`
+	Features        *string          `yaml:"features,omitempty"`
+	GitHubApp       *GitHubAppConfig `yaml:"github-app,omitempty"` // GitHub App configuration for token minting
+	TokenBroker     bool             `yaml:"token-broker,omitempty" json:"token-broker,omitempty"`
 
 	// Guard policy fields (flat syntax under github:)
 	// AllowedRepos defines the access scope for policy enforcement.
 	// Supports: "all", "public", or an array of patterns ["owner/repo", "owner/*"] (lowercase)
 	AllowedRepos                   GitHubReposScope `yaml:"allowed-repos,omitempty"`
+	scalarRepos                    bool
 	reposParseErr                  error
 	unsupportedAccessControlFields []string
 	// MinIntegrity defines the minimum integrity level required: "none", "unapproved", "approved", "merged"
@@ -483,11 +613,13 @@ type GitHubToolConfig struct {
 
 // PlaywrightToolConfig represents the configuration for the Playwright tool
 type PlaywrightToolConfig struct {
-	Version string `yaml:"version,omitempty"`
+	Version string   `yaml:"version,omitempty"`
+	Args    []string `yaml:"args,omitempty"`
 	// Mode accepts "cli" for backward compatibility with explicit configurations.
 	// CLI mode is also used when this field is omitted.
-	Mode     string   `yaml:"mode,omitempty"`
-	Browsers []string `yaml:"browsers,omitempty"`
+	Mode             string   `yaml:"mode,omitempty"`
+	Browsers         []string `yaml:"browsers,omitempty"`
+	browserListError error
 }
 
 // IsCLIMode returns true when the Playwright tool uses the supported CLI mode.
@@ -522,7 +654,9 @@ type WebSearchToolConfig struct {
 
 // EditToolConfig represents the configuration for the edit tool
 type EditToolConfig struct {
-	// Currently an empty object or nil
+	// Pi embeds the enabled declaration verbatim (true, {}, or null).
+	explicitTrue bool
+	object       bool
 }
 
 // AgenticWorkflowsToolConfig represents the configuration for the agentic-workflows tool

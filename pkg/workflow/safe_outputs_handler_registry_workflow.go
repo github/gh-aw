@@ -17,25 +17,6 @@ var workflowHandlerRegistry = map[string]handlerBuilder{
 			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
 			Build()
 	},
-	"approve_workflow_run": func(cfg *SafeOutputsConfig) map[string]any {
-		if cfg.ApproveWorkflowRun == nil {
-			return nil
-		}
-		c := cfg.ApproveWorkflowRun
-		return newHandlerConfigBuilder().
-			AddTemplatableInt("max", c.Max).
-			AddDefault("comment", c.Comment).
-			AddStringSlice("allowed_repos", c.AllowedRepos).
-			AddTemplatableJSONSlice("allowed_pull_requests", c.AllowedPullRequests).
-			AddStringSlice("allowed_workflows", c.AllowedWorkflows).
-			AddStringSlice("protected_files", getAllManifestFiles()).
-			AddStringSlice("protected_path_prefixes", getProtectedPathPrefixes()).
-			AddDefault("protect_top_level_dot_folders", true).
-			AddStringSlice("_protected_files_exclude", c.ProtectedFilesExclude).
-			AddIfNotEmpty("github-token", resolveApproveWorkflowRunGitHubToken(cfg, c)).
-			AddTemplatableBool("staged", templatableBoolPtrToStringPtr(c.Staged)).
-			Build()
-	},
 	"create_code_scanning_alert": func(cfg *SafeOutputsConfig) map[string]any {
 		if cfg.CreateCodeScanningAlerts == nil {
 			return nil

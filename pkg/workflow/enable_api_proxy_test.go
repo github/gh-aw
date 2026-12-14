@@ -40,11 +40,11 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewClaudeEngine()
@@ -69,11 +69,11 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCopilotEngine()
@@ -92,11 +92,11 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "codex",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCodexEngine()
@@ -119,11 +119,11 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "gemini",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewGeminiEngine()
@@ -154,11 +154,11 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 			},
 			Tools:       toolsRaw,
 			ParsedTools: NewTools(toolsRaw),
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewPiEngine()

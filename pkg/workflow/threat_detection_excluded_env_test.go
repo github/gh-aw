@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/stretchr/testify/require"
 )
 
@@ -19,8 +20,8 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			copy(backing, []string{"HOST_ONLY", "COPILOT_GITHUB_TOKEN", "HOST_ONLY", "OTEL_EXPORTER_OTLP_HEADERS"})
 			before := slices.Clone(backing)
 			data := &WorkflowData{
-				AI:          "copilot",
-				ExcludedEnv: backing[:4],
+				AI:     "copilot",
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: backing[:4]}},
 				EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{
 					"HOST_ONLY":   "static-value",
 					"AUTO_SECRET": "${{ secrets.DETECTOR_SECRET }}",
@@ -55,7 +56,7 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			}
 			require.ElementsMatch(t, policies["agent"], policies["detection"])
 			require.Equal(t, before, backing, "building detection must not modify the source backing array")
-			detector.ExcludedEnv[0] = "DETECTOR_ONLY"
+			detector.Slices.ExcludedEnv.Names[0] = "DETECTOR_ONLY"
 			require.Equal(t, before, backing, "the detector must own its exclusion slice")
 		})
 	}

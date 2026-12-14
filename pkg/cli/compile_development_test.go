@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -115,10 +116,10 @@ func TestDevelopmentModelChecksRequireInventoryWhenConfigured(t *testing.T) {
 	require.Empty(t, configuredModelValidationMessages(nil, nil, true))
 	require.Empty(t, configuredModelValidationMessages(&workflow.WorkflowData{}, nil, true))
 	for _, data := range []*workflow.WorkflowData{
-		{ModelPolicyAllowed: []string{"example-model"}},
-		{ModelPolicyBlocked: []string{"example-model"}},
-		{RawFrontmatter: map[string]any{"engine": map[string]any{"models": map[string]any{"default": "example-model"}}}},
-		{RawFrontmatter: map[string]any{"engine": map[string]any{"models": map[string]any{"supported": []any{"example-model"}}}}},
+		{Slices: workflow.FeatureSlices{ModelPolicy: modelpolicy.Resolved{Allowed: []string{"example-model"}}}},
+		{Slices: workflow.FeatureSlices{ModelPolicy: modelpolicy.Resolved{Blocked: []string{"example-model"}}}},
+		{EngineConfig: &workflow.EngineConfig{Models: workflow.ModelSelection{Default: "example-model"}}},
+		{EngineConfig: &workflow.EngineConfig{Models: workflow.ModelSelection{Supported: []string{"example-model"}}}},
 	} {
 		require.Empty(t, configuredModelValidationMessages(data, nil, false), "ordinary compilation remains best-effort")
 		messages := configuredModelValidationMessages(data, nil, true)

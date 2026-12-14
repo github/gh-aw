@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 type ConnectorInferenceSelection struct {
@@ -38,12 +39,17 @@ func connectorInferenceAllowedDomains(data *WorkflowData) []string {
 		return nil
 	}
 	var domains []string
-	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
-		if config := data.Connectors[alias]; config != nil && config.Inference != nil {
+	for _, alias := range sliceutil.SortedKeys(data.Connectors.Resolved) {
+		if config := data.Connectors.Resolved[alias]; config != nil && config.Inference != nil {
 			domains = append(domains, config.Inference.AllowedDomains...)
 		}
 	}
 	return domains
+}
+
+var connectorInferenceConflictFields = []string{
+	"auth", "provider", "model-provider", "runtime", "api-target", "config",
+	"args", "model-routing", "fallback-models", "driver", "command",
 }
 
 func consumeConnectorInferenceSelection(frontmatter, registrations map[string]any) error {
@@ -54,11 +60,7 @@ func consumeConnectorInferenceSelection(frontmatter, registrations map[string]an
 			}
 		}
 	}
-	engine, ok := frontmatter["engine"].(map[string]any)
-	if !ok {
-		return nil
-	}
-	raw, selected := engine["inference"]
+	raw, selected := decodeConnectorInferenceSelection(frontmatter)
 	if !selected {
 		return nil
 	}
@@ -151,59 +153,80 @@ func validateConnectorInferenceProfiles(registration ConnectorRegistration) erro
 	return nil
 }
 
-func expandConnectorInference(frontmatter map[string]any, inference *ResolvedConnectorInference) error {
+func applyWorkflowConnectorInference(
+	mainEngine *decodedMainEngine,
+	topLevelEnv any,
+	mainModelPolicy modelpolicy.Config,
+	configs map[string]*WorkflowConnector,
+) error {
+	for _, alias := range sliceutil.SortedKeys(configs) {
+		config := configs[alias]
+		if config != nil && config.Inference != nil {
+			if err := applyConnectorInferenceToEngine(mainEngine, topLevelEnv, mainModelPolicy, config.Inference); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func applyConnectorInferenceToEngine(
+	mainEngine *decodedMainEngine,
+	topLevelEnv any,
+	mainModelPolicy modelpolicy.Config,
+	inference *ResolvedConnectorInference,
+) error {
 	inference.authExpanded = false
-	engine, ok := frontmatter["engine"].(map[string]any)
-	if !ok || (engine["id"] != nil && engine["id"] != "copilot") {
+	if mainEngine == nil || !mainEngine.hasObject || (mainEngine.setting != "" && mainEngine.setting != "copilot") {
 		return errors.New("engine.inference currently supports only the copilot engine")
 	}
-	for _, field := range []string{"auth", "provider", "model-provider", "runtime", "api-target", "config", "args", "model-routing", "fallback-models", "driver", "command"} {
-		if _, exists := engine[field]; exists {
-			return fmt.Errorf("engine.%s conflicts with connector-owned inference configuration", field)
-		}
+	if mainEngine.inferenceConflictField != "" {
+		return fmt.Errorf("engine.%s conflicts with connector-owned inference configuration", mainEngine.inferenceConflictField)
 	}
-	if declaresTopLevelRoutingChoice(frontmatter) {
+	if mainModelPolicy.RoutingDeclared {
 		return errors.New("model-routing conflicts with connector inference model grants")
 	}
-	for _, raw := range []any{engine["env"], frontmatter["env"]} {
-		if env, ok := raw.(map[string]any); ok {
-			for key := range env {
-				if connectorInferenceEnvKey(key) {
-					return fmt.Errorf("environment variable %s conflicts with connector-owned inference", key)
-				}
+	if mainEngine.config != nil {
+		for _, key := range sliceutil.SortedKeys(mainEngine.config.Env) {
+			if connectorInferenceEnvKey(key) {
+				return fmt.Errorf("environment variable %s conflicts with connector-owned inference", key)
 			}
 		}
+	}
+	if env, ok := topLevelEnv.(map[string]any); ok {
+		for _, key := range sliceutil.SortedKeys(env) {
+			if connectorInferenceEnvKey(key) {
+				return fmt.Errorf("environment variable %s conflicts with connector-owned inference", key)
+			}
+		}
+	}
+	if mainEngine.config == nil {
+		mainEngine.config = &EngineConfig{}
 	}
 	if inference.ModelCatalogDisabled {
-		if enabled, ok := engine["model-catalog"].(bool); ok && enabled {
+		if mainEngine.modelCatalogExplicit != nil && *mainEngine.modelCatalogExplicit {
 			return errors.New("engine.model-catalog: true conflicts with a connector inference profile that has no model catalogue")
 		}
-		engine["model-catalog"] = false
+		mainEngine.config.ModelCatalogDisabled = true
 	}
-	env := connectorMap(engine, "env")
-	for key, value := range inference.Env {
-		env[key] = value
+	if mainEngine.config.Env == nil {
+		mainEngine.config.Env = make(map[string]string, len(inference.Env))
 	}
+	maps.Copy(mainEngine.config.Env, inference.Env)
+	if mainEngine.authoredEnv == nil {
+		mainEngine.authoredEnv = make(map[string]string, len(inference.Env))
+	}
+	maps.Copy(mainEngine.authoredEnv, inference.Env)
 	if inference.Auth != nil {
-		data, err := json.Marshal(inference.Auth)
-		if err != nil {
-			return err
-		}
-		var auth map[string]any
-		if err := json.Unmarshal(data, &auth); err != nil {
-			return err
-		}
-		// EngineAuthConfig has provider-specific fields without omitempty.
-		for key, value := range auth {
-			if value == "" {
-				delete(auth, key)
-			}
-		}
-		engine["auth"] = auth
+		authCopy := *inference.Auth
+		mainEngine.config.Auth = &authCopy
+		applyEngineAuthEnv(mainEngine.config)
 		inference.authExpanded = true
 	}
-	engine["id"] = "copilot"
-	delete(engine, "inference")
+	mainEngine.setting = "copilot"
+	mainEngine.config.ID = "copilot"
+	mainEngine.selectsEngine = true
+	mainEngine.canPinGitHubProviderLocally = true
 	return nil
 }
 
@@ -215,7 +238,7 @@ func connectorInferenceEnvKey(key string) bool {
 
 func usesConnectorInference(data *WorkflowData) bool {
 	if data != nil {
-		for _, connector := range data.Connectors {
+		for _, connector := range data.Connectors.Resolved {
 			if connector.Inference != nil {
 				return true
 			}
@@ -231,16 +254,16 @@ type connectorInferenceAuthProvenance struct {
 
 // Only the effective auth installed by the selected profile can generate a grant.
 func usesConnectorInferenceOIDC(data *WorkflowData) bool {
-	if data == nil || data.EngineConfig == nil || data.connectorInferenceAuth == nil {
+	if data == nil || data.EngineConfig == nil || data.Connectors.inferenceAuth == nil {
 		return false
 	}
 	auth := data.EngineConfig.Auth
-	provenance := data.connectorInferenceAuth
+	provenance := data.Connectors.inferenceAuth
 	if auth == nil || auth != provenance.auth || auth.Type != "github-oidc" || auth.Provider != "azure" {
 		return false
 	}
 	inference := provenance.inference
-	connector := data.Connectors[inference.Selection.Connector]
+	connector := data.Connectors.Resolved[inference.Selection.Connector]
 	return connector != nil && connector.Inference == inference && inference.Auth != nil && *inference.Auth == *auth
 }
 
@@ -276,10 +299,10 @@ func (c *Compiler) validateConnectorInferenceConsumers(data *WorkflowData) error
 	return nil
 }
 
-func validateResolvedConnectorInference(data *WorkflowData, configs map[string]*WorkflowConnector, importedEnvSources map[string]string) error {
-	data.connectorInferenceAuth = nil
+func validateResolvedConnectorInference(data *WorkflowData, importedEnvSources map[string]string) error {
+	data.Connectors.inferenceAuth = nil
 	var selected *ResolvedConnectorInference
-	for alias, config := range configs {
+	for alias, config := range data.Connectors.Resolved {
 		inference := config.Inference
 		if inference == nil {
 			continue
@@ -320,7 +343,7 @@ func validateResolvedConnectorInference(data *WorkflowData, configs map[string]*
 		}
 	}
 	if selected != nil {
-		data.connectorInferenceAuth = &connectorInferenceAuthProvenance{inference: selected, auth: data.EngineConfig.Auth}
+		data.Connectors.inferenceAuth = &connectorInferenceAuthProvenance{inference: selected, auth: data.EngineConfig.Auth}
 	}
 	return nil
 }

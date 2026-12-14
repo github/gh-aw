@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/goccy/go-yaml"
 )
 
@@ -45,7 +46,7 @@ func (c *Compiler) buildActivationJob(data *WorkflowData, preActivationJobCreate
 	if err != nil {
 		return nil, fmt.Errorf("failed to create activation job build context: %w", err)
 	}
-	if !c.effectiveStrictMode(data.RawFrontmatter) {
+	if !c.workflowStrict(data) {
 		ctx.steps = append(ctx.steps, buildPolicyStrictEnforcementStep()...)
 	}
 
@@ -211,48 +212,6 @@ func addBroadActivationInteractionPermissions(
 	}
 }
 
-func shouldIncludeIssueReactions(data *WorkflowData) bool {
-	if data == nil || data.ReactionIssues == nil {
-		return true
-	}
-	return *data.ReactionIssues
-}
-
-func shouldIncludePullRequestReactions(data *WorkflowData) bool {
-	if data == nil || data.ReactionPullRequests == nil {
-		return true
-	}
-	return *data.ReactionPullRequests
-}
-
-func shouldIncludeDiscussionReactions(data *WorkflowData) bool {
-	if data == nil || data.ReactionDiscussions == nil {
-		return true
-	}
-	return *data.ReactionDiscussions
-}
-
-func shouldIncludeIssueStatusComments(data *WorkflowData) bool {
-	if data == nil || data.StatusCommentIssues == nil {
-		return true
-	}
-	return *data.StatusCommentIssues
-}
-
-func shouldIncludePullRequestStatusComments(data *WorkflowData) bool {
-	if data == nil || data.StatusCommentPullRequests == nil {
-		return true
-	}
-	return *data.StatusCommentPullRequests
-}
-
-func shouldIncludeDiscussionStatusComments(data *WorkflowData) bool {
-	if data == nil || data.StatusCommentDiscussions == nil {
-		return true
-	}
-	return *data.StatusCommentDiscussions
-}
-
 func activationEventSet(onSection string) (map[string]struct {
 }, bool) {
 	events := make(map[string]struct {
@@ -383,7 +342,7 @@ func (c *Compiler) generateResolveHostRepoStep(data *WorkflowData) string {
 	var step strings.Builder
 	step.WriteString("      - name: Resolve host repo for activation checkout\n")
 	step.WriteString("        id: resolve-host-repo\n")
-	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          JOB_WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}\n")
 	step.WriteString("          JOB_WORKFLOW_SHA: ${{ job.workflow_sha }}\n")
@@ -434,7 +393,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		cm.SetCrossRepoTargetRef("${{ steps.resolve-host-repo.outputs.target_checkout_ref }}")
 		checkoutRef := cm.GetCrossRepoTargetRef()
 		if data.EngineConfig != nil && data.EngineConfig.CopilotSDK {
-			if !data.ActivationContextCurrent {
+			if !data.Slices.ActivationChecks.UsesCurrentActivationContext() {
 				checkoutRef = fmt.Sprintf("${{ (steps.resolve-host-repo.outputs.target_repo == github.repository && %s) || steps.resolve-host-repo.outputs.target_checkout_ref }}", pullRequestBaseSHAExpression)
 			}
 		} else if prCheckoutRef := activationCheckoutRef(data, "steps.resolve-host-repo.outputs.target_checkout_ref"); prCheckoutRef != "" {
@@ -454,7 +413,7 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 		// checkout is only attempted for same-repo invocations where GITHUB_TOKEN works.
 		// For cross-repo scenarios, users can enable the checkout by configuring
 		// activation-github-token or activation-github-app in the workflow frontmatter.
-		if activationTokenMayUseGitHubToken(data) {
+		if data.Slices.ActivationCredentials.MayUseGitHubToken() {
 			compilerActivationJobLog.Print("Activation token may use GITHUB_TOKEN — restricting cross-repo checkout to same-repo invocations")
 			checkoutSteps = addSameRepoIfConditionToSteps(checkoutSteps)
 		}
@@ -466,18 +425,13 @@ func (c *Compiler) generateCheckoutGitHubFolderForActivation(data *WorkflowData,
 }
 
 func needsActivationHostRepoCheckout(data *WorkflowData) bool {
-	return data != nil && hasWorkflowCallTrigger(data.On) && (!data.InlinedImports || (data.EngineConfig != nil && data.EngineConfig.CopilotSDK))
+	return data != nil && hasWorkflowCallTrigger(data.Triggers.YAML) && (!data.Slices.WorkflowPolicy.InlinedImports || (data.EngineConfig != nil && data.EngineConfig.CopilotSDK))
 }
 
 // activationCheckoutDisabledByActionTag reports whether action-tag supplies setup
 // assets outside the workspace, making the activation checkout unnecessary.
 func activationCheckoutDisabledByActionTag(data *WorkflowData) bool {
-	if data == nil || data.Features == nil {
-		return false
-	}
-	actionTagVal, exists := data.Features["action-tag"]
-	actionTagStr, ok := actionTagVal.(string)
-	return exists && ok && actionTagStr != ""
+	return getActionTagFromFeatures(data) != ""
 }
 
 // activationSparseCheckoutExtraPaths returns additional activation-job sparse checkout
@@ -500,11 +454,9 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 			extraPaths = append(extraPaths, folder)
 		}
 	}
-	if data != nil {
-		for _, folder := range data.AmbientFolders {
-			if !setutil.Contains(defaultSparseCheckoutDirs, folder) {
-				extraPaths = append(extraPaths, folder)
-			}
+	for _, folder := range ambientFolders(data) {
+		if !setutil.Contains(defaultSparseCheckoutDirs, folder) {
+			extraPaths = append(extraPaths, folder)
 		}
 	}
 	compilerActivationJobLog.Printf("Adding %d engine-specific dirs to sparse-checkout: %v", len(extraPaths), extraPaths)
@@ -523,7 +475,7 @@ func (c *Compiler) activationSparseCheckoutExtraPaths(data *WorkflowData) []stri
 // includes a pull request, or when on.activation-context: current opts out of the base
 // SHA pin. fallbackExpression must be a raw GitHub Actions expression without a ${{ }} wrapper.
 func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string {
-	if data == nil || data.ActivationContextCurrent || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
+	if data == nil || data.Slices.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return ""
 	}
 	return fmt.Sprintf("${{ %s || %s }}", pullRequestBaseSHAExpression, fallbackExpression)
@@ -532,7 +484,7 @@ func activationCheckoutRef(data *WorkflowData, fallbackExpression string) string
 // warnActivationContextCurrentPullRequest warns once per compile when on.activation-context: current
 // disables the pull request base SHA activation pin, so PR authors can change the agent's instructions.
 func (c *Compiler) warnActivationContextCurrentPullRequest(data *WorkflowData, markdownPath string) {
-	if data == nil || !data.ActivationContextCurrent || !onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment") {
+	if data == nil || !data.Slices.ActivationChecks.UsesCurrentActivationContext() || !onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_review", "pull_request_review_comment") {
 		return
 	}
 	compilerActivationJobLog.Print("on.activation-context: current disables the pull request base SHA activation pin")
@@ -553,14 +505,14 @@ func onSectionHasAnyTrigger(onSection string, triggers ...string) bool {
 	}
 	if onValue, ok := parsed["on"]; ok {
 		for _, trigger := range triggers {
-			if frontmatterHasTrigger(onValue, trigger) {
+			if containsTrigger(onValue, trigger) {
 				return true
 			}
 		}
 		return false
 	}
 	for _, trigger := range triggers {
-		if frontmatterHasTrigger(parsed, trigger) {
+		if containsTrigger(parsed, trigger) {
 			return true
 		}
 	}
@@ -568,32 +520,19 @@ func onSectionHasAnyTrigger(onSection string, triggers ...string) bool {
 }
 
 func localSkillSparseCheckoutTopLevelDirs(data *WorkflowData) []string {
-	if data == nil {
-		return nil
-	}
-	refs := append([]SkillReference(nil), data.SkillReferences...)
-	if len(refs) == 0 && len(data.Skills) > 0 {
-		refs = make([]SkillReference, 0, len(data.Skills))
-		for _, skill := range data.Skills {
-			skill = strings.TrimSpace(skill)
-			if skill == "" {
-				continue
-			}
-			refs = append(refs, SkillReference{Skill: skill})
-		}
-	}
-	if len(refs) == 0 {
+	if data == nil || !data.Slices.Skills.Enabled() {
 		return nil
 	}
 
+	refs := data.Slices.Skills.References
 	seen := map[string]struct{}{}
 	result := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		spec := strings.TrimSpace(ref.Skill)
-		if !parseSkillRefSpec(spec).isLocal {
+		parsed := skills.ParseSpec(ref.Skill)
+		if !parsed.IsLocal {
 			continue
 		}
-		normalized := strings.TrimPrefix(strings.ReplaceAll(spec, "\\", "/"), "./")
+		normalized := strings.TrimPrefix(strings.ReplaceAll(parsed.Trimmed, "\\", "/"), "./")
 		if normalized == "" {
 			continue
 		}
@@ -636,15 +575,6 @@ func addSameRepoIfConditionToSteps(steps []string) []string {
 		result = append(result, injectIfConditionAfterName(step, sameRepoCondition))
 	}
 	return result
-}
-
-// activationTokenMayUseGitHubToken reports whether activation authentication can
-// resolve to the repository-scoped GITHUB_TOKEN at runtime.
-func activationTokenMayUseGitHubToken(data *WorkflowData) bool {
-	if data.ActivationGitHubApp != nil {
-		return data.ActivationGitHubApp.ShouldIgnoreMissingKey()
-	}
-	return data.ActivationGitHubToken == "" || data.ActivationGitHubToken == "${{ secrets.GITHUB_TOKEN }}"
 }
 
 // injectIfConditionAfterName inserts an "if:" field immediately after the "- name:"

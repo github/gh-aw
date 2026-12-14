@@ -5,6 +5,7 @@ package workflow
 import (
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -92,16 +93,18 @@ func TestHasMCPServers(t *testing.T) {
 			name: "workflow with mcp-scripts enabled",
 			workflowData: &WorkflowData{
 				Tools: map[string]any{},
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"test-tool": {
-							Name: "test-tool",
-							Run:  "echo test",
+				Slices: FeatureSlices{
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+						"mcp-scripts": true,
+					}},
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"test-tool": {
+								Name: "test-tool",
+								Run:  "echo test",
+							},
 						},
 					},
-				},
-				Features: map[string]any{
-					"mcp-scripts": true,
 				},
 			},
 			expected: true,
@@ -209,15 +212,17 @@ func TestHasMCPServers_EdgeCases(t *testing.T) {
 	t.Run("mcp-scripts without feature flag", func(t *testing.T) {
 		workflowData := &WorkflowData{
 			Tools: map[string]any{},
-			MCPScripts: &MCPScriptsConfig{
-				Tools: map[string]*MCPScriptToolConfig{
-					"test-tool": {
-						Name: "test-tool",
-						Run:  "echo test",
+			Slices: FeatureSlices{
+				WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{}},
+				MCPScripts: MCPScriptsConfig{
+					Tools: map[string]*MCPScriptToolConfig{
+						"test-tool": {
+							Name: "test-tool",
+							Run:  "echo test",
+						},
 					},
 				},
 			},
-			Features: map[string]any{},
 		}
 		result := HasMCPServers(workflowData)
 		// MCP Scripts feature flag is optional now, so this should return true

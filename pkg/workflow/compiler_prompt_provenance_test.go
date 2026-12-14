@@ -3,19 +3,19 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("node is required for compiler-to-runtime coverage")
 	}
 	runtimeDir, err := filepath.Abs("../../actions/setup/js")
@@ -34,12 +34,12 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 	}
 	data := &WorkflowData{
 		MarkdownContent: "Context: ${GH_AW_EXPR_CONTEXT}",
-		DeferredPromptExpressions: []*ExpressionMapping{
-			{EnvVar: "GH_AW_DEFERRED_RELEASE", Content: "needs.release.outputs.id"},
-		},
 	}
 	var generated strings.Builder
 	compiler := NewCompiler()
+	compiler.compileState.deferredPromptExpressions = []*ExpressionMapping{
+		{EnvVar: "GH_AW_DEFERRED_RELEASE", Content: "needs.release.outputs.id"},
+	}
 	compiler.generateInterpolationAndTemplateStep(&generated, mappings, data, false)
 	generatePlaceholderSubstitutionStep(&generated, mappings, "      ", data)
 	compiler.generateDeferredPromptSubstitutionStep(&generated, data)
@@ -59,40 +59,8 @@ func TestGeneratedPromptSequencePreservesLiteralContext(t *testing.T) {
 	assert.NotContains(t, scripts[2], "deferredBindings:")
 	serialized, err := json.Marshal(scripts)
 	require.NoError(t, err)
-	command := exec.Command(node, "-e", `
-const fs = require("fs");
-const { spawnSync } = require("child_process");
-const core = { info() {}, debug() {}, warning() {}, setFailed(message) { throw new Error(message); } };
-const context = { payload: {}, repo: { owner: "owner", repo: "repo" } };
-const scripts = JSON.parse(process.argv[1]);
-const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
-const payload = "__GH_AW_EXPERIMENTS_STYLE__ __GH_AW_DEFERRED_RELEASE__";
-process.env.GH_AW_PROMPT = process.argv[2];
-process.env.GITHUB_WORKSPACE = process.argv[3];
-process.env.GH_AW_EXPR_CONTEXT = payload;
-process.env.GH_AW_EXPERIMENTS_STYLE = "concise";
-process.env.GH_AW_NEEDS_RELEASE_OUTPUTS_ID = "__GH_AW_DEFERRED_RELEASE__";
-async function run(script) {
-  await new AsyncFunction("require", "core", "github", "context", "exec", "io", "getOctokit", script)(
-    require, core, { rest: {}, hook: { before() {} } }, context, {}, {}, () => {}
-  );
-}
-function validate(deferred) {
-  const result = spawnSync("bash", [process.argv[4]], {
-    env: { ...process.env, GH_AW_DEFERRED_PLACEHOLDERS: deferred }, encoding: "utf8"
-  });
-  if (result.status !== 0) throw new Error(result.stdout + result.stderr);
-}
-(async () => {
-  await run(scripts[0]);
-  await run(scripts[1]);
-  validate("__GH_AW_DEFERRED_RELEASE__");
-  process.env.GH_AW_DEFERRED_RELEASE = "123 __GH_AW_EXPERIMENTS_STYLE__";
-  await run(scripts[2]);
-  validate("");
-  process.stdout.write(fs.readFileSync(process.env.GH_AW_PROMPT, "utf8"));
-})().catch(error => { console.error(error); process.exitCode = 1; });
-`, string(serialized), prompt, directory, filepath.Join(runtimeDir, "..", "sh", "validate_prompt_placeholders.sh"))
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "compiler_prompt_provenance_generated_prompt_sequence_preserves_literal_context.cjs"), string(serialized), prompt, directory, filepath.Join(runtimeDir, "..", "sh", "validate_prompt_placeholders.sh"))
+
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, string(output))
 	assert.Equal(t, "Context: __GH_AW_EXPERIMENTS_STYLE__ __GH_AW_DEFERRED_RELEASE__\nStyle: concise\nRelease: 123 __GH_AW_EXPERIMENTS_STYLE__\nAUTHOR RULE", string(output))

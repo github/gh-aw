@@ -88,7 +88,7 @@ type AWFConfigFile struct {
 	// APIProxy contains API proxy (LLM gateway) configuration.
 	APIProxy *AWFAPIProxyConfig `json:"apiProxy,omitempty"`
 
-	// Enclaves configures the unified AWF-owned script and agent enclave subsystem.
+	// Enclaves configures repository executors or a standalone HTTP server.
 	Enclaves           []map[string]any `json:"enclaves,omitempty"`
 	EnclaveDebugPublic *bool            `json:"enclaveDebugPublic,omitempty"`
 
@@ -232,13 +232,14 @@ type AWFAPIProxyConfig struct {
 type AWFModelRoutingConfig struct {
 	// Provider is the native routing provider ("anthropic" or "openai"). It is
 	// omitted for GitHub Copilot routing, which is AWF's default provider.
-	Provider            string                   `json:"provider,omitempty"`
-	Objective           AWFModelRoutingObjective `json:"objective"`
-	Task                AWFModelRoutingTask      `json:"task"`
-	CandidateModels     []string                 `json:"candidateModels,omitempty"`
-	Endpoints           []string                 `json:"endpoints,omitempty"`
-	SupportedEfforts    []string                 `json:"supportedEfforts,omitempty"`
-	AdaptiveSummaryFile string                   `json:"adaptiveSummaryFile,omitempty"`
+	Provider            string                    `json:"provider,omitempty"`
+	Objective           *AWFModelRoutingObjective `json:"objective,omitempty"`
+	Task                *AWFModelRoutingTask      `json:"task,omitempty"`
+	CandidateModels     []string                  `json:"candidateModels,omitempty"`
+	Endpoints           []string                  `json:"endpoints,omitempty"`
+	SupportedEfforts    []string                  `json:"supportedEfforts,omitempty"`
+	AdaptiveSummaryFile string                    `json:"adaptiveSummaryFile,omitempty"`
+	SubagentsFile       string                    `json:"subagentsFile,omitempty"`
 }
 
 type AWFModelRoutingObjective struct {

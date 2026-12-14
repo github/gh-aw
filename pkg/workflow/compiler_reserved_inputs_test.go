@@ -51,13 +51,13 @@ func TestValidateReservedWorkflowInputs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
-				RawFrontmatter: map[string]any{
+				Triggers: summarizeTriggers(map[string]any{
 					"on": map[string]any{
 						tc.trigger: map[string]any{
 							"inputs": map[string]any{tc.input: map[string]any{"type": "string"}},
 						},
 					},
-				},
+				}),
 			}
 			err := validateReservedWorkflowInputs(data)
 			require.Error(t, err)
@@ -69,9 +69,9 @@ func TestValidateReservedWorkflowInputs(t *testing.T) {
 	}
 
 	require.NoError(t, validateReservedWorkflowInputs(&WorkflowData{
-		RawFrontmatter: map[string]any{"on": map[string]any{
+		Triggers: summarizeTriggers(map[string]any{"on": map[string]any{
 			"workflow_dispatch": map[string]any{"inputs": map[string]any{"task": map[string]any{"type": "string"}}},
-		}},
+		}}),
 	}))
 }
 

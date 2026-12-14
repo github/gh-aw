@@ -118,7 +118,7 @@ func TestValidateBashCommandAllowlistSupport(t *testing.T) {
 			require.NoError(t, err, "failed to get engine %q", tt.engineID)
 
 			compiler := NewCompiler()
-			err = compiler.validateBashCommandAllowlistSupport(tt.tools, engine)
+			err = compiler.validateBashCommandAllowlistSupport(NewTools(tt.tools), engine)
 
 			if tt.shouldError {
 				require.Error(t, err)

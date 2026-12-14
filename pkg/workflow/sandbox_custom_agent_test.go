@@ -161,7 +161,7 @@ func TestGetAgentType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := getAgentType(tt.agent)
+			result := tt.agent.EffectiveType()
 			if result != tt.expected {
 				t.Errorf("Expected %q, got %q", tt.expected, result)
 			}

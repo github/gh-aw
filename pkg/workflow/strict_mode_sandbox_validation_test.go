@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
+	"github.com/stretchr/testify/require"
 )
 
 // TestValidateStrictSandboxCustomization tests that internal sandbox fields are
@@ -67,7 +70,7 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 		{
 			name: "sandbox.mcp.container is rejected",
 			sandbox: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Container: "ghcr.io/example/gateway",
 				},
 			},
@@ -77,7 +80,7 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 		{
 			name: "sandbox.mcp.version is rejected",
 			sandbox: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Version: "v1.0.0",
 				},
 			},
@@ -87,7 +90,7 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 		{
 			name: "sandbox.mcp.entrypoint is rejected",
 			sandbox: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Entrypoint: "/custom/start.sh",
 				},
 			},
@@ -97,7 +100,7 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 		{
 			name: "sandbox.mcp.args is rejected",
 			sandbox: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Args: []string{"--verbose"},
 				},
 			},
@@ -107,7 +110,7 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 		{
 			name: "sandbox.mcp.entrypoint-args is rejected",
 			sandbox: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					EntrypointArgs: []string{"--listen", "0.0.0.0:8000"},
 				},
 			},
@@ -117,7 +120,7 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 		{
 			name: "sandbox.mcp with only allowed fields is permitted",
 			sandbox: &SandboxConfig{
-				MCP: &MCPGatewayRuntimeConfig{
+				MCP: &sandbox.MCPConfig{
 					Port:    8080,
 					AgentID: "${{ secrets.MCP_KEY }}",
 				},
@@ -167,10 +170,11 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.strictMode = true
-
-			err := compiler.validateStrictSandboxCustomization(tt.sandbox)
+			var cfg sandbox.Config
+			if tt.sandbox != nil {
+				cfg = *tt.sandbox
+			}
+			_, err := resolveStrictSandbox(cfg, true)
 
 			if tt.expectError && err == nil {
 				t.Error("Expected validation to fail but it succeeded")
@@ -188,17 +192,14 @@ func TestValidateStrictSandboxCustomization(t *testing.T) {
 // TestValidateStrictSandboxCustomizationNonStrictMode verifies that internal fields
 // are not rejected when strict mode is disabled.
 func TestValidateStrictSandboxCustomizationNonStrictMode(t *testing.T) {
-	compiler := NewCompiler()
-	compiler.strictMode = false
-
-	sandbox := &SandboxConfig{
+	cfg := SandboxConfig{
 		Agent: &AgentSandboxConfig{
 			ID:      "awf",
 			Command: "/custom/awf",
 			Args:    []string{"--debug"},
 			Env:     map[string]string{"LOG": "verbose"},
 		},
-		MCP: &MCPGatewayRuntimeConfig{
+		MCP: &sandbox.MCPConfig{
 			Container:      "ghcr.io/example/gateway",
 			Version:        "latest",
 			Entrypoint:     "/bin/sh",
@@ -207,7 +208,7 @@ func TestValidateStrictSandboxCustomizationNonStrictMode(t *testing.T) {
 		},
 	}
 
-	err := compiler.validateStrictSandboxCustomization(sandbox)
+	_, err := resolveStrictSandbox(cfg, false)
 	if err != nil {
 		t.Errorf("Expected non-strict mode to allow all sandbox fields, got error: %v", err)
 	}
@@ -232,17 +233,11 @@ func TestValidateStrictSandboxCustomizationSetsAWFDefault(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			compiler := NewCompiler()
-			compiler.strictMode = true
-
-			sandbox := &SandboxConfig{Agent: tt.agent}
-			err := compiler.validateStrictSandboxCustomization(sandbox)
-			if err != nil {
-				t.Errorf("Expected validation to succeed but it failed: %v", err)
-			}
-			if sandbox.Agent.Type != SandboxTypeAWF {
-				t.Errorf("Expected sandbox.agent.Type to be %q after strict mode validation, got %q", SandboxTypeAWF, sandbox.Agent.Type)
-			}
+			cfg := SandboxConfig{Agent: tt.agent}
+			resolved, err := resolveStrictSandbox(cfg, true)
+			require.NoError(t, err)
+			require.Equal(t, SandboxTypeAWF, resolved.Agent.Type)
+			require.Empty(t, cfg.Agent.Type, "defaulting must not mutate the input")
 		})
 	}
 }
@@ -255,22 +250,15 @@ func TestValidateStrictSandboxCustomizationRuntimeProfiles(t *testing.T) {
 	for _, runtime := range append([]AgentRuntime{""}, supportedAgentRuntimes...) {
 		for _, strict := range []bool{true, false} {
 			t.Run(fmt.Sprintf("runtime=%q strict=%v", runtime, strict), func(t *testing.T) {
-				sandbox := &SandboxConfig{
+				cfg := SandboxConfig{
 					Agent: &AgentSandboxConfig{
 						ID:      "awf",
 						Runtime: runtime,
 					},
 				}
 
-				compiler := NewCompiler()
-				compiler.strictMode = strict
-				initialWarnings := compiler.GetWarningCount()
-
-				if err := compiler.validateStrictSandboxCustomization(sandbox); err != nil {
+				if _, err := resolveStrictSandbox(cfg, strict); err != nil {
 					t.Errorf("Expected no error for runtime %q (strict=%v), got: %v", runtime, strict, err)
-				}
-				if compiler.GetWarningCount() != initialWarnings {
-					t.Errorf("Expected no warnings for runtime %q (strict=%v)", runtime, strict)
 				}
 			})
 		}

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/stretchr/testify/require"
 )
 
@@ -69,15 +70,15 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{
-						ID:      "awf",
-						Runtime: tt.runtime,
-					},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{Enabled: true},
+					}, Sandbox: SandboxConfig{
+						Agent: &AgentSandboxConfig{
+							ID:      "awf",
+							Runtime: tt.runtime,
+						},
+					}},
 			}
 
 			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
@@ -110,9 +111,9 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 				ID:      "copilot",
 				Command: "custom-copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
@@ -262,7 +263,7 @@ func TestCopilotGeneratedHarnessCommandSupportsSpacedRunnerPaths(t *testing.T) {
 }
 
 func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
-	node, err := exec.LookPath("node")
+	node, err := nodejs.Executable()
 	if err != nil {
 		t.Skip("node is required to execute the generated Copilot harness command")
 	}
@@ -280,8 +281,8 @@ func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig:  &EngineConfig{ID: "copilot", CopilotSDK: sdk},
-					SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}},
+					EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: sdk},
+					Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Runtime: runtime}}},
 				}
 				commandName, _ := engine.resolveCopilotCommand(data, true)
 				invocation := buildAWFInvocationCommand(buildAWFCommandScriptInput{
@@ -306,15 +307,17 @@ sudo() {
       local name
       for name in RUNNER_TEMP GH_AW_NODE_BIN PATH; do
         if [[ "$names" == *,"$name",* ]]; then
-          preserved+=("$name=${!name}")
+          preserved+=("$name=$(printenv "$name")")
         fi
       done
       ;;
     *) return 90 ;;
   esac
-  [[ "$1" == /usr/bin/env && "$2" == "PATH=$PATH" && "$3" == /usr/local/bin/awf ]]
-  local path_assignment="$2"
-  shift 3
+  [[ "$1" == /usr/bin/env && "$2" == "PATH=$PATH" ]]
+  shift
+  while [[ "$1" == *=* ]]; do preserved+=("$1"); shift; done
+  [[ "$1" == /usr/local/bin/awf ]]
+  shift
   local forward_env=false
   while [[ "$1" != -- ]]; do
     if [[ "$1" == --env-all ]]; then forward_env=true; fi
@@ -322,7 +325,7 @@ sudo() {
   done
   shift
   [[ "$forward_env" == true ]]
-  /usr/bin/env -i "${preserved[@]}" "$path_assignment" "$@"
+  /usr/bin/env -i "${preserved[@]}" "$@"
 }
 set -o pipefail
 ` + invocation

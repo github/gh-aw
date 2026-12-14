@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -131,7 +132,7 @@ func TestPiEngineNativeProvidersAndFederation(t *testing.T) {
 		assert.Contains(t, directDomains, tt.domain)
 	}
 	google.EngineConfig.Auth = &EngineAuthConfig{Type: "github-oidc", Provider: "gcp"}
-	google.NetworkPermissions = &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
+	google.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}
 	assert.NotContains(t, engine.GetRequiredSecretNames(google), "GEMINI_API_KEY")
 }
 
@@ -147,9 +148,9 @@ func TestPiEngineSessionAndBareArguments(t *testing.T) {
 
 func TestPiEngineRejectsUnroutableProvider(t *testing.T) {
 	data := &WorkflowData{
-		Model:              "openrouter/anthropic/claude-sonnet-4",
-		EngineConfig:       &EngineConfig{ID: "pi"},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		Model:        "openrouter/anthropic/claude-sonnet-4",
+		EngineConfig: &EngineConfig{ID: "pi"},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	require.ErrorContains(t, NewCompiler().validatePiEngineConfig(data), "credential-isolated AWF route")
 	data.EngineConfig.LLMProvider = LLMProviderOpenAI
@@ -158,10 +159,13 @@ func TestPiEngineRejectsUnroutableProvider(t *testing.T) {
 
 func TestPiEngineToolPolicyAndRPC(t *testing.T) {
 	data := &WorkflowData{
-		EngineConfig: &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs", MaxToolCalls: "20"},
-		Tools:        map[string]any{"bash": []any{"echo"}, "edit": false},
+		EngineConfig: &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs"},
+		Slices: FeatureSlices{
+			Budgets: budgets.Config{MaxToolCalls: "20"},
+		},
+		Tools: map[string]any{"bash": []any{"echo"}, "edit": false},
 	}
-	require.NoError(t, validateMaxToolCallsConfig(data.EngineConfig, NewPiEngine()))
+	require.NoError(t, validateMaxToolCallsConfig(data.EngineConfig, data.Slices.Budgets, NewPiEngine()))
 	steps := NewPiEngine().GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	rendered := strings.Join(steps[0], "\n")
 	assert.Contains(t, rendered, "pi_rpc_driver.cjs")

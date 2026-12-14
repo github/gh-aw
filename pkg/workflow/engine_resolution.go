@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 )
 
 // ResolveEffectiveEngineConfig resolves engine settings from the workflow and its imports/includes.
@@ -39,10 +40,10 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
 
-	c.configureGHESCompatibility()
-	c.engineRegistry = NewEngineRegistry()
-	c.engineCatalog = NewEngineCatalog(c.engineRegistry)
-	setup, err := c.resolveWorkflowEngine(result, cleanPath, []byte(content), filepath.Dir(cleanPath))
+	// Inspect with fresh parse state without replacing the active workflow's engines or schedule.
+	resolver := *c
+	resolver.resetForParse(cleanPath)
+	setup, err := resolver.resolveWorkflowEngine(result, cleanPath, []byte(content), filepath.Dir(cleanPath), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -51,17 +52,16 @@ func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*
 
 // Apply a workflow-wide routing opt-out after the engine and imported defaults
 // have been resolved, before either compilation or config inspection uses them.
-func (c *Compiler) resolveWorkflowEngine(source *parser.FrontmatterResult, path string, content []byte, dir string) (*engineSetupResult, error) {
-	opt, ok := source.Frontmatter["model-routing"].(bool)
-	local := ok && !opt
+func (c *Compiler) resolveWorkflowEngine(source *parser.FrontmatterResult, path string, content []byte, dir string, connectorConfigs map[string]*WorkflowConnector) (*engineSetupResult, error) {
+	local := modelpolicy.IsRouterDisabled(source.Frontmatter[modelpolicy.ModelRoutingFieldName])
 	if local && parser.LegacyModelRoutingWarning(source.Frontmatter) != "" {
 		return nil, NewValidationError("model-routing", "false", "both top-level and nested routing are configured", "Keep top-level model-routing: false and remove engine.model-routing to opt out.")
 	}
-	setup, err := c.setupEngineAndImports(source, path, content, dir)
+	setup, err := c.setupEngineAndImportsWithConnectors(source, path, content, dir, connectorConfigs)
 	if err != nil {
 		return nil, err
 	}
-	if !local && !setup.importsResult.RouterDisabled {
+	if !local && !setup.modelPolicy.ImportedRouterDisabled {
 		return setup, nil
 	}
 	config := setup.engineConfig

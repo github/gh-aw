@@ -73,10 +73,10 @@ func TestAWConnectorDirectAndImportedDeclarations(t *testing.T) {
 				data, err := c.ParseWorkflowString(content, path)
 				require.NoError(t, err)
 				if selection.name == "registration" {
-					assert.Empty(t, data.Connectors)
+					assert.Empty(t, data.Connectors.Resolved)
 					continue
 				}
-				config := data.Connectors["tracker"]
+				config := data.Connectors.Resolved["tracker"]
 				require.NotNil(t, config)
 				assert.Equal(t, selection.agent, config.Agent != nil)
 				assert.Nil(t, config.Context)
@@ -89,7 +89,7 @@ func TestAWConnectorDirectAndImportedDeclarations(t *testing.T) {
 				require.NoError(t, os.WriteFile(path, []byte(content), 0600))
 				fromFile, err := c.ParseWorkflowFile(path)
 				require.NoError(t, err)
-				assert.Equal(t, config.Plan.Digest, fromFile.Connectors["tracker"].Plan.Digest)
+				assert.Equal(t, config.Plan.Digest, fromFile.Connectors.Resolved["tracker"].Plan.Digest)
 				if selection.name == "combined" {
 					require.NotNil(t, data.SafeOutputs.AddComments)
 				}
@@ -108,8 +108,8 @@ func TestAWConnectorUsesExistingWithAndNestedImports(t *testing.T) {
 	source := awConnectorHeader + "imports:\n  aw:\n    - outer.md\ntools:\n  tracker: [get-issue]\n---\nReview.\n"
 	result, err := c.ParseWorkflowString(source, filepath.Join(root, "proof.md"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"APPROVED_READ_TOKEN"}, result.Connectors["tracker"].Agent.Secrets())
-	encoded, err := result.Connectors["tracker"].Agent.Encode()
+	assert.Equal(t, []string{"APPROVED_READ_TOKEN"}, result.Connectors.Resolved["tracker"].Agent.Secrets())
+	encoded, err := result.Connectors.Resolved["tracker"].Agent.Encode()
 	require.NoError(t, err)
 	snapshot, err := base64.StdEncoding.DecodeString(encoded)
 	require.NoError(t, err)
@@ -167,7 +167,7 @@ func TestAWConnectorDeclarationRejectsInvalidAuthority(t *testing.T) {
 			result, err := c.ParseWorkflowString(header+source+test.selection+"---\nReview.\n", filepath.Join(root, "proof.md"))
 			if test.name == "unprefixed-output" {
 				require.NoError(t, err)
-				assert.Empty(t, result.Connectors)
+				assert.Empty(t, result.Connectors.Resolved)
 				require.NotNil(t, result.SafeOutputs.AddComments)
 				return
 			}

@@ -48,7 +48,7 @@ func TestServiceNowWorkflowCompilation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			config := data.Connectors["servicenow"]
+			config := data.Connectors.Resolved["servicenow"]
 			if config == nil || (config.Agent != nil) != test.tools || (config.Context != nil) != test.context || (config.SafeOutputs != nil) != test.write {
 				t.Fatal("omitted connector capabilities must remain disabled")
 			}

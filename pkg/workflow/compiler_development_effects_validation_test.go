@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -20,7 +21,7 @@ func TestDryRunRejectsResolvedSafeOutputHostEffects(t *testing.T) {
 		{"safe-outputs.steps", WorkflowData{SafeOutputs: &SafeOutputsConfig{Steps: []any{map[string]any{"run": "echo unsafe"}}}}},
 		{"safe-outputs.threat-detection.steps", WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Steps: []any{map[string]any{"run": "echo unsafe"}}}}}},
 		{"safe-outputs.threat-detection.post-steps", WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{PostSteps: []any{map[string]any{"run": "echo unsafe"}}}}}},
-		{"secret-masking.steps", WorkflowData{SecretMasking: &SecretMaskingConfig{Steps: []map[string]any{{"run": "echo unsafe"}}}}},
+		{"secret-masking.steps", WorkflowData{Slices: FeatureSlices{SecretMasking: secretmasking.Config{Steps: []map[string]any{{"run": "echo unsafe"}}}}}},
 		{"safe-outputs.actions", WorkflowData{SafeOutputs: &SafeOutputsConfig{Actions: map[string]*SafeOutputActionConfig{"publish": {Uses: "./action", Env: map[string]string{"TOKEN": "${{ secrets.TOKEN }}"}}}}}},
 		{"safe-outputs.id-token", WorkflowData{SafeOutputs: &SafeOutputsConfig{IDToken: &write}}},
 	} {
@@ -38,8 +39,7 @@ func TestDryRunRejectsResolvedSafeOutputHostEffects(t *testing.T) {
 	c := NewCompiler()
 	c.SetDryRun(true)
 	require.NoError(t, c.validateDryRunEffects(&WorkflowData{
-		SafeOutputs:   &SafeOutputsConfig{IDToken: &none, ThreatDetection: &ThreatDetectionConfig{}},
-		SecretMasking: &SecretMaskingConfig{},
+		SafeOutputs: &SafeOutputsConfig{IDToken: &none, ThreatDetection: &ThreatDetectionConfig{}},
 	}))
 }
 

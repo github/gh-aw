@@ -3,7 +3,6 @@
 package parser
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -805,13 +804,19 @@ func TestComputeIncludeResolveAndSecurityBases(t *testing.T) {
 }
 
 // processImportsFromFrontmatter is a test helper that wraps ProcessImportsFromFrontmatterWithSource
-// returning only the merged tools and engines (mirrors the removed production helper).
-func processImportsFromFrontmatter(frontmatter map[string]any, baseDir string) (string, []string, error) {
+// returning the ordered imported frontmatters and engines.
+func processImportsFromFrontmatter(frontmatter map[string]any, baseDir string) ([]ImportedFrontmatter, []string, error) {
 	result, err := ProcessImportsFromFrontmatterWithSource(frontmatter, baseDir, nil, "", "")
 	if err != nil {
-		return "", nil, err
+		return nil, nil, err
 	}
-	return result.MergedTools, result.MergedEngines, nil
+	var engines []string
+	for _, imported := range result.Frontmatters {
+		if engine, ok := imported.Frontmatter["engine"].(string); ok && engine != "" {
+			engines = append(engines, engine)
+		}
+	}
+	return result.Frontmatters, engines, nil
 }
 
 func TestTwoSegmentLocalImportWinsOverRepositoryImport(t *testing.T) {
@@ -835,7 +840,8 @@ tools:
 	require.NoError(t, err)
 	assert.Empty(t, result.RepositoryImports, "existing two-segment local paths should not be classified as repository imports")
 	assert.Equal(t, []string{"configs/tool.toml"}, result.ImportedFiles)
-	assert.NotEmpty(t, result.MergedTools)
+	require.Len(t, result.Frontmatters, 1)
+	assert.Contains(t, result.Frontmatters[0].Frontmatter["tools"], "local-tool")
 }
 
 func TestProcessImportsFromFrontmatter(t *testing.T) {
@@ -940,7 +946,7 @@ This include defines an engine.`
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tools, engines, err := processImportsFromFrontmatter(tt.frontmatter, tempDir)
+			frontmatters, engines, err := processImportsFromFrontmatter(tt.frontmatter, tempDir)
 
 			if tt.wantErr {
 				require.Error(t, err, "ProcessImportsFromFrontmatter() should return error")
@@ -953,13 +959,9 @@ This include defines an engine.`
 			require.NoError(t, err, "ProcessImportsFromFrontmatter() should not error")
 
 			if tt.wantToolsJSON {
-				assert.NotEmpty(t, tools, "ProcessImportsFromFrontmatter() should return tools JSON")
-				// Verify it's valid JSON
-				var toolsMap map[string]any
-				err := json.Unmarshal([]byte(tools), &toolsMap)
-				require.NoError(t, err, "ProcessImportsFromFrontmatter() tools should be valid JSON")
+				assert.NotEmpty(t, frontmatters, "ProcessImportsFromFrontmatter() should return imported frontmatters")
 			} else {
-				assert.Empty(t, tools, "ProcessImportsFromFrontmatter() should return no tools")
+				assert.Empty(t, frontmatters, "ProcessImportsFromFrontmatter() should return no imported frontmatters")
 			}
 
 			if tt.wantEngines {

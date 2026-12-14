@@ -16,7 +16,7 @@
 // # Entry Point
 //
 //   - validateModelAliasMap() is called from ParseWorkflowFile (compiler_orchestrator_workflow.go)
-//     after ModelMappings is populated.
+//     after Slices.ModelPolicy.Aliases is populated.
 
 package workflow
 

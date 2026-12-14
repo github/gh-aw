@@ -46,7 +46,7 @@ Test workflow with lock-for-agent enabled.
 	}
 
 	// Verify lock-for-agent field is parsed correctly
-	if !workflowData.LockForAgent {
+	if !workflowData.Slices.ActivationFeedback.LockForAgent {
 		t.Error("Expected LockForAgent to be true")
 	}
 
@@ -122,7 +122,7 @@ Test workflow with lock-for-agent but no reaction.
 	}
 
 	// Verify lock-for-agent field is parsed correctly
-	if !workflowData.LockForAgent {
+	if !workflowData.Slices.ActivationFeedback.LockForAgent {
 		t.Error("Expected LockForAgent to be true")
 	}
 
@@ -193,7 +193,7 @@ Test workflow without lock-for-agent.
 	}
 
 	// Verify lock-for-agent field is false by default
-	if workflowData.LockForAgent {
+	if workflowData.Slices.ActivationFeedback.LockForAgent {
 		t.Error("Expected LockForAgent to be false by default")
 	}
 
@@ -258,7 +258,7 @@ Test workflow without lock-for-agent and without reaction.
 	}
 
 	// Verify lock-for-agent field is false by default
-	if workflowData.LockForAgent {
+	if workflowData.Slices.ActivationFeedback.LockForAgent {
 		t.Error("Expected LockForAgent to be false by default")
 	}
 
@@ -364,7 +364,7 @@ Test workflow with lock-for-agent enabled for issue_comment events.
 	}
 
 	// Verify lock-for-agent field is parsed correctly
-	if !workflowData.LockForAgent {
+	if !workflowData.Slices.ActivationFeedback.LockForAgent {
 		t.Error("Expected LockForAgent to be true")
 	}
 
@@ -463,7 +463,7 @@ Test that lock-for-agent is commented out in generated YAML.
 	}
 
 	// Verify lock-for-agent field is parsed correctly
-	if !workflowData.LockForAgent {
+	if !workflowData.Slices.ActivationFeedback.LockForAgent {
 		t.Error("Expected LockForAgent to be true")
 	}
 
@@ -532,7 +532,7 @@ Test that safe_outputs job depends on unlock job.
 	}
 
 	// Verify lock-for-agent field is parsed correctly
-	if !workflowData.LockForAgent {
+	if !workflowData.Slices.ActivationFeedback.LockForAgent {
 		t.Error("Expected LockForAgent to be true")
 	}
 

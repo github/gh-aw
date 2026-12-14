@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,7 +42,7 @@ func TestGenerateDynamicLedgerTools(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{LedgerConfig: &LedgerToolConfig{Ledgers: tt.ledgers}, SafeOutputs: &SafeOutputsConfig{}}
+			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: &LedgerToolConfig{Ledgers: tt.ledgers}}}}
 			tools, err := generateDynamicTools(data, "")
 			require.NoError(t, err)
 			require.Len(t, tools, 4)
@@ -89,7 +90,7 @@ func TestGenerateDynamicLedgerToolsMissingTypes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tools, err := generateDynamicTools(&WorkflowData{LedgerConfig: tt.config, SafeOutputs: &SafeOutputsConfig{}}, "")
+			tools, err := generateDynamicTools(&WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Slices: FeatureSlices{Memory: memory.Config{Ledger: tt.config}}}, "")
 			require.NoError(t, err)
 			require.Len(t, tools, len(tt.toolNames))
 			for i, name := range tt.toolNames {

@@ -92,7 +92,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 				if cmdStr, ok := cmd.(string); ok {
 					if cmdStr == ":*" || cmdStr == "*" {
 						if isCopilotSDKMode(workflowData) ||
-							(workflowData != nil && hasNetworkRestrictions(workflowData.NetworkPermissions)) {
+							(workflowData != nil && hasNetworkRestrictions(&workflowData.Slices.Network)) {
 							hasUnrestrictedBash = true
 							break
 						}
@@ -152,7 +152,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 	if hasRestrictedBashAllowlist {
 		effectiveWorkflowData := buildCLIWorkflowDataForMounts(workflowData, tools, safeOutputs, mcpScripts)
 
-		for _, serverName := range getMountedCLIServerNamesIfBashRestricted(effectiveWorkflowData, tools, safeOutputs, mcpScripts) {
+		for _, serverName := range getMCPCLIServerNames(effectiveWorkflowData) {
 			args = append(args, "--allow-tool", fmt.Sprintf("shell(%s:*)", serverName))
 		}
 		// When playwright is configured in CLI mode, playwright-cli must be executable.
@@ -186,7 +186,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 		args = append(args, "--allow-tool", constants.MCPScriptsMCPServerID.String())
 	}
 
-	if workflowData != nil && len(workflowData.lspMCPExtensions) > 0 {
+	if workflowData != nil && workflowData.Slices.LSP.MCPEnabled() {
 		for _, tool := range lspMCPTools(workflowData) {
 			args = append(args, "--allow-tool", fmt.Sprintf("%s(%s)", lspMCPServerName, tool))
 		}
@@ -230,15 +230,12 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 					if allowedList, ok := allowed.([]any); ok {
 						// Process allowed list in a single pass
 						hasWildcard := false
-						for _, allowedTool := range allowedList {
-							if toolStr, ok := allowedTool.(string); ok {
-								if toolStr == "*" {
-									// Wildcard means allow entire GitHub MCP server
-									hasWildcard = true
-								} else {
-									// Add individual tool permission
-									args = append(args, "--allow-tool", fmt.Sprintf("github(%s)", toolStr))
-								}
+						names, _ := parseGitHubAllowedToolsAndLimits(allowedList)
+						for _, name := range names {
+							if name == "*" {
+								hasWildcard = true
+							} else {
+								args = append(args, "--allow-tool", fmt.Sprintf("github(%s)", name))
 							}
 						}
 

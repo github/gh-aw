@@ -28,7 +28,7 @@ This document compares **oh-my-opencode** and **GitHub Agentic Workflows** (gh-a
 
 ### 1.1 oh-my-opencode Architecture
 
-```
+```text
 Local Development Environment (OpenCode IDE)
 ├── Main Agent: Sisyphus (Claude Opus 4.5 High)
 │   ├── Background Agents (async execution)
@@ -64,7 +64,7 @@ Local Development Environment (OpenCode IDE)
 
 ### 1.2 GitHub Agentic Workflows Architecture
 
-```
+```text
 GitHub Repository
 ├── .github/workflows/
 │   ├── workflow.md (Natural language definition)
@@ -93,7 +93,7 @@ GitHub Repository
 - **Single-agent per workflow**: Each workflow run executes one AI agent
 - **Stateless execution**: Each run is independent, no persistent state
 - **GitHub-native**: Native integration with GitHub API, Issues, PRs, Discussions
-- **Security-first**: Sandboxed containers, read-only default, explicit permissions
+- **Restricted execution**: Sandboxed containers, read-only default, explicit permissions
 - **Event-driven**: Triggered by GitHub events (push, PR, issues, schedule)
 
 ---
@@ -111,7 +111,7 @@ GitHub Repository
 5. **Code implementation**: Todo Continuation Enforcer ensures tasks complete; Comment Checker prevents unnecessary comments
 
 **Example Workflow**:
-```
+```text
 User: "ultrawork - Implement OAuth authentication system"
 
 1. Sisyphus (Main): Creates implementation plan
@@ -241,7 +241,7 @@ Use GitHub MCP to access PR files and repository context.
 **Architecture**: One agent per workflow run, coordination via GitHub events
 
 **Coordination Pattern**:
-```
+```text
 Workflow 1 (Issue Responder)
   ↓ Creates Issue
 Workflow 2 (Issue Analyzer)
@@ -324,7 +324,7 @@ Coordinate multiple worker workflows:
 
 ## 4. Tool Ecosystems
 
-### 4.1 oh-my-opencode: Professional IDE Tools
+### 4.1 oh-my-opencode: IDE Tools
 
 **Tool Categories** (20+ tools in 6 categories):
 
@@ -345,7 +345,7 @@ IDE-integrated code intelligence via Language Server Protocol:
 | `lsp_format_document` | Format code | Auto-format file |
 | `lsp_format_selection` | Format code region | Format selected lines |
 
-**Key Advantage**: Agents access full IDE code intelligence capabilities
+**Key Advantage**: Agents access IDE code intelligence capabilities (LSP tools listed above)
 
 #### Category 2: AST-Grep Tools
 Syntax-aware search and replace for 25+ languages:
@@ -365,7 +365,7 @@ astgrep_replace({
 });
 ```
 
-**Key Advantage**: Structural refactoring that's guaranteed syntax-correct (no regex fragility)
+**Key Advantage**: Structural refactoring matches syntax-tree nodes rather than text patterns, avoiding regex-based matching
 
 #### Category 3: File System Tools
 - `grep`: Search file contents (regex)
@@ -416,7 +416,7 @@ tools:
     allowed: ["issue_read", "add_issue_comment"]  # Explicit allowlist
 ```
 
-**Key Advantage**: Native GitHub integration with fine-grained permissions
+**Key Advantage**: GitHub integration with per-toolset and per-tool allowlists
 
 #### Category 2: Bash Tools (Allowlist)
 Explicit command allowlisting for security:
@@ -462,7 +462,7 @@ Sanitized write operations to GitHub:
 
 **Security Model**: AI runs with read-only permissions; write operations in separate validated jobs
 
-**Key Advantage**: Secure-by-default with automatic sanitization and validation
+**Key Advantage**: Write operations are sanitized and validated before they run against the GitHub API
 
 ---
 
@@ -501,7 +501,7 @@ Sanitized write operations to GitHub:
 - Configure agents with appropriate model choices
 - Test in safe environments first
 
-**Risk Profile**: **High trust, high power** - Suitable for experienced developers who want maximum agent capabilities
+**Risk Profile**: **High trust, broad capability** - Suitable for experienced developers who want agent capabilities without built-in restrictions
 
 ### 5.2 GitHub Agentic Workflows: Defense-in-Depth
 
@@ -509,7 +509,7 @@ Sanitized write operations to GitHub:
 
 **Security Layers**:
 
-```
+```text
 Layer 1: Compile-Time Validation
   ├── Schema validation (frontmatter correctness)
   ├── Permission validation (no excessive permissions)
@@ -606,7 +606,7 @@ on:
 - Todo lists persist until complete
 
 **Example Session Flow**:
-```
+```text
 Session 1 (Day 1, 9am):
   - User: "Implement authentication system"
   - Sisyphus: Creates plan, delegates frontend to background agent
@@ -648,7 +648,7 @@ Session 3 (Day 2, 9am):
 - Timeout limit (max 6 hours per run)
 
 **Example Workflow Sequence**:
-```
+```text
 Run 1 (PR opened):
   - Trigger: pull_request.opened
   - Agent: Reviews PR files
@@ -949,9 +949,9 @@ User: "ultrawork - Refactor authentication to use OAuth2"
 ```
 
 **Key Features**:
-- **Zero configuration**: Works with sensible defaults
+- **No configuration required**: Runs with default settings
 - **Pre-configured**: All tools, agents, and hooks included
-- **Simple invocation**: Type `ultrawork` to run all agents
+- **Invocation**: Type `ultrawork` to run all agents
 - **Real-time**: See agents working in parallel
 - **Interactive**: Ask questions, get design feedback
 - **Persistent**: Work continues across sessions
@@ -1015,7 +1015,7 @@ gh aw mcp inspect issue-responder
 **Key Features**:
 - **Declarative**: Write in natural language markdown
 - **Validated**: Compile-time checks catch errors
-- **Secure**: Strict mode enforces safety by default
+- **Restricted by default**: Strict mode enforces additional restrictions by default
 - **Auditable**: Full logs in GitHub Actions
 - **Team-wide**: Automation for entire organization
 - **Event-driven**: No manual triggers needed
@@ -1179,7 +1179,7 @@ agents:
 
 #### 2. LSP Tool Integration
 
-**oh-my-opencode Pattern**: 11 LSP tools for professional code manipulation
+**oh-my-opencode Pattern**: 11 LSP tools for code manipulation
 
 **Potential gh-aw Enhancement**:
 ```yaml
@@ -1189,7 +1189,7 @@ tools:
     enabled: [hover, definition, references, rename]
 ```
 
-**Benefits**: AI agents can navigate code like professional developers
+**Benefits**: AI agents can use the navigation operations IDEs expose (definition, references, rename)
 
 #### 3. AST-Aware Refactoring
 
@@ -1202,7 +1202,7 @@ tools:
     languages: [typescript, python, rust, go]
 ```
 
-**Benefits**: Guaranteed syntax-correct refactoring at scale
+**Benefits**: Syntax-aware refactoring at scale; results still require test verification
 
 #### 4. Persistent State / Checkpoint Pattern
 
@@ -1320,7 +1320,7 @@ opencode metrics --agent sisyphus
 **Workflow**:
 
 1. **Local Development** (oh-my-opencode):
-   ```
+   ```text
    Developer uses oh-my-opencode locally:
    - Sisyphus: Implements feature
    - Frontend Engineer: Builds UI (background)
@@ -1392,7 +1392,7 @@ opencode metrics --agent sisyphus
 ### 12.2 Recommended Architecture Patterns
 
 **Pattern 1: Development Acceleration**
-```
+```text
 Use oh-my-opencode for:
 - Feature implementation
 - Code refactoring
@@ -1407,7 +1407,7 @@ Use gh-aw for:
 ```
 
 **Pattern 2: Security-First Teams**
-```
+```text
 Use gh-aw exclusively:
 - All automation in GitHub Actions
 - Strict mode enforced
@@ -1422,7 +1422,7 @@ Optional oh-my-opencode:
 ```
 
 **Pattern 3: Hybrid Power Users**
-```
+```text
 Use oh-my-opencode with gh-aw integration:
 - Develop locally with oh-my-opencode
 - oh-my-opencode creates PRs with specific labels
@@ -1443,7 +1443,7 @@ Use oh-my-opencode with gh-aw integration:
 - ✅ You want multi-agent coordination for parallel work
 - ✅ You need long-running tasks that span days
 - ✅ You're comfortable managing security yourself
-- ✅ You want maximum agent power and flexibility
+- ✅ You want full agent capabilities and configuration flexibility
 - ✅ You primarily work locally, not in CI/CD
 
 **Ideal User Profiles**:
@@ -1490,7 +1490,7 @@ Use oh-my-opencode with gh-aw integration:
 
 **Hybrid Approach**:
 
-```
+```text
 Local Development Phase:
   └─> oh-my-opencode
        - Fast iteration
@@ -1519,7 +1519,7 @@ Merge and Deploy:
 ```
 
 **Benefits**:
-- Maximize development speed (oh-my-opencode)
+- Faster iteration during development (oh-my-opencode)
 - Ensure production safety (gh-aw)
 - Clear separation of concerns
 - Best tools for each phase
@@ -1531,10 +1531,10 @@ Merge and Deploy:
 ### What oh-my-opencode Does Best
 
 1. **Multi-Agent Orchestration**: Native coordination of 5+ specialized agents
-2. **Professional IDE Tools**: LSP and AST-Grep for production-quality code
+2. **IDE Tools**: LSP and AST-Grep for code analysis and refactoring
 3. **Interactive Development**: Real-time collaboration with AI agents
 4. **Persistent Sessions**: Work continues across days/weeks
-5. **Maximum Power**: No artificial constraints, full capabilities
+5. **Few built-in restrictions**: Agents have full local capabilities
 6. **Local Control**: Developer owns security decisions
 
 ### What GitHub Agentic Workflows Does Best
@@ -1550,7 +1550,7 @@ Merge and Deploy:
 
 **Neither project is "better"** - they solve different problems:
 
-- **oh-my-opencode**: Personal productivity maximizer for local development
+- **oh-my-opencode**: Tool for individual developer productivity in local development
 - **gh-aw**: Team automation platform for secure GitHub workflows
 
 **Use cases overlap minimally**:
@@ -1625,11 +1625,11 @@ Merge and Deploy:
 
 oh-my-opencode and GitHub Agentic Workflows represent two complementary approaches to AI-powered software development:
 
-**oh-my-opencode** maximizes individual developer productivity through:
+**oh-my-opencode** supports individual developer productivity through:
 - Multi-agent orchestration with specialized expertise
-- Professional IDE-quality tools (LSP, AST-Grep)
+- LSP and AST-Grep tools
 - Persistent sessions for long-running tasks
-- Maximum flexibility and power
+- Broad flexibility and configurability
 - Local control and customization
 
 **GitHub Agentic Workflows** enables secure team automation through:

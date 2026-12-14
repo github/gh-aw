@@ -111,17 +111,11 @@ func TestWorkTUICancelIsScopedToAvailableWorkAndConfirmed(t *testing.T) {
 	work := m.rows[m.cursor]
 	require.Equal(t, ids[0], work.ID)
 	writes := 0
-	m.service.publish = func(kind string, parameters any, operationsFor workqueue.OperationsFor) (workqueue.Publication, error) {
+	m.service.cancelWork = func(workIDs []string) (workqueue.Publication, error) {
 		writes++
-		require.Equal(t, "cancel_work", kind)
-		require.Equal(t, workqueue.CancelWorkParameters{WorkIDs: []string{work.ID}, Reason: "operator"}, parameters)
-		state := log.state()
-		operations, err := operationsFor(state, workqueue.Request{})
-		require.NoError(t, err)
-		require.Len(t, operations, 1)
-		require.JSONEq(t, `{"kind":"WorkCancellation","work_id":"`+work.ID+`","reason":"operator"}`, string(operations[0]))
-		log.cancel(work.ID)
-		return workqueue.Publication{Committed: true, Request: workqueue.Request{ID: "request:cancel"}}, nil
+		require.Equal(t, []string{work.ID}, workIDs)
+		log.cancel(workIDs...)
+		return workqueue.Publication{Committed: true, RequestID: "request:cancel"}, nil
 	}
 	m.service.read = func() (workqueue.Projection, error) { return log.state(), nil }
 	m, _ = tuiKey(t, m, " ")
@@ -164,28 +158,18 @@ func TestWorkTUIReleaseTargetsTheSelectedClaimsDispatch(t *testing.T) {
 	m, _ = tuiKey(t, m, "down")
 	claim := m.rows[m.cursor]
 	require.Equal(t, "claim", claim.Kind)
-	m.service.maxAttempts = func(pool string) int {
-		require.Equal(t, "default", pool)
-		return 1
-	}
 	var released []string
-	m.service.publish = func(kind string, parameters any, operationsFor workqueue.OperationsFor) (workqueue.Publication, error) {
-		require.Equal(t, "release", kind)
-		release, ok := parameters.(workqueue.ReleaseParameters)
-		require.True(t, ok)
-		require.Equal(t, "operator", release.Reason)
-		operations, err := operationsFor(log.state(), workqueue.Request{})
-		require.NoError(t, err)
-		require.Len(t, operations, 2, "Release plus attempts_exhausted at max_attempts 1")
-		require.JSONEq(t, `{"kind":"Release","dispatch_id":"`+release.DispatchID+`","reason":"operator"}`, string(operations[0]))
-		require.Contains(t, string(operations[1]), `"attempts_exhausted"`)
-		values := make([]any, 0, len(operations))
-		for _, operation := range operations {
-			values = append(values, operation)
-		}
-		log.append(workQueueTestAdmin, "release", release, values...)
-		released = append(released, release.DispatchID)
-		return workqueue.Publication{Committed: true, Request: workqueue.Request{ID: "request:" + release.DispatchID}}, nil
+	m.service.release = func(dispatchID string) (workqueue.Publication, error) {
+		state := log.state()
+		dispatch := state.Dispatches[dispatchID]
+		require.NotNil(t, dispatch)
+		claim := state.Claims[dispatch.Claims[0]]
+		require.NotNil(t, claim)
+		log.append(workQueueTestAdmin, "release", workqueue.ReleaseParameters{DispatchID: dispatchID, Reason: "operator"},
+			workqueue.ReleaseOperation{Kind: "Release", DispatchID: dispatchID, Reason: "operator"},
+			workqueue.WorkCancellationOperation{Kind: "WorkCancellation", WorkID: claim.WorkID, Reason: "attempts_exhausted", ClaimID: claim.ClaimID})
+		released = append(released, dispatchID)
+		return workqueue.Publication{Committed: true, RequestID: "request:" + dispatchID}, nil
 	}
 	m.service.read = func() (workqueue.Projection, error) { return log.state(), nil }
 	m, _ = tuiKey(t, m, "x")
@@ -211,7 +195,11 @@ func TestWorkTUIBulkPreviewCannotHideTargetsOrMutate(t *testing.T) {
 
 	log, ids := workOperatorFixture(t, false)
 	m := loadedTUI(t, log)
-	m.service.publish = func(string, any, workqueue.OperationsFor) (workqueue.Publication, error) {
+	m.service.cancelWork = func([]string) (workqueue.Publication, error) {
+		t.Fatal("hidden confirmation published")
+		return workqueue.Publication{}, nil
+	}
+	m.service.release = func(string) (workqueue.Publication, error) {
 		t.Fatal("hidden confirmation published")
 		return workqueue.Publication{}, nil
 	}

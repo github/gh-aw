@@ -106,11 +106,11 @@ func TestHTTPMCPServerLocalhostRewritingWithFirewall(t *testing.T) {
 		// WorkflowData with SandboxConfig.Agent.Disabled = true means firewall is disabled
 		workflowData := &WorkflowData{
 			Name: "test-workflow",
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Disabled: true,
 				},
-			},
+			}},
 		}
 		toolConfig := map[string]any{
 			"type": "http",

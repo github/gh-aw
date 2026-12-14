@@ -5,8 +5,9 @@
 All safe output handlers have been refactored to follow the handler factory pattern where `main(config)` returns a message handler function.
 
 ## Pattern
-**Old:** `main()` loads all items via `loadAgentOutput()` and processes them in a loop
-**New:** `main(config)` returns `async function(message, resolvedTemporaryIds)` that processes ONE message
+
+- **Old:** `main()` loads all items via `loadAgentOutput()` and processes them in a loop
+- **New:** `main(config)` returns `async function(message, resolvedTemporaryIds)` that processes ONE message
 
 ## Completed (11/11) ✅
 
@@ -105,7 +106,7 @@ async function main(config = {}) {
 }
 ```
 
-## Key Benefits
+## Properties
 
 1. **Message-by-message processing** - Handler manager calls handler once per message
 2. **State management** - Closures maintain state (count, caches, temporary IDs)
@@ -135,4 +136,4 @@ All handlers are compatible with `safe_output_handler_manager.cjs` which:
 
 ## Impact
 
-This refactoring resolves the architectural incompatibility where handlers were being skipped because they didn't return functions. All safe output operations now work correctly with the handler manager's message processing architecture.
+This refactoring resolves the architectural incompatibility where handlers were being skipped because they didn't return functions. All safe output operations now process messages through the handler manager's one-message-per-call interface.

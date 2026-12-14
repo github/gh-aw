@@ -18,43 +18,22 @@ func (c *Compiler) resolveSkipConditions(
 	workflowData *WorkflowData,
 	importsResult *parser.ImportsResult,
 ) error {
-	mainCfg, err := skipconditions.Decode(lookupSkipConditionsOnSection(workflowData, frontmatter))
+	on, present := frontmatter["on"]
+	mainCfg, err := skipconditions.Decode(on)
 	if err != nil {
 		return err
 	}
-	// Non-workflow Markdown imports may declare arbitrary non-mapping `on:` metadata
-	// (such as `on: true`); ignore non-mapping values on imports while still decoding
-	// every imported `on:` mapping through skipconditions.Decode.
-	importedCfgs, err := decodeImportedSections(importsResult, "on", func(section any) (skipconditions.Config, error) {
-		if _, ok := section.(map[string]any); !ok {
-			return skipconditions.Config{}, nil
-		}
-		return skipconditions.Decode(section)
+	importedCfgs, err := decodeImportedOnMappings(importsResult, func(onMap map[string]any) (skipconditions.Config, error) {
+		return skipconditions.Decode(onMap)
 	})
 	if err != nil {
 		return err
 	}
-	resolved := skipconditions.Resolve(mainCfg, importedCfgs, acceptsImportedSkipSearchGates(frontmatter, workflowData))
+	_, mapping := on.(map[string]any)
+	resolved := skipconditions.Resolve(mainCfg, importedCfgs, !present || mapping)
 	workflowData.Slices.SkipConditions = resolved
 	logResolvedSkipConditions(resolved)
 	return nil
-}
-
-// acceptsImportedSkipSearchGates reports whether the main workflow's on:
-// section inherits imported skip-if-match and skip-if-no-match gates.
-// Absent on: and mapping on: inherit them; scalar, list, and explicit null
-// on: (such as `on: push`) ignore imported search gates while still unioning
-// skip-roles and skip-bots.
-func acceptsImportedSkipSearchGates(frontmatter map[string]any, data *WorkflowData) bool {
-	if frontmatter != nil {
-		onVal, exists := frontmatter["on"]
-		if !exists {
-			return true
-		}
-		_, isMap := onVal.(map[string]any)
-		return isMap
-	}
-	return data != nil && data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil
 }
 
 // addDisplayImportedSkipSearchGates populates a caller-owned trigger render map
@@ -86,19 +65,6 @@ func formatDisplaySkipSearchGate(query, boundField string, bound int, scope stri
 		entry["scope"] = scope
 	}
 	return entry
-}
-
-func lookupSkipConditionsOnSection(data *WorkflowData, frontmatter map[string]any) any {
-	if data != nil && data.ParsedFrontmatter != nil {
-		if data.ParsedFrontmatter.On == nil {
-			return nil
-		}
-		return data.ParsedFrontmatter.On
-	}
-	if frontmatter == nil {
-		return nil
-	}
-	return frontmatter["on"]
 }
 
 func logResolvedSkipConditions(cfg skipconditions.Config) {
@@ -172,32 +138,32 @@ func appendSkipConditionsActivatedConditions(conditions []ConditionNode, data *W
 	return appendPreActivationCondition(conditions, len(s.Bots) > 0, constants.CheckSkipBotsStepID, constants.SkipBotsOkOutput)
 }
 
-func appendSkipConditionsPreActivationSteps(data *WorkflowData, steps []string, skipIfToken string) []string {
+func (c *Compiler) appendSkipConditionsPreActivationSteps(data *WorkflowData, steps []string, skipIfToken string) []string {
 	s := data.Slices.SkipConditions
 	if s.IfMatch != nil {
 		compilerActivationJobsLog.Printf("Adding skip-if-match check step: query=%s, max=%d", s.IfMatch.Query, s.IfMatch.Max)
-		steps = appendSkipIfMatchStep(data, s.IfMatch, steps, skipIfToken)
+		steps = c.appendSkipIfMatchStep(data, s.IfMatch, steps, skipIfToken)
 	}
 	if s.IfNoMatch != nil {
 		compilerActivationJobsLog.Printf("Adding skip-if-no-match check step: query=%s, min=%d", s.IfNoMatch.Query, s.IfNoMatch.Min)
-		steps = appendSkipIfNoMatchStep(data, s.IfNoMatch, steps, skipIfToken)
+		steps = c.appendSkipIfNoMatchStep(data, s.IfNoMatch, steps, skipIfToken)
 	}
 	if s.IfCheckFailing != nil {
-		steps = appendSkipIfCheckFailingStep(data, s.IfCheckFailing, steps)
+		steps = c.appendSkipIfCheckFailingStep(data, s.IfCheckFailing, steps)
 	}
 	if len(s.Roles) > 0 {
-		steps = appendSkipRolesStep(data, s.Roles, steps)
+		steps = c.appendSkipRolesStep(data, s.Roles, steps)
 	}
 	if len(s.Bots) > 0 {
-		steps = appendSkipBotsStep(data, s.Bots, steps)
+		steps = c.appendSkipBotsStep(data, s.Bots, steps)
 	}
 	return steps
 }
 
-func appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions.MatchConfig, steps []string, skipIfToken string) []string {
+func (c *Compiler) appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions.MatchConfig, steps []string, skipIfToken string) []string {
 	steps = append(steps, "      - name: Check skip-if-match query\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfMatchStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", cfg.Query))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
@@ -213,10 +179,10 @@ func appendSkipIfMatchStep(data *WorkflowData, cfg *skipconditions.MatchConfig, 
 	return append(steps, generateGitHubScriptWithRequire("check_skip_if_match.cjs"))
 }
 
-func appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditions.NoMatchConfig, steps []string, skipIfToken string) []string {
+func (c *Compiler) appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditions.NoMatchConfig, steps []string, skipIfToken string) []string {
 	steps = append(steps, "      - name: Check skip-if-no-match query\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfNoMatchStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", cfg.Query))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
@@ -232,11 +198,11 @@ func appendSkipIfNoMatchStep(data *WorkflowData, cfg *skipconditions.NoMatchConf
 	return append(steps, generateGitHubScriptWithRequire("check_skip_if_no_match.cjs"))
 }
 
-func appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipconditions.CheckFailingConfig, steps []string) []string {
+func (c *Compiler) appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipconditions.CheckFailingConfig, steps []string) []string {
 	compilerActivationJobsLog.Printf("Adding skip-if-check-failing check step: include=%v, exclude=%v", cfg.Include, cfg.Exclude)
 	steps = append(steps, "      - name: Check skip-if-check-failing\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfCheckFailingStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	if len(cfg.Include) > 0 || len(cfg.Exclude) > 0 || cfg.Branch != "" || cfg.AllowPending {
 		steps = append(steps, "        env:\n")
 		if len(cfg.Include) > 0 {
@@ -259,10 +225,10 @@ func appendSkipIfCheckFailingStep(data *WorkflowData, cfg *skipconditions.CheckF
 	return append(steps, generateGitHubScriptWithRequire("check_skip_if_check_failing.cjs"))
 }
 
-func appendSkipRolesStep(data *WorkflowData, roles []string, steps []string) []string {
+func (c *Compiler) appendSkipRolesStep(data *WorkflowData, roles []string, steps []string) []string {
 	steps = append(steps, "      - name: Check skip-roles\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipRolesStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_ROLES: %q\n", strings.Join(roles, ",")))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
@@ -272,14 +238,14 @@ func appendSkipRolesStep(data *WorkflowData, roles []string, steps []string) []s
 	return append(steps, generateGitHubScriptWithRequire("check_skip_roles.cjs"))
 }
 
-func appendSkipBotsStep(data *WorkflowData, bots []string, steps []string) []string {
+func (c *Compiler) appendSkipBotsStep(data *WorkflowData, bots []string, steps []string) []string {
 	steps = append(steps, "      - name: Check skip-bots\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipBotsStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	steps = append(steps, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	steps = append(steps, "        env:\n")
 	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_BOTS: %q\n", strings.Join(bots, ",")))
 	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
-	if data.AllowBotAuthoredTriggerComment {
+	if data.Slices.TriggerAccess.AllowBotAuthoredTriggerComment {
 		steps = append(steps, "          GH_AW_ALLOW_BOT_AUTHORED_TRIGGER_COMMENT: \"true\"\n")
 	}
 	steps = append(steps, "        with:\n")

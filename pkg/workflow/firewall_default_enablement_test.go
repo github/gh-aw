@@ -10,70 +10,74 @@ import (
 // TestEnableFirewallByDefaultForCopilot tests the automatic firewall enablement for copilot engine
 func TestEnableFirewallByDefaultForCopilot(t *testing.T) {
 	t.Run("copilot engine with network restrictions enables firewall by default", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			Allowed:           []string{"example.com", "api.github.com"},
 			ExplicitlyDefined: true,
 		}
 
-		enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
+		updated := enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
 
-		if networkPerms.Firewall == nil {
-			t.Error("Expected firewall to be enabled by default for copilot engine with network restrictions")
+		if networkPerms.Firewall != nil {
+			t.Error("Expected original network config to remain unmutated")
 		}
 
-		if !networkPerms.Firewall.Enabled {
+		if updated.Firewall == nil {
+			t.Fatal("Expected firewall to be enabled by default for copilot engine with network restrictions")
+		}
+
+		if !updated.Firewall.Enabled {
 			t.Error("Expected firewall.Enabled to be true")
 		}
 	})
 
 	t.Run("copilot engine with network:defaults enables firewall by default", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			ExplicitlyDefined: true,
 		}
 
-		enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
+		updated := enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
 
-		if networkPerms.Firewall == nil {
-			t.Error("Expected firewall to be enabled by default for copilot engine with network:defaults")
+		if updated.Firewall == nil {
+			t.Fatal("Expected firewall to be enabled by default for copilot engine with network:defaults")
 		}
 
-		if !networkPerms.Firewall.Enabled {
+		if !updated.Firewall.Enabled {
 			t.Error("Expected firewall.Enabled to be true")
 		}
 	})
 
 	t.Run("copilot engine with empty network object enables firewall by default", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			ExplicitlyDefined: true,
 			Allowed:           []string{},
 		}
 
-		enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
+		updated := enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
 
-		if networkPerms.Firewall == nil {
-			t.Error("Expected firewall to be enabled by default for copilot engine with empty network object")
+		if updated.Firewall == nil {
+			t.Fatal("Expected firewall to be enabled by default for copilot engine with empty network object")
 		}
 
-		if !networkPerms.Firewall.Enabled {
+		if !updated.Firewall.Enabled {
 			t.Error("Expected firewall.Enabled to be true")
 		}
 	})
 
 	t.Run("copilot engine with wildcard allowed does NOT enable firewall", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			Allowed:           []string{"*"},
 			ExplicitlyDefined: true,
 		}
 
-		enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
+		updated := enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
 
-		if networkPerms.Firewall != nil {
+		if updated.Firewall != nil {
 			t.Error("Expected firewall to NOT be enabled when allowed contains wildcard '*'")
 		}
 	})
 
 	t.Run("copilot engine with explicit firewall config is not overridden", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			Allowed:           []string{"example.com"},
 			ExplicitlyDefined: true,
 			Firewall: &FirewallConfig{
@@ -81,97 +85,101 @@ func TestEnableFirewallByDefaultForCopilot(t *testing.T) {
 			},
 		}
 
-		enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
+		updated := enableFirewallByDefaultForCopilot("copilot", networkPerms, nil)
 
-		if networkPerms.Firewall.Enabled {
+		if updated.Firewall.Enabled {
 			t.Error("Expected explicit firewall.Enabled=false to be preserved")
 		}
 	})
 
 	t.Run("non-copilot engine does not enable firewall", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			Allowed:           []string{"example.com"},
 			ExplicitlyDefined: true,
 		}
 
-		enableFirewallByDefaultForCopilot("claude", networkPerms, nil)
+		updated := enableFirewallByDefaultForCopilot("claude", networkPerms, nil)
 
-		if networkPerms.Firewall != nil {
+		if updated.Firewall != nil {
 			t.Error("Expected firewall to remain nil for non-copilot engine")
 		}
 	})
 
 	t.Run("codex engine with network restrictions enables firewall by default", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			Allowed:           []string{"api.openai.com"},
 			ExplicitlyDefined: true,
 		}
 
-		enableFirewallByDefaultForCopilot("codex", networkPerms, nil)
+		updated := enableFirewallByDefaultForCopilot("codex", networkPerms, nil)
 
-		if networkPerms.Firewall == nil {
-			t.Error("Expected firewall to be enabled by default for codex engine with network restrictions")
+		if updated.Firewall == nil {
+			t.Fatal("Expected firewall to be enabled by default for codex engine with network restrictions")
 		}
 
-		if !networkPerms.Firewall.Enabled {
+		if !updated.Firewall.Enabled {
 			t.Error("Expected firewall.Enabled to be true")
 		}
 	})
 
-	t.Run("nil network permissions does not cause error", func(t *testing.T) {
-		// Should not panic
-		enableFirewallByDefaultForCopilot("copilot", nil, nil)
+	t.Run("zero network permissions leaves firewall unset", func(t *testing.T) {
+		updated := enableFirewallByDefaultForCopilot("copilot", NetworkPermissions{}, nil)
+		if updated.Firewall != nil {
+			t.Error("Expected firewall to remain nil for zero-value network permissions")
+		}
 	})
 }
 
 // TestEnableFirewallByDefaultForGemini tests the automatic firewall enablement for the gemini engine.
 func TestEnableFirewallByDefaultForGemini(t *testing.T) {
 	t.Run("gemini engine with network restrictions enables firewall by default", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			Allowed:           []string{"example.com"},
 			ExplicitlyDefined: true,
 		}
 
-		enableFirewallByDefaultForGemini("gemini", networkPerms, nil)
+		updated := enableFirewallByDefaultForGemini("gemini", networkPerms, nil)
 
-		if networkPerms.Firewall == nil {
+		if updated.Firewall == nil {
 			t.Fatal("Expected firewall to be enabled by default for gemini engine with network restrictions")
 		}
 
-		if !networkPerms.Firewall.Enabled {
+		if !updated.Firewall.Enabled {
 			t.Error("Expected firewall.Enabled to be true")
 		}
 	})
 
 	t.Run("non-gemini engine does not enable firewall", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			Allowed:           []string{"example.com"},
 			ExplicitlyDefined: true,
 		}
 
-		enableFirewallByDefaultForGemini("claude", networkPerms, nil)
+		updated := enableFirewallByDefaultForGemini("claude", networkPerms, nil)
 
-		if networkPerms.Firewall != nil {
+		if updated.Firewall != nil {
 			t.Error("Expected firewall to remain nil for non-gemini engine")
 		}
 	})
 
 	t.Run("wildcard allowed domain skips auto-enablement", func(t *testing.T) {
-		networkPerms := &NetworkPermissions{
+		networkPerms := NetworkPermissions{
 			Allowed:           []string{"*"},
 			ExplicitlyDefined: true,
 		}
 
-		enableFirewallByDefaultForGemini("gemini", networkPerms, nil)
+		updated := enableFirewallByDefaultForGemini("gemini", networkPerms, nil)
 
-		if networkPerms.Firewall != nil {
+		if updated.Firewall != nil {
 			t.Error("Expected firewall to remain nil when wildcard '*' is in allowed domains")
 		}
 	})
 
-	t.Run("nil network permissions does not cause error", func(t *testing.T) {
-		// Should not panic
-		enableFirewallByDefaultForGemini("gemini", nil, nil)
+	t.Run("zero network permissions leaves firewall unset", func(t *testing.T) {
+		updated := enableFirewallByDefaultForGemini("gemini", NetworkPermissions{}, nil)
+		if updated.Firewall != nil {
+			t.Error("Expected firewall to remain nil for zero-value network permissions")
+		}
 	})
 }
 
@@ -200,17 +208,17 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 		}
 
 		// Extract network permissions
-		networkPerms := c.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
 
 		// Enable firewall by default
-		enableFirewallByDefaultForCopilot(engineConfig.ID, networkPerms, nil)
+		networkPerms := enableFirewallByDefaultForCopilot(engineConfig.ID, decoded, nil)
 
 		// Verify firewall is enabled
 		if networkPerms.Firewall == nil {
-			t.Error("Expected firewall to be automatically enabled")
+			t.Fatal("Expected firewall to be automatically enabled")
 		}
 
 		if !networkPerms.Firewall.Enabled {
@@ -219,9 +227,9 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 
 		// Create workflow data
 		workflowData := &WorkflowData{
-			Name:               "test-workflow",
-			EngineConfig:       engineConfig,
-			NetworkPermissions: networkPerms,
+			Name:         "test-workflow",
+			EngineConfig: engineConfig,
+			Slices:       FeatureSlices{Network: networkPerms},
 		}
 
 		// Get installation steps
@@ -269,28 +277,30 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 		}
 
 		// Extract network permissions
-		networkPerms := c.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
 
-		sandboxConfig := c.extractSandboxConfig(frontmatter)
-		if sandboxConfig == nil || sandboxConfig.Agent == nil {
+		sandboxSlice, err := c.resolveSandbox(frontmatter, nil)
+		if err != nil {
+			t.Fatalf("Unexpected error resolving sandbox config: %v", err)
+		}
+		if sandboxSlice.Agent == nil {
 			t.Fatal("Expected sandbox.agent configuration to be extracted")
 		}
-		if !sandboxConfig.Agent.Disabled {
+		if !sandboxSlice.Agent.Disabled {
 			t.Fatal("Expected sandbox.agent to be explicitly disabled")
 		}
 
 		// Enable firewall by default (should not override explicit config)
-		enableFirewallByDefaultForCopilot(engineConfig.ID, networkPerms, sandboxConfig)
+		networkPerms := enableFirewallByDefaultForCopilot(engineConfig.ID, decoded, &sandboxSlice)
 
 		// Create workflow data
 		workflowData := &WorkflowData{
-			Name:               "test-workflow",
-			EngineConfig:       engineConfig,
-			NetworkPermissions: networkPerms,
-			SandboxConfig:      sandboxConfig,
+			Name:         "test-workflow",
+			EngineConfig: engineConfig,
+			Slices:       FeatureSlices{Sandbox: sandboxSlice, Network: networkPerms},
 		}
 
 		// Get installation steps
@@ -329,13 +339,13 @@ func TestCopilotFirewallDefaultIntegration(t *testing.T) {
 		}
 
 		// Extract network permissions
-		networkPerms := c.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
 
 		// Enable firewall by default (should not affect non-copilot engines)
-		enableFirewallByDefaultForCopilot(engineConfig.ID, networkPerms, nil)
+		networkPerms := enableFirewallByDefaultForCopilot(engineConfig.ID, decoded, nil)
 
 		// Verify firewall is NOT enabled for claude
 		if networkPerms.Firewall != nil {
@@ -372,17 +382,17 @@ func TestDailyTeamStatusFirewallEnabled(t *testing.T) {
 		}
 
 		// Extract network permissions
-		networkPerms := c.extractNetworkPermissions(frontmatter)
-		if networkPerms == nil {
-			t.Fatal("Expected network permissions to be extracted")
+		decoded, err := decodeMainNetwork(frontmatter)
+		if err != nil {
+			t.Fatalf("Expected network permissions to be decoded, got error: %v", err)
 		}
 
-		if len(networkPerms.Allowed) != 1 || networkPerms.Allowed[0] != "defaults" {
-			t.Errorf("Expected network allowed to be ['defaults'], got %v", networkPerms.Allowed)
+		if len(decoded.Allowed) != 1 || decoded.Allowed[0] != "defaults" {
+			t.Errorf("Expected network allowed to be ['defaults'], got %v", decoded.Allowed)
 		}
 
 		// Enable firewall by default
-		enableFirewallByDefaultForCopilot(engineID, networkPerms, nil)
+		networkPerms := enableFirewallByDefaultForCopilot(engineID, decoded, nil)
 
 		// Verify firewall is enabled
 		if networkPerms.Firewall == nil {
@@ -605,11 +615,11 @@ func TestIsAWFNetworkIsolationEnabled(t *testing.T) {
 
 	t.Run("returns false when agent is disabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Disabled: true,
 				},
-			},
+			}},
 		}
 		if isAWFNetworkIsolationEnabled(workflowData) {
 			t.Error("Expected false when agent is disabled")
@@ -618,9 +628,9 @@ func TestIsAWFNetworkIsolationEnabled(t *testing.T) {
 
 	t.Run("returns true when network isolation is enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{},
-			},
+			}},
 		}
 		if !isAWFNetworkIsolationEnabled(workflowData) {
 			t.Error("Expected true when network isolation is enabled")

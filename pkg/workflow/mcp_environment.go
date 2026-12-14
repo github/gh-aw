@@ -115,13 +115,13 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 		// (see staticEnclaveGitHubGuardPolicies / dynamicEnclaveGitHubGuardPolicies), even
 		// though the step may still be generated to supply GH_AW_SINK_VISIBILITY.
 		// Security: Pass step outputs through environment variables to prevent template injection.
-		guardPoliciesExplicit := len(getGitHubGuardPolicies(toolConfig)) > 0
-		if githubToolEnabledInTools && guardPoliciesExplicit && !githubBackendIsEnclaveOnly(workflowData) {
+		guardPolicies := getGitHubGuardPolicies(toolConfig)
+		if githubToolEnabledInTools && len(guardPolicies) > 0 && !githubBackendIsEnclaveOnly(workflowData) {
 			envVars["GH_AW_GUARD_BLOCKED_USERS"] = "${{ steps.parse-guard-vars.outputs.blocked_users }}"
 			envVars["GH_AW_GUARD_TRUSTED_USERS"] = "${{ steps.parse-guard-vars.outputs.trusted_users }}"
 			envVars["GH_AW_GUARD_APPROVAL_LABELS"] = "${{ steps.parse-guard-vars.outputs.approval_labels }}"
 		}
-		if githubToolEnabledInTools && !guardPoliciesExplicit && !githubBackendIsEnclaveOnly(workflowData) && githubLockdownDetectionStepEnabled(workflowData) {
+		if githubToolEnabledInTools && githubLockdownDetectionStepEnabled(workflowData) && githubGuardPoliciesFromStep(workflowData, guardPolicies) {
 			envVars["GITHUB_MCP_GUARD_MIN_INTEGRITY"] = "${{ steps.determine-automatic-lockdown.outputs.min_integrity }}"
 			envVars["GITHUB_MCP_GUARD_REPOS"] = "${{ steps.determine-automatic-lockdown.outputs.repos }}"
 		}
@@ -175,7 +175,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 			envVars["GH_AW_ASSETS_ALLOWED_EXTS"] = "${{ env.GH_AW_ASSETS_ALLOWED_EXTS }}"
 		}
 	}
-	if memory := workflowData.RepoMemoryConfig.ledgerEntry(); memory != nil {
+	if memory := workflowData.Slices.Memory.Repo.LedgerEntry(); memory != nil {
 		envVars["GH_AW_MEMORY_DIR"] = constants.TmpRepoMemoryDir + memory.ID
 		if memory.Ledger.Schema != "" {
 			envVars["GH_AW_LEDGER_SCHEMA"] = memory.Ledger.Schema
@@ -197,7 +197,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 	// Check for mcp-scripts env vars
 	// Only add env vars if mcp-scripts is actually enabled (has tools configured)
 	// This prevents referencing step outputs that don't exist when mcp-scripts isn't used
-	if IsMCPScriptsEnabled(workflowData.MCPScripts) {
+	if workflowData.Slices.MCPScripts.Enabled() {
 		// Add server configuration env vars from step outputs
 		envVars["GH_AW_MCP_SCRIPTS_PORT"] = "${{ steps.mcp-scripts-start.outputs.port }}"
 		envVars["GH_AW_MCP_SCRIPTS_API_KEY"] = "${{ steps.mcp-scripts-start.outputs.api_key }}"

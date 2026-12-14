@@ -43,8 +43,8 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 			require.NoError(t, c.jobManager.AddJob(producer))
 			require.NoError(t, c.jobManager.AddJob(consumer))
 			data := &WorkflowData{
-				On:   "workflow_call:\n  outputs:\n    result:\n      value: ${{ jobs.prepare.outputs.workflow_result }}\n",
-				Jobs: map[string]any{"prepare": nil},
+				Triggers: TriggerSummary{YAML: "workflow_call:\n  outputs:\n    result:\n      value: ${{ jobs.prepare.outputs.workflow_result }}\n"},
+				Jobs:     map[string]any{"prepare": nil},
 			}
 			c.disableDryRunCustomJobs(data)
 			if !dryRun {
@@ -208,8 +208,8 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			}
 
 			data := &WorkflowData{
-				Jobs: map[string]any{"prepare": nil},
-				On:   "workflow_call:\n  outputs:\n    result:\n      value: ${{ jobs.call-worker.outputs.result }}\n",
+				Jobs:     map[string]any{"prepare": nil},
+				Triggers: TriggerSummary{YAML: "workflow_call:\n  outputs:\n    result:\n      value: ${{ jobs.call-worker.outputs.result }}\n"},
 				SafeOutputs: &SafeOutputsConfig{CallWorkflow: &CallWorkflowConfig{
 					Workflows: []string{"worker"},
 				}},

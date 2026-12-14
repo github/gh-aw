@@ -9,6 +9,16 @@ import (
 // LoadServiceSpec supports self-contained Markdown imports. Only the connection
 // is repository-local; the caller's spec is strictly decoded and copied first.
 func LoadServiceSpec(root string, spec ConnectorSpec, connectionPath string) (*Service, error) {
+	return loadInlineServiceSpec(root, spec, connectionPath, true)
+}
+
+// LoadServiceSpecFromCompiled loads the connection for a compiler-normalized
+// snapshot whose selected trigger config has already been validated.
+func LoadServiceSpecFromCompiled(root string, spec ConnectorSpec, connectionPath string) (*Service, error) {
+	return loadInlineServiceSpec(root, spec, connectionPath, false)
+}
+
+func loadInlineServiceSpec(root string, spec ConnectorSpec, connectionPath string, declaration bool) (*Service, error) {
 	log.Printf("Loading inline connector service spec: id=%s connection=%s", spec.ID, connectionPath)
 	data, err := json.Marshal(spec)
 	if err != nil {
@@ -18,7 +28,12 @@ func LoadServiceSpec(root string, spec ConnectorSpec, connectionPath string) (*S
 	if err := Decode(data, &frozen); err != nil {
 		return nil, err
 	}
-	if err := frozen.Validate(); err != nil {
+	if declaration {
+		err = frozen.ValidateDeclaration()
+	} else {
+		err = frozen.Validate()
+	}
+	if err != nil {
 		return nil, err
 	}
 	dir, err := os.OpenRoot(root)

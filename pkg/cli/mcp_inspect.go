@@ -83,7 +83,7 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	}
 
 	mcpInspectLog.Printf("Workflow parsed: name=%s, has_mcp_scripts=%t",
-		workflowData.Name, workflowData.MCPScripts != nil)
+		workflowData.Name, workflowData.Slices.MCPScripts.Enabled())
 
 	if verbose {
 		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage("Workflow parsed successfully"))
@@ -110,9 +110,9 @@ func InspectWorkflowMCP(ctx context.Context, workflowFile string, serverFilter s
 	// Start mcp-scripts server if present
 	var mcpScriptsServerCmd *exec.Cmd
 	var mcpScriptsTmpDir string
-	if workflowData != nil && workflowData.MCPScripts != nil && len(workflowData.MCPScripts.Tools) > 0 {
+	if workflowData != nil && workflowData.Slices.MCPScripts.Enabled() {
 		// Start mcp-scripts server and add it to the list of MCP configs
-		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, workflowData.MCPScripts, verbose)
+		config, serverCmd, tmpDir, err := startMCPScriptsServer(ctx, &workflowData.Slices.MCPScripts, verbose)
 		if err != nil {
 			if verbose {
 				fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to start mcp-scripts server: %v", err)))
@@ -320,16 +320,20 @@ The command will:
 }
 
 // buildFrontmatterFromWorkflowData constructs a fully resolved frontmatter map from WorkflowData.
-// It uses RawFrontmatter as the base (for safe-outputs, mcp-scripts, on, etc.) and overlays the
-// fully merged tools and mcp-servers so that configurations from imported workflows are included.
-// This is critical for `mcp inspect` to display all MCP servers from the main workflow and imports.
+// It uses the immutable SourceDocument as the base (for safe-outputs, mcp-scripts, on, etc.) and
+// overlays the fully merged tools and mcp-servers so that configurations from imported workflows
+// are included. This is critical for `mcp inspect` to display all MCP servers from the main
+// workflow and imports.
 func buildFrontmatterFromWorkflowData(workflowData *workflow.WorkflowData) map[string]any {
 	frontmatter := make(map[string]any)
 
-	// Start from RawFrontmatter to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
-	// Guard against nil (maps.Copy is safe with a nil source, but explicit is clearer).
-	if workflowData.RawFrontmatter != nil {
-		maps.Copy(frontmatter, workflowData.RawFrontmatter)
+	// Start from immutable SourceDocument to preserve top-level keys like safe-outputs, mcp-scripts, on, etc.
+	if workflowData != nil && workflowData.SourceDocument != nil {
+		maps.Copy(frontmatter, workflowData.SourceDocument.FrontmatterResult().Frontmatter)
+	}
+
+	if workflowData == nil {
+		return frontmatter
 	}
 
 	// Override tools with the fully merged result (includes built-in tools from imports such as

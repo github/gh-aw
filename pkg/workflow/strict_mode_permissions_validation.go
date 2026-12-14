@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 // validateStrictPermissions refuses write permissions in strict mode
@@ -77,16 +78,11 @@ func (c *Compiler) validateStrictDeprecatedFields(frontmatter map[string]any) er
 // validateStrictDisableXPIA refuses use of the disable-xpia-prompt feature flag in strict mode.
 // Disabling XPIA (Cross-Prompt Injection Attack) protection removes the primary defense against
 // prompt-injection attacks in production workflows.
-func (c *Compiler) validateStrictDisableXPIA(frontmatter map[string]any) error {
-	featuresValue, exists := frontmatter["features"]
-	if !exists {
+func (c *Compiler) validateStrictDisableXPIA(features map[string]any) error {
+	if len(features) == 0 {
 		return nil
 	}
-	featuresMap, ok := featuresValue.(map[string]any)
-	if !ok {
-		return nil
-	}
-	flagVal, exists := featuresMap["disable-xpia-prompt"]
+	flagVal, exists := features["disable-xpia-prompt"]
 	if !exists {
 		return nil
 	}
@@ -116,13 +112,10 @@ func (c *Compiler) validateStrictFirewall(engineID string, networkPermissions *N
 		return nil
 	}
 
-	// Check if sandbox.agent: false is set (explicitly disabled)
-	sandboxAgentDisabled := sandboxConfig != nil && sandboxConfig.Agent != nil && sandboxConfig.Agent.Disabled
-
 	// In strict mode, sandbox.agent: false is not allowed for any engine as it disables the agent sandbox firewall
-	if sandboxAgentDisabled {
+	if sandboxConfig != nil && sandboxConfig.Agent != nil && sandboxConfig.Agent.Disabled {
 		strictModeValidationLog.Printf("sandbox.agent: false is set, refusing in strict mode")
-		return errors.New("strict mode: 'sandbox.agent: false' is not allowed because it disables the agent sandbox firewall. This removes important security protections. Remove 'sandbox.agent: false' or set 'strict: false' to disable strict mode. See: https://github.github.com/gh-aw/reference/sandbox/")
+		return (sandbox.Config{Agent: &sandbox.AgentConfig{Disabled: true}}).ValidateStrictDisabled()
 	}
 
 	// In strict mode, suggest using ecosystem identifiers for domains that belong to known ecosystems

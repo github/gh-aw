@@ -77,15 +77,15 @@ func TestHTTPMCPDomainsOnlyAllowedForSanitization(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{ExplicitlyDefined: true},
-				Tools:              map[string]any{"github": tt.tool},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices:       FeatureSlices{Network: NetworkPermissions{ExplicitlyDefined: true}},
+				Tools:        map[string]any{"github": tt.tool},
 			}
 			for range 2 {
 				domains, err := compiler.computeAllowedDomainsForSanitization(data)
 				require.NoError(t, err)
 				assert.Equal(t, tt.domain, domains)
-				assert.Empty(t, data.CachedAllowedDomainsStr)
+				assert.Empty(t, compiler.compileState.allowedDomains)
 				firewall, err := compiler.computeAllowedDomainsForFirewall(data)
 				require.NoError(t, err)
 				assert.Empty(t, firewall, "sanitization must not widen agent egress")

@@ -31,7 +31,7 @@ func TestFormalCC01_ConcurrencyGroupAlwaysConfigured(t *testing.T) {
 		"dispatch":     "on:\n  workflow_dispatch:",
 	} {
 		t.Run(name, func(t *testing.T) {
-			config := GenerateConcurrencyConfig(&WorkflowData{On: on}, false)
+			config := GenerateConcurrencyConfig(&WorkflowData{Triggers: TriggerSummary{YAML: on}}, false)
 			assert.NotEmpty(t, config)
 			assert.Contains(t, config, "concurrency:\n  group: ")
 		})
@@ -39,7 +39,7 @@ func TestFormalCC01_ConcurrencyGroupAlwaysConfigured(t *testing.T) {
 }
 
 func TestFormalCC02_ConcurrencyGroupIncludesWorkflowIdentity(t *testing.T) {
-	config := GenerateConcurrencyConfig(&WorkflowData{On: "on:\n  push:"}, false)
+	config := GenerateConcurrencyConfig(&WorkflowData{Triggers: TriggerSummary{YAML: "on:\n  push:"}}, false)
 
 	assert.Contains(t, config, "${{ github.workflow }}",
 		"the runtime workflow identity must distinguish concurrency groups")
@@ -56,13 +56,13 @@ func TestFormalCC03_CommandTriggerNeverCancelsInProgress(t *testing.T) {
 		"push":         "on:\n  push:",
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.False(t, shouldEnableCancelInProgress(&WorkflowData{On: on}, true))
+			assert.False(t, shouldEnableCancelInProgress(&WorkflowData{Triggers: TriggerSummary{YAML: on}}, true))
 		})
 	}
 }
 
 func TestFormalCC04_PullRequestWorkflowEnablesCancelInProgress(t *testing.T) {
-	workflow := &WorkflowData{On: "on:\n  pull_request:"}
+	workflow := &WorkflowData{Triggers: TriggerSummary{YAML: "on:\n  pull_request:"}}
 
 	assert.True(t, shouldEnableCancelInProgress(workflow, false))
 	assert.Contains(t, GenerateConcurrencyConfig(workflow, false), "cancel-in-progress: true")
@@ -75,7 +75,7 @@ func TestFormalCC05_NonPRNonCommandOmitsCancelInProgress(t *testing.T) {
 		"dispatch": "on:\n  workflow_dispatch:",
 	} {
 		t.Run(name, func(t *testing.T) {
-			workflow := &WorkflowData{On: on}
+			workflow := &WorkflowData{Triggers: TriggerSummary{YAML: on}}
 			assert.False(t, shouldEnableCancelInProgress(workflow, false))
 			assert.NotContains(t, GenerateConcurrencyConfig(workflow, false), "cancel-in-progress:")
 		})
@@ -86,11 +86,11 @@ func TestFormalCC06_BotSelfCancelRiskDetection(t *testing.T) {
 	appOutputs := &SafeOutputsConfig{GitHubApp: &GitHubAppConfig{}}
 
 	assert.True(t, hasBotSelfCancelRisk(&WorkflowData{
-		On:          "on:\n  issue_comment:",
+		Triggers:    TriggerSummary{YAML: "on:\n  issue_comment:"},
 		SafeOutputs: appOutputs,
 	}))
 	assert.False(t, hasBotSelfCancelRisk(&WorkflowData{
-		On:          "on:\n  push:",
+		Triggers:    TriggerSummary{YAML: "on:\n  push:"},
 		SafeOutputs: appOutputs,
 	}))
 }
@@ -113,7 +113,7 @@ func TestFormalCC07_ConcurrencyGateIsFirstInSequence(t *testing.T) {
 }
 
 func TestFormalCC08_GeneratedConcurrencyYAMLShape(t *testing.T) {
-	config := GenerateConcurrencyConfig(&WorkflowData{On: "on:\n  issue_comment:"}, true)
+	config := GenerateConcurrencyConfig(&WorkflowData{Triggers: TriggerSummary{YAML: "on:\n  issue_comment:"}}, true)
 	lines := strings.Split(config, "\n")
 
 	assert.Equal(t, "concurrency:", lines[0])

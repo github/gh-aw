@@ -13,6 +13,12 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	checkoutslice "github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -295,7 +301,7 @@ func TestSafeOutputsPRLifecyclePermissions(t *testing.T) {
 	for _, trigger := range []string{"pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call", "issues", "schedule"} {
 		t.Run(trigger, func(t *testing.T) {
 			data := &WorkflowData{
-				On:          "on:\n  " + trigger + ":",
+				Triggers:    TriggerSummary{YAML: "on:\n  " + trigger + ":"},
 				SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
 			}
 			permissions, _ := safeOutputsJobPermissions(data)
@@ -651,13 +657,12 @@ func TestBuildConsolidatedSafeOutputsJobConcurrencyGroup(t *testing.T) {
 			compiler.jobManager = NewJobManager()
 
 			workflowData := &WorkflowData{
-				Name:                tt.name,
-				CommentMemoryConfig: tt.commentMemory,
-				Features:            tt.features,
+				Name: tt.name,
 				SafeOutputs: &SafeOutputsConfig{
 					CreateIssues:     &CreateIssuesConfig{TitlePrefix: "[Test] "},
 					ConcurrencyGroup: tt.concurrencyGroup,
 				},
+				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}, Memory: memory.Config{Comment: tt.commentMemory}},
 			}
 
 			job, _, err := compiler.buildConsolidatedSafeOutputsJob(workflowData, string(constants.AgentJobName), "test-workflow.md")
@@ -759,8 +764,8 @@ func TestBuildConsolidatedSafeOutputsJobNeedsIncludesConfiguredDependencies(t *t
 	compiler.jobManager = NewJobManager()
 
 	workflowData := &WorkflowData{
-		Name:         "Test Workflow",
-		LockForAgent: true,
+		Name:   "Test Workflow",
+		Slices: FeatureSlices{ActivationFeedback: activationfeedback.Config{LockForAgent: true}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{
 				TitlePrefix: "[Test] ",
@@ -1177,11 +1182,19 @@ func TestBuildJobLevelSafeOutputEnvVars(t *testing.T) {
 		{
 			name: "with slash command and placeholder",
 			workflowData: &WorkflowData{
-				Name:               "Test Workflow",
-				Command:            []string{"review-bot"},
-				LabelCommand:       []string{"deploy"},
-				CommandPlaceholder: "to review this PR",
-				SafeOutputs:        &SafeOutputsConfig{},
+				Name: "Test Workflow",
+				Slices: FeatureSlices{
+					Commands: commands.Config{
+						Slash: commands.SlashConfig{
+							Names:       []string{"review-bot"},
+							Placeholder: "to review this PR",
+						},
+						Label: commands.LabelConfig{
+							Names: []string{"deploy"},
+						},
+					},
+				},
+				SafeOutputs: &SafeOutputsConfig{},
 			},
 			workflowID: "test-workflow",
 			expectedVars: map[string]string{
@@ -1500,9 +1513,13 @@ func TestJobOutputs(t *testing.T) {
 func TestWorkQueueOutcomeOutputIsWorkerOnly(t *testing.T) {
 	for _, worker := range []bool{false, true} {
 		outputs := map[string]string{}
+		wq := workQueueObserverSlice()
+		if worker {
+			wq = workQueueWorkerSlice()
+		}
 		addConditionalHandlerManagerOutputs(&WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{},
-			Tools:       map[string]any{"work-queue": map[string]any{"worker": worker}},
+			Slices:      FeatureSlices{WorkQueue: wq},
 		}, outputs)
 		if worker {
 			assert.Equal(t, "${{ steps.work_queue_finish.outputs.work_queue_outcome }}", outputs["work_queue_outcome"])
@@ -1518,16 +1535,16 @@ func TestWorkQueueRequestsOutputRequiresTrustedControls(t *testing.T) {
 		for _, policy := range []bool{false, true} {
 			data := &WorkflowData{
 				SafeOutputs: &SafeOutputsConfig{},
-				Tools:       map[string]any{"work-queue": true},
+				Slices:      FeatureSlices{WorkQueue: workQueueObserverSlice()},
 			}
 			switch role {
 			case "worker":
-				data.Tools = map[string]any{"work-queue": map[string]any{"worker": true}}
+				data.Slices.WorkQueue = workQueueWorkerSlice()
 			case "dispatcher":
 				data.SafeOutputs.DispatchWorkflow = &DispatchWorkflowConfig{Workflows: []string{"worker"}}
 			}
 			if policy {
-				data.WorkQueuePolicy = &WorkQueuePolicyConfig{}
+				data.Slices.WorkQueue.PolicyResolved = true
 			}
 			assert.Equal(t, role, workQueueRuntimeRole(data))
 			outputs := map[string]string{}
@@ -1993,8 +2010,8 @@ func TestJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
@@ -2031,8 +2048,8 @@ func TestConclusionJobWithGitHubAppWorkflowCallUsesTargetRepoNameFallback(t *tes
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		SafeOutputs: &SafeOutputsConfig{
 			GitHubApp: &GitHubAppConfig{
 				AppID:      "${{ vars.APP_ID }}",
@@ -2195,7 +2212,7 @@ func TestCreateCodeScanningAlertUploadJob(t *testing.T) {
 					GitHubToken:              tt.safeOutputsGitHubToken,
 					GitHubApp:                tt.safeOutputsGitHubApp,
 				},
-				CheckoutConfigs: tt.checkoutConfigs,
+				Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: tt.checkoutConfigs}},
 			}
 
 			// 1. Verify safe_outputs job exports sarif_file and uploads the artifact
@@ -2343,8 +2360,8 @@ func TestCreateCodeScanningAlertUploadJobWorkflowCallDependsOnActivation(t *test
 
 	workflowData := &WorkflowData{
 		Name: "Test Workflow",
-		On: `"on":
-  workflow_call:`,
+		Triggers: TriggerSummary{YAML: `"on":
+  workflow_call:`},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateCodeScanningAlerts: &CreateCodeScanningAlertsConfig{},
 		},
@@ -2403,9 +2420,9 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 						GitHubToken:      "${{ secrets.MERGE_TOKEN }}",
 					},
 					Tools: map[string]any{},
-					SecretMasking: &SecretMaskingConfig{Steps: []map[string]any{
+					Slices: FeatureSlices{SecretMasking: secretmasking.Config{Steps: []map[string]any{
 						{"id": "mask_custom", "run": "echo masking"},
-					}},
+					}}},
 				}
 				staged := TemplatableBool("true")
 				if mode == "handler-staged" {
@@ -2415,7 +2432,7 @@ func TestMergePullRequestDecisionUploadsRequireRedactionInAllModes(t *testing.T)
 					data.SafeOutputs.Staged = &staged
 				}
 				if worker {
-					data.Tools["work-queue"] = map[string]any{"worker": true}
+					data.Slices.WorkQueue = workQueueWorkerSlice()
 				}
 				job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "merge-audit.md")
 				require.NoError(t, err)
@@ -2464,11 +2481,12 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 	for _, test := range []struct {
 		name   string
 		queue  any
+		dryRun bool
 		staged bool
 		worker bool
 	}{
 		{name: "ordinary"},
-		{name: "queue-disabled", queue: false},
+		{name: "dry-run-worker", queue: map[string]any{"worker": true}, dryRun: true},
 		{name: "queue-reader", queue: true},
 		{name: "worker", queue: map[string]any{"worker": true}, worker: true},
 		{name: "staged-worker", queue: map[string]any{"worker": true}, staged: true},
@@ -2478,7 +2496,12 @@ func TestSafeOutputClaimArtifactsRequireWorkerAndSuccessfulRedaction(t *testing.
 			compiler.trialMode = test.staged
 			data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}, Tools: map[string]any{}}
 			if test.queue != nil {
-				data.Tools["work-queue"] = test.queue
+				wq, err := decodeWorkQueue(nil, map[string]any{"work-queue": test.queue})
+				require.NoError(t, err)
+				data.Slices.WorkQueue = wq
+			}
+			if test.dryRun {
+				applyDryRunWorkQueue(data)
 			}
 			before := []string{
 				"      - name: Process Safe Outputs\n",
@@ -2556,9 +2579,9 @@ func TestSafeOutputsPRCheckoutGlobalAppTokenScoping(t *testing.T) {
 	t.Run("additional checkouts keep static credentials", func(t *testing.T) {
 		data := &WorkflowData{
 			SafeOutputs: &SafeOutputsConfig{GitHubApp: app, CreatePullRequests: &CreatePullRequestsConfig{}},
-			CheckoutConfigs: []*CheckoutConfig{
+			Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{
 				{Repository: "org/static", Path: "./static"},
-			},
+			}}},
 		}
 		steps := strings.Join(NewCompiler().buildSharedPRCheckoutSteps(data), "")
 		assert.Equal(t, 1, strings.Count(steps, appToken), "only the default checkout persists the App token")
@@ -2583,8 +2606,7 @@ func TestWorkQueueSafeOutputsPRCheckoutFollowsAppToken(t *testing.T) {
 			GitHubApp:          &GitHubAppConfig{AppID: "${{ vars.APP_ID }}", PrivateKey: "${{ secrets.APP_PRIVATE_KEY }}"},
 			CreatePullRequests: &CreatePullRequestsConfig{},
 		},
-		Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
-		WorkQueuePolicy: &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
+		Slices: FeatureSlices{WorkQueue: workQueueWorkerPolicySlice(`{"version":5}`)},
 	}
 	job, _, err := compiler.buildConsolidatedSafeOutputsJob(data, string(constants.AgentJobName), "test.md")
 	require.NoError(t, err)

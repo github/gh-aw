@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
 var mcpCLIMountLog = logger.New("workflow:mcp_cli_mount")
@@ -111,8 +112,10 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 				if !isPlaywrightCLIMode(data.Tools) {
 					servers = append(servers, toolName)
 				}
-			case "qmd", "work-queue":
+			case "qmd":
 				servers = append(servers, toolName)
+			case "work-queue":
+				// Handled via Slices.WorkQueue below so dry-run suppression applies consistently.
 			case "agentic-workflows":
 				// The gateway and manifest use "agenticworkflows" (no hyphen) as the server ID.
 				// Using the gateway ID here ensures GH_AW_MCP_CLI_SERVERS matches the manifest entries.
@@ -129,8 +132,11 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 				servers = append(servers, name)
 			}
 		}
-		if len(data.lspMCPExtensions) > 0 && !slices.Contains(servers, lspMCPServerName) {
+		if data.Slices.LSP.MCPEnabled() && !slices.Contains(servers, lspMCPServerName) {
 			servers = append(servers, lspMCPServerName)
+		}
+		if isWorkQueueEnabled(data) && !slices.Contains(servers, workqueueslice.ToolName) {
+			servers = append(servers, workqueueslice.ToolName)
 		}
 	}
 
@@ -148,7 +154,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 	if HasSafeOutputsEnabled(data.SafeOutputs) && !slices.Contains(servers, constants.SafeOutputsMCPServerID.String()) {
 		servers = append(servers, constants.SafeOutputsMCPServerID.String())
 	}
-	if IsMCPScriptsEnabled(data.MCPScripts) && !slices.Contains(servers, constants.MCPScriptsMCPServerID.String()) {
+	if data.Slices.MCPScripts.Enabled() && !slices.Contains(servers, constants.MCPScriptsMCPServerID.String()) {
 		servers = append(servers, constants.MCPScriptsMCPServerID.String())
 	}
 	if enclavesEnabled(data) && !slices.Contains(servers, enclaveMCPServerName) {
@@ -202,13 +208,12 @@ func buildCLIWorkflowDataForMounts(workflowData *WorkflowData, tools map[string]
 	if copied.SafeOutputs == nil {
 		copied.SafeOutputs = safeOutputs
 	}
-	if copied.MCPScripts == nil {
-		copied.MCPScripts = mcpScripts
+	if !copied.Slices.MCPScripts.Enabled() && mcpScripts != nil {
+		copied.Slices.MCPScripts = *mcpScripts
 	}
 	if copied.ParsedTools == nil && copied.Tools != nil {
 		copied.ParsedTools = NewTools(copied.Tools)
 	}
-
 	return &copied
 }
 
@@ -235,25 +240,17 @@ func hasBashRestrictedAllowlist(tools map[string]any) bool {
 	return true
 }
 
-func getMountedCLIServerNamesIfBashRestricted(workflowData *WorkflowData, tools map[string]any, safeOutputs *SafeOutputsConfig, mcpScripts *MCPScriptsConfig) []string {
-	if !hasBashRestrictedAllowlist(tools) {
-		return nil
-	}
-	return getMCPCLIServerNames(buildCLIWorkflowDataForMounts(workflowData, tools, safeOutputs, mcpScripts))
-}
-
 func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map[string]any { //nolint:largefunc // Existing shell wrapper logic preserves command rewriting order.
 	if workflowData == nil {
 		return nil
 	}
-	if workflowData.Tools == nil {
+	if workflowData.Tools == nil || !hasBashRestrictedAllowlist(workflowData.Tools) {
 		return workflowData.Tools
 	}
 
-	hasRestrictedBash := hasBashRestrictedAllowlist(workflowData.Tools)
-	servers := getMountedCLIServerNamesIfBashRestricted(workflowData, workflowData.Tools, workflowData.SafeOutputs, workflowData.MCPScripts)
-	needsPlaywrightCLI := isPlaywrightCLIMode(workflowData.Tools) && hasRestrictedBash
-	needsGitHubCLI := isGitHubCLIModeEnabled(workflowData) && hasRestrictedBash
+	servers := getMCPCLIServerNames(buildCLIWorkflowDataForMounts(workflowData, nil, nil, nil))
+	needsPlaywrightCLI := isPlaywrightCLIMode(workflowData.Tools)
+	needsGitHubCLI := isGitHubCLIModeEnabled(workflowData)
 
 	if len(servers) == 0 && !needsPlaywrightCLI && !needsGitHubCLI {
 		return workflowData.Tools
@@ -439,7 +436,7 @@ func staticEnclaveInformationBudgetPromptLines(data *WorkflowData) []string {
 		return nil
 	}
 	var repoLines []string
-	for _, enclave := range data.Enclaves {
+	for _, enclave := range data.Slices.Enclaves.Entries {
 		if enclave == nil || enclave.Agent == nil {
 			continue
 		}

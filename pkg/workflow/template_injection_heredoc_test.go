@@ -246,9 +246,8 @@ func TestQuotedHeredocEnvExpressionRejectedInBothValidationPaths(t *testing.T) {
 	assert.True(t, scan.hasUnsafe)
 	assert.True(t, scan.hasDisallowed)
 
-	compiler := NewCompiler(WithNoEmit(true))
 	for _, parsed := range []map[string]any{workflow, nil} {
-		require.Error(t, compiler.validateTemplateInjection(yaml, "test.lock.yml", "test.md", parsed))
+		require.Error(t, validateTemplateInjection(yaml, "test.md", parsed))
 	}
 }
 

@@ -135,15 +135,12 @@ func validatePipInstallationRuntime(def *EngineDefinition, workflowData *Workflo
 
 	minimumVersion := "0.13.14"
 	if workflowData != nil {
-		if runtimeConfig, ok := workflowData.Runtimes["uv"].(map[string]any); ok {
-			version, supported := parseRuntimeVersion(runtimeConfig["version"])
-			if supported && version != "" && !strings.EqualFold(version, "latest") &&
-				versionAtLeast(version, "", minimumVersion) {
+		version := workflowData.Slices.Runtimes.Merged["uv"].Version
+		if version != "" && !strings.EqualFold(version, "latest") {
+			if versionAtLeast(version, "", minimumVersion) {
 				return nil
 			}
-			if supported && version != "" && !strings.EqualFold(version, "latest") {
-				return fmt.Errorf("engine definition %q behaviors.installation.exclude-dependencies requires runtimes.uv.version %s or newer; found %q", def.ID, minimumVersion, version)
-			}
+			return fmt.Errorf("engine definition %q behaviors.installation.exclude-dependencies requires runtimes.uv.version %s or newer; found %q", def.ID, minimumVersion, version)
 		}
 	}
 	return fmt.Errorf("engine definition %q behaviors.installation.exclude-dependencies requires an explicitly pinned runtimes.uv.version of %s or newer", def.ID, minimumVersion)

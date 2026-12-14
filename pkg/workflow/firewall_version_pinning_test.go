@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 )
 
 func TestBootstrapReleasePinsMatchCompilerDefaults(t *testing.T) {
@@ -117,11 +118,11 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		steps := engine.GetInstallationSteps(workflowData)
@@ -164,12 +165,12 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 					Version: customVersion,
 				},
-			},
+			}},
 		}
 
 		steps := engine.GetInstallationSteps(workflowData)
@@ -214,17 +215,17 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
-				Firewall: &FirewallConfig{
-					Enabled: true,
-				},
-			},
-			SandboxConfig: &SandboxConfig{
-				Agent: &AgentSandboxConfig{
-					Type:    SandboxTypeAWF,
-					Version: sandboxAgentVersion,
-				},
-			},
+			Slices: FeatureSlices{
+				Network: NetworkPermissions{
+					Firewall: &FirewallConfig{
+						Enabled: true,
+					},
+				}, Sandbox: SandboxConfig{
+					Agent: &AgentSandboxConfig{
+						Type:    SandboxTypeAWF,
+						Version: sandboxAgentVersion,
+					},
+				}},
 		}
 
 		steps := engine.GetInstallationSteps(workflowData)
@@ -256,11 +257,11 @@ func TestCopilotEngineFirewallInstallation(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "copilot",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: false,
 				},
-			},
+			}},
 		}
 
 		steps := engine.GetInstallationSteps(workflowData)
@@ -304,13 +305,13 @@ func TestCustomEngineCommandFirewallInstallation(t *testing.T) {
 				EngineConfig: &EngineConfig{
 					Command: "/usr/local/bin/custom-engine",
 				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{
-						Enabled: true,
-						Version: firewallVersion,
-					},
-				},
-				RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
+				Slices: FeatureSlices{
+					Network: NetworkPermissions{
+						Firewall: &FirewallConfig{
+							Enabled: true,
+							Version: firewallVersion,
+						},
+					}, Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			})
 			stepStr := strings.Join(flattenSteps(steps), "\n")
 

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
 
 // TestDetectionJobLevelCondition verifies that the detection job-level `if:` condition
@@ -139,7 +140,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 						"AWF_AUTH_OIDC_AUDIENCE":               "https://api.openai.com/v1",
 					},
 				},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -172,11 +173,10 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
-				RawFrontmatter: map[string]any{
-					"observability": map[string]any{
-						"otlp": map[string]any{
-							"github-app": map[string]any{},
-						},
+				Slices: FeatureSlices{
+					Observability: observability.Resolved{
+						State:     observability.StateConfigured,
+						GitHubApp: &observability.GitHubAppAuth{},
 					},
 				},
 			},
@@ -486,7 +486,7 @@ func TestDetectionJobClearsInheritedAgentUsageWithoutDetectionGuard(t *testing.T
 
 func TestDetectionActivationArtifactDownloadUsesActivationPrefixForWorkflowCall(t *testing.T) {
 	steps := strings.Join(buildDetectionActivationArtifactDownloadSteps(&WorkflowData{
-		On: "workflow_call",
+		Triggers: TriggerSummary{YAML: "workflow_call"},
 	}, getActionPin), "")
 
 	expected := "name: ${{ needs.activation.outputs.artifact_prefix }}activation"

@@ -73,6 +73,7 @@ import (
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/sandbox"
 )
 
 var githubConfigLog = logger.New("workflow:mcp_github_config")
@@ -82,7 +83,7 @@ var githubConfigLog = logger.New("workflow:mcp_github_config")
 func (data *WorkflowData) PRTriggerExposesPullRequestRead() bool {
 	return primaryGitHubMCPEnabled(data) &&
 		configuredMCPToolAvailable(data.Tools, "github", "pull_request_read") &&
-		onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
+		onSectionHasAnyTrigger(data.Triggers.YAML, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
 }
 
 func dynamicEnclaveGitHubGuardRepos(workflowData *WorkflowData) []string {
@@ -161,7 +162,16 @@ func githubBackendIsEnclaveOnly(workflowData *WorkflowData) bool {
 
 func githubGuardPoliciesFromStep(workflowData *WorkflowData, explicitGuardPolicies map[string]any) bool {
 	if len(explicitGuardPolicies) > 0 {
-		return false
+		policy, ok := explicitGuardPolicies["allow-only"].(map[string]any)
+		if !ok {
+			return false
+		}
+		_, hasLimits := policy["tool-call-limits"]
+		_, hasIntegrity := policy["min-integrity"]
+		// Call limits alone must not replace the repository's automatic guard scope.
+		if !hasLimits || hasIntegrity || policy["repos"] != "all" {
+			return false
+		}
 	}
 	if workflowData == nil {
 		return true
@@ -209,7 +219,7 @@ func staticEnclaveWriteSinkGuardPolicy(workflowData *WorkflowData) map[string]an
 	if enclave == nil {
 		return nil
 	}
-	repos := enclaveGitHubAllowedRepos(enclave)
+	repos := enclave.GitHubAllowedRepos()
 	if len(repos) == 0 {
 		return nil
 	}
@@ -553,7 +563,7 @@ func hasReactionFieldsInToolConfig(toolConfig map[string]any) bool {
 //   - disapproval-reactions: ["THUMBS_DOWN", "CONFUSED"]
 //
 // No-op when the feature flag is disabled or the MCPG version is too old.
-func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, data *WorkflowData, gatewayConfig *MCPGatewayRuntimeConfig) {
+func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]any, data *WorkflowData, gatewayConfig *sandbox.MCPConfig) {
 	if !isFeatureEnabled(constants.IntegrityReactionsFeatureFlag, data) {
 		return
 	}
@@ -587,7 +597,7 @@ func injectIntegrityReactionFields(policy map[string]any, toolConfig map[string]
 //   - Any semver string >= MCPGIntegrityReactionsMinVersion: returns true.
 //   - Any semver string < MCPGIntegrityReactionsMinVersion: returns false.
 //   - Non-semver string (e.g. a branch name): returns false (conservative).
-func mcpgSupportsIntegrityReactions(gatewayConfig *MCPGatewayRuntimeConfig) bool {
+func mcpgSupportsIntegrityReactions(gatewayConfig *sandbox.MCPConfig) bool {
 	var version string
 	if gatewayConfig != nil && gatewayConfig.Version != "" {
 		version = gatewayConfig.Version

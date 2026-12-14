@@ -337,15 +337,16 @@ func TestFetchAndParseActionYAMLUsesMappedTargetMetadata(t *testing.T) {
 	cache.SetActionDescription("internal/script", "v1", "Mapped action")
 
 	data := &WorkflowData{
-		ActionCache:    cache,
-		ActionResolver: NewActionResolver(cache),
 		ActionPinMappings: map[string]string{
 			"actions/source@v1": "internal/script@v1",
 		},
 	}
 	config := &SafeOutputActionConfig{Uses: "actions/source@v1"}
+	compiler := NewCompiler()
+	compiler.actionCache = cache
+	compiler.actionResolver = NewActionResolver(cache)
 
-	err := NewCompiler().fetchAndParseActionYAML("mapped-tool", config, "workflow.md", data)
+	err := compiler.fetchAndParseActionYAML("mapped-tool", config, "workflow.md", data)
 	require.NoError(t, err)
 	assert.Equal(t, "internal/script@"+targetSHA+" # v1 "+exactPinMappingMarker, config.ResolvedRef)
 	assert.Equal(t, targetInputs, config.Inputs)

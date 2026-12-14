@@ -21,6 +21,7 @@ The change must preserve behavior. Compiled workflow output, existing error mess
 4. Add one compiler adapter and call its resolve function directly from the orchestrator. The pre-activation job and permission builders read resolved skip conditions through plain adapter helpers. Do not add a generic registration list or plugin table.
 5. Keep import merging unchanged in this PR. The slice uses the values the import resolver already merges. A follow-up issue will move import merging into the slice and document the complete pattern.
 6. Leave `skip-if-decision` unchanged, because it works through a separate agent-side mechanism.
+7. As each migration finishes, remove its compatibility field so the slice is the only source of truth. When extending a resolved config that may be shared by shallow workflow-data copies, copy the affected state before updating it. For example, sandbox mount and gateway default helpers return a new config rather than mutating the caller's config.
 
 ## Alternatives Considered
 

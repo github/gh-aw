@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/checkout"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
 	"github.com/stretchr/testify/require"
 )
 
@@ -91,13 +93,19 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 	t.Setenv("GH_AW_ACTION_MODE", "dev")
 	dir := t.TempDir()
 	data := []*WorkflowData{{
-		WorkflowID:         "test",
-		Command:            []string{"test"},
-		CommandEvents:      []string{"issue_comment"},
-		CommandCentralized: true,
-		Tools:              map[string]any{"work-queue": map[string]any{"issues": true}},
-		CheckoutConfigs:    []*CheckoutConfig{{Repository: "my-org/target-repo", Current: true}},
-		SafeOutputs:        &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
+		WorkflowID: "test",
+		Slices: FeatureSlices{
+			Commands: commands.Config{
+				Slash: commands.SlashConfig{
+					Names:       []string{"test"},
+					Events:      []string{"issue_comment"},
+					Centralized: true,
+				},
+			},
+			WorkQueue: mustDecodeWorkQueueTest(t, map[string]any{"issues": true}),
+			Checkout:  checkout.Resolved{Entries: []*CheckoutConfig{{Repository: "my-org/target-repo", Current: true}}},
+		},
+		SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 	}}
 	paths := []string{
 		"agentics-maintenance.yml",
@@ -126,8 +134,18 @@ func TestCompanionWorkflowLockFileLogo(t *testing.T) {
 				RepoConfig:       config,
 				NoLogo:           tt.noLogo,
 			}))
-			require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), data, dir, config, tt.noLogo))
-			require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), data, dir, config, tt.noLogo))
+			require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), GenerateCentralSlashCommandWorkflowOptions{
+				WorkflowDataList: data,
+				WorkflowDir:      dir,
+				RepoConfig:       config,
+				NoLogo:           tt.noLogo,
+			}))
+			require.NoError(t, GenerateWorkQueueEventWorkflow(context.Background(), GenerateWorkQueueEventWorkflowOptions{
+				WorkflowDataList: data,
+				WorkflowDir:      dir,
+				RepoConfig:       config,
+				NoLogo:           tt.noLogo,
+			}))
 			for _, path := range paths {
 				content, err := os.ReadFile(filepath.Join(dir, path))
 				require.NoError(t, err)

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -17,6 +18,97 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestBoundedBufferEnforcesLimit(t *testing.T) {
+	t.Run("accepts writes that fill the limit exactly", func(t *testing.T) {
+		buf := &boundedBuffer{limit: 8}
+		n, err := buf.Write([]byte("12345678"))
+		require.NoError(t, err, "a write that exactly fills the limit should succeed")
+		require.Equal(t, 8, n, "all bytes should be accepted")
+		require.Equal(t, "12345678", buf.buf.String(), "all accepted bytes should be retained")
+		require.False(t, buf.overflowed, "an exact fit should not be reported as overflow")
+	})
+
+	t.Run("fails writes past the limit and retains only the prefix", func(t *testing.T) {
+		buf := &boundedBuffer{limit: 4}
+		n, err := buf.Write([]byte("abcdefgh"))
+		require.ErrorIs(t, err, errSourceCommandOutputTooLarge, "a write past the limit should fail")
+		require.Equal(t, 4, n, "only the bytes that fit should be reported as written")
+		require.Equal(t, "abcd", buf.buf.String(), "only the first limit bytes should be retained")
+		require.True(t, buf.overflowed, "overflow should be recorded")
+	})
+
+	t.Run("discards excess without failing when configured", func(t *testing.T) {
+		buf := &boundedBuffer{limit: 4, discardExcess: true}
+		n, err := buf.Write([]byte("abcdefgh"))
+		require.NoError(t, err, "discard mode should never fail a write")
+		require.Equal(t, 8, n, "discard mode should consume the whole write")
+		require.Equal(t, "abcd", buf.buf.String(), "only the first limit bytes should be retained")
+		require.False(t, buf.overflowed, "discard mode should not record overflow")
+	})
+}
+
+func TestSourceCommandStderrBuffer(t *testing.T) {
+	tests := []struct {
+		name   string
+		writes []string
+		want   string
+	}{
+		{"short", []string{"abc"}, "abc"},
+		{"exact", []string{"abcd", "efgh"}, "abcdefgh"},
+		{"one byte over", []string{"abcdefghi"}, "abcd\n... omitting 1 bytes ...\nfghi"},
+		{"wrapped suffix", []string{"abc", "defgh", "ij", "klm"}, "abcd\n... omitting 5 bytes ...\njklm"},
+		{"large write after wrap", []string{"abcdefghi", "j", "klmnopqrst"}, "abcd\n... omitting 12 bytes ...\nqrst"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			buf := &sourceCommandStderrBuffer{limit: 4}
+			for _, text := range tt.writes {
+				n, err := buf.Write([]byte(text))
+				require.NoError(t, err)
+				require.Equal(t, len(text), n)
+			}
+			require.Equal(t, tt.want, string(buf.Bytes()))
+		})
+	}
+}
+
+func TestRunSourceCommandOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell to produce command output")
+	}
+
+	t.Run("returns stdout within the limit", func(t *testing.T) {
+		output, err := runSourceCommandOutput(exec.Command("sh", "-c", "printf hello"), 16)
+		require.NoError(t, err, "a command within the limit should succeed")
+		require.Equal(t, "hello", string(output), "stdout should be returned unchanged")
+	})
+
+	t.Run("stops a command whose stdout exceeds the limit", func(t *testing.T) {
+		// head exits once its pipe is closed, so this returns without reading the full 1 MiB.
+		output, err := runSourceCommandOutput(exec.Command("sh", "-c", "head -c 1048576 /dev/zero"), 1024)
+		require.ErrorIs(t, err, errSourceCommandOutputTooLarge, "oversized stdout should fail the command")
+		require.Nil(t, output, "oversized stdout should not be returned")
+	})
+
+	t.Run("retains stderr so authentication failures are still detected", func(t *testing.T) {
+		_, err := runSourceCommandOutput(exec.Command("sh", "-c", "echo 'fatal: Authentication failed' >&2; exit 128"), 16)
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, err, &exitErr, "a failing command should return an ExitError")
+		require.True(t, isSourceAuthenticationError(string(exitErr.Stderr)), "stderr should keep the authentication failure text")
+	})
+
+	t.Run("retains authentication failures after long stderr", func(t *testing.T) {
+		cmd := exec.Command("sh", "-c", "printf 'diagnostic start\\n' >&2; head -c 70000 /dev/zero >&2; printf '\\nfatal: Authentication failed\\n' >&2; exit 128")
+		_, err := runSourceCommandOutput(cmd, 16)
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, err, &exitErr)
+		require.True(t, strings.HasPrefix(string(exitErr.Stderr), "diagnostic start\n"))
+		require.Contains(t, string(exitErr.Stderr), "... omitting ")
+		require.True(t, isSourceAuthenticationError(string(exitErr.Stderr)))
+		require.Less(t, len(exitErr.Stderr), 2*maxSourceCommandStderrBytes+100)
+	})
+}
 
 func TestSourceCommandContextClone(t *testing.T) {
 	ctx := context.Background()

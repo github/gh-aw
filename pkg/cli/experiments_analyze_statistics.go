@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/typeutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/evals"
 	"gonum.org/v1/gonum/stat/distuv"
 )
 
@@ -217,13 +218,13 @@ type MetricEvalResults struct {
 func computeExperimentAnalysisWithObservationBundle(
 	exp ExperimentVariantStats,
 	cfg *workflow.ExperimentConfig,
-	evals *workflow.EvalsConfig,
+	evalsCfg evals.Config,
 	metricEvalResults map[string]MetricEvalResults,
 	graderObservations *graderMetricObservationSet,
 	guardrailObservations map[string]*graderMetricObservationSet,
 ) ExperimentAnalysis {
 	experimentsStatsLog.Printf("Computing analysis for experiment %q: %d variant(s), %d total runs", exp.Name, len(exp.Variants), exp.Total)
-	a := newExperimentAnalysis(exp, cfg, evals, metricEvalResults)
+	a := newExperimentAnalysis(exp, cfg, evalsCfg, metricEvalResults)
 	if len(exp.Variants) < 2 && graderObservations == nil {
 		experimentsStatsLog.Printf("Experiment %q has fewer than 2 variants; skipping analysis", exp.Name)
 		a.IsBalanced = true
@@ -307,7 +308,7 @@ func computeOutcomeSecondaryMetricAnalyses(
 func newExperimentAnalysis(
 	exp ExperimentVariantStats,
 	cfg *workflow.ExperimentConfig,
-	evals *workflow.EvalsConfig,
+	evalsCfg evals.Config,
 	metricEvalResults map[string]MetricEvalResults,
 ) ExperimentAnalysis {
 	a := ExperimentAnalysis{
@@ -347,7 +348,7 @@ func newExperimentAnalysis(
 	a.Metric = cfg.Metric
 	evalID, isEval := workflow.ParseExperimentMetricEvalReference(cfg.Metric)
 	if isEval && evalID != "" {
-		a.MetricQuestion = findEvalQuestion(evals, evalID)
+		a.MetricQuestion = evalsCfg.FindQuestion(evalID)
 		if summary, ok := metricEvalResults[evalID]; ok {
 			a.MetricEvalResults = &summary
 		}
@@ -464,18 +465,6 @@ func evaluateGuardrailThreshold(value float64, threshold, direction string) (boo
 	default:
 		return false, false
 	}
-}
-
-func findEvalQuestion(evals *workflow.EvalsConfig, evalID string) string {
-	if evals == nil {
-		return ""
-	}
-	for _, question := range evals.Questions {
-		if question.ID == evalID {
-			return question.Question
-		}
-	}
-	return ""
 }
 
 // experimentVariantCounts returns the observed run counts for a named experiment,

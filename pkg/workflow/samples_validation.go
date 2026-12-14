@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/syncutil"
@@ -21,7 +22,7 @@ var sampleRuntimeExpressionPattern = actionslanguageservice.Pattern{}
 // sampleRuntimeExpressionPlaceholder is the sentinel substituted for any
 // sample value that contains a `${{ ... }}` GitHub Actions expression, used
 // for compile-time schema validation only. It is chosen to satisfy every
-// pattern currently declared in pkg/workflow/js/safe_outputs_tools.json that
+// pattern currently declared in actions/setup/js/safe_outputs_tools.json that
 // accepts an `aw_`-prefixed temporary id (3-12 chars after the prefix).
 const sampleRuntimeExpressionPlaceholder = "aw_sample"
 
@@ -71,7 +72,7 @@ func getCompiledToolSchemas() (map[string]toolSchemaEntry, error) {
 			Name        string          `json:"name"`
 			InputSchema json.RawMessage `json:"inputSchema"`
 		}
-		if err := json.Unmarshal([]byte(safeOutputsToolsJSONContent), &tools); err != nil {
+		if err := json.Unmarshal([]byte(setup.SafeOutputsTools), &tools); err != nil {
 			return nil, fmt.Errorf("failed to parse safe_outputs_tools.json for samples validation: %w", err)
 		}
 
@@ -205,6 +206,9 @@ func validateSafeOutputsSamples(config *SafeOutputsConfig) error {
 // non-nil safe-output config at SafeOutputsConfig.<fieldName>, or nil if the
 // field is unset or the struct does not embed BaseSafeOutputConfig.
 func extractBaseSafeOutputConfig(config *SafeOutputsConfig, fieldName string) *BaseSafeOutputConfig {
+	if binding := typedSafeOutputFields[fieldName]; binding != nil {
+		return binding.base(config)
+	}
 	field, ok := safeOutputPointerFieldValue(config, fieldName)
 	if !ok || field.IsNil() {
 		return nil
@@ -236,7 +240,8 @@ func validateSamplesForTool(toolName string, samples []map[string]any) error {
 			samplesValidationLog.Printf("Deferring sample validation for dynamic tool %q to runtime", toolName)
 			return nil
 		}
-		return fmt.Errorf("samples: no MCP tool schema found for %q (yaml key %q). Available tools come from pkg/workflow/js/safe_outputs_tools.json", toolName, toolDisplayKey(toolName))
+		return fmt.Errorf("samples: no MCP tool schema found for %q (yaml key %q). Available tools come from actions/setup/js/safe_outputs_tools.json", toolName, toolDisplayKey(toolName))
+
 	}
 	displayKey := toolDisplayKey(toolName)
 	return validateSamplesAgainstSchema(displayKey, samples, entry, sampleSidecarFields[toolName])

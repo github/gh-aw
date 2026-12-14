@@ -1,0 +1,17 @@
+{
+  "id": "go-dependencies",
+  "title": "Go dependencies",
+  "extractor": "go-dependencies",
+  "renderer": "dependencies",
+  "presentation": {
+    "versionAttributes": [
+      "version",
+      "replace",
+      "go",
+      "toolchain"
+    ]
+  },
+  "relevance": [
+    "go.mod"
+  ]
+}

@@ -18,50 +18,54 @@ const sbomEntryHeader = "# gh-aw-sbom-entry: "
 // WithSBOMMetadata records allowlisted effective compiler dependencies only when
 // SBOM export is requested. No environment, headers, or arbitrary arguments are
 // copied. The resulting exact lock is sufficient for historical regeneration.
-func WithSBOMMetadata(lock []byte, data *WorkflowData) ([]byte, error) {
-	if data == nil {
+func WithSBOMMetadata(lock []byte, data *WorkflowData, result *CompileResult) ([]byte, error) {
+	if data == nil && result == nil {
 		return lock, nil
 	}
 	input := bom.Input{}
-	for _, spec := range data.ImportedFiles {
-		input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "import", "file"))
-	}
-	for _, spec := range data.IncludedFiles {
-		input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "include", "file"))
-	}
-	for _, spec := range data.RepositoryImports {
-		input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "repository-import", "file"))
-	}
-	if data.AgentImportSpec != "" {
-		input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(data.AgentImportSpec), "agent-import", "file"))
-	}
-	if data.CompiledVersion != "" {
-		input.Entries = append(input.Entries, bom.Entry{
-			Type: "application", Name: "gh-aw", Version: data.CompiledVersion, Kind: "compiler", State: "declared",
-		})
-	}
-	for _, requirement := range data.CachedRuntimeRequirements {
-		if requirement.Runtime == nil {
-			continue
+	if data != nil {
+		for _, spec := range data.ImportedFiles {
+			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "import", "file"))
 		}
-		version := requirement.Version
-		if version == "" {
-			version = requirement.Runtime.DefaultVersion
+		for _, spec := range data.IncludedFiles {
+			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "include", "file"))
 		}
-		input.Entries = append(input.Entries, bom.Entry{
-			Type: "platform", Name: requirement.Runtime.ID, Version: version, Kind: "runtime", State: sbomVersionState(version),
-		})
+		for _, spec := range data.RepositoryImports {
+			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(spec), "repository-import", "file"))
+		}
+		if data.AgentImportSpec != "" {
+			input.Entries = append(input.Entries, sbomReference(sbomLogicalImport(data.AgentImportSpec), "agent-import", "file"))
+		}
+		for _, source := range []map[string]any{data.Tools, data.ResolvedMCPServers} {
+			for name, raw := range source {
+				config, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
+				if nested, ok := config["mcp"].(map[string]any); ok {
+					config = nested
+				}
+				collectSBOMMCPMetadata(&input, name, config)
+			}
+		}
 	}
-	for _, source := range []map[string]any{data.Tools, data.ResolvedMCPServers} {
-		for name, raw := range source {
-			config, ok := raw.(map[string]any)
-			if !ok {
+	if result != nil {
+		if result.CompiledVersion != "" {
+			input.Entries = append(input.Entries, bom.Entry{
+				Type: "application", Name: "gh-aw", Version: result.CompiledVersion, Kind: "compiler", State: "declared",
+			})
+		}
+		for _, requirement := range result.RuntimeRequirements {
+			if requirement.Runtime == nil {
 				continue
 			}
-			if nested, ok := config["mcp"].(map[string]any); ok {
-				config = nested
+			version := requirement.Version
+			if version == "" {
+				version = requirement.Runtime.DefaultVersion
 			}
-			collectSBOMMCPMetadata(&input, name, config)
+			input.Entries = append(input.Entries, bom.Entry{
+				Type: "platform", Name: requirement.Runtime.ID, Version: version, Kind: "runtime", State: sbomVersionState(version),
+			})
 		}
 	}
 	var headers []string

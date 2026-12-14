@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -66,35 +65,38 @@ func isCopilotSetupStepsFile(filePath string) bool {
 	return strings.EqualFold(base, "copilot-setup-steps.yml") || strings.EqualFold(base, "copilot-setup-steps.yaml")
 }
 
-func processYAMLWorkflowImportWithSourceVersions(filePath string) (jobs string, services string, sourceVersions map[string]string, err error) {
+func processYAMLWorkflowImportWithSourceVersions(filePath string) (ImportedYAMLWorkflow, map[string]string, error) {
 	yamlImportLog.Printf("Processing YAML workflow import: %s", filePath)
 
 	content, err := readYAMLWorkflowImportFile(filePath)
 	if err != nil {
-		return "", "", nil, err
+		return ImportedYAMLWorkflow{}, nil, err
 	}
 
 	workflow, err := parseAndValidateYAMLWorkflowImport(filePath, content)
 	if err != nil {
-		return "", "", nil, err
+		return ImportedYAMLWorkflow{}, nil, err
 	}
-	sourceVersions = ActionPinSourceVersions(content)
+	sourceVersions := ActionPinSourceVersions(content)
 
 	if isCopilotSetupStepsFile(filePath) {
 		yamlImportLog.Printf("Detected copilot-setup-steps.yml - extracting steps from setup job")
-		stepsYAML, err := extractStepsFromCopilotSetup(workflow)
+		steps, err := extractCopilotSetupSteps(workflow)
 		if err != nil {
-			return "", "", nil, fmt.Errorf("failed to extract steps from copilot-setup-steps.yml: %w", err)
+			return ImportedYAMLWorkflow{}, nil, fmt.Errorf("failed to extract steps from copilot-setup-steps.yml: %w", err)
 		}
-		return stepsYAML, "", sourceVersions, nil
+		return ImportedYAMLWorkflow{
+			IsCopilotSetupSteps: true,
+			SetupSteps:          steps,
+		}, sourceVersions, nil
 	}
 
-	jobsJSON, jobsMap, err := extractJobsJSON(workflow)
-	if err != nil {
-		return "", "", nil, err
-	}
-	servicesJSON := extractServicesJSONFromJobs(jobsMap)
-	return jobsJSON, servicesJSON, sourceVersions, nil
+	jobsMap := extractJobsMap(workflow)
+	servicesMap := extractServicesFromJobs(jobsMap)
+	return ImportedYAMLWorkflow{
+		Jobs:     jobsMap,
+		Services: servicesMap,
+	}, sourceVersions, nil
 }
 
 func readYAMLWorkflowImportFile(filePath string) ([]byte, error) {
@@ -137,26 +139,22 @@ func validateWorkflowShape(filePath string, workflow map[string]any) error {
 	return nil
 }
 
-func extractJobsJSON(workflow map[string]any) (string, map[string]any, error) {
+func extractJobsMap(workflow map[string]any) map[string]any {
 	jobsValue, ok := workflow["jobs"]
 	if !ok {
-		return "", nil, nil
+		return nil
 	}
 	jobsMap, ok := jobsValue.(map[string]any)
-	if !ok {
-		return "", nil, nil
-	}
-	jobsBytes, err := json.Marshal(jobsMap)
-	if err != nil {
-		return "", nil, fmt.Errorf("failed to marshal jobs to JSON: %w", err)
+	if !ok || len(jobsMap) == 0 {
+		return nil
 	}
 	yamlImportLog.Printf("Extracted %d jobs from YAML workflow", len(jobsMap))
-	return string(jobsBytes), jobsMap, nil
+	return jobsMap
 }
 
-func extractServicesJSONFromJobs(jobsMap map[string]any) string {
+func extractServicesFromJobs(jobsMap map[string]any) map[string]any {
 	if len(jobsMap) == 0 {
-		return ""
+		return nil
 	}
 	allServices := make(map[string]any)
 	for jobName, jobValue := range jobsMap {
@@ -179,52 +177,46 @@ func extractServicesJSONFromJobs(jobsMap map[string]any) string {
 		}
 	}
 	if len(allServices) == 0 {
-		return ""
-	}
-	servicesBytes, err := json.Marshal(allServices)
-	if err != nil {
-		yamlImportLog.Printf("Failed to marshal services to JSON: %v", err)
-		return ""
+		return nil
 	}
 	yamlImportLog.Printf("Extracted %d services from YAML workflow", len(allServices))
-	return string(servicesBytes)
+	return allServices
 }
 
-// extractStepsFromCopilotSetup extracts steps from the copilot-setup-steps job
-// Returns the steps in YAML array format for merging into the agent job
-// Ensures a checkout step is always included at the beginning
-func extractStepsFromCopilotSetup(workflow map[string]any) (string, error) {
+// extractCopilotSetupSteps extracts steps from the copilot-setup-steps job
+// with actions/checkout steps stripped.
+func extractCopilotSetupSteps(workflow map[string]any) ([]any, error) {
 	jobsValue, ok := workflow["jobs"]
 	if !ok {
-		return "", errors.New("no jobs found in copilot-setup-steps.yml")
+		return nil, errors.New("no jobs found in copilot-setup-steps.yml")
 	}
 
 	jobsMap, ok := jobsValue.(map[string]any)
 	if !ok {
-		return "", errors.New("jobs field is not a map in copilot-setup-steps.yml")
+		return nil, errors.New("jobs field is not a map in copilot-setup-steps.yml")
 	}
 
 	// Look for the copilot-setup-steps job
 	setupJob, ok := jobsMap["copilot-setup-steps"]
 	if !ok {
-		return "", errors.New("copilot-setup-steps job not found in copilot-setup-steps.yml")
+		return nil, errors.New("copilot-setup-steps job not found in copilot-setup-steps.yml")
 	}
 
 	setupJobMap, ok := setupJob.(map[string]any)
 	if !ok {
-		return "", errors.New("copilot-setup-steps job is not a map")
+		return nil, errors.New("copilot-setup-steps job is not a map")
 	}
 
 	// Extract steps from the job
 	stepsValue, ok := setupJobMap["steps"]
 	if !ok {
-		return "", errors.New("no steps found in copilot-setup-steps job")
+		return nil, errors.New("no steps found in copilot-setup-steps job")
 	}
 
 	// Verify steps is actually a list
 	stepsSlice, ok := stepsValue.([]any)
 	if !ok {
-		return "", errors.New("steps field is not a list in copilot-setup-steps job")
+		return nil, errors.New("steps field is not a list in copilot-setup-steps job")
 	}
 
 	// Strip checkout steps from the imported copilot-setup-steps. The compiler
@@ -233,16 +225,8 @@ func extractStepsFromCopilotSetup(workflow map[string]any) (string, error) {
 	// redundant and can introduce artipacked findings when the same job uploads
 	// artifacts.
 	stepsSlice = stripCheckoutSteps(stepsSlice)
-
-	// Marshal steps array directly to YAML format (without "steps:" wrapper)
-	// This matches the format expected by the compiler which unmarshals into []any
-	stepsYAML, err := yaml.Marshal(stepsSlice)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal steps to YAML: %w", err)
-	}
-
-	yamlImportLog.Printf("Extracted steps from copilot-setup-steps job (YAML array format) with checkout steps stripped")
-	return string(stepsYAML), nil
+	yamlImportLog.Printf("Extracted %d steps from copilot-setup-steps job with checkout steps stripped", len(stepsSlice))
+	return stepsSlice, nil
 }
 
 // stripCheckoutSteps removes any actions/checkout steps from the imported

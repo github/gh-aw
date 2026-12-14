@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -67,12 +68,12 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: string(constants.AWFChrootConfigMinVersion),
 					},
-				},
+				}},
 			},
 		}
 
@@ -102,12 +103,12 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
 			WorkflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
 						Enabled: true,
 						Version: "v0.27.0",
 					},
-				},
+				}},
 			},
 		}
 		command := BuildAWFCommand(config)
@@ -173,10 +174,9 @@ func TestBuildAWFImageTagWithDigests(t *testing.T) {
 			buildToolsImage+"@sha256:1111111111111111111111111111111111111111111111111111111111111111",
 		)
 		workflowData := &WorkflowData{
-			RunnerConfig: &RunnerConfig{Topology: RunnerTopologyArcDind},
-			ActionCache:  cache,
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 		}
-		tag := buildAWFImageTagWithDigests(imageTag, workflowData)
+		tag := buildAWFImageTagWithDigestsWithCache(imageTag, workflowData, cache)
 
 		assert.Contains(t, tag, "build-tools=sha256:", "should include build-tools digest metadata for arc-dind topology")
 	})
@@ -196,9 +196,9 @@ func TestBuildAWFArgs_ImageTagIncludesDigests(t *testing.T) {
 		AllowedDomains: "github.com",
 		WorkflowData: &WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.DefaultFirewallVersion)},
-			},
+			}},
 		},
 	}
 
@@ -227,10 +227,9 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 			Name:            "Test",
 			AI:              "copilot",
 			MarkdownContent: "test",
-			RunnerConfig:    &RunnerConfig{Topology: RunnerTopologyArcDind},
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{ID: "awf"},
-			},
+			}},
 		},
 	}
 

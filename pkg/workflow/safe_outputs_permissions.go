@@ -245,7 +245,7 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 // for both job permissions and per-handler GitHub App tokens.
 func computeSafeOutputHandlerPermissions(safeOutputs *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *Permissions {
 	permissions := handler.PermissionBuilder(safeOutputs)
-	if permissions != nil || !hasSafeOutputFieldSet(safeOutputs, handler.StructField) {
+	if handler.typed != nil || permissions != nil || !hasSafeOutputFieldSet(safeOutputs, handler.StructField) {
 		return permissions
 	}
 
@@ -253,7 +253,7 @@ func computeSafeOutputHandlerPermissions(safeOutputs *SafeOutputsConfig, handler
 	switch handler.Key {
 	case "close-issue", "create-issue", "link-sub-issue", "replace-label", "assign-milestone", "set-issue-status":
 		permissions.Set(PermissionIssues, PermissionRead)
-	case "close-pull-request", "resolve-pull-request-review-thread", "mark-pull-request-as-ready-for-review",
+	case "close-pull-request", "resolve-pull-request-review-thread",
 		"create-pull-request-review-comment", "submit-pull-request-review":
 		permissions.Set(PermissionPullRequests, PermissionRead)
 	case "close-discussion", "create-discussion":
@@ -282,7 +282,7 @@ func computeSafeOutputHandlerPermissions(safeOutputs *SafeOutputsConfig, handler
 		"update-pull-request", "assign-to-agent", "assign-to-user", "unassign-from-user",
 		"add-reviewer", "create-pull-request-review-comment",
 		"reply-to-pull-request-review-comment", "dismiss-pull-request-review",
-		"mark-pull-request-as-ready-for-review", "resolve-pull-request-review-thread",
+		"resolve-pull-request-review-thread",
 		"submit-pull-request-review", "set-issue-type", "set-issue-status", "set-issue-field":
 		field, _ := safeOutputPointerFieldValue(safeOutputs, handler.StructField)
 		config := field.Elem()

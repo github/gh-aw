@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -102,10 +103,12 @@ func TestArtifactRetentionMatchesOnlyMappedMirrorRef(t *testing.T) {
 	cache.Set("internal/actions", "upload", sha)
 	data := &WorkflowData{
 		ActionPinMappings: config.ActionPins,
-		ActionCache:       cache,
-		ActionResolver:    NewActionResolver(cache),
 	}
-	resolved, err := resolvedArtifactRetentionConfig(config, data)
+	pins := actionPinServices{
+		cache:    cache,
+		resolver: NewActionResolver(cache),
+	}
+	resolved, err := resolvedArtifactRetentionConfigWithPins(config, data, pins)
 	require.NoError(t, err)
 	assert.Equal(t, "internal/actions@upload", config.ActionPins["actions/upload-artifact@v4"], "do not mutate repository config")
 	assert.Equal(t, "internal/actions@"+sha, resolved.ActionPins["actions/upload-artifact@v4"])
@@ -345,12 +348,12 @@ Test retention.
 }
 
 func TestMaintenanceArtifactRetention(t *testing.T) {
-	ledger, err := parseLedgerToolConfig(map[string]any{"findings": map[string]any{}})
+	ledger, err := testDecodeLedger(map[string]any{"findings": map[string]any{}})
 	require.NoError(t, err)
 	for _, config := range []*RepoConfig{nil, {ArtifactRetentionDays: new(TemplatableInt32("7"))}} {
 		dir := t.TempDir()
 		require.NoError(t, GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
-			WorkflowDataList: []*WorkflowData{{Name: "test", WorkflowID: "test", LedgerConfig: ledger}},
+			WorkflowDataList: []*WorkflowData{{Name: "test", WorkflowID: "test", Slices: FeatureSlices{Memory: memory.Config{Ledger: ledger}}}},
 			WorkflowDir:      dir,
 			Version:          "v1.0.0",
 			ActionMode:       ActionModeDev,

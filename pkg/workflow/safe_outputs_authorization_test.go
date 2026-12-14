@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/require"
 )
 
@@ -374,6 +375,30 @@ func TestSafeOutputAuthorizationImportCannotOverrideAuthority(t *testing.T) {
 	}
 }
 
+func TestSafeOutputAuthorizationApprovalOverride(t *testing.T) {
+	c := NewCompiler()
+	raw := map[string]any{"approve-workflow-run": map[string]any{"max": 2, "comment": false}}
+	top := c.extractSafeOutputsConfig(map[string]any{"safe-outputs": raw})
+	importApproval := func(endpoint string) (*SafeOutputsConfig, error) {
+		imported, err := json.Marshal(map[string]any{
+			"approve-workflow-run": map[string]any{"authorization": authorizationTestAuthority(endpoint), "max": 5, "staged": true},
+		})
+		require.NoError(t, err)
+		return c.MergeSafeOutputs(top, []string{string(imported)}, raw)
+	}
+	merged, err := importApproval("https://authority.example/a")
+	require.NoError(t, err)
+	require.NoError(t, resolveSafeOutputAuthorizations(merged))
+	require.Equal(t, "https://authority.example/a", merged.AuthorizationRequirements["approve_workflow_run"].Endpoint)
+	require.Equal(t, 2, templatableIntValue(merged.ApproveWorkflowRun.Max))
+	require.False(t, merged.ApproveWorkflowRun.Comment)
+	require.True(t, safeOutputsAnyAuthorizationNeedsOIDC(merged))
+
+	top = merged
+	_, err = importApproval("https://different.example/a")
+	require.ErrorContains(t, err, `conflicting authorization authorities for safe-output "approve-workflow-run"`)
+}
+
 func TestSafeOutputAuthorizationCustomJobBoundary(t *testing.T) {
 	for _, staged := range []bool{false, true} {
 		c := NewCompiler()
@@ -430,7 +455,7 @@ func TestSafeOutputAuthorizationPreparedClaimAdapters(t *testing.T) {
 					"mode": "prepared", "effect-type": "update_issue", "target-repo": "owner/repo",
 				}},
 			})
-			data := &WorkflowData{SafeOutputs: config, Tools: map[string]any{"work-queue": map[string]any{"worker": true}}}
+			data := &WorkflowData{SafeOutputs: config, Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}}
 			require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 			require.Equal(t, config.AuthorizationCoverage["custom"], config.AuthorizationCoverage["custom:prepare_claim_adapter"])
 			configuration, err := json.Marshal(config.ClaimAdapters["custom"])
@@ -472,9 +497,14 @@ func TestSafeOutputAuthorizationInjectedMemoryCoverage(t *testing.T) {
 			"staged":        staged,
 		})
 		data := &WorkflowData{
-			SafeOutputs: config, CommentMemoryConfig: &CommentMemoryConfig{},
-			RepoMemoryConfig: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes", Ledger: &RepoMemoryLedgerConfig{}}}},
-			LedgerConfig:     &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "events", Compaction: &LedgerCompactionConfig{}}}},
+			SafeOutputs: config,
+			Slices: FeatureSlices{
+				Memory: memory.Config{
+					Comment: &CommentMemoryConfig{},
+					Repo:    &RepoMemoryConfig{Memories: []RepoMemoryEntry{{ID: "notes", Ledger: &RepoMemoryLedgerConfig{}}}},
+					Ledger:  &LedgerToolConfig{Ledgers: []LedgerConfig{{Name: "events", Compaction: &LedgerCompactionConfig{}}}},
+				},
+			},
 		}
 		require.NoError(t, resolveWorkflowSafeOutputAuthorizations(data))
 		for _, name := range []string{commentMemoryHandlerKey, ledgerMutationHandlerKey, "ledger_append", ledgerRequestCompactionHandlerKey} {
@@ -491,11 +521,13 @@ func TestSafeOutputAuthorizationInjectedMemoryCoverage(t *testing.T) {
 	config := authorizationTestConfig(t, map[string]any{"authorization": authorizationTestAuthority("https://authority.example/a")})
 	config.IDToken = &none
 	require.ErrorContains(t, resolveWorkflowSafeOutputAuthorizations(&WorkflowData{
-		SafeOutputs: config, CommentMemoryConfig: &CommentMemoryConfig{},
+		SafeOutputs: config,
+		Slices:      FeatureSlices{Memory: memory.Config{Comment: &CommentMemoryConfig{}}},
 	}), "requires id-token: write")
-	staged := TemplatableBool("true")
+	staged := "true"
 	require.NoError(t, resolveWorkflowSafeOutputAuthorizations(&WorkflowData{
-		SafeOutputs: config, CommentMemoryConfig: &CommentMemoryConfig{BaseSafeOutputConfig: BaseSafeOutputConfig{Staged: &staged}},
+		SafeOutputs: config,
+		Slices:      FeatureSlices{Memory: memory.Config{Comment: &CommentMemoryConfig{Staged: &staged}}},
 	}))
 	require.False(t, safeOutputsAuthorizationNeedsOIDC(config))
 }

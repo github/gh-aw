@@ -32,6 +32,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -236,9 +237,9 @@ func TestGetExecutionSteps_NoLiteralHomeRunner(t *testing.T) {
 			name: "with firewall (sandbox) mode",
 			wd: &WorkflowData{
 				Name: "with-firewall",
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				},
+				}},
 				Tools: map[string]any{"github": map[string]any{}},
 			},
 		},
@@ -384,15 +385,12 @@ func TestArcDind_ProducerConsumerHomeParity(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		RunnerConfig: &RunnerConfig{
-			Topology: RunnerTopologyArcDind,
-		},
-		Tools: map[string]any{"github": map[string]any{}},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 			},
-		},
+		}},
+		Tools: map[string]any{"github": map[string]any{}},
 	}
 
 	// --- Producer: "Start MCP Gateway" step ---

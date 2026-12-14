@@ -158,16 +158,12 @@ func validateDispatchWorkQueueTarget(data *WorkflowData, workflowName string, fi
 	if !isWorkQueueEnabled(data) || !fileResult.mdExists {
 		return nil
 	}
-	queueEnabled, err := mdHasWorkQueueTools(fileResult.mdPath, caches...)
+	queueEnabled, worker, err := mdWorkQueueDeclaration(fileResult.mdPath, caches...)
 	if err != nil {
 		return fmt.Errorf("dispatch-workflow: failed to inspect work-queue configuration for workflow '%s': %w", workflowName, err)
 	}
 	if !queueEnabled {
 		return nil
-	}
-	worker, err := mdHasWorkQueueWorker(fileResult.mdPath, caches...)
-	if err != nil {
-		return fmt.Errorf("dispatch-workflow: failed to inspect worker declaration for workflow '%s': %w", workflowName, err)
 	}
 	if !worker {
 		return fmt.Errorf("dispatch-workflow: workflow '%s' enables work-queue claims but is not declared as a worker; set tools.work-queue.worker: true", workflowName)

@@ -38,11 +38,41 @@ import (
 var compileWorkflowProcessorLog = logger.New("cli:compile_workflow_processor")
 
 func appendValidationErrors(dst []ValidationIssue, errorType string, err error) []ValidationIssue {
+	if payloads := workflow.ConnectorRemediationPayloads(err); len(payloads) != 0 {
+		return appendConnectorRemediationIssues(dst, errorType, err, payloads)
+	}
 	for _, message := range workflow.ExpandErrorMessages(err) {
 		dst = append(dst, ValidationIssue{
 			Type:    errorType,
 			Message: message,
 		})
+	}
+	return dst
+}
+
+// appendConnectorRemediationIssues emits one located issue per schema
+// violation so JSON consumers need not parse the rendered message.
+func appendConnectorRemediationIssues(dst []ValidationIssue, errorType string, err error, payloads []workflow.ConnectorRemediationMetadata) []ValidationIssue {
+	var configErr *workflow.ConnectorTriggerConfigError
+	file := ""
+	if errors.As(err, &configErr) {
+		file = configErr.File
+	}
+	for _, payload := range payloads {
+		for _, failure := range payload.Failures {
+			location := ""
+			if failure.Line > 0 {
+				location = fmt.Sprintf(" (line %d, col %d)", failure.Line, failure.Column)
+			}
+			dst = append(dst, ValidationIssue{
+				Type:    errorType,
+				Message: fmt.Sprintf("connector %q trigger %q: %s%s: %s [%s %s; %s]", payload.Connector.Alias, payload.Trigger, failure.Path, location, failure.Message, failure.Keyword, failure.SchemaPath, failure.ID),
+				RuleID:  workflow.ConnectorTriggerConfigRuleID,
+				Line:    failure.Line,
+				Column:  failure.Column,
+				File:    file,
+			})
+		}
 	}
 	return dst
 }
@@ -145,6 +175,7 @@ func compileWorkflowFile(
 		// The error is stored in ValidationResult for JSON output and summary display
 		result.validationResult.Valid = false
 		result.validationResult.Errors = appendValidationErrors(result.validationResult.Errors, "parse_error", err)
+		result.validationResult.ConnectorRemediation = workflow.ConnectorRemediationPayloads(err)
 		return result
 	}
 	result.workflowData = workflowData
@@ -153,7 +184,7 @@ func compileWorkflowFile(
 
 	// Compile the workflow
 	// Per-file actionlint is always disabled here; actionlint runs in batch after all files are compiled.
-	if err := CompileWorkflowDataWithValidation(ctx, compiler, workflowData, resolvedFile, CompileValidationOptions{
+	compileResult, err := compileWorkflowDataWithValidation(ctx, compiler, workflowData, resolvedFile, CompileValidationOptions{
 		Verbose:            opts.verbose && !opts.jsonOutput,
 		NoEmit:             opts.noEmit,
 		RunZizmorPerFile:   opts.zizmor && !opts.noEmit,
@@ -161,11 +192,13 @@ func compileWorkflowFile(
 		Strict:             opts.strict,
 		ValidateActionSHAs: opts.validate && !opts.noEmit,
 		FailOnWarnings:     opts.failOnWarnings,
-	}); err != nil {
+	})
+	if err != nil {
 		// Don't print error here - it will be displayed in the compilation summary
 		// The error is stored in ValidationResult for JSON output and summary display
 		result.validationResult.Valid = false
 		result.validationResult.Errors = appendValidationErrors(result.validationResult.Errors, "compilation_error", err)
+		result.validationResult.ConnectorRemediation = workflow.ConnectorRemediationPayloads(err)
 		return result
 	}
 
@@ -178,13 +211,14 @@ func compileWorkflowFile(
 	}
 	result.success = true
 	result.validationResult.workflowData = workflowData
+	result.validationResult.compileResult = compileResult
 	if !opts.noEmit {
 		result.validationResult.CompiledFile = lockFile
 	}
 
 	// Collect labels for JSON output (used by create-labels maintenance operation)
 	result.validationResult.Labels = extractSafeOutputLabels(workflowData)
-	result.validationResult.WebhookSubscriptions = workflowData.WebhookSubscriptions
+	result.validationResult.WebhookSubscriptions = workflowData.Connectors.WebhookSubscriptions
 
 	// Emit a compile-time guard-policy dry-run report in --strict mode.
 	if !opts.jsonOutput {
@@ -252,7 +286,7 @@ func extractSafeOutputLabels(data *workflow.WorkflowData) []string {
 		}
 	}
 
-	for _, l := range data.LabelCommand {
+	for _, l := range data.Slices.Commands.Label.Names {
 		addLabel(l)
 	}
 

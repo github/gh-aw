@@ -43,7 +43,7 @@ func pagerDutyPlans(t *testing.T) (*connectors.Plan, *connectors.Plan) {
 	_, data, _, err := parsePagerDutyWorkflow(t, pagerdutyConnectorImport,
 		"tools:\n  pagerduty: [get-incident]\nsafe-outputs:\n  pagerduty-add-note:\n")
 	require.NoError(t, err)
-	return data.Connectors["pagerduty"].Agent, data.Connectors["pagerduty"].SafeOutputs
+	return data.Connectors.Resolved["pagerduty"].Agent, data.Connectors.Resolved["pagerduty"].SafeOutputs
 }
 
 func pagerDutyRuntime(t *testing.T, phase string, secrets *int, transport pagerDutyTransport) connectors.Runtime {
@@ -235,7 +235,7 @@ func TestPagerDutyConnectorResponseEvidence(t *testing.T) {
 	_, data, _, err := parsePagerDutyWorkflow(t, imports,
 		"tools:\n  pagerduty: [get-incident]\nsafe-outputs:\n  pagerduty-add-note:\n")
 	require.NoError(t, err)
-	read, write := data.Connectors["pagerduty"].Agent, data.Connectors["pagerduty"].SafeOutputs
+	read, write := data.Connectors.Resolved["pagerduty"].Agent, data.Connectors.Resolved["pagerduty"].SafeOutputs
 	for _, test := range []struct {
 		name, fixture, from, to string
 		plan                    *connectors.Plan

@@ -9,6 +9,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 )
 
 var cacheIntegrityLog = logger.New("workflow:cache_integrity")
@@ -167,7 +168,7 @@ func computeIntegrityCacheKey(cache CacheMemoryEntry, githubConfig *GitHubToolCo
 
 	// If a custom key was explicitly set, prefix it with the integrity/policy namespace
 	// to prevent cross-integrity or cross-policy cache sharing.
-	if cache.Key != "" && cache.Key != generateDefaultCacheKey(cache.ID) {
+	if cache.Key != "" && cache.Key != memory.DefaultCacheKey(cache.ID) {
 		customKey := cache.Key
 		runIdSuffix := "-${{ github.run_id }}"
 		if !strings.HasSuffix(customKey, runIdSuffix) {

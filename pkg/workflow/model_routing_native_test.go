@@ -168,10 +168,10 @@ func TestModelRoutingNativeLegacyAllowlistKeepsProviderPrefix(t *testing.T) {
 			setup func(data *WorkflowData)
 		}{
 			{name: "older AWF version", setup: func(data *WorkflowData) {
-				data.NetworkPermissions.Firewall.Version = "v0.28.32"
+				data.Slices.Network.Firewall.Version = "v0.28.32"
 			}},
 			{name: "digest-only api-proxy image", setup: func(data *WorkflowData) {
-				data.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
+				data.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Images: map[string]string{
 					awfImageRoleAPIProxy: "ghcr.io/github/gh-aw-firewall/api-proxy@sha256:" + strings.Repeat("a", 64),
 				}}}
 			}},
@@ -183,7 +183,7 @@ func TestModelRoutingNativeLegacyAllowlistKeepsProviderPrefix(t *testing.T) {
 						LLMProvider:  engine.provider,
 						ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "economy", AllowedModels: engine.models},
 					},
-					NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.0"}},
+					Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.0"}}},
 				}
 				legacy.setup(data)
 				require.False(t, apiProxySupportsRoutingCandidateModels(data))
@@ -239,7 +239,7 @@ func TestModelRoutingRejectsUnsupportedProviderTargets(t *testing.T) {
 				Auth:         &EngineAuthConfig{Type: "github-oidc", Provider: "azure"},
 				ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "economy", AllowedModels: []string{"gpt-5.4"}},
 			},
-			NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.0"}},
+			Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.0"}}},
 		}
 		err := validateModelRouting(data, "codex")
 		require.ErrorContains(t, err, "Azure OpenAI")

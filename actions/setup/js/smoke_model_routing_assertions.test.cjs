@@ -9,6 +9,7 @@ import {
   checkSessionContract,
   detectionMain,
   evaluateDetectionEvidence,
+  evaluateModelRoutingEvidence,
   evaluateRequestedEffort,
   evaluateSessionContract,
   supportedEndpoints,
@@ -2240,5 +2241,509 @@ describe("selection provenance and fallback smoke assertions", () => {
       expectedFallbackReason: "no_route",
     });
     expect(badConfig.failures).toContainEqual(expect.stringMatching(/^FAIL R1 .*expectedFallbackReason\/expectedFallbackTier require expectedSelectionSource="fallback"/));
+  });
+});
+
+describe("dynamically routed sub-agent assertions", () => {
+  let root;
+  const write = (relativePath, content) => {
+    const file = path.join(root, relativePath);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Array.isArray(content) ? `${content.map(item => JSON.stringify(item)).join("\n")}\n` : typeof content === "string" ? content : JSON.stringify(content));
+  };
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "smoke-routed-subagent-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const routerSelection = (model = "gpt-5.6-luna", endpoint = "/responses", extra = {}) => ({
+    ...selection(model, endpoint),
+    data: { ...selection(model, endpoint).data, selectionSource: "router", selectedEffort: "medium", ...extra },
+  });
+
+  const subagentSelection = (role, wireModel, extra = {}, provenancePath = "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl") => ({
+    type: "firewall.model_routing",
+    data: {
+      schema: "model-routing/v0.29.25",
+      stage: "subagent_selection",
+      role,
+      provider: "copilot",
+      wireModel,
+      effort: "medium",
+      selectionSource: "router",
+      ...extra,
+    },
+    provenance: { component: "firewall", phase: "agent", path: provenancePath, index: 2 },
+  });
+
+  const subagentClassification = (role, extra = {}) => ({
+    type: "firewall.model_routing",
+    data: {
+      schema: "model-routing/v0.29.25",
+      stage: "subagent_classification",
+      role,
+      provider: "copilot",
+      labels: ["simple"],
+      mode: "economy",
+      classifierModel: "gpt-5.6-luna",
+      degradedClassification: false,
+      degradedReason: null,
+      classifierAttempts: 1,
+      ...extra,
+    },
+    provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", index: 1 },
+  });
+
+  const modelResolution = (role, configuredModel, resolvedModel, extra = {}) => ({
+    type: "model.resolution",
+    data: {
+      engine: "copilot",
+      role,
+      configured_model: configuredModel,
+      resolved_model: resolvedModel,
+      provider: "copilot",
+      status: "resolved",
+      cause: null,
+      effort: "medium",
+      tier: "lightweight",
+      selection_source: "router",
+      ...extra,
+    },
+    provenance: { component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", index: 0 },
+  });
+
+  const subagentLifecycle = (agentName, agentId, model, extra = {}) => [
+    sdkEvent("subagent.started", agentName, { agentType: agentName, model, ...extra }, agentId),
+    sdkEvent("subagent.completed", agentName, { model, firstDispatchedModel: servedModel(model) }, agentId),
+  ];
+
+  const evalRouted = ({
+    events = [
+      workflowInfo(),
+      routerSelection(),
+      subagentClassification("economy-whoami"),
+      subagentSelection("economy-whoami", "claude-haiku-4.5"),
+      modelResolution("economy-whoami", "router/economy", "claude-haiku-4.5"),
+      ...subagentLifecycle("economy-whoami", "agent-economy", "copilot-completions/claude-haiku-4.5"),
+    ],
+    requests = [classifier(), classifier(), luna(), sdkHaiku(), luna()],
+    subAgents = [{ name: "economy-whoami", routed: true, configuredModel: "router/economy" }],
+    reflectData = reflect,
+    extraExpectations = {},
+  } = {}) =>
+    evaluateModelRoutingEvidence({
+      events,
+      requests,
+      reflect: reflectData,
+      expectations: { allowedModels: ["gpt-5.6-luna"], expectedSelectionSource: "router", subAgents, ...extraExpectations },
+    });
+
+  it("passes mixed statically pinned and dynamically routed (router/economy and auto) sub-agents", () => {
+    write("usage/aw_session.jsonl", [
+      workflowInfo(),
+      routerSelection(),
+      subagentClassification("economy-whoami"),
+      subagentClassification("auto-whoami"),
+      subagentSelection("economy-whoami", "claude-haiku-4.5"),
+      subagentSelection("auto-whoami", "gpt-5.4-mini"),
+      modelResolution("economy-whoami", "router/economy", "claude-haiku-4.5"),
+      modelResolution("auto-whoami", "auto", "gpt-5.4-mini"),
+      ...subagentLifecycle("haiku-whoami", SDK_AGENT_ID, "copilot-completions/claude-haiku-4.5"),
+      ...subagentLifecycle("economy-whoami", "agent-economy-1", "copilot-completions/claude-haiku-4.5"),
+      ...subagentLifecycle("auto-whoami", "agent-auto-1", "copilot/gpt-5.4-mini"),
+      harnessOutcome(),
+    ]);
+    write(TOKEN_USAGE, [classifier(), classifier(), classifier(), luna(200, "/responses", { x_initiator: "user" }), sdkHaiku(), sdkHaiku(200, "/v1/messages"), usage("gpt-5.4-mini", "/responses", 200), luna()]);
+    write("sandbox/firewall/awf-reflect.json", reflect);
+
+    const results = checkModelRoutingEvidence({
+      rootDir: root,
+      buildSession: false,
+      allowedModels: ["gpt-5.6-luna"],
+      mainEndpoint: "/responses",
+      expectedSelectionSource: "router",
+      requireDeclaredAgentNames: true,
+      subAgents: [
+        { name: "haiku-whoami", model: "claude-haiku-4.5", endpoint: "/chat/completions" },
+        { name: "economy-whoami", routed: true, configuredModel: "router/economy", expectedSelectionSource: "router", endpoint: "/v1/messages" },
+        { name: "auto-whoami", routed: true, configuredModel: "auto" },
+      ],
+    });
+    expect(results.failures).toEqual([]);
+    expect(results.passes).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^PASS C1 static sub-agent models are distinct.*2 routed sub-agent expectation\(s\) valid/),
+        expect.stringMatching(/^PASS R2 3 routing_classification requests:/),
+        "PASS R4 all 2 main-agent request(s) used allowed models",
+        "PASS M1 all 2 main-agent request(s) used /responses",
+        "PASS S5 sub-agent economy-whoami resolved claude-haiku-4.5 (configured=router/economy, selection_source=router, classification=ok)",
+        "PASS S5 sub-agent auto-whoami resolved gpt-5.4-mini (configured=auto, selection_source=router, classification=ok)",
+        "PASS S3 sub-agent haiku-whoami request claude-haiku-4.5 /chat/completions 200",
+        "PASS S3 sub-agent economy-whoami request claude-haiku-4.5 /v1/messages 200",
+        "PASS S3 sub-agent auto-whoami request gpt-5.4-mini /responses 200",
+      ])
+    );
+  });
+
+  it("passes when a routed sub-agent selects the same model as main with session request correlation and excludes it from H3", () => {
+    const economyId = "agent-economy-overlap";
+    const mainReq1 = luna(200, "/responses", { x_initiator: "user" });
+    const subReq = luna(200, "/responses", { agent_id: economyId });
+    const mainReq2 = luna(200, "/responses");
+    const routingRequest = (reqId, requestedEffort) => ({
+      type: "firewall.model_routing",
+      data: { stage: "request", requestId: reqId, requestedModel: "gpt-5.6-luna", requestedEffort },
+      provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", index: 5 },
+    });
+    write("usage/aw_session.jsonl", [
+      workflowInfo(),
+      routerSelection("gpt-5.6-luna", "/responses", { selectedEffort: "high" }),
+      subagentClassification("economy-whoami"),
+      subagentSelection("economy-whoami", "gpt-5.6-luna", { effort: "low" }),
+      modelResolution("economy-whoami", "router/economy", "gpt-5.6-luna", { effort: "low" }),
+      ...subagentLifecycle("economy-whoami", economyId, "copilot/gpt-5.6-luna"),
+      routingRequest(mainReq1.request_id, "high"),
+      routingRequest(subReq.request_id, "low"),
+      routingRequest(mainReq2.request_id, "high"),
+    ]);
+    write(TOKEN_USAGE, [classifier(), classifier(), mainReq1, subReq, mainReq2]);
+    write("sandbox/firewall/awf-reflect.json", reflect);
+
+    const results = checkModelRoutingEvidence({
+      rootDir: root,
+      buildSession: false,
+      allowedModels: ["gpt-5.6-luna"],
+      mainEndpoint: "/responses",
+      expectedSelectionSource: "router",
+      expectRequestedEffortMatchesSelection: true,
+      subAgents: [{ name: "economy-whoami", routed: true, configuredModel: "router/economy" }],
+    });
+    expect(results.failures).toEqual([]);
+    expect(results.passes).toEqual(
+      expect.arrayContaining([
+        "PASS R4 all 2 main-agent request(s) used allowed models",
+        "PASS H3 all 2 main-agent request(s) requested the selected effort high",
+        "PASS S5 sub-agent economy-whoami resolved gpt-5.6-luna (configured=router/economy, selection_source=router, classification=ok)",
+        "PASS S3 sub-agent economy-whoami request gpt-5.6-luna /responses 200",
+      ])
+    );
+
+    // Correlation still catches a failed sub-agent request even when main succeeded on the same model.
+    write(TOKEN_USAGE, [classifier(), classifier(), mainReq1, luna(500, "/responses", { agent_id: economyId }), mainReq2]);
+    const subFailed = checkModelRoutingEvidence({
+      rootDir: root,
+      buildSession: false,
+      allowedModels: ["gpt-5.6-luna"],
+      mainEndpoint: "/responses",
+      expectedSelectionSource: "router",
+      subAgents: [{ name: "economy-whoami", routed: true, configuredModel: "router/economy" }],
+    });
+    expect(subFailed.failures).toEqual([expect.stringMatching(/^FAIL S3 sub-agent economy-whoami: no 200 request for copilot\/gpt-5\.6-luna on \/responses.*\/responses 500/)]);
+  });
+
+  it("keeps a shared-model request in main policy checks without a matching proxy agent ID", () => {
+    const agentId = "agent-economy";
+    const main = luna(200, "/responses", { agent_id: "main" });
+    const linked = luna();
+    write("usage/aw_session.jsonl", [
+      workflowInfo(),
+      routerSelection("gpt-5.6-luna", "/responses", { selectedEffort: "high" }),
+      subagentClassification("economy-whoami"),
+      subagentSelection("economy-whoami", "gpt-5.6-luna"),
+      modelResolution("economy-whoami", "router/economy", "gpt-5.6-luna"),
+      ...subagentLifecycle("economy-whoami", agentId, "gpt-5.6-luna", { requestId: linked.request_id }),
+      ...[main, linked].map((request, index) => ({
+        type: "firewall.model_routing",
+        data: { stage: "request", requestId: request.request_id, requestedModel: request.model, requestedEffort: index ? "medium" : "high" },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", index: 5 + index },
+      })),
+    ]);
+    write(TOKEN_USAGE, [classifier(), classifier(), main, linked]);
+    write("sandbox/firewall/awf-reflect.json", reflect);
+
+    const results = checkModelRoutingEvidence({
+      rootDir: root,
+      buildSession: false,
+      allowedModels: ["gpt-5.6-luna"],
+      expectRequestedEffortMatchesSelection: true,
+      subAgents: [{ name: "economy-whoami", routed: true }],
+    });
+    expect(results.passes).toContain("PASS S3 sub-agent economy-whoami request gpt-5.6-luna /responses 200");
+    expect(results.failures).toContain(`FAIL H3 1 of 2 main-agent request(s) did not request the selected effort: ${linked.request_id} requested=medium selected=high`);
+  });
+
+  it("handles uncorrelated overlap with main's model and prevents double-counting a single 200 response", () => {
+    const overlapEvents = [
+      workflowInfo(),
+      routerSelection(),
+      subagentClassification("economy-whoami"),
+      subagentSelection("economy-whoami", "gpt-5.6-luna"),
+      modelResolution("economy-whoami", "router/economy", "gpt-5.6-luna"),
+      ...subagentLifecycle("economy-whoami", "agent-economy-uncorrelated", "copilot/gpt-5.6-luna"),
+    ];
+
+    const passed = evalRouted({
+      events: overlapEvents,
+      requests: [classifier(), classifier(), luna(200, "/responses", { x_initiator: "user" }), luna(), luna()],
+      extraExpectations: { mainEndpoint: "/responses" },
+    });
+    expect(passed.failures).toEqual([]);
+    expect(passed.passes).toContain("PASS R4 all 3 main-agent request(s) used allowed models");
+    expect(passed.passes).toContain("PASS S3 sub-agent economy-whoami request gpt-5.6-luna /responses 200");
+
+    const identifiedMain = evalRouted({
+      events: overlapEvents,
+      requests: [classifier(), classifier(), luna(200, "/responses", { agent_id: "main" }), luna()],
+      extraExpectations: { mainEndpoint: "/responses" },
+    });
+    expect(identifiedMain.failures).toEqual([]);
+
+    const mainResponse = luna(200, "/responses", { x_initiator: "user" });
+    const singleResponse = evalRouted({
+      events: overlapEvents,
+      requests: [classifier(), classifier(), mainResponse, { ...mainResponse }, luna(200, "/chat/completions")],
+    });
+    expect(singleResponse.failures).toEqual([
+      "FAIL S3 sub-agent economy-whoami: only 1 uncorrelated 200 request(s) for gpt-5.6-luna, need at least 2 across sharing agents [main, economy-whoami]; observed: /responses 200, /responses 200, /chat/completions 200",
+    ]);
+  });
+
+  it("does not infer a missing static endpoint from reflect", () => {
+    const results = evalRouted({
+      subAgents: [{ name: "economy-whoami", model: "claude-haiku-4.5", endpoint: /** @type {any} */ undefined }],
+    });
+    expect(results.failures).toContainEqual(expect.stringMatching(/^FAIL S3 sub-agent economy-whoami: no 200 request/));
+  });
+
+  it("requires protected token-usage.jsonl when routed sub-agent expectations are present", () => {
+    write("usage/aw_session.jsonl", [
+      workflowInfo(),
+      routerSelection(),
+      subagentClassification("economy-whoami"),
+      subagentSelection("economy-whoami", "claude-haiku-4.5"),
+      modelResolution("economy-whoami", "router/economy", "claude-haiku-4.5"),
+      ...subagentLifecycle("economy-whoami", "agent-economy-legacy", "copilot-completions/claude-haiku-4.5"),
+    ]);
+    // Write only to the legacy agent-writable path.
+    write("sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl", [classifier(), classifier(), luna(), sdkHaiku(), luna()]);
+    write("sandbox/firewall/awf-reflect.json", reflect);
+
+    const results = checkModelRoutingEvidence({
+      rootDir: root,
+      buildSession: false,
+      allowedModels: ["gpt-5.6-luna"],
+      expectedSelectionSource: "router",
+      subAgents: [{ name: "economy-whoami", routed: true, configuredModel: "router/economy" }],
+    });
+    expect(results.failures).toContainEqual(expect.stringMatching(/^FAIL E2 evidence: missing protected api-proxy token-usage\.jsonl/));
+  });
+
+  it("fails S5, S3, and R4 when protected subagent_selection is missing or comes from an unprotected path", () => {
+    const results = evalRouted({
+      events: [
+        workflowInfo(),
+        routerSelection(),
+        subagentClassification("economy-whoami"),
+        subagentSelection("economy-whoami", "claude-haiku-4.5", {}, "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl"),
+        modelResolution("economy-whoami", "router/economy", "claude-haiku-4.5"),
+        ...subagentLifecycle("economy-whoami", "agent-economy-unprotected", "copilot-completions/claude-haiku-4.5"),
+      ],
+    });
+    expect(results.failures).toEqual(
+      expect.arrayContaining([
+        "FAIL S5 sub-agent economy-whoami: no protected firewall subagent_selection record (ignored 1 unprotected subagent_selection record(s))",
+        "FAIL S3 sub-agent economy-whoami: no resolved model from protected subagent_selection to verify",
+        "FAIL R4 main-agent request(s) on models outside allowed-models [gpt-5.6-luna]: claude-haiku-4.5 /chat/completions 200",
+      ])
+    );
+  });
+
+  it("fails S5 when selection_source is tier_fallback, resolution failed, or configured_model mismatches", () => {
+    const fallbackResults = evalRouted({
+      events: [
+        workflowInfo(),
+        routerSelection(),
+        subagentClassification("economy-whoami"),
+        subagentSelection("economy-whoami", "claude-haiku-4.5", { selectionSource: "tier_fallback" }),
+        modelResolution("economy-whoami", "auto", "claude-haiku-4.5", { selection_source: "tier_fallback" }),
+        ...subagentLifecycle("economy-whoami", "agent-economy-fallback", "copilot-completions/claude-haiku-4.5"),
+      ],
+    });
+    expect(fallbackResults.failures).toEqual([
+      "FAIL S5 sub-agent economy-whoami: protected subagent_selection selectionSource is tier_fallback, expected router; model.resolution selection_source is tier_fallback, expected router; model.resolution configured_model is auto, expected router/economy",
+    ]);
+
+    const failedRes = evalRouted({
+      events: [
+        workflowInfo(),
+        routerSelection(),
+        subagentClassification("economy-whoami"),
+        subagentSelection("economy-whoami", "claude-haiku-4.5"),
+        modelResolution("economy-whoami", "router/economy", null, { status: "failed", cause: "no_eligible_candidate" }),
+        ...subagentLifecycle("economy-whoami", "agent-economy-fallback", "copilot-completions/claude-haiku-4.5"),
+      ],
+    });
+    expect(failedRes.failures).toEqual(["FAIL S5 sub-agent economy-whoami: model.resolution status is failed (cause no_eligible_candidate), expected resolved; model.resolution has no resolved_model"]);
+  });
+
+  it("checks startup subagent_classification (including retry attempts) and allows opting out with expectClassification=false", () => {
+    const noClassEvents = [
+      workflowInfo(),
+      routerSelection(),
+      subagentSelection("economy-whoami", "claude-haiku-4.5"),
+      modelResolution("economy-whoami", "router/economy", "claude-haiku-4.5"),
+      ...subagentLifecycle("economy-whoami", "agent-economy-class", "copilot-completions/claude-haiku-4.5"),
+    ];
+
+    const missingClass = evalRouted({ events: noClassEvents, requests: [classifier(), luna(), sdkHaiku(), luna()] });
+    expect(missingClass.failures).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^FAIL R2 expected exactly 2 routing_classification requests, observed 1/), "FAIL S5 sub-agent economy-whoami: no protected firewall subagent_classification record"])
+    );
+
+    const unstaged = evalRouted({
+      events: noClassEvents,
+      requests: [classifier(), luna(), sdkHaiku(), luna()],
+      subAgents: [{ name: "economy-whoami", routed: true, configuredModel: "router/economy", expectClassification: false }],
+    });
+    expect(unstaged.failures).toEqual([]);
+
+    const retried = evalRouted({
+      events: [
+        workflowInfo(),
+        routerSelection(),
+        subagentClassification("economy-whoami", { classifierAttempts: 2 }),
+        subagentSelection("economy-whoami", "claude-haiku-4.5"),
+        modelResolution("economy-whoami", "router/economy", "claude-haiku-4.5"),
+        ...subagentLifecycle("economy-whoami", "agent-economy-class", "copilot-completions/claude-haiku-4.5"),
+      ],
+      requests: [classifier(), classifier(), classifier(), luna(), sdkHaiku(), luna()],
+    });
+    expect(retried.failures).toEqual([]);
+    expect(retried.passes).toContainEqual(expect.stringMatching(/^PASS R2 3 routing_classification requests:/));
+
+    const degraded = evalRouted({
+      events: [
+        workflowInfo(),
+        routerSelection(),
+        subagentClassification("economy-whoami", { degradedClassification: true, degradedReason: "routing_timeout" }),
+        subagentSelection("economy-whoami", "claude-haiku-4.5"),
+        modelResolution("economy-whoami", "router/economy", "claude-haiku-4.5"),
+        ...subagentLifecycle("economy-whoami", "agent-economy-class", "copilot-completions/claude-haiku-4.5"),
+      ],
+    });
+    expect(degraded.failures).toEqual(["FAIL S5 sub-agent economy-whoami: startup subagent_classification degraded (degraded_reason=routing_timeout)"]);
+  });
+
+  it("fails on model, provider, or cancellation mismatches and rejects conflicting selections", () => {
+    const mismatch = evalRouted({
+      events: [
+        workflowInfo(),
+        routerSelection(),
+        subagentClassification("economy-whoami"),
+        subagentSelection("economy-whoami", "claude-haiku-4.5"),
+        modelResolution("economy-whoami", "router/economy", "gpt-5.4-mini"),
+        ...subagentLifecycle("economy-whoami", "agent-economy-mismatch", "copilot/gpt-5.4-mini"),
+      ],
+      requests: [classifier(), classifier(), luna(), usage("gpt-5.4-mini", "/responses", 200), luna()],
+    });
+    expect(mismatch.failures).toEqual(
+      expect.arrayContaining([
+        "FAIL S5 sub-agent economy-whoami: model.resolution resolved_model gpt-5.4-mini does not match protected subagent_selection wireModel claude-haiku-4.5",
+        expect.stringMatching(
+          /^FAIL S3 sub-agent economy-whoami: no 200 request for copilot\/claude-haiku-4\.5 on \/chat\/completions or \/v1\/messages; recorded model\(s\) \[copilot\/gpt-5\.4-mini, gpt-5\.4-mini\] differ from selected claude-haiku-4\.5/
+        ),
+        "FAIL R4 main-agent request(s) on models outside allowed-models [gpt-5.6-luna]: gpt-5.4-mini /responses 200",
+      ])
+    );
+
+    const multiProviderReflect = {
+      endpoints: [{ provider: "openai", routing_models: [{ model_id: "gpt-5.4-mini", supported_endpoints: ["responses"] }] }, reflect.endpoints[1]],
+    };
+    const providerEvents = [
+      workflowInfo(),
+      routerSelection(),
+      subagentClassification("economy-whoami", { provider: "openai" }),
+      subagentSelection("economy-whoami", "gpt-5.4-mini", { provider: "openai" }),
+      modelResolution("economy-whoami", "router/economy", "gpt-5.4-mini", { provider: "openai" }),
+      ...subagentLifecycle("economy-whoami", "agent-economy-provider", "openai/gpt-5.4-mini"),
+    ];
+    const wrongProvider = evalRouted({
+      events: providerEvents,
+      requests: [classifier(), classifier(), luna(), usage("gpt-5.4-mini", "/responses", 200, { provider: "copilot" }), luna()],
+      reflectData: multiProviderReflect,
+    });
+    expect(wrongProvider.failures).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^FAIL S3 sub-agent economy-whoami: no 200 request for openai\/gpt-5\.4-mini on \/responses or \/v1\/responses/),
+        "FAIL R4 main-agent request(s) on models outside allowed-models [gpt-5.6-luna]: gpt-5.4-mini /responses 200",
+      ])
+    );
+
+    const child = usage("gpt-5.4-mini", "/v1/responses", 200, { provider: "openai", agent_id: "agent-economy-provider" });
+    const checkProvider = (events, requests = [child]) =>
+      evalRouted({
+        events,
+        requests: [classifier(), classifier(), luna(), ...requests],
+        reflectData: multiProviderReflect,
+        extraExpectations: { nativeProvider: "anthropic" },
+      });
+    expect(checkProvider(providerEvents).passes).toContain("PASS S3 sub-agent economy-whoami request gpt-5.4-mini /v1/responses 200");
+    expect(checkProvider(providerEvents, [{ ...child, agent_id: "another-agent" }]).failures).toContainEqual(expect.stringMatching(/^FAIL S3 .*no 200 request/));
+    expect(checkProvider(providerEvents, [child, { ...child, provider: "copilot" }]).failures).toContainEqual(expect.stringMatching(/^FAIL S3 .*different model or provider/));
+    expect(checkProvider(providerEvents.map(event => (event.data?.stage === "subagent_selection" ? { ...event, data: { ...event.data, provider: undefined } } : event))).failures).toContain(
+      "FAIL S5 sub-agent economy-whoami: protected subagent_selection has no provider"
+    );
+    expect(checkProvider(providerEvents.map(event => (event.type === "model.resolution" ? { ...event, data: { ...event.data, provider: "copilot" } } : event))).failures).toContain(
+      "FAIL S5 sub-agent economy-whoami: model.resolution provider copilot does not match protected subagent_selection provider openai"
+    );
+
+    const cancelledOnly = evalRouted({
+      events: [
+        workflowInfo(),
+        routerSelection(),
+        subagentClassification("economy-whoami"),
+        subagentSelection("economy-whoami", "claude-haiku-4.5"),
+        modelResolution("economy-whoami", "router/economy", "claude-haiku-4.5"),
+        sdkEvent("subagent.started", "economy-whoami", { agentType: "economy-whoami", model: "copilot-completions/claude-haiku-4.5" }, "agent-cancelled"),
+        sdkEvent("subagent.completed", "economy-whoami", { model: "copilot-completions/claude-haiku-4.5", firstDispatchedModel: "claude-haiku-4.5", cancelled: true }, "agent-cancelled"),
+      ],
+    });
+    expect(cancelledOnly.failures).toEqual([expect.stringMatching(/^FAIL S2 sub-agent economy-whoami: completed=0 failed=0/)]);
+
+    const conflicting = evalRouted({
+      events: [
+        workflowInfo(),
+        routerSelection(),
+        subagentClassification("economy-whoami"),
+        subagentSelection("economy-whoami", "claude-haiku-4.5"),
+        subagentSelection("economy-whoami", "gpt-5.4-mini"),
+        modelResolution("economy-whoami", "router/economy", "claude-haiku-4.5"),
+        ...subagentLifecycle("economy-whoami", "agent-economy-conflict", "copilot-completions/claude-haiku-4.5"),
+      ],
+    });
+    expect(conflicting.failures).toEqual(
+      expect.arrayContaining([
+        "FAIL S5 sub-agent economy-whoami: conflicting protected firewall subagent_selection records: claude-haiku-4.5 (router), gpt-5.4-mini (router)",
+        "FAIL S3 sub-agent economy-whoami: no resolved model from protected subagent_selection to verify",
+      ])
+    );
+  });
+
+  it("fails C1 on invalid routed sub-agent configuration", () => {
+    const results = evalRouted({
+      events: [workflowInfo(), routerSelection()],
+      requests: [classifier(), luna()],
+      subAgents: [
+        { name: "economy-whoami", routed: true, model: "claude-haiku-4.5", expectedSelectionSource: /** @type {any} */ "fallback", expectClassification: false },
+        { name: "economy-whoami", routed: true, configuredModel: " ", expectClassification: false },
+      ],
+    });
+    expect(results.failures).toContainEqual(
+      expect.stringMatching(/^FAIL C1 .*duplicate declared sub-agent name\(s\): economy-whoami.*must not specify a fixed model.*expectedSelectionSource must be one of router, tier_fallback.*configuredModel must be a non-empty string/)
+    );
   });
 });

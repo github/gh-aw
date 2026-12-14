@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.20.2"
+version: "2.20.3"
 status: Draft
-publication_date: "2026-12-10"
+publication_date: "2026-12-12"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.20.2<br>
+**Version**: 2.20.3<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-10<br>
+**Publication Date**: 2026-12-12<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.20.2 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.20.3 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -1112,6 +1112,8 @@ source for opaque fields.
 | `session.collection_warning`, `session.collection` | Explicit collection diagnostics and coverage. |
 | `session.format` | Leading collector-owned file-format metadata, distinct from source-native events with the same type. |
 
+Structural analysis computes a cross-run digest for each retained, feature-backed edit with a known language. The Unified Agent Session MUST omit it unless the workflow explicitly opts in with `tools.lsp.structural-diff.cross-run-fingerprints: true`. With opt-in, an eligible edit in `sdiff.observation` can carry `xfp: {version: 1, sha256: "<64 lowercase hex characters>"}`. This additive field is absent from legacy reports and textual edits; the event types, existing fields, and per-analysis `fp` and `pathId` semantics do not change. Consumers that do not need cross-run correlation can ignore `xfp`. Consumers that reject unknown properties must update their schema before reading opted-in sessions. Digest comparisons must use the same algorithm version. Unlike `fp`, `xfp` is unkeyed and can link records across runs and repositories and confirm guesses about changed source. See the [LSP integration specification](/gh-aw/specs/lsp-integration-specification/#52-trust-bounds-and-uas) for the canonical input.
+
 Pull-request creation and branch-push outcomes also retain `data.execution_trace`,
 an ordered sequence of self-describing four-letter branch mnemonics joined by
 underscores, such as `init_bund_push_publ_capt_done`. Traces contain at most
@@ -1358,7 +1360,7 @@ automatic model selections when present and are omitted on legacy records; on
 `failed` records `effort` and `tier` MUST be omitted or `null`.
 `unsupported_endpoint` means the model is live, but its `/reflect`
 `supported_endpoints` on the configured provider do not include the endpoint the
-engine calls (for example `/responses` for Codex sub-agents), or the alias
+engine calls (for example `/responses` for Codex), or the alias
 resolves only to such models. `no_eligible_candidate` means the provider's model
 catalogue is ready, but no available model satisfies the engine, policy,
 endpoint, effort, and preflight constraints (see [Automatic Model Selection Specification](/gh-aw/specs/automatic-model-selection-specification/)). Unknown source fields are
@@ -3233,6 +3235,11 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.20.3 - Draft (2026-12-12)
+
+- Clarified that `unsupported_endpoint` also covers Codex main and threat-detection aliases when complete catalogue metadata rules out the required endpoint.
+- Retained serialization-format version 1.
 
 ### Version 2.20.2 - Draft (2026-12-10)
 

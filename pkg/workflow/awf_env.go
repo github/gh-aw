@@ -31,17 +31,16 @@ func applyDefaultMaxAICreditsEnvToMap(env map[string]string, workflowData *Workf
 		env["GH_AW_ADMISSION_RESULT"] = "${{ needs.activation.outputs.admission-result }}"
 		env["GH_AW_ADMISSION_MAX_AI_CREDITS"] = "${{ needs.activation.outputs." + output + " }}"
 	}
-	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxAICredits != 0 {
+	if workflowData != nil && workflowData.Slices.Budgets.MaxAICredits.Numeric != 0 {
 		return
 	}
-	if workflowData != nil && workflowData.DryRun {
-		if value, ok := workflowData.RawFrontmatter["max-ai-credits"].(string); ok && isExpression(value) {
-			if env[awfMaxAICreditsVarName] != value {
-				compilerDevelopmentLog.Printf("Dry-run mutation: set %s from max-ai-credits", awfMaxAICreditsVarName)
-			}
-			env[awfMaxAICreditsVarName] = value
-			return
+	if workflowData != nil && workflowData.DryRun && workflowData.Slices.Budgets.MaxAICredits.IsExpression() {
+		value := workflowData.Slices.Budgets.MaxAICredits.Expression
+		if env[awfMaxAICreditsVarName] != value {
+			compilerDevelopmentLog.Printf("Dry-run mutation: set %s from max-ai-credits", awfMaxAICreditsVarName)
 		}
+		env[awfMaxAICreditsVarName] = value
+		return
 	}
 	if workflowData != nil && workflowData.IsEvalsRun {
 		env[awfMaxAICreditsVarName] = compilerenv.BuildDefaultEvalsMaxAICreditsExpression(strconv.FormatInt(constants.DefaultDetectionMaxAICredits, 10))
@@ -151,12 +150,10 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 	// mcp-scripts env vars: only add those whose configured values contain a secret reference
 	// or a job-output expression (e.g. ${{ needs.fetch_token.outputs.token }}).
 	// (Non-secret vars like GH_DEBUG: "1" must NOT be excluded.)
-	if workflowData.MCPScripts != nil {
-		for _, toolConfig := range workflowData.MCPScripts.Tools {
-			for envName, envValue := range toolConfig.Env {
-				if valueUsesCredentialReference(envValue) || ContainsJobOutputExpr(envValue) {
-					addUnique(envName)
-				}
+	for _, toolConfig := range workflowData.Slices.MCPScripts.Tools {
+		for envName, envValue := range toolConfig.Env {
+			if valueUsesCredentialReference(envValue) || ContainsJobOutputExpr(envValue) {
+				addUnique(envName)
 			}
 		}
 	}
@@ -196,7 +193,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 	for i := range connectorAzureReaderSecrets(workflowData) {
 		addUnique(connectorAzurePrivateDirEnv(i))
 	}
-	if workflowData.TokenBrokerEnabled || usesTokenBrokerGitHubTool(workflowData) || usesTokenBrokerSafeOutputs(workflowData) {
+	if isTokenBrokerEnabled(workflowData) {
 		addUnique("GH_AW_TOKEN_BROKER_URL")
 	}
 	if enclavesEnabled(workflowData) {
@@ -206,7 +203,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 		addUnique(enclaveMCPGatewayIdentityEnv)
 		addUnique(enclaveMCPReadinessTimeoutEnv)
 	}
-	if hasCloudHypervisorEnclaves(workflowData) {
+	if hasCloudHypervisorEnclaves(workflowData) && workflowData.Slices.Enclaves.Server() == nil {
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_SCRIPT_ROOTFS")
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_AGENT_ROOTFS")
 		addUnique("AWF_CLOUD_HYPERVISOR_ENCLAVE_MANIFEST")
@@ -221,7 +218,7 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 
 	// Explicitly excluded env vars from the frontmatter excluded-env field.
 	// These are always excluded regardless of their value content.
-	for _, name := range workflowData.ExcludedEnv {
+	for _, name := range workflowData.Slices.ExcludedEnv.Names {
 		addUnique(name)
 	}
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 )
 
 var authorizationCompilerLog = logger.New("workflow:authorization_compiler")
@@ -55,33 +56,27 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 	if err := validateAuthorizationActionMetadata(data); err != nil {
 		return nil, "", err
 	}
-	stopAfter, err := c.extractStopAfterFromOn(data.RawFrontmatter, data)
-	if err != nil {
-		return nil, "", err
-	}
-	if isRelativeStopTime(stopAfter) {
+	if data.Slices.RunGating.AuthoredRelativeStopAfter {
 		return nil, "", errors.New("protected verification requires an absolute or expression stop-after value")
 	}
-	var generated string
-	c.verificationYAML = &generated
-	defer func() { c.verificationYAML = nil }()
-	err = c.CompileWorkflowData(data, path)
+	var output memoryWorkflowOutput
+	result, err := c.compileWorkflowData(data, path, &output)
 	if err != nil {
 		return nil, "", err
 	}
-	if len(data.ActionResolutionFailures) > 0 {
-		authorizationCompilerLog.Printf("Rejecting snapshot: unpinned action references=%d", len(data.ActionResolutionFailures))
+	if result != nil && len(result.ActionResolutionFailures) > 0 {
+		authorizationCompilerLog.Printf("Rejecting snapshot: unpinned action references=%d", len(result.ActionResolutionFailures))
 		return nil, "", errors.New("protected verification requires all action references to be pinned")
 	}
-	for _, spec := range data.Skills {
-		parsed := parseSkillRefSpec(spec)
-		if parsed.isRemote && !parsed.isFullSHA {
-			return nil, "", fmt.Errorf("protected verification requires a full commit SHA for remote skill %q", spec)
+	for _, ref := range data.Slices.Skills.References {
+		parsed := skills.ParseSpec(ref.Skill)
+		if parsed.IsRemote && !parsed.IsFullSHA {
+			return nil, "", fmt.Errorf("protected verification requires a full commit SHA for remote skill %q", ref.Skill)
 		}
 	}
 	data.ResolvedDependencyFiles = c.importCache.ResolvedLocalFiles()
-	authorizationCompilerLog.Printf("Authorization snapshot compiled: path=%s, lock_bytes=%d, dependency_files=%d", path, len(generated), len(data.ResolvedDependencyFiles))
-	return data, generated, nil
+	authorizationCompilerLog.Printf("Authorization snapshot compiled: path=%s, lock_bytes=%d, dependency_files=%d", path, len(output.yaml), len(data.ResolvedDependencyFiles))
+	return data, output.yaml, nil
 }
 
 // Reject missing metadata before job building can consult caches or fetch action.yml.

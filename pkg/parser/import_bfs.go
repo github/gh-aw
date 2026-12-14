@@ -51,10 +51,9 @@ func processImportsFromFrontmatterWithManifestAndSource(frontmatter map[string]a
 	if err != nil {
 		return nil, err
 	}
-	for _, fullPath := range topologicalOrder {
-		item := state.processedItems[fullPath]
-		if item.frontmatter != nil {
-			state.acc.extractOrderedStepFields(item.frontmatter)
+	for i, fullPath := range topologicalOrder {
+		if idx, ok := state.frontmatterIndex[fullPath]; ok {
+			state.acc.frontmatters[idx].DependencyOrder = i + 1
 		}
 	}
 	displayOrder := make([]string, 0, len(topologicalOrder))
@@ -83,26 +82,30 @@ type nestedImportEntry struct {
 }
 
 type importBFSState struct {
-	queue          []importQueueItem
-	visited        map[string]struct{}
-	visitedInputs  map[string]map[string]any
-	resolvedRemote map[string]string
-	processedOrder []string
-	processedItems map[string]importQueueItem
-	dependencies   map[string][]string
-	importPaths    map[string]string
-	acc            *importAccumulator
+	queue            []importQueueItem
+	visited          map[string]struct{}
+	visitedInputs    map[string]map[string]any
+	resolvedRemote   map[string]string
+	processedOrder   []string
+	processedItems   map[string]importQueueItem
+	dependencies     map[string][]string
+	importPaths      map[string]string
+	frontmatterIndex map[string]int
+	envConflictIndex map[string]string
+	acc              *importAccumulator
 }
 
 func newImportBFSState() *importBFSState {
 	return &importBFSState{
-		visited:        make(map[string]struct{}),
-		visitedInputs:  make(map[string]map[string]any),
-		resolvedRemote: make(map[string]string),
-		processedItems: make(map[string]importQueueItem),
-		dependencies:   make(map[string][]string),
-		importPaths:    make(map[string]string),
-		acc:            newImportAccumulator(),
+		visited:          make(map[string]struct{}),
+		visitedInputs:    make(map[string]map[string]any),
+		resolvedRemote:   make(map[string]string),
+		processedItems:   make(map[string]importQueueItem),
+		dependencies:     make(map[string][]string),
+		importPaths:      make(map[string]string),
+		frontmatterIndex: make(map[string]int),
+		envConflictIndex: make(map[string]string),
+		acc:              newImportAccumulator(),
 	}
 }
 
@@ -353,46 +356,15 @@ func handleYAMLWorkflowImportItem(item importQueueItem, state *importBFSState) (
 		return false, nil
 	}
 	parserLog.Printf("Detected YAML workflow file: %s", item.fullPath)
-	jobsOrStepsData, servicesJSON, sourceVersions, err := processYAMLWorkflowImportWithSourceVersions(item.fullPath)
+	imported, sourceVersions, err := processYAMLWorkflowImportWithSourceVersions(item.fullPath)
 	if err != nil {
 		return true, fmt.Errorf("failed to process YAML workflow '%s': %w", item.importPath, err)
 	}
 	state.acc.addActionPinSourceVersions(sourceVersions)
-	appendYAMLImportJobsOrSteps(state.acc, item.importPath, item.fullPath, jobsOrStepsData)
-	appendYAMLImportServices(state.acc, item.importPath, servicesJSON)
+	imported.Path = item.importPath
+	imported.Sequence = state.acc.nextImportSequence()
+	state.acc.yamlWorkflowImports = append(state.acc.yamlWorkflowImports, imported)
 	return true, nil
-}
-
-func appendYAMLImportJobsOrSteps(acc *importAccumulator, importPath, fullPath, jobsOrStepsData string) {
-	if isCopilotSetupStepsFile(fullPath) {
-		if jobsOrStepsData != "" {
-			acc.copilotSetupStepsBuilder.WriteString(jobsOrStepsData + "\n")
-			parserLog.Printf("Added copilot-setup steps (will be inserted at start): %s", importPath)
-		}
-		return
-	}
-	if jobsOrStepsData != "" && jobsOrStepsData != "{}" {
-		acc.jobsBuilder.WriteString(jobsOrStepsData + "\n")
-		parserLog.Printf("Added jobs from YAML workflow: %s", importPath)
-	}
-}
-
-func appendYAMLImportServices(acc *importAccumulator, importPath, servicesJSON string) {
-	if servicesJSON == "" || servicesJSON == "{}" {
-		return
-	}
-	var services map[string]any
-	//nolint:jsonunmarshalbytesconversion // Unmarshal enforces whole-document validation, including trailing data.
-	if err := json.Unmarshal([]byte(servicesJSON), &services); err != nil {
-		return
-	}
-	servicesWrapper := map[string]any{"services": services}
-	servicesYAML, err := yaml.Marshal(servicesWrapper)
-	if err != nil {
-		return
-	}
-	acc.servicesBuilder.WriteString(string(servicesYAML) + "\n")
-	parserLog.Printf("Added services from YAML workflow: %s", importPath)
 }
 
 func handleStandardImportItem(item importQueueItem, baseDir string, cache *ImportCache, workflowFilePath string, yamlContent string, state *importBFSState) error {
@@ -414,7 +386,9 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 	// Field extraction reparses imports independently. Supply literal YAML when
 	// aliases required an imported constant, while retaining authored content for
 	// provenance and action-pin version comments.
+	resolvedAliases := false
 	if _, err := ExtractFrontmatterFromContent(string(content)); err != nil && parseErr == nil {
+		resolvedAliases = true
 		state.acc.collectActionPinSourceVersions([]byte(strings.Join(result.FrontmatterLines, "\n")))
 		original, err := extractFrontmatterForImport(item.fullPath, content, frontmatterImportContext(item, cache, state))
 		if err != nil {
@@ -430,7 +404,22 @@ func handleStandardImportItem(item importQueueItem, baseDir string, cache *Impor
 		}
 		content = []byte("---\n" + string(literals) + "---\n" + original.Markdown)
 	}
-	return state.acc.extractImportFields(content, item, state.visited, false)
+	if err := state.extractImportFields(content, item); err != nil {
+		return err
+	}
+	idx := len(state.acc.frontmatters) - 1
+	// When alias resolution re-marshaled frontmatter before input substitution,
+	// keep item.frontmatter's ordered step sections so quoted input substitutions
+	// (such as `if: "${{ github.aw.import-inputs.enabled }}"`) stay strings.
+	if resolvedAliases && item.frontmatter != nil {
+		for _, key := range []string{"steps", "pre-agent-steps", "post-steps"} {
+			if val, ok := item.frontmatter[key]; ok {
+				state.acc.frontmatters[idx].Frontmatter[key] = val
+			}
+		}
+	}
+	state.frontmatterIndex[item.fullPath] = idx
+	return nil
 }
 
 func extractImportFrontmatterForNested(content []byte, item importQueueItem, cache *ImportCache, state *importBFSState) (*FrontmatterResult, error) {

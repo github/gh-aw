@@ -32,7 +32,7 @@ export GH_AW_NVX_HOST_HOME="${HOME}"`
 }
 
 func generateNVXAssetCollectionStep(data *WorkflowData) GitHubActionStep {
-	if !isNVXRuntime(data) || data.UseSamples {
+	if !isNVXRuntime(data) || data.Slices.WorkflowPolicy.UseSamples {
 		return nil
 	}
 	return GitHubActionStep{

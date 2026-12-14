@@ -146,11 +146,11 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 					"OPENAI_API_KEY":  "${{ secrets.LLM_ROUTER_KEY }}",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -181,11 +181,11 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 					"ANTHROPIC_API_KEY":  "${{ secrets.CLAUDE_PROXY_KEY }}",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -211,11 +211,11 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 				ID: "codex",
 				// No custom OPENAI_BASE_URL
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -245,11 +245,11 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 					"ANTHROPIC_BASE_URL": "https://anthropic-proxy.company.com",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -276,13 +276,13 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 func TestExtractAPITargetAuthHeader(t *testing.T) {
 	makeWorkflowData := func(provider, authHeader string) *WorkflowData {
 		return &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Targets: map[string]*AgentAPIProxyTargetConfig{
 						provider: {AuthHeader: authHeader},
 					},
 				},
-			},
+			}},
 		}
 	}
 
@@ -303,11 +303,11 @@ func TestExtractAPITargetAuthHeader(t *testing.T) {
 
 	t.Run("returns empty string when provider is absent", func(t *testing.T) {
 		wd := &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{
 					Targets: map[string]*AgentAPIProxyTargetConfig{},
 				},
-			},
+			}},
 		}
 		assert.Empty(t, extractAPITargetAuthHeader(wd, "openai"))
 	})
@@ -318,9 +318,9 @@ func TestExtractAPITargetAuthHeader(t *testing.T) {
 
 	t.Run("returns empty string when targets is nil", func(t *testing.T) {
 		wd := &WorkflowData{
-			SandboxConfig: &SandboxConfig{
+			Slices: FeatureSlices{Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{},
-			},
+			}},
 		}
 		assert.Empty(t, extractAPITargetAuthHeader(wd, "openai"))
 	})
@@ -399,9 +399,9 @@ func TestAWFBasePathFlags(t *testing.T) {
 					"OPENAI_API_KEY":  "${{ secrets.DATABRICKS_KEY }}",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -434,9 +434,9 @@ func TestAWFBasePathFlags(t *testing.T) {
 					"ANTHROPIC_API_KEY":  "${{ secrets.ANTHROPIC_KEY }}",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -469,9 +469,9 @@ func TestAWFBasePathFlags(t *testing.T) {
 					"ANTHROPIC_BASE_URL": "https://anthropic-proxy.company.com",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -502,11 +502,11 @@ func TestEngineExecutionWithCustomAPITarget(t *testing.T) {
 					"OPENAI_API_KEY":  "${{ secrets.LLM_ROUTER_KEY }}",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewCodexEngine()
@@ -532,11 +532,11 @@ func TestEngineExecutionWithCustomAPITarget(t *testing.T) {
 					"ANTHROPIC_API_KEY":  "${{ secrets.CLAUDE_PROXY_KEY }}",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		engine := NewClaudeEngine()
@@ -761,9 +761,9 @@ func TestIsCopilotCustomConfig(t *testing.T) {
 					ID:          "copilot",
 					LLMProvider: LLMProviderAnthropic,
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
-				},
+				}},
 			},
 			expected: true,
 		},
@@ -923,13 +923,13 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 						"GITHUB_COPILOT_BASE_URL":        tt.githubURL,
 					},
 				},
-				NetworkPermissions: &NetworkPermissions{
+				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
-				},
+				}},
 			}
 			config := AWFCommandConfig{
 				EngineName:     "copilot",
-				AllowedDomains: NewCopilotEngine().buildCopilotAllowedDomains(data),
+				AllowedDomains: NewCopilotEngine().buildCopilotAllowedDomains(data, actionPinServices{}),
 				WorkflowData:   data,
 			}
 			jsonStr, err := BuildAWFConfigJSON(config)
@@ -1109,11 +1109,11 @@ func TestCopilotEngineIncludesCopilotAPITargetFromEnvVar(t *testing.T) {
 				"GITHUB_COPILOT_BASE_URL": "https://copilot-api.contoso-aw.ghe.com",
 			},
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 			},
-		},
+		}},
 	}
 
 	engine := NewCopilotEngine()
@@ -1210,11 +1210,11 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "gemini",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -1244,11 +1244,11 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 					"GEMINI_API_KEY":      "${{ secrets.GEMINI_PROXY_KEY }}",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -1273,11 +1273,11 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "claude",
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -1305,11 +1305,11 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 					"GEMINI_API_KEY":      "${{ secrets.GEMINI_PROXY_KEY }}",
 				},
 			},
-			NetworkPermissions: &NetworkPermissions{
+			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
 				},
-			},
+			}},
 		}
 
 		config := AWFCommandConfig{
@@ -1336,11 +1336,11 @@ func TestGeminiEngineIncludesGeminiAPITarget(t *testing.T) {
 		EngineConfig: &EngineConfig{
 			ID: "gemini",
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{
 				Enabled: true,
 			},
-		},
+		}},
 	}
 
 	engine := NewGeminiEngine()
@@ -1392,11 +1392,11 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 							APITarget: tt.apiTarget,
 							Env:       map[string]string{},
 						},
-						NetworkPermissions: &NetworkPermissions{
+						Slices: FeatureSlices{Network: NetworkPermissions{
 							Allowed:           tt.allowed,
 							ExplicitlyDefined: true,
 							Firewall:          &FirewallConfig{Enabled: true},
-						},
+						}},
 					}
 					if tt.customURL != "" {
 						data.EngineConfig.Env["GEMINI_API_BASE_URL"] = tt.customURL
@@ -1405,13 +1405,13 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 						sanitizerDomains, err := compiler.computeAllowedDomainsForSanitization(data)
 						require.NoError(t, err)
 						assert.Contains(t, splitDomainList(sanitizerDomains), tt.wantTarget)
-						assert.Equal(t, tt.wantDirect, slices.Contains(splitDomainList(data.CachedAllowedDomainsStr), tt.wantTarget))
+						assert.Equal(t, tt.wantDirect, slices.Contains(splitDomainList(compiler.compileState.allowedDomains), tt.wantTarget))
 						repeated, err := compiler.computeAllowedDomainsForSanitization(data)
 						require.NoError(t, err)
 						assert.Equal(t, sanitizerDomains, repeated)
 					}
 
-					steps := NewGeminiEngine().GetExecutionSteps(data, "test.log")
+					steps := getEngineExecutionStepsWithPins(NewGeminiEngine(), data, "test.log", compiler.pinServices())
 					require.Len(t, steps, 2)
 					stepContent := strings.Join(steps[1], "\n")
 
@@ -1474,16 +1474,16 @@ func TestAgyCustomGeminiTargetIsAllowedWithoutDefaultUpstream(t *testing.T) {
 				"GOOGLE_GEMINI_BASE_URL": "https://" + customTarget + "/api",
 			},
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 	}
 
 	sanitizationDomains, err := compiler.computeAllowedDomainsForSanitization(data)
 	require.NoError(t, err)
 	assert.Contains(t, splitDomainList(sanitizationDomains), customTarget)
-	assert.Contains(t, splitDomainList(data.CachedAllowedDomainsStr), customTarget)
-	assert.NotContains(t, splitDomainList(data.CachedAllowedDomainsStr), DefaultGeminiAPITarget)
+	assert.Contains(t, splitDomainList(compiler.compileState.allowedDomains), customTarget)
+	assert.NotContains(t, splitDomainList(compiler.compileState.allowedDomains), DefaultGeminiAPITarget)
 
 	steps := NewAgyEngine().GetExecutionSteps(data, "test.log")
 	require.Len(t, steps, 1)

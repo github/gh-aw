@@ -89,7 +89,7 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 	}
 	providers := []LLMProvider{primary}
 	appendProviders := func(model string) {
-		entries := expandModelPatterns(model, data.ModelMappings, string(primary))
+		entries := expandModelPatterns(model, data.Slices.ModelPolicy.Aliases, string(primary))
 		if len(entries) == 0 {
 			entries = []string{model}
 		}
@@ -100,7 +100,7 @@ func fallbackModelProviders(data *WorkflowData) []LLMProvider {
 			}
 		}
 	}
-	if provider, isAuto := automaticFallbackModelProvider(data.Model, primary); isAuto && isUnshadowedAutoAlias(data.ModelMappings) {
+	if provider, isAuto := automaticFallbackModelProvider(data.Model, primary); isAuto && isUnshadowedAutoAlias(data.Slices.ModelPolicy.Aliases) {
 		if !slices.Contains(providers, provider) {
 			providers = append(providers, provider)
 		}
@@ -188,6 +188,14 @@ func isAutomaticFallbackRetryModel(model string) bool {
 }
 
 func validateEngineFallbackModels(data *WorkflowData) error {
+	return validateEngineFallbackModelsWithPins(data, actionPinServices{})
+}
+
+func (c *Compiler) validateEngineFallbackModels(data *WorkflowData) error {
+	return validateEngineFallbackModelsWithPins(data, c.pinServices())
+}
+
+func validateEngineFallbackModelsWithPins(data *WorkflowData, pins actionPinServices) error {
 	if data == nil || data.EngineConfig == nil || len(data.EngineConfig.FallbackModels) == 0 {
 		return nil
 	}
@@ -206,5 +214,5 @@ func validateEngineFallbackModels(data *WorkflowData) error {
 			return fmt.Errorf("%s", errs[0])
 		}
 	}
-	return validateAWFFallbackModels(data)
+	return validateAWFFallbackModelsWithPins(data, pins)
 }

@@ -18,7 +18,7 @@ var compilerSafeOutputJobsLog = logger.New("workflow:compiler_safe_output_jobs")
 // (one per allowed worker workflow) that run after safe_outputs.
 func (c *Compiler) buildSafeOutputsJobs(data *WorkflowData, jobName, markdownPath string) error {
 	if data.SafeOutputs == nil {
-		if len(data.Graders.CustomGraderIDs()) > 0 {
+		if len(data.Slices.Graders.CustomGraderIDs()) > 0 {
 			return errors.New("custom graders require a conclusion job publishing the unified session")
 		}
 		compilerSafeOutputJobsLog.Print("No safe outputs configured, skipping safe outputs jobs")
@@ -214,12 +214,12 @@ func (c *Compiler) addSafeOutputConclusionJobs(data *WorkflowData, jobName strin
 		if err := c.jobManager.AddJob(conclusionJob); err != nil {
 			return fmt.Errorf("failed to add conclusion job: %w", err)
 		}
-		customGradersJob, err := c.buildCustomGradersJob(data)
+		graders, err := c.newGraderJobInput(data)
 		if err != nil {
 			return err
 		}
-		if customGradersJob != nil {
-			if err := c.jobManager.AddJob(customGradersJob); err != nil {
+		if graders != nil {
+			if err := c.jobManager.AddJob(c.buildCustomGradersJob(graders)); err != nil {
 				return fmt.Errorf("failed to add custom graders job: %w", err)
 			}
 		}
@@ -326,12 +326,12 @@ func (c *Compiler) buildCallWorkflowJob(data *WorkflowData, workflowName, markdo
 		// Preserve dependency/output metadata before stripping the call. An inert
 		// job invokes no worker, so importing its secrets or permissions is unsafe
 		// and unnecessary; placeholders need neither credential postprocessing.
-		callJob.Outputs = dryRunReferencedOutputs(data.On, data.Jobs, c.jobManager.GetAllJobs())[jobName]
+		callJob.Outputs = dryRunReferencedOutputs(data.Triggers.YAML, data.Jobs, c.jobManager.GetAllJobs())[jobName]
 		makeDryRunJobInert(callJob, c.dryRunPlaceholderRunsOn(data, callJob))
 		return callJob, nil
 	}
 	addCallWorkflowSecrets(callJob, workflowName, markdownPath)
-	if err := addCallWorkflowPermissions(callJob, data, workflowName, markdownPath, c.getSharedImportCache()); err != nil {
+	if err := c.addCallWorkflowPermissions(callJob, data, workflowName, markdownPath); err != nil {
 		return nil, err
 	}
 	return callJob, nil
@@ -414,7 +414,7 @@ func addCallWorkflowSecrets(callJob *Job, workflowName, markdownPath string) {
 	}
 }
 
-func addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, markdownPath string, caches ...*parser.ImportCache) error {
+func (c *Compiler) addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, markdownPath string) error {
 	jobName := callJob.Name
 	// Compute the call-<worker> job's permission envelope as the union of:
 	//   1. The caller's own declared permissions (the base scope the caller controls).
@@ -424,16 +424,13 @@ func addCallWorkflowPermissions(callJob *Job, data *WorkflowData, workflowName, 
 	// the worker requires. Taking the union ensures the call job always holds a
 	// sufficient grant without requiring the caller's markdown to enumerate every
 	// permission the worker needs.
-	callerPerms := data.CachedPermissions
-	if callerPerms == nil {
-		callerPerms = NewPermissionsParser(data.Permissions).ToPermissions()
-	}
+	callerPerms := c.cachedPermissions(data)
 
 	effectivePerms := callerPerms
 	var importedPerms *callWorkflowPermissionImport
 	var permErr error
 	if markdownPath != "" {
-		importedPerms, permErr = extractCallWorkflowPermissionImport(workflowName, markdownPath, caches...)
+		importedPerms, permErr = extractCallWorkflowPermissionImport(workflowName, markdownPath, c.getSharedImportCache())
 		if permErr != nil {
 			return fmt.Errorf("extracting worker permissions for call-workflow job %q: %w", jobName, permErr)
 		} else if importedPerms != nil && importedPerms.permissions != nil {

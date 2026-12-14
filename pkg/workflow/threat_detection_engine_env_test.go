@@ -10,6 +10,11 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	yamlv3 "go.yaml.in/yaml/v3"
 )
 
@@ -33,8 +38,7 @@ func TestConclusionWarnsWhenDetectionHasNoVerdict(t *testing.T) {
 			t.Errorf("expected conclusion steps to contain %q", want)
 		}
 		data.SafeOutputs.AddComments = &AddCommentsConfig{}
-		enabled := true
-		data.StatusComment = &enabled
+		data.Slices.ActivationFeedback.StatusComment.Mode = activationfeedback.StatusCommentEnabled
 		job, err := compiler.buildConclusionJob(data, "agent", []string{"add_comment"})
 		if err != nil {
 			t.Fatal(err)
@@ -200,11 +204,13 @@ func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *test
 		} {
 			t.Run(name+"/"+baseURL, func(t *testing.T) {
 				data := &WorkflowData{
-					AI:                 "copilot",
-					Features:           map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"},
-					EngineConfig:       &EngineConfig{ID: "copilot", Env: map[string]string{}},
-					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
-					NetworkPermissions: &NetworkPermissions{Allowed: []string{"defaults", providerHost}},
+					AI:           "copilot",
+					EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{}},
+					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+					Slices: FeatureSlices{
+						Network:        NetworkPermissions{Allowed: []string{"defaults", providerHost}},
+						WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"}},
+					},
 				}
 				if baseURL != "" {
 					data.EngineConfig.Env[constants.CopilotProviderBaseURL] = baseURL
@@ -308,13 +314,8 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeActionOverride(t *testing.T)
 	for _, engineID := range []string{"copilot", "claude", "codex"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
-				AI: engineID,
-				Runtimes: map[string]any{
-					"node": map[string]any{
-						"action-repo":    "myorg/myrepo/.github/actions/setup-node",
-						"action-version": "main",
-					},
-				},
+				AI:     engineID,
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -338,8 +339,8 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
 	for _, engineID := range []string{"copilot", "claude", "codex"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:       engineID,
-				Runtimes: map[string]any{"node": map[string]any{"version": "24.21.0"}},
+				AI:     engineID,
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -352,6 +353,26 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
 				t.Errorf("expected pinned Node version in detection steps:\n%s", steps)
 			}
 		})
+	}
+}
+
+func TestBundledDetectorKeepsMainNodePinWhenImportOmitsVersion(t *testing.T) {
+	compiler := NewCompiler()
+	data := &WorkflowData{
+		AI:          "codex",
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		Slices: FeatureSlices{Runtimes: runtimes.Resolve(
+			runtimes.Config{Entries: map[string]runtimes.Entry{"node": {Version: "22.13.0"}}},
+			[]runtimes.Config{{Entries: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}}},
+		)},
+	}
+	for name, build := range map[string]func(*WorkflowData) []string{
+		"inline":   compiler.buildDetectionEngineExecutionStep,
+		"external": compiler.buildInstallDetectionEngineForExternalDetectorStep,
+	} {
+		if !strings.Contains(strings.Join(build(data), ""), "node-version: '22.13.0'") {
+			t.Errorf("%s detector lost the main Node pin", name)
+		}
 	}
 }
 
@@ -371,80 +392,36 @@ func TestGenerateNodeJsSetupStepForWorkflow(t *testing.T) {
 			version:      string(constants.DefaultNodeVersion),
 		},
 		{
-			name: "runtimes map override",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"action-repo": "myorg/setup-node", "action-version": "v1", "version": "24.21.0"},
-			}},
+			name:         "merged runtime override",
+			data:         &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/setup-node", ActionVersion: "v1", Version: "24.21.0"}}}}},
 			expectedUses: "uses: myorg/setup-node@v1",
 			version:      "24.21.0",
 		},
 		{
-			name: "typed frontmatter override",
-			data: &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: &RuntimesConfig{
-				Node: &RuntimeConfig{ActionRepo: "myorg/setup-node", ActionVersion: "v2", Version: "22.13.0"},
-			}}},
-			expectedUses: "uses: myorg/setup-node@v2",
-			version:      "22.13.0",
-		},
-		{
-			name: "configured action version override",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"action-version": "v6.0.0"},
-			}},
+			name:         "configured action version override",
+			data:         &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionVersion: "v6.0.0"}}}}},
 			expectedUses: "uses: actions/setup-node@v6.0.0",
 			version:      string(constants.DefaultNodeVersion),
 		},
 		{
-			name: "merged node entry without action override supersedes typed override",
+			name: "merged node entry without action override supersedes main override",
 			data: &WorkflowData{
-				Runtimes: map[string]any{"node": map[string]any{"version": "22"}},
-				ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: &RuntimesConfig{
-					Node: &RuntimeConfig{ActionRepo: "myorg/setup-node", ActionVersion: "v2", Version: "22.13.0"},
-				}},
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Main: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/setup-node", ActionVersion: "v2", Version: "22.13.0"}}, Merged: map[string]runtimes.Entry{"node": {Version: "22"}}}},
 			},
 			expectedUses: "uses: " + getActionPin("actions/setup-node"),
 			version:      "22",
 		},
 		{
-			name: "merged node entry without version supersedes typed override",
+			name: "merged node entry without version supersedes main override",
 			data: &WorkflowData{
-				Runtimes: map[string]any{"node": map[string]any{"action-version": "v7"}},
-				ParsedFrontmatter: &FrontmatterConfig{RuntimesTyped: &RuntimesConfig{
-					Node: &RuntimeConfig{Version: "22.13.0"},
-				}},
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Main: map[string]runtimes.Entry{"node": {Version: "22.13.0"}}, Merged: map[string]runtimes.Entry{"node": {ActionVersion: "v7"}}}},
 			},
 			expectedUses: "uses: " + getActionPin("actions/setup-node"),
 			version:      string(constants.DefaultNodeVersion),
 		},
 		{
-			name: "numeric version from merged runtimes",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": 22},
-			}},
-			expectedUses: "uses: " + getActionPin("actions/setup-node"),
-			version:      "22",
-		},
-		{
-			name: "whole-number float version from merged runtimes",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": float64(24)},
-			}},
-			expectedUses: "uses: " + getActionPin("actions/setup-node"),
-			version:      "24",
-		},
-		{
-			name: "boolean version uses default",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": true},
-			}},
-			expectedUses: "uses: " + getActionPin("actions/setup-node"),
-			version:      string(constants.DefaultNodeVersion),
-		},
-		{
-			name: "null version uses default",
-			data: &WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": nil},
-			}},
+			name:         "omitted version uses default",
+			data:         &WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {}}}}},
 			expectedUses: "uses: " + getActionPin("actions/setup-node"),
 			version:      string(constants.DefaultNodeVersion),
 		},
@@ -495,14 +472,8 @@ func TestEngineInstallationStepsHonorNodeRuntimeOverrides(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Name: tt.name,
-				Runtimes: map[string]any{
-					"node": map[string]any{
-						"action-repo":    "myorg/setup-node",
-						"action-version": "v1",
-						"version":        "24.22.1",
-					},
-				},
+				Name:   tt.name,
+				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/setup-node", ActionVersion: "v1", Version: "24.22.1"}}}},
 			}
 			steps := tt.getSteps(data)
 
@@ -561,9 +532,7 @@ func TestRewriteNodeSetupStepSafelySerializesNodeVersion(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			step := generateNodeJsSetupStep(&WorkflowData{Runtimes: map[string]any{
-				"node": map[string]any{"version": tt.version},
-			}})
+			step := generateNodeJsSetupStep(&WorkflowData{Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: tt.version}}}}})
 			var workflow struct {
 				Steps []struct {
 					Name string         `yaml:"name"`
@@ -677,8 +646,8 @@ func TestBuildDetectionEngineExecutionStepUsesExplicitCopilotForPi(t *testing.T)
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI:       "pi",
-		Features: map[string]any{"gh-aw-detection": false},
+		AI:     "pi",
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 		EngineConfig: &EngineConfig{
 			ID: "pi",
 		},
@@ -712,10 +681,8 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 
 	t.Run("arc-dind: emits daemon-visible staging step and uses RUNNER_TEMP copilot path", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
-			RunnerConfig: &RunnerConfig{
-				Topology: RunnerTopologyArcDind,
-			},
+			AI:     "copilot",
+			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -748,7 +715,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 	t.Run("non-arc-dind: resolves activated Copilot CLI binary", func(t *testing.T) {
 		data := &WorkflowData{
 			AI: "copilot",
-			// RunnerConfig is nil → default topology
+			// Slices.Runner is zero → default topology
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -782,7 +749,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 }
 
 // TestBuildDetectionEngineExecutionStepPropagatesModelMappings verifies that the
-// ModelMappings from the main WorkflowData are propagated to the threat detection
+// model aliases from the main WorkflowData are propagated to the threat detection
 // WorkflowData so the detection awf-config.json includes the apiProxy.models alias map.
 // Without this, copilot_harness.cjs cannot resolve alias model names (e.g. "small")
 // to concrete ids before spawning the Copilot CLI in the detection job.
@@ -795,9 +762,13 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelMappings(t *testing.T) 
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
-		ModelMappings: map[string][]string{
-			"small": {"mini"},
-			"mini":  {"copilot/claude-haiku-4.5"},
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Aliases: map[string][]string{
+					"small": {"mini"},
+					"mini":  {"copilot/claude-haiku-4.5"},
+				},
+			},
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
@@ -835,14 +806,26 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 		EngineConfig: &EngineConfig{
 			ID: "claude",
 		},
-		ModelCostOverrides: map[string]any{
-			"providers": map[string]any{
-				"anthropic": map[string]any{
-					"models": map[string]any{
-						"accounts/fireworks/models/minimax-m3": map[string]any{
-							"cost": map[string]any{
-								"input":  "3e-07",
-								"output": "1.5e-06",
+		Slices: FeatureSlices{
+			Network: NetworkPermissions{
+				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyProvidersMinVersion)},
+			},
+			Sandbox: SandboxConfig{
+				Agent: &AgentSandboxConfig{
+					Version: string(constants.AWFAPIProxyProvidersMinVersion),
+				},
+			},
+			ModelPolicy: modelpolicy.Resolved{
+				Costs: map[string]any{
+					"providers": map[string]any{
+						"anthropic": map[string]any{
+							"models": map[string]any{
+								"accounts/fireworks/models/minimax-m3": map[string]any{
+									"cost": map[string]any{
+										"input":  "3e-07",
+										"output": "1.5e-06",
+									},
+								},
 							},
 						},
 					},
@@ -851,14 +834,6 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 		},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
-		},
-		NetworkPermissions: &NetworkPermissions{
-			Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFAPIProxyProvidersMinVersion)},
-		},
-		SandboxConfig: &SandboxConfig{
-			Agent: &AgentSandboxConfig{
-				Version: string(constants.AWFAPIProxyProvidersMinVersion),
-			},
 		},
 	}
 

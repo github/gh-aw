@@ -113,7 +113,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 	ensureDefaultMCPGatewayConfig(workflowData)
 
 	// Collect all Docker images that will be used and generate download step
-	dockerImages := collectDockerImages(tools, workflowData, c.actionMode)
+	dockerImages := collectDockerImagesWithPins(tools, workflowData, c.actionMode, c.pinServices())
 	generateDownloadDockerImagesStep(yaml, dockerImages, dockerImagePullPolicy(workflowData))
 
 	// If no MCP tools, skip setup unless the engine still needs MCP gateway/config bootstrap.
@@ -153,7 +153,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 	// "No remote refs available for merge-base calculation" when using a
 	// dynamic base-branch.
 	workflowData.SafeOutputsInputEnvVars = extractSafeOutputsInputEnvVars(safeOutputConfig)
-	return generateMCPGatewaySetup(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, workflowData.SafeOutputsInputEnvVars)
+	return generateMCPGatewaySetupWithPins(yaml, tools, mcpTools, engine, workflowData, hasAgenticWorkflows, workflowData.SafeOutputsInputEnvVars, c.pinServices())
 }
 
 func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowData) map[string]any {
@@ -172,17 +172,22 @@ func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowDa
 	githubConfig := make(map[string]any, len(githubTool))
 	maps.Copy(githubConfig, githubTool)
 	if allowed, ok := githubConfig["allowed"].([]any); ok {
+		names, _ := parseGitHubAllowedToolsAndLimits(allowed)
+		allowed = slices.Clone(allowed)
 		for _, tool := range []string{"list_issues", "issue_read"} {
-			if !slices.Contains(allowed, any(tool)) {
-				githubConfig["allowed"] = append(allowed, tool)
+			if !slices.Contains(names, tool) {
+				allowed = append(allowed, tool)
 			}
 		}
+		githubConfig["allowed"] = allowed
 	} else if allowed, ok := githubConfig["allowed"].([]string); ok {
+		allowed = slices.Clone(allowed)
 		for _, tool := range []string{"list_issues", "issue_read"} {
 			if !slices.Contains(allowed, tool) {
-				githubConfig["allowed"] = append(allowed, tool)
+				allowed = append(allowed, tool)
 			}
 		}
+		githubConfig["allowed"] = allowed
 	} else if toolsets, ok := githubConfig["toolsets"].([]any); ok {
 		if !slices.Contains(toolsets, "issues") {
 			githubConfig["toolsets"] = append(toolsets, "issues")
@@ -204,7 +209,7 @@ func toolsWithEnclaveGitHubIssues(tools map[string]any, workflowData *WorkflowDa
 
 func collectMCPTools(workflowData *WorkflowData) []string {
 	var mcpTools []string
-	if len(workflowData.lspMCPExtensions) > 0 {
+	if workflowData.Slices.LSP.MCPEnabled() {
 		mcpTools = append(mcpTools, lspMCPServerName)
 	}
 	for toolName, toolValue := range workflowData.Tools {
@@ -215,7 +220,10 @@ func collectMCPTools(workflowData *WorkflowData) []string {
 			mcpSetupGeneratorLog.Print("Skipping GitHub MCP server registration: tools.github.mode is gh-proxy")
 			continue
 		}
-		if toolName == "github" || toolName == "cache-memory" || toolName == "agentic-workflows" || toolName == "work-queue" {
+		if toolName == "work-queue" {
+			continue
+		}
+		if toolName == "github" || toolName == "cache-memory" || toolName == "agentic-workflows" {
 			mcpTools = append(mcpTools, toolName)
 			continue
 		}
@@ -225,13 +233,16 @@ func collectMCPTools(workflowData *WorkflowData) []string {
 			}
 		}
 	}
+	if isWorkQueueEnabled(workflowData) {
+		mcpTools = append(mcpTools, "work-queue")
+	}
 	if HasSafeOutputsEnabled(workflowData.SafeOutputs) {
 		mcpTools = append(mcpTools, "safe-outputs")
 	}
-	if workflowData.RepoMemoryConfig.ledgerEntry() != nil {
+	if workflowData.Slices.Memory.Repo.LedgerEntry() != nil {
 		mcpTools = append(mcpTools, "ledger")
 	}
-	if IsMCPScriptsEnabled(workflowData.MCPScripts) {
+	if workflowData.Slices.MCPScripts.Enabled() {
 		mcpTools = append(mcpTools, "mcp-scripts")
 	}
 	if enclavesEnabled(workflowData) {

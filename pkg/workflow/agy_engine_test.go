@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -113,7 +114,7 @@ func TestAgyCompilerSelectionAndRestrictions(t *testing.T) {
 
 func TestAgyExperimentalDiagnosticIsInformational(t *testing.T) {
 	compiler := NewCompiler()
-	engine, _, err := compiler.resolveEngineRuntimeConfig("agy", &EngineConfig{ID: "agy"})
+	engine, _, err := compiler.resolveEngineRuntimeConfig("agy", &EngineConfig{ID: "agy"}, budgets.Config{})
 	require.NoError(t, err)
 	assert.True(t, engine.IsExperimental())
 	assert.Zero(t, compiler.GetWarningCount())
@@ -158,8 +159,8 @@ func TestAgyStepSummaryIsolation(t *testing.T) {
 	for _, firewallEnabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("firewall=%t", firewallEnabled), func(t *testing.T) {
 			data := &WorkflowData{
-				AI:                 "agy",
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: firewallEnabled}},
+				AI:     "agy",
+				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: firewallEnabled}}},
 			}
 			steps := NewAgyEngine().GetExecutionSteps(data, "agent-stdio.log")
 			require.Len(t, steps, 1)
@@ -218,9 +219,9 @@ func TestAgyDryRunAllowsBuiltInNativePermissions(t *testing.T) {
 func TestAgyNativeRuntimeDefaults(t *testing.T) {
 	engine := NewAgyEngine()
 	data := &WorkflowData{
-		AI:                 "agy",
-		EngineConfig:       &EngineConfig{ID: "agy"},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+		AI:           "agy",
+		EngineConfig: &EngineConfig{ID: "agy"},
+		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
@@ -260,10 +261,9 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 			Version: "1.3.1",
 			Env:     map[string]string{"CONFORMANCE_MARKER": "agy"},
 		},
-		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
-		SandboxConfig: &SandboxConfig{
+		Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, Sandbox: SandboxConfig{
 			Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor},
-		},
+		}},
 	}
 	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
@@ -273,8 +273,8 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 	assert.Contains(t, content, "GH_AW_AGY_MODEL: gemini-3.8-pro-high")
 	assert.Contains(t, content, "CONFORMANCE_MARKER: agy")
 
-	data.NetworkPermissions.Firewall.Enabled = false
-	data.SandboxConfig.Agent.Disabled = true
+	data.Slices.Network.Firewall.Enabled = false
+	data.Slices.Sandbox.Agent.Disabled = true
 	steps = engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
 	content = strings.Join(steps[0], "\n")
@@ -625,19 +625,21 @@ func assertAgyConformanceStep(t *testing.T, actual, expected map[string]any) {
 
 func TestAgyRejectsUnverifiedEngineProfiles(t *testing.T) {
 	for _, tt := range []struct {
-		name   string
-		config EngineConfig
-		field  string
+		name    string
+		config  EngineConfig
+		budgets budgets.Config
+		field   string
 	}{
-		{"provider", EngineConfig{LLMProvider: "openai"}, "engine.provider"},
-		{"permission mode", EngineConfig{PermissionMode: "plan"}, "engine.permission-mode"},
-		{"configuration", EngineConfig{Config: `{"modelProvider":"vertex"}`}, "engine.config"},
-		{"driver", EngineConfig{Driver: "custom.cjs"}, "engine.driver"},
-		{"retry policy", EngineConfig{HarnessMaxRetries: "3"}, "engine.harness"},
-		{"continuations", EngineConfig{MaxContinuations: 3}, "max-continuations"},
+		{"provider", EngineConfig{LLMProvider: "openai"}, budgets.Config{}, "engine.provider"},
+		{"permission mode", EngineConfig{PermissionMode: "plan"}, budgets.Config{}, "engine.permission-mode"},
+		{"configuration", EngineConfig{Config: `{"modelProvider":"vertex"}`}, budgets.Config{}, "engine.config"},
+		{"driver", EngineConfig{Driver: "custom.cjs"}, budgets.Config{}, "engine.driver"},
+		{"retry policy", EngineConfig{HarnessMaxRetries: "3"}, budgets.Config{}, "engine.harness"},
+		{"max turns", EngineConfig{}, budgets.Config{MaxTurns: "5"}, "max-turns"},
+		{"continuations", EngineConfig{MaxContinuations: 3}, budgets.Config{}, "max-continuations"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateAgyEngineConfig(&tt.config)
+			err := validateAgyEngineConfig(&tt.config, tt.budgets)
 			require.ErrorContains(t, err, tt.field)
 		})
 	}

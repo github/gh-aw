@@ -168,7 +168,7 @@ func (c *Compiler) extractPinnedJobSteps(fieldName string, jobName string, confi
 			return nil, fmt.Errorf("%s entry for job '%s' could not be converted to a step: %w. Check that each step has valid fields such as run, uses, or with", fieldName, jobName, err)
 		}
 
-		pinnedStep, err := applyActionPinToTypedStep(typedStep, data)
+		pinnedStep, err := c.applyActionPinToTypedStep(typedStep, data)
 		if err != nil {
 			return nil, fmt.Errorf("action in %s for job '%s' could not be pinned: %w. Check that the 'uses' field references a valid action and version", fieldName, jobName, err)
 		}

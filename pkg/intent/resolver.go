@@ -1,6 +1,10 @@
 package intent
 
-import "github.com/github/gh-aw/pkg/logger"
+import (
+	"slices"
+
+	"github.com/github/gh-aw/pkg/logger"
+)
 
 var resolverLog = logger.New("intent:resolver")
 
@@ -112,6 +116,12 @@ func (r Resolver) ResolvePullRequest(pr PullRequestData) IntentRecord {
 
 	if pr.ExplicitIntent != nil {
 		intent := *pr.ExplicitIntent
+		intent.Labels = slices.Clone(intent.Labels)
+		intent.Domains = slices.Clone(intent.Domains)
+		if intent.IntentKey != nil {
+			key := *intent.IntentKey
+			intent.IntentKey = &key
+		}
 		if intent.ResolverVersion == "" {
 			intent.ResolverVersion = r.ResolverVersion
 		}

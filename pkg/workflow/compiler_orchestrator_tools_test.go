@@ -48,6 +48,33 @@ func TestCompileExcludedEnvWithFrontmatterShorthands(t *testing.T) {
 	}
 }
 
+func TestToolCapabilitiesUseDecodedMainEngine(t *testing.T) {
+	compiler := NewCompiler()
+	dir := t.TempDir()
+	source := &parser.FrontmatterResult{Frontmatter: map[string]any{}}
+	setup := &engineSetupResult{
+		agenticEngine: NewCodexEngine(),
+		importsResult: &parser.ImportsResult{},
+		engineConfig:  &EngineConfig{MaxContinuations: 2, Bare: true},
+	}
+
+	// Imported defaults are not requests from the main workflow.
+	_, err := compiler.resolveToolsConfiguration(source, "", dir, setup)
+	require.NoError(t, err)
+	assert.Zero(t, compiler.GetWarningCount())
+
+	setup.mainEngine.config = &EngineConfig{Bare: true}
+	stderr := testutil.CaptureStderr(t, func() {
+		_, err = compiler.resolveToolsConfiguration(source, "", dir, setup)
+	})
+	require.NoError(t, err)
+	assert.Contains(t, stderr, "does not support bare mode")
+
+	setup.mainEngine.config = &EngineConfig{MaxContinuations: 2}
+	_, err = compiler.resolveToolsConfiguration(source, "", dir, setup)
+	require.ErrorContains(t, err, "max-continuations")
+}
+
 // TestProcessToolsAndMarkdown_BasicTools tests basic tools processing
 func TestProcessToolsAndMarkdown_BasicTools(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "tools-basic")
@@ -85,9 +112,8 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	require.NoError(t, err)
@@ -143,9 +169,8 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	require.NoError(t, err)
@@ -189,9 +214,8 @@ mcp-servers:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	require.NoError(t, err)
@@ -235,9 +259,8 @@ runtimes:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	require.NoError(t, err)
@@ -279,9 +302,8 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	require.NoError(t, err)
@@ -323,9 +345,8 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	require.NoError(t, err)
@@ -367,9 +388,8 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	// Should error with invalid timeout
@@ -410,9 +430,8 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	require.NoError(t, err)
@@ -467,9 +486,8 @@ engine: copilot
 				frontmatterResult,
 				testFile,
 				tmpDir,
-				agenticEngine,
-				"copilot",
-				importsResult,
+				&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+				false,
 			)
 
 			require.NoError(t, err)
@@ -523,9 +541,8 @@ func TestProcessToolsAndMarkdown_TextOutputDetection(t *testing.T) {
 				frontmatterResult,
 				testFile,
 				tmpDir,
-				agenticEngine,
-				"copilot",
-				importsResult,
+				&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+				false,
 			)
 
 			require.NoError(t, err)
@@ -569,59 +586,14 @@ safe-outputs:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
 
 	assert.NotNil(t, result.safeOutputs, "Safe outputs config should be extracted")
-}
-
-// TestProcessToolsAndMarkdown_SecretMaskingConfig tests secret masking configuration
-func TestProcessToolsAndMarkdown_SecretMaskingConfig(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "tools-secret-masking")
-
-	testContent := `---
-on: push
-engine: copilot
-secret-masking:
-  enabled: true
----
-
-# Test Workflow
-`
-
-	testFile := filepath.Join(tmpDir, "test.md")
-	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0644))
-
-	compiler := NewCompiler()
-
-	frontmatterResult, err := parser.ExtractFrontmatterFromContent(testContent)
-	require.NoError(t, err)
-
-	agenticEngine, err := compiler.getAgenticEngine("copilot")
-	require.NoError(t, err)
-
-	importsResult := &parser.ImportsResult{}
-
-	result, err := compiler.processToolsAndMarkdown(
-		frontmatterResult,
-		testFile,
-		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
-	)
-
-	require.NoError(t, err)
-	require.NotNil(t, result)
-
-	// Secret masking is extracted (may be nil if config is minimal)
-	// Just verify the result structure is valid
-	assert.NotNil(t, result)
 }
 
 // TestProcessToolsAndMarkdown_TrackerID tests tracker ID extraction
@@ -654,9 +626,8 @@ tracker-id: TEST-123
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	require.NoError(t, err)
@@ -697,9 +668,8 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"codex",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	// Codex engine does not support restricted bash allowlists - should produce a compile error
@@ -739,9 +709,8 @@ tools:
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"codex",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	// Codex engine with wildcard bash should compile without error
@@ -780,9 +749,8 @@ engine: copilot
 		frontmatterResult,
 		testFile,
 		tmpDir,
-		agenticEngine,
-		"copilot",
-		importsResult,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
 	)
 
 	// Include expansion happens via parser.ExpandIncludesWithManifest
@@ -793,6 +761,217 @@ engine: copilot
 	} else {
 		assert.NotNil(t, result)
 	}
+}
+
+func TestProcessToolsAndMarkdown_OrderedImportedFrontmatters(t *testing.T) {
+	tmpDir := testutil.TempDir(t, "tools-ordered-imports")
+
+	testContent := `---
+on: workflow_dispatch
+engine: copilot
+tools:
+  bash:
+    - echo
+  github: false
+mcp-servers:
+  shared:
+    url: https://main.example.com
+---
+
+# Test Workflow
+`
+	testFile := filepath.Join(tmpDir, "test.md")
+	require.NoError(t, os.WriteFile(testFile, []byte(testContent), 0600))
+
+	compiler := NewCompiler()
+	frontmatterResult, err := parser.ExtractFrontmatterFromContent(testContent)
+	require.NoError(t, err)
+	agenticEngine, err := compiler.getAgenticEngine("copilot")
+	require.NoError(t, err)
+
+	import1Tools := map[string]any{
+		"bash":    []any{"ls"},
+		"github":  map[string]any{"toolsets": []any{"issues"}},
+		"timeout": 90,
+	}
+	import1Servers := map[string]any{
+		"shared":     map[string]any{"url": "https://first.example.com"},
+		"only-first": map[string]any{"url": "https://only-first.example.com"},
+	}
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{
+				Path: "shared/first.md",
+				Frontmatter: map[string]any{
+					"tools":       import1Tools,
+					"mcp-servers": import1Servers,
+				},
+			},
+			{
+				Path: "shared/second.md",
+				Frontmatter: map[string]any{
+					"tools": map[string]any{
+						"bash": []any{"git status"},
+					},
+					"mcp-servers": map[string]any{
+						"shared": map[string]any{"url": "https://second.example.com"},
+					},
+				},
+			},
+		},
+	}
+
+	result, err := compiler.processToolsAndMarkdown(
+		frontmatterResult,
+		testFile,
+		tmpDir,
+		&engineSetupResult{agenticEngine: agenticEngine, importsResult: importsResult},
+		false,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+
+	assert.Equal(t, []any{"echo", "ls", "git status"}, result.tools["bash"])
+	assert.Equal(t, false, result.tools["github"], "explicit main tools.github: false must win over imported tools.github")
+	assert.Contains(t, result.explicitlyDisabledTools, "github")
+	assert.Equal(t, "90", result.toolsTimeout)
+
+	sharedServer, ok := result.resolvedMCPServers["shared"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "https://second.example.com", sharedServer["url"], "later import should override earlier and main mcp-servers")
+	onlyFirst, ok := result.resolvedMCPServers["only-first"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "https://only-first.example.com", onlyFirst["url"])
+
+	// Imported frontmatters must remain unmutated after compiler timeout stripping and merging.
+	assert.Equal(t, 90, import1Tools["timeout"])
+}
+
+func TestProcessToolsAndMarkdown_ImportedMCPAllowlistAndSameFileShadowing(t *testing.T) {
+	t.Run("duplicate HTTP MCP server across imports preserves earlier allowlist", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "tools-mcp-dup-allowlist")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "first.md"), []byte(`---
+mcp-servers:
+  docs:
+    url: https://docs.example.com/mcp
+    allowed:
+      - search
+---
+`), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "second.md"), []byte(`---
+mcp-servers:
+  docs:
+    url: https://docs.example.com/mcp
+---
+`), 0o600))
+		mainPath := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+imports:
+  - first.md
+  - second.md
+---
+Prompt.
+`), 0o600))
+
+		compiler := NewCompiler()
+		data, err := compiler.ParseWorkflowFile(mainPath)
+		require.NoError(t, err)
+		docsTool, ok := data.Tools["docs"].(map[string]any)
+		require.True(t, ok, "expected merged docs MCP server in data.Tools")
+		assert.Equal(t, []any{"search"}, docsTool["allowed"], "earlier import allowlist must survive when a later import omits allowed")
+
+		resolvedDocs, ok := data.ResolvedMCPServers["docs"].(map[string]any)
+		require.True(t, ok)
+		assert.Nil(t, resolvedDocs["allowed"], "ResolvedMCPServers should remain last-wins")
+	})
+
+	t.Run("duplicate HTTP MCP servers from relaxed imports stay last-wins", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "tools-relaxed-mcp")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "first.md"), []byte("---\ntitle: First\nmcp-servers:\n  docs:\n    url: https://docs.example.com/mcp\n    allowed: [search]\n    headers:\n      Authorization: Bearer old\n---\n"), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "second.md"), []byte("---\ntitle: Second\nmcp-servers:\n  docs:\n    url: https://docs.example.com/mcp\n    allowed: [read]\n---\n"), 0o600))
+		mainPath := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainPath, []byte("---\non: workflow_dispatch\nengine: copilot\nimports: [first.md, second.md]\n---\nPrompt.\n"), 0o600))
+
+		data, err := NewCompiler().ParseWorkflowFile(mainPath)
+		require.NoError(t, err)
+		server, ok := data.Tools["docs"].(map[string]any)
+		require.True(t, ok)
+		assert.Equal(t, []any{"read"}, server["allowed"])
+		assert.NotContains(t, server, "headers")
+	})
+
+	t.Run("same-file mcp-servers shadows tools key within import", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "tools-same-file-shadow")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "shared.md"), []byte(`---
+tools:
+  github:
+    mode: gh-proxy
+mcp-servers:
+  github:
+    url: https://github-mcp.example.com/mcp
+---
+`), 0o600))
+		mainPath := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+tools:
+  bash: false
+  cli-proxy: false
+imports:
+  - shared.md
+---
+Prompt.
+`), 0o600))
+
+		compiler := NewCompiler()
+		data, err := compiler.ParseWorkflowFile(mainPath)
+		require.NoError(t, err, "shadowed tools.github.mode: gh-proxy must not trigger bash: false compatibility error")
+		githubTool, ok := data.Tools["github"].(map[string]any)
+		require.True(t, ok)
+		assert.Equal(t, "https://github-mcp.example.com/mcp", githubTool["url"])
+		assert.NotContains(t, githubTool, "mode")
+	})
+
+	t.Run("imported integer tool versions are preserved from YAML", func(t *testing.T) {
+		tmpDir := testutil.TempDir(t, "tools-playwright-int-version")
+		require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "pw.md"), []byte(`---
+tools:
+  playwright:
+    version: 1
+mcp-servers:
+  custom:
+    type: stdio
+    container: example/mcp
+    version: 2
+---
+`), 0o600))
+		mainPath := filepath.Join(tmpDir, "main.md")
+		require.NoError(t, os.WriteFile(mainPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+imports:
+  - pw.md
+---
+Prompt.
+`), 0o600))
+
+		compiler := NewCompiler()
+		data, err := compiler.ParseWorkflowFile(mainPath)
+		require.NoError(t, err)
+		require.NotNil(t, data.ParsedTools)
+		require.NotNil(t, data.ParsedTools.Playwright)
+		assert.Equal(t, "1", data.ParsedTools.Playwright.Version)
+		require.Contains(t, data.ParsedTools.Custom, "custom")
+		assert.Equal(t, "2", data.ParsedTools.Custom["custom"].Version)
+
+		require.NoError(t, compiler.CompileWorkflow(mainPath))
+		lock, err := os.ReadFile(strings.TrimSuffix(mainPath, ".md") + ".lock.yml")
+		require.NoError(t, err)
+		assert.Contains(t, string(lock), "@playwright/cli@1")
+	})
 }
 
 // captureStderr redirects os.Stderr to a pipe and returns the captured output

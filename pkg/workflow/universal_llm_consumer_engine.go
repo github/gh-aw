@@ -8,7 +8,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
-	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 )
 
 var universalLLMConsumerLog = logger.New("workflow:universal_llm_consumer_engine")
@@ -292,23 +291,16 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 		if modelConfigured {
 			model = workflowData.Model
 		}
-		// Get allowed domains: prefer the pre-warmed cache on WorkflowData to avoid
-		// re-running the expensive map+sort operation.
-		var allowedDomains string
-		if workflowData.CachedAllowedDomainsComputed {
-			allowedDomains = workflowData.CachedAllowedDomainsStr
-		} else {
-			// The model was validated before reaching here, so a malformed model
-			// (e.g. leading slash) must never occur. Panic is the correct response
-			// to an internal invariant violation.
-			allowedDomains = mustGetAllowedDomainsForEngineWithModel(
-				cfg.EngineConstant,
-				model,
-				workflowData.NetworkPermissions,
-				workflowData.Tools,
-				workflowData.Runtimes,
-			)
-		}
+		// The model was validated before reaching here, so a malformed model
+		// (e.g. leading slash) must never occur. Panic is the correct response
+		// to an internal invariant violation.
+		allowedDomains := mustGetAllowedDomainsForEngineWithModel(
+			cfg.EngineConstant,
+			model,
+			&workflowData.Slices.Network,
+			workflowData.Tools,
+			workflowData.Slices.Runtimes.Merged,
+		)
 
 		npmPathSetup := GetNpmBinPathSetup()
 		// Propagate no_proxy inside the AWF container.  --env-all forwards NO_PROXY
@@ -360,11 +352,7 @@ func (e *UniversalLLMConsumerEngine) BuildCLIEngineExecutionSteps(
 	// Propagate W3C trace context so engine spans nest under the gh-aw.agent.setup span.
 	applyTraceContextEnvToMap(env)
 
-	if workflowData.EngineConfig != nil && workflowData.EngineConfig.MaxTurns != "" {
-		env["GH_AW_MAX_TURNS"] = workflowData.EngineConfig.MaxTurns
-	} else {
-		env["GH_AW_MAX_TURNS"] = compilerenv.BuildDefaultMaxTurnsExpression()
-	}
+	applyEngineMaxTurnsEnv(env, workflowData)
 
 	// Model env var (only when explicitly configured and the engine supports it).
 	if modelConfigured && cfg.ModelEnvVarName != "" {

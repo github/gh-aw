@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,44 +30,45 @@ func TestDryRunCreditLimits(t *testing.T) {
 		{name: "disabled-daily", perRun: -1, expected: -1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var daily *string
-			if tc.daily != "" {
-				daily = &tc.daily
-			}
+			app := &GitHubAppConfig{AppID: "daily-only"}
 			data := &WorkflowData{
-				MaxDailyAICredits: daily, MaxDailyAICreditsExplicit: tc.explicit,
-				MaxDailyAICBackend: "repo-memory", MaxDailyAICContinueOnError: true,
-				MaxDailyAICreditsGitHubApp: &GitHubAppConfig{AppID: "daily-only"},
-				EngineConfig:               &EngineConfig{MaxAICredits: tc.perRun},
-				RawFrontmatter:             map[string]any{maxDailyAICreditsField: tc.daily},
-				ParsedFrontmatter:          &FrontmatterConfig{},
-			}
-			if tc.expression != "" {
-				data.RawFrontmatter["max-ai-credits"] = tc.expression
+				Slices: FeatureSlices{
+					DailyAICredits: dailyaicredits.Resolved{
+						Limit:           tc.daily,
+						Explicit:        tc.explicit,
+						Backend:         dailyaicredits.BackendRepoMemory,
+						ContinueOnError: true,
+						GitHubApp:       app,
+					},
+					Budgets: budgets.Config{
+						MaxAICredits: budgets.CreditLimit{
+							Numeric:    tc.perRun,
+							Expression: tc.expression,
+						},
+					},
+				},
+				EngineConfig:      &EngineConfig{},
+				ParsedFrontmatter: &FrontmatterConfig{},
 			}
 			compiler := NewCompiler()
 			compiler.SetDryRun(true)
 			result := compiler.dryRunWorkflowData(data)
-			assert.Nil(t, result.MaxDailyAICredits)
-			assert.False(t, result.MaxDailyAICreditsExplicit)
-			assert.Empty(t, result.MaxDailyAICBackend)
-			assert.Nil(t, result.MaxDailyAICreditsGitHubApp)
-			assert.False(t, result.MaxDailyAICContinueOnError)
-			assert.NotContains(t, result.RawFrontmatter, maxDailyAICreditsField)
+			assert.Equal(t, dailyaicredits.Resolved{Disabled: true}, result.Slices.DailyAICredits)
 			assert.False(t, hasMaxDailyAICGuardrail(result))
-			assert.Equal(t, tc.expected, result.EngineConfig.MaxAICredits)
+			assert.Equal(t, tc.expected, result.Slices.Budgets.MaxAICredits.Numeric)
 			env := make(map[string]string)
 			applyDefaultMaxAICreditsEnvToMap(env, result)
 			if tc.expression != "" {
 				assert.Equal(t, tc.expression, env[awfMaxAICreditsVarName])
+				assert.Equal(t, tc.expression, result.Slices.Budgets.MaxAICredits.Expression)
 			} else if isExpression(tc.daily) && tc.explicit {
 				assert.Equal(t, tc.daily, env[awfMaxAICreditsVarName])
+				assert.Equal(t, tc.daily, result.Slices.Budgets.MaxAICredits.Expression)
 			}
-			assert.Same(t, daily, data.MaxDailyAICredits)
-			assert.Equal(t, tc.perRun, data.EngineConfig.MaxAICredits)
-			assert.Contains(t, data.RawFrontmatter, maxDailyAICreditsField)
-			assert.Nil(t, data.ParsedFrontmatter.MaxAICredits)
-			assert.NotNil(t, data.MaxDailyAICreditsGitHubApp)
+			assert.Equal(t, tc.daily, data.Slices.DailyAICredits.Limit)
+			assert.Equal(t, tc.perRun, data.Slices.Budgets.MaxAICredits.Numeric)
+			assert.Equal(t, tc.expression, data.Slices.Budgets.MaxAICredits.Expression)
+			assert.Same(t, app, data.Slices.DailyAICredits.GitHubApp)
 			compiler.SetDryRun(false)
 			assert.Same(t, data, compiler.dryRunWorkflowData(data))
 		})

@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 )
@@ -66,13 +67,13 @@ func TestZendeskConnectorMCPReadOnlyBridge(t *testing.T) {
 func TestZendeskConnectorFrozenPlanIgnoresWorkspaceChanges(t *testing.T) {
 	_, data, path, err := parseZendeskWorkflow(t, zendeskFixture(t, "workflow.md"))
 	require.NoError(t, err)
-	encoded, err := data.Connectors["zendesk"].Agent.Encode()
+	encoded, err := data.Connectors.Resolved["zendesk"].Agent.Encode()
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, []byte("untrusted replacement without connector authority"), 0600))
 	plan, err := connectors.DecodePlan(encoded)
 	require.NoError(t, err)
-	require.Equal(t, data.Connectors["zendesk"].Agent.Digest, plan.Digest)
-	require.NotEqual(t, plan.Digest, data.Connectors["zendesk"].SafeOutputs.Digest)
+	require.Equal(t, data.Connectors.Resolved["zendesk"].Agent.Digest, plan.Digest)
+	require.NotEqual(t, plan.Digest, data.Connectors.Resolved["zendesk"].SafeOutputs.Digest)
 	result, err := plan.Execute(t.Context(), zendeskRuntime(t, "agent", func(*http.Request) (int, string) {
 		return 200, zendeskFixture(t, "ticket.json")
 	}), "mcp", "get-ticket", zendeskReadArgs())
@@ -102,7 +103,7 @@ func TestZendeskConnectorGrantBoundaries(t *testing.T) {
 			source = strings.Replace(source, `ticket: "35436"`, `ticket: "`+test.ticket+`"`, 1)
 			_, data, _, err := parseZendeskWorkflow(t, source)
 			require.NoError(t, err)
-			_, err = data.Connectors["zendesk"].SafeOutputs.PrepareSafeOutput("add-internal-note", map[string]any{
+			_, err = data.Connectors.Resolved["zendesk"].SafeOutputs.PrepareSafeOutput("add-internal-note", map[string]any{
 				"subdomain": test.subdomain, "ticket": test.ticket, "text": "Bounded triage.",
 			})
 			if test.valid {
@@ -115,14 +116,13 @@ func TestZendeskConnectorGrantBoundaries(t *testing.T) {
 }
 
 func TestZendeskConnectorStagedHostDoesNotReadSecrets(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
+	if _, err := nodejs.Executable(); err != nil {
 		t.Skip("Node.js is required for the staged safe-output host")
 	}
 	runnerTemp := t.TempDir()
 	actions := filepath.Join(runnerTemp, "gh-aw", "actions")
 	require.NoError(t, os.MkdirAll(actions, 0700))
-	for _, name := range []string{"connector_runtime.cjs", "connector_regex.cjs", "error_codes.cjs"} {
+	for _, name := range []string{"connector_runtime.cjs", "connector_regex.cjs", "error_codes.cjs", "wire_shapes.cjs", "wire_shapes.schema.json"} {
 		asset, err := os.ReadFile(filepath.Join("../../actions/setup/js", name))
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(filepath.Join(actions, name), asset, 0600))
@@ -135,8 +135,8 @@ func TestZendeskConnectorStagedHostDoesNotReadSecrets(t *testing.T) {
 	script := effect.Script
 	source, err := json.Marshal(script)
 	require.NoError(t, err)
-	plan := data.Connectors["zendesk"].SafeOutputs
-	encoded := data.Connectors["zendesk"].SafeOutputPlan
+	plan := data.Connectors.Resolved["zendesk"].SafeOutputs
+	encoded := data.Connectors.Resolved["zendesk"].SafeOutputPlan
 	encodedJSON, err := json.Marshal(encoded)
 	require.NoError(t, err)
 	proposal, err := plan.PrepareSafeOutput("add-internal-note", zendeskNoteArgs())
@@ -188,7 +188,7 @@ const result = new Function('item','require','process','temporaryIdMap', %s)(
 assert.deepEqual(result, {staged:true,request:proposal});
 assert.equal(calls, 1);
 `, proposalJSON, runnerTemp, setup, encodedJSON, source)
-	command := exec.CommandContext(t.Context(), node, "-e", driver)
+	command := nodejstest.Command(t, nodejstest.Inline(t, driver))
 	command.Env = []string{}
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)

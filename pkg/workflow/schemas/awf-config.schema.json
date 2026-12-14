@@ -391,15 +391,25 @@
         },
         "routing": {
           "type": "object",
-          "description": "Opt-in task-level model routing configuration prepared by a trusted workflow compiler.",
+          "description": "Task-level and/or sub-agent startup model routing request prepared by a trusted workflow compiler. Requires experimental.modelRouting: true.",
           "additionalProperties": false,
-          "required": ["objective", "task"],
+          "anyOf": [{ "required": ["task"] }, { "required": ["subagentsFile"] }],
+          "dependentRequired": {
+            "task": ["objective"],
+            "objective": ["task"],
+            "provider": ["task"],
+            "candidateModels": ["task"],
+            "endpoints": ["task"],
+            "supportedEfforts": ["task"],
+            "allowNoEffort": ["task"],
+            "adaptiveSummaryFile": ["task"]
+          },
           "properties": {
             "provider": {
               "type": "string",
               "enum": ["copilot", "openai", "anthropic"],
               "default": "copilot",
-              "description": "Provider slot whose native model catalogue is routed. Defaults to Copilot."
+              "description": "Provider slot whose native model catalogue is routed for the main agent. Defaults to Copilot when task is configured; sub-agent roles specify their own provider in subagentsFile."
             },
             "candidateModels": {
               "type": "array",
@@ -435,6 +445,11 @@
               "type": "string",
               "minLength": 1,
               "description": "Host path to gh-aw's evidence summary for adaptive selection, read once before the agent starts. It must not be in an agent-visible path. Omit to route ordinarily without a selection receipt."
+            },
+            "subagentsFile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Host path to a private JSON file mapping routed sub-agent role names (1 to 16 entries, excluding reserved 'main') to each role's static prompt conversation and explicit provider binding (copilot, openai, or anthropic). Must not be in an agent-visible path."
             },
             "objective": {
               "type": "object",
@@ -811,7 +826,7 @@
         "containerRuntime": {
           "type": "string",
           "enum": ["docker", "gvisor", "sbx", "cloud-hypervisor", "nvx"],
-          "description": "Runtime for the primary agent, independent of enclave executor runtimes. The nvx runtime selects the explicit Linux x86_64 KVM one-shot microVM preview."
+          "description": "Runtime for the primary agent. \"gvisor\" uses runsc in Docker Compose. \"sbx\" uses a Docker sbx microVM. \"cloud-hypervisor\" selects the explicit Ubuntu x86_64 KVM Cloud Hypervisor v53.0 workload preview. \"nvx\" selects the explicit Linux x86_64 KVM NVX one-shot microVM preview. Infrastructure containers always use the default runc runtime."
         },
         "memoryLimit": {
           "type": "string",
@@ -953,13 +968,18 @@
     },
     "cloudHypervisor": {
       "type": "object",
-      "description": "Cloud Hypervisor v53.0 microVM preview configuration. Requires the --container-runtime cloud-hypervisor CLI flag (or enclaves[].runtime: \"cloud-hypervisor\"), plus previewEnabled, to execute workloads; supported only on GitHub-hosted Ubuntu x86_64 KVM runners.",
+      "description": "Cloud Hypervisor v53.0 microVM preview configuration. Requires either container.containerRuntime: \"cloud-hypervisor\" or enclaves[].runtime: \"cloud-hypervisor\", plus previewEnabled, to execute workloads.",
       "additionalProperties": false,
       "properties": {
         "previewEnabled": {
           "type": "boolean",
           "default": false,
-          "description": "Enable the Cloud Hypervisor v53.0 workload-execution preview. Requires the --container-runtime cloud-hypervisor CLI flag (or enclaves[].runtime: \"cloud-hypervisor\"), plus a GitHub-hosted Ubuntu x86_64 KVM runner."
+          "description": "Enable the Cloud Hypervisor v53.0 workload-execution preview. Runs on GitHub-hosted Ubuntu x86_64 KVM runners; self-hosted Actions runners automatically use the strict self-hosted profile."
+        },
+        "selfHosted": {
+          "type": "boolean",
+          "default": false,
+          "description": "Require a self-hosted Ubuntu 24.04 x86_64 GitHub Actions runner with KVM. The same profile is selected automatically on self-hosted runners. Primary agent only, without enclaves or unattested artifacts. Never falls back to Docker."
         },
         "mountPolicy": {
           "type": "string",
@@ -1298,9 +1318,11 @@
     },
     "enclaves": {
       "type": "array",
-      "description": "Unified private-repository enclaves, expressed as the same keyed array the gh-aw compiler emits. Every entry declares exactly one \"script\" or \"agent\" executor, its shared \"repos\" list, and an optional entry-level \"timeout\". Repositories and sensitivities are shared by both executors, every invocation debits one live per-repository information budget regardless of executor kind, and AWF exposes configured executors only through an AWF-owned MCP server plus the compiler-launched trusted mcpg gateway.",
+      "description": "Private-repository script or agent enclaves, or one standalone HTTP server enclave.",
       "minItems": 1,
       "maxItems": 2,
+      "if": { "contains": { "required": ["server"] } },
+      "then": { "maxItems": 1 },
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -1311,14 +1333,20 @@
           },
           {
             "required": ["agent"]
-          }
-        ],
-        "anyOf": [
-          {
-            "required": ["repos"]
           },
           {
-            "required": ["dynamic"]
+            "required": ["server"]
+          }
+        ],
+        "allOf": [
+          {
+            "if": { "required": ["server"] },
+            "then": {
+              "propertyNames": { "enum": ["server", "timeout"] }
+            },
+            "else": {
+              "anyOf": [{ "required": ["repos"] }, { "required": ["dynamic"] }]
+            }
           }
         ],
         "not": {
@@ -1331,6 +1359,59 @@
           "required": ["agent"]
         },
         "properties": {
+          "server": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["image", "port", "healthcheck"],
+            "properties": {
+              "image": {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[0-9]{1,5})?|[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?:[0-9]{1,5}|localhost)/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*(/[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$"
+              },
+              "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+              "healthcheck": {
+                "type": "string",
+                "maxLength": 8192,
+                "pattern": "^/[!-~]*$",
+                "not": { "pattern": "^//|[#\\\\\"`]|\\$\\{" }
+              },
+              "runtime": {
+                "type": "string",
+                "enum": ["cloud-hypervisor", "docker"],
+                "default": "cloud-hypervisor",
+                "description": "Must match the primary sandbox backend. Cloud Hypervisor runs the server and primary in separate microVMs. For a Docker primary, explicitly select docker."
+              },
+              "readiness_timeout": { "type": "integer", "minimum": 1, "maximum": 300 },
+              "writable_paths": {
+                "type": "array",
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "pattern": "^(/[A-Za-z0-9._-]+)+$",
+                  "not": { "pattern": "^/(proc|sys|dev|etc|usr|bin|sbin|lib|lib64|boot|root|tmp|busybox)(/|$)|/\\.\\.?(/|$)" }
+                }
+              },
+              "receipts": { "type": "boolean" },
+              "limits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "memory_limit": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$" },
+                  "cpu_limit": { "type": "string", "pattern": "^[0-9]{1,2}(\\.[0-9]{1,3})?$", "not": { "pattern": "^0{1,2}(\\.0+)?$" } },
+                  "pids_limit": { "type": "integer", "minimum": 1, "maximum": 4096 },
+                  "tmpfs_limit": { "type": "string", "pattern": "^[1-9][0-9]{0,8}[bkmgBKMG]$" },
+                  "max_requests": { "type": "integer", "minimum": 1, "maximum": 10000 },
+                  "max_request_bytes": { "type": "integer", "minimum": 1, "maximum": 131072 },
+                  "max_response_bytes": { "type": "integer", "minimum": 1, "maximum": 262144 },
+                  "requests_per_second": { "type": "integer", "minimum": 1, "maximum": 100 },
+                  "request_timeout_ms": { "type": "integer", "minimum": 1, "maximum": 60000 }
+                }
+              }
+            }
+          },
           "script": {
             "type": "object",
             "additionalProperties": false,
@@ -1668,7 +1749,7 @@
             "type": "string",
             "enum": ["docker", "cloud-hypervisor"],
             "default": "docker",
-            "description": "Trusted enclave executor runtime. cloud-hypervisor is reserved behind the ADR 0002 implementation gates and currently fails closed before execution."
+            "description": "Trusted enclave executor runtime. Omission inherits the primary sandbox backend (Docker when container.containerRuntime is absent). Explicit selections must match the primary backend; mixed-backend runs are rejected without fallback. Cloud Hypervisor repository executors remain gated, and NVX enclaves are not implemented."
           },
           "image": {
             "type": "string",

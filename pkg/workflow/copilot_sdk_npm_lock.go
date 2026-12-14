@@ -41,7 +41,7 @@ func validateCopilotSDKPin(data *WorkflowData) error {
 	if ResolveEngineID(data) != "copilot" || selectDefaultCopilotSDKInstallSpec(data).npm == nil {
 		return errors.New("engine.copilot-sdk version and sha256 are supported only for npm-backed Copilot SDK drivers")
 	}
-	if data.CheckoutDisabled {
+	if data.Slices.Checkout.Disabled {
 		return errors.New("engine.copilot-sdk version and sha256 require a checkout containing .github/aw/copilot-sdk")
 	}
 	return nil

@@ -20,27 +20,30 @@ func cloneRuntimeRequirements(requirements []RuntimeRequirement) []RuntimeRequir
 	cloned := make([]RuntimeRequirement, len(requirements))
 	copy(cloned, requirements)
 	for i, req := range cloned {
-		if req.ExtraFields == nil {
-			continue
-		}
-		extraFields := make(map[string]any, len(req.ExtraFields))
-		maps.Copy(extraFields, req.ExtraFields)
-		cloned[i].ExtraFields = extraFields
+		cloned[i].Runtime = cloneRuntime(req.Runtime)
+		cloned[i].ExtraFields = maps.Clone(req.ExtraFields)
 	}
 	return cloned
 }
 
-func detectRuntimeRequirementsCached(workflowData *WorkflowData) []RuntimeRequirement {
+func (c *Compiler) detectRuntimeRequirementsCached(workflowData *WorkflowData) []RuntimeRequirement {
 	if workflowData == nil {
 		return nil
 	}
-	if workflowData.CachedRuntimeRequirementsSet {
-		return cloneRuntimeRequirements(workflowData.CachedRuntimeRequirements)
+	if c == nil {
+		return DetectRuntimeRequirements(workflowData)
+	}
+	if c.compileState.runtimeRequirementsData == workflowData {
+		return cloneRuntimeRequirements(c.compileState.runtimeRequirements)
 	}
 	requirements := DetectRuntimeRequirements(workflowData)
-	workflowData.CachedRuntimeRequirements = cloneRuntimeRequirements(requirements)
-	workflowData.CachedRuntimeRequirementsSet = true
-	return cloneRuntimeRequirements(workflowData.CachedRuntimeRequirements)
+	if c.compileState.runtimeRequirementsData == nil {
+		c.compileState.runtimeRequirements = requirements
+		c.compileState.runtimeRequirementsData = workflowData
+		return cloneRuntimeRequirements(requirements)
+	}
+	// Preserve the rendered compile's cached requirements when validation inspects a distinct WorkflowData (e.g. dry-run).
+	return requirements
 }
 
 // DetectRuntimeRequirements analyzes workflow data to detect required runtimes
@@ -57,8 +60,8 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 	if workflowData.ParsedTools != nil {
 		detectFromMCPConfigs(workflowData.ParsedTools, requirements)
 	}
-	if workflowData.MCPScripts != nil {
-		detectFromMCPScripts(workflowData.MCPScripts, requirements)
+	if workflowData.Slices.MCPScripts.Enabled() {
+		detectFromMCPScripts(&workflowData.Slices.MCPScripts, requirements)
 	}
 	detectFromInlineEngineDriver(workflowData, requirements)
 
@@ -101,12 +104,13 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 	// "node" for npm-based servers). Feeding these through the runtime manager ensures
 	// the runtime is set up via a properly SHA-pinned setup action rather than
 	// relying on whatever version happens to be pre-installed on the runner.
-	detectFromLSPServers(workflowData.LSP, requirements)
-	if len(workflowData.lspMCPExtensions) > 0 {
+	detectFromLSPServers(workflowData.Slices.LSP.AgentServers, requirements)
+	if workflowData.Slices.LSP.MCPEnabled() {
 		if nodeRuntime := findRuntimeByID("node"); nodeRuntime != nil {
 			updateRequiredRuntime(nodeRuntime, string(constants.DefaultNodeVersion), requirements)
 		}
-		for _, backend := range enabledLSPMCPBackends(workflowData) {
+		for _, name := range workflowData.Slices.LSP.MCPBackends {
+			backend := lspMCPBackends[name]
 			if backend.RuntimeID == "" {
 				continue
 			}
@@ -116,10 +120,7 @@ func DetectRuntimeRequirements(workflowData *WorkflowData) []RuntimeRequirement 
 		}
 	}
 
-	// Apply runtime overrides from frontmatter
-	if workflowData.Runtimes != nil {
-		applyRuntimeOverrides(workflowData.Runtimes, requirements)
-	}
+	applyRuntimeOverrides(workflowData.Slices.Runtimes.Merged, requirements)
 
 	// Add Python as dependency when uv is detected (uv requires Python)
 	if _, hasUV := requirements["uv"]; hasUV {
@@ -283,8 +284,7 @@ func detectFromMCPConfigs(tools *ToolsConfig, requirements map[string]*RuntimeRe
 		return
 	}
 
-	allTools := tools.ToMap()
-	workflowLog.Printf("Scanning %d MCP configurations for runtime commands", len(allTools))
+	workflowLog.Printf("Scanning %d MCP configurations for runtime commands", len(tools.Custom))
 
 	// Scan custom MCP tools for runtime commands
 	// Skip containerized MCP servers as they don't need host runtime setup

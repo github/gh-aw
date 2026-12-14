@@ -149,13 +149,7 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 
 func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name string, configuration []byte) []string {
 	preparationData := *data
-	preparationData.RawFrontmatter = nil
-	preparationData.ParsedFrontmatter = &FrontmatterConfig{}
-	preparationData.OTLPEndpoint = ""
-	preparationData.OTLPHeaders = ""
-	preparationData.OTLPEndpoints = ""
-	preparationData.OTLPUsesEnterpriseDefaults = false
-	preparationData.Env = ""
+	preparationData.Slices.Observability = preparationData.Slices.Observability.DryRun()
 	steps := c.buildSafeOutputsSetupSteps(&preparationData)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
@@ -268,7 +262,7 @@ func (c *Compiler) renderWorkQueuePreparedCustomSteps(data *WorkflowData, name s
 		if err != nil {
 			return nil, err
 		}
-		pinned, err := applyActionPinToTypedStep(typed, data)
+		pinned, err := c.applyActionPinToTypedStep(typed, data)
 		if err != nil {
 			return nil, err
 		}

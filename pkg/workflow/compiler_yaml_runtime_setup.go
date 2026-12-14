@@ -85,7 +85,7 @@ func (c *Compiler) generateRuntimeAndWorkspaceSetupSteps(yaml *strings.Builder, 
 func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(data *WorkflowData) ([]GitHubActionStep, bool, error) {
 	// Add automatic runtime setup steps if needed
 	// This detects runtimes from custom steps and MCP configs
-	runtimeRequirements := detectRuntimeRequirementsCached(data)
+	runtimeRequirements := c.detectRuntimeRequirementsCached(data)
 
 	// Deduplicate runtime setup steps from custom steps
 	// This removes any runtime setup action steps (like actions/setup-go) from custom steps
@@ -106,7 +106,7 @@ func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(data *WorkflowData) ([]Git
 	}
 
 	// Prefer the repository's Go version unless the workflow specifies one.
-	checkoutMgr := NewCheckoutManager(data.CheckoutConfigs)
+	checkoutMgr := NewCheckoutManager(data.Slices.Checkout.Entries)
 	var checkoutSteps strings.Builder
 	if c.shouldAddCheckoutStep(data) {
 		for _, step := range checkoutMgr.GenerateDefaultCheckoutStep(c.trialMode, c.trialLogicalRepoSlug, c.getActionPin) {
@@ -130,7 +130,7 @@ func (c *Compiler) prepareRuntimeSetupAndCheckoutInfo(data *WorkflowData) ([]Git
 	}
 
 	// Generate runtime setup steps (after filtering out user-customized ones)
-	runtimeSetupSteps := GenerateRuntimeSetupSteps(runtimeRequirements, data)
+	runtimeSetupSteps := generateRuntimeSetupStepsWithPins(runtimeRequirements, data, c.pinServices())
 	compilerYamlLog.Printf("Detected runtime requirements: %d runtimes, %d setup steps", len(runtimeRequirements), len(runtimeSetupSteps))
 
 	// Determine whether the (post-deduplication) custom steps contain a checkout
@@ -296,25 +296,25 @@ func (c *Compiler) generateActivationArtifactAndCommentMemorySteps(yaml *strings
 	// This prepares /tmp/gh-aw/comment-memory/*.md from prior comment history and injects
 	// prompt guidance so the agent can update files directly and persist them via the
 	// comment_memory safe output.
-	if data.CommentMemoryConfig == nil {
+	if data.Slices.Memory.Comment == nil {
 		return
 	}
 
 	// Write a minimal comment-memory config so setup_comment_memory_files.cjs can locate the
 	// comment_memory section. The full safeoutputs config (generated in MCP setup) is written
 	// later; comment-backed ledger projections already wrote this shared config.
-	if !data.LedgerConfig.hasCommentStorage() && !c.generateCommentMemoryEarlyConfigStep(yaml, data) {
+	if !data.Slices.Memory.Ledger.HasCommentStorage() && !c.generateCommentMemoryEarlyConfigStep(yaml, data) {
 		return
 	}
 
 	yaml.WriteString("      - name: Prepare comment memory files\n")
-	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	if systemPromptMode(data) != "" {
 		yaml.WriteString("        env:\n")
 		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", systemPromptAgentMode)
 	}
 	yaml.WriteString("        with:\n")
-	fmt.Fprintf(yaml, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.CommentMemoryConfig.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "          github-token: %s\n", resolveSafeOutputGitHubToken(data.Slices.Memory.Comment.GitHubToken)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
@@ -350,7 +350,7 @@ func (c *Compiler) generateCommentMemoryEarlyConfigLines(data *WorkflowData) ([]
 		globalFooter = data.SafeOutputs.Footer
 		globalBodyFooter = data.SafeOutputs.BodyFooter
 	}
-	cfg := buildCommentMemoryHandlerConfig(data.CommentMemoryConfig, globalFooter, globalBodyFooter)
+	cfg := buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, globalFooter, globalBodyFooter)
 	if cfg == nil {
 		return nil, false
 	}
@@ -374,7 +374,7 @@ func (c *Compiler) generateCommentMemoryEarlyConfigLines(data *WorkflowData) ([]
 	lines = append(lines, "      - name: Write comment-memory configuration\n")
 	lines = append(lines, "        env:\n")
 	lines = append(lines, fmt.Sprintf("          GH_AW_EARLY_COMMENT_MEMORY_CONFIG: %q\n", configJSON))
-	lines = append(lines, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
+	lines = append(lines, fmt.Sprintf("        uses: %s\n", c.getCachedActionPin("actions/github-script", data)))
 	lines = append(lines, "        with:\n")
 	lines = append(lines, "          script: |\n")
 	lines = append(lines, "            const { renderFiles } = require('${{ runner.temp }}/gh-aw/actions/create_files.cjs');\n")

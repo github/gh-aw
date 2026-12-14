@@ -6,6 +6,7 @@ const { iterateLines, iterateJsonlEvents } = require("./jsonl_helpers.cjs");
 const fs = require("fs");
 const path = require("path");
 const { canonical, closed, digest, identity, integer, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { fields: wireFields } = require("./wire_shapes.cjs");
 const { policyAllowsWorker, poolEnv } = require("./work_queue_policy.cjs");
 const { nodeId } = require("./work_queue_graph.cjs");
 const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
@@ -15,8 +16,15 @@ const MAX_INTENT_BYTES = 4 * 1024 * 1024;
 const MAX_INTENTS = 256;
 const INTENT_KINDS = ["submit", "dispatch_next"];
 const FINISH_OUTCOMES = ["completed", "failed"];
+const FINISH_INTENT_FIELDS = wireFields("cli.WorkQueueFinishIntent");
 // Fields a staged Work node may carry; the trusted publisher fills the rest.
 const NODE_OPTIONAL = ["graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"];
+
+/** Older compiled workers omit the flag and may submit children. */
+function workerSubmitAllowed() {
+  const value = process.env.GH_AW_WORK_QUEUE_ALLOW_SUBMIT;
+  return value === undefined || value === "true";
+}
 
 /** @param {string} filename */
 function readIntentText(filename) {
@@ -191,7 +199,7 @@ function readFinishIntents(filename) {
     let intent;
     try {
       intent = parseStrictJSON(event.rawLine);
-      closed(intent, ["version", "claim_handle", "outcome"], [], "finish intent");
+      closed(intent, ...FINISH_INTENT_FIELDS, "finish intent");
       identity(intent.claim_handle, "Claim handle");
     } catch {
       throw new Error("work_queue_finish_intent_invalid");
@@ -235,4 +243,5 @@ module.exports = {
   stageIntent,
   stagePlanIntents,
   validatePreparedPlanIntentBatch,
+  workerSubmitAllowed,
 };

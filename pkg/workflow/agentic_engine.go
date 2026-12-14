@@ -51,8 +51,7 @@ type GitHubActionStep []string
 //   MCPConfigProvider (MCP servers - optional)
 //   └── RenderMCPConfig()
 //
-//   LogParser (log analysis - optional)
-//   ├── ParseLogMetrics()
+//   LogParser (workflow script metadata)
 //   ├── GetLogParserScriptId()
 //   └── GetLogFileForParsing()
 //
@@ -272,12 +271,8 @@ type MCPConfigProvider interface {
 	RenderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData) error
 }
 
-// LogParser handles parsing and analyzing engine logs
-// Engines can optionally implement this to provide detailed log parsing
+// LogParser supplies script metadata for workflow log processing and error detection.
 type LogParser interface {
-	// ParseLogMetrics extracts metrics from engine-specific log content
-	ParseLogMetrics(logContent string, verbose bool) LogMetrics
-
 	// GetLogParserScriptId returns the name of the JavaScript script to parse logs for this engine
 	GetLogParserScriptId() string
 
@@ -549,12 +544,6 @@ func (e *BaseEngine) GetPreBundleSteps(workflowData *WorkflowData) []GitHubActio
 	return []GitHubActionStep{}
 }
 
-// ParseLogMetrics provides a default no-op implementation for log parsing
-// Engines can override this to provide detailed log parsing and metrics extraction
-func (e *BaseEngine) ParseLogMetrics(logContent string, verbose bool) LogMetrics {
-	return LogMetrics{}
-}
-
 // GetLogParserScriptId returns empty string by default (no JavaScript parser)
 // Engines can override this to provide a JavaScript parser for log analysis
 func (e *BaseEngine) GetLogParserScriptId() string {
@@ -598,6 +587,67 @@ func (e *BaseEngine) GetAgentManifestPathPrefixes() []string {
 // execution (e.g. provider/model config files) should override this method.
 func (e *BaseEngine) RenderConfig(_ *ResolvedEngineTarget) ([]map[string]any, error) {
 	return nil, nil
+}
+
+// Optional internal engine interfaces used by Compiler to supply shared action/container
+// pin services explicitly without storing runtime services on WorkflowData or mutating
+// engine instances.
+type actionPinInstallEngine interface {
+	getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep
+}
+
+type actionPinExecEngine interface {
+	getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep
+}
+
+type actionPinMCPEngine interface {
+	renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error
+}
+
+type actionPinPluginEngine interface {
+	getPluginInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep
+}
+
+type actionPinDurableEngine interface {
+	getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error)
+}
+
+func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	if p, ok := engine.(actionPinInstallEngine); ok {
+		return p.getInstallationSteps(workflowData, pins)
+	}
+	return engine.GetInstallationSteps(workflowData)
+}
+
+func getEngineExecutionStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
+	if p, ok := engine.(actionPinExecEngine); ok {
+		return p.getExecutionSteps(workflowData, logFile, pins)
+	}
+	return engine.GetExecutionSteps(workflowData, logFile)
+}
+
+func renderEngineMCPConfigWithPins(engine CodingAgentEngine, yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error {
+	if p, ok := engine.(actionPinMCPEngine); ok {
+		return p.renderMCPConfig(yaml, tools, mcpTools, workflowData, pins)
+	}
+	return engine.RenderMCPConfig(yaml, tools, mcpTools, workflowData)
+}
+
+func getEnginePluginInstallationStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+	if p, ok := engine.(actionPinPluginEngine); ok {
+		return p.getPluginInstallationSteps(workflowData, pins)
+	}
+	if p, ok := engine.(PluginInstallationProvider); ok {
+		return p.GetPluginInstallationSteps(workflowData)
+	}
+	return nil
+}
+
+func getEngineDurableExecutionPlanWithPins(engine CodingAgentEngine, data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error) {
+	if p, ok := engine.(actionPinDurableEngine); ok {
+		return p.getDurableExecutionPlan(data, logFile, pins)
+	}
+	return engine.GetDurableExecutionPlan(data, logFile)
 }
 
 // EngineRegistry manages available agentic engines

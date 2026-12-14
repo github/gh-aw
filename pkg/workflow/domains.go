@@ -15,6 +15,7 @@ import (
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 )
 
 var domainsLog = logger.New("workflow:domains")
@@ -243,14 +244,14 @@ var runtimeToEcosystem = map[string]string{
 
 // getDomainsFromRuntimes extracts ecosystem domains based on the specified runtimes
 // Returns a deduplicated list of domains for all specified runtimes
-func getDomainsFromRuntimes(runtimes map[string]any) []string {
-	if len(runtimes) == 0 {
+func getDomainsFromRuntimes(entries map[string]runtimes.Entry) []string {
+	if len(entries) == 0 {
 		return []string{}
 	}
 
 	domainMap := make(map[string]struct{})
 
-	for runtimeID := range runtimes {
+	for runtimeID := range entries {
 		// Look up the ecosystem for this runtime
 		ecosystem, exists := runtimeToEcosystem[runtimeID]
 		if !exists {
@@ -532,7 +533,7 @@ func extractPlaywrightDomains(tools map[string]any) []string {
 // mergeDomainsWithNetworkToolsAndRuntimes combines explicit base domains with NetworkPermissions, Playwright domains, and runtime ecosystem domains.
 // HTTP MCP servers are reached by the gateway, outside the agent firewall.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's --allow-domains flag
-func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) string {
+func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
 	domainMap := make(map[string]struct{})
 
 	// Add base domains
@@ -559,8 +560,8 @@ func mergeDomainsWithNetworkToolsAndRuntimes(baseDomains []string, network *Netw
 	}
 
 	// Add runtime ecosystem domains (if runtimes are specified)
-	if runtimes != nil {
-		runtimeDomains := getDomainsFromRuntimes(runtimes)
+	if entries != nil {
+		runtimeDomains := getDomainsFromRuntimes(entries)
 		for _, domain := range runtimeDomains {
 			domainMap[domain] = struct{}{}
 		}
@@ -656,18 +657,18 @@ func GetDefaultDomainsForEngine(engine constants.EngineName, model string) ([]st
 // automatically; workflows must reference them explicitly in network.allowed.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's
 // --allow-domains flag.
-func GetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) (string, error) {
+func GetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) (string, error) {
 	if _, err := GetDefaultDomainsForEngine(engine, model); err != nil {
 		return "", err
 	}
-	return mergeDomainsWithNetworkToolsAndRuntimes(nil, network, tools, runtimes), nil
+	return mergeDomainsWithNetworkToolsAndRuntimes(nil, network, tools, entries), nil
 }
 
 // mustGetAllowedDomainsForEngineWithModel is like GetAllowedDomainsForEngineWithModel but
 // panics if the model is malformed. It is intended for call sites where the model has
 // already been validated and an error represents an internal invariant violation (BUG).
-func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) string {
-	result, err := GetAllowedDomainsForEngineWithModel(engine, model, network, tools, runtimes)
+func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model string, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
+	result, err := GetAllowedDomainsForEngineWithModel(engine, model, network, tools, entries)
 	if err != nil {
 		panic(fmt.Sprintf("BUG: invalid model %q reached domain computation (should have been caught by validation): %v", model, err))
 	}
@@ -677,8 +678,8 @@ func mustGetAllowedDomainsForEngineWithModel(engine constants.EngineName, model 
 // GetAllowedDomainsForEngine merges NetworkPermissions,
 // Playwright domains, and runtime ecosystem domains.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's --allow-domains flag.
-func GetAllowedDomainsForEngine(engine constants.EngineName, network *NetworkPermissions, tools map[string]any, runtimes map[string]any) string {
-	result, _ := GetAllowedDomainsForEngineWithModel(engine, "", network, tools, runtimes)
+func GetAllowedDomainsForEngine(engine constants.EngineName, network *NetworkPermissions, tools map[string]any, entries map[string]runtimes.Entry) string {
+	result, _ := GetAllowedDomainsForEngineWithModel(engine, "", network, tools, entries)
 	return result
 }
 
@@ -825,8 +826,15 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 
+func (c *Compiler) cachedAllowedDomains(data *WorkflowData) (string, bool) {
+	if c == nil || data == nil || c.compileState.allowedDomainsData != data {
+		return "", false
+	}
+	return c.compileState.allowedDomains, true
+}
+
 // computeAllowedDomainsForFirewall computes the agent egress policy.
-// The result is cached in data.CachedAllowedDomainsStr after the first call so that
+// The result is cached in per-compile state after the first call so that
 // repeated calls (e.g. from the activation job, safe-outputs steps, and agent run step)
 // do not recompute the same domain list.
 // Additionally, results are cached on the Compiler keyed by markdown path with the
@@ -835,18 +843,18 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 // Returns an error if the engine's model is malformed (e.g. a leading slash).
 func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string, error) {
 	// Return cached result if available (engine/network/tools/runtimes do not change during compilation).
-	// CachedAllowedDomainsComputed is used as the sentinel so that a legitimately empty domain
-	// list is not confused with "not yet computed".
-	if data.CachedAllowedDomainsComputed {
-		return data.CachedAllowedDomainsStr, nil
+	// Keying by data pointer distinguishes a legitimately empty domain list from "not yet computed"
+	// and prevents cross-workflow reuse when helpers are invoked on different WorkflowData instances.
+	if cached, ok := c.cachedAllowedDomains(data); ok {
+		return cached, nil
 	}
 
 	// Check the Compiler-level cache keyed by markdown path.
 	// A cached entry is reusable only when the current frontmatter hash matches.
 	if c.markdownPath != "" && data.FrontmatterHash != "" {
 		if cached, ok := c.allowedDomainsCache[c.markdownPath]; ok && cached.frontmatterHash == data.FrontmatterHash {
-			data.CachedAllowedDomainsStr = cached.domains
-			data.CachedAllowedDomainsComputed = true
+			c.compileState.allowedDomainsData = data
+			c.compileState.allowedDomains = cached.domains
 			return cached.domains, nil
 		}
 	}
@@ -859,7 +867,7 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	// Compute domains from explicit network config, tools, and runtimes to match
 	// what's provided to the actual firewall at runtime. Engine domain sets are
 	// only included when explicitly referenced in network.allowed.
-	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, data.NetworkPermissions, data.Tools, data.Runtimes)
+	base := mergeDomainsWithNetworkToolsAndRuntimes(nil, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
 
 	// Add Copilot BYOK/API target domains so GH_AW_ALLOWED_DOMAINS stays in sync with
 	// the runtime firewall allow-list for both standard and BYOK Copilot runs.
@@ -874,9 +882,8 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	}
 
 	// Cache the result for subsequent calls during the same compilation.
-	// Set the boolean sentinel first so that an empty result is also treated as cached.
-	data.CachedAllowedDomainsComputed = true
-	data.CachedAllowedDomainsStr = base
+	c.compileState.allowedDomainsData = data
+	c.compileState.allowedDomains = base
 
 	// Populate the Compiler-level cache so subsequent compilations of the same
 	// workflow path and unchanged frontmatter skip this computation entirely.

@@ -134,6 +134,12 @@ func sameSafeOutputAuthority(a, b *SafeOutputAuthorization) bool {
 }
 
 func nativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *SafeOutputAuthorization {
+	if handler.typed != nil {
+		if base := handler.typed.base(config); base != nil {
+			return base.Authorization
+		}
+		return nil
+	}
 	field, ok := safeOutputPointerFieldValue(config, handler.StructField)
 	if !ok || field.IsNil() {
 		return nil
@@ -150,6 +156,12 @@ func nativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutput
 }
 
 func setNativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor, value *SafeOutputAuthorization) {
+	if handler.typed != nil {
+		if base := handler.typed.base(config); base != nil {
+			base.Authorization = value
+		}
+		return
+	}
 	field, ok := safeOutputPointerFieldValue(config, handler.StructField)
 	if !ok || field.IsNil() {
 		return
@@ -380,10 +392,10 @@ func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
 		config.AuthorizationCoverage[requestContinuationAdmitAuthorization] = coverage
 	}
 	internal := map[string]bool{
-		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.CommentMemoryConfig, config.Footer, config.BodyFooter) != nil,
-		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.RepoMemoryConfig) != nil,
-		"ledger_append":                   data.LedgerConfig != nil && data.LedgerConfig.Enabled(),
-		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.LedgerConfig) != nil,
+		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, config.Footer, config.BodyFooter) != nil,
+		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.Slices.Memory.Repo) != nil,
+		"ledger_append":                   data.Slices.Memory.Ledger.Enabled(),
+		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.Slices.Memory.Ledger) != nil,
 	}
 	for name, enabled := range internal {
 		if !enabled {
@@ -399,8 +411,8 @@ func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
 		config.AuthorizationRequirements[name] = &requirement
 		config.AuthorizationCoverage[name] = "manager"
 		staged := templatableBoolIsTrue(config.Staged)
-		if name == commentMemoryHandlerKey && data.CommentMemoryConfig != nil {
-			staged = staged || templatableBoolIsTrue(data.CommentMemoryConfig.Staged)
+		if name == commentMemoryHandlerKey && data.Slices.Memory.Comment != nil {
+			staged = staged || data.Slices.Memory.Comment.IsStaged()
 		}
 		if staged {
 			config.AuthorizationCoverage[name] = "staged"
@@ -430,8 +442,8 @@ func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
 		if handler.ToolName == "" {
 			continue
 		}
-		if field, ok := safeOutputPointerFieldValue(config, handler.StructField); ok && !field.IsNil() {
-			add(handler.ToolName, safeOutputAuthorizationExecutor(handler.ToolName), safeOutputHandlerBuiltin(config, handler), safeOutputHandlerStaged(field))
+		if staged, enabled := handlerStaging(config, handler.StructField); enabled {
+			add(handler.ToolName, safeOutputAuthorizationExecutor(handler.ToolName), safeOutputHandlerBuiltin(config, handler), staged)
 		}
 	}
 	for name, script := range config.Scripts {

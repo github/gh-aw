@@ -653,6 +653,13 @@ func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 }
 
 func TestHeadSHAExpressionForTrigger(t *testing.T) {
+	headSHAExpressionForTrigger := func(on any) string {
+		return summarizeTriggers(map[string]any{"on": on}).headSHAExpression
+	}
+	t.Run("workflow_run takes precedence and list triggers do not supply a head SHA", func(t *testing.T) {
+		assert.Equal(t, "${{ github.event.workflow_run.head_sha }}", headSHAExpressionForTrigger(map[string]any{"workflow_run": nil, "pull_request": nil}))
+		assert.Empty(t, headSHAExpressionForTrigger([]any{"pull_request"}))
+	})
 	t.Run("workflow_run map trigger returns workflow_run head_sha expression", func(t *testing.T) {
 		onField := map[string]any{
 			"workflow_run": map[string]any{"workflows": []any{"CI"}},
@@ -712,11 +719,11 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
 			Name: "Test",
-			RawFrontmatter: map[string]any{
+			Triggers: summarizeTriggers(map[string]any{
 				"on": map[string]any{
 					"workflow_run": map[string]any{"workflows": []any{"CI"}},
 				},
-			},
+			}),
 		}
 		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		assert.Equal(t, "${{ github.event.workflow_run.head_sha }}", envVars["GH_AW_HEAD_SHA"])
@@ -726,11 +733,11 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
 			Name: "Test",
-			RawFrontmatter: map[string]any{
+			Triggers: summarizeTriggers(map[string]any{
 				"on": map[string]any{
 					"pull_request": map[string]any{"types": []any{"opened"}},
 				},
-			},
+			}),
 		}
 		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		assert.Equal(t, "${{ github.event.pull_request.head.sha }}", envVars["GH_AW_HEAD_SHA"])
@@ -740,11 +747,11 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 		compiler := NewCompiler()
 		workflowData := &WorkflowData{
 			Name: "Test",
-			RawFrontmatter: map[string]any{
+			Triggers: summarizeTriggers(map[string]any{
 				"on": map[string]any{
 					"issues": map[string]any{"types": []any{"opened"}},
 				},
-			},
+			}),
 		}
 		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		_, hasHeadSHA := envVars["GH_AW_HEAD_SHA"]
@@ -753,10 +760,7 @@ func TestBuildJobLevelSafeOutputEnvVarsHeadSHA(t *testing.T) {
 
 	t.Run("GH_AW_HEAD_SHA not set when no frontmatter on field", func(t *testing.T) {
 		compiler := NewCompiler()
-		workflowData := &WorkflowData{
-			Name:           "Test",
-			RawFrontmatter: map[string]any{},
-		}
+		workflowData := &WorkflowData{Name: "Test"}
 		envVars := compiler.buildJobLevelSafeOutputEnvVars(workflowData, "test-workflow")
 		_, hasHeadSHA := envVars["GH_AW_HEAD_SHA"]
 		assert.False(t, hasHeadSHA, "GH_AW_HEAD_SHA should not be set when no on: field")

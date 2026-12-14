@@ -1,9 +1,12 @@
 package workflow
 
-import "github.com/github/gh-aw/pkg/constants"
+import (
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+)
 
 const (
-	javaLSPCommand = "gh-aw-jdtls"
+	javaLSPCommand = lsp.JavaCommand
 	javaLSPBinDir  = constants.GhAwRootDirShell + "/engine-cli/java-lsp/bin"
 )
 
@@ -31,7 +34,7 @@ func javaLSPInstallStep(name string, pin *lspReleasePin, mcp bool) GitHubActionS
 }
 
 func prependJavaLSPPath(data *WorkflowData, command string) string {
-	if NewLSPManager(data.LSP).servers["java"].Command == javaLSPCommand {
+	if NewLSPManager(data.Slices.LSP.AgentServers).servers["java"].Command == javaLSPCommand {
 		return `export PATH="` + javaLSPBinDir + `:$PATH" && ` + command
 	}
 	return command

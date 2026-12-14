@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,8 +20,8 @@ func TestBuildPreActivationJob_WithPermissionCheck(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:    "Test Workflow",
-		Command: []string{"test"},
+		Name:   "Test Workflow",
+		Slices: FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
@@ -46,8 +49,8 @@ func TestBuildPreActivationJob_WithoutPermissionCheck(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:    "Test Workflow",
-		Command: []string{"test"},
+		Name:   "Test Workflow",
+		Slices: FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 	}
 
 	job, err := compiler.buildPreActivationJob(workflowData, false)
@@ -65,9 +68,11 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:     "Test Workflow",
-		Command:  []string{"test"},
-		StopTime: "2024-12-31T23:59:59Z",
+		Name: "Test Workflow",
+		Slices: FeatureSlices{
+			Commands:  commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
+			RunGating: rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"},
+		},
 	}
 
 	job, err := compiler.buildPreActivationJob(workflowData, false)
@@ -80,7 +85,7 @@ func TestBuildPreActivationJob_WithStopTime(t *testing.T) {
 		"Steps should include stop-time check")
 	assert.Contains(t, stepsStr, "GH_AW_STOP_TIME",
 		"Steps should include stop-time environment variable")
-	assert.Contains(t, stepsStr, workflowData.StopTime,
+	assert.Contains(t, stepsStr, workflowData.Slices.RunGating.StopTime,
 		"Steps should include the actual stop-time value")
 }
 
@@ -118,9 +123,11 @@ func TestBuildPreActivationJob_WithReaction(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:       "Test Workflow",
-				Command:    []string{"test"},
-				AIReaction: ReactionType(tt.reaction),
+				Name: "Test Workflow",
+				Slices: FeatureSlices{
+					Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
+					ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionType(tt.reaction)}},
+				},
 			}
 
 			// Pre-activation job should NOT contain the reaction step any more
@@ -163,8 +170,8 @@ func TestBuildPreActivationJob_WithCustomStepsAndOutputs(t *testing.T) {
 
 	// Create workflow data with custom pre-activation job
 	workflowData := &WorkflowData{
-		Name:    "Test Workflow",
-		Command: []string{"test"},
+		Name:   "Test Workflow",
+		Slices: FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}}},
 		Jobs: map[string]any{
 			"pre-activation": map[string]any{
 				"steps": []any{
@@ -199,7 +206,7 @@ func TestBuildActivationJob_Basic(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
+		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
 	}
 
@@ -217,7 +224,7 @@ func TestBuildActivationJob_WithPreActivation(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
+		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
 	}
 
@@ -236,9 +243,11 @@ func TestBuildActivationJob_WithReaction(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
 		MarkdownContent: "# Test\n\nContent",
-		AIReaction:      "rocket",
+		Slices: FeatureSlices{
+			Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
+			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionRocket}},
+		},
 	}
 
 	job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
@@ -259,7 +268,7 @@ func TestBuildActivationJob_ReactionAfterSetupScripts(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		AIReaction:      "heart",
+		Slices:          FeatureSlices{ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionHeart}}},
 		MarkdownContent: "# Test\n\nContent",
 	}
 
@@ -334,8 +343,8 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Environment:    tt.environment,
-				ManualApproval: tt.approval,
+				Environment: tt.environment,
+				Slices:      FeatureSlices{RunGating: rungating.Resolved{ManualApproval: tt.approval}},
 			}
 			job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
 			require.NoError(t, err)
@@ -346,8 +355,8 @@ func TestBuildActivationJob_Environment(t *testing.T) {
 
 func TestBuildActivationJob_ManualApprovalPreservesEnvironmentDeployment(t *testing.T) {
 	data := &WorkflowData{
-		Environment:    "environment:\n  name: production\n  url: https://example.com\n  deployment: false",
-		ManualApproval: "approval",
+		Environment: "environment:\n  name: production\n  url: https://example.com\n  deployment: false",
+		Slices:      FeatureSlices{RunGating: rungating.Resolved{ManualApproval: "approval"}},
 	}
 
 	job, err := NewCompiler().buildActivationJob(data, false, "", "test.lock.yml")
@@ -514,7 +523,7 @@ func TestBuildMainJob_Basic(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
+		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
 		AI:              "copilot",
 	}
@@ -533,7 +542,7 @@ func TestBuildMainJob_WithActivation(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
+		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
 		AI:              "copilot",
 	}
@@ -553,7 +562,7 @@ func TestBuildMainJob_WithPermissions(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
+		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
 		AI:              "copilot",
 		Permissions:     "contents: read\nissues: write",
@@ -640,10 +649,12 @@ func TestBuildPreActivationJob_Integration(t *testing.T) {
 	compiler := NewCompiler()
 
 	workflowData := &WorkflowData{
-		Name:       "Integration Test Workflow",
-		Command:    []string{"test"},
-		StopTime:   "2024-12-31T23:59:59Z",
-		AIReaction: "eyes",
+		Name: "Integration Test Workflow",
+		Slices: FeatureSlices{
+			Commands:           commands.Config{Slash: commands.SlashConfig{Names: []string{"test"}}},
+			ActivationFeedback: activationfeedback.Config{Reaction: activationfeedback.ReactionConfig{Type: activationfeedback.ReactionEyes}},
+			RunGating:          rungating.Resolved{StopTime: "2024-12-31T23:59:59Z"},
+		},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},
@@ -676,7 +687,7 @@ func TestBuildActivationJob_WithWorkflowRunRepoSafety(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
+		Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent: "# Test\n\nContent",
 	}
 
@@ -716,7 +727,7 @@ func TestBuildMainJob_EngineSpecific(t *testing.T) {
 
 			workflowData := &WorkflowData{
 				Name:            "Test Workflow",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test\n\nContent",
 				AI:              tt.engine,
 			}

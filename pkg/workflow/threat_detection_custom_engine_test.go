@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -88,7 +88,7 @@ func TestGetThreatDetectionEngineIDNormalization(t *testing.T) {
 		{name: "gemini retained", data: &WorkflowData{AI: "gemini"}, expected: "gemini"},
 		{name: "custom engine validated separately", data: &WorkflowData{AI: "harness-engine"}, expected: "harness-engine"},
 		{name: "self opt-in with bundled detector", data: &WorkflowData{AI: "python-agent"}, expected: "python-agent"},
-		{name: "deprecated flag retains imported detector", data: &WorkflowData{AI: "python-agent", Features: map[string]any{"gh-aw-detection": false}}, expected: "python-agent"},
+		{name: "deprecated flag retains imported detector", data: &WorkflowData{AI: "python-agent", Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}}}, expected: "python-agent"},
 		{name: "definition fallback ignored", data: &WorkflowData{AI: "custom-declared"}, expected: "custom-declared"},
 		{name: "definition fallback ignored even if invalid", data: &WorkflowData{AI: "custom-invalid"}, expected: "custom-invalid"},
 		{
@@ -131,7 +131,7 @@ func TestImportedDetectorRejectsMissingSetupAndModel(t *testing.T) {
 	data := &WorkflowData{AI: "my-agent", SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 	_, err := c.buildDetectionJob(data)
 	require.ErrorContains(t, err, "no captured runtime/setup prerequisites")
-	data.enginePrerequisites = map[string]parser.EnginePrerequisites{"my-agent": {}}
+	data.enginePrerequisites = map[string]enginePrerequisites{"my-agent": {}}
 	_, err = c.buildDetectionJob(data)
 	require.ErrorContains(t, err, "requires a provider-qualified model")
 }

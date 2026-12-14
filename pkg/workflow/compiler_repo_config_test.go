@@ -106,7 +106,7 @@ func TestCompilerRepoConfigStrictOverridesFrontmatter(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.gitRoot = gitRoot
 
-	if !compiler.effectiveStrictMode(map[string]any{"strict": false}) {
+	if !compiler.resolveMainStrictMode(map[string]any{"strict": false}) {
 		t.Fatal("Expected repository strict mode to override workflow frontmatter")
 	}
 }

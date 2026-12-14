@@ -43,7 +43,18 @@ func normalizeConnectorDeclaration(alias string, value any) (map[string]any, boo
 	if _, legacy := config["definition"]; legacy {
 		return config, false, nil
 	}
-	if _, legacy := config["spec"]; legacy {
+	if rawSpec, legacy := config["spec"]; legacy {
+		data, err := json.Marshal(rawSpec)
+		if err != nil {
+			return nil, false, err
+		}
+		var spec connectors.ConnectorSpec
+		if err := connectors.Decode(data, &spec); err != nil {
+			return nil, false, err
+		}
+		if err := spec.ValidateDeclaration(); err != nil {
+			return nil, false, err
+		}
 		return config, false, nil
 	}
 	data, err := json.Marshal(config)
@@ -100,6 +111,9 @@ func (declaration ConnectorDeclaration) registration(alias string) (map[string]a
 		if credential.Secret != "" {
 			credentials[name] = connectors.SecretRef{Secret: credential.Secret}
 		}
+	}
+	if err := spec.ValidateDeclaration(); err != nil {
+		return nil, err
 	}
 	resources := nonemptyConnectorResources(declaration.Resources)
 	fields := map[string]any{"experimental": declaration.Experimental, "spec": spec, "credentials": credentials, "resources": resources, "github-apps": apps, "oidc-tokens": oidc, "azure-oidc": azure}

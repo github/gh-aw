@@ -8,9 +8,9 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.17.0\
+**Version**: 1.19.0\
 **Status**: Draft\
-**Publication Date**: 2026-11-30\
+**Publication Date**: 2026-12-12\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [model-alias-specification](/gh-aw/specs/model-alias-specification/)\
 **Latest Published Version**: This document
@@ -546,7 +546,7 @@ When `engine.model` is absent or empty, alias resolution targets `""` (the empty
 Resolution runs at runtime, in the engine harness, before the harness launches the engine CLI. The compiler validates the alias map (Section 11) and passes the merged map to the runtime; it does not choose a concrete model. Every engine harness that supports aliases (Copilot, Claude, Codex, Pi main and sub-agent models, and Agy) MUST run the same "resolve configured model" step (`resolveEngineModel` in `actions/setup/js/resolve_model_alias.cjs`) against the AWF `/reflect` catalogue, with these rules:
 
 1. A configured model MAY carry a provider prefix (`copilot/opus`). When it does, the part after the prefix is looked up as the alias key, and only catalogue entries for that provider are considered. The harness's configured provider scopes an unprefixed alias in the same way.
-2. An alias, and any glob inside its entries, resolves to the newest live match (Section 8.4), skipping models that are not automatically selectable (Section 8.4.4).
+2. An alias, and any glob inside its entries, resolves to the newest live match (Section 8.4), skipping models that are not automatically selectable (Section 8.4.4). For Codex (main agent, threat detection, and sub-agents), when the active provider's `/reflect` endpoint publishes per-model `supported_endpoints`, alias expansion also excludes models whose complete metadata confirms they omit `/responses`, while models with missing or incomplete endpoint metadata remain eligible for main and threat-detection runs; an exact live model or alias whose matches have complete metadata without `/responses` fails before launch with cause `unsupported_endpoint`.
 3. An exact model id MUST NOT be rewritten. A configured value whose id, after removing its provider prefix, exactly matches a live model id in that provider's `/reflect` catalogue is an exact id, even when an alias has the same name (for example `gpt-5-mini` or `gemini-3.8-flash`); the alias map is used only when there is no exact live match. Harnesses that check exact ids before launch fail with `model_unavailable` when the id is not listed, unless the main-agent harness can bind the unlisted pin unambiguously to a configured provider and wire API and AWF has active runtime recovery or an explicit `apiProxy.fallbackModels` chain for that provider; other harnesses pass it to the engine unchanged.
 4. Parameters such as `?effort=` carry through as in Section 8.5.
 5. Automatic selection for unshadowed `auto` spellings and omitted models, along with compatibility-path fallback when automatic selection does not apply, is governed by the [Automatic Model Selection Specification §§5.1–5.2](/gh-aw/specs/automatic-model-selection-specification/#5-triggering-and-precedence).
@@ -630,13 +630,13 @@ The builtin alias set does NOT define a `""` entry. When a workflow also omits `
 | `router/balanced` | Model routing with `goal: cost` and `mode: balanced` |
 | `router/robust` | Model routing with `goal: cost` and `mode: robust` |
 
-A router value is accepted only as the main agent's model (top-level `model`, `engine.model`, or an imported workflow's model). The compiler MUST normalize it into the equivalent `engine.model-routing` configuration and MUST NOT pass it to the engine as a model identifier. Implementations MUST reject:
+A router value is accepted as the main agent's model (top-level `model`, `engine.model`, or an imported workflow's model) and in inline sub-agent frontmatter (`## agent:`) on eligible built-in engines (Copilot, Claude, Codex, and Pi; see [Automatic Model Selection Specification §8.3](/gh-aw/specs/automatic-model-selection-specification/#83-sub-agents)). For the main agent, the compiler MUST normalize it into the equivalent `engine.model-routing` configuration; for inline sub-agents, the compiler stages host-side startup classification and resolves each child through AWF's router-backed `POST /select-model` endpoint. In all cases, implementations MUST NOT pass a router value upstream as a literal model identifier. Implementations MUST reject:
 
 - any other identifier in the reserved namespace (for example `router/fast` or `router/Economy`), listing the valid router values;
 - router values with parameters, such as `router/economy?effort=high`;
 - a `models:` alias named `router`, and router values in alias entries, `models.allowed`, `models.blocked`, `engine.model-routing.allowed-models`, or `engine.fallback-models`;
-- router values for sub-agents, threat detection, evals, or other jobs;
-- a router value combined with `engine.model-routing` or `engine.fallback-models`.
+- router values for non-inline sub-agent files, threat detection, evals, enclaves, or other jobs;
+- a main-agent router value combined with `engine.model-routing` or `engine.fallback-models`.
 
 Routing behavior, shortlists (`model-routing.allowed-models`), top-level opt-out (`model-routing: false`), `cost-speed` rejection, and runtime expression resolution of router values are specified in the [Automatic Model Selection Specification §6](/gh-aw/specs/automatic-model-selection-specification/#6-routed-selection). See also [Model Routing](/gh-aw/reference/model-routing/).
 
@@ -1071,6 +1071,14 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.19.0 (Draft)
+
+- **Added**: §8.8 defines `/responses` compatibility for non-routed Codex main and threat-detection aliases, preserving live exact-ID precedence, incomplete-metadata behavior, and the catalogue opt-out.
+
+### Version 1.18.0 (Draft)
+
+- **Added**: §9.4 documents acceptance of explicit `router`, `router/economy`, `router/balanced`, and `router/robust` values in inline sub-agent frontmatter on eligible built-in engines with AWF and `apiProxy` v0.29.25+, including router-backed `POST /select-model` resolution and rejection of unsupported router values or parameters.
 
 ### Version 1.17.0 (Draft)
 

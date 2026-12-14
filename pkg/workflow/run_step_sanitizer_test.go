@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/secretmasking"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -810,7 +811,7 @@ func TestRunStepShellEvaluationImportedSteps(t *testing.T) {
 			case "detection-post":
 				data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{PostSteps: []any{step}}}
 			case "secret-masking":
-				data.SecretMasking = &SecretMaskingConfig{Steps: []map[string]any{step}}
+				data.Slices.SecretMasking = secretmasking.Config{Steps: []map[string]any{step}}
 			}
 			require.Error(t, validateAuthoredShellCodeEvaluation(data))
 		})

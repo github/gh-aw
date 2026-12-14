@@ -11,21 +11,19 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestResolveSkipConditions(t *testing.T) {
-	t.Run("prefers ParsedFrontmatter.On over raw frontmatter and merges ordered imports", func(t *testing.T) {
+	t.Run("merges parse-time settings with ordered imports", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{
-			ParsedFrontmatter: &FrontmatterConfig{
-				On: map[string]any{
-					"skip-if-match": map[string]any{"query": "is:issue", "max": 4, "scope": "none"},
-					"skip-roles":    []any{"admin"},
-					"skip-bots":     []any{"dependabot[bot]"},
-				},
-			},
+		data := &WorkflowData{}
+		on := map[string]any{
+			"skip-if-match": map[string]any{"query": "is:issue", "max": 4, "scope": "none"},
+			"skip-roles":    []any{"admin"},
+			"skip-bots":     []any{"dependabot[bot]"},
 		}
 		imports := &parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{
@@ -40,8 +38,7 @@ func TestResolveSkipConditions(t *testing.T) {
 				},
 			},
 		}
-		// Raw frontmatter has an invalid on value to verify ParsedFrontmatter.On takes precedence.
-		require.NoError(t, c.resolveSkipConditions(map[string]any{"on": 3}, data, imports))
+		require.NoError(t, c.resolveSkipConditions(map[string]any{"on": on}, data, imports))
 
 		assert.Equal(t, &skipconditions.MatchConfig{Query: "is:issue", Max: 4, Scope: "none"}, data.Slices.SkipConditions.IfMatch)
 		assert.Equal(t, []string{"admin", "maintain"}, data.Slices.SkipConditions.Roles)
@@ -72,47 +69,45 @@ func TestResolveSkipConditions(t *testing.T) {
 		}
 
 		for _, tc := range []struct {
-			name            string
-			frontmatter     map[string]any
-			parsedOn        map[string]any
+			name        string
+			frontmatter map[string]any
+
 			wantSearchGates bool
 		}{
 			{
-				name:            "absent on inherits search gates",
-				frontmatter:     map[string]any{"engine": "claude"},
-				parsedOn:        nil,
+				name:        "absent on inherits search gates",
+				frontmatter: map[string]any{"engine": "claude"},
+
 				wantSearchGates: true,
 			},
 			{
-				name:            "mapping on inherits search gates",
-				frontmatter:     map[string]any{"on": map[string]any{"schedule": "daily"}},
-				parsedOn:        map[string]any{"schedule": "daily"},
+				name:        "mapping on inherits search gates",
+				frontmatter: map[string]any{"on": map[string]any{"schedule": "daily"}},
+
 				wantSearchGates: true,
 			},
 			{
-				name:            "scalar on ignores imported search gates",
-				frontmatter:     map[string]any{"on": "push"},
-				parsedOn:        map[string]any{"push": nil}, // matches normalizeTriggerShorthand
+				name:        "scalar on ignores imported search gates",
+				frontmatter: map[string]any{"on": "push"},
+
 				wantSearchGates: false,
 			},
 			{
-				name:            "list on ignores imported search gates",
-				frontmatter:     map[string]any{"on": []any{"push", "pull_request"}},
-				parsedOn:        nil,
+				name:        "list on ignores imported search gates",
+				frontmatter: map[string]any{"on": []any{"push", "pull_request"}},
+
 				wantSearchGates: false,
 			},
 			{
-				name:            "explicit null on ignores imported search gates",
-				frontmatter:     map[string]any{"on": nil},
-				parsedOn:        nil,
+				name:        "explicit null on ignores imported search gates",
+				frontmatter: map[string]any{"on": nil},
+
 				wantSearchGates: false,
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				c := NewCompiler()
-				data := &WorkflowData{
-					ParsedFrontmatter: &FrontmatterConfig{On: tc.parsedOn},
-				}
+				data := &WorkflowData{}
 				require.NoError(t, c.resolveSkipConditions(tc.frontmatter, data, imports))
 
 				if tc.wantSearchGates {
@@ -131,9 +126,7 @@ func TestResolveSkipConditions(t *testing.T) {
 
 	t.Run("non-mapping on metadata in imported markdown is ignored", func(t *testing.T) {
 		c := NewCompiler()
-		data := &WorkflowData{
-			ParsedFrontmatter: &FrontmatterConfig{On: map[string]any{"push": nil}},
-		}
+		data := &WorkflowData{}
 		imports := &parser.ImportsResult{
 			Frontmatters: []parser.ImportedFrontmatter{
 				{
@@ -143,19 +136,6 @@ func TestResolveSkipConditions(t *testing.T) {
 			},
 		}
 		require.NoError(t, c.resolveSkipConditions(map[string]any{"on": map[string]any{"push": nil}}, data, imports))
-		assert.Equal(t, skipconditions.Config{}, data.Slices.SkipConditions)
-	})
-
-	t.Run("nil ParsedFrontmatter.On is authoritative and does not fall back to raw frontmatter", func(t *testing.T) {
-		c := NewCompiler()
-		data := &WorkflowData{
-			ParsedFrontmatter: &FrontmatterConfig{},
-		}
-		require.NoError(t, c.resolveSkipConditions(map[string]any{
-			"on": map[string]any{
-				"skip-if-match": "is:issue is:open",
-			},
-		}, data, nil))
 		assert.Equal(t, skipconditions.Config{}, data.Slices.SkipConditions)
 	})
 
@@ -200,17 +180,20 @@ func TestResolveSkipConditions(t *testing.T) {
 			},
 		}
 		data := &WorkflowData{
-			Roles: []string{"admin", "maintainer", "write"},
 			Slices: FeatureSlices{
+				TriggerAccess: triggeraccess.Config{
+					Roles: []string{"admin", "maintainer", "write"},
+				},
 				SkipConditions: skipconditions.Config{
 					IfMatch: &skipconditions.MatchConfig{Query: "is:issue is:open", Max: 1},
 				},
 			},
 		}
-		assert.True(t, c.needsRoleCheck(data, frontmatter))
+		data.Triggers = summarizeTriggers(frontmatter)
+		assert.True(t, c.needsRoleCheck(data))
 
-		data.Roles = []string{"all"}
-		assert.False(t, c.needsRoleCheck(data, frontmatter))
+		data.Slices.TriggerAccess.Roles = []string{"all"}
+		assert.False(t, c.needsRoleCheck(data))
 	})
 }
 
@@ -233,7 +216,7 @@ func TestImportedSkipSearchGateCommandParity(t *testing.T) {
 			imported, err := NewCompiler().ParseWorkflowFile(workflow)
 			require.NoError(t, err)
 			assert.Equal(t, authored.If, imported.If)
-			assert.Contains(t, imported.On, "# skip-if-match: is:issue is:open label:blocked")
+			assert.Contains(t, imported.Triggers.YAML, "# skip-if-match: is:issue is:open label:blocked")
 		})
 	}
 }
@@ -270,9 +253,8 @@ imports:
   issues:
     types:
       - opened
-# skip-if-match: is:issue is:open label:blocked # Skip-if-match processed as search check in pre-activation job`, data.On)
-		assert.NotContains(t, data.ParsedFrontmatter.On, "skip-if-match", "display helper must not mutate ParsedFrontmatter.On")
-		assert.NotContains(t, data.RawFrontmatter["on"].(map[string]any), "skip-if-match", "display helper must not mutate RawFrontmatter")
+# skip-if-match: is:issue is:open label:blocked # Skip-if-match processed as search check in pre-activation job`, data.Triggers.YAML)
+		assert.NotContains(t, data.SourceDocument.Frontmatter["on"], "skip-if-match")
 
 		output, err := c.CompileToYAML(data, workflowFile)
 		require.NoError(t, err)
@@ -318,9 +300,8 @@ imports:
       - `+WebhookDispatchEventType("webhook-workflow")+`
 # skip-if-match: # Skip-if-match processed as search check in pre-activation job
 # max: 2
-# query: is:issue is:open label:blocked`, data.On)
-		assert.NotContains(t, data.ParsedFrontmatter.On, "skip-if-match", "display helper must not mutate ParsedFrontmatter.On")
-		assert.NotContains(t, data.RawFrontmatter["on"].(map[string]any), "skip-if-match", "display helper must not mutate RawFrontmatter")
+# query: is:issue is:open label:blocked`, data.Triggers.YAML)
+		assert.NotContains(t, data.SourceDocument.Frontmatter["on"], "skip-if-match")
 
 		output, err := c.CompileToYAML(data, workflowFile)
 		require.NoError(t, err)

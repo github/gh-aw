@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -50,7 +51,7 @@ func TestBundledDetectionDisabledGoogleOIDCPermissions(t *testing.T) {
 		data := &WorkflowData{AI: "gemini", EngineConfig: &EngineConfig{ID: "gemini", Auth: &EngineAuthConfig{Type: "github-oidc", Provider: "gcp"}},
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}}}
 		if telemetry {
-			data.RawFrontmatter = map[string]any{"observability": map[string]any{"otlp": map[string]any{"github-app": map[string]any{}}}}
+			data.Slices.Observability = observability.Resolved{State: observability.StateConfigured, GitHubApp: &observability.GitHubAppAuth{}}
 		}
 		job, err := NewCompiler().buildDetectionJob(data)
 		require.NoError(t, err)
@@ -69,7 +70,7 @@ func TestBundledDetectionDisabledImportedSetup(t *testing.T) {
 	require.NoError(t, compiler.engineRegistry.Register(engine))
 	data := &WorkflowData{AI: def.ID, EngineConfig: &EngineConfig{ID: def.ID}, Jobs: map[string]any{"prepare": nil},
 		SafeOutputs:         &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: true, Steps: []any{map[string]any{"run": "echo custom-scan"}}}},
-		enginePrerequisites: map[string]parser.EnginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
+		enginePrerequisites: map[string]enginePrerequisites{def.ID: {PreAgentSteps: "pre-agent-steps:\n  - name: Engine prerequisite\n    run: echo ${{ needs.prepare.outputs.value }}\n    env:\n      KEY: ${{ secrets.SETUP_SECRET }}\n"}}}
 	job, err := compiler.buildDetectionJob(data)
 	require.NoError(t, err)
 	require.NotContains(t, job.Needs, "prepare")
@@ -208,7 +209,7 @@ func TestBundledDetectionPreservesExplicitlyClearedAPITarget(t *testing.T) {
 			ID:        "copilot",
 			APITarget: "api.example.com",
 		},
-		Features: map[string]any{"gh-aw-detection": true},
+		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "copilot"},
 			engineFields: map[string]any{"api-target": ""},
@@ -225,7 +226,7 @@ func TestBundledGeminiDetectionRejectsCustomCommand(t *testing.T) {
 			data := &WorkflowData{
 				AI:           "gemini",
 				EngineConfig: &EngineConfig{ID: "gemini"},
-				Features:     map[string]any{"gh-aw-detection": true},
+				Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": true}}},
 				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
 			if location == "main" {

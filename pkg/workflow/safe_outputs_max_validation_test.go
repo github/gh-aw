@@ -10,6 +10,30 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestTypedSafeOutputOrder(t *testing.T) {
+	cfg := &SafeOutputsConfig{
+		LinkSubIssue:                    &LinkSubIssueConfig{},
+		MarkPullRequestAsReadyForReview: &MarkPullRequestAsReadyForReviewConfig{},
+		ApproveWorkflowRun:              &ApproveWorkflowRunConfig{},
+		MergePullRequest:                &MergePullRequestConfig{},
+	}
+	cfg.LinkSubIssue.Max = strPtr("0")
+	cfg.MarkPullRequestAsReadyForReview.Max = strPtr("0")
+	cfg.ApproveWorkflowRun.Max = strPtr("0")
+	cfg.MergePullRequest.Max = strPtr("0")
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.link-sub-issue:")
+	cfg.LinkSubIssue = nil
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.mark-pull-request-as-ready-for-review:")
+	cfg.MarkPullRequestAsReadyForReview.Max = strPtr("2")
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.approve-workflow-run:")
+	cfg.ApproveWorkflowRun.Max = strPtr("3")
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.merge-pull-request:")
+	cfg.MergePullRequest = nil
+	sections := buildSafeOutputsSections(cfg, nil, nil)
+	require.NotEmpty(t, sections)
+	require.Contains(t, sections[0].Content, "mark_pull_request_as_ready_for_review(max:2), approve_workflow_run(max:3)")
+}
+
 func TestValidateSafeOutputsMax(t *testing.T) {
 	t.Run("nil config is valid", func(t *testing.T) {
 		err := validateSafeOutputsMax(nil)

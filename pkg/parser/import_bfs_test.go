@@ -79,7 +79,7 @@ Excluded instructions.
 
 	acc := newImportAccumulator()
 	err = acc.collectInlineSubAgentWarnings(
-		"shared.md#Chosen", "Chosen", content, false, parsed, nil,
+		"shared.md#Chosen", "Chosen", content, parsed, nil,
 	)
 	require.NoError(t, err)
 	require.Equal(t, []SubAgentModel{{Name: "selected", Model: "claude-haiku-4.5"}}, acc.subAgentModels)
@@ -247,4 +247,6 @@ Nested instructions.
 	nestedOn, ok := result.Frontmatters[2].Frontmatter["on"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, `is:issue is:open in:title "[nested]"`, nestedOn["skip-if-match"])
+	assert.True(t, result.Frontmatters[2].RelaxedRuntimeValidation)
+	assert.False(t, result.Frontmatters[2].RelaxedValidation, "runtime mode must not change MCP merge behavior")
 }

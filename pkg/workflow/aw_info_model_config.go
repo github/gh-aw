@@ -48,9 +48,9 @@ func copilotEngineHarness(engineID string, data *WorkflowData) string {
 	return "copilot-cli"
 }
 
-// buildAwInfoModelConfig returns the JSON model configuration and the budget value
+// buildAwInfoModelConfigWithCache returns the JSON model configuration and the budget value
 // (a literal or a GitHub Actions expression) for the aw_info step.
-func buildAwInfoModelConfig(data *WorkflowData) (string, string) {
+func buildAwInfoModelConfigWithCache(data *WorkflowData, cache *ActionCache) (string, string) {
 	config := awInfoModelConfig{}
 	if isModelRoutingEnabled(data) {
 		routing := data.EngineConfig.ModelRouting
@@ -76,7 +76,7 @@ func buildAwInfoModelConfig(data *WorkflowData) (string, string) {
 			}
 		}
 		policyAllowed, policyBlocked := resolveModelPolicyForAWFConfig(data)
-		if candidates, err := modelRoutingAWFCandidates(data, data.EngineConfig.ID, policyAllowed, policyBlocked); err == nil &&
+		if candidates, err := modelRoutingAWFCandidatesWithCache(data, data.EngineConfig.ID, policyAllowed, policyBlocked, cache); err == nil &&
 			!slices.ContainsFunc(candidates, containsExpression) {
 			config.Routing.CandidateModels = candidates
 		}
@@ -88,16 +88,17 @@ func buildAwInfoModelConfig(data *WorkflowData) (string, string) {
 		if !slices.ContainsFunc(allowed, containsExpression) && !slices.ContainsFunc(blocked, containsExpression) {
 			config.Models = &awInfoModelPolicy{Allowed: append([]string{}, allowed...), Blocked: append([]string{}, blocked...)}
 		}
+		creditLimit := data.Slices.Budgets.MaxAICredits
 		switch {
-		case data.EngineConfig != nil && data.EngineConfig.MaxAICredits > 0:
-			budget = strconv.FormatInt(data.EngineConfig.MaxAICredits, 10)
+		case creditLimit.Numeric > 0:
+			budget = strconv.FormatInt(creditLimit.Numeric, 10)
 			config.MaxAICreditsSource = "frontmatter"
-		case data.EngineConfig == nil || data.EngineConfig.MaxAICredits == 0:
+		case creditLimit.Numeric == 0:
 			env := map[string]string{}
 			applyDefaultMaxAICreditsEnvToMap(env, data)
 			budget = env[awfMaxAICreditsVarName]
 			config.MaxAICreditsSource = "default"
-			if raw, ok := data.RawFrontmatter["max-ai-credits"].(string); ok && data.DryRun && raw == budget {
+			if data.DryRun && creditLimit.IsExpression() && creditLimit.Expression == budget {
 				config.MaxAICreditsSource = "frontmatter"
 			}
 		}

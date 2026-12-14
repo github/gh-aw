@@ -123,7 +123,25 @@ SH
 cat > "$TMP_ROOT/bin/golangci-lint" <<'SH'
 #!/bin/bash
 set -euo pipefail
+if [ "${1:-}" = "fmt" ]; then
+    printf 'lintfmt:<%s>\n' "$@" >> "$CALL_LOG"
+    if [ "${FAIL_LINT_FMT:-0}" = 1 ]; then
+        echo "fixture goimports diff failure" >&2
+        exit 1
+    fi
+    exit 0
+fi
 printf 'lint:<%s>\n' "$@" >> "$CALL_LOG"
+if [ -n "${CAPTURED_LINT_CONFIG:-}" ]; then
+    prev=""
+    for arg in "$@"; do
+        if [ "$prev" = "-c" ]; then
+            cp "$arg" "$CAPTURED_LINT_CONFIG"
+            break
+        fi
+        prev="$arg"
+    done
+fi
 if [ -n "${SYNC_LINT_BLOCK_PID_FILE:-}" ]; then
     sleep 60 &
     worker_pid=$!
@@ -503,3 +521,59 @@ for leaked_pid in "$lint_pid" "$worker_pid"; do
     fi
 done
 echo "PASS: fast-check failure skips workflow drift and terminates the Go lint process tree"
+
+mkdir -p "$TMP_ROOT/pkg/another/testdata"
+touch "$TMP_ROOT/pkg/another/testdata/fixture.go"
+cat > "$TMP_ROOT/.golangci.yml" <<'YAML'
+version: "2"
+run:
+  tests: true
+formatters:
+  enable:
+    - gofmt
+    - goimports
+linters:
+  enable:
+    - staticcheck
+YAML
+
+printf '%s\n' "pkg/space name/one.go" "pkg/another/testdata/fixture.go" > "$CHANGED_LIST_FILE"
+captured_cfg="$TMP_ROOT/captured-golangci.yml"
+rm -f "$captured_cfg"
+CAPTURED_LINT_CONFIG="$captured_cfg" run_gate --with-tests
+grep '^lintfmt:' "$CALL_LOG" > "$TMP_ROOT/actual-lintfmt.txt"
+printf '%s\n' "lintfmt:<fmt>" "lintfmt:<--diff>" "lintfmt:<pkg/space name/one.go>" > "$TMP_ROOT/expected-lintfmt.txt"
+cmp "$TMP_ROOT/expected-lintfmt.txt" "$TMP_ROOT/actual-lintfmt.txt"
+grep -Fxq "lint:<-c>" "$CALL_LOG"
+grep -Fxq "lint:<./pkg/space name>" "$CALL_LOG"
+test -f "$captured_cfg"
+if grep -Eq '^(formatters:|[[:space:]]+- (goimports|gofmt)$)' "$captured_cfg"; then
+    echo "Generated golangci-lint config did not strip formatters section" >&2
+    exit 1
+fi
+grep -Fxq "  relative-path-mode: wd" "$captured_cfg"
+grep -Fxq "    - staticcheck" "$captured_cfg"
+echo "PASS: Go formatters run only on changed non-testdata files and are stripped from package-wide golangci-lint run"
+
+if SYNC_TEST_UNIT_DELAY=0.2 FAIL_LINT_FMT=1 run_gate --with-tests; then
+    echo "Final gate ignored a changed-file golangci-lint fmt failure" >&2
+    exit 1
+fi
+grep -Fq "fixture goimports diff failure" "$OUTPUT"
+if grep -q '^lint:' "$CALL_LOG" || grep -Fxq "make:<check-workflow-drift>" "$CALL_LOG"; then
+    echo "Changed-file fmt failure still invoked package-wide golangci-lint run or workflow drift" >&2
+    exit 1
+fi
+echo "PASS: changed-file Go formatter failure fails fast before package-wide lint and workflow drift"
+
+printf '%s\n' "pkg/another/deleted.go" > "$CHANGED_LIST_FILE"
+run_gate --with-tests
+if grep -q '^lintfmt:' "$CALL_LOG"; then
+    echo "Deleted Go file triggered golangci-lint fmt --diff" >&2
+    exit 1
+fi
+grep -Fxq "lint:<-c>" "$CALL_LOG"
+grep -Fxq "lint:<./pkg/another>" "$CALL_LOG"
+echo "PASS: deleted-only Go changes skip golangci-lint fmt --diff while still running stripped golangci-lint"
+
+rm -f "$TMP_ROOT/.golangci.yml"

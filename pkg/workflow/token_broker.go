@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
 )
 
 const tokenBrokerURLEnv = "GH_AW_TOKEN_BROKER_URL"
@@ -17,6 +18,29 @@ var (
 	errTokenBrokerInferenceRequiresRenewal  = errors.New("token-broker.copilot-request does not support Copilot inference in the main agent job: AWF requires a renewable credential provider, which is not supported by the current runtime")
 	errTokenBrokerRequestPermissionConflict = errors.New("token-broker.copilot-request is incompatible with permissions.copilot-requests: write")
 )
+
+func (c *Compiler) resolveTokenBroker(frontmatter map[string]any, workflowData *WorkflowData) error {
+	cfg, err := decodeSection(frontmatter, "token-broker", tokenbroker.Decode)
+	if err != nil {
+		return err
+	}
+	workflowData.Slices.TokenBroker = tokenbroker.Resolve(
+		cfg,
+		usesTokenBrokerGitHubTool(workflowData),
+		usesTokenBrokerSafeOutputs(workflowData),
+	)
+	return nil
+}
+
+func isTokenBrokerEnabled(data *WorkflowData) bool {
+	if data == nil {
+		return false
+	}
+	return data.Slices.TokenBroker.WithExternalUsage(
+		usesTokenBrokerGitHubTool(data),
+		usesTokenBrokerSafeOutputs(data),
+	).Enabled()
+}
 
 func sectionTokenBrokerEnabled(config map[string]any) bool {
 	value, present := config["token-broker"]
@@ -44,11 +68,11 @@ func usesTokenBrokerInference(data *WorkflowData) bool {
 }
 
 func tokenBrokerRequestEnabled(data *WorkflowData) bool {
-	return data != nil && data.TokenBrokerCopilotRequest
+	return data != nil && data.Slices.TokenBroker.CopilotRequest
 }
 
 func usesTokenBrokerTasks(data *WorkflowData) bool {
-	if data == nil || !data.TokenBrokerCopilotTask || data.SafeOutputs == nil {
+	if data == nil || !data.Slices.TokenBroker.CopilotTask || data.SafeOutputs == nil {
 		return false
 	}
 	outputs := data.SafeOutputs
@@ -126,7 +150,7 @@ func (c *Compiler) buildGitHubBrokerTokenStep(data *WorkflowData, stepID string)
 	return []string{
 		"      - name: Request brokered GitHub App credential\n",
 		"        id: " + stepID + "\n",
-		"        uses: " + getCachedActionPin("actions/github-script", data) + "\n",
+		"        uses: " + c.getCachedActionPin("actions/github-script", data) + "\n",
 		"        env:\n",
 		"          " + tokenBrokerURLEnv + ": " + tokenBrokerURLExpression + "\n",
 		"        with:\n",
@@ -156,16 +180,14 @@ func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Perm
 	return nil
 }
 
-func inheritTokenBrokerConfig(source, destination *WorkflowData) {
-	destination.TokenBrokerEnabled = source.TokenBrokerEnabled
-	destination.TokenBrokerCopilotRequest = source.TokenBrokerCopilotRequest
-	destination.TokenBrokerCopilotTask = source.TokenBrokerCopilotTask
-}
-
 func (c *Compiler) buildTokenBrokerRequestStep(data *WorkflowData, condition string) []string {
 	if !usesTokenBrokerInference(data) {
 		return nil
 	}
+	return renderTokenBrokerRequestStep(c.getCachedActionPin("actions/github-script", data), condition)
+}
+
+func renderTokenBrokerRequestStep(scriptPin, condition string) []string {
 	var step []string
 	step = append(step,
 		"      - name: Request brokered Copilot inference credential\n",
@@ -175,7 +197,7 @@ func (c *Compiler) buildTokenBrokerRequestStep(data *WorkflowData, condition str
 		step = append(step, "        if: "+condition+"\n")
 	}
 	step = append(step,
-		"        uses: "+getCachedActionPin("actions/github-script", data)+"\n",
+		"        uses: "+scriptPin+"\n",
 		"        env:\n",
 		"          "+tokenBrokerURLEnv+": "+tokenBrokerURLExpression+"\n",
 		"        with:\n",
@@ -194,14 +216,18 @@ func (c *Compiler) buildTokenBrokerInvalidationStep(data *WorkflowData) []string
 }
 
 func (c *Compiler) buildBrokerInvalidationStep(data *WorkflowData) []string {
+	return renderBrokerInvalidationStep(c.getCachedActionPin("actions/github-script", data), usesTokenBrokerGitHubTool(data) || usesTokenBrokerSafeOutputs(data))
+}
+
+func renderBrokerInvalidationStep(scriptPin string, includesGitHubApp bool) []string {
 	name := "Invalidate brokered Copilot credentials"
-	if usesTokenBrokerGitHubTool(data) || usesTokenBrokerSafeOutputs(data) {
+	if includesGitHubApp {
 		name = "Invalidate brokered credentials"
 	}
 	return []string{
 		"      - name: " + name + "\n",
 		"        if: always()\n",
-		"        uses: " + getCachedActionPin("actions/github-script", data) + "\n",
+		"        uses: " + scriptPin + "\n",
 		"        env:\n",
 		"          " + tokenBrokerURLEnv + ": " + tokenBrokerURLExpression + "\n",
 		"        with:\n",

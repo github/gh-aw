@@ -261,7 +261,6 @@ Release result: ${{ needs.release.result }}
 			assert.Contains(t, lock[agent:], "${{ needs.release.outputs.release_id }}")
 			assert.Less(t, strings.Index(lock[agent:], "Download activation artifact"), strings.Index(lock[agent:], "Resolve deferred prompt expressions"))
 
-			require.Len(t, data.DeferredPromptExpressions, 2)
 			var document struct {
 				Jobs map[string]struct {
 					Steps []struct {
@@ -271,6 +270,26 @@ Release result: ${{ needs.release.result }}
 				} `yaml:"jobs"`
 			}
 			require.NoError(t, yaml.Unmarshal(content, &document))
+			deferredEnvByExpr := make(map[string]string)
+			foundResolver := false
+			for _, step := range document.Jobs["agent"].Steps {
+				if step.Name == "Resolve deferred prompt expressions" {
+					foundResolver = true
+					for envVar, rawVal := range step.Env {
+						if !strings.HasPrefix(envVar, "GH_AW_DEFERRED_") {
+							continue
+						}
+						val, ok := rawVal.(string)
+						require.True(t, ok)
+						expr := strings.TrimSuffix(strings.TrimPrefix(val, "${{ "), " }}")
+						deferredEnvByExpr[expr] = envVar
+					}
+				}
+			}
+			assert.True(t, foundResolver)
+			require.Len(t, deferredEnvByExpr, 2)
+			assert.Contains(t, deferredEnvByExpr, "needs.release.outputs.release_id")
+			assert.Contains(t, deferredEnvByExpr, "needs.release.result")
 			for _, name := range []string{
 				"Create prompt with built-in context",
 				"Interpolate variables and render templates",
@@ -282,23 +301,13 @@ Release result: ${{ needs.release.result }}
 						continue
 					}
 					found = true
-					for _, mapping := range data.DeferredPromptExpressions {
-						original := NewExpressionExtractor().generateEnvVarName(mapping.Content)
-						assert.Equal(t, "__"+mapping.EnvVar+"__", step.Env[original], name)
+					for expr, deferredEnvVar := range deferredEnvByExpr {
+						original := NewExpressionExtractor().generateEnvVarName(expr)
+						assert.Equal(t, "__"+deferredEnvVar+"__", step.Env[original], name)
 					}
 				}
 				assert.True(t, found, name)
 			}
-			foundResolver := false
-			for _, step := range document.Jobs["agent"].Steps {
-				if step.Name == "Resolve deferred prompt expressions" {
-					foundResolver = true
-					for _, mapping := range data.DeferredPromptExpressions {
-						assert.Equal(t, "${{ "+mapping.Content+" }}", step.Env[mapping.EnvVar])
-					}
-				}
-			}
-			assert.True(t, foundResolver)
 			compiled, err := actions.Parse(content)
 			require.NoError(t, err)
 			diagnostics, err := workflowlint.ObfuscationRule().Check(context.Background(), workflowlint.Input{Workflow: compiled})
@@ -391,7 +400,6 @@ Release ID: ${{ needs.release.outputs.release_id }}
 	require.NoError(t, compiler.CompileWorkflowData(data, path))
 	content, err := os.ReadFile(filepath.Join(dir, "release.lock.yml"))
 	require.NoError(t, err)
-	require.Len(t, data.DeferredPromptExpressions, 1)
 	var document struct {
 		Jobs map[string]struct {
 			Needs any `yaml:"needs"`
@@ -408,8 +416,13 @@ Release ID: ${{ needs.release.outputs.release_id }}
 	for _, step := range detection.Steps {
 		if step.ID == "detection_prepare" {
 			found = true
-			mapping := data.DeferredPromptExpressions[0]
-			assert.Equal(t, "${{ "+mapping.Content+" }}", step.Env[mapping.EnvVar])
+			var deferredVals []any
+			for envVar, val := range step.Env {
+				if strings.HasPrefix(envVar, "GH_AW_DEFERRED_") {
+					deferredVals = append(deferredVals, val)
+				}
+			}
+			assert.Equal(t, []any{"${{ needs.release.outputs.release_id }}"}, deferredVals)
 		}
 	}
 	assert.True(t, found)

@@ -110,12 +110,9 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Network configuration
-	var allowedDomains []string
+	allowedDomains := data.Slices.Network.Allowed
 	firewallEnabled := false
 	firewallVersion := ""
-	if data.NetworkPermissions != nil {
-		allowedDomains = data.NetworkPermissions.Allowed
-	}
 	if firewallConfig := getFirewallConfig(data); firewallConfig != nil {
 		firewallEnabled = firewallConfig.Enabled
 		firewallVersion = firewallConfig.Version
@@ -133,7 +130,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 
 	// MCP Gateway version
 	mcpGatewayVersion := ""
-	if data.SandboxConfig != nil && data.SandboxConfig.MCP != nil {
+	if data.Slices.Sandbox.MCP != nil {
 		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
 	} else if enclaveDynamicRepositoryPolicyEnabled(data) {
 		mcpGatewayVersion = effectiveMCPGatewayVersion(data)
@@ -148,8 +145,8 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	// Sandbox agent runtime (e.g., "cloud-hypervisor"), stored in aw_info.json
 	// for observability and used by the logs/audit --runtime filter.
 	agentRuntime := ""
-	if data.SandboxConfig != nil && data.SandboxConfig.Agent != nil {
-		agentRuntime = string(data.SandboxConfig.Agent.Runtime)
+	if data.Slices.Sandbox.Agent != nil {
+		agentRuntime = string(data.Slices.Sandbox.Agent.Runtime)
 	}
 
 	compilerYamlStepLifecycleLog.Printf("Generating aw_info step: engine=%s, modelConfigured=%t, version=%s, firewallEnabled=%t, staged=%s, agentRuntime=%s", engineID, modelConfigured, version, firewallEnabled, stagedValue, agentRuntime)
@@ -220,14 +217,14 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	if harness := copilotEngineHarness(engineID, data); harness != "" {
 		writeFormattedYAML(yaml, "          GH_AW_INFO_ENGINE_HARNESS: \"%s\"\n", harness)
 	}
-	if modelConfigJSON, budget := buildAwInfoModelConfig(data); modelConfigJSON != "" {
+	if modelConfigJSON, budget := buildAwInfoModelConfigWithCache(data, c.actionCache); modelConfigJSON != "" {
 		modelConfigValue := modelConfigJSON
 		if isModelRoutingDynamic(data) {
 			// The activation job records the routing mode its decision step chose.
-			modelConfigValue = dynamicRoutingAwInfoModelConfig(data)
+			modelConfigValue = dynamicRoutingAwInfoModelConfig(data, c.actionCache)
 		} else if isModelRoutingRuntimeGuarded(data) {
 			// The activation job records routing only when it applies to this run.
-			plainModelConfigJSON, _ := buildAwInfoModelConfig(withoutModelRouting(data))
+			plainModelConfigJSON, _ := buildAwInfoModelConfigWithCache(withoutModelRouting(data), c.actionCache)
 			modelConfigValue = fmt.Sprintf("${{ %s && '%s' || '%s' }}", modelRoutingActiveInActivation,
 				strings.ReplaceAll(modelConfigJSON, "'", "''"), strings.ReplaceAll(plainModelConfigJSON, "'", "''"))
 		}
@@ -241,7 +238,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		}
 	}
 	// Only emit the cache-memory flag when at least one cache is configured.
-	if data.CacheMemoryConfig != nil && len(data.CacheMemoryConfig.Caches) > 0 {
+	if data.Slices.Memory.Cache != nil && len(data.Slices.Memory.Cache.Caches) > 0 {
 		yaml.WriteString("          GH_AW_INFO_CACHE_MEMORY: \"true\"\n")
 	}
 	if data.Source != "" {
@@ -255,11 +252,10 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	}
 	// Always include strict mode flag for lockdown validation.
 	// validateLockdownRequirements uses this to enforce strict: true for public repositories.
-	// Use effectiveStrictMode to infer strictness from the source (frontmatter), not just the CLI flag.
-	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.effectiveStrictMode(data.RawFrontmatter))
+	writeFormattedYAML(yaml, "          GH_AW_COMPILED_STRICT: \"%t\"\n", c.workflowStrict(data))
 	// When a workflow_call trigger is present, pass the target_repo resolved by the
 	// resolve-host-repo step so it can be stored in aw_info.json for observability.
-	if hasWorkflowCallTrigger(data.On) && !data.InlinedImports {
+	if hasWorkflowCallTrigger(data.Triggers.YAML) && !data.Slices.WorkflowPolicy.InlinedImports {
 		yaml.WriteString("          GH_AW_INFO_WORKFLOW_INPUTS: ${{ toJSON(inputs) }}\n")
 		yaml.WriteString("          GH_AW_INFO_TARGET_REPO: ${{ steps.resolve-host-repo.outputs.target_repo }}\n")
 	}
@@ -278,14 +274,14 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 		}
 	}
 	// Pass explicit frontmatter model overlays to activation and AWF.
-	if len(data.ModelCosts) > 0 {
-		if modelCostsJSON, err := json.Marshal(data.ModelCosts); err == nil {
+	if len(data.Slices.ModelPolicy.Costs) > 0 {
+		if modelCostsJSON, err := json.Marshal(data.Slices.ModelPolicy.Costs); err == nil {
 			// Escape single quotes for YAML single-quoted scalar safety
 			escapedModelCostsJSON := strings.ReplaceAll(string(modelCostsJSON), "'", "''")
 			writeFormattedYAML(yaml, "          GH_AW_INFO_MODEL_COSTS: '%s'\n", escapedModelCostsJSON)
 		}
 	}
-	runtimeFeatures := runtimeVisibleFeatures(data.Features)
+	runtimeFeatures := runtimeVisibleFeatures(data.Slices.WorkflowPolicy.Features)
 	if systemPromptMode(data) != "" {
 		runtimeFeatures = maps.Clone(runtimeFeatures)
 		delete(runtimeFeatures, systemPromptFeature)
@@ -297,16 +293,16 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 			writeFormattedYAML(yaml, "          GH_AW_INFO_FEATURES: '%s'\n", escapedFeaturesJSON)
 		}
 	}
-	if len(data.Skills) > 0 {
-		if skillsJSON, err := json.Marshal(data.Skills); err == nil {
+	if specs := data.Slices.Skills.Specs(); len(specs) > 0 {
+		if skillsJSON, err := json.Marshal(specs); err == nil {
 			escapedSkillsJSON := strings.ReplaceAll(string(skillsJSON), "'", "''")
 			writeFormattedYAML(yaml, "          GH_AW_INFO_SKILLS: '%s'\n", escapedSkillsJSON)
 		} else {
 			compilerYamlStepLifecycleLog.Printf("Failed to marshal skills for GH_AW_INFO_SKILLS, engine will not receive skill list: %v", err)
 		}
 	}
-	writeSubagentModelDeclarations(yaml, data, engineID, true)
-	writeFormattedYAML(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+	writeSubagentModelDeclarations(yaml, data, engineID, true, c.actionCache)
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
@@ -315,7 +311,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("            await main(core, context);\n")
 }
 
-func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool) {
+func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool, cache *ActionCache) {
 	if len(data.SubAgentModels) == 0 || (engineID != "pi" && engineID != "copilot" && engineID != "claude" && engineID != "codex") {
 		return
 	}
@@ -330,13 +326,21 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 	case "claude", "codex":
 		provider = claudeCodexSubagentProvider(data, engineID)
 	}
+	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
+	variants := data.Slices.Experiments.Variants()
 	for _, agent := range data.SubAgentModels {
-		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, data.Experiments)
+		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, variants)
 		if inActivation {
-			model = RewriteActivationOutputsToLocalStepOutputs(model, data.Experiments)
+			model = RewriteActivationOutputsToLocalStepOutputs(model, variants)
+		}
+		name := agent.Name
+		if role, ok := routedRoles[agent.Name]; ok && role != "" {
+			name = role
 		}
 		var patterns []string
-		if engineID == "claude" || engineID == "codex" {
+		if isReservedRouterModelName(agent.Model) {
+			patterns = []string{}
+		} else if engineID == "claude" || engineID == "codex" {
 			patterns = expandSubagentModelPatternsWith(agent.Model, data, provider, func(model string) string {
 				return stripSubagentProviderPrefix(model, provider)
 			})
@@ -345,7 +349,7 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 			patterns = expandSubagentModelPatterns(agent.Model, data, provider)
 		}
 		declarations = append(declarations, map[string]any{
-			"name": agent.Name, "model": model,
+			"name": name, "model": model,
 			"patterns": patterns,
 		})
 	}
@@ -430,7 +434,7 @@ func (c *Compiler) generateOutputCollectionStep(yaml *strings.Builder, data *Wor
 		condition += " && steps.parse_agent_logs.outcome == 'success'"
 	}
 	yaml.WriteString("        if: " + condition + "\n")
-	writeFormattedYAML(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
+	writeFormattedYAML(yaml, "        uses: %s\n", c.getCachedActionPin("actions/github-script", data))
 
 	// Add environment variables for JSONL validation
 	yaml.WriteString("        env:\n")
@@ -478,16 +482,17 @@ func (c *Compiler) generateOutputCollectionStep(yaml *strings.Builder, data *Wor
 	yaml.WriteString("          GITHUB_API_URL: ${{ github.api_url }}\n")
 
 	// Add command names for command trigger prevention in safe outputs
-	if len(data.Command) > 0 {
-		if commandsJSON, err := json.Marshal(data.Command); err == nil {
+	cmds := data.Slices.Commands
+	if cmds.Slash.Enabled() {
+		if commandsJSON, err := json.Marshal(cmds.Slash.Names); err == nil {
 			writeFormattedYAML(yaml, "          GH_AW_COMMANDS: %q\n", string(commandsJSON))
 		}
-		if data.CommandPlaceholder != "" {
-			writeFormattedYAML(yaml, "          GH_AW_COMMAND_PLACEHOLDER: %q\n", data.CommandPlaceholder)
+		if cmds.Slash.Placeholder != "" {
+			writeFormattedYAML(yaml, "          GH_AW_COMMAND_PLACEHOLDER: %q\n", cmds.Slash.Placeholder)
 		}
 	}
-	if len(data.LabelCommand) > 0 {
-		if labelCommandsJSON, err := json.Marshal(data.LabelCommand); err == nil {
+	if cmds.Label.Enabled() {
+		if labelCommandsJSON, err := json.Marshal(cmds.Label.Names); err == nil {
 			writeFormattedYAML(yaml, "          GH_AW_LABEL_COMMANDS: %q\n", string(labelCommandsJSON))
 		}
 	}

@@ -504,37 +504,6 @@ func TestExtractMCPServersMapFromFrontmatter(t *testing.T) {
 	}
 }
 
-func TestExtractRuntimesMapFromFrontmatter(t *testing.T) {
-	frontmatter := map[string]any{
-		"tools": map[string]any{
-			"github": nil,
-		},
-		"runtimes": map[string]any{
-			"node":   map[string]any{"version": "18"},
-			"python": map[string]any{"version": "3.11"},
-		},
-	}
-
-	result := extractRuntimesMapFromFrontmatter(frontmatter)
-
-	if len(result) != 2 {
-		t.Errorf("expected 2 runtimes, got %d", len(result))
-	}
-
-	if _, ok := result["node"]; !ok {
-		t.Error("expected 'node' key in result")
-	}
-
-	if _, ok := result["python"]; !ok {
-		t.Error("expected 'python' key in result")
-	}
-
-	// Should not include tools
-	if _, ok := result["github"]; ok {
-		t.Error("unexpected 'github' key in result")
-	}
-}
-
 func TestParseToolsConfig(t *testing.T) {
 	t.Run("parses valid tools map", func(t *testing.T) {
 		toolsMap := map[string]any{
@@ -636,18 +605,47 @@ func TestToolsConfigToMap(t *testing.T) {
 		}
 	})
 
-	t.Run("ToMap preserves raw map when available", func(t *testing.T) {
-		// Create a ToolsConfig with a raw map
-		toolsMap := map[string]any{
-			"github": map[string]any{"allowed": []any{"issue_read"}},
+	t.Run("derives policy anew without rewriting the input", func(t *testing.T) {
+		github := map[string]any{"toolsets": "repos", "read-only": false, "lockdown": false}
+		config := NewTools(map[string]any{"github": github, "bash": []any{"ls"}})
+		config.GitHub.ReadOnly = true
+		config.GitHub.Toolset = GitHubToolsets{"issues"}
+		config.Bash.AllowedCommands = []string{"cat"}
+		first := config.ToMap()
+		first["github"].(map[string]any)["read-only"] = false
+		first["bash"].([]any)[0] = "*"
+		want := map[string]any{
+			"github": map[string]any{"toolsets": []any{"issues"}, "read-only": true, "lockdown": false},
+			"bash":   []any{"cat"},
 		}
+		if got := config.ToMap(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("projected tools = %#v, want %#v", got, want)
+		}
+		if github["toolsets"] != "repos" || github["read-only"] != false {
+			t.Fatalf("modified authored tools: %#v", github)
+		}
+	})
 
-		config := NewTools(toolsMap)
-		result := config.ToMap()
-
-		// Should return the raw map, which is identical to the input
-		if len(result) != len(toolsMap) {
-			t.Errorf("expected %d entries, got %d", len(toolsMap), len(result))
+	t.Run("preserves custom MCP extensions and YAML shapes", func(t *testing.T) {
+		server := map[string]any{
+			"command": "node", "args": []any{"server.js"}, "env": map[string]any{"LANG": "C"},
+			"version": 2, "mounts": []any{}, "allowed": []any{map[string]any{"name": "lookup", "max-calls": 3}},
+			"x-extra": map[string]any{"nested": []any{true, nil, 17}},
+		}
+		input := map[string]any{"docs": server, "playwright": server, "edit": server, "web-fetch": server, "web-search": server}
+		tools := NewTools(input)
+		view := tools.ToMap()
+		if !reflect.DeepEqual(view, input) {
+			t.Fatalf("projected servers = %#v, want %#v", view, input)
+		}
+		for name := range input {
+			view[name].(map[string]any)["allowed"].([]any)[0].(map[string]any)["max-calls"] = 1
+		}
+		if server["allowed"].([]any)[0].(map[string]any)["max-calls"] != 3 {
+			t.Fatal("projected server mutated authored limits")
+		}
+		if got := tools.ToMap(); !reflect.DeepEqual(got, input) {
+			t.Fatalf("projected servers = %#v, want %#v", got, input)
 		}
 	})
 }
@@ -805,9 +803,9 @@ func TestMCPServerConfigToMap(t *testing.T) {
 			t.Errorf("expected command 'node', got %v", result["command"])
 		}
 
-		args, ok := result["args"].([]string)
+		args, ok := result["args"].([]any)
 		if !ok {
-			t.Error("expected args to be []string")
+			t.Error("expected args to be []any")
 		} else if len(args) != 1 {
 			t.Errorf("expected 1 arg, got %d", len(args))
 		}
@@ -838,7 +836,7 @@ func TestMCPServerConfigToMap(t *testing.T) {
 			t.Errorf("expected URL, got %v", result["url"])
 		}
 
-		headers, ok := result["headers"].(map[string]string)
+		headers, ok := result["headers"].(map[string]any)
 		if !ok || len(headers) != 1 {
 			t.Error("expected headers map")
 		}

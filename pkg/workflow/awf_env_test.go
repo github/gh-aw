@@ -9,6 +9,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -59,9 +61,9 @@ func TestApplyDefaultMaxAICreditsEnvToMap(t *testing.T) {
 	t.Run("does not set expression when max-ai-credits is configured", func(t *testing.T) {
 		env := map[string]string{}
 		applyDefaultMaxAICreditsEnvToMap(env, &WorkflowData{
-			EngineConfig: &EngineConfig{
-				ID:           "copilot",
-				MaxAICredits: 777,
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices: FeatureSlices{
+				Budgets: budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
 			},
 		})
 		_, exists := env[awfMaxAICreditsVarName]
@@ -156,11 +158,13 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "mcp-scripts env var with job-output value is excluded",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"example": {
-							Env: map[string]string{
-								"GH_TOKEN": "${{ needs.fetch_token.outputs.token }}",
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"example": {
+								Env: map[string]string{
+									"GH_TOKEN": "${{ needs.fetch_token.outputs.token }}",
+								},
 							},
 						},
 					},
@@ -172,11 +176,13 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "mcp-scripts env var with static value is not excluded",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"example": {
-							Env: map[string]string{
-								"GH_DEBUG": "1",
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"example": {
+								Env: map[string]string{
+									"GH_DEBUG": "1",
+								},
 							},
 						},
 					},
@@ -213,13 +219,15 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "mcp-scripts env var with job-output value mixed with secret: both excluded",
 			workflowData: &WorkflowData{
-				MCPScripts: &MCPScriptsConfig{
-					Tools: map[string]*MCPScriptToolConfig{
-						"tool1": {
-							Env: map[string]string{
-								"GH_TOKEN":    "${{ needs.fetch_token.outputs.token }}",
-								"API_KEY":     "${{ secrets.API_KEY }}",
-								"STATIC_HOST": "https://api.example.com",
+				Slices: FeatureSlices{
+					MCPScripts: MCPScriptsConfig{
+						Tools: map[string]*MCPScriptToolConfig{
+							"tool1": {
+								Env: map[string]string{
+									"GH_TOKEN":    "${{ needs.fetch_token.outputs.token }}",
+									"API_KEY":     "${{ secrets.API_KEY }}",
+									"STATIC_HOST": "https://api.example.com",
+								},
 							},
 						},
 					},
@@ -233,7 +241,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "excluded-env frontmatter field adds names unconditionally",
 			workflowData: &WorkflowData{
-				ExcludedEnv: []string{"MY_CUSTOM_TOKEN", "ANOTHER_SECRET"},
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"MY_CUSTOM_TOKEN", "ANOTHER_SECRET"}}},
 			},
 			coreSecretVarNames: []string{},
 			want:               []string{"MY_CUSTOM_TOKEN", "ANOTHER_SECRET"},
@@ -241,7 +249,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "excluded-env combined with core secrets: all excluded",
 			workflowData: &WorkflowData{
-				ExcludedEnv: []string{"CUSTOM_PAT"},
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"CUSTOM_PAT"}}},
 			},
 			coreSecretVarNames: []string{"COPILOT_GITHUB_TOKEN"},
 			want:               []string{"COPILOT_GITHUB_TOKEN", "CUSTOM_PAT"},
@@ -254,7 +262,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 						"MY_TOKEN": "${{ secrets.MY_TOKEN }}",
 					},
 				},
-				ExcludedEnv: []string{"MY_TOKEN"},
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"MY_TOKEN"}}},
 			},
 			coreSecretVarNames: []string{},
 			want:               []string{"MY_TOKEN"},
@@ -271,7 +279,7 @@ func TestComputeAWFExcludeEnvVarNames(t *testing.T) {
 		{
 			name: "empty excluded-env has no effect",
 			workflowData: &WorkflowData{
-				ExcludedEnv: []string{},
+				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{}}},
 			},
 			coreSecretVarNames: []string{},
 			want:               []string{},
@@ -350,11 +358,11 @@ func TestComputeAWFExcludeEnvVarNamesDetectsSecretExpressionsAcrossSources(t *te
 				case "engine":
 					workflowData.EngineConfig = &EngineConfig{Env: map[string]string{envName: expression.value}}
 				case "agent":
-					workflowData.SandboxConfig = &SandboxConfig{
+					workflowData.Slices.Sandbox = SandboxConfig{
 						Agent: &AgentSandboxConfig{Env: map[string]string{envName: expression.value}},
 					}
 				case "mcp-scripts":
-					workflowData.MCPScripts = &MCPScriptsConfig{
+					workflowData.Slices.MCPScripts = MCPScriptsConfig{
 						Tools: map[string]*MCPScriptToolConfig{
 							"example": {Env: map[string]string{envName: expression.value}},
 						},
@@ -378,9 +386,9 @@ func TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression(t *test
 			ID: "claude",
 			// MaxAICredits is zero (not set in frontmatter) to trigger runtime expression injection.
 		},
-		NetworkPermissions: &NetworkPermissions{
+		Slices: FeatureSlices{Network: NetworkPermissions{
 			Firewall: &FirewallConfig{Enabled: true},
-		},
+		}},
 		// IsDetectionRun is false by default — this is a main-agent run.
 	}
 
@@ -427,8 +435,8 @@ func TestHostRuntimeTmpEnvLegacyAWFFallback(t *testing.T) {
 	} {
 		t.Run(version.value, func(t *testing.T) {
 			data := &WorkflowData{
-				EngineConfig:       &EngineConfig{ID: "copilot"},
-				NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}}},
 			}
 			for _, phase := range []*WorkflowData{data, buildThreatDetectionWorkflowData(data, "copilot")} {
 				command := BuildAWFCommand(AWFCommandConfig{WorkflowData: phase, EngineName: "copilot", EngineCommand: "run-agent", LogFile: "/tmp/agent.log"})

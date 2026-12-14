@@ -5,12 +5,13 @@ package workflow
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
 )
@@ -19,7 +20,7 @@ func TestLinearWriteParityTrustedPublication(t *testing.T) {
 	_, data, _, err := parseLinearConnectorWorkflow(t, linearConnectorImport,
 		"safe-outputs:\n  linear-update-issue-title:\n  linear-update-issue-body:\n  linear-clear-issue-body:\n  linear-create-issue-in-team:\n")
 	require.NoError(t, err)
-	plan := data.Connectors["linear"].SafeOutputs
+	plan := data.Connectors.Resolved["linear"].SafeOutputs
 	for _, staged := range []bool{true, false} {
 		output, err := parityPublishedInvocation(t, plan, "clear-issue-body", map[string]any{"issue-id": linearParityIssue}, staged,
 			`{"data":{"issueUpdate":{"success":true,"issue":{"id":"`+linearParityIssue+`","identifier":"ENG-123"}}}}`)
@@ -109,7 +110,7 @@ func TestProviderWriteParityDocumentationContracts(t *testing.T) {
 
 func parityPublishedInvocation(t *testing.T, plan *connectors.Plan, operation string, args map[string]any, staged bool, response string) ([]byte, error) {
 	t.Helper()
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err)
 	assets, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
@@ -120,36 +121,7 @@ func parityPublishedInvocation(t *testing.T, plan *connectors.Plan, operation st
 		"staged": staged, "response": response,
 	})
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), node, "-e", `
-const path = require("node:path");
-const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-const { decodePlan, executeConnector } = require(path.join(input.assets, "connector_runtime.cjs"));
-const { formatConnectorArguments } = require(path.join(input.assets, "connector_content.cjs"));
-process.env = {
-  GH_AW_WORKFLOW_NAME: "Reviewed parity workflow",
-  GITHUB_REPOSITORY: "owner/repository",
-  GITHUB_RUN_ID: "123",
-};
-const requests = [];
-const env = new Proxy({}, {get(_, name) {
-  if (input.staged) throw new Error("Staging must not resolve writer credentials");
-  return String(name).startsWith("GH_AW_CONNECTOR_SECRET_") ? "fixture-writer" : undefined;
-}});
-(async () => {
-  const formatted = formatConnectorArguments(decodePlan(input.plan), input.operation, input.args, {
-    config: {body_footer: "Trusted policy", footer: true},
-  });
-  const result = await executeConnector(input.plan, "safe-output", input.operation, formatted, {
-    staged: input.staged, env,
-    fetchImpl: async (url, options) => {
-      if (input.staged) throw new Error("Staging must not contact a provider");
-      requests.push({url: String(url), method: options.method, body: JSON.parse(options.body)});
-      return new Response(input.response || null, {status: input.response ? 200 : 204});
-    },
-  });
-  process.stdout.write(JSON.stringify({formatted, result, requests}));
-})().catch(error => { console.error(error.stack); process.exitCode = 1; });
-`)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "provider_write_parity_publication_parity_published_invocation.cjs"))
 	command.Stdin = strings.NewReader(string(input))
 	return command.CombinedOutput()
 }

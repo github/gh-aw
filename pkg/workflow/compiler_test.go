@@ -14,6 +14,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/stringutil"
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -283,7 +285,7 @@ func TestCompileWorkflowData_Success(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:              "Test Workflow",
-		Command:           []string{"echo", "test"},
+		Slices:            FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent:   "# Test\n\nTest content",
 		AI:                "copilot",
 		ParsedFrontmatter: &FrontmatterConfig{},
@@ -319,14 +321,9 @@ func TestCompileWorkflowData_RejectsDisabledSandboxInStrictMode(t *testing.T) {
 	compiler := NewCompiler(WithNoEmit(true))
 	workflowData := &WorkflowData{
 		ParsedFrontmatter: &FrontmatterConfig{},
-		RawFrontmatter: map[string]any{
-			"strict": true,
-		},
-		Features: map[string]any{
-			"dangerously-disable-sandbox-agent": true,
-		},
-		SandboxConfig: &SandboxConfig{
-			Agent: &AgentSandboxConfig{Disabled: true},
+		Slices: FeatureSlices{
+			WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
+			Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},
 		},
 	}
 
@@ -504,7 +501,7 @@ func TestCompileWorkflowData_ArtifactManagerReset(t *testing.T) {
 
 	workflowData := &WorkflowData{
 		Name:              "Test Workflow 1",
-		Command:           []string{"echo", "test"},
+		Slices:            FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 		MarkdownContent:   "# Test 1",
 		AI:                "copilot",
 		ParsedFrontmatter: &FrontmatterConfig{},
@@ -532,7 +529,7 @@ engine: copilot
 	// Second compilation with different data
 	workflowData2 := &WorkflowData{
 		Name:              "Test Workflow 2",
-		Command:           []string{"echo", "test2"},
+		Slices:            FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test2"}}}},
 		MarkdownContent:   "# Test 2",
 		AI:                "copilot",
 		ParsedFrontmatter: &FrontmatterConfig{},
@@ -568,7 +565,7 @@ func TestValidateWorkflowData(t *testing.T) {
 			name: "valid workflow",
 			workflowData: &WorkflowData{
 				Name:            "Valid Workflow",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 			},
@@ -579,11 +576,13 @@ func TestValidateWorkflowData(t *testing.T) {
 			name: "invalid action-mode feature flag",
 			workflowData: &WorkflowData{
 				Name:            "Invalid Action Mode",
-				Command:         []string{"echo", "test"},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
-				Features: map[string]any{
-					"action-mode": "invalid-mode",
+				Slices: FeatureSlices{
+					Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
+					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{
+						"action-mode": "invalid-mode",
+					}},
 				},
 			},
 			strictMode:    false,
@@ -594,7 +593,7 @@ func TestValidateWorkflowData(t *testing.T) {
 			name: "missing permissions for agentic-workflows tool",
 			workflowData: &WorkflowData{
 				Name:            "Missing Permissions",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 				Tools: map[string]any{
@@ -610,7 +609,7 @@ func TestValidateWorkflowData(t *testing.T) {
 			name: "workflow with empty markdown content",
 			workflowData: &WorkflowData{
 				Name:            "Empty Content",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "",
 				AI:              "copilot",
 			},
@@ -621,7 +620,7 @@ func TestValidateWorkflowData(t *testing.T) {
 			name: "workflow with unicode in markdown",
 			workflowData: &WorkflowData{
 				Name:            "Unicode Workflow",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test 🚀\n\nContent with unicode: 你好",
 				AI:              "copilot",
 			},
@@ -632,7 +631,7 @@ func TestValidateWorkflowData(t *testing.T) {
 			name: "workflow with very long name",
 			workflowData: &WorkflowData{
 				Name:            strings.Repeat("LongName", 50),
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 			},
@@ -643,7 +642,7 @@ func TestValidateWorkflowData(t *testing.T) {
 			name: "workflow with null AI engine",
 			workflowData: &WorkflowData{
 				Name:            "No Engine",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test",
 				AI:              "",
 			},
@@ -691,7 +690,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			name: "valid workflow generates YAML",
 			workflowData: &WorkflowData{
 				Name:            "Test Workflow",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 			},
@@ -701,7 +700,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			name: "workflow with unicode content",
 			workflowData: &WorkflowData{
 				Name:            "Unicode Test",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test 🚀\n\nUnicode: 你好世界",
 				AI:              "copilot",
 			},
@@ -711,7 +710,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			name: "workflow with special characters",
 			workflowData: &WorkflowData{
 				Name:            "Special Chars",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test\n\nSpecial: <tag> & symbol $ percent%",
 				AI:              "copilot",
 			},
@@ -721,7 +720,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			name: "workflow with very long content",
 			workflowData: &WorkflowData{
 				Name:            "Large Workflow",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test\n\n" + strings.Repeat("This is a long line of text for testing.\n", 300),
 				AI:              "copilot",
 			},
@@ -731,7 +730,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			name: "workflow with multiple tools",
 			workflowData: &WorkflowData{
 				Name:            "Multi-Tool",
-				Command:         []string{"echo", "test"},
+				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test",
 				AI:              "copilot",
 				Tools: map[string]any{
@@ -758,7 +757,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 				tt.workflowData.ParsedFrontmatter = &FrontmatterConfig{}
 			}
 
-			yamlContent, _, _, err := compiler.generateAndValidateYAML(tt.workflowData, markdownPath, lockFile)
+			yamlContent, _, _, err := compiler.generateAndValidateYAML(tt.workflowData, markdownPath, lockFile, compiler.workflowOutput())
 
 			if tt.shouldError {
 				require.Error(t, err, "Expected YAML generation to fail")
@@ -826,7 +825,7 @@ func TestWriteWorkflowOutput(t *testing.T) {
 			compiler.noEmit = tt.noEmit
 			compiler.quiet = tt.quiet
 
-			err := compiler.writeWorkflowOutput(lockFile, tt.yamlContent, markdownPath)
+			err := compiler.writeWorkflowOutput(compiler.workflowOutput(), lockFile, tt.yamlContent, markdownPath)
 
 			if tt.shouldError {
 				require.Error(t, err, "Expected write to fail")
@@ -874,7 +873,7 @@ func TestWriteWorkflowOutput_ContentUnchanged(t *testing.T) {
 
 	// Write same content again
 	compiler := NewCompiler()
-	err = compiler.writeWorkflowOutput(lockFile, yamlContent, markdownPath)
+	err = compiler.writeWorkflowOutput(compiler.workflowOutput(), lockFile, yamlContent, markdownPath)
 	require.NoError(t, err, "Writing unchanged content should succeed")
 
 	// Check that modification time hasn't changed (file wasn't rewritten)
@@ -1045,10 +1044,6 @@ network:
 // TestValidateTemplateInjection_IgnoresMalformedYAMLInFallback verifies malformed YAML in the
 // fallback path does not produce a template-injection error.
 func TestValidateTemplateInjection_IgnoresMalformedYAMLInFallback(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "template-injection-fallback")
-	markdownPath := filepath.Join(tmpDir, "test.md")
-	lockFile := stringutil.MarkdownToLockFile(markdownPath)
-
 	malformedYAML := `name: test
 jobs:
   test:
@@ -1058,8 +1053,7 @@ jobs:
           echo "${{ github.event.issue.title }}"
       - invalid: [`
 
-	compiler := NewCompiler()
-	err := compiler.validateTemplateInjection(malformedYAML, lockFile, markdownPath, nil)
+	err := validateTemplateInjection(malformedYAML, "test.md", nil)
 	assert.NoError(t, err, "Malformed YAML in fallback scan path should skip template-injection validation")
 }
 

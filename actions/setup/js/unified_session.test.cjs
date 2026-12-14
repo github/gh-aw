@@ -151,6 +151,36 @@ describe("Unified conclusion session", () => {
       expect(text).not.toMatch(/PRIVATE_|unregistered-mask/);
     });
 
+    it("publishes the optional versioned digest only for opted-in evidence and keeps legacy edit fields", () => {
+      const artifact = contents();
+      const crossRunFingerprint = { version: 1, sha256: "f".repeat(64) };
+      Object.assign(artifact.observations[0].edits[0], { crossRunFingerprint: { ...crossRunFingerprint, rawSource: "PRIVATE_SOURCE" } });
+      write("analysis-download/structural-diffs.json", artifact);
+      const options = { structuralDiffs: { directory: directory(), crossRunFingerprints: true } };
+      const { events, text } = persist(options);
+      const observations = structuralEvents(events).filter(event => event.type === "sdiff.observation");
+      expect(observations[0].data.edits).toEqual([{ op: "added", fp: fingerprint, ev: ["symbols"], xfp: crossRunFingerprint }]);
+      expect(observations[1].data.edits).toEqual([{ op: "added", fp: fingerprint, ev: ["symbols"] }]);
+      expect(text).not.toContain("PRIVATE_SOURCE");
+      expect(structuralEvents(persist({ structuralDiffs: { directory: directory() } }).events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason: "invalid_artifact" }]);
+    });
+
+    it.each([
+      [{ version: 2, sha256: "f".repeat(64) }, ["symbols"]],
+      [{ version: 1, sha256: "f".repeat(64) + "\n" }, ["symbols"]],
+      [{ version: 1, sha256: "f".repeat(64) }, []],
+    ])("rejects malformed or nonstructural cross-run evidence (%j, %j)", (crossRunFingerprint, evidence) => {
+      const artifact = contents();
+      Object.assign(artifact.observations[0].edits[0], { crossRunFingerprint, evidence });
+      if (!evidence.length) {
+        artifact.groups = [];
+        artifact.summary.groups = 0;
+      }
+      write("analysis-download/structural-diffs.json", artifact);
+      const { events } = persist({ structuralDiffs: { directory: directory(), crossRunFingerprints: true } });
+      expect(structuralEvents(events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason: "invalid_artifact" }]);
+    });
+
     it("does not trust structural diff claims from the agent or auto-load unconfigured files", () => {
       write("structural-diffs.json", contents());
       write("agent-session.jsonl", [
@@ -211,9 +241,19 @@ describe("Unified conclusion session", () => {
       expect(structuralEvents(published.events)).toHaveLength(1 + MAX_FILES + MAX_GROUPS);
       expect(Buffer.byteLength(published.text) - Buffer.byteLength(baseline)).toBeLessThanOrEqual(144 * 1024);
 
+      for (const { edits } of artifact.observations) {
+        for (const edit of edits) Object.assign(edit, { crossRunFingerprint: { version: 1, sha256: "f".repeat(64) } });
+      }
+      const optedIn = { structuralDiffs: { directory: directory(), crossRunFingerprints: true } };
+      expect(Buffer.byteLength(JSON.stringify(artifact))).toBeGreaterThan(MAX_ARTIFACT_BYTES);
+      write("analysis-download/structural-diffs.json", artifact);
+      const enriched = structuralEvents(persist(optedIn).events);
+      expect(enriched).toHaveLength(1 + MAX_FILES + MAX_GROUPS);
+      expect(enriched.filter(event => event.type === "sdiff.observation").flatMap(event => event.data.edits.filter(edit => edit.xfp))).toHaveLength(MAX_PUBLISHED_EDITS);
+
       artifact.observations.at(-1).edits.push({ operation: "modified", fingerprint: id("s", 999), evidence: ["symbols"] });
       write("analysis-download/structural-diffs.json", artifact);
-      expect(structuralEvents(persist(options).events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason: "invalid_artifact" }]);
+      expect(structuralEvents(persist(optedIn).events).map(event => event.data)).toEqual([{ version: 1, status: "unavailable", reason: "invalid_artifact" }]);
     });
 
     it.each([

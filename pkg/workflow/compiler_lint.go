@@ -94,7 +94,7 @@ func (c *Compiler) omitCompilerLintWarning(data *WorkflowData, diagnostic workfl
 	}
 	// Deduplicate CTR-008 only when validation emitted the equivalent warning.
 	if diagnostic.RuleID == "dangerous-triggers" && diagnostic.ThreatRuleID == "CTR-008" &&
-		data.pullRequestTargetWarned {
+		data.Triggers.pullRequestTargetWarned {
 		return true
 	}
 	_, exemptCheckout := checkouts[diagnostic.Path]
@@ -113,7 +113,7 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		}
 		resolvedTools["github"] = false
 	}
-	generatedActionRefs := compilerGeneratedActionRefs(data)
+	generatedActionRefs := c.compilerGeneratedActionRefs(data)
 	// An explicit --action-tag is a caller-selected reference override. Do not
 	// let compiler ownership downgrade mutable fallback refs; callers must opt in
 	// with --allow-action-refs when the override cannot be resolved to a SHA.
@@ -121,21 +121,19 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 		generatedActionRefs = nil
 	}
 	resolvedScripts := make(map[string]string)
-	if data.MCPScripts != nil {
-		for name, tool := range data.MCPScripts.Tools {
-			if tool != nil && tool.Run != "" {
-				resolvedScripts[name] = tool.Run
-			}
+	for name, tool := range data.Slices.MCPScripts.Tools {
+		if tool != nil && tool.Run != "" {
+			resolvedScripts[name] = tool.Run
 		}
 	}
 	var resolvedAgentSandbox *bool
-	if data.SandboxConfig != nil {
-		enabled := isSandboxEnabled(data.SandboxConfig, data.NetworkPermissions)
+	if data.Slices.Sandbox.Configured() {
+		enabled := isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network)
 		resolvedAgentSandbox = &enabled
 	}
 	input := workflowlint.Input{
 		Workflow: graph, Document: c.lintPolicyDocument(data), AuthoredJobs: data.Jobs, SourcePath: sourcePath,
-		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Roles, ResolvedMCPScripts: resolvedScripts,
+		ResolvedTools: resolvedTools, ResolvedRoles: c.dryRunWorkflowData(data).Slices.TriggerAccess.Roles, ResolvedMCPScripts: resolvedScripts,
 		ResolvedAgentSandbox: resolvedAgentSandbox,
 		AllowActionRefs:      c.allowActionRefs, SafeOutputJobs: safeOutputLintJobs(data), GeneratedActionRefs: generatedActionRefs,
 		CompiledWorkflow: true,
@@ -150,12 +148,12 @@ func (c *Compiler) compilerLintInput(data *WorkflowData, graph *actions.Workflow
 	return input
 }
 
-func compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
-	generated := maps.Clone(data.generatedActionRefs)
+func (c *Compiler) compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
+	generated := maps.Clone(c.compileState.generatedActionRefs)
 	// Authored pin failures must not inherit a matching compiler-generated fallback.
 	// Authored pre-/post-/agent steps are pinned before rendering; unresolved
 	// literal collisions are covered here without re-parsing their YAML strings.
-	for _, failure := range data.ActionResolutionFailures {
+	for _, failure := range c.allActionResolutionFailures(data) {
 		if failure.compilerGenerated {
 			continue
 		}
@@ -174,13 +172,11 @@ func compilerGeneratedActionRefs(data *WorkflowData) map[string]struct{} {
 			}
 		}
 	}
-	for _, step := range data.OnSteps {
+	for _, step := range data.Slices.ActivationHooks.Steps {
 		removeAuthoredActionRef(generated, step)
 	}
-	if data.SecretMasking != nil {
-		for _, step := range data.SecretMasking.Steps {
-			removeAuthoredActionRef(generated, step)
-		}
+	for _, step := range secretMaskingSteps(data) {
+		removeAuthoredActionRef(generated, step)
 	}
 	if data.SafeOutputs != nil {
 		removeAuthoredStepActionRefs(generated, data.SafeOutputs.Steps)
@@ -225,7 +221,7 @@ func (c *Compiler) lintPolicyDocument(data *WorkflowData) *aw.Document {
 	}
 	document := *data.SourceDocument
 	document.Frontmatter = data.SourceDocument.FrontmatterResult().Frontmatter
-	document.Frontmatter["strict"] = c.effectiveStrictMode(data.RawFrontmatter)
+	document.Frontmatter["strict"] = c.workflowStrict(data)
 	return &document
 }
 

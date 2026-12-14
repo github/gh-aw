@@ -1,0 +1,251 @@
+//go:build !integration
+
+package workflow
+
+import (
+	"crypto/sha256"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/exp/golden"
+	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/stringutil"
+	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/stretchr/testify/require"
+)
+
+const hostContractEngine = `---
+engine:
+  id: harness-engine
+  version: "1.45.0"
+  display-name: Harness Engine
+  behaviors:
+    secret-strategy: universal-llm-consumer
+    execution:
+      command-name: harness-engine
+      step-name: Execute Harness Engine
+---
+`
+
+// Review intentional compiler changes before refreshing with:
+// go test ./pkg/workflow -run '^TestCompilerHostContract$' -update
+func TestCompilerHostContract(t *testing.T) {
+	// Debug loggers read the environment at package init, before t.Setenv can
+	// prevent timed debug messages from interleaving with compiler diagnostics.
+	if os.Getenv("GH_AW_TEST_HOST_CONTRACT") != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$", "-update="+flag.Lookup("update").Value.String())
+		cmd.Env = []string{
+			"GH_AW_TEST_HOST_CONTRACT=1", "GH_HOST=github.com", "GH_AW_DEFAULT_UTC=+00:00",
+			"NO_COLOR=1", "PATH=", "HOME=.", "TZ=UTC", "TMPDIR=" + t.TempDir(),
+		}
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", out)
+		return
+	}
+
+	transport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	http.DefaultTransport = engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
+		t.Errorf("unexpected network request to %s", req.URL.Host)
+		return nil, errors.New("offline compilation")
+	})
+
+	packageDir, err := os.Getwd()
+	require.NoError(t, err)
+	var baseline strings.Builder
+	for _, fixture := range []struct {
+		name, frontmatter string
+	}{
+		{"imported", `on: workflow_dispatch
+engine:
+  id: harness-engine
+  model: copilot/gpt-5
+imports:
+  - shared/engine.md`},
+		{"reusable", `on:
+  workflow_call:
+    secrets:
+      REPORT_KEY:
+        required: true
+engine: copilot`},
+		{"staged", `on: workflow_dispatch
+engine: copilot
+safe-outputs:
+  staged: true
+  create-issue:
+    max: 1`},
+		{"invalid", `on: workflow_dispatch
+engine: copilot
+safe-outputs:
+  dispatch-workflow:
+    workflows: [invalid, missing]`},
+	} {
+		source := "---\n" + fixture.frontmatter + "\npermissions:\n  contents: read\n  copilot-requests: none\n---\n# Host contract\nSummarize changes.\n"
+		for _, host := range []string{"file", "string", "verification"} {
+			t.Logf("%s/%s", fixture.name, host)
+			fmt.Fprintf(&baseline, "[%s/%s]\n", fixture.name, host)
+			checkContractHost(t, &baseline, host, fixture.name, source)
+		}
+	}
+	t.Chdir(packageDir)
+	golden.RequireEqual(t, baseline.String())
+}
+
+func TestCompilerHostInvalidOutput(t *testing.T) {
+	body := strings.Repeat("x", MaxExpressionSize+1)
+	source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ninlined-imports: true\n---\n# Oversized\n\n" + body + "\n"
+	for _, tt := range []struct {
+		name        string
+		host        string
+		existingYML bool
+	}{
+		{name: "string", host: "string"},
+		{name: "verification", host: "verification"},
+		{name: "file", host: "file"},
+		{name: "no-emit", host: "no-emit"},
+		{name: "no-emit preserves existing diagnostic", host: "no-emit", existingYML: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			const path = "oversized.md"
+			const diagnosticPath = "oversized.invalid.yml"
+			if tt.host != "string" {
+				require.NoError(t, os.WriteFile(path, []byte(source), constants.FilePermSensitive))
+			}
+			if tt.existingYML {
+				require.NoError(t, os.WriteFile(diagnosticPath, []byte("original diagnostic"), constants.FilePermSensitive))
+			}
+			want := hostContractTree(t)
+			c := newHostContractCompiler(t, tt.host, path)
+			output, err := compileContractHost(c, tt.host, path, source)
+			require.ErrorContains(t, err, "expression size validation failed")
+			require.Empty(t, output)
+			if tt.host == "file" {
+				raw, err := os.ReadFile(diagnosticPath)
+				require.NoError(t, err)
+				require.Contains(t, string(raw), body)
+				want[diagnosticPath] = string(raw)
+			}
+			got := hostContractTree(t)
+			require.Len(t, got, len(want))
+			require.Equal(t, want, got)
+		})
+	}
+}
+
+func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, source string) {
+	t.Chdir(t.TempDir())
+	path := filepath.Join(constants.WorkflowsDir, name+".md")
+	shared := filepath.Join(constants.WorkflowsDir, "shared", "engine.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(shared), constants.DirPermOwnerOnly))
+	require.NoError(t, os.WriteFile(shared, []byte(hostContractEngine), constants.FilePermSensitive))
+	require.NoError(t, os.WriteFile(path, []byte(source), constants.FilePermSensitive))
+	want := hostContractTree(t)
+
+	var output string
+	var err error
+	c := newHostContractCompiler(t, host, path)
+	stderr := testutil.CaptureStderr(t, func() {
+		output, err = compileContractHost(c, host, path, source)
+	})
+	fmt.Fprintf(baseline, "stderr: %q\n", filepath.ToSlash(stderr))
+	for _, d := range c.GetDiagnostics() {
+		fmt.Fprintf(baseline, "diagnostic: %s %s %q\n", filepath.ToSlash(d.Path), d.Level, d.Message)
+	}
+	if name == "invalid" {
+		require.Error(t, err)
+		require.Empty(t, output)
+		require.ErrorContains(t, err, "Found 2 dispatch-workflow errors:")
+		fmt.Fprintf(baseline, "error: %q\n", filepath.ToSlash(err.Error()))
+	} else {
+		require.NoError(t, err, "%s", stderr)
+		if host == "file" {
+			lock := stringutil.MarkdownToLockFile(path)
+			raw, readErr := os.ReadFile(lock)
+			require.NoError(t, readErr)
+			output = string(raw)
+			want[filepath.ToSlash(lock)] = output
+		}
+		require.NotEmpty(t, output)
+		if name == "staged" {
+			require.True(t, testAWFConfigPayloadRE.MatchString(output), "missing AWF config")
+			require.True(t, testContainerPinRE.MatchString(output), "missing container digest")
+		}
+		// Fingerprint every byte, including headers, inline prompts and runtime pins.
+		fmt.Fprintf(baseline, "yaml sha256: %x\n", sha256.Sum256([]byte(output)))
+	}
+	require.Equal(t, want, hostContractTree(t))
+}
+
+func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
+	var c *Compiler
+	if host == "verification" {
+		c = NewAuthorizationVerificationCompiler(".")
+	} else {
+		c = NewCompiler(WithWorkflowIdentifier(filepath.ToSlash(path)))
+		c.SetNoEmit(host == "no-emit")
+		c.gitRoot = "."
+		c.GetSharedActionResolver().offline = true
+		c.getSharedImportCache().SetLocalOnlyRoot(".")
+		c.SetPriorManifests(map[string]*GHAWManifest{
+			stringutil.MarkdownToLockFile(path): {Version: currentGHAWManifestVersion},
+		})
+	}
+	c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+	c.engineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
+	// Bypass TestMain's fallback so the file host checks a pinned release response.
+	c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
+		tag, ok := strings.CutPrefix(req.URL.Path, "/repos/github/copilot-cli/releases/tags/")
+		if (host != "file" && host != "no-emit") || req.URL.Host != "api.github.com" || !ok || tag == "" {
+			t.Errorf("unexpected release metadata request for %s: %s", host, req.URL)
+			return nil, errors.New("unexpected release metadata request")
+		}
+		body := fmt.Sprintf(`{"tag_name":%q,"published_at":"2020-01-01T00:00:00Z"}`, tag)
+		return engineReleaseResponse(body, http.StatusOK), nil
+	})}
+	c.SetRepositorySlug("example/project")
+	return c
+}
+
+func compileContractHost(c *Compiler, host, path, source string) (string, error) {
+	switch host {
+	case "file", "no-emit":
+		return "", c.CompileWorkflow(path)
+	case "string":
+		data, err := c.ParseWorkflowString(source, path)
+		if err != nil {
+			return "", err
+		}
+		return c.CompileToYAML(data, path)
+	default:
+		_, output, err := c.CompileAuthorizationSnapshot(path)
+		return output, err
+	}
+}
+
+func hostContractTree(t *testing.T) map[string]string {
+	t.Helper()
+	files := make(map[string]string)
+	require.NoError(t, fs.WalkDir(os.DirFS("."), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			files[path+"/"] = ""
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		files[path] = string(data)
+		return err
+	}))
+	return files
+}

@@ -40,7 +40,7 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 	if hasSandboxedAgentRunSteps(data) {
 		paths = append(paths, sandboxedRunStepEventArtifact)
 	}
-	if len(data.Plugins) > 0 {
+	if data.Slices.Plugins.Enabled() {
 		paths = append(paths, pluginInstallationsPath)
 	}
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil {
@@ -61,7 +61,7 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 	paths = append(paths, difcProxyLogPaths(data)...)
 
 	// Collect MCPScripts logs path if mcp-scripts is enabled
-	if IsMCPScriptsEnabled(data.MCPScripts) {
+	if data.Slices.MCPScripts.Enabled() {
 		paths = append(paths, constants.TmpMcpScriptsLogsDir)
 	}
 
@@ -122,7 +122,7 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.SafeOutputsFilename.String())
 		// Processed agent output JSON produced by collect_ndjson_output.cjs
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.AgentOutputFilename.String())
-		if data.CommentMemoryConfig != nil {
+		if data.Slices.Memory.Comment != nil {
 			paths = append(paths, constants.TmpCommentMemoryDir)
 		}
 		// Custom safe-outputs jobs can declare additional agent-job filesystem paths
@@ -203,7 +203,7 @@ func (c *Compiler) generateSummarySteps(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Parse mcp-scripts logs for GITHUB_STEP_SUMMARY (if mcp-scripts is enabled)
-	if IsMCPScriptsEnabled(data.MCPScripts) {
+	if data.Slices.MCPScripts.Enabled() {
 		c.generateMCPScriptsLogParsing(yaml, data)
 	}
 
@@ -300,7 +300,7 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 
 	// Add cache-memory validation (after agent execution)
 	// This filters and validates files before they are committed, saved, or uploaded.
-	generateCacheMemoryValidation(yaml, data)
+	generateCacheMemoryValidation(yaml, data, c.pinServices())
 
 	// Commit validated cache-memory changes to the current integrity branch.
 	generateCacheMemoryGitCommitSteps(yaml, data)
@@ -312,7 +312,7 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 	// Commit and validate drive-memory changes, then either publish them directly or
 	// stage them for the post-detection update job.
 	generateDriveMemoryGitCommitSteps(yaml, data)
-	generateDriveMemoryValidation(yaml, data)
+	generateDriveMemoryValidation(yaml, data, c.pinServices())
 	generateDriveMemoryPersistence(yaml, data, c.getActionPin)
 
 	// Add safe-outputs assets artifact upload (after agent execution)
@@ -348,6 +348,8 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 		})
 	}
 
+	generateFirewallLogOwnershipRecovery(yaml, data, "Prepare firewall logs for artifact upload")
+
 	generateRecoveryEnvelopeValidationStep(yaml, "validate_final_recovery_envelopes", data, c.getActionPin, recoveryArtifactScanRoots(artifactPaths)...)
 
 	// Generate single unified artifact upload with all collected paths.
@@ -379,6 +381,20 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 		return fmt.Errorf("step ordering validation failed: %w", err)
 	}
 	return nil
+}
+
+func generateFirewallLogOwnershipRecovery(yaml *strings.Builder, data *WorkflowData, name string) {
+	if isCloudHypervisorRuntime(data) || hasCloudHypervisorEnclaves(data) {
+		fmt.Fprintf(yaml, `      - name: %s
+        if: always()
+        run: |
+          for dir in %s %s; do
+            if [[ -d "$dir" && ! -L "$dir" ]]; then
+              sudo -n chown -hR --from=root "$(id -u)" "$dir" || echo "::warning::Could not reclaim firewall logs in $dir"
+            fi
+          done
+`, name, constants.AWFProxyLogsDir, constants.AWFAuditDir)
+	}
 }
 
 func (c *Compiler) generateSandboxedRunStepActivityCollector(yaml *strings.Builder, data *WorkflowData) {

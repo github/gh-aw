@@ -14,6 +14,8 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
 )
@@ -363,14 +365,18 @@ func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 		Tools: map[string]any{
 			"bash": []any{"echo"},
 		},
-		SafeOutputs:   &SafeOutputsConfig{},
-		ModelMappings: MergeImportedModelAliases(nil, nil),
+		SafeOutputs: &SafeOutputsConfig{},
+		Slices: FeatureSlices{
+			ModelPolicy: modelpolicy.Resolved{
+				Aliases: MergeImportedModelAliases(nil, nil),
+			},
+		},
 	}
 
 	// "auto" must include "large" as the non-Copilot fallback entry
-	autoResolution := workflowData.ModelMappings["auto"]
+	autoResolution := workflowData.Slices.ModelPolicy.Aliases["auto"]
 	if len(autoResolution) == 0 {
-		t.Fatal("auto alias must be present in ModelMappings")
+		t.Fatal("auto alias must be present in Aliases")
 	}
 	foundLarge := false
 	for _, m := range autoResolution {
@@ -383,9 +389,9 @@ func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 	}
 
 	// "large" must not contain copilot-specific entries — it is the provider-agnostic fallback
-	largeResolution := workflowData.ModelMappings["large"]
+	largeResolution := workflowData.Slices.ModelPolicy.Aliases["large"]
 	if len(largeResolution) == 0 {
-		t.Fatal("large alias must be present in ModelMappings")
+		t.Fatal("large alias must be present in Aliases")
 	}
 	for _, m := range largeResolution {
 		if strings.HasPrefix(m, "copilot/") {
@@ -428,7 +434,7 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 					"bash": []any{"echo"},
 				},
 				SafeOutputs: tt.safeOutputs,
-				Features:    tt.features,
+				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
 
 			engine, err := GetGlobalEngineRegistry().GetEngine("copilot")

@@ -4,13 +4,13 @@ package workflow
 
 import (
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
@@ -157,12 +157,8 @@ func checkLifecycleNodePredicate(t *testing.T, rule connectors.EventPredicate, p
 	require.NoError(t, err)
 	module, err := filepath.Abs("../../actions/setup/js/event_predicate.cjs")
 	require.NoError(t, err)
-	command := exec.CommandContext(t.Context(), "node", "-e", `
-const assert = require("node:assert/strict");
-const input = JSON.parse(require("node:fs").readFileSync(0,"utf8"));
-const result = require(process.argv[1]).evaluateEventPredicate(input.rule,input.payload);
-assert.deepEqual(result,{matched:true,known:true});
-`, module)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "connector_lifecycle_parity_check_lifecycle_node_predicate.cjs"), module)
+
 	command.Stdin = strings.NewReader(string(data))
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
@@ -207,8 +203,8 @@ func TestConnectorLifecycleFiltersFrozenThroughGateway(t *testing.T) {
 	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
 	data, err := compiler.ParseWorkflowString("---\n"+string(content)+"---\nUse references only.\n", filepath.Join(root, "filtered.md"))
 	require.NoError(t, err)
-	require.Len(t, data.WebhookSubscriptions, 1)
-	subscription := data.WebhookSubscriptions[0]
+	require.Len(t, data.Connectors.WebhookSubscriptions, 1)
+	subscription := data.Connectors.WebhookSubscriptions[0]
 	require.Equal(t, connectors.EventEvaluationVersion, subscription.Connector.EvaluationVersion)
 	require.Equal(t, []any{"approved"}, subscription.Connector.Filters["sender"].Values)
 	found := false

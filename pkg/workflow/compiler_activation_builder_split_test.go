@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/dailyaicredits"
+	"github.com/github/gh-aw/pkg/workflow/feature/triggeraccess"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,21 +25,20 @@ func TestResolveActivationEngineID(t *testing.T) {
 
 func TestBuildDailyAICActivationJobEnv(t *testing.T) {
 	data := &WorkflowData{
-		MaxDailyAICredits: strPtr("25"),
-		RawFrontmatter:    map[string]any{},
+		Slices: FeatureSlices{DailyAICredits: dailyaicredits.Resolved{Limit: "25"}},
 	}
 	env := buildDailyAICActivationJobEnv(data)
 	require.NotNil(t, env)
 	assert.Equal(t, `"25"`, env[maxDailyAICreditsEnvVar])
 
-	data.MaxDailyAICredits = strPtr("${{ vars.MAX_DAILY_AICREDITS }}")
+	data.Slices.DailyAICredits.Limit = "${{ vars.MAX_DAILY_AICREDITS }}"
 	env = buildDailyAICActivationJobEnv(data)
 	require.NotNil(t, env)
 	assert.Equal(t, "${{ vars.MAX_DAILY_AICREDITS }}", env[maxDailyAICreditsEnvVar])
 }
 
 func TestBuildActivationTextOutputEnvLines(t *testing.T) {
-	data := &WorkflowData{Bots: []string{"dependabot[bot]", "copilot[bot]"}}
+	data := &WorkflowData{Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Bots: []string{"dependabot[bot]", "copilot[bot]"}}}}
 	lines := buildActivationTextOutputEnvLines(data, "api.github.com")
 	require.Len(t, lines, 2)
 	assert.Contains(t, lines[0], "GH_AW_ALLOWED_BOTS")

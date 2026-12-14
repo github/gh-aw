@@ -78,35 +78,6 @@ func routerModelMode(field, model string) (string, error) {
 		"Use one of: "+validRouterModelValues()+".")
 }
 
-// Learning observes a choice made elsewhere; it is not itself a model choice.
-func declaresTopLevelRoutingChoice(frontmatter map[string]any) bool {
-	routing, exists := frontmatter["model-routing"]
-	if block, ok := routing.(map[string]any); ok {
-		_, exists = block["allowed-models"]
-	}
-	return exists
-}
-
-// A shortlist narrows one explicit model choice. Do not silently widen it by
-// combining two separately authored lists.
-func workflowRouterShortlist(frontmatter map[string]any, imported [][]string) ([]string, error) {
-	block := ExtractMapField(frontmatter, "model-routing")
-	if _, ok := block["allowed-models"]; ok {
-		imported = append(imported, ParseStringArrayFromConfig(block, "allowed-models", modelRouterValueLog))
-	}
-	if len(imported) > 1 {
-		return nil, NewValidationError("model-routing.allowed-models", "", "more than one top-level router shortlist is configured", "Declare allowed-models once, in the workflow or in one of its imports.")
-	}
-	if len(imported) > 0 {
-		list := imported[0]
-		if len(list) == 0 {
-			return nil, NewValidationError("model-routing.allowed-models", "", "the router shortlist is empty", "Specify at least one candidate model or alias.")
-		}
-		return list, nil
-	}
-	return nil, nil
-}
-
 // applyRouterModelValue normalizes a main-agent router value into the engine's
 // model-routing configuration. It returns the main-agent model to use, which is
 // empty when model is a router value.
@@ -173,12 +144,12 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 			}
 		}
 	}
-	for _, model := range data.ModelPolicyAllowed {
+	for _, model := range data.Slices.ModelPolicy.Allowed {
 		if isReservedRouterModelName(model) {
 			return modelList("models.allowed", model)
 		}
 	}
-	for _, model := range data.ModelPolicyBlocked {
+	for _, model := range data.Slices.ModelPolicy.Blocked {
 		if isReservedRouterModelName(model) {
 			return modelList("models.blocked", model)
 		}
@@ -186,18 +157,28 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 	if err := validateRouterModelAliases(data, modelList); err != nil {
 		return err
 	}
+	inlineNames := inlineSubAgentNames(data)
 	for _, agent := range data.SubAgentModels {
-		if isReservedRouterModelName(agent.Model) {
-			return otherJob(fmt.Sprintf("sub-agent %q model", agent.Name), agent.Model)
+		if !isReservedRouterModelName(agent.Model) {
+			continue
 		}
+		field := fmt.Sprintf("sub-agent %q model", agent.Name)
+		if _, isInline := inlineNames[agent.Name]; isInline {
+			if _, err := routerModelMode(field, agent.Model); err != nil {
+				return err
+			}
+			continue
+		}
+		return NewValidationError(field, agent.Model, "router values on sub-agents are supported only on inline sub-agents",
+			"Declare the sub-agent inline with ## agent: `name` to use "+validRouterModelValues()+", or pin a concrete model here.")
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && isReservedRouterModelName(data.SafeOutputs.ThreatDetection.Model) {
 		return otherJob("safe-outputs.threat-detection.model", data.SafeOutputs.ThreatDetection.Model)
 	}
-	if data.Evals != nil && isReservedRouterModelName(data.Evals.Model) {
-		return otherJob("evals.model", data.Evals.Model)
+	if isReservedRouterModelName(data.Slices.Evals.Model) {
+		return otherJob("evals.model", data.Slices.Evals.Model)
 	}
-	for i, enclave := range data.Enclaves {
+	for i, enclave := range data.Slices.Enclaves.Entries {
 		if enclave != nil && enclave.Agent != nil && isReservedRouterModelName(enclave.Agent.Model) {
 			return otherJob(fmt.Sprintf("enclaves[%d].agent.model", i), enclave.Agent.Model)
 		}
@@ -206,8 +187,8 @@ func validateRouterModelValuePlacement(data *WorkflowData) error {
 }
 
 func validateRouterModelAliases(data *WorkflowData, modelList func(string, string) error) error {
-	keys := make([]string, 0, len(data.ModelMappings))
-	for key := range data.ModelMappings {
+	keys := make([]string, 0, len(data.Slices.ModelPolicy.Aliases))
+	for key := range data.Slices.ModelPolicy.Aliases {
 		keys = append(keys, key)
 	}
 	slices.Sort(keys)
@@ -216,7 +197,7 @@ func validateRouterModelAliases(data *WorkflowData, modelList func(string, strin
 			return NewValidationError("models."+key, key, "router and the router/* namespace are reserved and cannot be defined as model aliases",
 				"Rename the alias. To route the main agent, set model: router (or router/economy, router/balanced, router/robust).")
 		}
-		for _, entry := range data.ModelMappings[key] {
+		for _, entry := range data.Slices.ModelPolicy.Aliases[key] {
 			if isReservedRouterModelName(entry) {
 				return modelList("models."+displayKey(key), entry)
 			}

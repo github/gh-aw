@@ -129,3 +129,85 @@ func TestDocumentRelativeImports(t *testing.T) {
 	assert.Contains(t, content, "{{#runtime-import")
 	assert.Contains(t, content, "shared.md")
 }
+
+func parseSourceForCompile(t *testing.T, mode, source, path string) (*Compiler, *WorkflowData) {
+	t.Helper()
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+	compiler.SetDryRun(mode == "dry-run")
+	var data *WorkflowData
+	var err error
+	if mode == "file" || mode == "disk fallback" {
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		data, err = compiler.ParseWorkflowFile(path)
+	} else {
+		data, err = compiler.ParseWorkflowString(source, path)
+	}
+	require.NoError(t, err)
+	return compiler, data
+}
+
+func TestSourceDocumentHashes(t *testing.T) {
+	source := adaptiveRoutingSource(" workflow_dispatch", "inlined-imports: true\nmodel-routing:\n  adaptive: true\n")
+	want := compileAdaptiveRouting(t, source, "", nil)
+	require.NoError(t, want.err)
+	require.NotEmpty(t, want.data.RoutingFrontmatterHash)
+
+	for _, mode := range []string{"file", "string", "dry-run", "parsed text", "disk fallback"} {
+		t.Run(mode, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "triage.md")
+			compiler, data := parseSourceForCompile(t, mode, source, path)
+			switch mode {
+			case "disk fallback":
+				data.SourceDocument = nil
+				data.RawMarkdown = ""
+			case "parsed text":
+				data.SourceDocument = nil
+			default:
+				data.FrontmatterYAML = "on: workflow_dispatch"
+			}
+			_, err := compiler.CompileToYAML(data, path)
+			require.NoError(t, err)
+			assert.Equal(t, want.data.FrontmatterHash, data.FrontmatterHash)
+			assert.Equal(t, want.data.BodyHash, data.BodyHash)
+			if mode == "dry-run" {
+				assert.Empty(t, data.RoutingFrontmatterHash)
+			} else {
+				assert.Equal(t, want.data.RoutingFrontmatterHash, data.RoutingFrontmatterHash)
+			}
+		})
+	}
+}
+
+func TestSourceDocumentDiagnostics(t *testing.T) {
+	for _, tc := range []struct{ field, diagnostic string }{
+		{"env:\n  ALL_SECRETS: '${{ format(''{0}'', toJSON(secrets)) }}'\n", "strict mode: secrets serialization"},
+		{"steps:\n  - run: eval \"${{ env.VALUE }}\"\n", "CTR-006"},
+	} {
+		t.Run(tc.diagnostic, func(t *testing.T) {
+			source := "---\non: workflow_dispatch\nengine: copilot\n" + tc.field + "---\nTest.\n"
+			path := filepath.Join(t.TempDir(), "workflow.md")
+			var want string
+			for _, mode := range []string{"file", "string", "dry-run", "resolved YAML preferred", "authored YAML only"} {
+				compiler, data := parseSourceForCompile(t, mode, source, path)
+				switch mode {
+				case "resolved YAML preferred":
+					data.SourceDocument = nil
+					data.ResolvedFrontmatterYAML = data.FrontmatterYAML
+					data.FrontmatterYAML = "on: workflow_dispatch"
+				case "authored YAML only":
+					data.SourceDocument = nil
+					data.ResolvedFrontmatterYAML = ""
+				}
+				// Isolate the authored scan from the resolved step scan.
+				data.CustomSteps = ""
+				_, err := compiler.CompileToYAML(data, path)
+				require.ErrorContains(t, err, tc.diagnostic, mode)
+				if mode == "file" {
+					want = err.Error()
+				} else {
+					assert.Equal(t, want, err.Error(), mode)
+				}
+			}
+		})
+	}
+}

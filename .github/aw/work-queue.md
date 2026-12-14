@@ -7,7 +7,7 @@ description: Git-backed work queue agent instructions.
 `tools.work-queue` schedules Work DAGs and Claim-scoped effects (protocol v5).
 `work-queue.jsonl` on branch `work-queue` is authoritative; there is no storage selector.
 Issues/PRs are dependencies or mirrors, never storage; a `project` mode pool mirrors Work as board cards.
-For issue-backed WorkQueueOps and the minimal deployment: [deployment](../../docs/src/content/docs/patterns/workqueue-ops.md).
+For issue-backed WorkQueueOps: [deployment](../../docs/src/content/docs/patterns/workqueue-ops.md).
 
 ## Select the role
 
@@ -17,10 +17,10 @@ For issue-backed WorkQueueOps and the minimal deployment: [deployment](../../doc
 - **Worker:** process only the Claims of its `work_queue_assignment`
   (`{"version":5,"dispatch_id":…}`); never override that input or caller context.
 
-Absent branches are empty; reject malformed/unsupported logs.
-A v3 head is converted by the next dispatcher/producer/maintenance run;
-workers and observers fail with `unsupported_protocol` until then.
-A v4 head is never converted: an operator archives and deletes the queue branch.
+Absent branches are empty; reject malformed/unsupported logs. A dispatcher,
+producer, or maintenance run converts v3; workers and observers fail with
+`unsupported_protocol` until then. v4 is never converted; an operator archives
+and deletes that branch.
 
 ## Configure deployment
 
@@ -33,37 +33,37 @@ tools:
 
 - Dispatchers: `tools.work-queue: true`, worker allowlist in
   `safe-outputs.dispatch-workflow.workflows`, bounded `dispatch-workflow.max`.
+  Use `tools.repo-memory` for planner state, not for worker outputs.
+- Workers: set `tools.work-queue.allow-submit: false` to block child submissions.
+  Omit `tools.work-queue.memory.base-revision` for a parentless JSON snapshot.
 - `aw.json` `work_queue`: `concurrency` (default 16), `pending_limit` (4,096),
-  `retry.max_attempts` (3), `mode` (`issue` or `project`), `pools.<name>`
-  (`concurrency`, `retry`, `mode`), `issues`. Unknown
+  `retry.max_attempts` (3 including the first attempt), `mode` (`issue` or `project`), `pools.<name>`
+  (`concurrency`, `retry`, `mode`), `issues`, `prune_claim_branches` (off). Unknown
   keys fail compilation.
 - The compiler emits pool limits as `GH_AW_WORK_QUEUE_POLICY` on every run.
-  Config edits apply on the next run after recompilation; nothing is installed
-  in the ledger and no drain is needed.
-- Every pool routes to every `worker: true` workflow; profile = workflow ID.
+  After recompilation, edits apply next run; config is not installed in the
+  ledger and no drain is needed.
+- Every pool routes to all `worker: true` workflows; profile is the workflow ID.
 - Standalone seeding is unsupported: the first submission creates the queue.
-- Never expose queue-write credentials to agents or snapshot MCP.
-  Repository access rules are GitHub's responsibility: branch write access is
-  the only queue authority.
+- Never expose queue-write credentials to agents or snapshot MCP. Repository access rules are GitHub's responsibility; branch write access is the only queue authority.
 
 ## Mirror Work with Issues
 
 `aw.json` `work_queue.issues: true` (or `{label, title_prefix}`) mirrors Work:
 create/adopt one labelled Issue per pending Work (immutable `TrackerLink`),
-comment when a Claim binds, comment and close on completion/cancellation, close
-labelled Issues whose Work is absent. Projection is best-effort (≤50 Work/run),
-never fails a job, and is idempotent via markers in Issues and comments authored
-by the projector's own token principal; other authors' markers are ignored.
-Backing Issues of another repository are not projected.
-Closing a backing Issue cancels its `available` Work (`tracker_closed`)
-through generated `.github/workflows/agentic-workqueue.yml`.
+comment when a Claim binds, comment and close on completion/cancellation, and
+close labelled Issues whose Work is absent. Projection is best-effort (≤50
+Work/run), never fails a job, and is idempotent via Issue/comment markers
+authored by the projector's token principal; other authors' markers are ignored.
+Cross-repository Issues aren't projected. Closing a backing Issue cancels
+its `available` Work (`tracker_closed`) through the generated
+`.github/workflows/agentic-workqueue.yml`.
 See [tracker reference](../../docs/src/content/docs/reference/work-queue.md#trackers).
 
-For project boards, set `work_queue.mode: project` as the repository default or
-`work_queue.pools.<name>.mode: project` for one pool. Project mode creates task
-Issues but no board Issue; it enables default Issue projection when `issues` is
-absent and rejects `issues: false`. Create a GitHub Project board and configure
-issue-status sync and auto-add for the pool label. See
+For project boards, set `work_queue.mode: project` globally or per pool.
+Project mode creates task Issues, no board Issue; it enables Issue projection
+when `issues` is absent and rejects `issues: false`. Create a GitHub Project
+board and configure issue-status sync and pool-label auto-add. See
 [project mode setup](../../docs/src/content/docs/reference/work-queue.md#project-mode).
 
 ## Plan and dispatch
@@ -98,8 +98,8 @@ Empty dispatcher intents fail the controls step; only `blocked` receipts fail it
 
 - Work edges wait for predecessor Completion; Issue edges for `completed`/`closed`,
   PR edges for `merged` observations refreshed by the dispatcher.
-- No clocks: no expiry or deadlines; only producer `backoff-size` reads run
-  times. Recovery uses run state only.
+- No clocks: no expiry or deadlines; only producer `backoff-size` reads run times;
+  recovery uses run state.
 - Worker conclusion releases its open Claims (`worker_terminated`).
   Maintenance releases Dispatches whose bound or launched run completed
   (`run_terminal`) or is missing (`run_missing`), and a Dispatch with no

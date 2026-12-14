@@ -351,13 +351,13 @@ func TestGenerateMaintenanceWorkflow_DefaultRejectsUnsafeActionPin(t *testing.T)
 	cache.Set("actions/setup-node", nodeVersion, strings.Repeat("a", 40))
 	err := GenerateMaintenanceWorkflow(context.Background(), GenerateMaintenanceWorkflowOptions{
 		WorkflowDataList: []*WorkflowData{{
-			Name:           "test",
-			ActionResolver: NewActionResolver(cache),
-			SafeOutputs:    &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
+			Name:        "test",
+			SafeOutputs: &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{Expires: 48}},
 		}},
 		WorkflowDir: dir,
 		Version:     "dev",
 		ActionMode:  ActionModeDev,
+		Resolver:    NewActionResolver(cache),
 	})
 	require.ErrorContains(t, err, "invalid action pin")
 	_, err = os.Stat(filepath.Join(dir, "agentics-maintenance.yml"))

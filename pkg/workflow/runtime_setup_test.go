@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -224,6 +225,13 @@ func TestDetectFromMCPConfigs(t *testing.T) {
 		tools    map[string]any
 		expected []string
 	}{
+		{
+			name: "server shadowing built-in Playwright does not add host runtimes",
+			tools: map[string]any{
+				"playwright": map[string]any{"command": "uvx", "args": []any{"custom-playwright"}},
+			},
+			expected: []string{},
+		},
 		{
 			name: "detects node from MCP command",
 			tools: map[string]any{
@@ -543,15 +551,23 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 				t.Setenv("GH_HOST", "github.example.com")
 				resolver.failedResolutions[formatActionCacheKey(runtime.ActionRepo, tt.cacheVersion)] = struct{}{}
 			}
-			data := &WorkflowData{ActionCache: cache, ActionResolver: resolver, AllowActionRefs: tt.allowRefs}
+			data := &WorkflowData{AllowActionRefs: tt.allowRefs}
 			if tt.nilData {
 				data = nil
 			}
+			var failures []GHAWManifestResolutionFailure
+			pins := actionPinServices{
+				cache:    cache,
+				resolver: resolver,
+				recordResolutionFailure: func(f GHAWManifestResolutionFailure) {
+					failures = append(failures, f)
+				},
+			}
 
-			steps := GenerateRuntimeSetupSteps([]RuntimeRequirement{{
+			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{{
 				Runtime: runtime,
 				Version: "3.12",
-			}}, data)
+			}}, data, pins)
 			require.Len(t, steps, 1)
 
 			wantPin := getActionPin(runtime.ActionRepo)
@@ -562,11 +578,27 @@ func TestGenerateRuntimeSetupSteps_ActionPins(t *testing.T) {
 			assert.Contains(t, steps[0], "        uses: "+wantPin)
 			assert.Contains(t, steps[0], "          python-version: '3.12'")
 			if tt.failResolve {
-				assert.NotEmpty(t, data.ActionResolutionFailures)
+				assert.NotEmpty(t, failures)
 				assert.Contains(t, resolver.GetUsedCacheKeys(), formatActionCacheKey(runtime.ActionRepo, latest.Version))
 			}
 		})
 	}
+}
+
+func TestCompilerGenerateRuntimeSetupStepsUsesCachedCustomAction(t *testing.T) {
+	const repo = "octo-org/custom-setup-node"
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	compiler := NewCompiler()
+	compiler.gitRoot = t.TempDir()
+	require.True(t, compiler.GetSharedActionCache().Set(repo, "v9", sha))
+	runtime := *findRuntimeByID("node")
+	runtime.ActionRepo = repo
+	runtime.ActionVersion = "v9"
+	runtime.actionVersionExplicit = true
+
+	steps := compiler.GenerateRuntimeSetupSteps([]RuntimeRequirement{{Runtime: &runtime, Version: "22"}}, &WorkflowData{})
+	require.Len(t, steps, 1)
+	require.Contains(t, steps[0], "        uses: "+formatActionReference(repo, sha, "v9"))
 }
 
 func TestNodeSetupSteps_ActionPins(t *testing.T) {
@@ -575,34 +607,34 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 	const sha = "0123456789abcdef0123456789abcdef01234567"
 	tests := []struct {
 		name     string
-		generate func(*WorkflowData) GitHubActionStep
+		generate func(*WorkflowData, actionPinServices) GitHubActionStep
 	}{
-		{name: "workflow setup for detection and evals", generate: generateNodeJsSetupStepForWorkflow},
-		{name: "default setup", generate: generateNodeJsSetupStep},
-		{name: "npm engine installation", generate: func(data *WorkflowData) GitHubActionStep {
-			data.Runtimes = map[string]any{"node": map[string]any{"version": "22"}}
-			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true)
+		{name: "workflow setup for detection and evals", generate: generateNodeJsSetupStepForWorkflowWithPins},
+		{name: "default setup", generate: generateNodeJsSetupStepWithPins},
+		{name: "npm engine installation", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+			data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "22"}}
+			steps := buildStandardNpmEngineInstallSteps("test-cli", "1.0.0", "Install CLI", "test-cli", data, true, pins)
 			require.NotEmpty(t, steps)
 			assert.Contains(t, steps[0], "          node-version: '22'")
 			return steps[0]
 		}},
-		{name: "existing installation step", generate: func(data *WorkflowData) GitHubActionStep {
-			return applyNodeSetupOverrides([]GitHubActionStep{GenerateNodeJsSetupStep()}, data)[0]
+		{name: "existing installation step", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+			return applyNodeSetupOverridesWithPins([]GitHubActionStep{GenerateNodeJsSetupStep()}, data, pins)[0]
 		}},
-		{name: "runtime action override", generate: func(data *WorkflowData) GitHubActionStep {
-			data.Runtimes = map[string]any{"node": map[string]any{"action-repo": repo}}
-			return generateNodeJsSetupStepForWorkflow(data)
+		{name: "runtime action override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+			data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo}}
+			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
 		}},
-		{name: "runtime action-version override", generate: func(data *WorkflowData) GitHubActionStep {
-			data.Runtimes = map[string]any{"node": map[string]any{"action-repo": repo, "action-version": version}}
-			return generateNodeJsSetupStepForWorkflow(data)
+		{name: "runtime action-version override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+			data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: repo, ActionVersion: version}}
+			return generateNodeJsSetupStepForWorkflowWithPins(data, pins)
 		}},
-		{name: "runtime setup action-version override", generate: func(data *WorkflowData) GitHubActionStep {
+		{name: "runtime setup action-version override", generate: func(data *WorkflowData, pins actionPinServices) GitHubActionStep {
 			requirements := map[string]*RuntimeRequirement{
 				"node": {Runtime: findRuntimeByID("node"), Version: "22"},
 			}
-			applyRuntimeOverrides(map[string]any{"node": map[string]any{"action-repo": repo, "action-version": version}}, requirements)
-			steps := GenerateRuntimeSetupSteps([]RuntimeRequirement{*requirements["node"]}, data)
+			applyRuntimeOverrides(map[string]runtimes.Entry{"node": {ActionRepo: repo, ActionVersion: version}}, requirements)
+			steps := generateRuntimeSetupStepsWithPins([]RuntimeRequirement{*requirements["node"]}, data, pins)
 			require.NotEmpty(t, steps)
 			return steps[0]
 		}},
@@ -612,8 +644,9 @@ func TestNodeSetupSteps_ActionPins(t *testing.T) {
 			cache := NewActionCache(t.TempDir())
 			cache.Set(repo, version, sha)
 			resolver := NewActionResolver(cache)
-			data := &WorkflowData{ActionCache: cache, ActionResolver: resolver}
-			step := tt.generate(data)
+			data := &WorkflowData{}
+			pins := actionPinServices{cache: cache, resolver: resolver}
+			step := tt.generate(data, pins)
 			assert.Contains(t, step, "        uses: "+formatActionReference(repo, sha, version))
 			assert.Contains(t, step, "          package-manager-cache: false")
 			assert.Contains(t, resolver.GetUsedCacheKeys(), formatActionCacheKey(repo, version))

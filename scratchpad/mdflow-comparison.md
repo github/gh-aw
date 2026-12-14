@@ -509,9 +509,9 @@ commands:
 
 ### mdflow
 
-**Ideal For**:
+**Typical Use Cases**:
 - Ad-hoc AI tasks on local machine
-- Quick code reviews, commits, explanations
+- Code reviews, commit message generation, explanations
 - Personal productivity automation
 - Chaining multiple AI agents
 - Interactive problem-solving
@@ -525,7 +525,7 @@ commands:
 
 ### GitHub Agentic Workflows
 
-**Ideal For**:
+**Typical Use Cases**:
 - Repository automation (CI/CD)
 - Issue/PR management and triage
 - Scheduled reports and analysis
@@ -557,7 +557,7 @@ commands:
 5. **Convention over configuration** - Filename determines command
 6. **Pre-configured defaults** - Built-in defaults for common cases
 
-**Target User**: Developer working locally, wants quick AI assistance
+**Target User**: Developer working locally, wants on-demand AI assistance
 
 ### GitHub Agentic Workflows
 
@@ -566,7 +566,7 @@ commands:
 **Principles**:
 1. **Security first** - Read-only default, explicit permissions
 2. **Schema validation** - Catch errors at compile time
-3. **Explicit configuration** - No hidden behavior
+3. **Explicit configuration** - Behavior is declared in workflow frontmatter
 4. **GitHub-native** - Integrates with Actions ecosystem
 5. **Team workflows** - Multi-user, shared automation
 6. **Auditability** - All changes tracked in GitHub
@@ -782,7 +782,7 @@ If you find critical issues, create a GitHub issue with:
 
 ### For gh-aw Users Looking at mdflow:
 
-- **Simpler for local tasks**: Less configuration for ad-hoc AI tasks
+- **Fewer configuration keys for local tasks**: Less configuration for ad-hoc AI tasks
 - **Unix philosophy**: Compose with pipes, chain agents
 - **Interactive mode**: Work with AI conversationally
 - **Broad compatibility**: Works with any CLI tool, any file, any context
@@ -805,7 +805,7 @@ mdflow and GitHub Agentic Workflows solve different problems with different desi
 - **mdflow**: Personal productivity, local execution, Unix-style composition, convention over configuration
 - **gh-aw**: Team automation, CI/CD integration, security-first, explicit configuration
 
-Each tool serves its domain effectively. mdflow provides quick, ad-hoc AI tasks on a developer's machine. GitHub Agentic Workflows provides safe, auditable, team-wide repository automation.
+Each tool serves its stated domain. mdflow provides on-demand, ad-hoc AI tasks on a developer's machine. GitHub Agentic Workflows provides access-constrained, auditable, team-wide repository automation.
 
 The syntax differences reflect these different goals:
 - mdflow prioritizes simplicity and flexibility for local use

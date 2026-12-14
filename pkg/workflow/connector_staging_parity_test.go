@@ -5,16 +5,17 @@ package workflow
 import (
 	"bytes"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/connectors"
+	"github.com/github/gh-aw/pkg/nodejs"
+	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/stretchr/testify/require"
 )
 
 func TestConnectorBundledNodeCLIStaging(t *testing.T) {
-	node, err := exec.LookPath("node")
+	_, err := nodejs.Executable()
 	require.NoError(t, err, "Node.js is required to verify credential-free CLI staging")
 	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
 	require.NoError(t, err)
@@ -47,14 +48,15 @@ func TestConnectorBundledNodeCLIStaging(t *testing.T) {
 			require.NoError(t, err)
 			input, err := json.Marshal(test.args)
 			require.NoError(t, err)
-			command := exec.CommandContext(t.Context(), node, runtime, "invoke", "safe-output", test.operation, "--stage")
+			command := nodejstest.Command(t, runtime, "invoke", "safe-output", test.operation, "--stage")
 			command.Env = []string{"GH_AW_CONNECTOR_PLAN=" + encoded}
 			command.Stdin = bytes.NewReader(input)
 			output, err := command.CombinedOutput()
 			require.NoError(t, err, "%s", output)
 			require.JSONEq(t, string(expected), string(output))
 			if test.rejectUnauthorized {
-				unauthorized := exec.CommandContext(t.Context(), node, runtime, "invoke", "safe-output", test.operation)
+				unauthorized := nodejstest.Command(t, runtime, "invoke", "safe-output", test.operation)
+
 				unauthorized.Env = []string{"GH_AW_CONNECTOR_PLAN=" + encoded}
 				unauthorized.Stdin = bytes.NewReader(input)
 				output, err = unauthorized.CombinedOutput()

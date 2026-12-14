@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
 	"github.com/stretchr/testify/require"
 )
 
@@ -20,7 +21,7 @@ func TestConsoleWarningPrefixes(t *testing.T) {
 			validate: func(c *Compiler) error {
 				return c.validateSecretsSerializationExpressions(&WorkflowData{
 					MarkdownContent: "${{ toJSON(secrets) }}",
-					RawFrontmatter:  map[string]any{"strict": false},
+					Slices:          FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{StrictDisabled: true}},
 				})
 			},
 			message: "secrets serialization expression(s) detected",

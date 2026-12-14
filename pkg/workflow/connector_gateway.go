@@ -35,7 +35,7 @@ type ConnectorWebhookSource struct {
 	URLPathPrefix       string                            `json:"url_path_prefix,omitempty"`
 }
 
-func connectorGatewaySelections(frontmatter map[string]any, registrations map[string]any) error {
+func connectorGatewaySelections(root string, frontmatter map[string]any, registrations map[string]any, declarationDigests map[string]string) error {
 	on, ok := frontmatter["on"].(map[string]any)
 	if !ok {
 		return nil
@@ -50,6 +50,7 @@ func connectorGatewaySelections(frontmatter map[string]any, registrations map[st
 	if diagnostics := workflowlint.CheckGatewayDispatchLiterals(gateway); len(diagnostics) != 0 {
 		return errors.New("on.gateway-dispatch requires literal connector and trigger names")
 	}
+	var configErr *ConnectorTriggerConfigError
 	for _, alias := range sliceutil.SortedKeys(gateway) {
 		if reservedConnectorGatewayName(alias) {
 			continue
@@ -58,9 +59,11 @@ func connectorGatewaySelections(frontmatter map[string]any, registrations map[st
 		if !ok {
 			return fmt.Errorf("gateway connector %q requires an imported declaration", alias)
 		}
-		names, err := connectorGatewayTriggerNames(gateway[alias], registration)
+		names, err := connectorGatewayTriggerNames(root, gateway[alias], registration, alias, gatewaySelectionPath(gateway[alias], alias), declarationDigests[alias])
 		if err != nil {
-			return fmt.Errorf("on.gateway-dispatch.%s: %w", alias, err)
+			if err := accumulateConnectorTriggerConfigError(&configErr, err); err != nil {
+				return fmt.Errorf("on.gateway-dispatch.%s: %w", alias, err)
+			}
 		}
 		if len(names) == 0 {
 			return fmt.Errorf("on.gateway-dispatch.%s requires a nonempty trigger list or filter mapping", alias)
@@ -70,37 +73,94 @@ func connectorGatewaySelections(frontmatter map[string]any, registrations map[st
 		}
 		registration["on"] = names
 	}
-	return nil
+	return connectorTriggerConfigResult(configErr)
 }
 
-func connectorGatewayTriggerNames(raw any, registration map[string]any) ([]string, error) {
+func gatewaySelectionPath(raw any, alias string) func(string) []string {
+	base := []string{"on", "gateway-dispatch", alias}
+	if _, mapping := raw.(map[string]any); !mapping {
+		return func(string) []string { return base }
+	}
+	return func(name string) []string { return append(slices.Clone(base), name) }
+}
+
+func decodeRegistrationSpec(root string, registration map[string]any) (connectors.ConnectorSpec, error) {
+	var spec connectors.ConnectorSpec
+	if raw, exists := registration["spec"]; exists {
+		data, err := json.Marshal(raw)
+		if err != nil {
+			return spec, err
+		}
+		if err := connectors.Decode(data, &spec); err != nil {
+			return spec, err
+		}
+	} else {
+		definition, ok := registration["definition"].(string)
+		if !ok || definition == "" {
+			return spec, errors.New("connector registration requires a definition or spec")
+		}
+		loaded, err := connectors.LoadSpecFromRoot(root, definition)
+		if err != nil {
+			return spec, err
+		}
+		spec = *loaded
+	}
+	return spec, spec.Validate()
+}
+
+// connectorGatewayTriggerNames binds a trigger selection. sitePath maps a
+// trigger name to the frontmatter path of its subtree for diagnostics. A
+// *ConnectorTriggerConfigError is returned together with the selected names.
+func connectorGatewayTriggerNames(root string, raw any, registration map[string]any, alias string, sitePath func(string) []string, digest string) ([]string, error) {
 	selections, mapping := raw.(map[string]any)
 	if !mapping {
-		return webhookStringList(raw)
+		names, err := webhookStringList(raw)
+		if err != nil || (registration["spec"] == nil && registration["definition"] == nil) {
+			return names, err
+		}
+		return names, validateUnconfiguredConnectorTriggers(root, registration, alias, names, sitePath, digest)
 	}
-	data, err := json.Marshal(registration["spec"])
+	spec, err := decodeRegistrationSpec(root, registration)
 	if err != nil {
 		return nil, err
 	}
-	var spec connectors.ConnectorSpec
-	if err := connectors.Decode(data, &spec); err != nil {
-		return nil, err
-	}
+	var configErr *ConnectorTriggerConfigError
 	for _, name := range sliceutil.SortedKeys(selections) {
 		trigger, exists := spec.Triggers[name]
 		if !exists {
 			return nil, fmt.Errorf("unknown connector trigger %q", name)
+		}
+		failure, err := connectorTriggerConfigFailure(alias, spec, name, selections[name], sitePath(name), digest)
+		if err != nil {
+			return nil, err
+		}
+		if failure != nil {
+			if configErr == nil {
+				configErr = &ConnectorTriggerConfigError{}
+			}
+			configErr.Triggers = append(configErr.Triggers, *failure)
+			continue
 		}
 		if selections[name] == nil {
 			continue
 		}
 		filters, ok := selections[name].(map[string]any)
 		if !ok {
+			if trigger.ConfigSchema != nil {
+				return nil, fmt.Errorf("trigger %q configuration must be a mapping", name)
+			}
 			return nil, errors.New("connector trigger selections require null or a mapping of declared filters")
 		}
 		for filterName, raw := range filters {
 			filter, exists := trigger.Filters[filterName]
 			if !exists {
+				if trigger.ConfigSchema != nil {
+					if trigger.Config == nil {
+						trigger.Config = map[string]any{}
+					}
+					trigger.Config[filterName] = raw
+					continue
+				}
 				return nil, fmt.Errorf("trigger %q has no filter %q", name, filterName)
 			}
 			values, ok := raw.([]any)
@@ -112,19 +172,46 @@ func connectorGatewayTriggerNames(raw any, registration map[string]any) ([]strin
 		}
 		spec.Triggers[name] = trigger
 	}
+	if configErr != nil {
+		return sliceutil.SortedKeys(selections), configErr
+	}
 	if err := spec.Validate(); err != nil {
 		return nil, err
 	}
-	data, err = json.Marshal(spec)
+	data, err := json.Marshal(spec)
 	if err != nil {
 		return nil, err
 	}
 	var normalized map[string]any
-	if err := json.Unmarshal(data, &normalized); err != nil {
+	if err := connectors.Decode(data, &normalized); err != nil {
 		return nil, err
 	}
 	registration["spec"] = normalized
 	return sliceutil.SortedKeys(selections), nil
+}
+
+// validateUnconfiguredConnectorTriggers checks selections that carry no
+// subtree (list or null form): a configSchema then validates null, so a
+// connector can require configuration.
+func validateUnconfiguredConnectorTriggers(root string, registration map[string]any, alias string, names []string, sitePath func(string) []string, digest string) error {
+	spec, err := decodeRegistrationSpec(root, registration)
+	if err != nil {
+		return err
+	}
+	var configErr *ConnectorTriggerConfigError
+	for _, name := range names {
+		failure, err := connectorTriggerConfigFailure(alias, spec, name, nil, sitePath(name), digest)
+		if err != nil {
+			return err
+		}
+		if failure != nil {
+			if configErr == nil {
+				configErr = &ConnectorTriggerConfigError{}
+			}
+			configErr.Triggers = append(configErr.Triggers, *failure)
+		}
+	}
+	return connectorTriggerConfigResult(configErr)
 }
 
 func reservedConnectorGatewayName(name string) bool {

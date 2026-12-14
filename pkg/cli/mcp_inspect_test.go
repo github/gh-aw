@@ -12,6 +12,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/aw"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -476,5 +478,40 @@ func TestDisplayServerCapabilities_WithoutPrompts(t *testing.T) {
 
 	if strings.Contains(stdout, "Arguments") {
 		t.Fatalf("did not expect prompts table headers in stdout, got %q", stdout)
+	}
+}
+
+func TestBuildFrontmatterFromWorkflowData_UsesSourceDocument(t *testing.T) {
+	t.Parallel()
+	doc, err := aw.Parse("---\non: workflow_dispatch\nmcp-scripts:\n  helper:\n    description: test\n    run: echo hi\nmcp-servers:\n  stale:\n    url: https://stale.example.com\n---\nPrompt\n")
+	if err != nil {
+		t.Fatalf("aw.Parse failed: %v", err)
+	}
+
+	wd := &workflow.WorkflowData{
+		SourceDocument: doc,
+		Tools: map[string]any{
+			"github": map[string]any{"mode": "remote"},
+		},
+		ResolvedMCPServers: map[string]any{
+			"imported": map[string]any{"url": "https://imported.example.com"},
+		},
+	}
+
+	got := buildFrontmatterFromWorkflowData(wd)
+	if _, ok := got["mcp-scripts"]; !ok {
+		t.Fatalf("expected mcp-scripts from SourceDocument, got %#v", got)
+	}
+	if _, ok := got["tools"]; !ok {
+		t.Fatalf("expected overlaid tools, got %#v", got)
+	}
+	servers, ok := got["mcp-servers"].(map[string]any)
+	if !ok || servers["imported"] == nil || servers["stale"] != nil {
+		t.Fatalf("expected ResolvedMCPServers overlay without stale server, got %#v", got["mcp-servers"])
+	}
+	// Verify SourceDocument was not mutated by the overlay.
+	authoredServers, ok := doc.Frontmatter["mcp-servers"].(map[string]any)
+	if !ok || authoredServers["stale"] == nil || authoredServers["imported"] != nil {
+		t.Fatalf("SourceDocument.Frontmatter was mutated: %#v", doc.Frontmatter["mcp-servers"])
 	}
 }

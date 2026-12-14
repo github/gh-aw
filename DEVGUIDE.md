@@ -995,12 +995,12 @@ This documentation provides:
      - `smoke-claude-routed`: Claude Code with routing on `model-provider: github`; AWF filters candidates to `/v1/messages` and the main agent must use `/v1/messages`
      - `smoke-pi-routed`: pi with routing and two cross-family declared sub-agents (Claude and GPT)
      - `smoke-codex-routed`: Codex with routing on `model-provider: github` over `gpt-5.6-*` candidates; the main agent must use `/responses`, `H2` fails unless the proxy-selected effort is `max`, and `H3` fails unless every main-agent request the proxy recorded (`firewall.model_routing` `stage: request`) has `requestedEffort` equal to the selected effort
-     - `smoke-copilot-sdk-routed`: Copilot SDK with routing and a Claude sub-agent under a GPT main agent
+     - `smoke-copilot-sdk-routed`: Copilot SDK with routing and pinned (`claude-haiku-4.5`), `router/economy`, and `auto` sub-agents under a GPT main agent
      - `smoke-copilot-routed-steering`: Copilot CLI with routing on one model and a 7-credit `max-ai-credits` budget; the main agent must stop on the AWF AI-credit steering notice and finish under budget
      - `smoke-copilot-routed-claude`: Copilot CLI with routing over a Claude-only pool in `mode: auto`; the main agent must use `/chat/completions`
      - `smoke-pi-routed-claude`: pi with routing over a Claude-only pool in `mode: robust`; pi follows AWF's selected endpoint, so the main agent must use `/chat/completions`
      - `smoke-copilot-sdk-routed-claude`: Copilot SDK with routing over `claude-haiku-5.5` and a GPT sub-agent on `/responses`
-   - Each routed smoke's post-step (`actions/setup/js/smoke_model_routing_assertions.cjs`) checks runner- and proxy-written evidence, not the agent's reply. Every failed check logs its ID (`R1`–`R4`, `S1`–`S4`, `M1`, `P1`, `E1`, `E2`, `U1`–`U3`, `H2` for the Codex smoke, and `T1`–`T4` for the steering smoke) with the observed model, endpoint, status, event or steering notice, so the step log is enough to diagnose a failure
+   - Each routed smoke's post-step (`actions/setup/js/smoke_model_routing_assertions.cjs`) checks runner- and proxy-written evidence, not the agent's reply. Every failed check logs its ID (`R1`–`R4`, `S1`–`S5`, `M1`, `P1`, `E1`, `E2`, `U1`–`U3`, `H2` for the Codex smoke, and `T1`–`T4` for the steering smoke) with the observed model, endpoint, status, event or steering notice, so the step log is enough to diagnose a failure
    - `U1`–`U3` check the unified session (`usage/aw_session.jsonl`) that audit, logs and footers read: `U1` no `session.collection_warning`; `U2` exactly one agent-phase `model.inventory` (with `copilotInventory`, a configured `copilot` endpoint with models); `U3` one successful `model.resolution` for each role in the smoke's explicit `resolutionRoles`. The unrouted engine smokes (`smoke-copilot`, `smoke-copilot-sdk`, `smoke-claude`, `smoke-claude-on-copilot`, `smoke-codex`, `smoke-pi`) run `E2` and `U1`–`U3` alone through `sessionContractMain`
    - A routed smoke opts in to `U1`–`U3` by setting `expectModelInventory: true`, `copilotInventory: true` or a `resolutionRoles` array (`[]` requires no roles); `false` flags do not opt in. `U2` runs when `expectModelInventory` or `copilotInventory` is true. If neither is true, the log explicitly reports `U2 not evaluated`. With `expectModelInventory: true`, missing inventory evidence fails gracefully as `FAIL U2 ... observed 0`; it does not throw. A missing session instead fails `E2` and logs `U1–U3 not evaluated`. Unavailable evidence paths also fail `E2`. Repeated `U1` warnings are grouped by `(code, path)` with a count and an example line when available; every distinct pair remains visible
    - `label_command` removes the `smoke-routing` label when the runs start. To run them again, re-add the label, then approve workflows again
@@ -1045,14 +1045,66 @@ Each AI engine follows a consistent pattern:
 
 #### 3. Compiler Architecture
 
-The compiler is organized by responsibility:
+Decode each setting once in its owner. Normalize shorthand there and report
+decode errors rather than falling back to the authored document.
 
-- `compiler.go` - Main compilation orchestration
-- `compiler_yaml.go` - YAML generation logic
-- `compiler_jobs.go` - Job generation logic
-- `compiler_test.go` - Comprehensive test coverage
+```mermaid
+graph LR
+    A[Workflow] --> D[Immutable SourceDocument]
+    D --> H[Hashes, diagnostics and scans]
+    D --> P[Normalize a copy and validate]
+    P --> I[Ordered imports]
+    P --> O[Core and feature owners]
+    I --> O
+    O --> W[WorkflowData]
+    W --> B[Job and YAML builders]
+    B --> L[Lock file]
+```
 
-This separation allows working on different aspects without conflicts.
+- **Core settings:** `WorkflowData.ParsedFrontmatter` holds `FrontmatterConfig`
+  fields such as `name` and `description`. Engine, tools/MCP, safe outputs,
+  connectors, triggers and GitHub Actions settings have their own compiler
+  code. Normalize connectors before schema validation and expand them after.
+  Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for
+  optional features. A builder should read `Slices.Checkout`, not look up
+  `checkout` in the authored YAML.
+- **Imports:** The parser supplies substituted Markdown `Frontmatters` and
+  structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
+  services use the shared breadth-first `Sequence` across both formats.
+  Markdown `pre-steps` keep breadth-first order; `steps`, `pre-agent-steps`
+  and `post-steps` use `FrontmattersInDependencyOrder()`.
+- **Lifetime:** The compiler retains options, services and shared caches.
+  `resetForParse` clears workflow-specific registrations; `resetForCompile`
+  preserves parse results and starts fresh `compileState`. Return results
+  such as runtime requirements through `CompileResult`, not `WorkflowData`.
+
+##### Architecture review
+
+At the end of the cleanup, `TestHubStructFieldCountRatchet` measured these
+root fields against the original [caps](docs/adr/87484-add-hub-struct-field-count-ratchets.md):
+
+| Struct | Original cap | Measured fields / final cap |
+|---|---:|---:|
+| `WorkflowData` | 222 | 105 / 105 |
+| `FrontmatterConfig` | 64 | 20 / 20 |
+| `ImportsResult` | 69 | 18 / 18 |
+| `importAccumulator` | 69 | 15 / 15 |
+
+Lower the matching cap when removing fields. The audit found two engine
+capability checks re-decoding the main settings. Both now use the typed main
+engine, leaving no raw frontmatter fallback for builders. Raw access belongs at
+the boundaries: parsing, normalization, schema checks, import discovery,
+section decoding, Actions pass-through, hashing and source scans.
+
+**Keep the unit tests; add no linter or scheduled refactoring bot.** Removing
+the backup field makes old readers fail to compile, and Go rejects import
+cycles back to the compiler. Reviews repeatedly caught import semantics that
+types alone cannot enforce. For example, `gh aw doctor` reported credentials
+from [shadowed tools](https://github.com/github/gh-aw/pull/87784#discussion_r4900258979)
+and [ignored engine declarations](https://github.com/github/gh-aw/pull/88268#discussion_r4907657424).
+A map-access ban would flag legitimate decoders without catching either.
+Test those cases in the consumer. Reconsider a targeted check if the same
+boundary violation recurs despite the existing tests.
 
 #### 4. Expression Building
 
@@ -1065,12 +1117,31 @@ The expression system (`expressions.go`) demonstrates cohesive design:
 
 #### 5. Feature Slices
 
-New compiler features live in standalone packages under `pkg/workflow/feature/<name>/` and wire into `pkg/workflow` through one adapter. See `pkg/workflow/feature/skipconditions` and `pkg/workflow/feature_skip_conditions.go` for the reference implementation:
+Optional compiler features live in standalone packages under `pkg/workflow/feature/<name>/`. See `pkg/workflow/feature/excludedenv` for a lean slice resolved directly with no adapter file, and `pkg/workflow/feature/skipconditions` + `pkg/workflow/feature_skip_conditions.go` for a slice with YAML rendering and cross-feature checks:
 
-- **Isolated package**: Never import `pkg/workflow` or `pkg/parser`, avoid file or network access, and decode only the feature's own settings section (`Decode(section)`).
+- **Isolated package**: Never import `pkg/workflow` or `pkg/parser`, perform file or network I/O, or read another feature's settings. Pass only the feature's section to `Decode` and supply external facts through the adapter.
+- **Granularity**: Prefer one slice per top-level feature key. Group related `on.*` options and companion settings by responsibility. Examples:
+
+  | Family slice | Settings owned |
+  |---|---|
+  | `skipconditions` | `on.skip-if-match`, `on.skip-if-no-match`, `on.skip-if-check-failing`, `on.skip-roles`, `on.skip-bots`, `on.skip-author-associations` |
+  | `activationfeedback` | `on.reaction`, `on.status-comment`, `on.issues.lock-for-agent`, `on.issue_comment.lock-for-agent` |
+  | `activationchecks` | `check-for-updates` (top-level), `on.report-blocked-version`, `on.stale-check`, `on.activation-context` |
+  | `activationcredentials` | `on.github-token`, `on.github-app` |
+  | `activationhooks` | `on.steps`, `on.permissions`, `on.restore-memory`, `on.needs` |
+  | `triggeraccess` | `on.roles`, `on.bots`, `on.allow-bot-authored-trigger-comment`, `user-rate-limit` (top-level) |
+  | `rungating` | `on.stop-after`, `on.cooldown`, `on.manual-approval`, `on.admission` |
+  | `commands` | `on.slash_command`, deprecated `on.command`, `on.label_command` |
+  | `workflowpolicy` | `strict`, `features`, `inlined-imports`, `metadata.docs`, `docker-image-pull-policy`, top-level `github-app` |
+  | `memory` | `tools.cache-memory`, `tools.drive-memory`, `tools.comment-memory`, `tools.repo-memory`, `tools.ledger` |
+  | `budgets` | `max-turns`, `max-runs`, `max-ai-credits`, `max-turn-cache-misses`, `max-tool-denials`, `max-tool-calls` |
+  | `modelpolicy` | `models`, `model-routing`, top-level `model` |
+
 - **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
+- **Shared decode helpers**: Reuse `pkg/workflow/slicedecode` (`StringList`, `StringOrList`, `Int`, `OnMap`), `actionslanguageservice.IsWholeExpression`, and `githubapp.Decode` / `(*githubapp.Config).Clone` instead of reimplementing YAML type switches, expression span checks, or GitHub App copying inside slices.
+- **Lean adapters**: Reuse the generic helpers in `pkg/workflow/feature_slices.go` (`decodeSection`, `decodeImportedSections`, `decodeImportedOnMappings`, `resolveImportedSection`, `resolveImportedSectionValue`). Put query and immutable-update methods on `Config`. Skip the adapter file when there is no YAML rendering or cross-feature logic. Avoid deprecated alias re-exports unless external packages import them. See the [slice pattern ADR](docs/adr/87097-introduce-feature-slices-with-pre-activation-skip-conditions.md).
 - **Single storage and phase wiring**: Add one field to `FeatureSlices` (`pkg/workflow/feature_slices.go`, separated by blank lines) and one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
-- **Ordered imports through the adapter**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` so slices stay decoupled from `pkg/parser`.
+- **Ordered imports**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` or `resolveImportedSection*` so slices stay decoupled from `pkg/parser`.
 - **No hub growth**: Never add flattened fields to `WorkflowData`, per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
 
 ### File Organization Best Practices
@@ -1095,7 +1166,7 @@ Use this decision tree:
 
 1. **New safe output type?** → `create_<entity>.go`
 2. **New AI engine?** → `<engine>_engine.go`
-3. **New domain feature?** → `<feature>.go`
+3. **New optional compiler feature?** → `pkg/workflow/feature/<name>/`
 4. **File over 800 lines?** → Consider splitting
 5. **Independent functionality?** → Create new file
 
