@@ -2207,22 +2207,35 @@ ranked: 2026-12-07
 why: Memorability: two dense text panels (PR timeline and session trace) read like the band's other trace slides, and the only peak, a thin wire from [/tdd] to skill.invoked, is easy to miss, so nothing surprises.
 fix: Use the visual-language highlight and staged-transition technique: dim the four unused skills to ghosts and make the wire from the review comment to the one invoked skill the single accented peak, retitled 'Five skills installed, one did the review'.
 
-### Skills in review {#skills-in-review}
+### 46% of skill-tagged comments saw a reply, a code change or a resolve {#skills-in-review}
 
 #### Summary
 
-Because every review comment cites its skill, a skills reviewer's history can be measured: comments by skill week by week, what authors and Copilot did next, and skill inventory and conflict events exported to OpenTelemetry.
+When every inline comment starts with the skill it applied, a skills reviewer can be measured where work is judged: of 7,696 tagged comments on gh-aw's own pull requests, 46% saw a reply, a code change or a resolve, and the tag, not session telemetry, is the reliable signal.
 
 #### Keywords
 
-skills reviewer, metrics, OpenTelemetry, inventory, conflicts, show evidence
+skills reviewer, skill tag, review comments, outcomes, reply, code changed, resolved, Copilot, 46%, measured, OpenTelemetry, show evidence
 
 #### Captions
 
-- Following up on skills, analysts can now grade the reviewer itself.
-- Because every review comment cites its skill, you can track comments by skill week by week.
-- Can you also see what happened after a comment landed?
-- Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
+- In six months that reviewer left 7,696 tagged comments on our own pull requests. Did anyone act on them?
+- About a third got a reply, mostly from Copilot; every comment asks it to. About a quarter saw the code change underneath.
+- So how many saw at least one of those?
+- 46 percent. The rest show nothing on the thread, which is not the same as ignored.
+- Why count the tag and not the session telemetry?
+- The agent reads skills with bash, so skill invoked fired once in 419 sessions. Which means the files it reads had better stay readable.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison
+narrative-pattern: reveal, accumulation
+techniques: bar-chart, big-number
+composition: single
+animation: progressive-reveal
+devices: highlight, annotation, direct-labels, reference-line, evidence-drill
+continuity: picks up the skill-tagged comment from #skills; every bar shares one 7,696-comment scale, the purple union is the Peak
 
 #### Rank
 

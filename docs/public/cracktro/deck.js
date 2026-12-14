@@ -4463,29 +4463,38 @@
 .skl-row, .skl-job { position: relative; }
 .skl-tr .skl-row .cr-evb, .skl-tr .skl-job .cr-evb { position: absolute; right: 14px; top: 1px; }
 .skl-foot .cr-evb { position: absolute; right: 0; top: 4px; }
-  .sir { --lg: #d2a8ff; }
-  .sir-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
-  .sir-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
-  .sir-h { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
-  .sir-ax { fill: #6e7681; font: 500 15px var(--mono); }
-  .sir-base { stroke: #3d444d; stroke-width: 2; }
-  .sir-ms line { stroke: #6e7681; stroke-width: 1.5; stroke-dasharray: 4 5; transition: stroke .4s; }
-  .sir-ms text { fill: #6e7681; font: 600 15px var(--mono); transition: fill .4s; }
-  .sir-ms circle { fill: #6e7681; transition: fill .4s; }
-  .sir-ms.on line { stroke: #f0f6fc; } .sir-ms.on text { fill: #f0f6fc; } .sir-ms.on circle { fill: #f0f6fc; }
-  .sir-cur { stroke: #f0f6fc; stroke-width: 2; opacity: .5; }
-  .sir-v { fill: #f0f6fc; font: 700 50px var(--display); }
-  .sir-l { fill: #9198a1; font: 500 17px var(--mono); }
-  .sir-k { fill: #c9d1d9; font: 500 16px var(--mono); }
-  .sir-k.dim { fill: #6e7681; }
-  .sir-n { fill: #f0f6fc; font: 600 16px var(--mono); }
-  .sir-n.dim { fill: #6e7681; }
-  .sir-bar { transform-box: fill-box; transform-origin: left center; transform: scaleX(0); transition: transform 1s cubic-bezier(.2,.9,.2,1); }
-  .sir-in .sir-bar { transform: scaleX(1); }
-  .sir-fade { opacity: 0; transition: opacity .6s; } .sir-in .sir-fade { opacity: 1; }
-  .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
-  .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
+  /* Skills in review: every bar shares one 7,696-comment scale; steps add the outcome rows, then the purple union (46%), then the grey rest */
+  .sir { --lg: #d2a8ff; --k: #d2a8ff; }
+  .sir .slide-head h2 { font-size: 78px; line-height: .95; }
+  .sir-svg { position: absolute; left: 110px; top: 340px; width: 1700px; height: 680px; overflow: visible; }
+  .sir-h { fill: #9198a1; font: 600 16px var(--mono); letter-spacing: .12em; }
+  .sir-k { fill: #c9d1d9; font: 500 22px var(--mono); }
+  .sir-k.sub { fill: #9198a1; font-size: 18px; }
+  .sir-k.pk { fill: #f0f6fc; font-weight: 700; }
+  .sir-n { fill: #f0f6fc; font: 600 22px var(--mono); }
+  .sir-n.sub { fill: #9198a1; font-size: 18px; }
+  .sir-n.in { fill: #0d1117; font-weight: 700; }
+  .sir-trk { fill: #21262d; }
+  .sir-all { fill: #3d444d; }
+  .sir-mut { fill: #8b949e; }
+  .sir-mut.sub { fill: #6e7681; }
+  .sir-pk { fill: var(--k); }
+  .sir-half { stroke: #6e7681; stroke-width: 1.5; stroke-dasharray: 5 6; }
+  .sir-rest { fill: none; stroke: #6e7681; stroke-width: 2; stroke-dasharray: 8 7; }
+  .sir-l { fill: #9198a1; font: 500 18px var(--mono); }
+  .sir-big { fill: var(--k); font: 700 168px var(--display); letter-spacing: -.02em; }
+  .sir-chip { fill: #0d1117e6; stroke: #3d444d; stroke-width: 2; }
+  .sir-tag { fill: var(--k); font: 700 18px var(--mono); }
+  .sir-c { fill: #c9d1d9; font: 500 18px var(--mono); }
+  .sir-cap { fill: #9198a1; font: 600 16px var(--mono); letter-spacing: .05em; }
+  .sir-bar { transform-box: fill-box; transform-origin: left center; transform: scaleX(0); transition: transform .9s cubic-bezier(.2,.9,.2,1); }
+  .sir-g { opacity: 0; transition: opacity .5s; }
+  .sir.s1 .sir-g1, .sir.s2 .sir-g2, .sir.s3 .sir-g3 { opacity: 1; }
+  .sir.s1 .sir-g1 .sir-bar, .sir.s2 .sir-g2 .sir-bar { transform: scaleX(1); }
+  .sir.s2 .sir-g1 { opacity: .5; }
   .sir-evb { position: absolute; z-index: 5; }
+  .sir.sir-now .sir-g, .sir.sir-now .sir-bar { transition: none; }
+  @media (prefers-reduced-motion: reduce) { .sir-g, .sir-bar { transition: none; } }
   .ij { --lg: #d2a8ff; }
   .ij-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
   .ij-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
@@ -19010,296 +19019,93 @@
       el,
     });
   }
-  // Skills in review: measured history of the Matt Pocock Skills Reviewer on gh-aw's own pull requests: weekly inline comments by skill tag, what happened to them, and the skill events each run exports to OpenTelemetry
+  // Skills in review: what followed the Matt Pocock Skills Reviewer's skill-tagged inline comments on gh-aw's own pull requests; outcome bars on one 7,696-comment scale build to the 46% that saw a reply, a code change or a resolve
   {
     resetIndex();
-    // [tag, colour, comments, retired after the 29–30 Jun switch to pinned skills: front matter]
-    const TAGS = [
-      ["tdd", "#d2a8ff", 3220],
-      ["codebase-design", "#79c0ff", 1370],
-      ["diagnosing-bugs", "#ffa657", 1168],
-      ["grill-with-docs", "#ab7df8", 694],
-      ["zoom-out", "#1f6feb", 475, 1],
-      ["diagnose", "#db6d28", 458, 1],
-      ["improve-codebase-architecture", "#a5d6ff", 262],
-      ["other", "#656c76", 49],
-    ];
-    // comments per week (Monday start, from 4 May) in TAGS order
-    const WEEKS = [
-      [16, 0, 0, 1, 7, 4, 2, 0],
-      [111, 0, 0, 14, 30, 25, 11, 0],
-      [159, 0, 0, 25, 82, 61, 21, 0],
-      [125, 0, 0, 35, 44, 40, 25, 0],
-      [158, 0, 0, 47, 61, 70, 35, 1],
-      [176, 0, 0, 65, 62, 59, 31, 0],
-      [191, 0, 0, 53, 65, 85, 31, 0],
-      [259, 0, 0, 69, 93, 103, 57, 2],
-      [310, 161, 78, 86, 31, 11, 30, 3],
-      [147, 74, 75, 29, 0, 0, 1, 1],
-      [126, 88, 42, 9, 0, 0, 0, 4],
-      [127, 81, 77, 9, 0, 0, 0, 0],
-      [126, 77, 74, 11, 0, 0, 0, 1],
-      [168, 76, 74, 11, 0, 0, 0, 2],
-      [116, 70, 48, 7, 0, 0, 1, 0],
-      [154, 101, 94, 10, 0, 0, 1, 4],
-      [108, 73, 55, 9, 0, 0, 2, 0],
-      [18, 11, 16, 4, 0, 0, 0, 0],
-      [32, 25, 28, 6, 0, 0, 0, 0],
-      [16, 18, 17, 2, 0, 0, 0, 0],
-      [27, 19, 32, 5, 0, 0, 0, 1],
-      [59, 62, 39, 16, 0, 0, 0, 0],
-      [42, 87, 52, 14, 0, 0, 1, 0],
-      [71, 85, 82, 22, 0, 0, 5, 2],
-      [50, 66, 39, 16, 0, 0, 4, 1],
-      [44, 38, 31, 10, 0, 0, 2, 2],
-      [157, 73, 106, 54, 0, 0, 1, 19],
-      [122, 84, 109, 55, 0, 0, 1, 6],
-      [5, 1, 0, 0, 0, 0, 0, 0],
-    ];
-    // [days after 4 May, label, label row, text-anchor]
-    const MS = [
-      [0, "workflow added", 0, "start"],
-      [19, "triage sub-agent", 1, "start"],
-      [53, "asks @copilot", 0, "end"],
-      [57, "front matter skills", 1, "start"],
-      [102, "triage fallback", 0, "start"],
-      [161, "skill events", 1, "start"],
-      [183, "OTLP session logs", 0, "end"],
-    ];
-    const MONTHS = [
-      [0, "May"],
-      [28, "Jun"],
-      [58, "Jul"],
-      [89, "Aug"],
-      [120, "Sep"],
-      [150, "Oct"],
-      [181, "Nov"],
-    ];
     const TOT = [
       [3954, "", "reviews on 3,877 PRs"],
       [7696, "", "inline comments · median 2/PR"],
       [32, "%", "of 11,961 new PRs reviewed"],
     ];
-    // [label, comments, colour]; share of all 7,696 comments
+    // [label, comments, sub-row]; share of all 7,696 comments; rows overlap, the last is their union
     const NEXT = [
-      ["author replied", 2423, "#f0f6fc"],
-      ["  by Copilot", 1956, "#ab7df8"],
-      ["code changed after", 2071, "#79c0ff"],
-      ["thread resolved", 1081, "#a5d6ff"],
-      ["any of these", 3540, "#9198a1"],
+      ["got a reply", 2423],
+      ["↳ from Copilot", 1956, 1],
+      ["code changed after", 2071],
+      ["thread resolved", 1081],
+      ["any of these", 3540],
     ];
-    const VERD = [
-      ["approve", 847, "#4493f8"],
-      ["request changes", 492, "#db6d28"],
-      ["comment", 1969, "#9198a1"],
-      ["dismissed", 646, "#656c76"],
-    ];
-    // [event type, measured value, meaning]
+    // [event type, measured value, meaning]; 419 reviewer run sessions, 6–15 Nov 2026
     const OTEL = [
       ["skill.inventory", "418", "5 installed skills, sha256 each"],
       ["skill.conflict", "2", "/reporting: same name, two scopes"],
       ["skill.invoked", "1", "skill tool; other runs read via bash"],
     ];
-    const N = 7696,
-      X0 = 40,
-      XW = 1180,
-      STEP = XW / WEEKS.length,
-      BASE = 318,
-      MAXW = Math.max(...WEEKS.map(w => w.reduce((a, b) => a + b, 0))),
-      SC = 214 / MAXW,
-      dx = d => X0 + (d / 7) * STEP,
+    const SESS = 419,
+      N = TOT[1][0],
+      ANY = NEXT[4][1],
+      REST = N - ANY,
+      PCT = Math.round((ANY / N) * 100),
+      X0 = 290,
+      XW = 1000,
+      LAST = 3,
+      wd = n => (n / N) * XW,
+      pc = n => Math.round((n / N) * 100) + "%",
       fmt = n => n.toLocaleString("en-US");
-    let g = `<defs><clipPath id="sirClip"><rect id="sirClipR" x="0" y="0" width="0" height="360"/></clipPath></defs>`;
-    g += `<rect class="sir-card" x="0" y="0" width="1700" height="360" rx="16"/><text class="sir-h" x="24" y="34">HISTORY · INLINE REVIEW COMMENTS PER WEEK, BY SKILL TAG</text>`;
-    g += `<g clip-path="url(#sirClip)">`;
-    WEEKS.forEach((w, i) => {
-      let y = BASE;
-      w.forEach((n, k) => {
-        if (!n) return;
-        const hh = n * SC;
-        y -= hh;
-        g += `<rect x="${(X0 + i * STEP + 4).toFixed(1)}" y="${y.toFixed(1)}" width="${(STEP - 8).toFixed(1)}" height="${hh.toFixed(1)}" fill="${TAGS[k][1]}"/>`;
-      });
+    // [NEXT index, bar top, bar height]; the SVG sits at 110,340 at 1:1 scale
+    const ROWS = [
+      [0, 112, 44],
+      [1, 162, 22],
+      [2, 222, 44],
+      [3, 298, 44],
+    ];
+    const FOOT = `Tag, not telemetry: skill.invoked fired in ${OTEL[2][1]} of ${SESS} run sessions; the agent reads skills with bash.`;
+    const CAP = "MEASURED · gh-aw PRs created 4 May – 15 Nov 2026 (196 days) · snapshot 16 Nov 2026 · comments by review footer and skill tag";
+    const half = X0 + XW / 2,
+      pk = X0 + wd(ANY);
+    let g = `<text class="sir-h" x="${X0}" y="16">SHARE OF ALL ${fmt(N)} SKILL-TAGGED INLINE COMMENTS</text>`;
+    g += `<text class="sir-k" x="0" y="70">every comment</text><rect class="sir-all" x="${X0}" y="40" width="${XW}" height="44" rx="4"/><text class="sir-n" x="${X0 + 16}" y="70">${fmt(N)} · 100%</text>`;
+    g += `<line class="sir-half" x1="${half}" y1="96" x2="${half}" y2="470"/><text class="sir-l" x="${half + 8}" y="108">half</text>`;
+    g += `<g class="sir-g sir-g1">`;
+    ROWS.forEach(([i, y, hh], r) => {
+      const [lab, n, sub] = NEXT[i],
+        s = sub ? " sub" : "";
+      g += `<text class="sir-k${s}" x="${sub ? 24 : 0}" y="${y + hh / 2 + (sub ? 6 : 8)}">${lab}</text><rect class="sir-trk" x="${X0}" y="${y}" width="${XW}" height="${hh}" rx="4"/><rect class="sir-bar sir-mut${s}" style="transition-delay:${r * 0.14}s" x="${X0}" y="${y}" width="${wd(n).toFixed(1)}" height="${hh}" rx="4"/><text class="sir-n${s}" x="${(X0 + wd(n) + 12).toFixed(1)}" y="${y + hh / 2 + (sub ? 6 : 8)}">${pc(n)} · ${fmt(n)}</text>`;
     });
-    g += `</g><line class="sir-base" x1="${X0}" y1="${BASE}" x2="${X0 + XW}" y2="${BASE}"/>`;
-    MONTHS.forEach(([d, m]) => (g += `<text class="sir-ax" x="${dx(d) + 4}" y="${BASE + 26}">${m}</text>`));
-    MS.forEach(([d, lab, row, an], i) => {
-      const x = dx(d) + 2,
-        y = 62 + row * 24;
-      g += `<g class="sir-ms" id="sirM${i}"><line x1="${x}" y1="${y + 6}" x2="${x}" y2="${BASE}"/><circle cx="${x}" cy="${y + 6}" r="4"/><text x="${an === "end" ? x - 8 : x + 8}" y="${y}" text-anchor="${an}">${lab}</text></g>`;
-    });
-    g += `<line class="sir-cur" id="sirCur" x1="${X0}" y1="56" x2="${X0}" y2="${BASE}"/>`;
-    g += `<line class="sir-base" x1="1262" y1="28" x2="1262" y2="332"/>`;
-    TOT.forEach(([, , lab], i) => (g += `<text class="sir-v" id="sirT${i}" x="1296" y="${104 + i * 100}">0</text><text class="sir-l" x="1296" y="${132 + i * 100}">${lab}</text>`));
-
-    g += `<g class="sir-low"><rect class="sir-card" x="0" y="380" width="600" height="360" rx="16"/><text class="sir-h" x="24" y="414">WHICH SKILL · COMMENTS BY TAG</text>`;
-    TAGS.forEach(([t, c, n, old], i) => {
-      const y = 452 + i * 33;
-      g += `<text class="sir-k${old ? " dim" : ""}" x="24" y="${y}">/${t}</text><rect class="sir-bar" style="transition-delay:${i * 0.08}s" x="344" y="${y - 15}" width="${((n / TAGS[0][2]) * 170).toFixed(1)}" height="18" rx="3" fill="${c}"${old ? ' opacity=".5"' : ""}/><text class="sir-n sir-fade${old ? " dim" : ""}" x="${344 + (n / TAGS[0][2]) * 170 + 10}" y="${y}">${fmt(n)}</text>`;
-    });
-    g += `<text class="sir-ax sir-fade" x="24" y="${452 + TAGS.length * 33 + 6}">dimmed: retired at the 29–30 Jun switch</text>`;
-
-    g += `<rect class="sir-card" x="620" y="380" width="560" height="360" rx="16"/><text class="sir-h" x="644" y="414">WHAT HAPPENED NEXT · SHARE OF COMMENTS</text>`;
-    NEXT.forEach(([lab, n, c], i) => {
-      const y = 456 + i * 36,
-        p = n / N;
-      g += `<text class="sir-k" x="644" y="${y}" xml:space="preserve">${lab}</text><rect x="862" y="${y - 15}" width="160" height="18" rx="3" fill="#21262d"/><rect class="sir-bar" style="transition-delay:${0.2 + i * 0.1}s" x="862" y="${y - 15}" width="${(p * 160).toFixed(1)}" height="18" rx="3" fill="${c}"/><text class="sir-n sir-fade" x="1034" y="${y}">${Math.round(p * 100)}% · ${fmt(n)}</text>`;
-    });
-    g += `<text class="sir-h" x="644" y="648">VERDICTS · ${fmt(VERD.reduce((a, v) => a + v[1], 0))} REVIEWS</text>`;
-    let vx = 644;
-    VERD.forEach(([lab, n, c], i) => {
-      const w = (n / 3954) * 512;
-      g += `<rect class="sir-bar" style="transition-delay:${0.6 + i * 0.12}s" x="${vx.toFixed(1)}" y="660" width="${(w - 3).toFixed(1)}" height="16" rx="3" fill="${c}"/>`;
-      vx += w;
-    });
-    const vl = VERD.map(([l, n]) => `${fmt(n)} ${l}`);
-    g += `<text class="sir-ax sir-fade" x="644" y="702">${vl.slice(0, 2).join(" · ")}</text><text class="sir-ax sir-fade" x="644" y="724">${vl.slice(2).join(" · ")}</text>`;
-
-    g += `<rect class="sir-card" x="1200" y="380" width="500" height="360" rx="16"/><text class="sir-h" x="1224" y="414">OTEL · EVERY REVIEWER RUN</text><text class="sir-l" x="1224" y="444">session events → Sentry · Grafana</text>`;
-    OTEL.forEach(([ev, v, lab], i) => {
-      const y = 496 + i * 62;
-      g += `<g class="sir-fade" style="transition-delay:${0.3 + i * 0.2}s"><text class="sir-ev" x="1224" y="${y}">${ev}</text><text class="sir-n" x="1676" y="${y}" text-anchor="end">${v}</text><text class="sir-l" x="1224" y="${y + 26}">${lab}</text></g>`;
-    });
-    g += `<text class="sir-ax sir-fade" style="transition-delay:1s" x="1224" y="700">gh-aw.session.event_type</text><text class="sir-ax sir-fade" style="transition-delay:1s" x="1224" y="722">419 run sessions · 6–15 Nov 2026</text></g>`;
-    g += `<text class="sir-cap" x="0" y="776">MEASURED · gh-aw PRs created 4 May – 15 Nov 2026 (196 days) · snapshot 16 Nov 2026 · comments by review footer and skill tag</text>`;
-
+    g += `</g><g class="sir-g sir-g2"><text class="sir-k pk" x="0" y="432">${NEXT[4][0]}</text><rect class="sir-trk" x="${X0}" y="388" width="${XW}" height="72" rx="4"/><rect class="sir-bar sir-pk" x="${X0}" y="388" width="${wd(ANY).toFixed(1)}" height="72" rx="4"/><text class="sir-n in" x="${X0 + 16}" y="432">${fmt(ANY)}</text>`;
+    g += `<text class="sir-l" x="${X0}" y="500">rows overlap: one comment can count in several, so they don't add up</text>`;
+    g += `<text class="sir-big sir-num" x="1340" y="460">${PCT}%</text><text class="sir-l" x="1346" y="500">${fmt(ANY)} of ${fmt(N)} comments</text><text class="sir-l" x="1346" y="526">saw at least one</text></g>`;
+    g += `<g class="sir-g sir-g3"><rect class="sir-rest" x="${(pk + 2).toFixed(1)}" y="389" width="${(XW - wd(ANY) - 3).toFixed(1)}" height="70" rx="4"/><text class="sir-n sub" x="${(pk + 18).toFixed(1)}" y="430">${pc(REST)} · ${fmt(REST)} · nothing visible on the thread</text>`;
+    g += `<text class="sir-l" x="0" y="584">${FOOT}</text></g>`;
+    g += `<rect class="sir-chip" x="1340" y="40" width="360" height="176" rx="12"/><text class="sir-h" x="1362" y="72">EACH COMMENT</text>`;
+    g += `<text x="1362" y="110"><tspan class="sir-tag">[/tdd]</tspan><tspan class="sir-c"> Specific issue</tspan></text><text class="sir-c" x="1362" y="138">and fix.</text><text class="sir-c" x="1362" y="180">@copilot please address this.</text>`;
+    g += `<text class="sir-cap" x="0" y="650">${CAP}</text>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "sir-svg");
-    svg.setAttribute("viewBox", "0 0 1700 790");
+    svg.setAttribute("viewBox", "0 0 1700 680");
+    svg.setAttribute("aria-hidden", "true");
     svg.innerHTML = g;
-    // Show evidence beside each part of the chart: the trigger, every milestone, the counters and the three lower cards
+    const big = svg.querySelector(".sir-num");
+    // Evidence beside each claim: the comment shape, the @copilot ask, the review footer that counts reviews, and the OTel exporters
     const EV = {
-      head: CracktroDeck.evidence({
+      otel: CracktroDeck.evidence({
         kind: "yaml",
-        title: "Skills reviewer trigger",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 30,
+        title: "Sentry and Grafana exporters",
+        file: ".github/workflows/shared/otlp.md",
+        first: 6,
         lines: [
-          "  pull_request:",
-          "    paths-ignore:",
-          "    - \"*.md\"",
-          "    - docs/**",
-          "    - .changeset/**",
-          "    - scratchpad/**",
-          "    types:",
-          "    - ready_for_review",
+          "observability:",
+          "  otlp:",
+          "    endpoint:",
+          "      - url: ${{ secrets.GH_AW_OTEL_SENTRY_ENDPOINT }}",
+          "        headers:",
+          "          Authorization: ${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}",
+          "      - url: ${{ secrets.GH_AW_OTEL_GRAFANA_ENDPOINT }}",
+          "        headers:",
         ],
-        mark: [36,37],
-        note: "The reviewer runs when a pull request is marked ready for review, so the weekly bars count comments from those runs.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L30-L37",
-      }),
-      ms0: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Skills reviewer front matter",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 7,
-        lines: [
-          "description: Reviews pull requests using Matt Pocock's engineering skills to provide targeted, high-quality improvement suggestions based on the type of changes",
-          "emoji: 🔍",
-          "model: router/economy",
-          "engine:",
-          "  id: copilot",
-          "  copilot-sdk: true",
-          "  max-continuations: 6",
-        ],
-        mark: [7,11],
-        note: "The workflow added on 4 May describes itself as a reviewer that applies Matt Pocock's engineering skills.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L7-L13",
-      }),
-      ms1: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "pr-triage sub-agent",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 173,
-        lines: [
-          "## agent: `pr-triage`",
-          "---",
-          "model: claude-haiku-4.5",
-          "description: Classifies PR change type, recommends Matt Pocock skills, and ranks high-impact files.",
-          "---",
-          "You are a deterministic PR triage assistant for the Matt Pocock skills reviewer workflow.",
-        ],
-        mark: [173,176],
-        note: "The triage sub-agent classifies each pull request and recommends which skills to apply.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L173-L178",
-      }),
-      ms2: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Allowed @copilot mention",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 55,
-        lines: [
-          "  create-pull-request-review-comment:",
-          "    max: 10",
-          "  mentions:",
-          "    allowed:",
-          "    - \"@copilot\"",
-        ],
-        mark: [58,59],
-        note: "Inline comments may mention @copilot, the only allowed mention, so Copilot is asked to act on findings.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L55-L59",
-      }),
-      ms3: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Pinned skills front matter",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 67,
-        lines: [
-          "skills:",
-          "- mattpocock/skills/diagnosing-bugs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-          "- mattpocock/skills/tdd@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-          "- mattpocock/skills/improve-codebase-architecture@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-          "- mattpocock/skills/grill-with-docs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
-        ],
-        mark: [67,68],
-        note: "Since the 29–30 Jun switch, the skills are pinned in skills: front matter at one upstream commit.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L71",
-      }),
-      ms4: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "Triage fallback skill",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 230,
-        lines: [
-          "## skill: `triage-fallback`",
-          "---",
-          "description: Select review skills when the pr-triage agent fails.",
-          "---",
-          "Read `/tmp/gh-aw/agent/pr-meta.json` and `/tmp/gh-aw/agent/pr-diff.patch`. Classify the change using the `change_type` categories and skill mapping in the `pr-triage` agent definition. Rank non-generated changed files by `additions + deletions`, most-changed first, and treat `key_signals` as empty. Log that triage was unavailable and mention in the overall review that skills were selected by this fallback. Continue normally.",
-        ],
-        mark: [230,234],
-        note: "When triage fails, a fallback skill picks the skills itself and the review continues.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L230-L234",
-      }),
-      ms5: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "Skill inventory and invoked events",
-        file: "docs/src/content/docs/specs/acs-agbom-implementation-specification.md",
-        first: 156,
-        lines: [
-          "| Capabilities and knowledge | Manifest MCP configuration can supply a declared capability. Firewall inventory can indicate available or explicitly unavailable inference providers. Successful agent `history.retrieval` records use of the `session-history` knowledge source (`source_type: \"other\"`). | Declared or available capabilities can be native; request-only inference metadata stays partial or supplemental. History retrieval does not inventory arbitrary knowledge providers, data, or schemas. |",
-          "| Memory | Declared cache memory, named historical manifest memories, and memory-origin `memory.push` observations. | Native placement requires a known store type and evidenced session scope in this projection. A cache store type alone or a push does not establish scope, contents, or complete coverage. |",
-          "| Skills | Historical manifest declarations; `skill.inventory` with source, scope, and available SHA-256 of `SKILL.md`; agent `skill.invoked` for use. | Always partial with current evidence. The `SKILL.md` digest is not the ACS digest of the complete loadable artifact. No definition body is exported. |",
-        ],
-        mark: [158],
-        note: "Each run records installed skills as skill.inventory and skill tool use as skill.invoked.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158",
-      }),
-      ms6: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "OTLP session log events",
-        file: "docs/src/content/docs/reference/compiler-enterprise-environment-controls.md",
-        first: 152,
-        lines: [
-          "Each retained event is a structured log body with `type`, `data`, optional",
-          "`timestamp`, and provenance. Filter on the `gh-aw.session.event_type` log",
-          "attribute or the `gh-aw.session` instrumentation scope. Records carry the",
-          "existing trace/span IDs when valid, so vendors can correlate session metadata",
-          "with traces. Resource attributes report the compact format version, included",
-        ],
-        mark: [152,153],
-        note: "Session events are exported as OTLP logs, filterable by the gh-aw.session.event_type attribute.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L156",
+        mark: [7,9,12],
+        note: "The reviewer imports shared/otlp.md, which sends every run's telemetry to Sentry and Grafana.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13",
       }),
       tot: CracktroDeck.evidence({
         kind: "yaml",
@@ -19348,124 +19154,83 @@
         note: "Each comment ends by asking @copilot to address it, which is why Copilot replies so often.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L256-L258",
       }),
-      verd: CracktroDeck.evidence({
-        kind: "markdown",
-        title: "One overall review verdict",
-        file: ".github/workflows/mattpocock-skills-reviewer.md",
-        first: 260,
-        lines: [
-          "Submit exactly one overall review using the same JSON/shell rules:",
-          "",
-          "```bash",
-          "printf '%s' '{\"pull_request_number\":123,\"event\":\"COMMENT\",\"body\":\"Review summary\"}' | safeoutputs submit_pull_request_review .",
-          "```",
-          "",
-          "Use `APPROVE` only for solid changes with minor suggestions, `REQUEST_CHANGES` for important issues, and `COMMENT` for observations. Keep the visible review summary brief with details collapsed. Submit approvals before any optional `create_check_run`, and create a check only when its success summary is useful.",
-        ],
-        mark: [263,266],
-        note: "The agent submits exactly one overall review: APPROVE, COMMENT or REQUEST_CHANGES.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L260-L266",
-      }),
-      otel: CracktroDeck.evidence({
-        kind: "yaml",
-        title: "Sentry and Grafana exporters",
-        file: ".github/workflows/shared/otlp.md",
-        first: 6,
-        lines: [
-          "observability:",
-          "  otlp:",
-          "    endpoint:",
-          "      - url: ${{ secrets.GH_AW_OTEL_SENTRY_ENDPOINT }}",
-          "        headers:",
-          "          Authorization: ${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}",
-          "      - url: ${{ secrets.GH_AW_OTEL_GRAFANA_ENDPOINT }}",
-          "        headers:",
-        ],
-        mark: [7,9,12],
-        note: "The reviewer imports shared/otlp.md, which sends every run's telemetry to Sentry and Grafana.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13",
-      }),
     };
-    // [key, x, y] in SVG units; the SVG sits at 110,258 at 1:1 scale
+    // [key, x, y] in SVG units; mono text runs about 10.8px per character at 18px
     const EVAT = [
-      ["head", 740, 14],
-      ["ms0", 24, 100],
-      ["ms1", 134, 100],
-      ["ms2", 332, 100],
-      ["ms3", 566, 63],
-      ["ms4", 617, 100],
-      ["ms5", 960, 100],
-      ["ms6", 1088, 100],
-      ["tot", 1650, 70],
-      ["tag", 556, 394],
-      ["next", 1136, 394],
-      ["verd", 1136, 628],
-      ["otel", 1656, 394],
+      ["tot", 1298, 44],
+      ["tag", 1656, 48],
+      ["next", (X0 + wd(NEXT[1][1]) + 140).toFixed(0), 155],
+      ["otel", Math.round(FOOT.length * 10.8 + 16), 560],
     ];
-    const evbs = EVAT.map(([k, x, y]) => {
+    EVAT.forEach(([k, x, y]) => {
       const b = EV[k];
       b.classList.add("sir-evb");
-      b.style.left = 110 + x + "px";
-      b.style.top = 258 + y + "px";
-      return b;
+      b.style.left = 110 + +x + "px";
+      b.style.top = 340 + y + "px";
     });
-    const $ = id => svg.querySelector("#" + id),
-      clip = $("sirClipR"),
-      cur = $("sirCur"),
-      ms = MS.map((_, i) => $("sirM" + i)),
-      tot = TOT.map((_, i) => $("sirT" + i));
     const el = h(
       "section",
       { class: "slide sir" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Matt Pocock Skills Reviewer · six months on gh-aw's own pull requests"), h("h2", {}, letters("Skills in review", "l-grad"))),
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, `Matt Pocock Skills Reviewer · ${fmt(TOT[0][0])} ${TOT[0][2]} · ${TOT[2][0]}${TOT[2][1]} ${TOT[2][2]}`),
+        h("h2", {}, letters(`${PCT}%`, "l-grad"), letters(" of skill-tagged comments"), h("br"), letters("saw a reply, a code change or a resolve"))
+      ),
       svg,
-      ...evbs
+      ...Object.values(EV)
     );
-    // ms: chart sweep starts, sweep length, lower cards appear
-    const SWEEP_AT = 500,
-      SWEEP = 3600,
-      LOW_AT = 1800;
-    let t0 = 0,
-      lit = -1,
-      low = false;
-    const set = p => {
-      const x = X0 + p * XW;
-      clip.setAttribute("width", x.toFixed(1));
-      cur.setAttribute("x1", x.toFixed(1));
-      cur.setAttribute("x2", x.toFixed(1));
-      cur.style.opacity = p > 0 && p < 1 ? "" : "0";
-      ms.forEach((m, i) => {
-        const on = dx(MS[i][0]) <= x;
-        if (on && i > lit) {
-          lit = i;
-          sfx.pop(i);
-        }
-        m.classList.toggle("on", on);
-      });
-      const e = 1 - (1 - p) ** 3;
-      TOT.forEach(([v, suf], i) => (tot[i].textContent = fmt(Math.round(v * e)) + suf));
+    let st = 0,
+      c0 = 0,
+      counting = false;
+    // 0 every comment · 1 outcome rows grow · 2 the purple union and 46% (Peak) · 3 the dashed rest and the telemetry caveat
+    const show = (k, now) => {
+      st = k;
+      el.classList.toggle("sir-now", !!now);
+      for (let i = 1; i <= LAST; i++) el.classList.toggle("s" + i, k >= i);
+      counting = k === 2 && !now;
+      c0 = 0;
+      big.textContent = (counting ? 0 : PCT) + "%";
+      EV.next.style.visibility = k >= 1 ? "" : "hidden";
+      EV.otel.style.visibility = k >= 3 ? "" : "hidden";
+      if (!now && k) k === 2 ? sfx.compile() : sfx.pop(k);
     };
+    const SAY = [
+      `All ${fmt(N)} skill-tagged inline comments on one scale, beside a sample comment that names its skill and asks @copilot to address it.`,
+      `Outcome bars grow: ${NEXT.slice(0, 4).map(([l, n]) => `${l.replace("↳ ", "")} ${pc(n)}`).join(", ")}.`,
+      `The purple bar joins them: ${PCT}%, ${fmt(ANY)} comments, saw at least one; the rows overlap.`,
+      `The dashed rest: ${pc(REST)}, ${fmt(REST)} comments, show nothing visible. Skill invoked fired in ${OTEL[2][1]} of ${SESS} sessions, so the tag is the signal.`,
+    ];
     slides.push({
+      id: "skills-in-review",
       group: "engineering",
       under: "skills",
       notes:
-        "What: Measured history of gh-aw's Matt Pocock Skills Reviewer workflow on gh-aw's own pull requests, 4 May to 15 November 2026, snapshot 16 November: 3,954 reviews on 3,877 of 11,961 pull requests, 7,696 inline comments. Each comment starts with the skill it applied, so the bars stack weekly comments by skill; test-driven development leads. Visible shifts mark a triage sub-agent in May and, on 29 and 30 June, renamed upstream skills plus pinned skills front matter. Across the measured window, authors replied to 31 percent of comments, Copilot to 25 percent, the code changed under 27 percent, 14 percent were resolved, and 46 percent saw at least one of these.\nWhy: Tagging comments with their skill makes a reviewer auditable. Session telemetry under-counts here: skill invoked fired once in 419 sessions because the agent reads skill files with bash, so the tag is the reliable signal.\nWhen: Tag outputs whenever you need to know which guidance drove them.",
-      enter() {
-        t0 = 0;
-        lit = -1;
-        low = false;
-        svg.classList.remove("sir-in");
-        set(0);
+        "What: The Matt Pocock Skills Reviewer on gh-aw's own pull requests created 4 May to 15 November 2026, snapshot 16 November: 3,954 reviews on 3,877 pull requests, 32 percent of 11,961 new ones, and 7,696 inline comments, each starting with the skill it applied. Of those 7,696, 31 percent, 2,423, got a reply; 25 percent, 1,956, a reply from Copilot; under 27 percent, 2,071, the code changed after; 14 percent, 1,081, were resolved. The rows overlap, so together 46 percent, 3,540 comments, saw at least one, and 54 percent, 4,156, show nothing visible on the thread.\nWhy: With a skill tag on every comment, the reviewer can be counted where work is judged. Code changing after a comment is not proof it fixed it, and silence is not proof it was ignored. Session telemetry under-counts: skill invoked fired once in 419 run sessions, 6 to 15 November, because the agent reads skill files with bash, so the tag is the reliable signal.\nWhen: Tag agent outputs whenever you need to know which guidance drove them and what happened next.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, dir < 0 || CracktroDeck.reducedMotion());
       },
+      steps: () => [st, LAST],
+      onNext() {
+        if (st >= LAST) return false;
+        show(st + 1, CracktroDeck.reducedMotion());
+        return true;
+      },
+      onPrev() {
+        if (st <= 0) return false;
+        show(st - 1, true);
+        return true;
+      },
+      still() {
+        show(LAST, true);
+      },
+      describe: step => SAY[Math.min(LAST, Math.max(0, step))],
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0;
-        set(Math.min(1, Math.max(0, (e - SWEEP_AT) / SWEEP)));
-        if (!low && e >= LOW_AT) {
-          low = true;
-          svg.classList.add("sir-in");
-          sfx.compile();
-        }
+        if (!counting) return;
+        if (!c0) c0 = t;
+        const p = Math.min(1, (t - c0) / 900);
+        big.textContent = Math.round(PCT * (1 - (1 - p) ** 3)) + "%";
+        if (p >= 1) counting = false;
       },
       el,
     });
