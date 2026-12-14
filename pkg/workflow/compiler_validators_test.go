@@ -210,7 +210,8 @@ func TestCodexDaybreakBlueAWFVersionWarning(t *testing.T) {
 		enabled     bool
 		wantWarning bool
 	}{
-		{name: "default AWF pin", enabled: true, wantWarning: true},
+		{name: "default AWF pin", enabled: true},
+		{name: "unsupported AWF pin", version: "v0.29.29", enabled: true, wantWarning: true},
 		{name: "unsupported API proxy override", version: "v0.29.30", apiProxy: "ghcr.io/example/api-proxy:v0.29.29", enabled: true, wantWarning: true},
 		{name: "newer AWF pin", version: "v0.29.30", enabled: true},
 		{name: "feature disabled", enabled: false},
