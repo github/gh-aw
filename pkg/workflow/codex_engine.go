@@ -95,7 +95,7 @@ func codexDaybreakBlueEnabled(input engineInput) bool {
 }
 
 func (e *CodexEngine) GetHostedWebCapabilities(workflowData *WorkflowData) HostedWebCapabilities {
-	if e.ResolveLLMProvider(workflowData) != LLMProviderOpenAI {
+	if e.ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderOpenAI {
 		return HostedWebCapabilities{
 			UnsupportedReason: "network.hosted-web is not functional with Codex using Copilot inference; use OpenAI inference to enable standalone web search",
 		}
@@ -140,7 +140,7 @@ func (e *CodexEngine) GetSupportedEnvVarKeys() []string {
 // GetSecretValidationStep returns the secret validation step for the Codex engine.
 // Returns an empty step if custom command is specified.
 func (e *CodexEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubActionStep {
-	provider := e.ResolveLLMProvider(workflowData)
+	provider := e.ResolveLLMProvider(workflowData.engineSettings())
 	return BuildEngineSecretValidationStep(workflowData, EngineSecretValidationConfig{
 		SecretNames: llmProviderSecretNames(provider),
 		EngineName:  "Codex",

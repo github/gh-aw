@@ -472,6 +472,18 @@ imports:
 	require.NotNil(t, result.engineConfig)
 	assert.Equal(t, "harness-engine", result.engineSetting)
 	assert.Equal(t, "1.45.0", result.engineConfig.Version)
+
+	t.Run("override selects Codex instead of the imported definition", func(t *testing.T) {
+		source := strings.Replace(testContent, "engine:\n  id: harness-engine\n", "strict: false\n", 1)
+		require.NoError(t, os.WriteFile(testFile, []byte(source), 0644))
+		c := NewCompiler(WithEngineOverride("codex"), WithSkipValidation(true))
+		require.NoError(t, c.CompileWorkflow(testFile))
+		lock, err := os.ReadFile(filepath.Join(tmpDir, "test.lock.yml"))
+		require.NoError(t, err)
+		assert.Contains(t, string(lock), "Install Codex CLI")
+		assert.Contains(t, string(lock), "Execute Codex CLI")
+		assert.NotContains(t, string(lock), "Execute Harness Engine")
+	})
 }
 
 func TestSetupEngineAndImports_ExplicitVersionNotOverriddenByDefault(t *testing.T) {

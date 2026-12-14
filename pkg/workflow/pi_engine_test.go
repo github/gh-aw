@@ -479,7 +479,7 @@ func TestPiEngineAzureOIDCUsesKeylessOpenAIGateway(t *testing.T) {
 	otherProvider := *data
 	otherProvider.Model = "anthropic/claude-sonnet-4"
 	assert.False(t, isPiAzureOIDC(NewMainEngineRun(&otherProvider)))
-	assert.Contains(t, engine.GetRequiredSecretNames(&otherProvider), "ANTHROPIC_API_KEY")
+	assert.Contains(t, engine.GetRequiredSecretNames(NewMainEngineRun(&otherProvider)), "ANTHROPIC_API_KEY")
 }
 
 func TestPiEngine_GetRequiredSecretNames_NoPrefix(t *testing.T) {

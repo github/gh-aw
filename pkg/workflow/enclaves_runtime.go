@@ -205,9 +205,9 @@ func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bo
 	engineID := ResolveEngineID(workflowData)
 	if engineID == "" || engineID == "copilot" {
 		engine := NewCopilotEngine()
-		env = engine.buildCopilotBaseStepEnv(workflowData, engine.ResolveLLMProvider(workflowData), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
+		env = engine.buildCopilotBaseStepEnv(workflowData, engine.ResolveLLMProvider(workflowData.engineSettings()), "", isCopilotBYOKMode(workflowData, true), hasCopilotRequestsWritePermission(workflowData))
 	} else if engine, err := GetGlobalEngineRegistry().GetEngine(engineID); err == nil {
-		if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
+		if resolver, ok := engine.(InferenceProviderResolver); ok && resolver.ResolveLLMProvider(workflowData.engineSettings()) == LLMProviderGitHub {
 			env["COPILOT_GITHUB_TOKEN"] = llmProviderSecretExpression(LLMProviderGitHub, workflowData)
 		}
 	}
@@ -219,7 +219,7 @@ func cloudHypervisorEnclaveCopilotRouteConfigured(workflowData *WorkflowData) bo
 	if err != nil {
 		return false
 	}
-	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(workflowData))
+	env = FilterEnvForSecrets(env, engine.GetRequiredSecretNames(workflowData.engineSettings()))
 	// Provider routes are configured by credentials in the emitted step environment,
 	// not by apiProxy.providers (pricing overlays) or a target hostname alone.
 	return strings.TrimSpace(env["COPILOT_GITHUB_TOKEN"]) != "" || strings.TrimSpace(env["COPILOT_PROVIDER_API_KEY"]) != ""

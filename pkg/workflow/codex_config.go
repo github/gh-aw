@@ -398,7 +398,7 @@ func (c *Compiler) validateCodexCompatibility(workflowData *WorkflowData) error 
 	if config.Command != "" {
 		return nil
 	}
-	provider := NewCodexEngine().ResolveLLMProvider(workflowData)
+	provider := NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings())
 	if provider != LLMProviderOpenAI && provider != LLMProviderGitHub {
 		return NewValidationError("engine.model-provider", string(provider),
 			"Codex requires an OpenAI Responses-compatible provider",

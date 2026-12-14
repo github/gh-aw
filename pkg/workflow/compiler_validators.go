@@ -217,7 +217,7 @@ func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
 		workflowData.EngineConfig.ID != "codex" ||
 		!codexDaybreakBlueEnabled(workflowData) ||
 		!isFirewallEnabled(workflowData) ||
-		NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderOpenAI ||
+		NewCodexEngine().ResolveLLMProvider(workflowData.engineSettings()) != LLMProviderOpenAI ||
 		codexOIDCAuthMode(workflowData) != "" {
 		return ""
 	}

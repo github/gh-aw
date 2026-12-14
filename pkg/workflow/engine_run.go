@@ -44,6 +44,8 @@ type EngineRun struct {
 	Connectors                     ConnectorState
 	safeOutputsConfigured          bool
 	safeOutputsEnabled             bool
+	brokerTasks                    bool
+	brokerSafeOutputs              bool
 	stageSafeOutputArtifacts       bool
 	safeOutputEnv                  map[string]string
 	copilotRequestsWrite           bool
@@ -121,7 +123,8 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		BashDisabled: data.BashDisabled, webFetchFallback: data.webFetchFallback,
 		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,
 		SubAgents: data.SubAgents, Connectors: data.Connectors,
-		safeOutputsEnabled:         HasSafeOutputsEnabled(data.SafeOutputs),
+		safeOutputsEnabled: HasSafeOutputsEnabled(data.SafeOutputs),
+		brokerTasks:        usesTokenBrokerTasks(data), brokerSafeOutputs: usesTokenBrokerSafeOutputs(data),
 		copilotRequestsWrite:       data.Permissions.HasCopilotRequestsWrite(),
 		workflowCallNetworkAllowed: s.Network.AllowedInput && hasWorkflowCallTrigger(data.Triggers.YAML),
 		TimeoutMinutes:             data.TimeoutMinutes, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
