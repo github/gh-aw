@@ -96,6 +96,15 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 		expandableArgs = fmt.Sprintf("--config %q ", awfConfigRuntimePathExpr) + expandableArgs
 	}
 	modelsJSONPathExport := buildModelsJSONPathExportScript(isArcDind)
+	if canAttemptSelfHostedEnclaves(config.WorkflowData) {
+		// Enforce the profile even on AWF releases that skip auto-detection for enclaves.
+		modelsJSONPathExport += `
+awf_runner_args=()
+if [[ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  awf_runner_args+=(--cloud-hypervisor-self-hosted)
+fi`
+		expandableArgs += ` "${awf_runner_args[@]}"`
+	}
 	engineCommand := rewriteEngineCommandForRuntime(config.EngineCommand, isArcDind)
 	if systemPromptMode(config.WorkflowData) != "" && systemPromptIsolation(config.WorkflowData) == "awf-docker-files" {
 		engineCommand = nodeRuntimeResolutionCommand + ` "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" verify-execution || exit $?; ` + engineCommand

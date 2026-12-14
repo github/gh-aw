@@ -8,6 +8,12 @@ set -euo pipefail
 
 echo "::group::Configure cloud-hypervisor KVM access"
 
+if [[ "${RUNNER_ENVIRONMENT:-}" == "self-hosted" ]]; then
+  echo "Skipping hosted KVM ACL setup on a self-hosted runner."
+  echo "::endgroup::"
+  exit 0
+fi
+
 if [[ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" || "${RUNNER_OS:-}" != "Linux" || "${RUNNER_ARCH:-}" != "X64" || "${ImageOS:-}" != ubuntu* ]]; then
   echo "::error::cloud-hypervisor KVM access is supported only on GitHub-hosted Ubuntu x86_64 runners."
   exit 1
