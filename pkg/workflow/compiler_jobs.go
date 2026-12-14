@@ -721,11 +721,6 @@ func (c *Compiler) buildUpdateDriveMemoryJobWrapper(data *WorkflowData, threatDe
 // buildPushExperimentsStateJobWrapper builds the push_experiments_state job when experiments
 // use repo-based storage.  Returns the job name if created, empty string otherwise.
 func (c *Compiler) buildPushExperimentsStateJobWrapper(data *WorkflowData) (string, error) {
-	if len(data.Experiments) == 0 || data.ExperimentsStorage != ExperimentsStorageRepo {
-		return "", nil
-	}
-
-	compilerJobsLog.Print("Building push_experiments_state job")
 	job, err := c.buildPushExperimentsStateJob(data)
 	if err != nil {
 		return "", fmt.Errorf("push_experiments_state job could not be built: %w. Check the experiments configuration in frontmatter", err)

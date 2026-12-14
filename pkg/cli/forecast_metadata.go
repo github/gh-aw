@@ -9,6 +9,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
 // loadWorkflowMeta reads the workflow's Markdown file and extracts frontmatter metadata.
@@ -41,6 +42,12 @@ func loadWorkflowMeta(workflowName string, verbose bool) workflowMeta {
 		return meta
 	}
 
+	experimentCfg, err := experiments.Decode(result.Frontmatter[experiments.FieldName])
+	if err != nil {
+		forecastRunLog.Printf("Failed to parse experiments for %q: %v", workflowName, err)
+		return meta
+	}
+
 	// Collect active trigger names.
 	meta.activeTriggers = extractTriggerNames(cfg)
 
@@ -48,7 +55,7 @@ func loadWorkflowMeta(workflowName string, verbose bool) workflowMeta {
 	meta.concurrencyLimit = extractConcurrencyLimit(result.Frontmatter["concurrency"])
 
 	// Collect experiment variant names (counts come from run history later).
-	meta.variants = extractExperimentVariantStubs(cfg)
+	meta.variants = extractExperimentVariantStubs(experimentCfg)
 	meta.engines = extractEngineNames(result.Frontmatter)
 
 	return meta
@@ -122,12 +129,12 @@ func extractConcurrencyLimit(raw any) int {
 
 // extractExperimentVariantStubs extracts experiment variant metadata from frontmatter.
 // Run counts are not yet known at this stage; they are populated from run history later.
-func extractExperimentVariantStubs(cfg *workflow.FrontmatterConfig) []ForecastVariantResult {
-	if len(cfg.ExperimentConfigs) == 0 {
+func extractExperimentVariantStubs(cfg experiments.Config) []ForecastVariantResult {
+	if len(cfg.Experiments) == 0 {
 		return nil
 	}
 	stubs := make([]ForecastVariantResult, 0)
-	for expName, expCfg := range cfg.ExperimentConfigs {
+	for expName, expCfg := range cfg.Experiments {
 		if expCfg == nil {
 			continue
 		}

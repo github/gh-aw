@@ -626,7 +626,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// The one exception (the activation job's own info step) rewrites this again locally.
 	// RewriteExperimentsReferenceForDownstreamJobs is a no-op when there are no experiments
 	// or workflowData.Model is empty, so no extra guard is needed here.
-	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Experiments)
+	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Slices.Experiments.Variants())
 
 	if err := validateExperimentMetricReferences(workflowData.Slices.Experiments.Experiments, workflowData.Slices.Evals, workflowData.Graders); err != nil {
 		return fmt.Errorf("invalid experiments configuration: %w", err)

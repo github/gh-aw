@@ -10,6 +10,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/feature/activationfeedback"
 	"github.com/github/gh-aw/pkg/workflow/feature/commands"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
 	"github.com/goccy/go-yaml"
@@ -232,8 +233,11 @@ func TestDevelopmentConclusion(t *testing.T) {
 func TestDryRunExperimentCacheKeepsArtifacts(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		WorkflowID: "dry-run-experiment", ExperimentsStorage: ExperimentsStorageCache,
-		Experiments: map[string][]string{"variant": {"a", "b"}},
+		WorkflowID: "dry-run-experiment",
+		Slices: FeatureSlices{Experiments: experiments.Config{
+			Storage:     experiments.StorageCache,
+			Experiments: map[string]*ExperimentConfig{"variant": {Variants: []string{"a", "b"}}},
+		}},
 	}
 	normal := strings.Join(compiler.generateExperimentSteps(data), "")
 	assert.Contains(t, normal, "actions/cache/save@")

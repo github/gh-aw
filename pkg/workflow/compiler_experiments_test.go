@@ -22,36 +22,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ── sortedExperimentNames ─────────────────────────────────────────────────
-
-func TestSortedExperimentNames(t *testing.T) {
-	experiments := map[string][]string{
-		"z_exp": {"A", "B"},
-		"a_exp": {"X", "Y"},
-		"m_exp": {"P", "Q"},
-	}
-	got := sortedExperimentNames(experiments)
-	require.Equal(t, []string{"a_exp", "m_exp", "z_exp"}, got, "names should be sorted alphabetically")
-}
-
-// ── buildExperimentSpecJSON ───────────────────────────────────────────────
-
-func TestBuildExperimentSpecJSON(t *testing.T) {
-	experiments := map[string][]string{
-		"feature1": {"A", "B"},
-		"style":    {"concise", "detailed"},
-	}
-	names := []string{"feature1", "style"}
-	// Without configs, bare-array fallback is used.
-	got := buildExperimentSpecJSON(experiments, nil, names)
-	assert.JSONEq(t, `{"feature1":["A","B"],"style":["concise","detailed"]}`, got, "JSON spec should match expected structure")
+func testExperiment(name string, variants ...string) experimentsslice.Config {
+	return experimentsslice.Config{Experiments: map[string]*ExperimentConfig{name: {Variants: variants}}}
 }
 
 func TestBuildExperimentSpecJSONWithConfigs(t *testing.T) {
-	experiments := map[string][]string{
-		"style": {"concise", "detailed"},
-	}
-
 	configs := map[string]*ExperimentConfig{
 		"style": {
 			Variants:    []string{"concise", "detailed"},
@@ -61,8 +36,7 @@ func TestBuildExperimentSpecJSONWithConfigs(t *testing.T) {
 			EndDate:     "2026-12-31",
 		},
 	}
-	names := []string{"style"}
-	got := buildExperimentSpecJSON(experiments, configs, names)
+	got := buildExperimentSpecJSON(configs)
 	// Full config object should be embedded.
 	assert.Contains(t, got, `"variants"`, "should include variants key")
 	assert.Contains(t, got, `"weight"`, "should include weight key")
@@ -72,17 +46,16 @@ func TestBuildExperimentSpecJSONWithConfigs(t *testing.T) {
 }
 
 func TestBuildExperimentSpecJSONWithContinualConfig(t *testing.T) {
-	experiments := map[string][]string{"optimization": {"control", "candidate"}}
 	configs := map[string]*ExperimentConfig{
 		"optimization": {
-			Variants: experiments["optimization"],
+			Variants: []string{"control", "candidate"},
 			Continual: &ContinualExperimentConfig{
 				Seed: "stable-seed",
 				Ramp: []int{10, 25, 50},
 			},
 		},
 	}
-	got := buildExperimentSpecJSON(experiments, configs, []string{"optimization"})
+	got := buildExperimentSpecJSON(configs)
 	assert.JSONEq(t, `{"optimization":{"variants":["control","candidate"],"continual":{"seed":"stable-seed","ramp":[10,25,50]}}}`, got)
 }
 
@@ -100,11 +73,7 @@ func TestValidateContinualRamp(t *testing.T) {
 }
 
 func TestBuildExperimentSpecJSONEscaping(t *testing.T) {
-	experiments := map[string][]string{
-		`quote"test`: {`val"1`, `val\2`},
-	}
-	names := []string{`quote"test`}
-	got := buildExperimentSpecJSON(experiments, nil, names)
+	got := buildExperimentSpecJSON(testExperiment(`quote"test`, `val"1`, `val\2`).Experiments)
 	assert.Contains(t, got, `\"`, "double quotes should be escaped in JSON")
 }
 
@@ -121,10 +90,7 @@ func TestGenerateExperimentSteps_Generated(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
 		WorkflowID: "my-workflow",
-		Experiments: map[string][]string{
-			"feature1": {"A", "B"},
-		},
-		// Default storage is repo; no ExperimentsStorage means repo.
+		Slices:     FeatureSlices{Experiments: testExperiment("feature1", "A", "B")},
 	}
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
@@ -147,10 +113,10 @@ func TestGenerateExperimentSteps_CacheStorage(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
 		WorkflowID: "my-workflow",
-		Experiments: map[string][]string{
-			"feature1": {"A", "B"},
-		},
-		ExperimentsStorage: ExperimentsStorageCache,
+		Slices: FeatureSlices{Experiments: experimentsslice.Config{
+			Storage:     experimentsslice.StorageCache,
+			Experiments: map[string]*ExperimentConfig{"feature1": {Variants: []string{"A", "B"}}},
+		}},
 	}
 	steps := c.generateExperimentSteps(data)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
@@ -171,16 +137,19 @@ func TestGenerateExperimentSteps_CacheStorage(t *testing.T) {
 
 func TestGenerateExperimentSteps_SpecJSON(t *testing.T) {
 	c := &Compiler{}
+	cfg, err := experimentsslice.Decode(map[string]any{
+		"style":  []any{"concise", "detailed"},
+		"format": map[string]any{"variants": []any{"text", "json"}, "weight": []any{70, 30}},
+	})
+	require.NoError(t, err)
 	data := &WorkflowData{
 		FrontmatterHash: "frontmatter-hash",
 		BodyHash:        "body-hash",
-		Experiments: map[string][]string{
-			"style": {"concise", "detailed"},
-		},
+		Slices:          FeatureSlices{Experiments: cfg},
 	}
 	steps := c.generateExperimentSteps(data)
 	joined := strings.Join(steps, "")
-	assert.Contains(t, joined, `{"style":["concise","detailed"]}`, "spec JSON should be embedded in the step")
+	assert.Contains(t, joined, `{"format":{"variants":["text","json"],"weight":[70,30]},"style":{"variants":["concise","detailed"]}}`, "emit both forms as sorted, full configs")
 	assert.Contains(t, joined, "GH_AW_HARNESS_VERSION: frontmatter-hash:body-hash", "assignment should use the compiled workflow hashes")
 }
 
@@ -194,9 +163,7 @@ func TestExperimentHarnessVersionUsesAvailableCompiledHashes(t *testing.T) {
 func TestGenerateExperimentSteps_SingleQuoteEscaping(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
-		Experiments: map[string][]string{
-			"variant": {"Bob's choice", "Alice's choice"},
-		},
+		Slices: FeatureSlices{Experiments: testExperiment("variant", "Bob's choice", "Alice's choice")},
 	}
 	steps := c.generateExperimentSteps(data)
 	joined := strings.Join(steps, "")
@@ -262,8 +229,8 @@ func TestWriteSubagentModelDeclarationsExperimentExpressions(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{
-				Experiments: map[string][]string{"subagent_model": {"small", "large"}},
 				Slices: FeatureSlices{
+					Experiments: testExperiment("subagent_model", "small", "large"),
 					ModelPolicy: modelpolicy.Resolved{
 						Aliases: map[string][]string{"small": {"copilot/gpt-5-mini"}, "large": {"copilot/gpt-5.4"}},
 					},
@@ -533,16 +500,18 @@ func TestBuildExperimentArtifactDownloadStep_Empty(t *testing.T) {
 	steps := buildExperimentArtifactDownloadSteps(&WorkflowData{WorkflowID: "test-wf"}, getActionPin)
 	assert.Empty(t, steps, "no steps when experiments is nil")
 
-	steps = buildExperimentArtifactDownloadSteps(&WorkflowData{WorkflowID: "test-wf", Experiments: map[string][]string{}}, getActionPin)
+	data := &WorkflowData{WorkflowID: "test-wf"}
+	data.Slices.Experiments.Experiments = map[string]*ExperimentConfig{}
+	steps = buildExperimentArtifactDownloadSteps(data, getActionPin)
 	assert.Empty(t, steps, "no steps when experiments is empty")
 }
 
 func TestBuildExperimentArtifactDownloadStep_Generated(t *testing.T) {
 	// workflow_call trigger: artifact name uses the runtime prefix expression.
 	data := &WorkflowData{
-		WorkflowID:  "my-wf",
-		Experiments: map[string][]string{"caveman": {"yes", "no"}},
-		On:          "workflow_call:",
+		WorkflowID: "my-wf",
+		Slices:     FeatureSlices{Experiments: testExperiment("caveman", "yes", "no")},
+		On:         "workflow_call:",
 	}
 	steps := buildExperimentArtifactDownloadSteps(data, getActionPin)
 	require.NotEmpty(t, steps, "steps should be generated when experiments are declared")
@@ -557,8 +526,8 @@ func TestBuildExperimentArtifactDownloadStep_Generated(t *testing.T) {
 func TestBuildExperimentArtifactDownloadStep_NoPrefix(t *testing.T) {
 	// Non-workflow_call workflows use the sanitized workflow ID as prefix.
 	data := &WorkflowData{
-		WorkflowID:  "smoke-copilot",
-		Experiments: map[string][]string{"style": {"A", "B"}},
+		WorkflowID: "smoke-copilot",
+		Slices:     FeatureSlices{Experiments: testExperiment("style", "A", "B")},
 	}
 	steps := buildExperimentArtifactDownloadSteps(data, getActionPin)
 	require.NotEmpty(t, steps, "steps should be generated")
@@ -569,21 +538,18 @@ func TestBuildExperimentArtifactDownloadStep_NoPrefix(t *testing.T) {
 	assert.NotContains(t, joined, "          merge-multiple: true\n", "single-artifact downloads should not merge multiple matches")
 }
 
-// ── generateExperimentSteps with ExperimentConfigs ────────────────────────
+// ── generateExperimentSteps with metadata ────────────────────────
 
 func TestGenerateExperimentSteps_WithConfigs(t *testing.T) {
 	c := &Compiler{}
 	data := &WorkflowData{
-		Experiments: map[string][]string{
-			"style": {"concise", "detailed"},
-		},
-		ExperimentConfigs: map[string]*ExperimentConfig{
+		Slices: FeatureSlices{Experiments: experimentsslice.Config{Experiments: map[string]*ExperimentConfig{
 			"style": {
 				Variants:  []string{"concise", "detailed"},
 				Weight:    []int{70, 30},
 				StartDate: "2026-01-01",
 			},
-		},
+		}}},
 	}
 	steps := c.generateExperimentSteps(data)
 	joined := strings.Join(steps, "")
