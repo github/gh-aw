@@ -106,8 +106,15 @@ import-schema:
     identity. The trusted read host exchanges the run's GitHub OIDC token for a
     short-lived https://search.azure.com/.default token and never reads
     reader-secret, so no stored token needs renewal. The compiled agent job then
-    requests id-token: write. Select one server, not both. No GitHub App route,
-    API-key fallback or second source-authorization credential is configured.
+    requests id-token: write; the compiler excludes the OIDC request variables
+    from the AWF agent container, keeping them in the trusted host-side broker.
+    Select one server, not both; the compiler rejects selecting both. Adding the
+    federated credential changes the imported frontmatter hash, so consumers
+    must recompile and review their lock even when retaining knowledge-base.
+    The stored-token route's tool, endpoint and reader-secret wiring are
+    unchanged; existing locks are not guaranteed to pass the stale check.
+    No GitHub App route, API-key fallback or second source-authorization
+    credential is configured.
     Neither route falls back on authorization denial; stop instead.
   </authentication>
   <endpoints>

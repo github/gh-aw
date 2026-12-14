@@ -95,7 +95,35 @@ func TestAzureFoundryIQFederatedSelection(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, output, "id-token: write")
 	require.Contains(t, output, "https://search.azure.com/.default")
+	require.Contains(t, output, "name: Start connector Azure OIDC broker azure-foundry-iq/federated-reader")
+	require.Contains(t, output, `GH_AW_AZURE_SCOPE: "https://search.azure.com/.default"`)
+	require.Contains(t, output, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_URL")
+	require.Contains(t, output, "--exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN")
 	require.NotContains(t, output, "FOUNDRY_IQ_SEARCH_ACCESS_TOKEN")
+}
+
+func TestAzureFoundryIQRejectsBothServers(t *testing.T) {
+	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, func(consumer, _ map[string]any) {
+		consumer["tools"].(map[string]any)["azure-foundry-iq"] = map[string]any{
+			"knowledge-base":           []any{"knowledge_base_retrieve"},
+			"knowledge-base-federated": []any{"knowledge_base_retrieve"},
+		}
+	})
+	_, err := compiler.ParseWorkflowFile(path)
+	require.ErrorContains(t, err, "select either knowledge-base or knowledge-base-federated, not both")
+}
+
+func TestAzureFoundryIQStoredTokenCompatibility(t *testing.T) {
+	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, nil)
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-foundry-iq"]
+	require.Equal(t, []string{"knowledge-base__knowledge_base_retrieve"}, config.Agent.ToolNames())
+	require.Equal(t, []string{"FOUNDRY_IQ_SEARCH_ACCESS_TOKEN"}, config.Agent.Secrets())
+	require.Equal(t, []string{"https://example-search.search.windows.net"}, config.Agent.Origins())
+	output, err := compiler.CompileToYAML(data, path)
+	require.NoError(t, err)
+	require.NotContains(t, output, "Start connector Azure OIDC broker azure-foundry-iq/")
 }
 
 func TestAzureFoundryIQInvalidCallsBeforeCredentials(t *testing.T) {
@@ -253,6 +281,32 @@ func TestAzureFoundryIQBundledNodeRuntime(t *testing.T) {
 
 	command.Env = []string{}
 	command.Stdin = strings.NewReader(string(input))
+	output, err := command.CombinedOutput()
+	require.NoError(t, err, "%s", output)
+}
+
+func TestAzureFoundryIQFederatedBundledNodeRuntime(t *testing.T) {
+	compiler, path := prepareConnectorScenario(t, azureFoundryIQCompilerScenario, false, func(consumer, _ map[string]any) {
+		consumer["tools"].(map[string]any)["azure-foundry-iq"] = map[string]any{"knowledge-base-federated": []any{"knowledge_base_retrieve"}}
+	})
+	data, err := compiler.ParseWorkflowFile(path)
+	require.NoError(t, err)
+	config := data.Connectors.Resolved["azure-foundry-iq"]
+	encoded, err := config.Agent.Encode()
+	require.NoError(t, err)
+	env, err := connectorEnv(config.Agent, config)
+	require.NoError(t, err)
+	socketKey := connectorAzureSocketPrefix + connectorAppSecret(config.Alias, "federated-reader")
+	require.Contains(t, env, socketKey)
+	payload, err := json.Marshal(map[string]any{
+		"plan": encoded, "question": foundryIQQuestion, "endpoint": foundryIQEndpoint, "socketKey": socketKey,
+	})
+	require.NoError(t, err)
+	runtime, err := filepath.Abs("../../actions/setup/js/connector_runtime.cjs")
+	require.NoError(t, err)
+	command := nodejstest.Command(t, nodejstest.Fixture(t, "azure_foundry_iq_connector_azure_foundry_iq_federated_bundled_node_runtime.cjs"), runtime)
+	command.Env = []string{}
+	command.Stdin = strings.NewReader(string(payload))
 	output, err := command.CombinedOutput()
 	require.NoError(t, err, "%s", output)
 }

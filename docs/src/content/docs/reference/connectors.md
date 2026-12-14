@@ -1288,9 +1288,15 @@ short-lived Entra token and never reads `FOUNDRY_IQ_SEARCH_ACCESS_TOKEN`. Give t
 application or user-assigned managed identity **Search Index Data Reader** and a federated
 credential for the approved repository branch or environment. Its tenant and client IDs default
 to the `FOUNDRY_IQ_TENANT_ID` and `FOUNDRY_IQ_CLIENT_ID` variables; override them with the
-`azure-tenant-id` and `azure-client-id` inputs. The agent job then requests `id-token: write`.
-Select one server; neither falls back to the other on denial. Neither adds delegated
-source-authorization headers.
+`azure-tenant-id` and `azure-client-id` inputs. The agent job then requests `id-token: write`;
+the compiler excludes OIDC request variables from the AWF agent container. Select one server;
+the compiler rejects selecting both, and neither falls back to the other on denial. Neither
+adds delegated source-authorization headers.
+
+Updating the connector changes its imported frontmatter hash, so recompile and review existing
+workflow locks even when retaining `knowledge-base`. The stored-token reader's tool, endpoint
+and `reader-secret` wiring remain unchanged, but existing locks are not guaranteed to pass the
+stale check.
 
 The selected knowledge base controls source/model access and retrieval behavior.
 Returned grounding text is untrusted and may contain private document content.
