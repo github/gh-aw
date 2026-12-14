@@ -1,6 +1,6 @@
 # Track cross-workflow reads with a per-compile recorder
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88687](https://github.com/github/gh-aw/pull/88687)
@@ -8,7 +8,7 @@
 
 ## Context
 
-Parallel directory compilation defers `.lock.yml` writes until all workers finish, so no workflow reads a half-written file. A small set of workflows still inspects other local workflows or generated lock files: `call-workflow`, `dispatch-workflow`, `request-continuation` (declared directly or through imports), work-queue target validation, and local runtime imports that target a `.lock.yml`. These lookups prefer the target's `.lock.yml` when it exists.
+The planned parallel directory compiler will defer `.lock.yml` writes until all workers finish, so no workflow reads a half-written file. A small set of workflows still inspects other local workflows or generated lock files: `call-workflow`, `dispatch-workflow`, `request-continuation` (declared directly or through imports), work-queue target validation, and local runtime imports that target a `.lock.yml`. Workflow target lookups prefer the target's `.lock.yml` when it exists.
 
 If an earlier workflow in the same batch changes a lock file, a parallel compile can produce different output for these workflows than a serial compile. Exact serial parity needs a race-free signal that identifies which workflows performed such a lookup. The signal must also cover lookups that failed validation or hit a missing or stale lock file.
 
@@ -50,4 +50,4 @@ Record local workflow lookups in an explicit recorder that each `Compiler` owns 
 - Correctness depends on the reset in `resetForParse` and `resetForCompile`. A new compile entry point that skips the reset could leak a stale flag. `TestCrossWorkflowReadsReset` covers the current entry points.
 - `ReadOtherWorkflow()` reports only the most recent compile. Callers must read it before the next compile starts.
 
-*Drafted by the Design Decision Gate for review by the PR author.*
+*Drafted by the Design Decision Gate and reviewed by the PR author.*
