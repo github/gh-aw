@@ -654,7 +654,7 @@ var experimentalFeatureChecks = []struct {
 	{"gateway-dispatch-code-scanning-alert", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "code_scanning_alert") }},
 	{"gateway-dispatch-dependabot-alerts", func(w *WorkflowData) bool { return hasWebhookSubscriptionEvent(w, "dependabot_alert") }},
 	{"graders", func(w *WorkflowData) bool {
-		return w.RawFrontmatter["graders"] != nil && w.Graders != nil && w.Graders.HasGraders()
+		return w.Slices.Graders.MainConfigured && w.Slices.Graders.HasGraders()
 	}},
 	{"merge-pull-request", func(w *WorkflowData) bool { return w.SafeOutputs != nil && w.SafeOutputs.MergePullRequest != nil }},
 	{"create-issue-artifact", func(w *WorkflowData) bool { return w.SafeOutputs != nil && w.SafeOutputs.CreateIssueArtifact != nil }},
