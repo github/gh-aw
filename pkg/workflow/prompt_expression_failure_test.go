@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+
 	"github.com/github/gh-aw/pkg/nodejs"
 	"github.com/github/gh-aw/pkg/nodejs/nodejstest"
 	"github.com/github/gh-aw/pkg/parser"
@@ -116,7 +118,9 @@ func TestGeneratedPromptEvaluatesRunMetadata(t *testing.T) {
 				data := &WorkflowData{
 					MainWorkflowMarkdown: markdown, MarkdownContent: markdown,
 					InlinedImports: mode == "inlined-imports",
-					Experiments:    map[string][]string{"reasoning_depth": {"single_pass", "iterative"}},
+					Slices: FeatureSlices{Experiments: experiments.Config{Experiments: map[string]*ExperimentConfig{
+						"reasoning_depth": {Variants: []string{"single_pass", "iterative"}},
+					}}},
 				}
 				compiler := NewCompiler()
 				compiler.inlinePrompt = mode == "inline"

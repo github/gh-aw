@@ -183,8 +183,8 @@ func (c *Compiler) enrichExpressionMappings(data *WorkflowData, expressionMappin
 			expressionMappings = append(expressionMappings, runtimeImportExprMappings...)
 		}
 	}
-	if len(data.Experiments) > 0 {
-		experimentMappings := ExperimentExpressionMappings(data.Experiments)
+	if len(data.Slices.Experiments.Experiments) > 0 {
+		experimentMappings := ExperimentExpressionMappings(data.Slices.Experiments.Variants())
 		compilerYamlPromptLog.Printf("Adding %d experiment expression mapping(s)", len(experimentMappings))
 		expressionMappings = append(expressionMappings, experimentMappings...)
 	}

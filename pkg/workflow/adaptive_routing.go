@@ -87,7 +87,7 @@ func adaptiveRoutingIneligibilityWithCache(data *WorkflowData, cache *ActionCach
 	if isWorkQueueWorker(data) {
 		return "work-queue workers are not supported"
 	}
-	if len(data.Experiments) > 0 {
+	if len(data.Slices.Experiments.Experiments) > 0 {
 		return "workflows that run experiments are not supported"
 	}
 	if hasWorkflowCallTrigger(data.On) {

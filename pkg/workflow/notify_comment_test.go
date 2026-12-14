@@ -1995,7 +1995,7 @@ func TestConclusionJobIncludesExperimentsInUsageArtifact(t *testing.T) {
 		WorkflowID:  "my-workflow",
 		On:          "issues",
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
-		Experiments: map[string][]string{"style": {"concise", "detailed"}},
+		Slices:      FeatureSlices{Experiments: testExperiment("style", "concise", "detailed")},
 	}
 
 	job, err := compiler.buildConclusionJob(workflowData, string(constants.AgentJobName), []string{})

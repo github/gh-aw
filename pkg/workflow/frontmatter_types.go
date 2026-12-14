@@ -34,8 +34,7 @@ type RuntimesConfig struct {
 	Ruby    *RuntimeConfig `json:"ruby,omitempty"`    // Ruby runtime
 }
 
-// Compatibility type aliases for experiment metadata owned by pkg/workflow/feature/experiments
-// until 02n switches downstream compiler and CLI readers directly onto the slice.
+// Experiment metadata types shared with CLI consumers.
 type (
 	GuardrailMetric           = experiments.GuardrailMetric
 	ContinualExperimentConfig = experiments.ContinualConfig
@@ -95,14 +94,4 @@ type FrontmatterConfig struct {
 
 	// Metadata
 	Metadata map[string]string `json:"metadata,omitempty"` // Custom metadata key-value pairs
-
-	// A/B testing experiments: maps experiment name to either a bare variant array or an
-	// object-form ExperimentConfig.  Typed as map[string]any so JSON unmarshaling succeeds
-	// for both the legacy bare-array form and the new object form; use ExperimentConfigs for
-	// typed access (populated via pkg/workflow/feature/experiments.Decode).
-	Experiments map[string]any `json:"experiments,omitempty"`
-
-	// ExperimentConfigs holds the fully-typed experiment metadata, populated alongside
-	// Experiments during frontmatter parsing.  Keys match those of Experiments.
-	ExperimentConfigs map[string]*ExperimentConfig `json:"-"`
 }

@@ -328,10 +328,11 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 		provider = claudeCodexSubagentProvider(data, engineID)
 	}
 	routedRoles := routedInlineSubAgentRolesWithCache(data, cache)
+	variants := data.Slices.Experiments.Variants()
 	for _, agent := range data.SubAgentModels {
-		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, data.Experiments)
+		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, variants)
 		if inActivation {
-			model = RewriteActivationOutputsToLocalStepOutputs(model, data.Experiments)
+			model = RewriteActivationOutputsToLocalStepOutputs(model, variants)
 		}
 		name := agent.Name
 		if role, ok := routedRoles[agent.Name]; ok && role != "" {

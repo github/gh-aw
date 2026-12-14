@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
 )
 
 // compiler_activation_permissions contains activation permission calculation and app-token minting gates.
@@ -128,7 +130,7 @@ func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext
 	}
 	// Preserve existing activation permissions outside broker mode. Broker previews
 	// use only the local picker and must not receive broker OIDC credentials.
-	if ctx.data.ExperimentsStorage != ExperimentsStorageBroker || usesExperimentsBroker(ctx.data) || ctx.data.Slices.RunGating.Admission || usesTokenBrokerSafeOutputs(ctx.data) {
+	if ctx.data.Slices.Experiments.EffectiveStorage() != experiments.StorageBroker || usesExperimentsBroker(ctx.data) || ctx.data.Slices.RunGating.Admission || usesTokenBrokerSafeOutputs(ctx.data) {
 		permsMap[PermissionIdToken] = PermissionWrite
 	}
 	if workQueueRequiresAssignment(ctx.data) {
