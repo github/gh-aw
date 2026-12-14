@@ -148,9 +148,17 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 	if err := c.resolveSecretMasking(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
-	if err := c.resolveDailyAICredits(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+	dailyAICredits, err := resolveImportedSectionValue(
+		ctx.frontmatter.Frontmatter,
+		ctx.engineSetup.importsResult,
+		dailyaicredits.FieldName,
+		dailyaicredits.Decode,
+		dailyaicredits.Resolve,
+	)
+	if err != nil {
 		return err
 	}
+	ctx.workflowData.Slices.DailyAICredits = dailyAICredits
 	if err := c.resolveSkipIfDecision(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.agenticEngine); err != nil {
 		return err
 	}
