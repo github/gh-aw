@@ -651,11 +651,13 @@ func TestActivationCrossRepoGuidanceStepRequiresResolveHostRepo(t *testing.T) {
 
 			workflowData := &WorkflowData{
 				Name:            "Test Workflow",
-				Slices:          FeatureSlices{Commands: commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}}},
 				MarkdownContent: "# Test\n\nContent",
 				On: `"on":
   workflow_call:`,
-				Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports}},
+				Slices: FeatureSlices{
+					Commands:       commands.Config{Slash: commands.SlashConfig{Names: []string{"echo", "test"}}},
+					WorkflowPolicy: workflowpolicy.Resolved{InlinedImports: tt.inlinedImports},
+				},
 			}
 
 			job, err := compiler.buildActivationJob(workflowData, false, "", "test.lock.yml")
