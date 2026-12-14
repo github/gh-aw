@@ -98,7 +98,9 @@ func generateAWFInstallationStepForWorkflow(version string, workflowData *Workfl
 	if hasCloudHypervisorEnclaves(workflowData) && agentConfig != nil && agentConfig.Command == "" {
 		// Enclave VMs require a privileged host AWF, installed on sudo's secure_path.
 		// This does not change the primary agent's Docker runtime profile.
-		return generateAWFInstallationStep(version, nil)
+		privileged := *agentConfig
+		privileged.Runtime = AgentRuntimeCloudHypervisor
+		return generateAWFInstallationStep(version, &privileged)
 	}
 	steps := generateAWFInstallationStep(version, agentConfig)
 	if enclavesEnabled(workflowData) && !hasCloudHypervisorEnclaves(workflowData) && !isCloudHypervisorRuntime(workflowData) &&

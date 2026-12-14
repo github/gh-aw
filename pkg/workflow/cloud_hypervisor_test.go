@@ -71,10 +71,13 @@ func TestMicroVMRunnerGuard(t *testing.T) {
 	enclave.RunsOn = "runs-on: self-hosted"
 	for _, pin := range []string{"v0.29.26", "v0.29.29", "latest", "v0.30.0-rc.1"} {
 		enclave.Slices.Sandbox.Agent.Version = pin
-		require.ErrorContains(t, validateCloudHypervisorEnclaves(enclave), "newer than v0.29.29")
+		err := validateCloudHypervisorEnclaves(enclave)
+		require.ErrorContains(t, err, "self-hosted cloud-hypervisor enclaves require sandbox.agent.runtime: cloud-hypervisor")
+		require.ErrorContains(t, err, "newer than v0.29.29")
 		guard := strings.Join(generateMicroVMRunnerGuard(enclave), "\n")
 		assert.Contains(t, guard, "if: runner.environment != 'github-hosted'")
 		assert.Contains(t, guard, "exit 1")
+		assert.Contains(t, guard, selfHostedEnclaveRequirement)
 	}
 	enclave.Slices.Sandbox.Agent.Version = "v0.30.0"
 	require.NoError(t, validateCloudHypervisorEnclaves(enclave))
@@ -82,6 +85,21 @@ func TestMicroVMRunnerGuard(t *testing.T) {
 	enclave.Slices.Sandbox.Agent.Command = "custom-awf"
 	require.ErrorContains(t, validateCloudHypervisorEnclaves(enclave), "sandbox.agent.command")
 	assert.Contains(t, strings.Join(generateMicroVMRunnerGuard(enclave), "\n"), "exit 1")
+}
+
+func TestCloudHypervisorEnclaveInstallerPreservesChecksums(t *testing.T) {
+	for _, runtime := range []AgentRuntime{AgentRuntimeDocker, AgentRuntimeCloudHypervisor} {
+		t.Run(string(runtime), func(t *testing.T) {
+			data := cloudHypervisorEnclaveWorkflowData(true, false)
+			agent := data.Slices.Sandbox.Agent
+			agent.Runtime = runtime
+			agent.ChecksumsSHA256 = strings.Repeat("a", 64)
+			step := strings.Join(generateAWFInstallationStepForWorkflow("v0.30.0", data), "\n")
+			assert.Contains(t, step, `install_awf_binary.sh" v0.30.0 --checksums-sha256 `+agent.ChecksumsSHA256)
+			assert.NotContains(t, step, "--rootless")
+			assert.Equal(t, runtime, agent.Runtime)
+		})
+	}
 }
 
 func TestCompileSelfHostedCloudHypervisorServer(t *testing.T) {
@@ -136,6 +154,87 @@ func TestCloudHypervisorRunnerScripts(t *testing.T) {
 			require.Error(t, err)
 		}
 		assert.Contains(t, string(out), tc.want)
+	}
+}
+
+func TestCloudHypervisorSelfHostedPreflight(t *testing.T) {
+	script, err := os.ReadFile("../../actions/setup/sh/cloud_hypervisor_host_preflight.sh")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name, env, value, want string
+		fixture                string
+	}{
+		{name: "eligible", want: "runner is eligible"},
+		{name: "not actions", env: "GITHUB_ACTIONS", value: "false", want: "not in a container"},
+		{name: "docker container", fixture: "dockerenv", want: "not in a container"},
+		{name: "containerenv", fixture: "containerenv", want: "not in a container"},
+		{name: "arc", env: "KUBERNETES_SERVICE_HOST", value: "10.0.0.1", want: "not in a container"},
+		{name: "sudo", env: "FIXTURE_SUDO_FAIL", value: "1", want: "non-interactive sudo and Docker Compose"},
+		{name: "compose", env: "FIXTURE_COMPOSE_FAIL", value: "1", want: "non-interactive sudo and Docker Compose"},
+		{name: "tun", fixture: "missing-tun", want: "requires TUN, writable cgroup v2 and Landlock"},
+		{name: "cgroup controllers", fixture: "missing-controllers", want: "usable cgroup v2 hierarchy"},
+		{name: "cgroup writable", env: "FIXTURE_CGROUP_FAIL", value: "1", want: "requires TUN, writable cgroup v2 and Landlock"},
+		{name: "landlock", fixture: "missing-landlock", want: "requires TUN, writable cgroup v2 and Landlock"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			bin := filepath.Join(root, "bin")
+			cgroup := filepath.Join(root, "cgroup")
+			require.NoError(t, os.MkdirAll(bin, 0o755))
+			require.NoError(t, os.MkdirAll(cgroup, 0o755))
+			if tc.fixture != "missing-controllers" {
+				require.NoError(t, os.WriteFile(filepath.Join(cgroup, "cgroup.controllers"), []byte("cpu memory pids\n"), 0o644))
+			}
+			lsm := filepath.Join(root, "lsm")
+			if tc.fixture != "missing-landlock" {
+				require.NoError(t, os.WriteFile(lsm, []byte("landlock\n"), 0o644))
+			}
+			if tc.fixture == "dockerenv" || tc.fixture == "containerenv" {
+				require.NoError(t, os.WriteFile(filepath.Join(root, tc.fixture), nil, 0o644))
+			}
+			for name, content := range map[string]string{
+				"gh":    "#!/bin/bash\nexit 0\n",
+				"rsync": "#!/bin/bash\nexit 0\n",
+				"docker": `#!/bin/bash
+if [[ "$1" == compose && "${FIXTURE_COMPOSE_FAIL:-}" == 1 ]]; then exit 1; fi
+exit 0
+`,
+				"sudo": `#!/bin/bash
+[[ "${FIXTURE_SUDO_FAIL:-}" != 1 ]] || exit 1
+[[ "$1" == -n ]] && shift
+if [[ "$1" == test && "$2" == -w && "${FIXTURE_CGROUP_FAIL:-}" == 1 ]]; then exit 1; fi
+exec "$@"
+`,
+			} {
+				require.NoError(t, os.WriteFile(filepath.Join(bin, name), []byte(content), 0o755))
+			}
+			tun := "/dev/null"
+			if tc.fixture == "missing-tun" {
+				tun = filepath.Join(root, "missing-tun")
+			}
+			fixtureScript := strings.NewReplacer(
+				"/dev/kvm", "/dev/null",
+				"/dev/net/tun", tun,
+				"/sys/fs/cgroup", cgroup,
+				"/sys/kernel/security/lsm", lsm,
+				"/.dockerenv", filepath.Join(root, "dockerenv"),
+				"/run/.containerenv", filepath.Join(root, "containerenv"),
+			).Replace(string(script))
+			cmd := exec.Command("bash")
+			cmd.Stdin = strings.NewReader(fixtureScript)
+			cmd.Env = []string{"PATH=" + bin + ":/usr/bin:/bin", "RUNNER_ENVIRONMENT=self-hosted", "RUNNER_OS=Linux", "RUNNER_ARCH=X64", "GITHUB_ACTIONS=true"}
+			if tc.env != "" {
+				cmd.Env = append(cmd.Env, tc.env+"="+tc.value)
+			}
+			out, err := cmd.CombinedOutput()
+			if tc.name == "eligible" {
+				require.NoError(t, err, "%s", out)
+			} else {
+				require.Error(t, err, "%s", out)
+			}
+			assert.Contains(t, string(out), tc.want)
+		})
 	}
 }
 
