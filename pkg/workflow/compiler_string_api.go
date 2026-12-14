@@ -33,7 +33,6 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 
 	lockFile := stringutil.MarkdownToLockFile(markdownPath)
 
-	syncSkillsFromCompatibilityFields(workflowData)
 	if err := c.validateWorkflowData(workflowData, markdownPath); err != nil {
 		return "", err
 	}

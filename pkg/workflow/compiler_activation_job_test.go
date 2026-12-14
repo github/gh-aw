@@ -1144,12 +1144,10 @@ func TestGenerateCheckoutGitHubFolderForActivation_LocalSkillSparseCheckout(t *t
 		Triggers: TriggerSummary{YAML: `"on":
   issues:
     types: [opened]`},
-		SkillReferences: []SkillReference{
-			{Skill: "skills/rig"},
-			{Skill: "./skills/another"},
-			{Skill: ".github/skills/infra"},
-			{Skill: "githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6"},
-		},
+		Slices: testSkillSlices(
+			"skills/rig", "./skills/another", ".github/skills/infra",
+			"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
+		),
 	}
 
 	steps := c.generateCheckoutGitHubFolderForActivation(data, false)
@@ -1162,15 +1160,11 @@ func TestGenerateCheckoutGitHubFolderForActivation_LocalSkillSparseCheckout(t *t
 
 func TestLocalSkillSparseCheckoutTopLevelDirs(t *testing.T) {
 	data := &WorkflowData{
-		SkillReferences: []SkillReference{
-			{Skill: "skills/rig"},
-			{Skill: "./skills/another"},
-			{Skill: ".github/skills/infra"},
-			{Skill: "team-skills"},
-			{Skill: "skills/../bad"},
-			{Skill: "../outside"},
-			{Skill: "githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6"},
-		},
+		Slices: testSkillSlices(
+			"skills/rig", "./skills/another", ".github/skills/infra",
+			"team-skills", "skills/../bad", "../outside",
+			"githubnext/skills@1f181b37d3fe5862ab590648f25a292e345b5de6",
+		),
 	}
 
 	assert.Equal(t, []string{"skills", ".github", "team-skills"}, localSkillSparseCheckoutTopLevelDirs(data))

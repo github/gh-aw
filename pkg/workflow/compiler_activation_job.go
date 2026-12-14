@@ -12,6 +12,7 @@ import (
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/typeutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/skills"
 	"github.com/goccy/go-yaml"
 )
 
@@ -519,32 +520,19 @@ func onSectionHasAnyTrigger(onSection string, triggers ...string) bool {
 }
 
 func localSkillSparseCheckoutTopLevelDirs(data *WorkflowData) []string {
-	if data == nil {
-		return nil
-	}
-	refs := append([]SkillReference(nil), data.SkillReferences...)
-	if len(refs) == 0 && len(data.Skills) > 0 {
-		refs = make([]SkillReference, 0, len(data.Skills))
-		for _, skill := range data.Skills {
-			skill = strings.TrimSpace(skill)
-			if skill == "" {
-				continue
-			}
-			refs = append(refs, SkillReference{Skill: skill})
-		}
-	}
-	if len(refs) == 0 {
+	if data == nil || !data.Slices.Skills.Enabled() {
 		return nil
 	}
 
+	refs := data.Slices.Skills.References
 	seen := map[string]struct{}{}
 	result := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		spec := strings.TrimSpace(ref.Skill)
-		if !parseSkillRefSpec(spec).isLocal {
+		parsed := skills.ParseSpec(ref.Skill)
+		if !parsed.IsLocal {
 			continue
 		}
-		normalized := strings.TrimPrefix(strings.ReplaceAll(spec, "\\", "/"), "./")
+		normalized := strings.TrimPrefix(strings.ReplaceAll(parsed.Trimmed, "\\", "/"), "./")
 		if normalized == "" {
 			continue
 		}

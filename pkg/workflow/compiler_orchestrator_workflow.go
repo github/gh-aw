@@ -148,7 +148,7 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	if err != nil {
 		return c.formatToolsProcessingError(ctx.cleanPath, err)
 	}
-	applySkillsSlice(ctx.workflowData, ctx.skills)
+	ctx.workflowData.Slices.Skills = ctx.skills
 	if err := c.resolveCheckout(ctx.frontmatter.Frontmatter, ctx.workflowData, engineSetup.importsResult); err != nil {
 		var fcErr *frontmatterConfigError
 		if errors.As(err, &fcErr) {

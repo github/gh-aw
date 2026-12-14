@@ -463,9 +463,7 @@ func TestActivationStepsAddSkillInstallSteps(t *testing.T) {
 	t.Run("adds skill install steps", func(t *testing.T) {
 		ctx := newActivationStepsTestContext(&WorkflowData{
 			EngineConfig: &EngineConfig{ID: "claude"},
-			Skills: []string{
-				"githubnext/skills@deadbeef",
-			},
+			Slices:       testSkillSlices("githubnext/skills@deadbeef"),
 		})
 
 		compiler.addActivationSkillInstallSteps(ctx)
