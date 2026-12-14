@@ -3,7 +3,6 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -82,6 +81,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 	}
 
 	var servers []string
+	tools := data.effectiveTools()
 	var capabilities EngineCapabilities
 	if data.engineDefinition != nil && data.engineDefinition.Behaviors != nil {
 		capabilities = data.engineDefinition.Behaviors.Capabilities.ToRuntimeCapabilities()
@@ -94,12 +94,12 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 		}
 	}
 
+	visible := data.engineVisibleTools()
 	// User-facing MCP servers require cli-proxy: true.
-	if data.ParsedTools != nil && data.ParsedTools.CLIProxy {
+	if tools.CLIProxy {
 		mcpCLIMountLog.Print("cli-proxy enabled, collecting user-facing CLI server names")
 
-		// Collect user-facing standard MCP tools from the raw Tools map
-		for toolName, toolValue := range data.Tools {
+		for toolName, toolValue := range visible {
 			if toolValue == false {
 				continue
 			}
@@ -109,7 +109,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 			case "playwright":
 				// In CLI mode, playwright is installed as @playwright/cli via npm and is NOT
 				// an MCP server, so it must not appear in the CLI-mounted servers list.
-				if !isPlaywrightCLIMode(data.Tools) {
+				if !isPlaywrightCLIMode(visible) {
 					servers = append(servers, toolName)
 				}
 			case "qmd":
@@ -126,8 +126,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 			}
 		}
 
-		// Also check ParsedTools.Custom for custom MCP servers
-		for name := range data.ParsedTools.Custom {
+		for name := range tools.Custom {
 			if !internalMCPServerNames[name] && !slices.Contains(servers, name) {
 				servers = append(servers, name)
 			}
@@ -140,9 +139,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 		}
 	}
 
-	if data.ParsedTools != nil && data.ParsedTools.CLIProxy &&
-		capabilities.GitHubCLIProxy &&
-		data.Tools["github"] != false && hasGitHubTool(data.ParsedTools) && !isGitHubCLIModeEnabled(data) {
+	if tools.CLIProxy && capabilities.GitHubCLIProxy && hasGitHubTool(tools) && !isGitHubCLIModeEnabled(data) {
 		servers = append(servers, constants.GitHubMCPServerID.String())
 	}
 
@@ -172,16 +169,16 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 	// collection deliberately excludes GitHub: a workflow with cli-proxy: true
 	// and only a GitHub MCP tool would have len(servers)==0 at this point,
 	// causing the block to be skipped and `github` to never be advertised.
-	isCLIMountActive := len(servers) > 0 || (data.ParsedTools != nil && data.ParsedTools.CLIProxy)
+	isCLIMountActive := len(servers) > 0 || tools.CLIProxy
 	if isCLIMountActive && capabilities.AutoMCPCLI {
-		if hasGitHubTool(data.ParsedTools) && !isGitHubCLIModeEnabled(data) && !slices.Contains(servers, constants.GitHubMCPServerID.String()) {
+		if hasGitHubTool(tools) && !isGitHubCLIModeEnabled(data) && !slices.Contains(servers, constants.GitHubMCPServerID.String()) {
 			servers = append(servers, constants.GitHubMCPServerID.String())
 		}
 		if isWorkQueueEnabled(data) && !slices.Contains(servers, "work-queue") {
 			servers = append(servers, "work-queue")
 		}
 
-		for toolName, toolValue := range data.Tools {
+		for toolName, toolValue := range visible {
 			servers = appendCustomMCPServerIfEligible(servers, toolName, toolValue)
 		}
 	}
@@ -196,121 +193,45 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 	return servers
 }
 
-func buildCLIWorkflowDataForMounts(workflowData *WorkflowData, tools map[string]any, safeOutputs *SafeOutputsConfig, mcpScripts *MCPScriptsConfig) *WorkflowData {
-	if workflowData == nil {
-		workflowData = &WorkflowData{}
+func mountedCLICommands(data *WorkflowData, tools map[string]any) []string {
+	commands := getMCPCLIServerNames(data)
+	for i := range commands {
+		commands[i] += ":*"
 	}
-
-	copied := *workflowData
-	if copied.Tools == nil {
-		copied.Tools = tools
+	if isPlaywrightCLIMode(tools) {
+		commands = append(commands, "playwright-cli:*")
 	}
-	if copied.SafeOutputs == nil {
-		copied.SafeOutputs = safeOutputs
+	if isGitHubCLIModeEnabled(data) {
+		commands = append(commands, "gh:*")
 	}
-	if !copied.Slices.MCPScripts.Enabled() && mcpScripts != nil {
-		copied.Slices.MCPScripts = *mcpScripts
-	}
-	if copied.ParsedTools == nil && copied.Tools != nil {
-		copied.ParsedTools = NewTools(copied.Tools)
-	}
-	return &copied
+	return commands
 }
 
-// hasBashRestrictedAllowlist reports true when tools contains an explicit, finite bash
-// command allowlist (not a wildcard). Used to decide whether implicit commands must be
-// injected for auto-allowed tools such as playwright-cli.
-func hasBashRestrictedAllowlist(tools map[string]any) bool {
-	if tools == nil {
-		return false
+func restrictedBashCommands(tools map[string]any) []any {
+	commands, ok := tools["bash"].([]any)
+	if !ok || slices.Contains(commands, any("*")) || slices.Contains(commands, any(":*")) {
+		return nil
 	}
-	bashConfig, hasBash := tools["bash"]
-	if !hasBash {
-		return false
-	}
-	bashCommands, ok := bashConfig.([]any)
-	if !ok || len(bashCommands) == 0 {
-		return false
-	}
-	for _, cmd := range bashCommands {
-		if cmdStr, ok := cmd.(string); ok && (cmdStr == "*" || cmdStr == ":*") {
-			return false
-		}
-	}
-	return true
+	return commands
 }
 
-func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map[string]any { //nolint:largefunc // Existing shell wrapper logic preserves command rewriting order.
+func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map[string]any {
 	if workflowData == nil {
 		return nil
 	}
-	if workflowData.Tools == nil || !hasBashRestrictedAllowlist(workflowData.Tools) {
-		return workflowData.Tools
+	tools := workflowData.engineVisibleTools()
+	bashCommands := restrictedBashCommands(tools)
+	if len(bashCommands) == 0 {
+		return tools
 	}
 
-	servers := getMCPCLIServerNames(buildCLIWorkflowDataForMounts(workflowData, nil, nil, nil))
-	needsPlaywrightCLI := isPlaywrightCLIMode(workflowData.Tools)
-	needsGitHubCLI := isGitHubCLIModeEnabled(workflowData)
-
-	if len(servers) == 0 && !needsPlaywrightCLI && !needsGitHubCLI {
-		return workflowData.Tools
-	}
-
-	bashCommands, ok := workflowData.Tools["bash"].([]any)
-	if !ok || len(bashCommands) == 0 {
-		return workflowData.Tools
-	}
-
-	copiedTools := make(map[string]any, len(workflowData.Tools))
-	// A shallow copy is sufficient because we only replace the top-level "bash"
-	// value with a newly allocated slice and do not mutate nested map/slice values.
-	maps.Copy(copiedTools, workflowData.Tools)
-
-	augmentedBash := append([]any(nil), bashCommands...)
-	for _, server := range servers {
-		command := server + ":*"
-		exists := false
-		for _, allowed := range augmentedBash {
-			if allowedStr, ok := allowed.(string); ok && allowedStr == command {
-				exists = true
-				break
-			}
-		}
-		if !exists {
-			augmentedBash = append(augmentedBash, command)
+	for _, command := range mountedCLICommands(workflowData, tools) {
+		if !slices.Contains(bashCommands, any(command)) {
+			bashCommands = append(bashCommands, command)
 		}
 	}
-
-	// When playwright is configured in CLI mode, playwright-cli must be executable.
-	// Automatically add it to the restricted bash allowlist so the agent can invoke it.
-	// This injection only applies when bash is restricted (explicit allowlist); when bash
-	// is unrestricted (nil or wildcard), playwright-cli is already accessible without
-	// explicit allowlisting.
-	if needsPlaywrightCLI {
-		const playwrightCLICommand = "playwright-cli:*"
-		if !slices.ContainsFunc(augmentedBash, func(v any) bool {
-			s, ok := v.(string)
-			return ok && s == playwrightCLICommand
-		}) {
-			augmentedBash = append(augmentedBash, playwrightCLICommand)
-		}
-	}
-
-	// When GitHub CLI mode is enabled (tools.github.mode: gh-proxy), GitHub access
-	// happens through the pre-authenticated gh binary. Ensure restricted bash
-	// allowlists can invoke it.
-	if needsGitHubCLI {
-		const ghCLICommand = "gh:*"
-		if !slices.ContainsFunc(augmentedBash, func(v any) bool {
-			s, ok := v.(string)
-			return ok && s == ghCLICommand
-		}) {
-			augmentedBash = append(augmentedBash, ghCLICommand)
-		}
-	}
-
-	copiedTools["bash"] = augmentedBash
-	return copiedTools
+	tools["bash"] = bashCommands
+	return tools
 }
 
 // getMCPCLIExcludeFromAgentConfig returns the sorted list of MCP server names that
@@ -319,7 +240,7 @@ func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map
 // Only explicit tools.cli-proxy excludes CLI-mounted servers. Infrastructure
 // wrappers do not otherwise prevent native MCP access.
 func getMCPCLIExcludeFromAgentConfig(data *WorkflowData) []string {
-	if data == nil || data.ParsedTools == nil || !data.ParsedTools.CLIProxy {
+	if data == nil || !data.effectiveTools().CLIProxy {
 		return nil
 	}
 	return getMCPCLIServerNames(data)

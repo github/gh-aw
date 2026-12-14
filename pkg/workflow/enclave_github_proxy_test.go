@@ -79,7 +79,7 @@ func TestEnclaveGitHubMCPGatewayConfiguration(t *testing.T) {
 	assert.Equal(t, []string{"github"}, config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"].Servers)
 
 	generatedServers := make(map[string]struct{})
-	for _, server := range collectMCPServersForManifest(data) {
+	for _, server := range data.manifestInventory() {
 		generatedServers[server.Name] = struct{}{}
 	}
 	for agentID, policy := range config.AgentPolicies {
@@ -119,7 +119,7 @@ func TestDynamicEnclaveRegistersGitHubBackend(t *testing.T) {
 	// The GitHub backend stays registered so mcpg's delegation controller can
 	// issue delegated identities for it, but the primary agent identity must
 	// not gain GitHub MCP access merely because a dynamic enclave is enabled.
-	assert.Contains(t, collectMCPTools(data), "github")
+	assert.Contains(t, data.gatewaySetupServers().names, "github")
 	assert.NotContains(t, config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"].Servers, "github")
 }
 
@@ -147,7 +147,7 @@ func TestGenerateMCPSetupDynamicEnclaveGitHubBackendWithoutPrimaryGitHub(t *test
 	compiler := &Compiler{}
 	engine := NewCopilotEngine()
 	var yaml strings.Builder
-	require.NoError(t, compiler.generateMCPSetup(&yaml, workflowData.Tools, engine, workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, engine, workflowData))
 
 	setup := yaml.String()
 	assert.Contains(t, setup, `ghcr.io/github/gh-aw-mcpg:`+string(constants.DefaultMCPGatewayVersion))

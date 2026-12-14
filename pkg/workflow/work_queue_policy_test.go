@@ -406,9 +406,9 @@ func TestWorkQueueDryRunSuppressesClaudeAllowedToolsWithoutMutatingToolsMap(t *t
 	dryData := compiler.dryRunWorkflowData(data)
 	require.False(t, isWorkQueueEnabled(dryData))
 	require.Equal(t, true, dryData.Tools["work-queue"], "dry-run must suppress via slice rather than mutating Tools[\"work-queue\"]")
-	require.NotContains(t, collectMCPTools(dryData), "work-queue")
+	require.NotContains(t, dryData.gatewaySetupServers().names, "work-queue")
 
-	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(dryData, dryData.Tools, "/tmp/claude.log")
+	_, _, allowedTools := NewClaudeEngine().buildClaudeCliArgs(dryData, "/tmp/claude.log")
 	require.NotContains(t, allowedTools, "mcp__work-queue")
 }
 

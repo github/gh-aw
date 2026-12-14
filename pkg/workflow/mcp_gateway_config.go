@@ -80,8 +80,7 @@ func primaryGitHubMCPEnabled(workflowData *WorkflowData) bool {
 	if workflowData == nil {
 		return false
 	}
-	githubTool, hasGitHub := workflowData.Tools["github"]
-	return hasGitHub && githubTool != false && !isGitHubCLIModeEnabled(workflowData)
+	return workflowData.effectiveTools().GitHub != nil && !isGitHubCLIModeEnabled(workflowData)
 }
 
 func githubBackendIsDynamicDelegationOnly(workflowData *WorkflowData) bool {
@@ -234,7 +233,7 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 		OTLPHeaders:  primaryOTLP.Headers,
 	}
 	if enclaveGitHubDelegationEnabled(workflowData) {
-		manifestServers := collectMCPServersForManifest(workflowData)
+		manifestServers := workflowData.manifestInventory()
 		primaryServers := make([]string, 0, len(manifestServers))
 		for _, server := range manifestServers {
 			primaryServers = append(primaryServers, server.Name)
@@ -263,7 +262,7 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 			config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"] = enclaveGitHubMCPAgentPolicy(workflowData)
 		}
 		if primaryGitHubEnabled {
-			tools, _ := collectGitHubMCPManifestTools(workflowData.Tools["github"])
+			tools, _ := collectGitHubMCPManifestTools(workflowData.effectiveTools().GitHub.toMap())
 			config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"] = MCPGatewayAgentPolicy{
 				Servers: primaryServers,
 				Tools:   map[string][]string{"github": tools},

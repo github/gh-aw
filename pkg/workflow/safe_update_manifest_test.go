@@ -275,7 +275,7 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 		},
 	}
 
-	servers := collectMCPServersForManifest(data)
+	servers := data.manifestInventory()
 
 	assert.Equal(t, []GHAWManifestMCPServer{
 		{Name: "all-tools", Tools: []string{"*"}},
@@ -287,13 +287,13 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 }
 
 func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
-	servers := collectMCPServersForManifest(&WorkflowData{
+	servers := (&WorkflowData{
 		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{UseSamples: true}},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 			NoOp:         &NoOpConfig{},
 		},
-	})
+	}).manifestInventory()
 
 	assert.Equal(t, []GHAWManifestMCPServer{
 		{Name: "safeoutputs", Tools: []string{"noop"}},
@@ -301,13 +301,13 @@ func TestCollectMCPServersForManifestSamplesReplay(t *testing.T) {
 }
 
 func TestCollectMCPServersForManifestGitHubToolsets(t *testing.T) {
-	servers := collectMCPServersForManifest(&WorkflowData{
+	servers := (&WorkflowData{
 		Tools: map[string]any{
 			"github": map[string]any{
 				"toolsets": []any{"repos", "issues"},
 			},
 		},
-	})
+	}).manifestInventory()
 
 	require.Len(t, servers, 1)
 	assert.Equal(t, "github", servers[0].Name)
@@ -318,24 +318,24 @@ func TestCollectMCPServersForManifestGitHubToolsets(t *testing.T) {
 }
 
 func TestCollectMCPServersForManifestEmptyGitHubSnapshot(t *testing.T) {
-	servers := collectMCPServersForManifest(&WorkflowData{
+	servers := (&WorkflowData{
 		Tools: map[string]any{
 			"github": map[string]any{"toolsets": []any{"not-in-catalog"}},
 		},
-	})
+	}).manifestInventory()
 	encoded, err := json.Marshal(servers)
 	require.NoError(t, err)
 	assert.JSONEq(t, `[{"name":"github"}]`, string(encoded))
 }
 
 func TestCollectMCPServersForManifestGitHubGHProxy(t *testing.T) {
-	servers := collectMCPServersForManifest(&WorkflowData{
+	servers := (&WorkflowData{
 		Tools: map[string]any{
 			"github": map[string]any{
 				"mode": "gh-proxy",
 			},
 		},
-	})
+	}).manifestInventory()
 
 	assert.Empty(t, servers)
 }
@@ -353,7 +353,7 @@ func TestGHAWManifestMCPServersAlwaysSerialized(t *testing.T) {
 		Version:    1,
 		Secrets:    []string{},
 		Actions:    []GHAWManifestAction{},
-		MCPServers: collectMCPServersForManifest(&WorkflowData{}),
+		MCPServers: (&WorkflowData{}).manifestInventory(),
 	}).ToJSON()
 
 	require.NoError(t, err)

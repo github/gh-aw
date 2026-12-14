@@ -29,7 +29,7 @@ func TestClaudeWebFetchOnlyAllowedTools(t *testing.T) {
 		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderAnthropic},
 	}
-	_, _, allowed := NewClaudeEngine().buildClaudeCliArgs(data, data.Tools, "/tmp/log")
+	_, _, allowed := NewClaudeEngine().buildClaudeCliArgs(data, "/tmp/log")
 	assert.Contains(t, strings.Split(allowed, ","), "WebFetch")
 	assert.Contains(t, strings.Split(allowed, ","), "mcp__web-fetch__web_fetch")
 	assert.NotContains(t, strings.Split(allowed, ","), "")

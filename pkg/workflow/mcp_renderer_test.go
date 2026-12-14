@@ -358,10 +358,10 @@ func TestRenderWorkQueueMCPEnvironmentLoadsEnterpriseSnapshot(t *testing.T) {
 
 func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 	data := &WorkflowData{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}}
-	if !strings.Contains(strings.Join(collectMCPTools(data), ","), "work-queue") {
+	if !strings.Contains(strings.Join(data.gatewaySetupServers().names, ","), "work-queue") {
 		t.Fatal("expected the enabled queue tool to register an MCP server")
 	}
-	servers := collectMCPServersForManifest(data)
+	servers := data.manifestInventory()
 	if len(servers) != 1 || servers[0].Name != "work-queue" {
 		t.Fatalf("expected queue server in manifest, got %#v", servers)
 	}
@@ -372,7 +372,7 @@ func TestWorkQueueMCPIsRegisteredInManifest(t *testing.T) {
 		{Slices: FeatureSlices{WorkQueue: workQueueWorkerSlice()}},
 		{Slices: FeatureSlices{WorkQueue: workQueueObserverSlice()}, SafeOutputs: &SafeOutputsConfig{DispatchWorkflow: &DispatchWorkflowConfig{Workflows: []string{"worker"}}}},
 	} {
-		servers := collectMCPServersForManifest(participant)
+		servers := participant.manifestInventory()
 		found := false
 		for _, server := range servers {
 			if server.Name == "work-queue" && len(server.Tools) == 4 {

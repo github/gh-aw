@@ -80,6 +80,36 @@ func (data *WorkflowData) effectiveTools() *Tools {
 	return NewTools(data.Tools)
 }
 
+// engineVisibleTools returns the permission inputs, including explicit refusals.
+// CLI-mounted tools still need grants; converters remove their native MCP entries
+// only after the wrappers have been created.
+func (data *WorkflowData) engineVisibleTools() map[string]any {
+	tools := data.effectiveTools().ToMap()
+	if len(tools) == 0 {
+		return nil
+	}
+	for name, value := range tools {
+		switch name {
+		case "bash", "edit", "web-fetch", "web-search", "playwright":
+			continue
+		case "github", "agentic-workflows", "qmd":
+			if value != false {
+				continue
+			}
+		case "work-queue":
+			if isWorkQueueEnabled(data) {
+				continue
+			}
+		default:
+			if isMCPServerConfig(value) {
+				continue
+			}
+		}
+		delete(tools, name)
+	}
+	return tools
+}
+
 func isToolExplicitlyFalse(value any) bool {
 	enabled, ok := value.(bool)
 	return ok && !enabled

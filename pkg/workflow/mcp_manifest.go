@@ -21,11 +21,26 @@ func workQueueMCPToolNames(data *WorkflowData) []string {
 	return tools
 }
 
-func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
+// ManifestMCPDeclarations supplies mcp inspect with connection details that
+// must not be included in the normalized lock-file inventory.
+func (data *WorkflowData) ManifestMCPDeclarations() (tools, servers map[string]any) {
+	tools = data.effectiveTools().ToMap()
+	if !primaryGitHubMCPEnabled(data) {
+		delete(tools, "github")
+	}
+	servers = make(map[string]any, len(data.ResolvedMCPServers))
+	copyToolValues(servers, data.ResolvedMCPServers)
+	if isGitHubCLIModeEnabled(data) {
+		delete(servers, "github")
+	}
+	return tools, servers
+}
+
+func (data *WorkflowData) manifestInventory() []GHAWManifestMCPServer {
 	if data == nil {
 		return []GHAWManifestMCPServer{}
 	}
-
+	setup := data.gatewaySetupServers()
 	serversByName := make(map[string]GHAWManifestMCPServer)
 	add := func(name string, tools []string) {
 		name = strings.TrimSpace(name)
@@ -42,22 +57,16 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 		add(webFetchMCPServer, []string{"web_fetch"})
 	}
 
-	// collectMCPTools intentionally excludes GitHub when gh-proxy is configured,
-	// because that mode exposes GitHub access through the gh CLI rather than MCP.
-	for _, toolName := range collectMCPTools(data) {
+	for _, toolName := range setup.names {
 		switch toolName {
 		case lspMCPServerName:
 			if data.Slices.LSP.MCPEnabled() {
 				add(toolName, lspMCPTools(data))
-			} else if toolConfig, ok := data.Tools[toolName].(map[string]any); ok {
+			} else if toolConfig, ok := setup.tools[toolName].(map[string]any); ok {
 				add(toolName, collectGenericMCPManifestTools(toolConfig))
 			}
-		case "cache-memory":
-			// cache-memory is collected for setup sequencing but is backed by a file
-			// share, not an MCP server entry in generated engine configs.
-			continue
 		case "github":
-			tools, source := collectGitHubMCPManifestTools(data.Tools["github"])
+			tools, source := collectGitHubMCPManifestTools(setup.tools["github"])
 			serversByName[toolName] = GHAWManifestMCPServer{Name: toolName, Tools: tools, ToolsSource: source}
 		case "agentic-workflows":
 			add(constants.AgenticWorkflowsMCPServerID.String(), []string{"*"})
@@ -76,7 +85,7 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 			// exposed tools are the normalized target names collected below.
 			continue
 		default:
-			if toolConfig, ok := data.Tools[toolName].(map[string]any); ok {
+			if toolConfig, ok := setup.tools[toolName].(map[string]any); ok {
 				add(toolName, collectGenericMCPManifestTools(toolConfig))
 			}
 		}
