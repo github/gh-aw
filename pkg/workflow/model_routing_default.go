@@ -195,9 +195,10 @@ func (c *Compiler) applyDefaultModelRouting(ctx *workflowBuildContext) {
 		modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
 		return
 	}
-	data.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, implicit: true}
-	if reason := modelRoutingValidationFailure(c, data, nil); reason != "" {
-		data.EngineConfig.ModelRouting = nil
+	if reason := tryModelRouting(data, func(candidate *WorkflowData) string {
+		candidate.EngineConfig.ModelRouting = &CopilotModelRoutingConfig{Goal: defaultModelRoutingGoal, Mode: defaultModelRoutingMode, implicit: true}
+		return modelRoutingValidationFailure(c, candidate, nil)
+	}); reason != "" {
 		modelRoutingDefaultLog.Printf("Implicit model routing not applied to %s: %s", filepath.Base(ctx.cleanPath), reason)
 		return
 	}
@@ -395,6 +396,22 @@ func argsMayChooseModel(args []string) bool {
 		}
 	}
 	return false
+}
+
+// tryModelRouting publishes only the routing fields of an accepted candidate,
+// preserving the shared engine config pointer. Resolution must treat other
+// fields shared by the shallow copies as read-only.
+func tryModelRouting(data *WorkflowData, resolve func(*WorkflowData) string) string {
+	candidate := *data
+	config := *data.EngineConfig
+	candidate.EngineConfig = &config
+	if reason := resolve(&candidate); reason != "" {
+		return reason
+	}
+	data.Model = candidate.Model
+	data.EngineConfig.LLMProvider = config.LLMProvider
+	data.EngineConfig.ModelRouting = config.ModelRouting
+	return ""
 }
 
 // modelRoutingValidationFailure runs the explicit-routing validators on a
