@@ -672,6 +672,33 @@ func TestResolve_EndpointDedupAndEmptyMetricsURLParity(t *testing.T) {
 			resolved.EncodeEndpoints(),
 		)
 	})
+
+	t.Run("omitted imported metrics URL remains omitted", func(t *testing.T) {
+		mainCfg, err := observability.Decode(map[string]any{
+			"otlp": map[string]any{
+				"endpoint":         "https://main.example/otlp",
+				"metrics-endpoint": "",
+			},
+		})
+		require.NoError(t, err)
+
+		impCfg, err := observability.Decode(map[string]any{
+			"otlp": map[string]any{
+				"endpoint": map[string]any{
+					"url": "https://import.example/otlp",
+				},
+			},
+		})
+		require.NoError(t, err)
+
+		resolved, err := observability.Resolve(mainCfg, []observability.Config{impCfg}, nil)
+		require.NoError(t, err)
+		assert.JSONEq(
+			t,
+			`[{"url":"https://main.example/otlp","metrics_url":""},{"url":"https://import.example/otlp"}]`,
+			resolved.EncodeEndpoints(),
+		)
+	})
 }
 
 func TestResolved_Accessors(t *testing.T) {
