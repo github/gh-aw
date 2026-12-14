@@ -764,7 +764,7 @@ func TestGenerateUnifiedPromptCreationStep_PRContextConditional(t *testing.T) {
 	data := &WorkflowData{
 		ParsedTools: NewTools(map[string]any{}),
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
-		Permissions: "contents: read",
+		Permissions: NewPermissionsContentsRead(),
 	}
 
 	builtinSections := compiler.collectPromptSections(data)
@@ -815,7 +815,7 @@ func TestGenerateUnifiedPromptCreationStep_AllToolsCombined(t *testing.T) {
 			CreateIssues: &CreateIssuesConfig{},
 		},
 		Triggers:    TriggerSummary{YAML: "issue_comment"},
-		Permissions: "contents: read",
+		Permissions: NewPermissionsContentsRead(),
 		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 			Caches: []CacheMemoryEntry{{ID: "default"}},
 		}, Repo: &RepoMemoryConfig{

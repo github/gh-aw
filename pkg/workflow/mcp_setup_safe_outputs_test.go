@@ -20,7 +20,7 @@ func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 	}
 	var yaml strings.Builder
 	compiler := &Compiler{}
-	require.NoError(t, compiler.generateMCPSetup(&yaml, tools, NewCopilotEngine(), workflowData))
+	require.NoError(t, compiler.generateMCPSetup(&yaml, NewCopilotEngine(), workflowData))
 	output := yaml.String()
 	const export = `export GH_AW_TARGET_REPO_SLUG="${GH_AW_TARGET_REPO_SLUG:-}"`
 	require.Contains(t, output, export)

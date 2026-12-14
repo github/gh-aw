@@ -29,7 +29,7 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 		Name:        "Test Workflow",
 		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: "permissions:\n  contents: read",
+		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
@@ -72,7 +72,7 @@ func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 		Name:        "Test Workflow",
 		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: "permissions:\n  contents: read",
+		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
@@ -169,7 +169,7 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 		Name:        "Test Workflow",
 		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: "permissions:\n  contents: read",
+		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
@@ -197,7 +197,7 @@ func TestBuildDetectionJobEngineEnvBuiltinWarning(t *testing.T) {
 		Name:        "Test Workflow",
 		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: "permissions:\n  contents: read",
+		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 		},
@@ -320,7 +320,7 @@ func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
 		Name:        "Test Workflow",
 		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: "permissions:\n  contents: read",
+		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{
@@ -390,7 +390,7 @@ func TestBuildDetectionJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 		Name:        "Test Workflow",
 		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: "permissions:\n  contents: read",
+		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
 			Env: map[string]string{

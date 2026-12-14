@@ -211,7 +211,7 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 	assert.NotEmpty(t, workflowData.Triggers.YAML)
 	assert.Contains(t, workflowData.Triggers.YAML, "push")
 	assert.NotEmpty(t, workflowData.Permissions)
-	assert.Contains(t, workflowData.Permissions, "contents")
+	assert.Contains(t, workflowData.Permissions.RenderToYAML(), "contents")
 	assert.NotEmpty(t, workflowData.Concurrency)
 	assert.Contains(t, workflowData.Concurrency, "group")
 	assert.NotEmpty(t, workflowData.RunName)
@@ -1758,7 +1758,7 @@ Test content with ${{ steps.sanitized.outputs.text }} usage.
 
 	// Verify data from YAML extraction phase
 	assert.NotEmpty(t, workflowData.Permissions)
-	assert.Contains(t, workflowData.Permissions, "contents")
+	assert.Contains(t, workflowData.Permissions.RenderToYAML(), "contents")
 	assert.NotEmpty(t, workflowData.TimeoutMinutes)
 	assert.Contains(t, workflowData.TimeoutMinutes, "45")
 

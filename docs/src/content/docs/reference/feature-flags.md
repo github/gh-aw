@@ -163,14 +163,13 @@ features:
   awf-diagnostic-logs: true
 ```
 
-## Bundled Threat Detection (`features.gh-aw-detection`)
+## Bundled Threat Detection (`features.gh-aw-detection`, deprecated)
 
-The JavaScript detector bundled with the setup action runs by default, and enabling `gh-aw-detection` emits no experimental-feature warning. Set it to `false` to use the legacy inline engine path.
+`features.gh-aw-detection` is deprecated and ignored. After recompilation, omitting the flag or setting it to either `true` or `false` selects the JavaScript detector bundled with the setup action. Previously, `false` selected inline detection; it never disabled detection.
 
-```yaml wrap
-features:
-  gh-aw-detection: false
-```
+Remove the flag from workflow sources. The compiler warns whenever it is present, regardless of its value, and a future compiler version may reject it. Existing lock files pinned to older actions keep their compiled behavior until recompiled.
+
+To disable detection, use `safe-outputs.threat-detection: false` or `safe-outputs.threat-detection.enabled: false`. The runtime guard still skips detection when there are no agent outputs or patches to analyze. See [Threat Detection](/gh-aw/reference/threat-detection/) for engine compatibility and artifact migration details.
 
 ## Reaction-based Trust Signals (`features.integrity-reactions`)
 

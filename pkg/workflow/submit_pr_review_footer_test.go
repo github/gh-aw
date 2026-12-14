@@ -351,7 +351,7 @@ func TestRequireFreshReviewSnapshotInHandlerConfig(t *testing.T) {
 				safeOutputs.SubmitPullRequestReview = compiler.parseSubmitPullRequestReviewConfig(map[string]any{"submit-pull-request-review": config})
 				handler = "submit_pull_request_review"
 			}
-			runtimeConfig := pullRequestHandlerRegistry[handler](safeOutputs)
+			runtimeConfig := runtimeSafeOutputBuilder(handler)(safeOutputs)
 			env := compiler.buildJobLevelSafeOutputEnvVars(&WorkflowData{SafeOutputs: safeOutputs}, "review")
 			if enabled {
 				require.Equal(t, true, runtimeConfig["require_fresh_snapshot"])

@@ -466,7 +466,7 @@ func TestDriveMemoryThreatDetectionJob(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, job)
 	assert.Equal(t, "runs-on: ubuntu-latest", job.RunsOn)
-	assert.Contains(t, job.Permissions, "drives: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "drives: write")
 	assert.Contains(t, strings.Join(job.Steps, "\n"), "actions/gh-drives-preview/commit@")
 	assert.Equal(t, driveMemoryAcceptedCondition, job.If)
 

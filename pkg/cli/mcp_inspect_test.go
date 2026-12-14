@@ -481,6 +481,32 @@ func TestDisplayServerCapabilities_WithoutPrompts(t *testing.T) {
 	}
 }
 
+func TestBuildFrontmatterFromWorkflowDataExcludesGitHubCLI(t *testing.T) {
+	doc, err := aw.Parse("---\ntools:\n  github:\n    mode: gh-proxy\n---\nPrompt\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := &workflow.WorkflowData{
+		SourceDocument: doc,
+		ParsedTools:    workflow.NewTools(doc.Frontmatter["tools"].(map[string]any)),
+		ResolvedMCPServers: map[string]any{
+			"github": map[string]any{"url": "https://example.com/github"},
+			"custom": map[string]any{"url": "https://example.com/custom"},
+		},
+	}
+	frontmatter := buildFrontmatterFromWorkflowData(data)
+	if _, found := frontmatter["tools"].(map[string]any)["github"]; found {
+		t.Fatal("gh-proxy must not be inspected as a GitHub MCP backend")
+	}
+	servers := frontmatter["mcp-servers"].(map[string]any)
+	if _, found := servers["github"]; found {
+		t.Fatal("merged MCP declarations must not restore the CLI-only GitHub backend")
+	}
+	if _, found := servers["custom"]; !found {
+		t.Fatal("custom MCP declarations must remain inspectable")
+	}
+}
+
 func TestBuildFrontmatterFromWorkflowData_UsesSourceDocument(t *testing.T) {
 	t.Parallel()
 	doc, err := aw.Parse("---\non: workflow_dispatch\nmcp-scripts:\n  helper:\n    description: test\n    run: echo hi\nmcp-servers:\n  stale:\n    url: https://stale.example.com\n---\nPrompt\n")

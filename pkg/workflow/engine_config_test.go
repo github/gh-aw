@@ -1071,8 +1071,7 @@ func TestEngineConfigurationWithModel(t *testing.T) {
 			case "codex":
 				if tt.expectedModel != "" {
 					// Codex passes model via GH_AW_MODEL_*_CODEX with shell expansion
-					// The workflow has no SafeOutputs, so it uses the detection env var
-					expectedEnvLine := constants.EnvVarModelDetectionCodex + ": " + tt.expectedModel
+					expectedEnvLine := constants.EnvVarModelAgentCodex + ": " + tt.expectedModel
 					if !strings.Contains(stepContent, expectedEnvLine) {
 						t.Errorf("Expected step to contain env var for model %s, got step content:\n%s", tt.expectedModel, stepContent)
 					}

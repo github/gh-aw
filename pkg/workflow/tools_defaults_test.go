@@ -1,8 +1,10 @@
 package workflow
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +52,80 @@ func TestEffectiveGitHubTools(t *testing.T) {
 	require.Equal(t, dry.ParsedTools.ToMap(), dry.Tools)
 	require.False(t, tools.GitHub.ReadOnly)
 	require.Equal(t, false, data.Tools["github"].(map[string]any)["read-only"])
+}
+
+func TestEffectiveToolProjections(t *testing.T) {
+	data := &WorkflowData{
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		ParsedTools: NewTools(map[string]any{
+			"github":       map[string]any{"allowed": []any{"issue_read"}},
+			"bash":         []any{"echo"},
+			"cli-proxy":    true,
+			"cache-memory": true,
+			"drive-memory": true,
+			"timeout":      30,
+			"docs":         map[string]any{"command": "docs-server", "allowed": []any{"search"}},
+			"web-fetch":    nil,
+		}),
+		webFetchFallback: true,
+		Tools:            map[string]any{"stale": map[string]any{"command": "stale"}},
+	}
+	visible := data.engineVisibleTools()
+	require.Equal(t, []string{"bash", "docs", "github", "web-fetch"}, slices.Sorted(maps.Keys(visible)))
+	require.Equal(t, []string{"docs", "github"}, getMCPCLIExcludeFromAgentConfig(data))
+	require.Equal(t, []any{"echo", "docs:*", "github:*"}, withMountedCLIShellCommandsInRestrictedBash(data)["bash"])
+	require.Equal(t, []string{"docs", "github"}, data.gatewaySetupServers().names)
+	require.Equal(t, []GHAWManifestMCPServer{
+		{Name: "docs", Tools: []string{"search"}},
+		{Name: "github", Tools: []string{"issue_read"}, ToolsSource: "allowed"},
+		{Name: "web-fetch", Tools: []string{"web_fetch"}},
+	}, data.manifestInventory())
+	visible["docs"].(map[string]any)["allowed"].([]any)[0] = "changed"
+	require.Equal(t, []string{"search"}, data.manifestInventory()[0].Tools)
+}
+
+func TestEffectiveGitHubProjections(t *testing.T) {
+	compiler := NewCompiler()
+	compiler.SetDryRun(true)
+	for _, tc := range []struct {
+		name                                string
+		input                               map[string]any
+		defaults, dryRun, enabled, readOnly bool
+	}{
+		{"absent", nil, false, false, false, false},
+		{"disabled", map[string]any{"github": false}, true, false, false, false},
+		{"defaulted", nil, true, false, true, true},
+		{"explicit", map[string]any{"github": map[string]any{"read-only": false}}, true, false, true, false},
+		{"dry-run", map[string]any{"github": map[string]any{"read-only": false}}, true, true, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := &WorkflowData{ParsedTools: NewTools(tc.input), ParsedFrontmatter: &FrontmatterConfig{}}
+			if tc.defaults {
+				data.ParsedTools.applyDefaults(nil, false)
+			}
+			if tc.dryRun {
+				data = compiler.dryRunWorkflowData(data)
+			}
+			setup := data.gatewaySetupServers()
+			inventory := data.manifestInventory()
+			declarations, _ := data.ManifestMCPDeclarations()
+			for _, tools := range []map[string]any{data.engineVisibleTools(), setup.tools, declarations} {
+				github, ok := tools["github"]
+				require.Equal(t, tc.enabled, ok)
+				if ok {
+					require.Equal(t, tc.readOnly, github.(map[string]any)["read-only"])
+				}
+			}
+			if tc.enabled {
+				require.Equal(t, []string{"github"}, setup.names)
+				require.Len(t, inventory, 1)
+				require.Equal(t, "github", inventory[0].Name)
+			} else {
+				require.Empty(t, setup.names)
+				require.Empty(t, inventory)
+			}
+		})
+	}
 }
 
 func TestEffectiveEditPolicyPreservesPiJSON(t *testing.T) {
@@ -126,7 +202,7 @@ Read issues.
 	require.Contains(t, lock, `"min-integrity": "$GITHUB_MCP_GUARD_MIN_INTEGRITY"`)
 	require.Contains(t, lock, `GITHUB_MCP_GUARD_MIN_INTEGRITY: ${{ steps.determine-automatic-lockdown.outputs.min_integrity }}`)
 	require.Contains(t, lock, `GITHUB_MCP_GUARD_REPOS: ${{ steps.determine-automatic-lockdown.outputs.repos }}`)
-	require.Contains(t, (&CopilotEngine{}).computeCopilotToolArguments(data.Tools, nil, nil, data), "github(issue_read)")
+	require.Contains(t, (&CopilotEngine{}).computeCopilotToolArguments(data), "github(issue_read)")
 }
 
 func TestEffectiveToolsPreserveCustomHTTPGitHub(t *testing.T) {
@@ -168,8 +244,8 @@ Check tools.
 	compiler.SetSkipValidation(true)
 	data, err := compiler.ParseWorkflowString(source, "servers.md")
 	require.NoError(t, err)
-	require.Contains(t, collectMCPTools(data), "edit")
-	require.Contains(t, collectMCPTools(data), "playwright")
+	require.Contains(t, data.gatewaySetupServers().names, "edit")
+	require.Contains(t, data.gatewaySetupServers().names, "playwright")
 	lock, err := compiler.CompileToYAML(data, "servers.md")
 	require.NoError(t, err)
 	require.Contains(t, lock, "custom-edit")

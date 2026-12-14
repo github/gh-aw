@@ -112,16 +112,16 @@ func addActivationAppInferredPermissions(appPerms *Permissions, ctx *activationJ
 
 // buildActivationPermissions builds activation job permissions from workflow features and selected interactions.
 // Returns an error if any activation job step section contains write gh CLI commands that would require write permissions.
-func (c *Compiler) buildActivationPermissions(ctx *activationJobBuildContext) (string, error) {
+func (c *Compiler) buildActivationPermissions(ctx *activationJobBuildContext) (*Permissions, error) {
 	permsMap := c.buildActivationBasePermissions(ctx)
 	c.addCentralizedCommandActivationPermissions(permsMap, ctx)
 	c.addWorkflowCallActivationPermissions(permsMap, ctx)
 	c.addActivationLabelPermissions(permsMap, ctx)
 	if err := c.addActivationScriptPermissions(permsMap, ctx); err != nil {
-		return "", err
+		return nil, err
 	}
 	compilerActivationJobLog.Printf("Computed activation job permissions across %d scope(s)", len(permsMap))
-	return NewPermissionsFromMap(permsMap).RenderToYAML(), nil
+	return NewPermissionsFromMap(permsMap), nil
 }
 
 func (c *Compiler) buildActivationBasePermissions(ctx *activationJobBuildContext) map[PermissionScope]PermissionLevel {

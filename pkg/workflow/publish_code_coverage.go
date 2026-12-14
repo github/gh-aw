@@ -159,7 +159,7 @@ func (c *Compiler) buildUploadCodeCoverageJob(data *WorkflowData, mainJobName st
 		If:             jobCondition,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Environment:    c.indentYAMLLines(resolveSafeOutputsEnvironment(data), "    "),
-		Permissions:    permissions.RenderToYAML(),
+		Permissions:    permissions,
 		TimeoutMinutes: 10,
 		Steps:          steps,
 		Needs:          []string{mainJobName, string(constants.SafeOutputsJobName)},

@@ -100,6 +100,48 @@ safe-outputs:
 	golden.RequireEqual(t, baseline.String())
 }
 
+func TestCompilerHostInvalidOutput(t *testing.T) {
+	body := strings.Repeat("x", MaxExpressionSize+1)
+	source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ninlined-imports: true\n---\n# Oversized\n\n" + body + "\n"
+	for _, tt := range []struct {
+		name        string
+		host        string
+		existingYML bool
+	}{
+		{name: "string", host: "string"},
+		{name: "verification", host: "verification"},
+		{name: "file", host: "file"},
+		{name: "no-emit", host: "no-emit"},
+		{name: "no-emit preserves existing diagnostic", host: "no-emit", existingYML: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			const path = "oversized.md"
+			const diagnosticPath = "oversized.invalid.yml"
+			if tt.host != "string" {
+				require.NoError(t, os.WriteFile(path, []byte(source), constants.FilePermSensitive))
+			}
+			if tt.existingYML {
+				require.NoError(t, os.WriteFile(diagnosticPath, []byte("original diagnostic"), constants.FilePermSensitive))
+			}
+			want := hostContractTree(t)
+			c := newHostContractCompiler(t, tt.host, path)
+			output, err := compileContractHost(c, tt.host, path, source)
+			require.ErrorContains(t, err, "expression size validation failed")
+			require.Empty(t, output)
+			if tt.host == "file" {
+				raw, err := os.ReadFile(diagnosticPath)
+				require.NoError(t, err)
+				require.Contains(t, string(raw), body)
+				want[diagnosticPath] = string(raw)
+			}
+			got := hostContractTree(t)
+			require.Len(t, got, len(want))
+			require.Equal(t, want, got)
+		})
+	}
+}
+
 func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, source string) {
 	t.Chdir(t.TempDir())
 	path := filepath.Join(constants.WorkflowsDir, name+".md")
@@ -150,6 +192,7 @@ func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
 		c = NewAuthorizationVerificationCompiler(".")
 	} else {
 		c = NewCompiler(WithWorkflowIdentifier(filepath.ToSlash(path)))
+		c.SetNoEmit(host == "no-emit")
 		c.gitRoot = "."
 		c.GetSharedActionResolver().offline = true
 		c.getSharedImportCache().SetLocalOnlyRoot(".")
@@ -162,7 +205,7 @@ func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
 	// Bypass TestMain's fallback so the file host checks a pinned release response.
 	c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
 		tag, ok := strings.CutPrefix(req.URL.Path, "/repos/github/copilot-cli/releases/tags/")
-		if host != "file" || req.URL.Host != "api.github.com" || !ok || tag == "" {
+		if (host != "file" && host != "no-emit") || req.URL.Host != "api.github.com" || !ok || tag == "" {
 			t.Errorf("unexpected release metadata request for %s: %s", host, req.URL)
 			return nil, errors.New("unexpected release metadata request")
 		}
@@ -175,7 +218,7 @@ func newHostContractCompiler(t *testing.T, host, path string) *Compiler {
 
 func compileContractHost(c *Compiler, host, path, source string) (string, error) {
 	switch host {
-	case "file":
+	case "file", "no-emit":
 		return "", c.CompileWorkflow(path)
 	case "string":
 		data, err := c.ParseWorkflowString(source, path)

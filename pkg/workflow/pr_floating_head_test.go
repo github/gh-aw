@@ -52,7 +52,7 @@ func TestPRCheckoutFloatingHeadEnvironment(t *testing.T) {
 func TestFloatingHeadDoesNotEnableDisabledPRCheckout(t *testing.T) {
 	disabled := false
 	data := &WorkflowData{
-		Permissions: "contents: read",
+		Permissions: NewPermissionsContentsRead(),
 		Slices:      FeatureSlices{Checkout: checkout.Resolved{Entries: []*CheckoutConfig{{PullRequestFloatingHead: true, PullRequest: &disabled}}}},
 	}
 	assert.False(t, ShouldGeneratePRCheckoutStep(data))

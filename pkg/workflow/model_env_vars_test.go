@@ -50,16 +50,12 @@ func TestModelEnvVarInjectionForAgentJob(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create a simple workflow with the specified engine
-			// Add SafeOutputs to distinguish from detection jobs
+			// A main agent without safe outputs must still use the agent model.
 			workflowData := &WorkflowData{
 				Name: "test-workflow",
 				AI:   tt.engine,
 				Tools: map[string]any{
 					"bash": []any{"echo"},
-				},
-				SafeOutputs: &SafeOutputsConfig{
-					// Just enough to make it an agent job
 				},
 			}
 
@@ -133,11 +129,10 @@ func TestModelEnvVarInjectionForDetectionJob(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Create a minimal detection workflow (no SafeOutputs)
 			workflowData := &WorkflowData{
-				Name:        "test-detection",
-				AI:          tt.engine,
-				SafeOutputs: nil, // This makes it a detection job
+				Name:           "test-detection",
+				AI:             tt.engine,
+				IsDetectionRun: true,
 				Tools: map[string]any{
 					"bash": []any{"cat", "grep"},
 				},
@@ -406,20 +401,19 @@ func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 	tests := []struct {
 		name           string
-		safeOutputs    *SafeOutputsConfig
+		detection      bool
 		expectedOrgVar string
 		features       map[string]any
 		expectedTail   string
 	}{
 		{
 			name:           "Agent job maps GH_AW_MODEL_AGENT_COPILOT to COPILOT_MODEL",
-			safeOutputs:    &SafeOutputsConfig{},
 			expectedOrgVar: constants.EnvVarModelAgentCopilot,
 			expectedTail:   "vars." + compilerenv.DefaultModelCopilot + " || '" + constants.CopilotBYOKDefaultModel + "'",
 		},
 		{
 			name:           "Detection job maps GH_AW_MODEL_DETECTION_COPILOT to COPILOT_MODEL",
-			safeOutputs:    nil,
+			detection:      true,
 			expectedOrgVar: constants.EnvVarModelDetectionCopilot,
 			expectedTail:   "vars." + compilerenv.DefaultModelCopilot + " || '" + constants.CopilotBYOKDefaultModel + "'",
 		},
@@ -433,8 +427,8 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 				Tools: map[string]any{
 					"bash": []any{"echo"},
 				},
-				SafeOutputs: tt.safeOutputs,
-				Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
+				IsDetectionRun: tt.detection,
+				Slices:         FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: tt.features}},
 			}
 
 			engine, err := GetGlobalEngineRegistry().GetEngine("copilot")
@@ -649,7 +643,7 @@ func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 		Tools: map[string]any{
 			"bash": []any{"cat", "grep"},
 		},
-		SafeOutputs: nil, // detection job
+		IsDetectionRun: true,
 	}
 
 	engine, err := GetGlobalEngineRegistry().GetEngine("copilot")

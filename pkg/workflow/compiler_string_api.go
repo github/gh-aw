@@ -37,13 +37,17 @@ func (c *Compiler) CompileToYAML(workflowData *WorkflowData, markdownPath string
 		return "", err
 	}
 
-	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile)
+	var output memoryWorkflowOutput
+	yamlContent, _, _, err := c.generateAndValidateYAML(workflowData, markdownPath, lockFile, &output)
 	if err != nil {
 		return "", err
 	}
 	c.reportAutoModelRouting(workflowData, markdownPath)
 
-	return yamlContent, nil
+	if _, err := output.writeLock(lockFile, yamlContent); err != nil {
+		return "", err
+	}
+	return output.yaml, nil
 }
 
 // ParseWorkflowString parses workflow markdown content from a string rather than a file.

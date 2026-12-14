@@ -50,7 +50,7 @@ type WorkflowData struct {
 	ImportInputs                   map[string]any // input values from imports with inputs (for github.aw.inputs.* substitution)
 	Triggers                       TriggerSummary
 	Connectors                     ConnectorState // Compiler-resolved connector plans, webhook subscriptions, and inference-auth provenance
-	Permissions                    string
+	Permissions                    *Permissions
 	Concurrency                    string // workflow-level concurrency configuration
 	RunName                        string
 	Env                            string

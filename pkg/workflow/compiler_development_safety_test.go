@@ -26,7 +26,7 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 		{"custom MCP servers", WorkflowData{ParsedTools: &Tools{Custom: map[string]MCPServerConfig{"external": {Command: "unsafe"}}}}},
 		{"mcp-scripts", WorkflowData{Slices: FeatureSlices{MCPScripts: MCPScriptsConfig{Tools: map[string]*MCPScriptToolConfig{"tool": {Run: "echo unsafe"}}}}}},
 		{"safe-outputs.scripts", WorkflowData{SafeOutputs: &SafeOutputsConfig{Scripts: map[string]*SafeScriptConfig{"publish": {}}}}},
-		{"permissions.id-token", WorkflowData{Permissions: "permissions:\n  id-token: write\n"}},
+		{"permissions.id-token", WorkflowData{Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite})}},
 		{"on.permissions.id-token", WorkflowData{Slices: FeatureSlices{ActivationHooks: activationhooks.Config{Permissions: &activationhooks.Permissions{Scopes: map[string]string{"id-token": "write"}}}}}},
 		{"jobs.agent.pre-steps", WorkflowData{Jobs: map[string]any{"agent": map[string]any{"pre-steps": []any{map[string]any{"run": "echo unsafe"}}}}}},
 		{"jobs.activation.steps", WorkflowData{Jobs: map[string]any{"activation": map[string]any{"steps": []any{map[string]any{"run": "echo unsafe"}}}}}},
@@ -46,7 +46,7 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 	c := NewCompiler()
 	c.SetDryRun(true)
 	require.NoError(t, c.validateDryRunEffects(&WorkflowData{
-		Permissions: "permissions:\n  contents: read\n  copilot-requests: write\n",
+		Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionContents: PermissionRead, PermissionCopilotRequests: PermissionWrite}),
 		Jobs: map[string]any{
 			"custom": map[string]any{"steps": []any{map[string]any{"run": "echo disabled"}}},
 		},
@@ -153,7 +153,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 			c.SetDryRun(enabled)
 			for _, name := range []string{"cleanup", "publish_summary", "reusable", "agent"} {
 				job := &Job{
-					Name: name, If: "${{ always() }}", Permissions: "permissions:\n  issues: write\n",
+					Name: name, If: "${{ always() }}", Permissions: NewPermissionsIssuesWrite(),
 					Needs: []string{"activation"}, Outputs: map[string]string{"result": "${{ steps.publish.outputs.result }}"},
 					Env:   map[string]string{"GH_AW_SAFE_OUTPUTS_STAGED": "${{ inputs.staged }}"},
 					Steps: []string{"      - id: publish\n        run: gh issue close 1\n"},
@@ -177,7 +177,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 				require.True(t, exists)
 				if enabled && name != "agent" {
 					assert.Equal(t, "${{ !always() }}", job.If)
-					assert.Equal(t, "permissions: {}", job.Permissions)
+					assert.Equal(t, "permissions: {}", job.Permissions.RenderToYAML())
 					assert.Empty(t, job.Uses)
 					assert.False(t, job.SecretsInherit)
 					assert.Empty(t, job.Env)
@@ -186,7 +186,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 					assert.Nil(t, job.Actions)
 				} else {
 					assert.Equal(t, "${{ always() }}", job.If)
-					assert.Contains(t, job.Permissions, "issues: write")
+					assert.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 				}
 				assert.Equal(t, []string{"activation"}, job.Needs)
 			}

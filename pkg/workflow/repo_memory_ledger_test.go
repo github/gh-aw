@@ -37,7 +37,7 @@ func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 		}}}}},
 	}
 	var yaml strings.Builder
-	require.NoError(t, NewCompiler().generateMCPSetup(&yaml, data.Tools, NewClaudeEngine(), data))
+	require.NoError(t, NewCompiler().generateMCPSetup(&yaml, NewClaudeEngine(), data))
 	assert.Contains(t, yaml.String(), `"ledger": {`)
 	assert.Contains(t, yaml.String(), `GH_AW_MEMORY_DIR: /tmp/gh-aw/repo-memory/default`)
 	assert.Contains(t, yaml.String(), `ledger_mcp_server.cjs`)
@@ -105,8 +105,8 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 			},
 		}}}}},
 	}
-	assert.Contains(t, collectMCPTools(data), "ledger")
-	env := collectMCPEnvironmentVariables(data.Tools, collectMCPTools(data), data, false)
+	assert.Contains(t, data.gatewaySetupServers().names, "ledger")
+	env := collectMCPEnvironmentVariables(data.Tools, data.gatewaySetupServers().names, data, false)
 	assert.Equal(t, "/tmp/gh-aw/repo-memory/events", env["GH_AW_MEMORY_DIR"])
 	assert.Equal(t, "schemas/events.json", env["GH_AW_LEDGER_SCHEMA"])
 	assert.Equal(t, "1024", env["GH_AW_LEDGER_MAX_SEGMENT_KB"])
@@ -122,7 +122,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	assert.NotContains(t, pushStep, "LEDGER_COMPACTOR_SCRIPT_B64")
 
 	var setup strings.Builder
-	require.NoError(t, NewCompiler().generateMCPSetup(&setup, data.Tools, NewClaudeEngine(), data))
+	require.NoError(t, NewCompiler().generateMCPSetup(&setup, NewClaudeEngine(), data))
 	assert.NotContains(t, setup.String(), "npm ci")
 
 	var restore strings.Builder

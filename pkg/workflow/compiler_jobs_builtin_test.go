@@ -171,7 +171,7 @@ func TestBuildMainJobWithActivation(t *testing.T) {
 		Name:        "Test Workflow",
 		AI:          "copilot",
 		RunsOn:      "runs-on: ubuntu-latest",
-		Permissions: "permissions:\n  contents: read",
+		Permissions: NewPermissionsContentsRead(),
 	}
 
 	job, err := compiler.buildMainJob(workflowData, true)
@@ -229,7 +229,7 @@ func TestBuildMainJobSkipsBuiltInJobCustomizationsFromNeeds(t *testing.T) {
 				Name:        "Test Workflow",
 				AI:          "copilot",
 				RunsOn:      "runs-on: ubuntu-latest",
-				Permissions: "permissions:\n  contents: read",
+				Permissions: NewPermissionsContentsRead(),
 				Jobs: map[string]any{
 					tt.jobName: map[string]any{
 						"pre-steps": []any{

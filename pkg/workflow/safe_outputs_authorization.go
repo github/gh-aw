@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"reflect"
 	"strings"
 	"unicode"
 
@@ -99,9 +98,6 @@ func validateSafeOutputAuthorizationAliases(raw map[string]any) error {
 	for _, handler := range safeOutputHandlers {
 		var requirement *SafeOutputAuthorization
 		keys := append([]string{handler.Key}, handler.Aliases...)
-		if handler.ToolName == "dispatch_repository" {
-			keys = append(keys, "dispatch-repository")
-		}
 		configured := 0
 		for _, key := range keys {
 			if _, exists := raw[key]; exists {
@@ -134,41 +130,15 @@ func sameSafeOutputAuthority(a, b *SafeOutputAuthorization) bool {
 }
 
 func nativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *SafeOutputAuthorization {
-	if handler.typed != nil {
-		if base := handler.typed.base(config); base != nil {
-			return base.Authorization
-		}
-		return nil
-	}
-	field, ok := safeOutputPointerFieldValue(config, handler.StructField)
-	if !ok || field.IsNil() {
-		return nil
-	}
-	auth := field.Elem().FieldByName("Authorization")
-	if auth.IsValid() && auth.CanInterface() {
-		value, valid := auth.Interface().(*SafeOutputAuthorization)
-		if !valid {
-			return &SafeOutputAuthorization{parseError: errors.New("compiler authorization field has an unexpected type")}
-		}
-		return value
+	if auth := handler.typed.authorization(config); auth != nil {
+		return *auth
 	}
 	return nil
 }
 
 func setNativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor, value *SafeOutputAuthorization) {
-	if handler.typed != nil {
-		if base := handler.typed.base(config); base != nil {
-			base.Authorization = value
-		}
-		return
-	}
-	field, ok := safeOutputPointerFieldValue(config, handler.StructField)
-	if !ok || field.IsNil() {
-		return
-	}
-	auth := field.Elem().FieldByName("Authorization")
-	if auth.IsValid() && auth.CanSet() {
-		auth.Set(reflect.ValueOf(value))
+	if auth := handler.typed.authorization(config); auth != nil {
+		*auth = value
 	}
 }
 
@@ -284,14 +254,22 @@ func resolveSafeOutputAuthorizations(config *SafeOutputsConfig) error {
 	return nil
 }
 
+// These settings share the safe-outputs namespace but are not handlers.
+var safeOutputMetadataKeys = []string{
+	"authorization", "steer", "threat-detection", "jobs", "scripts",
+	"claim-adapters", "github-app", "token-broker", "urls", "data",
+	"allowed-domains", "allowed-github-references", "staged", "require-agent-success", "env",
+	"github-token", "max-patch-size", "max-patch-files", "runs-on", "messages",
+	"mentions", "footer", "body-footer", "group-reports", "report-issues",
+	"report-failure-as-issue", "report-failed-jobs", "failure-issue-repo", "max-bot-mentions", "steps",
+	"id-token", "concurrency-group", "needs", "environment", "actions",
+	"timeout-minutes",
+}
+
 func resolveNativeSafeOutputAuthorizations(config *SafeOutputsConfig) (map[string]string, error) {
-	seen := map[string]string{"authorization": "configuration metadata"}
-	configType := reflect.TypeOf(*config)
-	for field := range configType.Fields() {
-		key, _, _ := strings.Cut(field.Tag.Get("yaml"), ",")
-		if key != "" && key != "-" {
-			seen[stringutil.NormalizeSafeOutputIdentifier(key)] = key
-		}
+	seen := map[string]string{"": "threat-detection"}
+	for _, key := range safeOutputMetadataKeys {
+		seen[stringutil.NormalizeSafeOutputIdentifier(key)] = key
 	}
 	for _, name := range []string{commentMemoryHandlerKey, ledgerMutationHandlerKey, "ledger_append", ledgerRequestCompactionHandlerKey, "_token_broker", "raw_steps", "max_bot_mentions"} {
 		seen[name] = name
@@ -300,7 +278,7 @@ func resolveNativeSafeOutputAuthorizations(config *SafeOutputsConfig) (map[strin
 		for _, name := range append([]string{handler.Key, handler.ToolName}, handler.Aliases...) {
 			seen[stringutil.NormalizeSafeOutputIdentifier(name)] = handler.Key
 		}
-		if handler.ToolName == "" || !hasSafeOutputFieldSet(config, handler.StructField) {
+		if !handler.typed.enabled(config) {
 			continue
 		}
 		requirement, err := effectiveSafeOutputAuthorization(config.Authorization, nativeSafeOutputAuthorization(config, handler), safeOutputHandlerBuiltin(config, handler))
@@ -439,9 +417,6 @@ func buildSafeOutputAuthorizationCoverage(config *SafeOutputsConfig) error {
 		}
 	}
 	for _, handler := range safeOutputHandlers {
-		if handler.ToolName == "" {
-			continue
-		}
 		if staged, enabled := handlerStaging(config, handler.StructField); enabled {
 			add(handler.ToolName, safeOutputAuthorizationExecutor(handler.ToolName), safeOutputHandlerBuiltin(config, handler), staged)
 		}

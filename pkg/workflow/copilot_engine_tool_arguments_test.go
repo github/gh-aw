@@ -24,7 +24,7 @@ func TestDailyCracktroBrowserLifecycleToolArguments(t *testing.T) {
 	if !ok {
 		t.Fatal("workflow tools must be an object")
 	}
-	args := NewCopilotEngine().computeCopilotToolArguments(tools, nil, nil, &WorkflowData{Tools: tools})
+	args := NewCopilotEngine().computeCopilotToolArguments(&WorkflowData{ParsedTools: NewTools(tools)})
 	for _, grant := range []string{
 		"shell(node)",
 		"shell(curl:*)", "shell(kill)", "shell(playwright-cli:*)",
@@ -368,41 +368,23 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 		{
 			name: "cli-proxy with restricted bash allows safeoutputs cli",
 			tools: map[string]any{
-				"bash": []any{"echo"},
+				"bash":      []any{"echo"},
+				"cli-proxy": true,
 			},
 			safeOutputs: &SafeOutputsConfig{
 				NoOp: &NoOpConfig{},
-			},
-			workflowData: &WorkflowData{
-				SafeOutputs: &SafeOutputsConfig{
-					NoOp: &NoOpConfig{},
-				},
-				ParsedTools: &Tools{
-					CLIProxy: true,
-				},
 			},
 			expected: []string{"--allow-tool", "safeoutputs", "--allow-tool", "shell(echo)", "--allow-tool", "shell(safeoutputs:*)"},
 		},
 		{
 			name: "cli-proxy with restricted bash allows mcpscripts cli",
 			tools: map[string]any{
-				"bash": []any{"python3 *"},
+				"bash":      []any{"python3 *"},
+				"cli-proxy": true,
 			},
 			mcpScripts: &MCPScriptsConfig{
 				Tools: map[string]*MCPScriptToolConfig{
 					"query": {Name: "query", Description: "test", Script: "return {};"},
-				},
-			},
-			workflowData: &WorkflowData{
-				Slices: FeatureSlices{
-					MCPScripts: MCPScriptsConfig{
-						Tools: map[string]*MCPScriptToolConfig{
-							"query": {Name: "query", Description: "test", Script: "return {};"},
-						},
-					},
-				},
-				ParsedTools: &Tools{
-					CLIProxy: true,
 				},
 			},
 			expected: []string{"--allow-tool", "mcpscripts", "--allow-tool", "shell(mcpscripts:*)", "--allow-tool", "shell(python3)"},
@@ -410,6 +392,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 		{
 			name: "cli-proxy with restricted bash allows all mounted mcp clis",
 			tools: map[string]any{
+				"cli-proxy":  true,
 				"bash":       []any{"echo"},
 				"playwright": true,
 				"mymcp": map[string]any{
@@ -425,11 +408,6 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 					"query": {Name: "query", Description: "test", Script: "return {};"},
 				},
 			},
-			workflowData: &WorkflowData{
-				ParsedTools: &Tools{
-					CLIProxy: true,
-				},
-			},
 			expected: []string{
 				"--allow-tool", "mcpscripts",
 				"--allow-tool", "mymcp",
@@ -442,7 +420,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			},
 		},
 		{
-			name: "cli-proxy with nil workflow data still allows mounted mcp clis",
+			name: "cli-proxy with a custom CLI and safe outputs",
 			tools: map[string]any{
 				"bash":           []any{"echo"},
 				"cli-proxy":      true,
@@ -469,14 +447,6 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 					"mode": "gh-proxy",
 				},
 			},
-			workflowData: &WorkflowData{
-				Tools: map[string]any{
-					"bash": []any{"echo"},
-					"github": map[string]any{
-						"mode": "gh-proxy",
-					},
-				},
-			},
 			expected: []string{"--allow-tool", "github", "--allow-tool", "shell(echo)", "--allow-tool", "shell(gh:*)"},
 		},
 		// Playwright CLI mode tests - playwright-cli must be auto-allowed when bash is restricted.
@@ -486,14 +456,6 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 				"bash": []any{"echo"},
 				"playwright": map[string]any{
 					"mode": "cli",
-				},
-			},
-			workflowData: &WorkflowData{
-				Tools: map[string]any{
-					"bash": []any{"echo"},
-					"playwright": map[string]any{
-						"mode": "cli",
-					},
 				},
 			},
 			expected: []string{"--allow-tool", "shell(echo)", "--allow-tool", "shell(playwright-cli:*)"},
@@ -506,14 +468,6 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 					"mode": "cli",
 				},
 			},
-			workflowData: &WorkflowData{
-				Tools: map[string]any{
-					"bash": nil,
-					"playwright": map[string]any{
-						"mode": "cli",
-					},
-				},
-			},
 			expected: []string{"--allow-tool", "shell"},
 		},
 		{
@@ -524,14 +478,6 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 					"mode": "cli",
 				},
 			},
-			workflowData: &WorkflowData{
-				Tools: map[string]any{
-					"bash": []any{"*"},
-					"playwright": map[string]any{
-						"mode": "cli",
-					},
-				},
-			},
 			expected: []string{"--allow-all-tools"},
 		},
 		{
@@ -539,12 +485,6 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			tools: map[string]any{
 				"bash":       []any{"echo"},
 				"playwright": true,
-			},
-			workflowData: &WorkflowData{
-				Tools: map[string]any{
-					"bash":       []any{"echo"},
-					"playwright": true,
-				},
 			},
 			expected: []string{"--allow-tool", "shell(echo)", "--allow-tool", "shell(playwright-cli:*)"},
 		},
@@ -662,7 +602,16 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := engine.computeCopilotToolArguments(tt.tools, tt.safeOutputs, tt.mcpScripts, tt.workflowData)
+			data := tt.workflowData
+			if data == nil {
+				data = &WorkflowData{}
+			}
+			data.ParsedTools = NewTools(tt.tools)
+			data.SafeOutputs = tt.safeOutputs
+			if tt.mcpScripts != nil {
+				data.Slices.MCPScripts = *tt.mcpScripts
+			}
+			result := engine.computeCopilotToolArguments(data)
 
 			if len(result) != len(tt.expected) {
 				t.Errorf("Expected %d arguments, got %d: %v", len(tt.expected), len(result), result)
@@ -682,7 +631,7 @@ func TestCopilotEngineGrantsLSPMCPTools(t *testing.T) {
 	workflowData := &WorkflowData{
 		Slices: FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 	}
-	args := NewCopilotEngine().computeCopilotToolArguments(nil, nil, nil, workflowData)
+	args := NewCopilotEngine().computeCopilotToolArguments(workflowData)
 	for _, tool := range []string{"lsp(list_symbols)", "lsp(get_symbol)", "lsp(find_symbol)", "lsp(find_references)"} {
 		if !slices.Contains(args, "--allow-tool") || !slices.Contains(args, tool) {
 			t.Errorf("missing Copilot permission for %q in %v", tool, args)
@@ -726,7 +675,8 @@ func TestCopilotEngineGenerateToolArgumentsComment(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := engine.generateCopilotToolArgumentsComment(tt.tools, tt.safeOutputs, nil, nil, tt.indent)
+			args := engine.computeCopilotToolArguments(&WorkflowData{ParsedTools: NewTools(tt.tools), SafeOutputs: tt.safeOutputs})
+			result := generateCopilotToolArgumentsComment(args, tt.indent)
 
 			if result != tt.expected {
 				t.Errorf("Expected comment:\n%s\nGot:\n%s", tt.expected, result)

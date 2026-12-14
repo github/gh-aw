@@ -31,6 +31,8 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 	customTools := map[string]any{
 		"custom": map[string]any{"type": "http", "url": "http://localhost:8080"},
 	}
+	proxied := NewTools(customTools)
+	proxied.CLIProxy = true
 	infra := []string{constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()}
 
 	tests := []struct {
@@ -96,7 +98,7 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 		{
 			name: "agy explicit cli proxy excludes all mounted servers",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: &Tools{CLIProxy: true},
+				EngineConfig: &EngineConfig{ID: string(constants.AgyEngine)}, ParsedTools: proxied,
 				Tools: customTools, Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
 			},
 			expected: []string{enclaveMCPServerName, "custom", constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
@@ -122,7 +124,7 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 		{
 			name: "other engine explicit cli proxy excludes all mounted servers",
 			data: &WorkflowData{
-				EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)}, ParsedTools: &Tools{CLIProxy: true},
+				EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)}, ParsedTools: proxied,
 				Tools: customTools, Slices: enclaveAndMCPScriptsSlices, SafeOutputs: safeOutputs,
 			},
 			expected: []string{enclaveMCPServerName, "custom", constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
@@ -163,7 +165,6 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 func TestLSPMCPAddsRestrictedBashGrant(t *testing.T) {
 	data := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
-		ParsedTools:  &Tools{CLIProxy: true},
 		Slices:       FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 		Tools: map[string]any{
 			"bash":      []any{"echo"},
@@ -226,7 +227,7 @@ func TestHasBashRestrictedAllowlist(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := hasBashRestrictedAllowlist(tt.tools)
+			result := len(restrictedBashCommands(tt.tools)) > 0
 			assert.Equal(t, tt.expected, result, "unexpected result for hasBashRestrictedAllowlist")
 		})
 	}
@@ -451,7 +452,6 @@ func TestGetMCPCLIServerNames_CopilotIncludesManifestServersInPromptList(t *test
 					"command": "azure-devops-mcp",
 				},
 			},
-			ParsedTools: NewTools(map[string]any{"github": true}),
 			SafeOutputs: &SafeOutputsConfig{
 				CreateIssues: &CreateIssuesConfig{},
 			},

@@ -93,9 +93,9 @@ func TestAddCommentDiscussionsFieldIntegration(t *testing.T) {
 				require.NotNil(t, job, "Expected consolidated job to be built")
 
 				if tt.expectDiscussionsWrite {
-					assert.Contains(t, job.Permissions, "discussions: write", "Expected discussions:write permission to be present")
+					assert.Contains(t, job.Permissions.RenderToYAML(), "discussions: write", "Expected discussions:write permission to be present")
 				} else {
-					assert.NotContains(t, job.Permissions, "discussions: write", "Expected discussions:write permission to be absent")
+					assert.NotContains(t, job.Permissions.RenderToYAML(), "discussions: write", "Expected discussions:write permission to be absent")
 				}
 			} else {
 				assert.Error(t, err, "Expected compilation to fail")

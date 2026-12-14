@@ -82,7 +82,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
-				Permissions: "permissions:\n  copilot-requests: write",
+				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionCopilotRequests: PermissionWrite}),
 			},
 			// permission values must be indented by exactly 6 spaces (4 for job key + 2 for sub-key)
 			wantContains: []string{
@@ -120,7 +120,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
-				Permissions: "permissions:\n  id-token: write",
+				Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIdToken: PermissionWrite}),
 			},
 			wantContains:    []string{"      id-token: write"},
 			wantNotContains: []string{},
@@ -294,8 +294,8 @@ func TestDetectionJobAlwaysHasContentsRead(t *testing.T) {
 	}
 
 	// contents: read should be present in all modes
-	if !strings.Contains(job.Permissions, "contents: read") {
-		t.Errorf("Detection job should always have contents: read permission, got permissions:\n%s", job.Permissions)
+	if !strings.Contains(job.Permissions.RenderToYAML(), "contents: read") {
+		t.Errorf("Detection job should always have contents: read permission, got permissions:\n%s", job.Permissions.RenderToYAML())
 	}
 }
 

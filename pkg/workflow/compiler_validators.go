@@ -161,6 +161,12 @@ func (c *Compiler) validatePromptTmpPaths(workflowData *WorkflowData, markdownPa
 // and applies any action-mode override specified via the "action-mode" feature flag.
 func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPath string) error {
 	features := workflowData.Slices.WorkflowPolicy.Features
+	if workflowData.SafeOutputs != nil && workflowData.SafeOutputs.ThreatDetection != nil {
+		config := workflowData.SafeOutputs.ThreatDetection.EngineConfig
+		if config != nil && (config.Features != nil || config.featuresError != nil) {
+			return formatCompilerError(markdownPath, "error", "safe-outputs.threat-detection.engine.features is not supported; configure engine.features on the main engine", nil)
+		}
+	}
 	if c.dryRun {
 		if err := validateDryRunFeatures(features); err != nil {
 			return formatCompilerError(markdownPath, "error", err.Error(), err)
@@ -170,6 +176,22 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 	workflowLog.Printf("Validating feature flags")
 	if err := validateFeatures(workflowData); err != nil {
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
+	}
+	if message := codexDaybreakBlueAWFVersionWarning(workflowData); message != "" {
+		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
+		c.IncrementWarningCount()
+	}
+
+	for feature := range features {
+		if strings.EqualFold(feature, string(constants.GHAWDetectionFeatureFlag)) {
+			if c.batchMode {
+				c.featureUsage[DetectionFlagDeprecationWarning]++
+			} else {
+				fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
+			}
+			c.recordLowSeverityWarning(markdownPath, DetectionFlagDeprecationWarning)
+			break
+		}
 	}
 
 	// Check for action-mode feature flag override
@@ -187,6 +209,45 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 	}
 
 	return nil
+}
+
+func codexDaybreakBlueAWFVersionWarning(workflowData *WorkflowData) string {
+	if workflowData == nil ||
+		workflowData.EngineConfig == nil ||
+		workflowData.EngineConfig.ID != "codex" ||
+		!codexDaybreakBlueEnabled(workflowData) ||
+		!isFirewallEnabled(workflowData) ||
+		NewCodexEngine().ResolveLLMProvider(workflowData) != LLMProviderOpenAI ||
+		codexOIDCAuthMode(workflowData) != "" {
+		return ""
+	}
+
+	firewallVersion := string(constants.DefaultFirewallVersion)
+	if config := getFirewallConfig(workflowData); config != nil && config.Version != "" {
+		firewallVersion = config.Version
+	}
+	if isUnsupportedDaybreakBlueVersion(firewallVersion) {
+		return "engine.features.codex-daybreak-blue is enabled, but AWF " +
+			string(constants.AWFCodexDaybreakBlueUnsupportedThroughVersion) +
+			" and older do not support the Daybreak Blue proxy opt-in; requests will omit Daybreak Blue. " +
+			"Upgrade sandbox.agent.version or network.firewall.version to a release that includes the proxy transform."
+	}
+
+	if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
+		if image, ok := agentConfig.Images[awfImageRoleAPIProxy]; ok {
+			if tag, found := imageReferenceTag(image); found && isUnsupportedDaybreakBlueVersion(tag) {
+				return "engine.features.codex-daybreak-blue is enabled, but the API proxy image tag " +
+					tag + " does not support the Daybreak Blue opt-in; requests will omit Daybreak Blue. " +
+					"Use an API proxy image from a release that includes the proxy transform."
+			}
+		}
+	}
+	return ""
+}
+
+func isUnsupportedDaybreakBlueVersion(version string) bool {
+	return isFullSemanticVersion(version) &&
+		semverutil.Compare(version, string(constants.AWFCodexDaybreakBlueUnsupportedThroughVersion)) <= 0
 }
 
 // validateToolConfiguration validates safe-outputs settings, on.needs and safe-job
@@ -481,7 +542,7 @@ func (c *Compiler) emitPiThreatDetectionAuthWarning(workflowData *WorkflowData, 
 }
 
 func (c *Compiler) shouldEmitPiThreatDetectionAuthWarning(workflowData *WorkflowData) bool {
-	if workflowData == nil || c.cachedPermissions(workflowData).HasCopilotRequestsWrite() ||
+	if workflowData == nil || workflowData.Permissions.HasCopilotRequestsWrite() ||
 		!IsDetectionJobEnabled(workflowData.SafeOutputs) {
 		return false
 	}

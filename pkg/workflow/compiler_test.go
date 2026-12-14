@@ -599,7 +599,7 @@ func TestValidateWorkflowData(t *testing.T) {
 				Tools: map[string]any{
 					"agentic-workflows": map[string]any{},
 				},
-				Permissions: "", // No permissions
+				Permissions: nil, // No permissions
 			},
 			strictMode:    false,
 			shouldError:   true,
@@ -757,7 +757,7 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 				tt.workflowData.ParsedFrontmatter = &FrontmatterConfig{}
 			}
 
-			yamlContent, _, _, err := compiler.generateAndValidateYAML(tt.workflowData, markdownPath, lockFile)
+			yamlContent, _, _, err := compiler.generateAndValidateYAML(tt.workflowData, markdownPath, lockFile, compiler.workflowOutput())
 
 			if tt.shouldError {
 				require.Error(t, err, "Expected YAML generation to fail")
@@ -825,7 +825,7 @@ func TestWriteWorkflowOutput(t *testing.T) {
 			compiler.noEmit = tt.noEmit
 			compiler.quiet = tt.quiet
 
-			err := compiler.writeWorkflowOutput(lockFile, tt.yamlContent, markdownPath)
+			err := compiler.writeWorkflowOutput(compiler.workflowOutput(), lockFile, tt.yamlContent, markdownPath)
 
 			if tt.shouldError {
 				require.Error(t, err, "Expected write to fail")
@@ -873,7 +873,7 @@ func TestWriteWorkflowOutput_ContentUnchanged(t *testing.T) {
 
 	// Write same content again
 	compiler := NewCompiler()
-	err = compiler.writeWorkflowOutput(lockFile, yamlContent, markdownPath)
+	err = compiler.writeWorkflowOutput(compiler.workflowOutput(), lockFile, yamlContent, markdownPath)
 	require.NoError(t, err, "Writing unchanged content should succeed")
 
 	// Check that modification time hasn't changed (file wasn't rewritten)
@@ -1044,10 +1044,6 @@ network:
 // TestValidateTemplateInjection_IgnoresMalformedYAMLInFallback verifies malformed YAML in the
 // fallback path does not produce a template-injection error.
 func TestValidateTemplateInjection_IgnoresMalformedYAMLInFallback(t *testing.T) {
-	tmpDir := testutil.TempDir(t, "template-injection-fallback")
-	markdownPath := filepath.Join(tmpDir, "test.md")
-	lockFile := stringutil.MarkdownToLockFile(markdownPath)
-
 	malformedYAML := `name: test
 jobs:
   test:
@@ -1057,8 +1053,7 @@ jobs:
           echo "${{ github.event.issue.title }}"
       - invalid: [`
 
-	compiler := NewCompiler()
-	err := compiler.validateTemplateInjection(malformedYAML, lockFile, markdownPath, nil)
+	err := validateTemplateInjection(malformedYAML, "test.md", nil)
 	assert.NoError(t, err, "Malformed YAML in fallback scan path should skip template-injection validation")
 }
 

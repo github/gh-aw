@@ -88,18 +88,9 @@ func (c *Compiler) buildUnlockJob(data *WorkflowData, threatDetectionEnabled boo
 	}
 
 	// Determine permissions - need contents: read for dev mode checkout, issues: write for unlocking
-	var permissions string
-	needsContentsRead := (c.actionMode.IsDev() || c.actionMode.IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0
-	if needsContentsRead {
-		perms := NewPermissionsContentsRead()
-		// Add issues write permission for unlocking
-		perms.Set(PermissionIssues, PermissionWrite)
-		permissions = perms.RenderToYAML()
-	} else {
-		// Only need issues write permission
-		perms := NewPermissions()
-		perms.Set(PermissionIssues, PermissionWrite)
-		permissions = perms.RenderToYAML()
+	permissions := NewPermissionsIssuesWrite()
+	if (c.actionMode.IsDev() || c.actionMode.IsScript()) && len(c.generateCheckoutActionsFolder(data)) > 0 {
+		permissions.Set(PermissionContents, PermissionRead)
 	}
 
 	compilerUnlockJobLog.Printf("Job built successfully: dependencies=%v", needs)

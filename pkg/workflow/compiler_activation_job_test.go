@@ -105,14 +105,14 @@ func TestActivationSnapshotCheckoutIncludesSymlinkTargets(t *testing.T) {
 		wantFull    bool
 		wantRepoRef bool
 	}{
-		{name: "default snapshot", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read"}, wantFull: true},
+		{name: "default snapshot", data: &WorkflowData{Name: "test", AI: "claude", Permissions: NewPermissionsContentsRead()}, wantFull: true},
 		{name: "no snapshot", data: &WorkflowData{Name: "test", AI: "claude", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{PullRequest: &disabled}}}}, EngineConfig: &EngineConfig{ID: "claude", DynamicWorkflows: &disabled}}},
-		{name: "checkout disabled", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Disabled: true}}}},
-		{name: "pull request target", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", Triggers: TriggerSummary{hasPullRequestTarget: true}}},
-		{name: "no contents permission", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "issues: read"}},
-		{name: "different root repository", data: &WorkflowData{Name: "test", AI: "claude", Permissions: "contents: read", Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "other/repo"}}}}}},
+		{name: "checkout disabled", data: &WorkflowData{Name: "test", AI: "claude", Permissions: NewPermissionsContentsRead(), Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Disabled: true}}}},
+		{name: "pull request target", data: &WorkflowData{Name: "test", AI: "claude", Permissions: NewPermissionsContentsRead(), Triggers: TriggerSummary{hasPullRequestTarget: true}}},
+		{name: "no contents permission", data: &WorkflowData{Name: "test", AI: "claude", Permissions: NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionIssues: PermissionRead})}},
+		{name: "different root repository", data: &WorkflowData{Name: "test", AI: "claude", Permissions: NewPermissionsContentsRead(), Slices: FeatureSlices{Checkout: checkoutslice.Resolved{Entries: []*CheckoutConfig{{Repository: "other/repo"}}}}}},
 		{name: "reusable workflow", data: &WorkflowData{Name: "test", AI: "claude", Triggers: TriggerSummary{YAML: `"on":
-  workflow_call:`}, Permissions: "contents: read"}, wantFull: true, wantRepoRef: true},
+  workflow_call:`}, Permissions: NewPermissionsContentsRead()}, wantFull: true, wantRepoRef: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			job, err := NewCompiler().buildActivationJob(tt.data, false, "", "test.lock.yml")
@@ -188,8 +188,8 @@ func TestWorkQueueSnapshotIsPreparedAndUploaded(t *testing.T) {
 	assert.Contains(t, snapshotStep, "write_work_queue_snapshot.cjs")
 	uploadStep := extractWorkflowStepByName(t, steps, "Upload activation artifact")
 	assert.Contains(t, uploadStep, "/tmp/gh-aw/work-queue.snapshot.json")
-	assert.Contains(t, job.Permissions, "contents: read")
-	assert.Contains(t, job.Permissions, "actions: read")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")
 	assert.NotContains(t, job.Outputs, "work_queue_origin")
 	assert.NotContains(t, job.Outputs, workQueueAssignmentSettledOutput)
 }
@@ -204,8 +204,8 @@ func TestWorkQueueWorkerActivationCanPublishOnlyTrustedBindingBeforeEffects(t *t
 	require.NoError(t, validateWorkQueueConfiguration(data))
 	job, err := NewCompiler().buildActivationJob(data, false, "", "worker.lock.yml")
 	require.NoError(t, err)
-	assert.Contains(t, job.Permissions, "contents: write")
-	assert.Contains(t, job.Permissions, "actions: read")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "contents: write")
+	assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")
 	assert.Contains(t, strings.Join(job.Steps, ""), `GH_AW_WORK_QUEUE_ROLE: "worker"`)
 	assert.Equal(t, "${{ steps.work_queue_snapshot.outputs.work_queue_assignment_settled }}", job.Outputs[workQueueAssignmentSettledOutput])
 }

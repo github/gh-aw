@@ -34,10 +34,7 @@ func (c *Compiler) extractCustomJobCoreProperties(job *Job, jobName string, conf
 	}
 
 	if permissions, hasPermissions := configMap["permissions"]; hasPermissions {
-		formattedPerms := NewPermissionsParserFromValue(permissions).ToPermissions().RenderToYAML()
-		if formattedPerms != "" {
-			job.Permissions = formattedPerms
-		}
+		job.Permissions = NewPermissionsParserFromValue(permissions).ToPermissions()
 	}
 
 	if strategy, hasStrategy := configMap["strategy"]; hasStrategy {

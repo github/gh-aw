@@ -123,36 +123,20 @@ func (c *Compiler) extractTopLevelYAMLSection(frontmatter map[string]any, key st
 	return yamlStr
 }
 
-// extractPermissions extracts permissions from frontmatter using the permission parser
-func (c *Compiler) extractPermissions(frontmatter map[string]any) string {
-	permissionsValue, exists := frontmatter["permissions"]
+func extractPermissions(frontmatter map[string]any) *Permissions {
+	value, exists := frontmatter["permissions"]
 	if !exists {
-		frontmatterLog.Print("No permissions field found in frontmatter")
-		return ""
+		return nil
 	}
-
-	// Check if this is an "all: read" case by using the parser
-	parser := NewPermissionsParserFromValue(permissionsValue)
-
-	// If it's "all: read", use the parser to expand it
-	if parser.hasAll && parser.allLevel == "read" {
-		frontmatterLog.Print("Expanding 'all: read' permissions to individual scopes")
-		permissions := parser.ToPermissions()
-		yaml := permissions.RenderToYAML()
-
-		// Adjust indentation from 6 spaces to 2 spaces for workflow-level permissions
-		// RenderToYAML uses 6 spaces for job-level rendering
-		lines := strings.Split(yaml, "\n")
-		for i := 1; i < len(lines); i++ {
-			if strings.HasPrefix(lines[i], "      ") {
-				lines[i] = "  " + lines[i][6:]
-			}
+	perms := NewPermissionsParserFromValue(value).ToPermissions()
+	if scopes, ok := value.(map[string]any); ok {
+		if scopes["all"] == "read" {
+			// Resolve the same individual scopes that a job would receive.
+			return perms.forJob()
 		}
-		return strings.Join(lines, "\n")
+		perms.scopeErr = validatePermissionScopeNames(scopes)
 	}
-
-	// For all other cases, use standard extraction
-	return c.extractTopLevelYAMLSection(frontmatter, "permissions")
+	return perms
 }
 
 // extractIfCondition extracts the if condition from frontmatter, returning just the expression

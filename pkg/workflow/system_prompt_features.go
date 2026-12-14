@@ -137,7 +137,7 @@ func systemPromptSandboxSupported(data *WorkflowData) bool {
 func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[string]any) map[string]any {
 	cliServers := getMCPCLIServerNames(data)
 	cliOnly := getMCPCLIExcludeFromAgentConfig(data)
-	contentsRead := c.cachedPermissions(data).HasContentsReadAccess()
+	contentsRead := data.Permissions.HasContentsReadAccess()
 	features := map[string]any{
 		"xpia":                 !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data),
 		"webhook":              len(data.Connectors.WebhookSubscriptions) > 0,
@@ -298,12 +298,9 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 		return nil
 	}
 	tools := make(map[string]any)
-	for name, builder := range handlerRegistry {
-		if name == "create_report_incomplete_issue" {
-			// This downstream handler is not registered as an agent-facing tool.
-			continue
-		}
-		if handler := builder(config); handler != nil {
+	for _, row := range safeOutputHandlers {
+		if handler := row.typed.build(config); handler != nil {
+			name := row.ToolName
 			tools[name] = handler["max"]
 		}
 	}
@@ -320,8 +317,9 @@ func systemPromptSafeOutputs(data *WorkflowData) map[string]any {
 		tools[name] = 1
 	}
 	shared := make(map[string]any)
-	for _, family := range []string{"dispatch_workflow", "call_workflow"} {
-		handler := handlerRegistry[family](config)
+	for _, row := range []safeOutputHandlerDescriptor{dispatchWorkflowHandler, callWorkflowHandler} {
+		family := row.ToolName
+		handler := row.typed.build(config)
 		if workflows, ok := handler["workflows"].([]string); ok && len(workflows) > 0 {
 			delete(tools, family)
 			for _, name := range workflows {

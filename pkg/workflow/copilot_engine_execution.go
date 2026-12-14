@@ -234,13 +234,13 @@ func (e *CopilotEngine) getExecutionSteps(workflowData *WorkflowData, logFile st
 		env["COPILOT_GITHUB_TOKEN"] = tokenBrokerCopilotRequestOutput
 	}
 
-	return []GitHubActionStep{e.buildCopilotExecutionStep(workflowData, command, env)}
+	return []GitHubActionStep{e.buildCopilotExecutionStep(workflowData, command, env, copilotToolArgs)}
 }
 
 // buildCopilotArgs builds the Copilot CLI argument list based on workflow configuration.
 func (e *CopilotEngine) buildCopilotArgs(workflowData *WorkflowData) ([]string, []string) {
 	sandboxEnabled := isFirewallEnabled(workflowData)
-	isDetectionJob := isDetectionRun(workflowData)
+	isDetectionJob := workflowRunPhase(workflowData) == runPhaseDetection
 	copilotArgs := e.buildCopilotBaseArgs(sandboxEnabled)
 
 	copilotArgs = append(copilotArgs, "--disable-builtin-mcps")
@@ -267,7 +267,7 @@ func (e *CopilotEngine) buildCopilotArgs(workflowData *WorkflowData) ([]string, 
 		copilotExecLog.Printf("Enabling autopilot mode with max-autopilot-continues=%d", maxCont)
 		copilotArgs = append(copilotArgs, "--autopilot", "--max-autopilot-continues", strconv.Itoa(maxCont))
 	}
-	toolArgs := e.computeCopilotToolArguments(workflowData.Tools, workflowData.SafeOutputs, &workflowData.Slices.MCPScripts, workflowData)
+	toolArgs := e.computeCopilotToolArguments(workflowData)
 	return e.buildCopilotFeatureArgs(workflowData, copilotArgs, toolArgs), toolArgs
 }
 
@@ -312,7 +312,7 @@ func (e *CopilotEngine) buildCopilotFeatureArgs(workflowData *WorkflowData, copi
 	}
 	// Add --allow-all-paths when edit tool is enabled to allow write on all paths
 	// See: https://github.com/github/copilot-cli/issues/67#issuecomment-3411256174
-	if isCopilotEditToolEnabled(workflowData.Tools, workflowData) {
+	if isCopilotEditToolEnabled(workflowData.engineVisibleTools(), workflowData) {
 		copilotArgs = append(copilotArgs, "--allow-all-paths")
 	}
 	// Add --no-custom-instructions when bare mode is enabled to suppress automatic
@@ -340,14 +340,14 @@ func buildCopilotMkdirCommands(copilotArgs []string) string {
 }
 
 func getCopilotModelEnvVar(workflowData *WorkflowData) string {
-	if workflowRunPhase(workflowData) == runPhaseEvals {
+	switch workflowRunPhase(workflowData) {
+	case runPhaseEvals:
 		return constants.EnvVarModelEvalsCopilot
-	}
-	isDetectionJob := isDetectionRun(workflowData)
-	if isDetectionJob {
+	case runPhaseDetection:
 		return constants.EnvVarModelDetectionCopilot
+	default:
+		return constants.EnvVarModelAgentCopilot
 	}
-	return constants.EnvVarModelAgentCopilot
 }
 
 func getCopilotTimeoutValue(workflowData *WorkflowData) string {
@@ -692,7 +692,7 @@ func (e *CopilotEngine) addCopilotModelEnv(env map[string]string, workflowData *
 	if modelConfigured {
 		if containsExpression(workflowData.Model) {
 			fallbackModel := constants.CopilotBYOKDefaultModel
-			if isDetectionRun(workflowData) {
+			if workflowRunPhase(workflowData) == runPhaseDetection {
 				catalogDisabled := workflowData.EngineConfig != nil && workflowData.EngineConfig.ModelCatalogDisabled
 				fallbackModel = compilerenv.ResolveDefaultDetectionModel(builtinDetectionModel(e, catalogDisabled))
 			}
@@ -749,11 +749,11 @@ func (e *CopilotEngine) addCopilotSDKStepEnv(env map[string]string, workflowData
 	}
 }
 
-func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *WorkflowData, command string, env map[string]string) GitHubActionStep {
+func (e *CopilotEngine) buildCopilotExecutionStep(workflowData *WorkflowData, command string, env map[string]string, toolArgs []string) GitHubActionStep {
 	// Generate the step for Copilot CLI execution
 	stepLines := []string{"      - name: " + copilotExecutionStepName, "        id: agentic_execution"}
 	// Add tool arguments comment before the run section
-	toolArgsComment := e.generateCopilotToolArgumentsComment(workflowData.Tools, workflowData.SafeOutputs, &workflowData.Slices.MCPScripts, workflowData, "        ")
+	toolArgsComment := generateCopilotToolArgumentsComment(toolArgs, "        ")
 	if toolArgsComment != "" {
 		for line := range strings.SplitSeq(strings.TrimSuffix(toolArgsComment, "\n"), "\n") {
 			stepLines = append(stepLines, strings.TrimSuffix(line, "\r"))

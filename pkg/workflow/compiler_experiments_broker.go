@@ -90,7 +90,7 @@ func (c *Compiler) addReportExperimentsJob(data *WorkflowData) error {
 		RunsOn:                    c.formatFrameworkJobRunsOn(data),
 		Needs:                     needs,
 		If:                        "always() && !cancelled() && needs.activation.outputs.experiments != '' && needs.activation.outputs.experiments != '{}'",
-		Permissions:               perms.RenderToYAML(),
+		Permissions:               perms,
 		Env:                       env,
 		TimeoutMinutes:            5,
 		Steps:                     c.buildReportExperimentsSteps(data),

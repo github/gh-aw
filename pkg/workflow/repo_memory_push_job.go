@@ -29,7 +29,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 	hasEvals := data.Slices.Evals.HasEvals()
 	steps = append(steps, c.generateDailyAICRepoMemoryLedgerSteps(data, hasEvals)...)
 
-	contentsPermission := "read"
+	permissions := NewPermissionsContentsRead()
 	environment := ""
 	for _, memory := range data.Slices.Memory.Repo.Memories {
 		if memory.GitHubAppForRead() != nil || memory.GitHubAppForWrite() != nil {
@@ -40,7 +40,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 			steps = append(steps, c.buildRepoMemoryAppTokenMintStep(memory, PermissionWrite, pushRepoMemoryJobName)...)
 		}
 		if app == nil || app.IgnoreIfMissing {
-			contentsPermission = "write"
+			permissions = NewPermissionsContentsWrite()
 		}
 		steps = append(steps, c.buildSinglePushRepoMemoryStep(data, memory, setupActionRef != "", hasConsolidatedSafeOutputsJob))
 	}
@@ -70,7 +70,7 @@ func (c *Compiler) buildPushRepoMemoryJob(data *WorkflowData, threatDetectionEna
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Environment:    environment,
 		If:             jobCondition,
-		Permissions:    "permissions:\n      contents: " + contentsPermission,
+		Permissions:    permissions,
 		TimeoutMinutes: pushRepoMemoryTimeoutMinutes,
 		Needs:          jobNeeds,
 		Steps:          steps,

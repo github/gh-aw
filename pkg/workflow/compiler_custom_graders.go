@@ -72,7 +72,7 @@ func (c *Compiler) buildCustomGradersJob(input *GraderJobInput) *Job {
 		RunsOn:         "runs-on: ubuntu-latest",
 		Needs:          []string{string(constants.ActivationJobName), string(constants.ConclusionJobName)},
 		If:             "always() && needs.conclusion.result == 'success'",
-		Permissions:    NewPermissionsContentsRead().RenderToYAML(),
+		Permissions:    NewPermissionsContentsRead(),
 		TimeoutMinutes: 10,
 		Steps:          steps,
 	}

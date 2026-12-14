@@ -17,6 +17,65 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDetectionEngineRunInheritance(t *testing.T) {
+	c := NewCompiler()
+	for _, path := range []detectionPath{inlineDetection, bundledDetection} {
+		for _, engine := range []CodingAgentEngine{NewCopilotEngine(), NewClaudeEngine()} {
+			name := map[detectionPath]string{inlineDetection: "inline", bundledDetection: "bundled"}[path]
+			t.Run(name+"/"+engine.GetID(), func(t *testing.T) {
+				data := &WorkflowData{
+					EngineConfig:       &EngineConfig{ID: "copilot", Env: map[string]string{"MAIN": "value"}},
+					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Model: "detector-model"}},
+					Tools:              map[string]any{"github": map[string]any{}},
+					ResolvedMCPServers: map[string]any{"private": map[string]any{}},
+				}
+				data.Slices.Network = NetworkPermissions{
+					Allowed: []string{"agent.example"}, Blocked: []string{"blocked.example"},
+					Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.22", Args: []string{"--debug"}},
+				}
+				data.Slices.Sandbox.Agent = &AgentSandboxConfig{Mounts: []string{"/agent:/agent:rw"}}
+				data.Slices.Budgets.MaxTurnCacheMisses = 3
+				data.Slices.Budgets.MaxTurns = "7"
+				data.Slices.ModelPolicy.Aliases = map[string][]string{"private-model": {"agent-model"}}
+
+				run := c.newDetectionEngineRun(data, engine, path)
+				assert.Equal(t, runPhaseDetection, run.phase)
+				assert.Equal(t, "detector-model", run.Model)
+				assert.Equal(t, "0", run.HarnessMaxRetries)
+				assert.Equal(t, 3, run.Budgets.MaxTurnCacheMisses)
+				assert.Empty(t, run.Budgets.MaxTurns)
+				assert.Empty(t, run.Network.Allowed)
+				assert.Equal(t, data.Slices.Network.Blocked, run.Network.Blocked)
+				assert.Equal(t, "v0.29.22", run.Sandbox.Agent.Version)
+				assert.NotContains(t, run.Sandbox.Agent.Mounts, "/agent:/agent:rw")
+				assert.Empty(t, run.MCPServers)
+				assert.Equal(t, []string{"bash"}, run.Tools)
+				if engine.GetID() == "copilot" {
+					require.Equal(t, []string{"agent-model"}, run.ModelPolicy.Aliases["private-model"])
+					run.ModelPolicy.Aliases["private-model"][0] = "changed"
+					assert.Equal(t, "agent-model", data.Slices.ModelPolicy.Aliases["private-model"][0])
+				} else {
+					assert.NotContains(t, run.ModelPolicy.Aliases, "private-model")
+					assert.NotContains(t, run.Env, "MAIN")
+				}
+
+				rendered := run.detectionRenderData(data, c.pinServices())
+				assert.Equal(t, runPhaseDetection, workflowRunPhase(rendered))
+				assert.Empty(t, rendered.ResolvedMCPServers)
+				assert.NotContains(t, rendered.Tools, "github")
+				assert.Empty(t, rendered.Slices.Network.Allowed)
+				if path == inlineDetection {
+					assert.Equal(t, data.Slices.Network.Firewall, rendered.Slices.Network.Firewall)
+				} else {
+					assert.Nil(t, rendered.Slices.Network.Firewall)
+				}
+				rendered.Slices.Network.Blocked[0] = "changed"
+				assert.Equal(t, "blocked.example", data.Slices.Network.Blocked[0])
+			})
+		}
+	}
+}
+
 func TestDetectionDockerInventoryForCloudHypervisor(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "inline", true: "external"}[external], func(t *testing.T) {
@@ -895,7 +954,7 @@ func TestBuildPullAWFContainersStepPropagatesRunnerTopology(t *testing.T) {
 		withPermissions := &WorkflowData{
 			AI:          baseData.AI,
 			SafeOutputs: baseData.SafeOutputs,
-			Permissions: "contents: read",
+			Permissions: NewPermissionsContentsRead(),
 		}
 
 		baseSteps := strings.Join(compiler.buildPullAWFContainersStep(baseData), "")

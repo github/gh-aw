@@ -98,6 +98,10 @@ const DefaultFirewallVersion Version = "v0.29.29"
 // OIDC auth_type in /reflect and correctly refreshes short-lived OpenAI WIF tokens.
 const AWFOpenAIWIFMinVersion Version = "v0.29.21"
 
+// AWFCodexDaybreakBlueUnsupportedThroughVersion is the latest known AWF
+// release that does not apply the Daybreak Blue proxy opt-in.
+const AWFCodexDaybreakBlueUnsupportedThroughVersion Version = "v0.29.29"
+
 // AWFDatabricksOIDCMinVersion is the first AWF release supporting Databricks OIDC and static auth schemes.
 const AWFDatabricksOIDCMinVersion Version = "v0.29.21"
 

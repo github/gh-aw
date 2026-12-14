@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/actions"
 )
 
 var compilerYamlLog = logger.New("workflow:compiler_yaml")
@@ -20,7 +21,7 @@ var compilerYamlLog = logger.New("workflow:compiler_yaml")
 const maxActivationMetadataBytes = 4 * 1024 * 1024
 const activationMetadataChunkSize = 16000
 const activationMetadataFile = "${{ runner.temp }}/gh-aw-markdown-metadata.json"
-const awInfoStepEnvAnchor = "        id: generate_aw_info\n        env:\n"
+const activationRunInfoSlot = "activation-run-info"
 
 // Embed after job construction so rewritten prompt sources are included. Only
 // the step generating run info reads the catalog, and it needs no callee
@@ -44,29 +45,41 @@ func (c *Compiler) embedActivationMarkdownMetadata(metadata *GHAWMarkdownMetadat
 	if len(payload) > maxActivationMetadataBytes {
 		return fmt.Errorf("activation Markdown metadata exceeds the %d-byte limit; reduce the workflow's agent metadata", maxActivationMetadataBytes)
 	}
-	stepIndex := slices.IndexFunc(activation.Steps, func(step string) bool { return strings.Contains(step, awInfoStepEnvAnchor) })
-	if stepIndex < 0 || stepIndex >= len(activation.Steps) {
+	runInfo := activation.stepSlot(activationRunInfoSlot)
+	if runInfo == nil || runInfo.before < 0 || runInfo.before >= len(activation.Steps) {
 		return errors.New("activation run info step missing: cannot embed Markdown metadata")
 	}
-	step := &activation.Steps[stepIndex]
-	env := "          GH_AW_INFO_MARKDOWN_METADATA: '" + payload + "'\n"
-	if len(payload) > activationMetadataChunkSize {
+	step := activation.Steps[runInfo.before]
+	if runInfo.envStart <= 0 || runInfo.envStart > len(step) {
+		return errors.New("activation run info environment missing: cannot embed Markdown metadata")
+	}
+	var env string
+	if len(payload) <= activationMetadataChunkSize {
+		env = "          GH_AW_INFO_MARKDOWN_METADATA: '" + payload + "'\n"
+	} else {
 		// Keep both run strings and environment entries below runner limits.
 		env = "          GH_AW_INFO_MARKDOWN_METADATA_FILE: " + activationMetadataFile + "\n"
-		var steps []string
+		// Chunks precede even setup, with shell before run in existing locks.
+		chunks := jobStepSlot{name: "activation-metadata-chunks", fieldOrder: []string{"name", "shell", "run"}}
 		for offset := 0; offset < len(payload); offset += activationMetadataChunkSize {
 			chunk := payload[offset:min(offset+activationMetadataChunkSize, len(payload))]
 			redirect := ">>"
 			if offset == 0 {
 				redirect = ">"
 			}
-			steps = append(steps, fmt.Sprintf("      - name: Write activation metadata chunk %d\n        shell: bash\n        run: |\n          printf '%%s' '%s' %s \"$RUNNER_TEMP/gh-aw-markdown-metadata.json\"\n", offset/activationMetadataChunkSize+1, chunk, redirect))
+			chunks.steps = append(chunks.steps, actions.RunStep{
+				StepOptions: actions.StepOptions{Name: fmt.Sprintf("Write activation metadata chunk %d", offset/activationMetadataChunkSize+1)},
+				Shell:       "bash",
+				Run:         fmt.Sprintf("printf '%%s' '%s' %s \"$RUNNER_TEMP/gh-aw-markdown-metadata.json\"\n", chunk, redirect),
+			})
 		}
-		*step = strings.Replace(*step, awInfoStepEnvAnchor, awInfoStepEnvAnchor+env, 1)
-		activation.Steps = append(steps, activation.Steps...)
-		return nil
+		// These literal writes have no references. Keep them outside the job
+		// graph and duplicate-name checks as in the original activation job.
+		if err := activation.lowerStepSlot(chunks, nil); err != nil {
+			return fmt.Errorf("lowering activation metadata: %w", err)
+		}
 	}
-	*step = strings.Replace(*step, awInfoStepEnvAnchor, awInfoStepEnvAnchor+env, 1)
+	activation.Steps[runInfo.before] = step[:runInfo.envStart] + env + step[runInfo.envStart:]
 	return nil
 }
 
@@ -244,7 +257,6 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// stay until generateAndValidateYAML finishes and calls clearCompileState.
 	defer func() {
 		c.compileState.clearEmitScratch()
-		c.compileState.clearPermissionsCache()
 		c.compileState.allowedDomainsData = nil
 		c.compileState.allowedDomains = ""
 		if !wasActive {

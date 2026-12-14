@@ -50,10 +50,10 @@ func TestBodyFooterConfiguration(t *testing.T) {
 	assert.Equal(t, "Issue footer from {workflow_name}", config.CreateIssues.BodyFooter)
 	assert.Equal(t, "Pull request footer from {workflow_name}", config.CreatePullRequests.BodyFooter)
 
-	issueConfig := issueHandlerRegistry["create_issue"](config)
+	issueConfig := runtimeSafeOutputBuilder("create_issue")(config)
 	assert.Equal(t, "Issue footer from {workflow_name}", issueConfig["body_footer"])
 
-	pullRequestConfig := pullRequestHandlerRegistry["create_pull_request"](config)
+	pullRequestConfig := runtimeSafeOutputBuilder("create_pull_request")(config)
 	assert.Equal(t, "Pull request footer from {workflow_name}", pullRequestConfig["body_footer"])
 
 	workflowData := &WorkflowData{Name: "Test", SafeOutputs: config}

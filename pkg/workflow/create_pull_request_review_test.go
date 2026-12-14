@@ -32,7 +32,7 @@ func TestCreatePullRequestReviewCredentials(t *testing.T) {
 			require.NotNil(t, pr.Review)
 			cfg := &SafeOutputsConfig{CreatePullRequests: pr}
 			require.NoError(t, validateCreatePullRequestReview(cfg))
-			handler := buildCreatePullRequestHandlerConfig(cfg)
+			handler := runtimeSafeOutputBuilder("create_pull_request")(cfg)
 			reviewToken := handler["review"].(map[string]any)["github-token"].(templatableJSONExpression)
 			assert.Equal(t, wrapExpressionWithToJSON(expected), reviewToken.expr)
 			assert.Equal(t, "${{ secrets.AUTHOR_TOKEN }}", handler["github-token"])
@@ -71,7 +71,7 @@ func TestCreatePullRequestReviewTokenJSONEncoding(t *testing.T) {
 	cfg := &SafeOutputsConfig{CreatePullRequests: &CreatePullRequestsConfig{
 		Review: &CreatePullRequestReviewConfig{GitHubToken: "${{ secrets.REVIEW_TOKEN }}"},
 	}}
-	raw, err := marshalSafeOutputsConfig(map[string]any{"create_pull_request": buildCreatePullRequestHandlerConfig(cfg)})
+	raw, err := marshalSafeOutputsConfig(map[string]any{"create_pull_request": runtimeSafeOutputBuilder("create_pull_request")(cfg)})
 	require.NoError(t, err)
 	token := "quote\" slash\\ newline\n"
 	encoded, err := json.Marshal(token)

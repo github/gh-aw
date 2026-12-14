@@ -274,7 +274,7 @@ func (c *Compiler) collectPromptSections(data *WorkflowData) []PromptSection { /
 	// 11. PR context (if comment-related triggers and checkout is needed)
 	hasCommentTriggers := c.hasCommentRelatedTriggers(data)
 	needsCheckout := c.shouldAddCheckoutStep(data)
-	hasContentsRead := c.cachedPermissions(data).HasContentsReadAccess()
+	hasContentsRead := data.Permissions.HasContentsReadAccess()
 
 	if hasCommentTriggers && needsCheckout && hasContentsRead {
 		unifiedPromptLog.Print("Adding PR context section with condition")
@@ -544,6 +544,25 @@ func sharedToolBudget(family string, names []string, max *string) string {
 	return fmt.Sprintf("%s [%s](max:%s total)", family, strings.Join(names, ", "), maxValue)
 }
 
+func appendStaticSafeOutputTools(tools []string, cfg *SafeOutputsConfig, diagnostics bool) []string {
+	for _, h := range safeOutputsPromptOrder {
+		if h.promptOrder == 0 || h.Builtin != diagnostics {
+			continue
+		}
+		if base := h.typed.base(cfg); base != nil {
+			tools = append(tools, toolWithMaxBudget(h.ToolName, base.Max))
+		}
+	}
+	return tools
+}
+
+func appendHandlerPrompt(sections []PromptSection, cfg *SafeOutputsConfig, h safeOutputHandlerDescriptor) []PromptSection {
+	if h.typed.base(cfg) != nil {
+		sections = append(sections, PromptSection{Content: h.typed.promptFile, IsFile: true})
+	}
+	return sections
+}
+
 // buildSafeOutputsSections returns the PromptSections that form the <safe-output-tools> block.
 // The block contains:
 //  1. An inline opening tag with a compact Tools list (dynamic, depends on which tools are enabled).
@@ -566,137 +585,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	// Build compact list of enabled tool names, annotated with max budget when > 1.
 	var tools []string
 	var sharedBudgets []string
-	if safeOutputs.CreateSecurityAdvisory != nil {
-		tools = append(tools, toolWithMaxBudget("create_security_advisory", safeOutputs.CreateSecurityAdvisory.Max))
-	}
-	if safeOutputs.AddSecurityAdvisoryComment != nil {
-		tools = append(tools, toolWithMaxBudget("add_security_advisory_comment", safeOutputs.AddSecurityAdvisoryComment.Max))
-	}
-	if safeOutputs.AddComments != nil {
-		tools = append(tools, toolWithMaxBudget("add_comment", safeOutputs.AddComments.Max))
-	}
-	if safeOutputs.CreateIssues != nil {
-		tools = append(tools, toolWithMaxBudget("create_issue", safeOutputs.CreateIssues.Max))
-	}
-	if safeOutputs.CreateIssueArtifact != nil {
-		tools = append(tools, toolWithMaxBudget("create_issue_artifact", safeOutputs.CreateIssueArtifact.Max))
-	}
-	if safeOutputs.CloseIssues != nil {
-		tools = append(tools, toolWithMaxBudget("close_issue", safeOutputs.CloseIssues.Max))
-	}
-	if safeOutputs.UpdateIssues != nil {
-		tools = append(tools, toolWithMaxBudget("update_issue", safeOutputs.UpdateIssues.Max))
-	}
-	if safeOutputs.CreateDiscussions != nil {
-		tools = append(tools, toolWithMaxBudget("create_discussion", safeOutputs.CreateDiscussions.Max))
-	}
-	if safeOutputs.UpdateDiscussions != nil {
-		tools = append(tools, toolWithMaxBudget("update_discussion", safeOutputs.UpdateDiscussions.Max))
-	}
-	if safeOutputs.CloseDiscussions != nil {
-		tools = append(tools, toolWithMaxBudget("close_discussion", safeOutputs.CloseDiscussions.Max))
-	}
-	if safeOutputs.CreateAgentSessions != nil {
-		tools = append(tools, toolWithMaxBudget("create_agent_session", safeOutputs.CreateAgentSessions.Max))
-	}
-	if safeOutputs.CreatePullRequests != nil {
-		tools = append(tools, toolWithMaxBudget("create_pull_request", safeOutputs.CreatePullRequests.Max))
-	}
-	if safeOutputs.ClosePullRequests != nil {
-		tools = append(tools, toolWithMaxBudget("close_pull_request", safeOutputs.ClosePullRequests.Max))
-	}
-	if safeOutputs.UpdatePullRequests != nil {
-		tools = append(tools, toolWithMaxBudget("update_pull_request", safeOutputs.UpdatePullRequests.Max))
-	}
-	for _, handler := range typedSafeOutputHandlers {
-		if base := handler.typed.base(safeOutputs); base != nil {
-			tools = append(tools, toolWithMaxBudget(handler.ToolName, base.Max))
-		}
-	}
-	if safeOutputs.DismissPullRequestReview != nil {
-		tools = append(tools, toolWithMaxBudget("dismiss_pull_request_review", safeOutputs.DismissPullRequestReview.Max))
-	}
-	if safeOutputs.CreatePullRequestReviewComments != nil {
-		tools = append(tools, toolWithMaxBudget("create_pull_request_review_comment", safeOutputs.CreatePullRequestReviewComments.Max))
-	}
-	if safeOutputs.SubmitPullRequestReview != nil {
-		tools = append(tools, toolWithMaxBudget("submit_pull_request_review", safeOutputs.SubmitPullRequestReview.Max))
-	}
-	if safeOutputs.ReplyToPullRequestReviewComment != nil {
-		tools = append(tools, toolWithMaxBudget("reply_to_pull_request_review_comment", safeOutputs.ReplyToPullRequestReviewComment.Max))
-	}
-	if safeOutputs.ResolvePullRequestReviewThread != nil {
-		tools = append(tools, toolWithMaxBudget("resolve_pull_request_review_thread", safeOutputs.ResolvePullRequestReviewThread.Max))
-	}
-	if safeOutputs.AddLabels != nil {
-		tools = append(tools, toolWithMaxBudget("add_labels", safeOutputs.AddLabels.Max))
-	}
-	if safeOutputs.RemoveLabels != nil {
-		tools = append(tools, toolWithMaxBudget("remove_labels", safeOutputs.RemoveLabels.Max))
-	}
-	if safeOutputs.ReplaceLabel != nil {
-		tools = append(tools, toolWithMaxBudget("replace_label", safeOutputs.ReplaceLabel.Max))
-	}
-	if safeOutputs.AddReviewer != nil {
-		tools = append(tools, toolWithMaxBudget("add_reviewer", safeOutputs.AddReviewer.Max))
-	}
-	if safeOutputs.AssignMilestone != nil {
-		tools = append(tools, toolWithMaxBudget("assign_milestone", safeOutputs.AssignMilestone.Max))
-	}
-	if safeOutputs.AssignToAgent != nil {
-		tools = append(tools, toolWithMaxBudget("assign_to_agent", safeOutputs.AssignToAgent.Max))
-	}
-	if safeOutputs.AssignToUser != nil {
-		tools = append(tools, toolWithMaxBudget("assign_to_user", safeOutputs.AssignToUser.Max))
-	}
-	if safeOutputs.UnassignFromUser != nil {
-		tools = append(tools, toolWithMaxBudget("unassign_from_user", safeOutputs.UnassignFromUser.Max))
-	}
-	if safeOutputs.PushToPullRequestBranch != nil {
-		tools = append(tools, toolWithMaxBudget("push_to_pull_request_branch", safeOutputs.PushToPullRequestBranch.Max))
-	}
-	if safeOutputs.CreateCodeScanningAlerts != nil {
-		tools = append(tools, toolWithMaxBudget("create_code_scanning_alert", safeOutputs.CreateCodeScanningAlerts.Max))
-	}
-	if safeOutputs.AutofixCodeScanningAlert != nil {
-		tools = append(tools, toolWithMaxBudget("autofix_code_scanning_alert", safeOutputs.AutofixCodeScanningAlert.Max))
-	}
-	if safeOutputs.CreateCheckRun != nil {
-		tools = append(tools, toolWithMaxBudget("create_check_run", safeOutputs.CreateCheckRun.Max))
-	}
-	if safeOutputs.UploadAssets != nil {
-		tools = append(tools, toolWithMaxBudget("upload_asset", safeOutputs.UploadAssets.Max))
-	}
-	if safeOutputs.UploadCodeCoverage != nil {
-		tools = append(tools, toolWithMaxBudget("upload_code_coverage", safeOutputs.UploadCodeCoverage.Max))
-	}
-	if safeOutputs.UpdateRelease != nil {
-		tools = append(tools, toolWithMaxBudget("update_release", safeOutputs.UpdateRelease.Max))
-	}
-	if safeOutputs.UpdateProjects != nil {
-		tools = append(tools, toolWithMaxBudget("update_project", safeOutputs.UpdateProjects.Max))
-	}
-	if safeOutputs.CreateProjects != nil {
-		tools = append(tools, toolWithMaxBudget("create_project", safeOutputs.CreateProjects.Max))
-	}
-	if safeOutputs.CreateProjectStatusUpdates != nil {
-		tools = append(tools, toolWithMaxBudget("create_project_status_update", safeOutputs.CreateProjectStatusUpdates.Max))
-	}
-	if safeOutputs.LinkSubIssue != nil {
-		tools = append(tools, toolWithMaxBudget("link_sub_issue", safeOutputs.LinkSubIssue.Max))
-	}
-	if safeOutputs.HideComment != nil {
-		tools = append(tools, toolWithMaxBudget("hide_comment", safeOutputs.HideComment.Max))
-	}
-	if safeOutputs.SetIssueStatus != nil {
-		tools = append(tools, toolWithMaxBudget("set_issue_status", safeOutputs.SetIssueStatus.Max))
-	}
-	if safeOutputs.SetIssueType != nil {
-		tools = append(tools, toolWithMaxBudget("set_issue_type", safeOutputs.SetIssueType.Max))
-	}
-	if safeOutputs.SetIssueField != nil {
-		tools = append(tools, toolWithMaxBudget("set_issue_field", safeOutputs.SetIssueField.Max))
-	}
+	tools = appendStaticSafeOutputTools(tools, safeOutputs, false)
 	if safeOutputs.DispatchWorkflow != nil {
 		if len(safeOutputs.DispatchWorkflow.Workflows) == 0 {
 			tools = append(tools, toolWithMaxBudget("dispatch_workflow", safeOutputs.DispatchWorkflow.Max))
@@ -730,23 +619,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 			sharedBudgets = append(sharedBudgets, sharedToolBudget("call-workflow", workflowTools, safeOutputs.CallWorkflow.Max))
 		}
 	}
-	if safeOutputs.MissingTool != nil {
-		tools = append(tools, toolWithMaxBudget("report_missing_tool", safeOutputs.MissingTool.Max))
-	}
-	if safeOutputs.MissingData != nil {
-		tools = append(tools, toolWithMaxBudget("report_missing_data", safeOutputs.MissingData.Max))
-	}
-	if safeOutputs.ReportIncomplete != nil {
-		tools = append(tools, toolWithMaxBudget("report_incomplete", safeOutputs.ReportIncomplete.Max))
-	}
-	if safeOutputs.RequestContinuation != nil {
-		tools = append(tools, toolWithMaxBudget("request_continuation", safeOutputs.RequestContinuation.Max))
-	}
-	// noop is always included: it is auto-injected by extractSafeOutputsConfig and
-	// must always appear in the tools list so agents can signal no-op completion.
-	if safeOutputs.NoOp != nil {
-		tools = append(tools, toolWithMaxBudget("noop", safeOutputs.NoOp.Max))
-	}
+	tools = appendStaticSafeOutputTools(tools, safeOutputs, true)
 
 	tools = append(tools, collectLedgerSafeOutputToolNames(ledgerConfig)...)
 
@@ -814,9 +687,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	})
 
 	// File sections for tools with multi-step instructions
-	if safeOutputs.CreatePullRequests != nil {
-		sections = append(sections, PromptSection{Content: safeOutputsCreatePRFile, IsFile: true})
-	}
+	sections = appendHandlerPrompt(sections, safeOutputs, createPullRequestHandler)
 	if isSteeringIssueEnabled(&WorkflowData{SafeOutputs: safeOutputs}) {
 		steeringContent := "<issue-steering>\nThe steering issue for this run is #${{ needs.activation.outputs.steering_issue_number }}.\n"
 		extractor := NewExpressionExtractor()
@@ -830,9 +701,7 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 		sections = append(sections, PromptSection{Content: steeringContent, IsFile: false, EnvVars: envVars})
 		sections = append(sections, PromptSection{Content: safeOutputsSteeringIssueFile, IsFile: true})
 	}
-	if safeOutputs.PushToPullRequestBranch != nil {
-		sections = append(sections, PromptSection{Content: safeOutputsPushToBranchFile, IsFile: true})
-	}
+	sections = appendHandlerPrompt(sections, safeOutputs, pushToPullRequestBranchHandler)
 	if commentMemory != nil {
 		sections = append(sections, PromptSection{Content: safeOutputsCommentMemoryFile, IsFile: true})
 	}
@@ -849,8 +718,8 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 		})
 	}
 	// Auto-injected create_issue special notice
-	if safeOutputs.CreateIssues != nil && safeOutputs.AutoInjectedCreateIssue {
-		sections = append(sections, PromptSection{Content: safeOutputsAutoCreateIssueFile, IsFile: true})
+	if safeOutputs.AutoInjectedCreateIssue {
+		sections = appendHandlerPrompt(sections, safeOutputs, createIssueHandler)
 	}
 
 	// Inline closing tag

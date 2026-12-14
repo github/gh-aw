@@ -3,11 +3,9 @@ package workflow
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
-	"github.com/github/gh-aw/pkg/workflow/feature/network"
 )
 
 // buildDetectionEngineExecutionStep creates the engine execution step for inline threat detection.
@@ -31,21 +29,6 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	// otherwise main engine.
 	engineSetting := c.getThreatDetectionEngineID(data)
 
-	hasThreatDetectionEngineConfig := data.SafeOutputs != nil &&
-		data.SafeOutputs.ThreatDetection != nil &&
-		data.SafeOutputs.ThreatDetection.EngineConfig != nil
-	// Preserve the original engine identity before Pi is normalized to Copilot for
-	// detection. Precedence matches runtime engine resolution: explicit
-	// threat-detection.engine.id overrides the main engine config, which overrides
-	// the legacy top-level AI field.
-	originalEngineID := data.AI
-	if data.EngineConfig != nil && data.EngineConfig.ID != "" {
-		originalEngineID = data.EngineConfig.ID
-	}
-	if hasThreatDetectionEngineConfig && data.SafeOutputs.ThreatDetection.EngineConfig.ID != "" {
-		originalEngineID = data.SafeOutputs.ThreatDetection.EngineConfig.ID
-	}
-
 	// Get the engine instance
 	engine, err := c.getAgenticEngine(engineSetting)
 	if err != nil {
@@ -53,65 +36,9 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 		return []string{"      # Engine not found, skipping execution\n"}
 	}
 
-	// Preserve execution policy and authentication while resetting task-specific settings.
-	// Detection resolves its own budgets independently of the main agent.
-	detectionEngineConfig := resolveExternalDetectorEngineConfig(data, engineSetting)
-	resetDetectionEngineTaskSettings(detectionEngineConfig)
-	detectionEngineConfig.Env = mergeThreatDetectionEngineEnv(data, engineSetting, detectionEngineConfig.Env)
-	// Threat detection is a bounded scan of already-completed agent output, not the
-	// primary task. If the harness policy was not explicitly configured (via
-	// engine.harness or threat-detection.engine.harness), default to zero retries so a
-	// failing detection attempt (e.g. a sandboxed cleanup command failing inside the
-	// read-only /tmp/gh-aw mount) does not silently retry the whole run up to
-	// DEFAULT_MAX_RETRIES times with backoff, burning significant time and model spend
-	// re-sending the growing transcript. Explicit user configuration always wins.
-	if detectionEngineConfig.HarnessMaxRetries == "" {
-		detectionEngineConfig.HarnessMaxRetries = "0"
-	}
-
-	// Apply enterprise and engine default detection models when no model was explicitly configured.
-	// GetDefaultDetectionModel() returns a cost-effective model optimised for detection
-	// (e.g. "gpt-5.1-codex-mini" for Copilot). Other engines return "" (no default).
-	resolvedDetectionModel := resolveThreatDetectionModel(data, engineSetting, engine)
-
-	// Inherit APITarget for GHE/custom endpoints only when the engine IDs match.
-	if detectionEngineConfig.APITarget == "" && data.EngineConfig != nil &&
-		ResolveEngineID(data) == engineSetting {
-		detectionEngineConfig.APITarget = data.EngineConfig.APITarget
-	}
-	if originalEngineID == "pi" {
-		// Pi requires provider/model syntax (for example "copilot/gpt-5.4"), but the
-		// detection engine expects only the model ID. extractPiModelID preserves bare
-		// model names unchanged, so provider-scoped Pi models become compatible with
-		// the matching built-in detection engine.
-		resolvedDetectionModel = extractPiModelID(resolvedDetectionModel)
-	}
-
-	threatLog.Printf("Resolved inline detection engine %q (original=%q) with model %q", engineSetting, originalEngineID, resolvedDetectionModel)
-
-	// Create minimal WorkflowData for threat detection.
-	// SandboxConfig with AWF enabled ensures the engine runs inside the firewall.
-	// Detector egress uses a fixed policy; main-agent network grants are not inherited.
-	// No MCP servers are configured for detection.
-	// bash: ["*"] allows all shell commands — AWF's network firewall is the primary
-	// constraint, so restricting individual bash commands inside the sandbox adds friction
-	// without meaningful security benefit.
-	// For matching engines, Slices.ModelPolicy.Aliases is propagated so the detection awf-config.json includes the alias map
-	// (apiProxy.models). Without it, copilot_harness.cjs cannot resolve alias model names
-	// (e.g. "small") to concrete ids before spawning the Copilot CLI in the detection job.
 	pins := c.pinServices()
-	threatDetectionData := buildThreatDetectionWorkflowDataWithPins(data, engineSetting, pins)
-	threatDetectionData.Tools = map[string]any{
-		"bash": []any{"*"},
-	}
-	threatDetectionData.Model = resolvedDetectionModel
-	threatDetectionData.EngineConfig = detectionEngineConfig
-	threatDetectionData.Slices.Budgets = buildDetectionBudgets(data)
-	threatDetectionData.Slices.Network = network.Config{
-		ExplicitlyDefined: true,
-		Blocked:           slices.Clone(data.Slices.Network.Blocked),
-		Firewall:          threatDetectionData.Slices.Network.Firewall,
-	}
+	run := c.newDetectionEngineRun(data, engine, inlineDetection)
+	threatDetectionData := run.detectionRenderData(data, pins)
 
 	var steps []string
 
@@ -142,7 +69,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	// so config.toml includes the OpenAI proxy provider used by AWF API proxy mode.
 	if engine.GetID() == "codex" {
 		var mcpSetup strings.Builder
-		if err := c.generateMCPSetup(&mcpSetup, threatDetectionData.Tools, engine, threatDetectionData); err == nil {
+		if err := c.generateMCPSetup(&mcpSetup, engine, threatDetectionData); err == nil {
 			mergeDetectionDockerInventory(data, threatDetectionData)
 			for line := range strings.SplitSeq(mcpSetup.String(), "\n") {
 				if line != "" {

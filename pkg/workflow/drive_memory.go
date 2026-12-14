@@ -252,7 +252,7 @@ func (c *Compiler) buildUpdateDriveMemoryJob(data *WorkflowData, threatDetection
 		Name:        updateDriveMemoryJobName,
 		RunsOn:      "runs-on: ubuntu-latest",
 		If:          condition,
-		Permissions: perms.RenderToYAML(),
+		Permissions: perms,
 		Needs:       []string{string(constants.AgentJobName), string(constants.DetectionJobName), string(constants.ActivationJobName)},
 		Steps:       steps,
 	}, nil

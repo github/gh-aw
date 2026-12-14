@@ -197,9 +197,8 @@ func (c *Compiler) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []s
 	}
 	githubConfigLog.Printf("Generating GitHub App token minting step for GitHub MCP server: client-id=%s", app.AppID)
 
-	// Clone cached permissions before applying app-specific overrides via permissions.Set()
-	// below so in-place mutation cannot corrupt per-compile cached state.
-	permissions := c.cachedPermissions(data).Clone()
+	// App overrides must not change the workflow or agent permissions.
+	permissions := data.Permissions.Clone()
 
 	// Apply extra permissions from github-app.permissions (nested wins over job-level)
 	if len(app.Permissions) > 0 {

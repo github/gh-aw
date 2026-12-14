@@ -108,7 +108,7 @@ This workflow validates that noEmit mode does not write or size-check a lock fil
 
 		compiler := NewCompiler()
 		stderrOutput := captureStderr(t, func() {
-			err := compiler.writeWorkflowOutput(mockLockFile, oversizedContent, markdownPath)
+			err := compiler.writeWorkflowOutput(compiler.workflowOutput(), mockLockFile, oversizedContent, markdownPath)
 			require.NoError(t, err, "writeWorkflowOutput should not error even when the file exceeds the recommended size")
 		})
 
@@ -140,7 +140,7 @@ This workflow validates that noEmit mode does not write or size-check a lock fil
 
 				compiler := NewCompiler()
 				stderrOutput := captureStderr(t, func() {
-					err := compiler.writeWorkflowOutput(mockLockFile, content, markdownPath)
+					err := compiler.writeWorkflowOutput(compiler.workflowOutput(), mockLockFile, content, markdownPath)
 					require.NoError(t, err)
 				})
 

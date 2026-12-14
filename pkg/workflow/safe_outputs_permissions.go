@@ -168,7 +168,7 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 				continue
 			}
 		}
-		handlerPermissions := computeSafeOutputHandlerPermissions(safeOutputs, handler)
+		handlerPermissions := handler.PermissionBuilder(safeOutputs)
 		if handlerPermissions == nil {
 			continue
 		}
@@ -187,12 +187,9 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 		}
 	}
 
-	if dispatchRepositoryPermissions := computeDispatchRepositoryPermissions(safeOutputs, excludePerHandlerApps); dispatchRepositoryPermissions != nil {
-		permissions.Merge(dispatchRepositoryPermissions)
-	}
-	if routePermissions := computeRequestContinuationRoutePermissions(safeOutputs, excludePerHandlerApps); routePermissions != nil {
-		permissions.Merge(routePermissions)
-	}
+	// Route grants depend on the target and credential source, not a handler App.
+	permissions.Merge(computeDispatchRepositoryPermissions(safeOutputs, excludePerHandlerApps))
+	permissions.Merge(computeRequestContinuationRoutePermissions(safeOutputs, excludePerHandlerApps))
 	if safeOutputs.workQueueApprovalReads {
 		// Dispatchers read approval Issues through the own-repository dependency client.
 		if level, exists := permissions.Get(PermissionIssues); !exists || level == PermissionNone {
@@ -238,65 +235,6 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 	}
 
 	safeOutputsPermissionsLog.Printf("Computed permissions with %d scopes", len(permissions.permissions))
-	return permissions
-}
-
-// computeSafeOutputHandlerPermissions includes reads performed before staged previews,
-// for both job permissions and per-handler GitHub App tokens.
-func computeSafeOutputHandlerPermissions(safeOutputs *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *Permissions {
-	permissions := handler.PermissionBuilder(safeOutputs)
-	if handler.typed != nil || permissions != nil || !hasSafeOutputFieldSet(safeOutputs, handler.StructField) {
-		return permissions
-	}
-
-	permissions = NewPermissions()
-	switch handler.Key {
-	case "close-issue", "create-issue", "link-sub-issue", "replace-label", "assign-milestone", "set-issue-status":
-		permissions.Set(PermissionIssues, PermissionRead)
-	case "close-pull-request", "resolve-pull-request-review-thread",
-		"create-pull-request-review-comment", "submit-pull-request-review":
-		permissions.Set(PermissionPullRequests, PermissionRead)
-	case "close-discussion", "create-discussion":
-		permissions.Set(PermissionDiscussions, PermissionRead)
-	case "create-project-status-update":
-		permissions.Set(PermissionOrganizationProj, PermissionRead)
-	case "add-comment":
-		if addCommentTargetsEnabled(safeOutputs.AddComments) {
-			permissions.Set(PermissionIssues, PermissionRead)
-		}
-	case "hide-comment":
-		permissions.Set(PermissionIssues, PermissionRead)
-		permissions.Set(PermissionPullRequests, PermissionRead)
-		if safeOutputs.HideComment.Discussions != nil && *safeOutputs.HideComment.Discussions {
-			permissions.Set(PermissionDiscussions, PermissionRead)
-		}
-	case "merge-pull-request":
-		permissions.Set(PermissionPullRequests, PermissionRead)
-		permissions.Set(PermissionContents, PermissionRead)
-		permissions.Set(PermissionChecks, PermissionRead)
-		permissions.Set(PermissionAdministration, PermissionRead)
-	}
-
-	switch handler.Key {
-	case "add-labels", "remove-labels", "replace-label", "update-issue",
-		"update-pull-request", "assign-to-agent", "assign-to-user", "unassign-from-user",
-		"add-reviewer", "create-pull-request-review-comment",
-		"reply-to-pull-request-review-comment", "dismiss-pull-request-review",
-		"resolve-pull-request-review-thread",
-		"submit-pull-request-review", "set-issue-type", "set-issue-status", "set-issue-field":
-		field, _ := safeOutputPointerFieldValue(safeOutputs, handler.StructField)
-		config := field.Elem()
-		labels := config.FieldByName("RequiredLabels")
-		titlePrefix := config.FieldByName("RequiredTitlePrefix")
-		author := config.FieldByName("RequiredAuthor")
-		if (labels.IsValid() && labels.Len() > 0) || (titlePrefix.IsValid() && titlePrefix.String() != "") || (author.IsValid() && author.String() != "") {
-			permissions.Set(PermissionIssues, PermissionRead)
-		}
-	}
-
-	if len(permissions.permissions) == 0 {
-		return nil
-	}
 	return permissions
 }
 

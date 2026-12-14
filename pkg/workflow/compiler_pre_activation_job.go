@@ -79,7 +79,7 @@ func (c *Compiler) buildPreActivationJob(data *WorkflowData, needsPermissionChec
 	}, nil
 }
 
-func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupActionRef string) ([]string, string) {
+func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupActionRef string) ([]string, *Permissions) {
 	// Add setup step to copy activation scripts (required - no inline fallback).
 	// For dev mode (local action path), checkout the actions folder first.
 	// This requires contents: read permission.
@@ -124,10 +124,7 @@ func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupAction
 	// Merge on.permissions into the pre-activation job permissions.
 	// on.permissions lets users declare extra scopes required by their on.steps steps.
 	perms = applyActivationHooksPreActivationPermissions(data, perms)
-	if perms == nil {
-		return steps, ""
-	}
-	return steps, perms.RenderToYAML()
+	return steps, perms
 }
 
 func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []string, needsPermissionCheck bool) []string {

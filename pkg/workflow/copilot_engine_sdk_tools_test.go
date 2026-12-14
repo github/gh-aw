@@ -272,7 +272,7 @@ func TestCopilotSDKExplicitEditDisableOverridesDriveMemory(t *testing.T) {
 		ExplicitlyDisabledTools: map[string]struct{}{"edit": {}},
 		Slices:                  FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}}},
 	}
-	toolArgs := NewCopilotEngine().computeCopilotToolArguments(workflowData.Tools, nil, nil, workflowData)
+	toolArgs := NewCopilotEngine().computeCopilotToolArguments(workflowData)
 	if len(toolArgs) != 0 {
 		t.Fatalf("computeCopilotToolArguments() = %#v, want no write permission", toolArgs)
 	}

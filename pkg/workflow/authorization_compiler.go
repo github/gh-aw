@@ -59,10 +59,8 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 	if data.Slices.RunGating.AuthoredRelativeStopAfter {
 		return nil, "", errors.New("protected verification requires an absolute or expression stop-after value")
 	}
-	var generated string
-	c.verificationYAML = &generated
-	defer func() { c.verificationYAML = nil }()
-	result, err := c.CompileWorkflowDataWithResult(data, path)
+	var output memoryWorkflowOutput
+	result, err := c.compileWorkflowData(data, path, &output)
 	if err != nil {
 		return nil, "", err
 	}
@@ -77,8 +75,8 @@ func (c *Compiler) CompileAuthorizationSnapshot(path string) (*WorkflowData, str
 		}
 	}
 	data.ResolvedDependencyFiles = c.importCache.ResolvedLocalFiles()
-	authorizationCompilerLog.Printf("Authorization snapshot compiled: path=%s, lock_bytes=%d, dependency_files=%d", path, len(generated), len(data.ResolvedDependencyFiles))
-	return data, generated, nil
+	authorizationCompilerLog.Printf("Authorization snapshot compiled: path=%s, lock_bytes=%d, dependency_files=%d", path, len(output.yaml), len(data.ResolvedDependencyFiles))
+	return data, output.yaml, nil
 }
 
 // Reject missing metadata before job building can consult caches or fetch action.yml.

@@ -180,8 +180,8 @@ func TestConclusionCustomPrerequisiteFailureReportingPath(t *testing.T) {
 	require.Contains(t, conclusion.If, "needs.snapshot.result == 'failure'")
 	require.NotContains(t, conclusion.If, "needs.follow_up.result")
 	require.Contains(t, conclusion.Needs, "snapshot")
-	require.Contains(t, conclusion.Permissions, "actions: read")
-	require.Contains(t, conclusion.Permissions, "issues: write")
+	require.Contains(t, conclusion.Permissions.RenderToYAML(), "actions: read")
+	require.Contains(t, conclusion.Permissions.RenderToYAML(), "issues: write")
 
 	env := buildRenderedJobEnv(conclusion)
 	var resultsJSON string

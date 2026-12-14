@@ -319,7 +319,7 @@ func TestGetJobsDependingOnAgent(t *testing.T) {
 // TestBuildMainJobOutputs tests that the output map contains expected keys under various config.
 func TestBuildMainJobOutputs(t *testing.T) {
 	t.Run("PR checkout invalidation is distinct from ordinary checkout failure", func(t *testing.T) {
-		data := &WorkflowData{AI: "copilot", Permissions: "permissions:\n  contents: read"}
+		data := &WorkflowData{AI: "copilot", Permissions: NewPermissionsContentsRead()}
 		outputs := NewCompiler().buildMainJobOutputs(data)
 		assert.Equal(t, "${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}", outputs["checkout_pr_invalidated"])
 		data.Slices.Checkout.Disabled = true
@@ -490,14 +490,28 @@ func TestBuildMainJobEnv(t *testing.T) {
 
 // TestBuildMainJobPermissions tests that permissions are built correctly.
 func TestBuildMainJobPermissions(t *testing.T) {
+	t.Run("inferred grants are local to the job", func(t *testing.T) {
+		data := &WorkflowData{
+			Permissions: NewPermissionsContentsRead(),
+			PreSteps:    "pre-steps:\n- run: gh issue list",
+		}
+		perms, err := NewCompiler().buildMainJobPermissions(data)
+		require.NoError(t, err)
+		level, ok := perms.Get(PermissionIssues)
+		require.True(t, ok)
+		assert.Equal(t, PermissionRead, level)
+		_, ok = data.Permissions.Get(PermissionIssues)
+		assert.False(t, ok)
+	})
+
 	t.Run("no scripts returns initial filtered permissions unchanged", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Permissions: "permissions:\n  contents: read",
+			Permissions: NewPermissionsContentsRead(),
 		}
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
-		assert.Contains(t, perms, "contents")
+		assert.Contains(t, perms.RenderToYAML(), "contents")
 	})
 
 	t.Run("write gh command returns error", func(t *testing.T) {
@@ -505,7 +519,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		// Use a pre-step containing a gh write command to trigger the guard.
 		// extractRunScriptsFromSectionYAML expects the YAML wrapped in the section key.
 		data := &WorkflowData{
-			Permissions: "permissions:\n  contents: read",
+			Permissions: NewPermissionsContentsRead(),
 			PreSteps:    "pre-steps:\n- name: bad step\n  run: gh issue create --title oops",
 		}
 		_, err := c.buildMainJobPermissions(data)
@@ -517,11 +531,14 @@ func TestBuildMainJobPermissions(t *testing.T) {
 	t.Run("explicit empty permissions block skips inference", func(t *testing.T) {
 		c := NewCompiler()
 		data := &WorkflowData{
-			Permissions: "permissions: {}",
+			Permissions: NewPermissionsEmpty(),
 			PreSteps:    "pre-steps:\n- name: read step\n  run: gh issue list",
 		}
-		_, err := c.buildMainJobPermissions(data)
+		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
+		_, ok := perms.Get(PermissionIssues)
+		assert.False(t, ok)
+		assert.True(t, data.Permissions.isExplicitEmpty())
 	})
 
 	t.Run("graders preserve declared permissions", func(t *testing.T) {
@@ -529,11 +546,11 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
 		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
-		data.Permissions = "permissions:\n  contents: read"
+		data.Permissions = NewPermissionsContentsRead()
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
-		assert.NotContains(t, perms, "actions: read")
-		assert.Contains(t, perms, "contents: read")
+		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
+		assert.Contains(t, perms.RenderToYAML(), "contents: read")
 	})
 
 	t.Run("graders allow explicit empty permissions", func(t *testing.T) {
@@ -541,7 +558,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
 		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
-		data.Permissions = "permissions: {}"
+		data.Permissions = NewPermissionsEmpty()
 		_, err = c.buildMainJobPermissions(data)
 		require.NoError(t, err)
 	})
@@ -552,11 +569,11 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
 		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
-		data.Permissions = "permissions:\n  contents: read"
+		data.Permissions = NewPermissionsContentsRead()
 		data.Slices.Graders.Graders["loops"].Enabled = &disabled
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
-		assert.NotContains(t, perms, "actions: read")
+		assert.NotContains(t, perms.RenderToYAML(), "actions: read")
 	})
 }
 

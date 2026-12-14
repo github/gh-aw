@@ -243,10 +243,10 @@ func TestConclusionJob(t *testing.T) {
 				// When only missing_tool/noop is configured, minimal permissions are needed
 				if tt.addCommentConfig {
 					// add-comment requires issues write permission by default
-					if !strings.Contains(job.Permissions, "issues: write") {
+					if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
 						t.Error("Expected 'issues: write' permission when add-comment is configured")
 					}
-					if strings.Contains(job.Permissions, "discussions: write") {
+					if strings.Contains(job.Permissions.RenderToYAML(), "discussions: write") {
 						t.Error("Did not expect 'discussions: write' permission when add-comment is configured by default")
 					}
 				}
@@ -425,12 +425,12 @@ func TestConclusionIssueOverridePreservesPrerequisiteDiagnostics(t *testing.T) {
 			require.NoError(t, err)
 			require.Contains(t, job.If, "needs.snapshot.result == 'failure'")
 			require.NotContains(t, strings.Join(job.Steps, ""), "id: report_failed_jobs")
-			require.Contains(t, job.Permissions, "checks: read")
+			require.Contains(t, job.Permissions.RenderToYAML(), "checks: read")
 			for _, scope := range []string{"pull-requests: read", "issues: read"} {
 				if tt.wantPRReads {
-					require.Contains(t, job.Permissions, scope)
+					require.Contains(t, job.Permissions.RenderToYAML(), scope)
 				} else {
-					require.NotContains(t, job.Permissions, scope)
+					require.NotContains(t, job.Permissions.RenderToYAML(), scope)
 				}
 			}
 		})
@@ -2226,8 +2226,8 @@ func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "actions: write") {
-			t.Errorf("daily-AIC observations must not require 'actions: write', got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "actions: write") {
+			t.Errorf("daily-AIC observations must not require 'actions: write', got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
@@ -2248,11 +2248,11 @@ func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "actions: write") {
-			t.Errorf("conclusion job should reuse existing writable scopes instead of adding 'actions: write', got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "actions: write") {
+			t.Errorf("conclusion job should reuse existing writable scopes instead of adding 'actions: write', got: %q", job.Permissions.RenderToYAML())
 		}
-		if !strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should preserve existing 'issues: write' permission, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should preserve existing 'issues: write' permission, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
@@ -2273,8 +2273,8 @@ func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "actions: write") {
-			t.Errorf("conclusion job should NOT have 'actions: write' when WorkflowID is empty, got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "actions: write") {
+			t.Errorf("conclusion job should NOT have 'actions: write' when WorkflowID is empty, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
@@ -2296,8 +2296,8 @@ func TestConclusionJobActionsWritePermissionForDailyAICCache(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "actions: write") {
-			t.Errorf("conclusion job should NOT have 'actions: write' when the daily-AIC guardrail is disabled, got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "actions: write") {
+			t.Errorf("conclusion job should NOT have 'actions: write' when the daily-AIC guardrail is disabled, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 }
@@ -2330,10 +2330,10 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should NOT have 'issues: write' when every issue-creating mechanism is disabled, got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should NOT have 'issues: write' when every issue-creating mechanism is disabled, got: %q", job.Permissions.RenderToYAML())
 		}
-		assert.Contains(t, job.Permissions, "actions: read")
+		assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")
 		assert.NotContains(t, strings.Join(job.Steps, ""), "GH_AW_JOB_DURATIONS:")
 	})
 
@@ -2359,12 +2359,12 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should NOT have 'issues: write' when only threat detection is enabled, got: %q", job.Permissions)
+		if strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should NOT have 'issues: write' when only threat detection is enabled, got: %q", job.Permissions.RenderToYAML())
 		}
-		assert.Contains(t, job.Permissions, "actions: read")
-		if !strings.Contains(job.Permissions, "contents: write") {
-			t.Errorf("conclusion job should preserve update-release permissions, got: %q", job.Permissions)
+		assert.Contains(t, job.Permissions.RenderToYAML(), "actions: read")
+		if !strings.Contains(job.Permissions.RenderToYAML(), "contents: write") {
+			t.Errorf("conclusion job should preserve update-release permissions, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
@@ -2386,11 +2386,11 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if !strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should have 'issues: write' when report-failed-jobs defaults to enabled, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should have 'issues: write' when report-failed-jobs defaults to enabled, got: %q", job.Permissions.RenderToYAML())
 		}
-		if !strings.Contains(job.Permissions, "actions: read") {
-			t.Errorf("conclusion job should have 'actions: read' when report-failed-jobs defaults to enabled, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "actions: read") {
+			t.Errorf("conclusion job should have 'actions: read' when report-failed-jobs defaults to enabled, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
@@ -2413,8 +2413,8 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if !strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should upgrade from 'issues: read' to 'issues: write' when report-failure-as-issue is enabled, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should upgrade from 'issues: read' to 'issues: write' when report-failure-as-issue is enabled, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 
@@ -2439,8 +2439,8 @@ func TestConclusionJobIssuesWritePermissionDerivedFromConfig(t *testing.T) {
 		if job == nil {
 			t.Fatal("Expected conclusion job to be non-nil")
 		}
-		if !strings.Contains(job.Permissions, "issues: write") {
-			t.Errorf("conclusion job should have 'issues: write' when missing-tool issue reporting is enabled, got: %q", job.Permissions)
+		if !strings.Contains(job.Permissions.RenderToYAML(), "issues: write") {
+			t.Errorf("conclusion job should have 'issues: write' when missing-tool issue reporting is enabled, got: %q", job.Permissions.RenderToYAML())
 		}
 	})
 }
@@ -2541,7 +2541,7 @@ func TestConclusionGitHubAppTokenUsesConclusionPermissions(t *testing.T) {
 				assert.Contains(t, stepContent, "if: always()", "%s must run after token minting fails", stepID)
 				assert.Contains(t, stepContent, "github-token: ${{ steps.safe-outputs-app-token.outputs.token || github.token }}", "%s must have a runtime token fallback", stepID)
 			}
-			assert.Equal(t, tt.wantIssuesWrite, strings.Contains(job.Permissions, "issues: write"))
+			assert.Equal(t, tt.wantIssuesWrite, strings.Contains(job.Permissions.RenderToYAML(), "issues: write"))
 			_, safeOutputIssues := ComputePermissionsForSafeOutputs(workflowData.SafeOutputs).Get(PermissionIssues)
 			assert.False(t, safeOutputIssues, "conclusion reports must not broaden safe-output execution permissions")
 			if tt.threatDetection != nil {

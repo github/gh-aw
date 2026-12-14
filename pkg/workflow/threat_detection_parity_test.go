@@ -78,8 +78,43 @@ func TestBundledDetectionGoogleSettingsShareMainToolPolicy(t *testing.T) {
 			Core []string `json:"core"`
 		} `json:"tools"`
 	}
+
 	require.NoError(t, json.Unmarshal([]byte(data.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"]), &settings))
 	require.ElementsMatch(t, computeGeminiToolsCore(data.Tools), settings.Tools.Core)
+}
+
+func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
+	c := NewCompiler()
+	overrides := map[string]string{"GEMINI_API_KEY": "${{ secrets.DETECTOR_KEY }}"}
+	data := &WorkflowData{
+		AI: "gemini",
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
+			EngineConfig: &EngineConfig{ID: "gemini", Env: overrides},
+		}},
+	}
+	c.buildInstallDetectionEngineForExternalDetectorStep(data)
+	step := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
+	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["GH_AW_GEMINI_BASE_CONFIG","GH_AW_GEMINI_PROXY_URL"],"enabled":true}`)
+	require.Len(t, overrides, 1, "generated Gemini settings must stay out of the authored detector environment")
+
+	data.EngineConfig = &EngineConfig{ID: "gemini", Env: map[string]string{"LANG": "C"}}
+	c.buildInstallDetectionEngineForExternalDetectorStep(data)
+	step = strings.Join(c.buildExternalDetectorExecutionStep(data), "")
+	require.Contains(t, step, `"environmentVariableRedaction":{"allowed":["LANG"],"enabled":true}`)
+}
+
+func TestBundledDetectionGeminiSetupIsRepeatable(t *testing.T) {
+	c := NewCompiler()
+	env := map[string]string{"LANG": "C"}
+	data := &WorkflowData{AI: "gemini", EngineConfig: &EngineConfig{ID: "gemini", Env: env}}
+	run := c.newDetectionEngineRun(data, NewGeminiEngine(), bundledDetection)
+
+	first := run.detectionSetupData(data, c.pinServices())
+	second := run.detectionSetupData(data, c.pinServices())
+
+	require.Equal(t, env, run.Env, "generated bindings must stay out of the run's environment")
+	require.Contains(t, first.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"], `"allowed":["LANG"]`)
+	require.Equal(t, first.EngineConfig.Env, second.EngineConfig.Env)
 }
 
 func TestBundledDetectionOverrideMatrix(t *testing.T) {
@@ -99,9 +134,17 @@ func TestBundledDetectionOverrideMatrix(t *testing.T) {
 }
 
 func TestBundledDetectionRejectsCrossEnginePiAtCompileTime(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "invalid.md")
-	require.NoError(t, os.WriteFile(file, []byte("---\non: push\nengine: claude\nsafe-outputs:\n  noop:\n  threat-detection:\n    engine: pi\n---\nInspect.\n"), 0600))
-	require.ErrorContains(t, NewCompiler().CompileWorkflow(file), `"pi" cannot replace main engine "claude"`)
+	for _, flag := range []string{"", "true", "false"} {
+		t.Run("flag="+flag, func(t *testing.T) {
+			feature := ""
+			if flag != "" {
+				feature = "features:\n  gh-aw-detection: " + flag + "\n"
+			}
+			file := filepath.Join(t.TempDir(), "invalid.md")
+			require.NoError(t, os.WriteFile(file, []byte("---\non: push\nengine: claude\n"+feature+"safe-outputs:\n  noop:\n  threat-detection:\n    engine: pi\n---\nInspect.\n"), 0600))
+			require.ErrorContains(t, NewCompiler().CompileWorkflow(file), `"pi" cannot replace main engine "claude"`)
+		})
+	}
 }
 
 func TestBundledDetectionImportedRequirements(t *testing.T) {

@@ -176,7 +176,7 @@ func TestFormal_P2_AgentHasNoWritePermissions(t *testing.T) {
 		t.Run(string(scope), func(t *testing.T) {
 			perms := NewPermissions()
 			perms.Set(scope, PermissionWrite)
-			err := validateDangerousPermissions(&WorkflowData{Permissions: "permissions: {}"}, perms)
+			err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
 			require.Error(t, err, "agent job scope %s:write must be rejected", scope)
 			require.ErrorContains(t, err, "write permissions")
 		})
@@ -214,7 +214,7 @@ func TestFormal_P3_NetworkDomainAllowlist(t *testing.T) {
 func TestFormal_P4_DefaultPermissionsMinimal(t *testing.T) {
 	// Default (empty) permissions must contain no write grants.
 	perms := NewPermissions()
-	err := validateDangerousPermissions(&WorkflowData{Permissions: "permissions: {}"}, perms)
+	err := validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, perms)
 	require.NoError(t, err, "default (empty) permissions must contain no write grants")
 
 	// All-read permissions must also pass validation.
@@ -226,7 +226,7 @@ func TestFormal_P4_DefaultPermissionsMinimal(t *testing.T) {
 		}
 		readAllPerms.Set(scope, PermissionRead)
 	}
-	err = validateDangerousPermissions(&WorkflowData{Permissions: "permissions: {}"}, readAllPerms)
+	err = validateDangerousPermissions(&WorkflowData{Permissions: NewPermissionsEmpty()}, readAllPerms)
 	require.NoError(t, err, "read-only permissions must be accepted for the agent job")
 }
 

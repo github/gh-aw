@@ -642,7 +642,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesHarnessScriptOverride(t *tes
 	}
 }
 
-func TestBuildDetectionEngineExecutionStepUsesCopilotForPi(t *testing.T) {
+func TestBuildDetectionEngineExecutionStepUsesExplicitCopilotForPi(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
@@ -652,7 +652,7 @@ func TestBuildDetectionEngineExecutionStepUsesCopilotForPi(t *testing.T) {
 			ID: "pi",
 		},
 		SafeOutputs: &SafeOutputsConfig{
-			ThreatDetection: &ThreatDetectionConfig{},
+			ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "copilot"}},
 		},
 	}
 

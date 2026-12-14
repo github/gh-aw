@@ -414,10 +414,11 @@ func (e *PiEngine) buildPiArgs(workflowData *WorkflowData) []string {
 		piArgs = append(piArgs, "--no-session")
 	}
 	piArgs = append(piArgs, "--no-approve")
-	if workflowData.BashDisabled || hasBashFullyDisabled(workflowData.Tools) {
+	tools := workflowData.engineVisibleTools()
+	if workflowData.BashDisabled || hasBashFullyDisabled(tools) {
 		piArgs = append(piArgs, "--exclude-tools", "bash")
 	}
-	if workflowData.Tools["edit"] == false {
+	if tools["edit"] == false {
 		piArgs = append(piArgs, "--exclude-tools", "edit,write")
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Bare {

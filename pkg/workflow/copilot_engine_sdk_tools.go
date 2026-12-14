@@ -94,11 +94,8 @@ func validateCopilotSDKModelCatalog(workflowData *WorkflowData) error {
 		"Use Copilot CLI mode by removing engine.copilot-sdk, or remove engine.model-catalog: false.")
 }
 
-func isCopilotBashToolEnabled(workflowData *WorkflowData) bool {
-	if workflowData == nil || workflowData.BashDisabled || workflowData.Tools == nil {
-		return false
-	}
-	value, exists := workflowData.Tools["bash"]
+func isCopilotBashToolEnabled(tools map[string]any) bool {
+	value, exists := tools["bash"]
 	if !exists {
 		return false
 	}
@@ -112,18 +109,15 @@ func isCopilotBashToolEnabled(workflowData *WorkflowData) bool {
 	}
 }
 
-func hasCopilotSDKMCPTools(workflowData *WorkflowData) bool {
-	if workflowData == nil {
-		return false
-	}
+func hasCopilotSDKMCPTools(workflowData *WorkflowData, tools map[string]any) bool {
 	if HasSafeOutputsEnabled(workflowData.SafeOutputs) || workflowData.Slices.MCPScripts.Enabled() || usesWebFetchMCPForEngine(NewCopilotEngine(), workflowData) {
 		return true
 	}
 	if workflowData.Slices.LSP.MCPEnabled() {
 		return true
 	}
-	for name, value := range workflowData.Tools {
-		if !isCopilotToolValueEnabled(workflowData.Tools, name) {
+	for name, value := range tools {
+		if !isCopilotToolValueEnabled(tools, name) {
 			continue
 		}
 		switch name {
@@ -135,9 +129,7 @@ func hasCopilotSDKMCPTools(workflowData *WorkflowData) bool {
 				continue
 			}
 			return true
-		case "bash", "edit", "web-fetch", "web-search", "playwright",
-			"agentic-workflows", "cache-memory", "drive-memory", "repo-memory",
-			"comment-memory", "cli-proxy", "timeout", "startup-timeout":
+		case "bash", "edit", "web-fetch", "web-search", "playwright", "agentic-workflows", "cli-proxy":
 			continue
 		}
 		if config, ok := value.(map[string]any); ok {
@@ -181,17 +173,17 @@ func buildCopilotSDKToolConfig(workflowData *WorkflowData, toolArgs []string) co
 	if dynamicWorkflows {
 		sdkToolArgs = append(sdkToolArgs, "--allow-tool", "workflow")
 	}
-	tools := workflowData.Tools
+	tools := workflowData.engineVisibleTools()
 	config := copilotSDKToolConfig{
 		Version:      copilotSDKToolConfigVersion,
 		MaxToolCalls: maxToolCalls,
 		Capabilities: copilotSDKToolCapabilities{
-			Bash:             isCopilotBashToolEnabled(workflowData),
+			Bash:             !workflowData.BashDisabled && isCopilotBashToolEnabled(tools),
 			Edit:             isCopilotEditToolEnabled(tools, workflowData),
 			WebSearch:        false,
 			DynamicWorkflows: dynamicWorkflows,
-			MCP:              hasCopilotSDKMCPTools(workflowData),
-			CLIProxy:         workflowData.ParsedTools != nil && workflowData.ParsedTools.CLIProxy,
+			MCP:              hasCopilotSDKMCPTools(workflowData, tools),
+			CLIProxy:         workflowData.effectiveTools().CLIProxy,
 		},
 		Permissions: copilotSDKPermissionConfig{
 			AllowedTools: extractCopilotAllowedTools(sdkToolArgs),

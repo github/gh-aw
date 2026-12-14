@@ -55,6 +55,7 @@ env:
   CODE_CONTRACTS_EXTRA_EXTS: ""
 
 tools:
+  cache-memory: true
   bash:
     - "cat:*"
     - "ls:*"
@@ -79,22 +80,13 @@ safe-outputs:
   noop:
 
 steps:
-  - name: Restore code-contracts visit state
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    with:
-      path: /tmp/gh-aw/state/code-contracts-state.json
-      key: code-contracts-state-${{ github.run_id }}-${{ github.run_attempt }}
-      restore-keys: |
-        code-contracts-state-
-
   - name: Select bounded code-contracts slice
-    id: select
     env:
       GH_TOKEN: ${{ github.token }}
       MANUAL_TARGET: ${{ github.event.inputs.target }}
     run: |
       set -euo pipefail
-      mkdir -p /tmp/gh-aw/agent /tmp/gh-aw/state
+      mkdir -p /tmp/gh-aw/agent
 
       # Collect files in open PRs and open + recent closed issues (fail closed on API errors so dedupe/busy checks stay sound).
       gh pr list --state open --limit 100 --json files --jq '.[].files[].path' | sort -u > /tmp/gh-aw/agent/busy_pr_files.txt
@@ -104,7 +96,7 @@ steps:
 
       # Run deterministic, language-agnostic slice selection (2 to 5 files) with independent visit tracking.
       python3 - <<'PY' > /tmp/gh-aw/agent/slice.json
-      import json, os, re, subprocess, time
+      import json, os, re, subprocess, sys, time
       from collections import defaultdict
       from datetime import datetime, timezone
 
@@ -113,7 +105,7 @@ steps:
 
       manual = (os.environ.get("MANUAL_TARGET") or "").strip()
       extra_exts = [e.strip().lstrip(".") for e in os.environ.get("CODE_CONTRACTS_EXTRA_EXTS", "").split(",") if e.strip()]
-      state_path = "/tmp/gh-aw/state/code-contracts-state.json"
+      state_path = "/tmp/gh-aw/cache-memory/code-contracts-state.json"
 
       default_exts = ["go", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "rs", "java", "kt", "cs", "rb", "php", "c", "cc", "cpp", "h", "hpp", "swift", "sh"]
       all_exts = sorted(set(default_exts + extra_exts))
@@ -192,7 +184,7 @@ steps:
       now = time.time()
       cooled = set()
       open_items, closed_items = [], []
-      footer_re = re.compile(r"(?im)^\W*code-contracts\s+family\W*:?\s*`?([^\s`*]+)`?")
+      footer_re = re.compile(r"(?im)^\W*code-contracts\s+family\W*:?\s*`*([^\s`*]+)")
 
       def parse_ts(s):
           return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() if s else 0
@@ -210,7 +202,7 @@ steps:
           for it in load_json(path):
               body = it.get("body") or ""
               m = footer_re.search(body)
-              fam = m.group(1) if m else ""
+              fam = m.group(1).replace(r"\_", "_") if m else ""
               closed_ts = parse_ts(it.get("closedAt"))
               age_days = (now - closed_ts) / 86400.0 if closed_ts else 0
               rec = {
@@ -241,12 +233,25 @@ steps:
       closed_items.sort(key=lambda x: -x[0])
       recent_items = open_items + [rec for _, rec in closed_items[:30]]
 
-      # Persistent visit state (saved independently of agent success so a failing family can never stall rotation).
-      state = load_json(state_path)
-      if not isinstance(state, dict):
-          state = {"completed_runs": 0, "visited": {}}
+      run_number = int(os.environ["GITHUB_RUN_NUMBER"])
+      try:
+          with open(state_path) as fh:
+              state = json.load(fh)
+          if (not isinstance(state, dict)
+              or any(type(state.get(k, 0)) is not int or state.get(k, 0) < 0 for k in ("completed_runs", "last_run"))
+              or state.get("last_run", 0) > run_number
+              or not isinstance(state.get("visited", {}), dict)
+              or any(type(v) is not int or not 0 <= v <= now for v in state.get("visited", {}).values())):
+              raise ValueError("invalid visit state")
+      except FileNotFoundError:
+          state = {}
+      except ValueError as exc:
+          print(f"Ignoring {state_path}: {exc}", file=sys.stderr)
+          state = {}
       visited = state.get("visited", {})
-      completed_runs = int(state.get("completed_runs", 0))
+      completed_runs = state.get("completed_runs", 0)
+      # Keep the top rank after a saved visit; advance for each unsaved run.
+      offset = run_number - 1 - state.get("last_run", 0)
 
       # The shallow boundary has no parent on disk; don't count its tree as a mass addition.
       log_out = subprocess.run(
@@ -337,23 +342,23 @@ steps:
       # Reserve every 3rd completed review for least-recently-reviewed family so busy repos never starve quiet code.
       if not selected_key and eligible:
           force_sweep = (completed_runs % 3 == 2)
-          recent = sorted(
+          recent = [] if force_sweep else sorted(
               ((sum(churn_7d[f] for f in fs), k) for k, fs in eligible.items()
                if sum(churn_7d[f] for f in fs) > 0 and max((last_edit_ts[f] for f in fs), default=0) > visited.get(k, 0)),
               reverse=True,
           )
-          if recent and not force_sweep:
-              selected_key, selection_mode = recent[0][1], "recent-drift"
-          else:
-              lru = sorted(eligible.keys(), key=lambda k: (visited.get(k, 0), k))
-              selected_key, selection_mode = lru[0], "lru-sweep"
+          ranked = [k for _, k in recent]
+          ranked.extend(sorted(eligible.keys() - set(ranked), key=lambda k: (visited.get(k, 0), k)))
+          index = offset % len(ranked)
+          selected_key = ranked[index]
+          selection_mode = "recent-drift" if index < len(recent) else "lru-sweep"
 
       if not selected_key:
           print(json.dumps({"skip": True, "reason": "all families are temporarily ineligible (busy or cooldown windows)", "history_sample": history_sample}))
           raise SystemExit(0)
 
-      # Record visit immediately (persisted by actions/cache/save regardless of agent outcome).
       visited[selected_key] = int(now)
+      state["last_run"] = run_number
       state["completed_runs"] = completed_runs + 1
       state["visited"] = {k: v for k, v in visited.items() if k in families}
       json.dump(state, open(state_path, "w"))
@@ -396,16 +401,6 @@ steps:
       }, indent=2))
       PY
       cat /tmp/gh-aw/agent/slice.json
-      if [ -f /tmp/gh-aw/state/code-contracts-state.json ] && ! grep -q '"skip": true' /tmp/gh-aw/agent/slice.json; then
-        echo "state_updated=true" >> "$GITHUB_OUTPUT"
-      fi
-
-  - name: Persist code-contracts visit state
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    if: steps.select.outputs.state_updated == 'true'
-    with:
-      path: /tmp/gh-aw/state/code-contracts-state.json
-      key: code-contracts-state-${{ github.run_id }}-${{ github.run_attempt }}
 ---
 
 # Code Contracts Review
@@ -426,10 +421,10 @@ Read `/tmp/gh-aw/agent/slice.json`.
 
 Reason from first principles rather than checking off a narrow bug list. Focus on places where callers, siblings, or cross-layer consumers silently disagree or depend on unstated assumptions:
 
-1. **Single Authority for Domain Rules:** When a rule, default, schema, or transformation is needed in multiple places, does it have one authoritative owner? Where two paths interpret the same input or state, do they actually agree on edge cases?
-2. **Explicit Contracts & Honest Error Handling:** Can a caller use this code safely from its types and signatures alone without remembering hidden preconditions, ordering rules, or undocumented defaults? Are failures or invalid inputs silently masked into plausible defaults?
-3. **Boundary & Representation Integrity:** Does this slice respect clear module boundaries (clean typed representations where meaning is relied on, safe ownership of mutable state across calls), or do callers and producers make conflicting assumptions about shape, lifecycle, or ownership?
-4. **Safety Net:** Are hot, behavior-critical contracts actually exercised by tests, or could a broken assumption or past regression pass CI silently?
+- **Single Authority for Domain Rules:** When a rule, default, schema, or transformation is needed in multiple places, does it have one authoritative owner? Where two paths interpret the same input or state, do they actually agree on edge cases?
+- **Explicit Contracts & Honest Error Handling:** Can a caller use this code safely from its types and signatures alone without remembering hidden preconditions, ordering rules, or undocumented defaults? Are failures or invalid inputs silently masked into plausible defaults?
+- **Boundary & Representation Integrity:** Does this slice respect clear module boundaries (clean typed representations where meaning is relied on, safe ownership of mutable state across calls), or do callers and producers make conflicting assumptions about shape, lifecycle, or ownership?
+- **Safety Net:** Are hot, behavior-critical contracts actually exercised by tests, or could a broken assumption or past regression pass CI silently?
 
 Always check the legitimate exceptions before flagging anything: intentionally independent policies across separate domains, deliberate top-level degraded-mode handlers, open-ended pass-through metadata, and local mutation confined to one owner.
 
@@ -439,12 +434,13 @@ Always check the legitimate exceptions before flagging anything: intentionally i
 
 Pick only your **single highest-impact finding** supported by at least one traced caller/consumer or test and a **concrete consequence** (real bug, silent drift, cross-module change amplification, or unguarded hot invariant — never size, churn, or nesting alone).
 
-Every issue MUST include:
-- The **Principle** (1–4) and a 2-sentence plain-English summary of the contract defect and its concrete consequence.
-- **Concrete evidence:** at least 2 repository-relative `file:line` references (including at least one traced caller/consumer or conflicting site) plus at least 1 observable signal (a concrete input where two paths disagree, cross-directory co-change, multi-writer state, or a missing contract test).
+Write for a maintainer who does not have the files open: name the design principle(s) plainly (never by number) and avoid brittle line numbers. Every issue MUST include:
+- **Named design principle(s) & summary:** name the relevant principle(s) (for example, `Boundary & Representation Integrity`) followed by a 2-sentence plain-English summary of the contract defect and its concrete consequence.
+- **Concrete example:** a short before/after scenario showing a real input, config, or state, what happens today across the disagreeing paths, and what should happen instead.
+- **Where & supporting evidence:** name the affected components or repository-relative file paths (without line numbers) for at least 2 verified sites (including a traced caller/consumer or conflicting site), plus the observable signal and current test coverage status.
 - **Why exceptions do not apply** (1 sentence).
-- **Proposed single owner / boundary & smallest 1-PR first step** (including whether tests currently cover the area, and what native unit test would keep it fixed) so a maintainer can approve and assign it directly.
-- A visible footer line at the bottom: `Code-contracts family: <family>`
+- **Proposed single owner / boundary & smallest 1-PR first step** (including what native unit test would keep it fixed) so a maintainer can approve and assign it directly.
+- A visible footer line at the bottom: plain text `Code-contracts family:` followed by the family in a single inline code span.
 
 ### Strictly Banned Outputs (Emit `noop` Instead)
 - Style, formatting, comment-only, or purely cosmetic naming issues.

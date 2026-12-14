@@ -612,7 +612,7 @@ Test that nested permissions override job-level scopes (nested wins).
 	assert.Contains(t, lockContent, "permission-vulnerability-alerts: none", "Nested vulnerability-alerts: none should override job-level: read")
 	assert.NotContains(t, lockContent, "permission-vulnerability-alerts: read", "Job-level vulnerability-alerts: read should be overridden by nested none")
 
-	// Applying the app-token override must clone cached permissions so the agent job keeps read access
+	// Applying the app-token override must clone workflow permissions so the agent job keeps read access
 	agentJob := extractJobSection(lockContent, "agent")
 	assert.Contains(t, agentJob, "vulnerability-alerts: read", "Agent job permissions must not be mutated by nested github-app overrides")
 

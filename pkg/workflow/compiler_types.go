@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/scanfindings"
 )
 
 var logTypes = logger.New("workflow:compiler_types")
@@ -18,9 +19,10 @@ type FileCreationTracker interface {
 
 // CompilerDiagnostic is a warning or error produced during compilation.
 type CompilerDiagnostic struct {
-	Path    string `json:"path,omitempty"`
-	Level   string `json:"level"`
-	Message string `json:"message"`
+	Path     string                     `json:"path,omitempty"`
+	Level    string                     `json:"level"`
+	Message  string                     `json:"message"`
+	Severity scanfindings.SeverityLevel `json:"severity,omitempty"`
 }
 
 // EngineReleaseMetadataWarning describes an engine release whose cooldown
@@ -46,7 +48,6 @@ type Compiler struct {
 	lint                     bool                     // Enable in-memory Actions/AW AST linting for CLI compilation
 	noEmit                   bool                     // If true, validate without generating lock files
 	readOnly                 bool                     // If true, prevent compilation from populating caches or pulling images
-	verificationYAML         *string                  // Captures no-emit output for protected verification
 	verifyAuthorization      bool                     // Requires offline, reproducible compiler inputs
 	strictMode               bool                     // If true, enforce strict validation requirements
 	allowActionRefs          bool                     // If true, unresolved action refs are warnings instead of errors
@@ -74,6 +75,7 @@ type Compiler struct {
 	fileTracker              FileCreationTracker      // Optional file tracker for tracking created files
 	warningCount             int                      // Number of warnings encountered during compilation
 	experimentalWarnings     int                      // Experimental-feature notices, also included in warningCount
+	lowSeverityWarnings      int                      // Advisory compiler diagnostics, also included in warningCount
 	stepOrderTracker         *StepOrderTracker        // Tracks step ordering for validation
 	actionCache              *ActionCache             // Shared cache for action pin resolutions across all workflows
 	actionResolver           *ActionResolver          // Shared resolver for action pins across all workflows
@@ -151,11 +153,6 @@ type compileState struct {
 	parsedToolsets          []string      // cached result of ParseGitHubToolsets for the GitHub tool
 	allowedDomainsData      *WorkflowData // workflow data the cached allowed-domains string belongs to; nil until computed
 	allowedDomains          string        // cached agent firewall policy; sanitization-only domains must not be stored here
-	parsedPermissionsRaw    string        // data.Permissions value cached in parsedPermissions
-	parsedPermissions       *Permissions  // cached parsed Permissions for the current compile
-	permissionScopeNamesRaw string        // data.Permissions value cached in permissionScopeNamesErr
-	permissionScopeNamesErr error         // cached result of ValidatePermissionScopeNames for the current compile
-	permissionScopeNamesSet bool          // true once permissionScopeNamesErr has been computed for permissionScopeNamesRaw
 }
 
 func (s *compileState) clearEmitScratch() {
@@ -163,14 +160,6 @@ func (s *compileState) clearEmitScratch() {
 	s.durableExecutionPlan = nil
 	s.deferredPromptExpressions = nil
 	s.mainWorkflowPromptPath = ""
-}
-
-func (s *compileState) clearPermissionsCache() {
-	s.parsedPermissionsRaw = ""
-	s.parsedPermissions = nil
-	s.permissionScopeNamesRaw = ""
-	s.permissionScopeNamesErr = nil
-	s.permissionScopeNamesSet = false
 }
 
 type allowedDomain struct {

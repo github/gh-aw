@@ -32,7 +32,7 @@ func TestConclusionWorkQueueSummary(t *testing.T) {
 				require.NotContains(t, steps, "Download activation artifact for work queue summary")
 				return
 			}
-			require.Contains(t, job.Permissions, "contents: read")
+			require.Contains(t, job.Permissions.RenderToYAML(), "contents: read")
 			require.Contains(t, job.Needs, "safe_outputs")
 			require.Contains(t, steps, "Download activation artifact for work queue summary\n        if: always()")
 			require.Contains(t, steps, "Summarize work queue activity\n        if: always()")
@@ -91,7 +91,7 @@ func TestConclusionWorkerTerminationIsInlineAndAlwaysRuns(t *testing.T) {
 		require.Contains(t, steps, "reconcile_work_queue_run.cjs")
 		require.NotContains(t, steps, "work_queue_issues.cjs")
 		require.Less(t, strings.Index(steps, "reconcile_work_queue_run.cjs"), strings.Index(steps, "work_queue_summary.cjs"))
-		require.Contains(t, job.Permissions, "issues: write")
+		require.Contains(t, job.Permissions.RenderToYAML(), "issues: write")
 	}
 }
 

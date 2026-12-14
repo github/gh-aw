@@ -20,13 +20,13 @@ func (c *Compiler) generateAgentRateLimitSnapshotStep(yaml *strings.Builder, dat
 	if data == nil {
 		return
 	}
-	mcpTools := collectMCPTools(data)
-	if !slices.Contains(mcpTools, "github") {
+	setup := data.gatewaySetupServers()
+	if !slices.Contains(setup.names, "github") {
 		return
 	}
 	// Reuse the MCP resolver so App, configured token, and magic-secret precedence
 	// observe the same identity as the GitHub MCP server.
-	token := collectMCPEnvironmentVariables(data.Tools, mcpTools, data, false)["GITHUB_MCP_SERVER_TOKEN"]
+	token := collectMCPEnvironmentVariables(setup.tools, setup.names, data, false)["GITHUB_MCP_SERVER_TOKEN"]
 	fmt.Fprintf(yaml, "      - name: Log GitHub rate limits at agent %s\n", phase) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	if phase == "end" {
 		yaml.WriteString("        if: always()\n")
@@ -702,7 +702,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	//
 	// IMPORTANT: This must run BEFORE pre-agent-steps (below) so that APM-restored skills
 	// placed in .github/skills/ by pre-agent-steps are not clobbered by this restore.
-	hasPRCheckout := c.shouldGeneratePRCheckoutStep(data)
+	hasPRCheckout := ShouldGeneratePRCheckoutStep(data)
 	if c.shouldRestoreAgentConfigFolders(data, engine) {
 		folders, files := resolveAgentManifestPaths(c.engineRegistry, data)
 		generateRestoreBaseGitHubFoldersStep(yaml,
@@ -740,7 +740,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	}
 
 	// Add MCP setup
-	if err := c.generateMCPSetup(yaml, data.Tools, engine, data); err != nil {
+	if err := c.generateMCPSetup(yaml, engine, data); err != nil {
 		return nil, fmt.Errorf("MCP setup could not be generated, expected valid tool configuration in the 'tools' section: %w", err)
 	}
 

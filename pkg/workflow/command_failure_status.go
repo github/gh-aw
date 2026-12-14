@@ -164,7 +164,7 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 		RunsOn:           c.formatFrameworkJobRunsOn(data),
 		If:               "${{ " + condition + " }}",
 		actionsCondition: true,
-		Permissions:      jobPerms.RenderToYAML(),
+		Permissions:      jobPerms,
 		Environment:      environment,
 		Needs:            sliceutil.SortedKeys(c.jobManager.GetAllJobs()),
 		Steps:            steps,

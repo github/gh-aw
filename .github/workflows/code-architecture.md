@@ -59,6 +59,7 @@ env:
   CODE_ARCHITECTURE_EXTRA_EXTS: ""
 
 tools:
+  cache-memory: true
   bash:
     - "cat:*"
     - "ls:*"
@@ -83,34 +84,25 @@ safe-outputs:
   noop:
 
 steps:
-  - name: Restore code-architecture visit state
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    with:
-      path: /tmp/gh-aw/state/code-architecture-state.json
-      key: code-architecture-state-${{ github.run_id }}-${{ github.run_attempt }}
-      restore-keys: |
-        code-architecture-state-
-
   - name: Collect open issue and PR state
     env:
       GH_TOKEN: ${{ github.token }}
     run: |
       set -euo pipefail
-      mkdir -p /tmp/gh-aw/agent /tmp/gh-aw/state
+      mkdir -p /tmp/gh-aw/agent
       gh issue list --label code-architecture --state open --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/open_arch.json
       gh issue list --label code-architecture --state closed --limit 50 --json number,title,state,stateReason,closedAt,body > /tmp/gh-aw/agent/closed_arch.json
       gh issue list --label code-contracts --state open --limit 50 --json number,title,state,body > /tmp/gh-aw/agent/open_contracts.json
       gh pr list --state open --limit 100 --json files --jq '.[].files[].path' | sort -u > /tmp/gh-aw/agent/busy_pr_files.txt
 
   - name: Build structural fact sheet for one central type or module boundary
-    id: select
     env:
       MANUAL_MODE: ${{ github.event.inputs.mode }}
       MANUAL_TARGET: ${{ github.event.inputs.target }}
     run: |
       set -euo pipefail
       python3 - <<'PY' > /tmp/gh-aw/agent/factsheet.json
-      import json, math, os, re, subprocess, time
+      import json, math, os, re, subprocess, sys, time
       from collections import Counter, defaultdict
       from datetime import datetime, timezone
 
@@ -126,7 +118,7 @@ steps:
       manual_mode = (os.environ.get("MANUAL_MODE") or "").strip().lower()
       manual_target = (os.environ.get("MANUAL_TARGET") or "").strip()
       extra_exts = [e.strip().lstrip(".") for e in os.environ.get("CODE_ARCHITECTURE_EXTRA_EXTS", "").split(",") if e.strip()]
-      state_path = "/tmp/gh-aw/state/code-architecture-state.json"
+      state_path = "/tmp/gh-aw/cache-memory/code-architecture-state.json"
 
       default_exts = ["go", "ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "rs", "java", "kt", "cs", "rb", "php", "c", "cc", "cpp", "h", "hpp", "swift"]
       all_exts = sorted(set(default_exts + extra_exts))
@@ -154,11 +146,10 @@ steps:
 
       src_set = set(src_files)
 
-      # Dedupe & 90-day cooldowns across code-architecture and open code-contracts issues.
       now = time.time()
       cooled = set()
       recent_items = []
-      footer_re = re.compile(r"(?im)^\W*code-architecture\s+target\W*:?\s*`?([^\s`*]+)`?")
+      footer_re = re.compile(r"(?im)^\W*code-architecture\s+target\W*:?\s*`*([^\s`*]+)")
 
       def parse_ts(s):
           return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() if s else 0
@@ -171,7 +162,7 @@ steps:
           for it in load_json(path):
               body = it.get("body") or ""
               m = footer_re.search(body)
-              tgt = m.group(1) if m else ""
+              tgt = m.group(1).replace(r"\_", "_") if m else ""
               age = (now - parse_ts(it.get("closedAt"))) / 86400.0 if it.get("closedAt") else 0
               if is_open or age <= 90:
                   recent_items.append({
@@ -184,11 +175,25 @@ steps:
                   if label == "code-architecture" and tgt and (is_open or age <= 90):
                       cooled.add(tgt)
 
-      state = load_json(state_path)
-      if not isinstance(state, dict):
-          state = {"completed_runs": 0, "visited": {}}
+      run_number = int(os.environ["GITHUB_RUN_NUMBER"])
+      try:
+          with open(state_path) as fh:
+              state = json.load(fh)
+          if (not isinstance(state, dict)
+              or any(type(state.get(k, 0)) is not int or state.get(k, 0) < 0 for k in ("completed_runs", "last_run"))
+              or state.get("last_run", 0) > run_number
+              or not isinstance(state.get("visited", {}), dict)
+              or any(type(v) is not int or not 0 <= v <= now for v in state.get("visited", {}).values())):
+              raise ValueError("invalid visit state")
+      except FileNotFoundError:
+          state = {}
+      except ValueError as exc:
+          print(f"Ignoring {state_path}: {exc}", file=sys.stderr)
+          state = {}
       visited = state.get("visited", {})
-      completed_runs = int(state.get("completed_runs", 0))
+      completed_runs = state.get("completed_runs", 0)
+      # Keep the top rank after a saved visit; advance for each unsaved run.
+      offset = run_number - 1 - state.get("last_run", 0)
 
       busy = set()
       try:
@@ -219,7 +224,7 @@ steps:
               continue
           touched = [p for p in lines[1:] if p in src_set]
           if 0 < len(touched) <= 40:
-              rec = {"sha": sha, "files_touched": len(touched), "subject": subj[:90]}
+              rec = {"sha": sha, "files_touched": len(touched), "source_files": touched, "subject": subj[:90]}
               for p in touched:
                   commits_by_file[p].append(rec)
 
@@ -231,10 +236,7 @@ steps:
           "newest_sampled_commit_at": datetime.fromtimestamp(max(history_times), timezone.utc).isoformat(),
       }
 
-      # Decide mode: every 3rd run uses boundary mode (unless manually overridden).
-      mode = manual_mode if manual_mode in ("type", "boundary") else ("boundary" if (completed_runs % 3 == 2) else "type")
-
-      # ---- TYPE MODE: score central structs/classes/interfaces and compute structural fact sheet ----
+      # Type fact sheet.
       def parse_type_decls():
           cands = []
           for f in src_files:
@@ -298,7 +300,6 @@ steps:
               bound_vars = [v for v, _ in var_counts.most_common(4)]
           var_pat = "|".join(re.escape(v) for v in bound_vars) if bound_vars else "self|this"
 
-          # Field read/write & lazy-init table.
           field_readers = defaultdict(set)
           field_writers = defaultdict(set)
           field_lazy = defaultdict(set)
@@ -436,7 +437,7 @@ steps:
               "recent_items": recent_items,
           }
 
-      # ---- BOUNDARY MODE: score largest/highest-fan-in directories and compute surface vs. external-caller facts ----
+      # Boundary fact sheet.
       def build_boundary_factsheet(target_dir):
           dir_files = sorted(f for f in src_files if os.path.dirname(f) == target_dir)
           exported = []
@@ -450,7 +451,7 @@ steps:
                           exported.append((m.group(1), f))
               except Exception:
                   pass
-          # Sample external usage across outside_files using one grep pass for top prefix groups.
+          # Sample external usage by prefix group.
           prefix_groups = defaultdict(list)
           for f in dir_files:
               stem = re.sub(r"\.[^.]+$", "", os.path.basename(f))
@@ -461,11 +462,10 @@ steps:
               key=lambda x: (-x["file_count"], x["prefix"]),
           )[:15]
 
-          # Count external directories referencing this directory path (import-based heuristic).
+          # Approximate external callers using import paths.
           ext_importers = [p for p in sh("git", "grep", "-l", target_dir).splitlines() if p in src_set and os.path.dirname(p) != target_dir]
           ext_importer_dirs = Counter(os.path.dirname(p) for p in ext_importers)
 
-          # Total LOC in directory
           total_loc = 0
           for f in dir_files:
               try:
@@ -486,17 +486,14 @@ steps:
               "recent_items": recent_items,
           }
 
-      selected_key, output = None, None
-      if mode == "type":
+      def select_type():
           cands = parse_type_decls()
           if manual_target:
               matches = [c for c in cands if c["name"].lower() == manual_target.lower() or manual_target in c["path"]]
               if matches:
                   chosen = sorted(matches, key=lambda c: -len(c["fields"]))[0]
-                  selected_key = f"{chosen['name']}@{chosen['path']}"
-                  output = build_type_factsheet(chosen)
+                  return build_type_factsheet(chosen)
           else:
-              # Rank central types by field count & definition-file activity, picking least-recently-visited eligible.
               scored = []
               for c in cands:
                   key = f"{c['name']}@{c['path']}"
@@ -509,7 +506,7 @@ steps:
                   score = math.log(len(c["fields"]) + 1) * (1 + act)
                   scored.append((last_vis > 0, -score, key, c))
               if scored:
-                  # Pre-filter top 25 by size/activity, then weight by actual referencing_src_files (skip <=4-file local DTOs).
+                  # Skip local DTOs with references in fewer than five files.
                   pre = sorted(scored, key=lambda x: x[1])[:25]
                   weighted = []
                   for _, neg_base, key, c in pre:
@@ -518,28 +515,34 @@ steps:
                           continue
                       weighted.append((visited.get(key, 0), -(len(refs) * (-neg_base)), key, c))
                   if weighted:
-                      chosen_tuple = sorted(weighted, key=lambda x: (x[0], x[1]))[0]
-                      selected_key = chosen_tuple[2]
-                      output = build_type_factsheet(chosen_tuple[3])
-      else:
+                      chosen_tuple = sorted(weighted, key=lambda x: (x[0], x[1]))[offset % len(weighted)]
+                      return build_type_factsheet(chosen_tuple[3])
+
+      def select_boundary():
           dir_counts = Counter(os.path.dirname(f) for f in src_files)
           if manual_target:
               target_dir = manual_target.strip("/")
               if dir_counts.get(target_dir, 0) > 0:
-                  selected_key = f"dir:{target_dir}"
-                  output = build_boundary_factsheet(target_dir)
+                  return build_boundary_factsheet(target_dir)
           else:
               top_dirs = [d for d, cnt in dir_counts.most_common(10) if cnt >= 10 and f"dir:{d}" not in cooled and (now - visited.get(f"dir:{d}", 0)) >= 90 * 86400]
               if top_dirs:
-                  d = sorted(top_dirs, key=lambda x: (visited.get(f"dir:{x}", 0), -dir_counts[x]))[0]
-                  selected_key = f"dir:{d}"
-                  output = build_boundary_factsheet(d)
+                  d = sorted(top_dirs, key=lambda x: (visited.get(f"dir:{x}", 0), -dir_counts[x]))[offset % len(top_dirs)]
+                  return build_boundary_factsheet(d)
+
+      # A skipped run cannot advance the saved counter. Try the other pool before skipping.
+      automatic = manual_mode not in ("type", "boundary")
+      boundary = completed_runs % 3 == 2 if automatic else manual_mode == "boundary"
+      output = select_boundary() if boundary else select_type()
+      if not output and automatic and not manual_target:
+          output = select_type() if boundary else select_boundary()
 
       if not output:
           print(json.dumps({"skip": True, "reason": "no eligible central type or module boundary outside 90-day cooldown", "history_sample": history_sample}))
           raise SystemExit(0)
 
-      visited[selected_key] = int(now)
+      visited[output["target_key"]] = int(now)
+      state["last_run"] = run_number
       state["completed_runs"] = completed_runs + 1
       state["visited"] = visited
       json.dump(state, open(state_path, "w"))
@@ -547,16 +550,6 @@ steps:
       print(json.dumps(output, indent=2))
       PY
       cat /tmp/gh-aw/agent/factsheet.json
-      if [ -f /tmp/gh-aw/state/code-architecture-state.json ] && ! grep -q '"skip": true' /tmp/gh-aw/agent/factsheet.json; then
-        echo "state_updated=true" >> "$GITHUB_OUTPUT"
-      fi
-
-  - name: Persist code-architecture visit state
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-    if: steps.select.outputs.state_updated == 'true'
-    with:
-      path: /tmp/gh-aw/state/code-architecture-state.json
-      key: code-architecture-state-${{ github.run_id }}-${{ github.run_attempt }}
 ---
 
 # Code Architecture Review
@@ -569,31 +562,37 @@ Read `/tmp/gh-aw/agent/factsheet.json`.
 
 - If `"skip": true`, call `noop` with the skip reason and stop immediately.
 - Read `recent_items` first so you **never duplicate an open or recently closed architectural or contract issue**.
-- Treat the fact sheet as **computed leads, not final proof**. Open targeted source ranges, caller files, and git commits to verify the true relationships, ownership, and lifecycle before forming any conclusion.
+- Treat structural counts as **leads, not final proof**. Verify relationships, ownership, and lifecycle in current source and callers.
+- For historical cost, use the sampled commit subjects and `source_files` in `recent_definition_commits.samples` plus local Git metadata (`git log --no-patch`). The checkout is partial. Do not fetch or request historical diffs. Co-changes alone do not prove causation. Missing older blobs are not a reason to call `report_incomplete`; use `noop` if the evidence falls short.
 - **Investigation budget:** Around ~30 tool calls, commit to your single strongest structural candidate (or `noop`) and use remaining calls only to verify it and check counter-evidence. Never file a speculative essay to justify effort spent.
 
 ## Step 2: Evaluate Structural Health From Core Design Principles
 
 Reason from timeless software-architecture principles rather than hunting a fixed checklist of patterns. Ask what structural flaw, if fixed, would meaningfully reduce cognitive load, coupling, or future change cost:
 
-1. **Information Hiding & Encapsulation:** Does this type or module hide its internal representation and invariants behind a clear, narrow surface? Or must outside callers know internal storage formats, reach into mutable internals, or maintain invariants that belong to the owner?
-2. **State Ownership & Lifetimes:** Does mutable state have a clear owner and well-defined lifecycle (immutable options vs. long-lived services vs. batch accumulators vs. per-operation state)? Or do independent stages and callers mutate shared state across phases, rely on repeated manual resets, or mix incompatible lifecycles in one structure?
-3. **Low Coupling & Narrow Dependencies:** Are consumers forced to import, construct, or depend on far more than they actually use? Does a single conceptual change ripple across unrelated subsystems because dependencies point the wrong way or pass through an overly wide hub?
-4. **Cohesion & Clean Abstractions:** Does this boundary represent one coherent domain concept with one clear representation? Or does it blend unrelated responsibilities, carry competing representations of the same concept, or lack an abstraction where many call sites repeat the same structural dispatch?
+- **Information Hiding & Encapsulation:** Does this type or module hide its internal representation and invariants behind a clear, narrow surface? Or must outside callers know internal storage formats, reach into mutable internals, or maintain invariants that belong to the owner?
+- **State Ownership & Lifetimes:** Does mutable state have a clear owner and well-defined lifecycle (immutable options vs. long-lived services vs. batch accumulators vs. per-operation state)? Or do independent stages and callers mutate shared state across phases, rely on repeated manual resets, or mix incompatible lifecycles in one structure?
+- **Low Coupling & Narrow Dependencies:** Are consumers forced to import, construct, or depend on far more than they actually use? Does a single conceptual change ripple across unrelated subsystems because dependencies point the wrong way or pass through an overly wide hub?
+- **Cohesion & Clean Abstractions:** Does this boundary represent one coherent domain concept with one clear representation? Or does it blend unrelated responsibilities, carry competing representations of the same concept, or lack an abstraction where many call sites repeat the same structural dispatch?
 
 ## Step 3: Apply the Structural Evidence Bar (Emit At Most ONE Issue, or `noop`)
 
 **`noop` is a normal, successful outcome.** A large type or busy package is *not* a finding by itself.
 
-To file an issue, **all four elements must be verified directly in source and git history** (if any element is missing, emit `noop`):
+To file an issue, **verify all four elements using current source and the available history from Step 1** (if any element is missing, emit `noop`):
 
-1. **Verified structural relationship:** Cite the owner and concrete independent witnesses (`file:line` and reproducible counts/commands) showing how callers, writers, or layers actually interact.
+1. **Verified structural relationship:** Verify the owner and concrete independent witnesses in current source (reproducible counts/commands showing how callers, writers, or layers actually interact).
 2. **Present cost already paid:** Show concrete evidence that this structure is actively hurting the codebase today (for example: recent focused commits forced to edit many files, multiple callers repeating the same initialization/reset protocol, tests forced to construct unrelated dependencies, or post-initialization mutations creating order-dependent stages).
 3. **Clear target boundary & concrete first step:** Name the cleaner boundary/owner and quantify what shrinks (e.g. `writers 7 -> 1`, `external surface 450 -> 180`, `disjoint subsystem extracted`). Give a **concrete, behavior-preserving first PR** (touching <=10 files where possible, or explicitly note when a larger staged plan is needed while still giving a standalone PR #1) plus a native unit test or lint check that keeps the boundary from regressing.
 4. **Checked falsifier:** Explicitly verify why this is *not* an intentional data-transfer object, composition root, cohesive state machine, or already-enforced lifecycle.
 
-Keep the issue crisp and scannable (**under ~400 words plus one compact evidence table**), ending with a visible footer line:
-`Code-architecture target: <target_key>`
+Write for a maintainer who does not have the files open: name the relevant **design principle(s) by name** (never by number) and avoid brittle line numbers (name components or repository-relative file paths instead). Every issue MUST include:
+- **Named design principle(s) & summary:** name the relevant principle(s) (for example, `State Ownership & Lifetimes`) followed by a 2-sentence plain-English summary of the structural flaw and its present cost.
+- **Concrete example:** a short before/after scenario (such as a real caller sequence, lifecycle interaction, or recent multi-file change) showing how the current boundary hurts today versus how it behaves after the change.
+- **Where & supporting evidence:** affected components or repository-relative file paths (without line numbers), verified counts in a compact table or short bullets, why exceptions do not apply, and the concrete behavior-preserving first PR plus enforcing test or lint check.
+- A visible footer line at the bottom: plain text `Code-architecture target:` followed by the target key in a single inline code span.
+
+Keep the issue crisp and scannable (**under ~400 words plus one compact evidence table**).
 
 ### Strictly Banned Outputs (Emit `noop` Instead)
 - Standalone point bugs or edge-case disagreements (those belong in `code-contracts`).

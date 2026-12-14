@@ -98,7 +98,7 @@ func TestRequestContinuationMetadataOnly(t *testing.T) {
 	require.True(t, hasAnySafeOutputEnabled(config))
 	require.False(t, hasNonBuiltinSafeOutputsEnabled(config))
 	require.True(t, internalSafeOutputs["request_continuation"])
-	require.Equal(t, map[string]any{"max": 1}, diagnosticHandlerRegistry["request_continuation"](config))
+	require.Equal(t, map[string]any{"max": 1}, runtimeSafeOutputBuilder("request_continuation")(config))
 	descriptor, ok := getSafeOutputHandlerByKey("request-continuation")
 	require.True(t, ok)
 	require.True(t, descriptor.Builtin)
