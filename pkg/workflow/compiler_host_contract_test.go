@@ -100,6 +100,39 @@ safe-outputs:
 	golden.RequireEqual(t, baseline.String())
 }
 
+func TestCompilerHostInvalidOutput(t *testing.T) {
+	body := strings.Repeat("x", MaxExpressionSize+1)
+	source := "---\non: workflow_dispatch\nengine: copilot\nstrict: false\ninlined-imports: true\n---\n# Oversized\n\n" + body + "\n"
+	for _, host := range []string{"string", "verification", "file", "no-emit"} {
+		t.Run(host, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			const path = "oversized.md"
+			if host != "string" {
+				require.NoError(t, os.WriteFile(path, []byte(source), constants.FilePermSensitive))
+			}
+			want := hostContractTree(t)
+			mode := host
+			if host == "no-emit" {
+				mode = "file"
+			}
+			c := newHostContractCompiler(t, mode, path)
+			if host == "no-emit" {
+				c.SetNoEmit(true)
+			}
+			output, err := compileContractHost(c, mode, path, source)
+			require.ErrorContains(t, err, "expression size validation failed")
+			require.Empty(t, output)
+			if host == "file" {
+				raw, err := os.ReadFile("oversized.invalid.yml")
+				require.NoError(t, err)
+				require.Contains(t, string(raw), body)
+				want["oversized.invalid.yml"] = string(raw)
+			}
+			require.Equal(t, want, hostContractTree(t))
+		})
+	}
+}
+
 func checkContractHost(t *testing.T, baseline *strings.Builder, host, name, source string) {
 	t.Chdir(t.TempDir())
 	path := filepath.Join(constants.WorkflowsDir, name+".md")
