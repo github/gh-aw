@@ -192,7 +192,7 @@ func configureBundledDetector(data *WorkflowData, d *EngineRun) {
 		configurePiDetection(d, data)
 	}
 	if engineID == "gemini" {
-		d.Tools["bash"] = []any{"threat_detection_result"}
+		d.Tools.Bash = &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}
 		d.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(d)
 		// Preserve the upstream API target while forcing the CLI through AWF.
 		d.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, d)

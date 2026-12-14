@@ -72,13 +72,13 @@ func normalizeCopilotBashCommand(cmdStr string) string {
 // It handles bash/shell tools, edit tools, safe outputs, mcp-scripts, and MCP server tools.
 // Returns a sorted list of arguments ready to be passed to the Copilot CLI.
 func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []string { //nolint:largefunc // Existing engine permission mapping is intentionally centralized.
-	tools := workflowData.Tools
+	tools := workflowData.engineVisibleTools()
 	copilotEngineToolsLog.Printf("Computing tool arguments: tools=%d", len(tools))
 
 	var args []string
 	hasRestrictedBashAllowlist := false
 	hasUnrestrictedBash := false
-	bashDisabled := workflowData.BashDisabled
+	bashDisabled := workflowData.effectiveTools().bashDisabled
 
 	// Check if bash has wildcard - if so, use --allow-all-tools in CLI mode.
 	// SDK mode and restricted-network workflows must keep shell permission scoped
@@ -206,7 +206,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []s
 		// GitHub is a special case - it's an MCP server but doesn't have explicit MCP config in the workflow
 		// It gets MCP configuration through the parser's processBuiltinMCPTool
 		if toolName == "github" {
-			if _, explicitlyDisabled := workflowData.ExplicitlyDisabledTools["github"]; explicitlyDisabled {
+			if _, explicitlyDisabled := workflowData.effectiveTools().explicitlyDisabledTools["github"]; explicitlyDisabled {
 				continue
 			}
 			if toolConfigMap, ok := toolConfig.(map[string]any); ok {

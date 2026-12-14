@@ -1181,7 +1181,7 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 // host and DIFC/CLI proxy host must stay on the non-isolated values even though
 // the LLM gateway URL follows the AWF topology. Detector egress remains restricted.
 func TestStandaloneCLIProxyStep(t *testing.T) {
-	data := &WorkflowData{Tools: map[string]any{"github": map[string]any{"mode": "cli"}}}
+	data := &WorkflowData{Tools: NewTools(map[string]any{"github": map[string]any{"mode": "cli"}})}
 	gotStep := NewCompiler().buildStartCliProxyStepYAML(data)
 	wantStep := `      - name: Start CLI Proxy
         env:
@@ -1206,10 +1206,10 @@ func TestStandaloneCLIProxyStep(t *testing.T) {
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
 	detectionData := newDetectionBase(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}, "claude", actionPinServices{})
-	detectionData.Tools = cliTools()
+	detectionData.Tools = NewTools(cliTools())
 	evalsData := testRun(runPhaseEvals, &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "claude"},
-		Tools:        cliTools(),
+		Tools:        NewTools(cliTools()),
 		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
 	})
 

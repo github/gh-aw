@@ -211,7 +211,7 @@ func (c *Compiler) parseWorkflowMarkdownContentWithToolsString(content string) (
 	// Build basic workflow data for testing
 	workflowData := &WorkflowData{
 		Name:         "Test Workflow",
-		Tools:        topTools,
+		Tools:        NewTools(topTools),
 		SafeOutputs:  safeOutputs,
 		EngineConfig: &EngineConfig{ID: "claude"},
 	}

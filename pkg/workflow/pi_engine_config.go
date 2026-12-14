@@ -43,7 +43,7 @@ func piToolPolicyJSON(data *EngineRun) string {
 				policy[name] = value
 			}
 		}
-		if data.BashDisabled {
+		if data.effectiveTools().bashDisabled {
 			policy["bash"] = false
 		}
 	}
@@ -63,7 +63,7 @@ func (c *Compiler) validatePiEngineConfig(data *WorkflowData) error {
 		return errors.New("engine.model-routing requires the built-in Pi CLI, SDK, or RPC driver")
 	}
 	if config.Driver != "" && config.Driver != "pi_agent_core_driver.cjs" && config.Driver != "pi_rpc_driver.cjs" &&
-		(data.BashDisabled || HasBashExplicitRestriction(data.Tools) || data.Tools["edit"] == false) {
+		(data.effectiveTools().bashDisabled || data.effectiveTools().Bash.restricted() || data.Tools.isDisabled("edit")) {
 		return errors.New("engine 'pi' tool restrictions require the built-in CLI, SDK, or RPC driver; custom drivers must implement their own tool policy")
 	}
 	if config.Driver == "pi_agent_core_driver.cjs" && len(config.Args) > 0 {

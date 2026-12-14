@@ -332,7 +332,7 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 					}
 					grants := []string{"copilot-vendor", "codex-vendor", "cursor-vendor", "node", "api.githubcopilot.com", "https://api.openai.com", "*.anthropic.com", "registry.npmjs.org", "router.example.com", "unrelated.example.com"}
 					data.Slices.Network = NetworkPermissions{Allowed: grants, Blocked: []string{"blocked.example.com"}}
-					data.Tools = map[string]any{"playwright": map[string]any{}}
+					data.Tools = NewTools(map[string]any{"playwright": map[string]any{}})
 					data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: "24"}}
 					data.EngineConfig.APITarget = "router.example.com"
 					data.EngineConfig.Env = map[string]string{"OPENAI_BASE_URL": "https://router.example.com/v1", "ANTHROPIC_BASE_URL": "https://router.example.com/v1", "COPILOT_PROVIDER_BASE_URL": "https://router.example.com/v1"}

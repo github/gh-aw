@@ -42,7 +42,7 @@ func TestClaudeEngineWithToolsTimeout(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				ToolsTimeout: tt.toolsTimeout,
-				Tools:        map[string]any{},
+				Tools:        NewTools(map[string]any{}),
 			}
 
 			// Get execution steps
@@ -140,15 +140,15 @@ func TestCodexEngineWithToolsTimeout(t *testing.T) {
 			workflowData := &WorkflowData{
 				ToolsTimeout: tt.toolsTimeout,
 				Name:         "test-workflow",
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{},
-				},
+				}),
 			}
 
 			// Render MCP config
 			var configBuilder strings.Builder
 			mcpTools := []string{"github"}
-			if err := renderCodexMCPConfigForTest(t, engine, &configBuilder, workflowData.Tools, mcpTools, workflowData); err != nil {
+			if err := renderCodexMCPConfigForTest(t, engine, &configBuilder, workflowData.Tools.ToMap(), mcpTools, workflowData); err != nil {
 				t.Fatalf("RenderMCPConfig returned unexpected error: %v", err)
 			}
 			configContent := configBuilder.String()
@@ -338,7 +338,7 @@ func TestCopilotEngineWithToolsTimeout(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				ToolsTimeout: tt.toolsTimeout,
-				Tools:        map[string]any{},
+				Tools:        NewTools(map[string]any{}),
 			}
 
 			// Get execution steps

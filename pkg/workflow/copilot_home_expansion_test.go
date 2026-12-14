@@ -131,7 +131,7 @@ func TestBuildCopilotMCPConfigExport_WithMCPServers(t *testing.T) {
 			name: "github tool triggers MCP",
 			wd: &WorkflowData{
 				Name:  "with-github",
-				Tools: map[string]any{"github": map[string]any{}},
+				Tools: NewTools(map[string]any{"github": map[string]any{}}),
 			},
 		},
 		{
@@ -145,12 +145,12 @@ func TestBuildCopilotMCPConfigExport_WithMCPServers(t *testing.T) {
 			name: "custom MCP tool triggers MCP",
 			wd: &WorkflowData{
 				Name: "with-custom-mcp",
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"custom": map[string]any{
 						"type": "http",
 						"url":  "https://example.com/mcp",
 					},
-				},
+				}),
 			},
 		},
 	}
@@ -178,10 +178,10 @@ func TestCopilotMCPRenderer_UsesHomeForConfigPath(t *testing.T) {
 
 	wd := &WorkflowData{
 		Name:  "test",
-		Tools: map[string]any{"github": map[string]any{}},
+		Tools: NewTools(map[string]any{"github": map[string]any{}}),
 	}
 
-	err := engine.RenderMCPConfig(&yaml, wd.Tools, []string{"github"}, wd)
+	err := engine.RenderMCPConfig(&yaml, wd.Tools.ToMap(), []string{"github"}, wd)
 	require.NoError(t, err)
 
 	out := yaml.String()
@@ -223,7 +223,7 @@ func TestGetExecutionSteps_NoLiteralHomeRunner(t *testing.T) {
 			name: "with MCP server (github)",
 			wd: &WorkflowData{
 				Name:  "with-mcp",
-				Tools: map[string]any{"github": map[string]any{}},
+				Tools: NewTools(map[string]any{"github": map[string]any{}}),
 			},
 		},
 		{
@@ -240,7 +240,7 @@ func TestGetExecutionSteps_NoLiteralHomeRunner(t *testing.T) {
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
 				}},
-				Tools: map[string]any{"github": map[string]any{}},
+				Tools: NewTools(map[string]any{"github": map[string]any{}}),
 			},
 		},
 		{
@@ -296,7 +296,7 @@ var homeValuesUnderTest = []struct {
 func TestBashIntegration_MCPConfigExport(t *testing.T) {
 	exportBlock := buildCopilotMCPConfigExport(NewMainEngineRun(&WorkflowData{
 		Name:  "with-mcp",
-		Tools: map[string]any{"github": map[string]any{}},
+		Tools: NewTools(map[string]any{"github": map[string]any{}}),
 	}))
 
 	for _, hv := range homeValuesUnderTest {
@@ -340,8 +340,8 @@ func TestBashIntegration_MCPConfigExport_NoMCP(t *testing.T) {
 func TestBashIntegration_RenderMCPConfig_MkdirPath(t *testing.T) {
 	engine := NewCopilotEngine()
 	var yaml strings.Builder
-	wd := &WorkflowData{Name: "t", Tools: map[string]any{"github": map[string]any{}}}
-	require.NoError(t, engine.RenderMCPConfig(&yaml, wd.Tools, []string{"github"}, wd))
+	wd := &WorkflowData{Name: "t", Tools: NewTools(map[string]any{"github": map[string]any{}})}
+	require.NoError(t, engine.RenderMCPConfig(&yaml, wd.Tools.ToMap(), []string{"github"}, wd))
 
 	// Extract just the `mkdir -p "$HOME/.copilot"` command line so we don't
 	// have to feed the full heredoc-piped node invocation through bash.
@@ -390,7 +390,7 @@ func TestArcDind_ProducerConsumerHomeParity(t *testing.T) {
 				Enabled: true,
 			},
 		}},
-		Tools: map[string]any{"github": map[string]any{}},
+		Tools: NewTools(map[string]any{"github": map[string]any{}}),
 	}
 
 	// --- Producer: "Start MCP Gateway" step ---
@@ -400,7 +400,7 @@ func TestArcDind_ProducerConsumerHomeParity(t *testing.T) {
 	var gatewayYAML strings.Builder
 	err := generateMCPGatewaySetup(
 		&gatewayYAML,
-		workflowData.Tools,
+		workflowData.Tools.ToMap(),
 		[]string{"github"},
 		NewCopilotEngine(),
 		workflowData,

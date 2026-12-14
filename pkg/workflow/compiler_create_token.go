@@ -148,10 +148,8 @@ func isExplicitCreateTokenBinding(jobName string, data *WorkflowData, key, value
 		}
 	}
 	if jobName == "agent" && key == "GITHUB_MCP_SERVER_TOKEN" {
-		if githubTool, ok := data.Tools["github"].(map[string]any); ok {
-			if token, ok := githubTool["github-token"].(string); ok && token != "" {
-				return true
-			}
+		if github := data.effectiveTools().GitHub; github != nil && github.GitHubToken != "" {
+			return true
 		}
 	}
 	return jobName == "safe_outputs" && safeOutputsHasExplicitGitHubToken(data.SafeOutputs, value)

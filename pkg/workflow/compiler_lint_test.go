@@ -214,9 +214,9 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 			}
 			document, err := aw.Parse("---\n" + tt.policy + authored + "checkout: false\n---\nReview.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}, Tools: tt.resolved, Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
+			data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}, Tools: NewTools(tt.resolved), Slices: FeatureSlices{TriggerAccess: triggeraccess.Config{Roles: tt.roles}}}
 			if tt.name == "comment disabled GitHub" {
-				data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
+				data.Tools.explicitlyDisabledTools = map[string]struct{}{"github": {}}
 			}
 			content := "on: " + tt.trigger + "\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n"
 			compiler := NewCompiler(WithLint(true))

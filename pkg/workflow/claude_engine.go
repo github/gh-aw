@@ -493,7 +493,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *EngineRun, claudeCom
 func (e *ClaudeEngine) claudeAllowedDomains(data *EngineRun, pins actionPinServices) string {
 	domains, ok := data.cachedAllowedDomains()
 	if !ok {
-		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
+		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.engineVisibleTools(), data.Slices.Runtimes.Merged)
 	}
 	// The default Anthropic target is reached through the AWF proxy; only an
 	// explicitly configured target is added by mergeAPITargetDomains below.
@@ -560,7 +560,7 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *EngineRun) map[string
 	}
 	applyEngineCwdEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, claudeLog)
-	if isEditToolExplicitlyDisabled(workflowData.Tools) {
+	if isEditToolExplicitlyDisabled(workflowData.engineVisibleTools()) {
 		env["GH_AW_CLAUDE_DISABLE_REPO_EDITS"] = "true"
 	}
 	applyModelRoutingEnv(env, workflowData)

@@ -75,7 +75,7 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 		Name:            "Test Workflow",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
-		ParsedTools:     &ToolsConfig{},
+		Tools:           &ToolsConfig{},
 	}
 	engine := newConfigRenderingEngine([]map[string]any{{"name": configStepName, "run": "echo config"}})
 	require.NoError(t, compiler.engineRegistry.Register(engine))
@@ -109,7 +109,7 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 		Name:            "Test Workflow",
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
-		ParsedTools:     &ToolsConfig{},
+		Tools:           &ToolsConfig{},
 	}
 
 	var yaml strings.Builder

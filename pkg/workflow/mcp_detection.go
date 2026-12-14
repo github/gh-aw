@@ -16,15 +16,20 @@ func HasMCPServers(input engineInput) bool {
 	if workflowData == nil {
 		return false
 	}
-	if usesWebFetchMCP(workflowData) || workflowData.Slices.LSP.MCPEnabled() ||
+	if usesWebFetchMCP(workflowData) || workflowData.Slices.LSP.MCPEnabled() || cacheMemoryNeedsMCPBootstrap(workflowData) ||
 		workflowData.safeOutputsEnabled || workflowData.Slices.MCPScripts.Enabled() {
 		return true
 	}
 
 	for name, value := range workflowData.effectiveTools().ToMap() {
-		if value != false && (name == "github" || name == "cache-memory" || name == "agentic-workflows" || isMCPServerConfig(value)) {
+		if value != false && (name == "github" || name == "agentic-workflows" || isMCPServerConfig(value)) {
 			return true
 		}
 	}
 	return false
+}
+
+func cacheMemoryNeedsMCPBootstrap(input engineInput) bool {
+	data := engineSettings(input)
+	return data != nil && data.Slices.Memory.Cache != nil && !data.Tools.isDisabled("cache-memory")
 }

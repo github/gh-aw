@@ -54,14 +54,14 @@ Fetch a page.
 func TestWebFetchMCPDisabled(t *testing.T) {
 	for _, engine := range []CapabilityProvider{NewCopilotEngine(), NewClaudeEngine(), NewCodexEngine(), NewGeminiEngine(), NewPiEngine(), NewAgyEngine()} {
 		for _, tools := range []map[string]any{nil, {"web-fetch": false}} {
-			require.False(t, usesWebFetchMCPForEngine(engine, &WorkflowData{Tools: tools}))
+			require.False(t, usesWebFetchMCPForEngine(engine, &WorkflowData{Tools: NewTools(tools)}))
 		}
 	}
 }
 
 func TestGeminiWebFetchProxyEnvironment(t *testing.T) {
 	data := &WorkflowData{
-		Tools:  map[string]any{"web-fetch": nil},
+		Tools:  NewTools(map[string]any{"web-fetch": nil}),
 		Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: []string{"http_proxy"}}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 	}
 	allowed := NewGeminiEngine().geminiShellEnvironment(NewMainEngineRun(data))

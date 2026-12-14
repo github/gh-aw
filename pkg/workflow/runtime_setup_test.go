@@ -776,8 +776,7 @@ func TestRuntimeFilteringWithExistingSetupActions(t *testing.T) {
       go-version-file: go.mod
   - run: go build
   - run: uv pip install package`,
-		Tools:       tools,
-		ParsedTools: NewTools(tools),
+		Tools: NewTools(tools),
 	}
 
 	requirements := DetectRuntimeRequirements(workflowData)

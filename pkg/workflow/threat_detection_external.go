@@ -193,9 +193,8 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 	// collectDockerImages returns only the AWF firewall images (no MCP tool images).
 	pins := c.pinServices()
 	detectionData := newDetectionBase(data, "", pins)
-	detectionData.Tools = map[string]any{}
 	if isGitHubCLIModeEnabled(data) {
-		detectionData.Tools["github"] = map[string]any{"mode": "gh-proxy"}
+		detectionData.Tools = &ToolsConfig{GitHub: &GitHubToolConfig{Mode: GitHubMCPModeGHProxy, ReadOnly: true}}
 	}
 
 	images := collectRunDockerImages(map[string]any{}, detectionData, data, c.actionMode, pins)
@@ -631,9 +630,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	imported, importedHarness := engine.(*BehaviorDefinedEngine)
 	importedHarness = importedHarness && !isThreatDetectionCapableEngineID(engineID)
 	if importedHarness {
-		threatDetectionData.Tools = map[string]any{
-			"bash": []any{"threat_detection_result"},
-		}
+		threatDetectionData.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}}
 	}
 
 	// Compute which env vars to exclude from the AWF container. The API proxy

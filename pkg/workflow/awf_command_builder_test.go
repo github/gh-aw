@@ -529,7 +529,7 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 			},
 				WorkflowPolicy: workflowpolicy.Resolved{Features: features},
 			},
-			Tools: tools,
+			Tools: NewTools(tools),
 		}
 	}
 
@@ -560,9 +560,9 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
 				}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{"mode": "gh-proxy"},
-				},
+				}),
 			}),
 			AllowedDomains: "github.com",
 		}
@@ -594,9 +594,9 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 							Type: SandboxTypeAWF,
 						},
 					}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{"mode": "gh-proxy"},
-				},
+				}),
 			}),
 			AllowedDomains: "github.com",
 		}
@@ -644,12 +644,12 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},
 				}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{
 						"mode":          "gh-proxy",
 						"min-integrity": "approved",
 					},
-				},
+				}),
 			}),
 			AllowedDomains: "github.com",
 		}
@@ -676,12 +676,12 @@ func TestBuildAWFArgsCliProxy(t *testing.T) {
 					Version: "v0.25.16", // older than AWFCliProxyMinVersion v0.25.17
 				},
 			}},
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{
 					"mode":          "gh-proxy",
 					"min-integrity": "approved",
 				},
-			},
+			}),
 		}
 
 		config := AWFCommandConfig{

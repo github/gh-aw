@@ -67,13 +67,13 @@ func (e *GeminiEngine) GetRequiredSecretNames(workflowData *EngineRun) []string 
 	secrets = append(secrets, collectCommonMCPSecrets(workflowData)...)
 
 	// Add GitHub token for GitHub MCP server if present
-	if hasGitHubTool(workflowData.ParsedTools) {
+	if hasGitHubTool(workflowData.Tools) {
 		geminiLog.Print("Adding GITHUB_MCP_SERVER_TOKEN secret")
 		secrets = append(secrets, "GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// Add HTTP MCP header secret names
-	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools)
+	headerSecrets := collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools())
 	for varName := range headerSecrets {
 		secrets = append(secrets, varName)
 	}
@@ -265,7 +265,7 @@ func (e *GeminiEngine) getExecutionSteps(workflowData *EngineRun, logFile string
 		if !ok {
 			allowedDomains = GetAllowedDomainsForEngine(constants.GeminiEngine,
 				&workflowData.Slices.Network,
-				workflowData.Tools,
+				workflowData.engineVisibleTools(),
 				workflowData.Slices.Runtimes.Merged,
 			)
 		}

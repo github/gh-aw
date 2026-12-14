@@ -26,7 +26,10 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				data := &WorkflowData{
 					EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{"MAIN": "value"}},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Model: "detector-model"}},
-					Tools:        map[string]any{"github": map[string]any{}, "private": map[string]any{"command": "private-server"}},
+					Tools: &ToolsConfig{
+						GitHub:             &GitHubToolConfig{},
+						resolvedMCPServers: map[string]*MCPServerConfig{"private": {Command: "private-mcp"}},
+					},
 				}
 				data.Slices.Network = NetworkPermissions{
 					Allowed: []string{"agent.example"}, Blocked: []string{"blocked.example"},
@@ -37,7 +40,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				data.Slices.Budgets.MaxTurns = "7"
 				data.Slices.ModelPolicy.Aliases = map[string][]string{"private-model": {"agent-model"}}
 
-				require.Contains(t, NewMainEngineRun(data).Tools, "private")
+				require.Contains(t, NewMainEngineRun(data).engineVisibleTools(), "private")
 				run := c.newDetectionEngineRun(data, engine, path)
 				assert.Equal(t, runPhaseDetection, run.phase)
 				assert.Equal(t, "detector-model", run.Model)
@@ -49,7 +52,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				assert.Equal(t, "v0.29.22", run.Slices.Sandbox.Agent.Version)
 				assert.NotContains(t, run.Slices.Sandbox.Agent.Mounts, "/agent:/agent:rw")
 				assert.Empty(t, run.SkipQuestions)
-				assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.Tools)
+				assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.engineVisibleTools())
 				if engine.GetID() == "copilot" {
 					require.Equal(t, []string{"agent-model"}, run.Slices.ModelPolicy.Aliases["private-model"])
 					run.Slices.ModelPolicy.Aliases["private-model"][0] = "changed"
@@ -401,9 +404,9 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
-			},
+			}),
 			Slices: FeatureSlices{
 				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},

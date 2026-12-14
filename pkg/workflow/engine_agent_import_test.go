@@ -329,7 +329,7 @@ func TestGeminiEngineWithAgentFromImports(t *testing.T) {
 			ID: "gemini",
 		},
 		AgentFile: ".github/agents/test-agent.md",
-		Tools:     map[string]any{},
+		Tools:     NewTools(map[string]any{}),
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
@@ -378,7 +378,7 @@ func TestGeminiEngineAWFWithAgentFileReadsPromptTxt(t *testing.T) {
 		Slices: FeatureSlices{Sandbox: SandboxConfig{
 			Agent: agentSandbox,
 		}},
-		Tools: map[string]any{},
+		Tools: NewTools(map[string]any{}),
 	}
 
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")

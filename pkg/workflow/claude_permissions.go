@@ -15,7 +15,7 @@ func claudeDisabledTools(data *EngineRun, allowed string) []string {
 		return ok
 	}
 	denied := []string{"AskUserQuestion"}
-	if data.BashDisabled || data.effectiveTools().bashRefused() || !has("Bash") {
+	if data.effectiveTools().bashDisabled || data.effectiveTools().bashRefused() || !has("Bash") {
 		denied = append(denied, "Bash")
 	}
 	for _, tool := range []string{"WebFetch", "WebSearch"} {

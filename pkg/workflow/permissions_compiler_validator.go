@@ -114,30 +114,30 @@ func (c *Compiler) validatePermissions(workflowData *WorkflowData, markdownPath 
 
 	// Validate permissions against GitHub MCP toolsets
 	workflowLog.Printf("Validating permissions for GitHub MCP toolsets")
-	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil {
+	if workflowData.Tools != nil && workflowData.Tools.GitHub != nil {
 		// Check if GitHub tool was explicitly configured in frontmatter
 		// If permissions exist but tools.github was NOT explicitly configured,
 		// skip validation and let the GitHub MCP server handle permission issues
 		hasPermissions := workflowData.Permissions != nil
 
 		workflowLog.Printf("Permission validation check: hasExplicitGitHubTool=%v, hasPermissions=%v",
-			workflowData.HasExplicitGitHubTool, hasPermissions)
+			workflowData.effectiveTools().hasExplicitGitHubTool, hasPermissions)
 
 		// Skip validation if permissions exist but GitHub tool was auto-added (not explicit)
-		if hasPermissions && !workflowData.HasExplicitGitHubTool {
+		if hasPermissions && !workflowData.effectiveTools().hasExplicitGitHubTool {
 			workflowLog.Printf("Skipping permission validation: permissions exist but tools.github not explicitly configured")
 		} else {
 			// Validate permissions using the typed GitHub tool configuration.
 			// Cache parsed toolsets in per-compile state so validateToolConfiguration
 			// can reuse the same result without re-parsing.
-			validationResult := ValidatePermissions(workflowPermissions, workflowData.ParsedTools.GitHub, c.cachedParsedGitHubToolsets(workflowData))
+			validationResult := ValidatePermissions(workflowPermissions, workflowData.Tools.GitHub, c.cachedParsedGitHubToolsets(workflowData))
 
 			if validationResult.HasValidationIssues {
 				// Format the validation message
 				message := FormatValidationMessage(validationResult, c.strictMode)
 
 				if len(validationResult.MissingPermissions) > 0 {
-					downgradeToWarning := c.strictMode && shouldDowngradeDefaultToolsetPermissionError(workflowData.ParsedTools.GitHub)
+					downgradeToWarning := c.strictMode && shouldDowngradeDefaultToolsetPermissionError(workflowData.Tools.GitHub)
 					if c.strictMode && !downgradeToWarning {
 						// In strict mode, missing permissions are errors
 						return nil, formatCompilerError(markdownPath, "error", message, nil)
@@ -300,7 +300,7 @@ func validateOIDCPermissions(workflowData *WorkflowData, workflowPermissions *Pe
 		errorPrefix = "engine.auth.type: github-oidc"
 	}
 
-	if !requiresIDTokenWrite && hasGitHubOIDCAuthInTools(workflowData.Tools) {
+	if !requiresIDTokenWrite && hasGitHubOIDCAuthInTools(workflowData.Tools.mcpConnectionTools()) {
 		requiresIDTokenWrite = true
 		errorPrefix = "mcp-servers.<name>.auth.type: github-oidc"
 	}
@@ -338,7 +338,7 @@ func validateHTTPMCPOIDCAwfVersion(workflowData *WorkflowData) error {
 	if workflowData == nil {
 		return nil
 	}
-	if !hasGitHubOIDCAuthInTools(workflowData.Tools) {
+	if !hasGitHubOIDCAuthInTools(workflowData.Tools.mcpConnectionTools()) {
 		return nil
 	}
 	firewallConfig := getFirewallConfig(workflowData)

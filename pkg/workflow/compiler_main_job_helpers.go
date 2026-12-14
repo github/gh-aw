@@ -326,7 +326,7 @@ func (c *Compiler) buildMainJobEnv(data *WorkflowData) map[string]string { //nol
 	// GitHub Actions runners are containerised environments where kernel namespace
 	// sandboxing is unavailable, which causes playwright-cli to abort with
 	// "Playwright can't run in this sandbox environment".
-	if isPlaywrightCLIMode(data.Tools) {
+	if hasPlaywrightTool(data.Tools) {
 		if env == nil {
 			env = make(map[string]string)
 		}

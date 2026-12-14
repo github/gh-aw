@@ -59,7 +59,8 @@ func isPlaywrightCLIMode(tools map[string]any) bool {
 // (copilot, claude, codex, gemini) include a Node.js setup step in their own
 // installation steps, which run before this function is called.
 func generatePlaywrightCLIInstallSteps(workflowData *WorkflowData) []GitHubActionStep { //nolint:largefunc // Keeps Playwright setup steps in generated execution order.
-	if !isPlaywrightCLIMode(workflowData.Tools) {
+	config := workflowData.effectiveTools().Playwright
+	if config == nil {
 		return nil
 	}
 
@@ -67,12 +68,9 @@ func generatePlaywrightCLIInstallSteps(workflowData *WorkflowData) []GitHubActio
 
 	version := string(constants.DefaultPlaywrightCLIVersion)
 	// Use version override from playwright config if provided
-	if playwrightTool, ok := workflowData.Tools["playwright"]; ok {
-		config := parsePlaywrightTool(playwrightTool)
-		if config != nil && config.Version != "" {
-			version = config.Version
-			playwrightCLILog.Printf("Using playwright CLI version from config: %s", version)
-		}
+	if config.Version != "" {
+		version = config.Version
+		playwrightCLILog.Printf("Using playwright CLI version from config: %s", version)
 	}
 
 	// Install @playwright/cli globally.
@@ -100,9 +98,8 @@ func generatePlaywrightCLIInstallSteps(workflowData *WorkflowData) []GitHubActio
 		}
 	}
 
-	config := parsePlaywrightTool(workflowData.Tools["playwright"])
 	browsers := []string{"chromium"}
-	if config != nil && len(config.Browsers) > 0 {
+	if len(config.Browsers) > 0 {
 		browsers = make([]string, 0, len(config.Browsers))
 		seen := make(map[string]struct{})
 		for _, browser := range config.Browsers {

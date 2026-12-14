@@ -17,8 +17,8 @@ func generateDriveMemorySteps(builder *strings.Builder, data *WorkflowData, pinA
 
 	threatDetectionEnabled := IsDetectionJobEnabled(data.SafeOutputs)
 	var githubConfig *GitHubToolConfig
-	if data.ParsedTools != nil {
-		githubConfig = data.ParsedTools.GitHub
+	if data.Tools != nil {
+		githubConfig = data.Tools.GitHub
 	}
 	integrityLevel := cacheIntegrityLevel(githubConfig)
 	builder.WriteString("      # Experimental drive memory file share configuration\n")

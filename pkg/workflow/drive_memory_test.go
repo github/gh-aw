@@ -325,7 +325,7 @@ func TestDriveMemoryValidationConfigAndGeneratedSteps(t *testing.T) {
 func TestDriveMemoryRestorePreservesIntegrityLevel(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		ParsedTools: &ToolsConfig{GitHub: &GitHubToolConfig{
+		Tools: &ToolsConfig{GitHub: &GitHubToolConfig{
 			MinIntegrity: GitHubIntegrityApproved,
 		}},
 		Slices: FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: memory.DefaultDriveEntries()}}},

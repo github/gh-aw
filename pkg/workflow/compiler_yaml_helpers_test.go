@@ -282,7 +282,7 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 
 	data := &WorkflowData{
 		ParsedFrontmatter: &FrontmatterConfig{},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"github": map[string]any{
 				"allowed": []any{"list_issues"},
 			},
@@ -291,7 +291,7 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 				"url":     "https://api.example.test/mcp",
 				"allowed": []any{"search"},
 			},
-		},
+		}),
 	}
 
 	if err := compiler.generateWorkflowHeader(&yaml, data, "frontmatter-hash", "", nil, nil, nil); err != nil {

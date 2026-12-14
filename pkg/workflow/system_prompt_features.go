@@ -62,7 +62,7 @@ func lazySystemPromptSupported(data *WorkflowData) bool {
 		data.Slices.WorkflowPolicy.UseSamples || enclavesEnabled(data) ||
 		!isFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
-		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.BashDisabled {
+		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.effectiveTools().bashDisabled {
 		return false
 	}
 	// These engines read explicitly routed files, not ambient skill directories.
@@ -109,7 +109,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 }
 
 func systemPromptSandboxSupported(data *WorkflowData) bool {
-	if len(collectMCPServerConfiguredMounts(data.Tools)) != 0 || data.Slices.MCPScripts.Enabled() {
+	if len(collectMCPServerConfiguredMounts(data.Tools.mcpConnectionTools())) != 0 || data.Slices.MCPScripts.Enabled() {
 		return false
 	}
 	if gateway := data.Slices.Sandbox.MCP; gateway != nil {
@@ -142,10 +142,10 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 	features := map[string]any{
 		"xpia":                 !isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data),
 		"webhook":              len(data.Connectors.WebhookSubscriptions) > 0,
-		"playwright":           hasPlaywrightTool(data.ParsedTools),
-		"playwright-cli":       isPlaywrightCLIMode(data.Tools),
+		"playwright":           hasPlaywrightTool(data.Tools),
+		"playwright-cli":       hasPlaywrightTool(data.Tools),
 		"firewall":             isFirewallEnabled(data),
-		"github":               hasGitHubTool(data.ParsedTools),
+		"github":               hasGitHubTool(data.Tools),
 		"github-proxy":         isGitHubCLIModeEnabled(data),
 		"github-cli":           slices.Contains(cliOnly, constants.GitHubMCPServerID.String()),
 		"safe-outputs-cli":     !engineSupportsMCPToolCalls(c.engineCatalog, data) || slices.Contains(cliOnly, constants.SafeOutputsMCPServerID.String()),
@@ -158,7 +158,7 @@ func (c *Compiler) systemPromptFeatures(data *WorkflowData, checkouts []map[stri
 	if c.trialMode {
 		features["trial-repository"] = c.trialLogicalRepoSlug
 	}
-	if !data.BashDisabled {
+	if !data.effectiveTools().bashDisabled {
 		features["mcp-cli"] = cliServers
 	}
 	features["checkouts"] = checkouts

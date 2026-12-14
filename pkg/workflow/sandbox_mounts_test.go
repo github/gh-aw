@@ -136,9 +136,9 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 							},
 						},
 					}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{}, // Add MCP server to satisfy validation
-				},
+				}),
 			},
 			wantErr: false,
 		},
@@ -159,9 +159,9 @@ func TestSandboxConfigWithMounts(t *testing.T) {
 							ID: "awf",
 						},
 					}},
-				Tools: map[string]any{
+				Tools: NewTools(map[string]any{
 					"github": map[string]any{}, // Add MCP server to satisfy validation
-				},
+				}),
 			},
 			wantErr: false,
 		},

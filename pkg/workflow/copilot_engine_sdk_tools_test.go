@@ -40,8 +40,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			name: "absent tools remain unavailable",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools:        map[string]any{},
-				ParsedTools:  NewTools(map[string]any{}),
+				Tools:        NewTools(map[string]any{}),
 			},
 			capabilities: copilotSDKToolCapabilities{},
 			permissions:  []string{"read"},
@@ -50,23 +49,11 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			name: "explicit false remains distinguishable from absence",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools: map[string]any{
-					"bash":      false,
-					"edit":      false,
-					"web-fetch": false,
-					"github":    false,
-					"cli-proxy": false,
-				},
-				ParsedTools: NewTools(map[string]any{
-					"bash":      false,
-					"edit":      false,
-					"web-fetch": false,
-					"github":    false,
-					"cli-proxy": false,
-				}),
-				BashDisabled: true,
-				ExplicitlyDisabledTools: map[string]struct{}{
-					"bash": {}, "cli-proxy": {}, "edit": {}, "github": {}, "web-fetch": {},
+				Tools: &Tools{
+					bashDisabled: true,
+					explicitlyDisabledTools: map[string]struct{}{
+						"bash": {}, "cli-proxy": {}, "edit": {}, "github": {}, "web-fetch": {},
+					},
 				},
 			},
 			capabilities: copilotSDKToolCapabilities{},
@@ -77,15 +64,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			name: "enabled tools map to permissions and capabilities",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools: map[string]any{
-					"bash":       []any{"*"},
-					"edit":       true,
-					"web-fetch":  nil,
-					"web-search": nil,
-					"github":     map[string]any{},
-					"cli-proxy":  true,
-				},
-				ParsedTools: NewTools(map[string]any{
+				Tools: NewTools(map[string]any{
 					"bash":       []any{"*"},
 					"edit":       true,
 					"web-fetch":  nil,
@@ -109,8 +88,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			name: "LSP MCP tools enable SDK MCP capability",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools:        map[string]any{},
-				ParsedTools:  NewTools(map[string]any{}),
+				Tools:        NewTools(map[string]any{}),
 				Slices:       FeatureSlices{LSP: lsp.Resolved{MCPExtensions: map[string]string{".ts": "typescript"}}},
 			},
 			args: []string{
@@ -126,9 +104,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			name: "empty bash allowlist is explicitly disabled",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools:        map[string]any{"bash": []any{}},
-				ParsedTools:  NewTools(map[string]any{"bash": []any{}}),
-				BashDisabled: true,
+				Tools:        &Tools{Bash: &BashToolConfig{AllowedCommands: []string{}}, bashDisabled: true},
 			},
 			capabilities: copilotSDKToolCapabilities{},
 			permissions:  []string{"read"},
@@ -138,10 +114,7 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			name: "web-search hidden for older pinned Copilot CLI",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{CopilotSDK: true, Version: "1.0.86"},
-				Tools: map[string]any{
-					"web-search": nil,
-				},
-				ParsedTools: NewTools(map[string]any{
+				Tools: NewTools(map[string]any{
 					"web-search": nil,
 				}),
 			},
@@ -155,13 +128,10 @@ func TestBuildCopilotSDKToolConfigPreservesTriState(t *testing.T) {
 			name: "explicit github false stays disabled despite steering issue comments re-adding github",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{CopilotSDK: true},
-				Tools: map[string]any{
-					"github": map[string]any{"allowed": []any{"issue_read"}},
+				Tools: &Tools{
+					GitHub:                  &GitHubToolConfig{Allowed: GitHubAllowedTools{"issue_read"}, ReadOnly: true},
+					explicitlyDisabledTools: map[string]struct{}{"github": {}},
 				},
-				ParsedTools: NewTools(map[string]any{
-					"github": map[string]any{"allowed": []any{"issue_read"}},
-				}),
-				ExplicitlyDisabledTools: map[string]struct{}{"github": {}},
 			},
 			capabilities: copilotSDKToolCapabilities{},
 			permissions:  []string{"read"},
@@ -219,7 +189,7 @@ func TestBuildCopilotSDKToolConfigDynamicWorkflows(t *testing.T) {
 func TestBuildCopilotSDKToolConfigJSONOnlyForSDKMode(t *testing.T) {
 	workflowData := &WorkflowData{
 		EngineConfig: &EngineConfig{CopilotSDK: false},
-		Tools:        map[string]any{"edit": true},
+		Tools:        NewTools(map[string]any{"edit": true}),
 	}
 
 	if actual := buildCopilotSDKToolConfigJSON(NewMainEngineRun(workflowData), []string{"--allow-tool", "write"}); actual != "" {
@@ -266,11 +236,9 @@ func TestValidateCopilotSDKEngineArgs(t *testing.T) {
 
 func TestCopilotSDKExplicitEditDisableOverridesDriveMemory(t *testing.T) {
 	workflowData := &WorkflowData{
-		EngineConfig:            &EngineConfig{CopilotSDK: true},
-		Tools:                   map[string]any{"edit": false},
-		ParsedTools:             NewTools(map[string]any{"edit": false}),
-		ExplicitlyDisabledTools: map[string]struct{}{"edit": {}},
-		Slices:                  FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}}},
+		EngineConfig: &EngineConfig{CopilotSDK: true},
+		Tools:        &Tools{explicitlyDisabledTools: map[string]struct{}{"edit": {}}},
+		Slices:       FeatureSlices{Memory: memory.Config{Drive: &DriveMemoryConfig{Drives: []DriveMemoryEntry{{ID: "notes"}}}}},
 	}
 	toolArgs := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(workflowData))
 	if len(toolArgs) != 0 {

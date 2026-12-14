@@ -94,7 +94,7 @@ func TestCodexNativeConfigStructuralOverrides(t *testing.T) {
 
 func TestCodexWebFetchNativeConfigDefaults(t *testing.T) {
 	data := &WorkflowData{
-		Tools:               map[string]any{"web-fetch": nil},
+		Tools:               NewTools(map[string]any{"web-fetch": nil}),
 		Slices:              FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf"}}},
 		ToolsTimeout:        "90",
 		ToolsStartupTimeout: "180",
@@ -107,7 +107,7 @@ func TestCodexWebFetchNativeConfigDefaults(t *testing.T) {
 	assert.Equal(t, 180, server["startup_timeout_sec"])
 	assert.Contains(t, config.Overrides["mcp_servers"], "web-fetch")
 
-	data.Tools["web-fetch"] = false
+	data.Tools = NewTools(map[string]any{"web-fetch": false})
 	data.EngineConfig.Config = ""
 	config, err = NewCodexEngine().buildNativeConfig(NewMainEngineRun(data), nil)
 	require.NoError(t, err)
@@ -166,7 +166,7 @@ func TestCodexGitHubInferenceUsesDirectShellTools(t *testing.T) {
 				Name:         "provider-tool-config",
 				Model:        test.model,
 				EngineConfig: &EngineConfig{ID: "codex", LLMProvider: test.provider},
-				BashDisabled: test.disableShell,
+				Tools:        &Tools{bashDisabled: test.disableShell},
 			}
 			var output strings.Builder
 			require.NoError(t, renderCodexMCPConfigForTest(t, NewCodexEngine(), &output, map[string]any{}, nil, data))
@@ -215,8 +215,8 @@ func TestCodexGitHubInferenceShellOverrides(t *testing.T) {
 	for _, disabled := range []bool{false, true} {
 		for _, enabled := range []bool{false, true} {
 			data := &WorkflowData{
-				Model:        "copilot/gpt-5.6-terra",
-				BashDisabled: disabled,
+				Model: "copilot/gpt-5.6-terra",
+				Tools: &Tools{bashDisabled: disabled},
 				EngineConfig: &EngineConfig{
 					ID:     "codex",
 					Config: fmt.Sprintf("[features]\nshell_tool = %t", enabled),

@@ -33,10 +33,7 @@ type EngineRun struct {
 	PromptPath                     string
 	Slices                         engineRunSlices
 	Env                            string
-	Tools                          map[string]any
-	ParsedTools                    *Tools
-	ExplicitlyDisabledTools        map[string]struct{}
-	BashDisabled                   bool
+	Tools                          *ToolsConfig
 	webFetchFallback               bool
 	ToolsTimeout                   string
 	ToolsStartupTimeout            string
@@ -107,8 +104,11 @@ func engineSettings(input engineInput) *EngineRun {
 	return input.engineSettings()
 }
 
-func (run *EngineRun) engineSettings() *EngineRun         { return run }
-func (run *EngineRun) engineVisibleTools() map[string]any { return run.Tools }
+func (run *EngineRun) engineSettings() *EngineRun { return run }
+
+func (run *EngineRun) engineVisibleTools() map[string]any {
+	return run.effectiveTools().engineVisibleTools(run.Slices.WorkQueue.Enabled())
+}
 
 func (data *WorkflowData) engineSettings() *EngineRun {
 	if data == nil {
@@ -119,8 +119,7 @@ func (data *WorkflowData) engineSettings() *EngineRun {
 		phase: runPhaseAgent, Name: data.Name, WorkflowID: data.WorkflowID,
 		EngineConfig: data.EngineConfig, engineDefinition: data.engineDefinition, Model: data.Model,
 		PromptPath: constants.AwPromptsFile, Env: data.Env,
-		Tools: data.Tools, ParsedTools: data.ParsedTools, ExplicitlyDisabledTools: data.ExplicitlyDisabledTools,
-		BashDisabled: data.BashDisabled, webFetchFallback: data.webFetchFallback,
+		Tools: data.Tools, webFetchFallback: data.webFetchFallback,
 		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,
 		SubAgents: data.SubAgents, Connectors: data.Connectors,
 		safeOutputsEnabled: HasSafeOutputsEnabled(data.SafeOutputs),
@@ -157,8 +156,6 @@ func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
 	if run == nil {
 		return nil
 	}
-	run.Tools = data.engineVisibleTools()
-	run.ParsedTools = data.effectiveTools()
 	run.agentJobCapMinutes, _ = builtinJobTimeoutOverrideMinutes(data, string(constants.AgentJobName))
 	if pins.allowedDomains != nil {
 		if domains, ok := pins.allowedDomains(data); ok {
@@ -193,10 +190,10 @@ func (run *EngineRun) cachedAllowedDomains() (string, bool) {
 }
 
 func (run *EngineRun) effectiveTools() *Tools {
-	if run.ParsedTools != nil {
-		return run.ParsedTools
+	if run != nil && run.Tools != nil {
+		return run.Tools
 	}
-	return NewTools(run.Tools)
+	return &Tools{}
 }
 
 type detectionPath int
@@ -317,7 +314,7 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 		config.HarnessMaxRetries = "0"
 	}
 	run.Slices.Budgets = buildDetectionBudgets(data)
-	run.Tools = map[string]any{"bash": []any{"*"}}
+	run.Tools = &ToolsConfig{Bash: &BashToolConfig{AllowedCommands: []string{"*"}}}
 	if path == inlineDetection {
 		retries := config.HarnessMaxRetries
 		resetDetectionEngineTaskSettings(config)
@@ -329,7 +326,7 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	}
 
 	if id == "gemini" {
-		run.Tools["edit"] = map[string]any{}
+		run.Tools.Edit = &EditToolConfig{object: true}
 	}
 	if config.deprecatedMaxTurns != "" {
 		run.Slices.Budgets.MaxTurns = config.deprecatedMaxTurns

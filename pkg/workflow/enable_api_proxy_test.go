@@ -152,8 +152,7 @@ func TestEngineAWFEnableApiProxy(t *testing.T) {
 			EngineConfig: &EngineConfig{
 				ID: "pi",
 			},
-			Tools:       toolsRaw,
-			ParsedTools: NewTools(toolsRaw),
+			Tools: NewTools(toolsRaw),
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,

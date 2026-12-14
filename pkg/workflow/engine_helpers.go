@@ -235,7 +235,7 @@ func applyEngineAndAgentEnv(env map[string]string, input engineInput, log *logge
 
 func applyPlaywrightBrowserEnv(env map[string]string, input engineInput) {
 	workflowData := engineSettings(input)
-	if isPlaywrightCLIMode(workflowData.Tools) {
+	if hasPlaywrightTool(workflowData.effectiveTools()) {
 		env["PLAYWRIGHT_BROWSERS_PATH"] = playwrightBrowsersPath
 	}
 }

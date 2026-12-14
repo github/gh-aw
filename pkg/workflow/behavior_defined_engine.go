@@ -150,11 +150,11 @@ func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *E
 	for _, secret := range collectCommonMCPSecrets(workflowData) {
 		addSecret(secret)
 	}
-	parsedTools, tools := extractToolsConfig(workflowData)
-	if hasGitHubTool(parsedTools) {
+	tools := workflowData.effectiveTools()
+	if hasGitHubTool(tools) {
 		addSecret("GITHUB_MCP_SERVER_TOKEN")
 	}
-	for varName := range collectHTTPMCPHeaderSecrets(tools) {
+	for varName := range collectHTTPMCPHeaderSecrets(tools.mcpConnectionTools()) {
 		addSecret(varName)
 	}
 	return secrets

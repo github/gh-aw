@@ -207,7 +207,7 @@ func TestChrootModeEnvFlags(t *testing.T) {
 					Enabled: true,
 				},
 			}},
-			ParsedTools: &ToolsConfig{
+			Tools: &ToolsConfig{
 				GitHub: &GitHubToolConfig{},
 			},
 		}

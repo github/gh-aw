@@ -407,8 +407,8 @@ func (e *PiEngine) buildPiArgs(workflowData *EngineRun) []string {
 		piArgs = append(piArgs, "--no-session")
 	}
 	piArgs = append(piArgs, "--no-approve")
-	tools := workflowData.Tools
-	if workflowData.BashDisabled || hasBashFullyDisabled(tools) {
+	tools := workflowData.engineVisibleTools()
+	if workflowData.effectiveTools().bashDisabled || hasBashFullyDisabled(tools) {
 		piArgs = append(piArgs, "--exclude-tools", "bash")
 	}
 	if tools["edit"] == false {
@@ -671,7 +671,7 @@ func (e *PiEngine) piAllowedDomains(workflowData *EngineRun, modelConfigured boo
 		if modelConfigured {
 			model = workflowData.Model
 		}
-		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
+		allowedDomains = mustGetAllowedDomainsForEngineWithModel(constants.PiEngine, model, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
 		allowedDomains = mergeAPITargetDomains(allowedDomains, workflowData.EngineConfig.APITarget)

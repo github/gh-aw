@@ -80,37 +80,15 @@ func hasDIFCGuardsConfigured(data *WorkflowData) bool {
 		difcProxyLog.Print("integrity-proxy disabled via tools.github.integrity-proxy: false, skipping DIFC proxy injection")
 		return false
 	}
-	githubTool, hasGitHub := data.Tools["github"]
-	if !hasGitHub || githubTool == false {
-		return false
-	}
-	toolConfig, _ := githubTool.(map[string]any)
-	return len(getGitHubGuardPolicies(toolConfig)) > 0
+	return len(getGitHubGuardPolicies(data.effectiveTools().GitHub.toMap())) > 0
 }
 
 // isIntegrityProxyEnabled returns true unless the user has explicitly disabled the DIFC proxy
 // by setting tools.github.integrity-proxy: false.
 // The proxy is enabled by default (opt-out model): absent or true → enabled; false → disabled.
 func isIntegrityProxyEnabled(data *WorkflowData) bool {
-	if data == nil {
-		return true
-	}
-	githubTool, hasGitHub := data.Tools["github"]
-	if !hasGitHub {
-		return true
-	}
-	toolConfig, ok := githubTool.(map[string]any)
-	if !ok {
-		return true
-	}
-	val, hasField := toolConfig["integrity-proxy"]
-	if !hasField {
-		return true // default: enabled
-	}
-	if enabled, ok := val.(bool); ok {
-		return enabled
-	}
-	return true
+	github := data.effectiveTools().GitHub
+	return github == nil || github.IntegrityProxy == nil || *github.IntegrityProxy
 }
 
 // hasDIFCProxyNeeded returns true if the DIFC proxy should be injected in the main job.
@@ -244,7 +222,7 @@ func writeProxyUpstreamEnv(sb *strings.Builder) {
 func (c *Compiler) buildStartDIFCProxyStepYAML(data *WorkflowData) string {
 	difcProxyLog.Print("Building Start DIFC proxy step YAML")
 
-	githubToolConfig, _ := data.Tools["github"].(map[string]any)
+	githubToolConfig := data.effectiveTools().GitHub.toMap()
 
 	// Get MCP server token (same token the gateway uses for the GitHub MCP server)
 	customGitHubToken := getGitHubToken(githubToolConfig)
@@ -562,7 +540,7 @@ func buildCLIProxyPolicyJSON(githubToolConfig map[string]any, data *WorkflowData
 func (c *Compiler) buildStartCliProxyStepYAML(data *WorkflowData) string {
 	difcProxyLog.Print("Building Start CLI proxy step YAML")
 
-	githubToolConfig, _ := data.Tools["github"].(map[string]any)
+	githubToolConfig := data.effectiveTools().GitHub.toMap()
 
 	// Get token for the proxy
 	var resolvedToken string

@@ -187,8 +187,8 @@ func gatewayRuntimeConfig(run *EngineRun, workflowData *WorkflowData) *MCPGatewa
 	// Derive ForcePublicRepos and SinkVisibilityExemptServers from tools.github.private-to-public-flows.
 	var forcePublicRepos *bool
 	var sinkVisibilityExemptServers []string
-	if run.ParsedTools != nil && run.ParsedTools.GitHub != nil {
-		switch v := run.ParsedTools.GitHub.PrivateToPublicFlows.(type) {
+	if github := run.effectiveTools().GitHub; github != nil {
+		switch v := github.PrivateToPublicFlows.(type) {
 		case string:
 			if v == "allow" {
 				// Blanket opt-out: disable the runtime public-repos override.

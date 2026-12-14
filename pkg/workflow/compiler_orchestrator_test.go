@@ -684,5 +684,5 @@ Test content
 	assert.Equal(t, "test-source", workflowData.Source, "Source should be set")
 	assert.Equal(t, "copilot", ResolveEngineID(workflowData), "AI engine should be set")
 	assert.NotNil(t, workflowData.EngineConfig, "EngineConfig should be set")
-	assert.NotNil(t, workflowData.ParsedTools, "ParsedTools should be initialized")
+	assert.NotNil(t, workflowData.Tools, "Tools should be initialized")
 }

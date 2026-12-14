@@ -140,12 +140,12 @@ func ComputeAWFExcludeEnvVarNames(input engineInput, coreSecretVarNames []string
 	}
 
 	// GitHub MCP server token is always a secret when the GitHub tool is present.
-	if hasGitHubTool(workflowData.ParsedTools) {
+	if hasGitHubTool(workflowData.Tools) {
 		addUnique("GITHUB_MCP_SERVER_TOKEN")
 	}
 
 	// HTTP MCP header secrets: values are always ${{ secrets.* }} references.
-	for varName := range collectHTTPMCPHeaderSecrets(workflowData.Tools) {
+	for varName := range collectHTTPMCPHeaderSecrets(workflowData.Tools.mcpConnectionTools()) {
 		addUnique(varName)
 	}
 

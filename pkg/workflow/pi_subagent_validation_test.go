@@ -77,7 +77,7 @@ func TestPiSubagentArgumentsAreIsolated(t *testing.T) {
 	data := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "pi", Bare: true, Config: `{"session":{"enabled":true,"id":"parent"}}`,
 			Args: []string{"--session", "parent.jsonl", "--mode", "rpc", "--extension", "custom.cjs"}},
-		Tools: map[string]any{"bash": false, "edit": false},
+		Tools: NewTools(map[string]any{"bash": false, "edit": false}),
 	}
 	env := make(map[string]string)
 	NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(data))
@@ -94,7 +94,7 @@ func TestPiSubagentArgumentsAreIsolated(t *testing.T) {
 func TestPiDurableSubagentsRemainEphemeral(t *testing.T) {
 	data := &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "pi", Durable: &DurableConfig{RetentionDays: 7}},
-		Tools:        map[string]any{},
+		Tools:        NewTools(map[string]any{}),
 	}
 	env := make(map[string]string)
 	NewPiEngine().applyPiConfigEnv(env, NewMainEngineRun(data))
@@ -111,15 +111,15 @@ func TestPiCompiledDisabledBash(t *testing.T) {
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(source)
 	require.NoError(t, err)
-	require.True(t, data.BashDisabled)
-	require.NotContains(t, data.Tools, "bash", "normalization removes the disabled tool")
+	require.True(t, data.Tools.bashDisabled)
+	require.NotContains(t, data.Tools.ToMap(), "bash", "normalization removes the disabled tool")
 	generated, err := compiler.CompileToYAML(data, source)
 	require.NoError(t, err)
 	require.Contains(t, generated, `GH_AW_PI_TOOL_POLICY: '{"bash":false,"edit":false}'`)
 	require.Contains(t, generated, `"--exclude-tools","bash"`)
 	require.Contains(t, generated, "--exclude-tools bash")
 	data.EngineConfig.Driver = "custom.cjs"
-	delete(data.Tools, "edit")
+	data.Tools.Edit = nil
 	require.ErrorContains(t, compiler.validatePiEngineConfig(data), "tool restrictions require")
 }
 

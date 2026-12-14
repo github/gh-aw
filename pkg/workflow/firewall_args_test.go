@@ -298,7 +298,7 @@ func TestFirewallArgsInCopilotEngine(t *testing.T) {
 					Enabled: true,
 				},
 			}},
-			Tools: map[string]any{"github": map[string]any{}},
+			Tools: NewTools(map[string]any{"github": map[string]any{}}),
 		}
 
 		engine := NewCopilotEngine()

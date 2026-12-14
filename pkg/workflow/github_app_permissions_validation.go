@@ -121,12 +121,12 @@ func formatWriteOnAppScopesError(scopes []PermissionScope) error {
 // semantics in this context — write operations must go through safe-outputs.
 // Any other unrecognised level is also rejected here.
 func validateGitHubMCPAppPermissionsNoWrite(workflowData *WorkflowData) error {
-	if workflowData.ParsedTools == nil ||
-		workflowData.ParsedTools.GitHub == nil ||
-		workflowData.ParsedTools.GitHub.GitHubApp == nil {
+	if workflowData.Tools == nil ||
+		workflowData.Tools.GitHub == nil ||
+		workflowData.Tools.GitHub.GitHubApp == nil {
 		return nil
 	}
-	app := workflowData.ParsedTools.GitHub.GitHubApp
+	app := workflowData.Tools.GitHub.GitHubApp
 	if len(app.Permissions) == 0 {
 		return nil
 	}
@@ -231,9 +231,9 @@ func hasGitHubAppConfigured(workflowData *WorkflowData) bool {
 		return true
 	}
 	// Check tools.github.github-app
-	if workflowData.ParsedTools != nil &&
-		workflowData.ParsedTools.GitHub != nil &&
-		workflowData.ParsedTools.GitHub.GitHubApp != nil {
+	if workflowData.Tools != nil &&
+		workflowData.Tools.GitHub != nil &&
+		workflowData.Tools.GitHub.GitHubApp != nil {
 		githubAppPermissionsLog.Print("Found GitHub App in tools.github")
 		return true
 	}

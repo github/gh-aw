@@ -24,7 +24,7 @@ func TestDailyCracktroBrowserLifecycleToolArguments(t *testing.T) {
 	if !ok {
 		t.Fatal("workflow tools must be an object")
 	}
-	args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(&WorkflowData{ParsedTools: NewTools(tools)}))
+	args := NewCopilotEngine().computeCopilotToolArguments(NewMainEngineRun(&WorkflowData{Tools: NewTools(tools)}))
 	for _, grant := range []string{
 		"shell(node)",
 		"shell(curl:*)", "shell(kill)", "shell(playwright-cli:*)",
@@ -606,7 +606,7 @@ func TestCopilotEngineComputeToolArguments(t *testing.T) {
 			if data == nil {
 				data = &WorkflowData{}
 			}
-			data.ParsedTools = NewTools(tt.tools)
+			data.Tools = NewTools(tt.tools)
 			data.SafeOutputs = tt.safeOutputs
 			if tt.mcpScripts != nil {
 				data.Slices.MCPScripts = *tt.mcpScripts
@@ -675,7 +675,7 @@ func TestCopilotEngineGenerateToolArgumentsComment(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			args := engine.computeCopilotToolArguments(NewMainEngineRun(&WorkflowData{ParsedTools: NewTools(tt.tools), SafeOutputs: tt.safeOutputs}))
+			args := engine.computeCopilotToolArguments(NewMainEngineRun(&WorkflowData{Tools: NewTools(tt.tools), SafeOutputs: tt.safeOutputs}))
 			result := generateCopilotToolArgumentsComment(args, tt.indent)
 
 			if result != tt.expected {

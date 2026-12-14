@@ -121,9 +121,9 @@ func TestCopilotEngineExecutionStepsWithNativeWebFetchOmitsPermission(t *testing
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"web-fetch": nil,
-		},
+		}),
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
@@ -143,9 +143,9 @@ func TestCopilotEngineExecutionStepsWithNativeWebSearchOmitsPermission(t *testin
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"web-search": nil,
-		},
+		}),
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
@@ -166,10 +166,10 @@ func TestCopilotEngineExecutionStepsWithSDKWebFetchAndWildcardBashScopesTools(t 
 	workflowData := &WorkflowData{
 		Name:         "test-workflow",
 		EngineConfig: &EngineConfig{CopilotSDK: true},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"bash":      []any{"*"},
 			"web-fetch": nil,
-		},
+		}),
 	}
 	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
@@ -294,7 +294,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 							"GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS": strconv.FormatBool(!setting.want),
 						},
 					},
-					Tools: map[string]any{"bash": []any{"*"}},
+					Tools: NewTools(map[string]any{"bash": []any{"*"}}),
 				}
 				if mode.firewall {
 					data.Slices.Network = NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}

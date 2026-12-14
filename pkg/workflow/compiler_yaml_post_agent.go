@@ -254,7 +254,7 @@ func (c *Compiler) generateOTLPMetricsConclusionStep(yaml *strings.Builder, data
 }
 
 // generatePostAgentCollectionAndUpload orchestrates the post-agent phase:
-// engine output cleanup, access log collection, artifact path accumulation via collectArtifactPaths,
+// engine output cleanup, artifact path accumulation via collectArtifactPaths,
 // step-summary generation via generateSummarySteps, safe-outputs/memory/staging artifact uploads,
 // post-steps, the unified artifact upload, token invalidation, dev-mode actions restore,
 // and step-order validation.
@@ -267,10 +267,6 @@ func (c *Compiler) generatePostAgentCollectionAndUpload(yaml *strings.Builder, d
 	if len(getEngineArtifactPaths(engine)) > 0 {
 		c.generateEngineOutputCleanup(yaml, engine)
 	}
-
-	// Extract and upload squid access logs (if any proxy tools were used)
-	c.generateExtractAccessLogs(yaml, data.Tools)
-	c.generateUploadAccessLogs(yaml, data.Tools)
 
 	// Collect all artifact paths for the unified upload.
 	artifactPaths = c.collectArtifactPaths(data, engine, logFileFull, artifactPaths)

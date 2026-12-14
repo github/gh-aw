@@ -1226,7 +1226,7 @@ func TestAddHandlerManagerConfigEnvVar(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:        "Test Workflow",
 				SafeOutputs: tt.safeOutputs,
-				Tools:       tt.tools,
+				Tools:       NewTools(tt.tools),
 				Slices: FeatureSlices{
 					TokenBroker: tokenbroker.Resolved{CopilotTask: tt.tokenBrokerCopilotTask},
 					Memory:      memory.Config{Comment: tt.commentMemory},
