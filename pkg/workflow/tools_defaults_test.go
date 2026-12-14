@@ -100,6 +100,29 @@ func TestEffectiveGitHubGuardSettings(t *testing.T) {
 	}
 }
 
+func TestEffectiveGitHubCallLimitsReachGateway(t *testing.T) {
+	const source = `---
+on: workflow_dispatch
+strict: false
+engine: copilot
+tools:
+  github:
+    allowed:
+      - list_issues
+      - name: issue_read
+        max-calls: 2
+---
+Read issues.
+`
+	compiler := NewCompiler()
+	compiler.SetSkipValidation(true)
+	data, err := compiler.ParseWorkflowString(source, "github-limits.md")
+	require.NoError(t, err)
+	lock, err := compiler.CompileToYAML(data, "github-limits.md")
+	require.NoError(t, err)
+	require.Regexp(t, `"tool-call-limits":\s*\{\s*"issue_read": 2\s*\}`, lock)
+}
+
 func TestEffectiveToolsPreserveShadowingServers(t *testing.T) {
 	const source = `---
 on: workflow_dispatch
@@ -125,6 +148,17 @@ Check tools.
 	require.NoError(t, err)
 	require.Contains(t, lock, "custom-edit")
 	require.Contains(t, lock, "custom-playwright")
+
+	withProxy := strings.Replace(source, "cli-proxy: false", "cli-proxy: true", 1)
+	data, err = compiler.ParseWorkflowString(withProxy, "servers.md")
+	require.NoError(t, err)
+	names := getMCPCLIServerNames(data)
+	require.Contains(t, names, "edit")
+	require.Contains(t, names, "playwright")
+
+	compiler.SetDryRun(true)
+	_, err = compiler.CompileToYAML(data, "servers.md")
+	require.ErrorContains(t, err, "custom MCP servers")
 }
 
 func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {

@@ -253,8 +253,8 @@ func parseGitHubTool(val any) *GitHubToolConfig { //nolint:largefunc // Existing
 		}
 
 		if allowedSetting, ok := configMap["allowed"]; ok {
-			// Tool call limits are enforced by MCP guard policies; parser keeps only tool names.
-			allowedTools, _ := parseGitHubAllowedToolsAndLimits(allowedSetting)
+			allowedTools, limits := parseGitHubAllowedToolsAndLimits(allowedSetting)
+			config.toolCallLimits = limits
 			config.Allowed = make(GitHubAllowedTools, 0, len(allowedTools))
 			for _, toolName := range allowedTools {
 				config.Allowed = append(config.Allowed, GitHubToolName(toolName))

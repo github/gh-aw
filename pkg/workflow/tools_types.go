@@ -364,7 +364,16 @@ func (g *GitHubToolConfig) toMap() map[string]any {
 		}
 	}
 	if g.Allowed != nil {
-		result["allowed"] = toAnySlice(g.Allowed.ToStringSlice())
+		allowed := make([]any, 0, len(g.Allowed))
+		for _, tool := range g.Allowed {
+			name := string(tool)
+			if limit, ok := g.toolCallLimits[name]; ok {
+				allowed = append(allowed, map[string]any{"name": name, "max-calls": limit})
+			} else {
+				allowed = append(allowed, name)
+			}
+		}
+		result["allowed"] = allowed
 	}
 	if g.Toolset != nil {
 		key := "toolsets"
@@ -519,6 +528,7 @@ func (s *GitHubReposScope) UnmarshalJSON(data []byte) error {
 // Can be nil (enabled with defaults), string, or an object with specific settings
 type GitHubToolConfig struct {
 	extensions      map[string]any
+	toolCallLimits  map[string]int
 	Allowed         GitHubAllowedTools `yaml:"allowed,omitempty"`
 	Mode            GitHubMCPMode      `yaml:"mode,omitempty"`
 	Type            string             `yaml:"type,omitempty"`
