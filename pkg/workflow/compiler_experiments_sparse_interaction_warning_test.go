@@ -66,9 +66,6 @@ func TestValidateToolConfigurationSparseInteractionWarning(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetStrictMode(false)
-			if tt.workflowData.ParsedFrontmatter == nil {
-				tt.workflowData.ParsedFrontmatter = &FrontmatterConfig{}
-			}
 
 			oldStderr := os.Stderr
 			r, w, err := os.Pipe()

@@ -30,6 +30,9 @@ var authoredWorkflowFields = map[string]struct{ domain, keys string }{
 	"Description":                 {"identity", "description"},
 	"Intent":                      {"identity", "intent"},
 	"TrackerID":                   {"identity", "tracker-id"},
+	"Labels":                      {"identity", "labels"},
+	"Resources":                   {"source", "resources"},
+	"ThreatDetectionSuppressions": {"policy", "threat-detection-suppress"},
 	"Source":                      {"source", "source"},
 	"Redirect":                    {"source", "redirect"},
 	"Triggers":                    {"actions", "on"},
@@ -113,7 +116,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		},
 		"run": {
 			"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
-			"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars", "ParsedFrontmatter",
+			"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
 		},
 		"result": {"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures"},
 	}
@@ -144,7 +147,7 @@ func TestWorkflowDataFieldOwnership(t *testing.T) {
 		"RepoProtectedFilesExclude", "DryRun", "TrialMode", "TrialLogicalRepo", "StrictMode", "AllowActionRefs",
 		"ValidateAWFConfig", "ActionMode", "stringSource", "ActionPinMappings", "ActionPinPrefixes", "ContainerPinMappings", "GHES",
 		"GeneratedPreSteps", "activationJobOmitted", "sandboxedRunStepSections", "sandboxedRunStepCounter",
-		"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars", "ParsedFrontmatter",
+		"engineDefinition", "AgentJobNeeds", "SafeOutputsInputEnvVars",
 		"ResolvedDependencyFiles", "CompiledPromptMarkdown", "DockerImages", "DockerImagePins", "parseActionResolutionFailures",
 	}
 	remaining := slices.DeleteFunc(baseline, func(name string) bool { return !slices.Contains(fields, name) })

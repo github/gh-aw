@@ -249,7 +249,7 @@ func modelRoutingOverrideWarning(data *WorkflowData) string {
 				warnings = append(warnings, "engine.env."+key)
 			}
 		}
-		if data.EngineConfig.ID == "pi" && data.EngineConfig.Config != "" {
+		if builtinEnginePolicies[data.EngineConfig.ID].routing.modelConfig && data.EngineConfig.Config != "" {
 			var config struct {
 				Settings struct {
 					DefaultThinkingLevel string `json:"defaultThinkingLevel"`
@@ -288,14 +288,11 @@ func modelRoutingEngineSupportsModel(engineName, candidate string) bool {
 	}
 	candidate = strings.TrimPrefix(candidate, "copilot/")
 	engineName = strings.ToLower(engineName)
-	switch engineName {
-	case "copilot", "pi":
-		return true
-	case "claude", "codex":
-		return strings.HasPrefix(strings.ToLower(candidate), modelRoutingEngineFamilyPrefixes[engineName])
-	default:
-		return declarativeTaskRoutingEngines[engineName] != ""
+	routing := builtinEnginePolicies[engineName].routing
+	if routing.defaultProvider != "" {
+		return routing.family == "" || strings.HasPrefix(strings.ToLower(candidate), routing.family)
 	}
+	return declarativeTaskRoutingEngines[engineName] != ""
 }
 
 var declarativeTaskRoutingEngines = map[string]string{
@@ -305,19 +302,12 @@ var declarativeTaskRoutingEngines = map[string]string{
 	"opencode":         "OpenCode",
 }
 
-// modelRoutingEngineFamilyPrefixes holds the model families that engines with a
-// family-specific wire API (Claude's Messages API, Codex's Responses API) can call.
-var modelRoutingEngineFamilyPrefixes = map[string]string{
-	"claude": "claude-",
-	"codex":  "gpt-",
-}
-
 // modelRoutingDefaultCandidates returns the router candidates used when
 // engine.model-routing.allowed-models is omitted: the engine's model family for
 // Claude and Codex, qualified with the routing namespace (github-copilot, or the
 // engine's native provider), and none (the policy-filtered catalogue) for Copilot and pi.
 func modelRoutingDefaultCandidates(engineName, namespace string) []string {
-	if prefix, ok := modelRoutingEngineFamilyPrefixes[strings.ToLower(engineName)]; ok {
+	if prefix := builtinEnginePolicies[strings.ToLower(engineName)].routing.family; prefix != "" {
 		return []string{qualifiedModelID(namespace, prefix+"*")}
 	}
 	return nil
@@ -326,8 +316,8 @@ func modelRoutingDefaultCandidates(engineName, namespace string) []string {
 // modelRoutingDefaultCandidatesPolicyError reports when models.allowed or models.blocked leaves
 // no model in the Claude or Codex family that the router uses when allowed-models is omitted.
 func modelRoutingDefaultCandidatesPolicyError(engineName, namespace string, allowed, blocked []string) error {
-	prefix, ok := modelRoutingEngineFamilyPrefixes[strings.ToLower(engineName)]
-	if !ok {
+	prefix := builtinEnginePolicies[strings.ToLower(engineName)].routing.family
+	if prefix == "" {
 		return nil
 	}
 	err := fmt.Errorf("all engine.model-routing.allowed-models are excluded by models.allowed or models.blocked policy (allowed-models is omitted, so the %s engine uses its model family, %s*)", strings.ToLower(engineName), prefix)
@@ -380,22 +370,14 @@ func modelPolicyRuleCoversFamily(rule, prefix, namespace string) bool {
 	return modelPolicyRulesCover([]string{rule}, qualifiedModelID(namespace, prefix+"*"))
 }
 
-// modelRoutingNativeLLMProviders maps the engines that can route on their own
-// provider's API to that provider. AWF routes natively only on the matching
-// configured provider (apiProxy.routing.provider) and never crosses providers.
-var modelRoutingNativeLLMProviders = map[string]LLMProvider{
-	"claude": LLMProviderAnthropic,
-	"codex":  LLMProviderOpenAI,
-}
-
 // modelRoutingNativeProvider returns the AWF routing provider (anthropic or openai)
 // when engine.model-routing runs on the engine's native provider, or "" when it runs
 // on GitHub Copilot (or is not supported).
 func modelRoutingNativeProvider(engineName string, input engineInput) string {
 	data := engineSettings(input)
 	engineName = strings.ToLower(engineName)
-	native, ok := modelRoutingNativeLLMProviders[engineName]
-	if !ok || modelRoutingProvider(engineName, data) != native {
+	native := builtinEnginePolicies[engineName].routing.nativeProvider()
+	if native == "" || modelRoutingProvider(engineName, data) != native {
 		return ""
 	}
 	return string(native)
@@ -414,19 +396,13 @@ func modelRoutingNamespace(input engineInput, engineName string) string {
 func modelRoutingProvider(engineName string, input engineInput) LLMProvider {
 	data := engineSettings(input)
 	engineName = strings.ToLower(engineName)
-	switch engineName {
-	case "copilot", "pi":
-		return resolveEngineLLMProvider(data, LLMProviderGitHub)
-	case "claude":
-		return resolveEngineLLMProvider(data, LLMProviderAnthropic)
-	case "codex":
-		return resolveEngineLLMProvider(data, LLMProviderOpenAI)
-	default:
-		if declarativeTaskRoutingEngines[engineName] != "" {
-			return resolveEngineLLMProvider(data, LLMProviderGitHub)
-		}
-		return LLMProviderGitHub
+	if provider := builtinEnginePolicies[engineName].routing.defaultProvider; provider != "" {
+		return resolveEngineLLMProvider(data, provider)
 	}
+	if declarativeTaskRoutingEngines[engineName] != "" {
+		return resolveEngineLLMProvider(data, LLMProviderGitHub)
+	}
+	return LLMProviderGitHub
 }
 
 func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
@@ -486,9 +462,8 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 	routing := workflowData.EngineConfig.ModelRouting
 	engineName = strings.ToLower(engineName)
 	declarativeName := declarativeTaskRoutingEngines[engineName]
-	switch engineName {
-	case "copilot", "claude", "codex", "pi":
-	default:
+	policy := builtinEnginePolicies[engineName].routing
+	if policy.defaultProvider == "" {
 		if declarativeName == "" {
 			return NewValidationError("engine.model-routing", engineName, "task-level model routing is supported only by Copilot, Claude, Codex, and pi engines, plus routing-capable Aider, Crush, DeepSeek Harness, and OpenCode definitions", "Choose a supported engine, or remove model routing.")
 		}
@@ -531,11 +506,8 @@ func validateModelRoutingWithCache(input engineInput, engineName string, cache *
 		if !group.Alias && !modelRoutingEngineSupportsModel(engineName, group.Name) {
 			candidate := group.Name
 			message := fmt.Sprintf("model %q is incompatible with the %s engine's Copilot API", candidate, engineName)
-			switch engineName {
-			case "claude":
-				message = fmt.Sprintf("model %q is incompatible with Claude's native Messages API; allow only Claude models", candidate)
-			case "codex":
-				message = fmt.Sprintf("model %q is incompatible with Codex's Responses API; allow only GPT models", candidate)
+			if policy.apiRestriction != "" {
+				message = fmt.Sprintf("model %q is incompatible with %s", candidate, policy.apiRestriction)
 			}
 			return NewValidationError("engine.model-routing.allowed-models", candidate, "incompatible model-routing candidate", message)
 		}

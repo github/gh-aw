@@ -133,18 +133,11 @@ func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvi
 	if data == nil {
 		return "", false
 	}
-	switch engineID {
-	case "claude":
-		return NewClaudeEngine().ResolveLLMProvider(data), true
-	case "codex":
-		return NewCodexEngine().ResolveLLMProvider(data), true
-	case "copilot":
-		return NewCopilotEngine().ResolveLLMProvider(data), true
-	case "pi":
-		return NewPiEngine().ResolveLLMProvider(data), true
-	default:
+	resolver, ok := builtinEngine(engineID).(InferenceProviderResolver)
+	if !ok {
 		return "", false
 	}
+	return resolver.ResolveLLMProvider(data), true
 }
 
 // Installation and provider validation need the detector's setup settings,
@@ -163,7 +156,7 @@ func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins acti
 func bundledDetectorConfig(data *WorkflowData, id string) *EngineConfig {
 	config := resolveExternalDetectorEngineConfig(data, id)
 	// Bundled detection installs the standard CLI even when the main agent runs a custom command.
-	if (config.ID == "copilot" || config.ID == "gemini" || config.ID == "pi") && config.Command != "" {
+	if builtinEnginePolicies[config.ID].detection.standardCLI && config.Command != "" {
 		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", config.ID)
 		config.Command = ""
 	}
@@ -188,24 +181,14 @@ func configureBundledDetector(data *WorkflowData, d *EngineRun) {
 	if d.EngineConfig.Env == nil {
 		d.EngineConfig.Env = make(map[string]string)
 	}
-	if engineID == "pi" {
-		configurePiDetection(d, data)
-	}
-	if engineID == "gemini" {
-		d.Tools.Bash = &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}
-		d.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(d)
-		// Preserve the upstream API target while forcing the CLI through AWF.
-		d.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, d)
+	if configure := builtinEnginePolicies[engineID].detection.configure; configure != nil {
+		configure(d, data)
 	}
 	if !isThreatDetectionCapableEngineID(engineID) {
 		home := path.Join(constants.GhAwRootDir, "agent", engineID+"-python-home")
 		d.EngineConfig.Env["HOME"] = home
 		// AWF can replace HOME in the sandbox; do not rely on it for pip --user.
 		d.EngineConfig.Env["PYTHONUSERBASE"] = path.Join(home, ".local")
-	}
-	if engineID == "codex" && d.EngineConfig.LLMProvider == "" &&
-		(isOpenAIWIFWithAWF(d) || isAzureOIDCWithAWF(d) || NewCodexEngine().ResolveLLMProvider(d) != LLMProviderGitHub) {
-		d.EngineConfig.LLMProvider = LLMProviderOpenAI
 	}
 	if d.EngineConfig.Auth == nil && isOpenAIWIFWithAWF(d) {
 		d.EngineConfig.Auth = resolveOpenAIWIFAuth(d.EngineConfig)
@@ -343,20 +326,7 @@ func buildDetectionBudgets(data *WorkflowData) budgets.Config {
 // that must be excluded from the AWF container via --exclude-env. These are the credentials
 // that AWF's API proxy intercepts, so the container itself does not need them.
 func engineCoreSecretVarNames(engineID string) []string {
-	switch engineID {
-	case "copilot":
-		return []string{"COPILOT_GITHUB_TOKEN"}
-	case "claude":
-		return []string{"ANTHROPIC_API_KEY"}
-	case "codex":
-		return []string{"OPENAI_API_KEY", "CODEX_API_KEY", "COPILOT_GITHUB_TOKEN"}
-	case "gemini", "agy":
-		return []string{"GEMINI_API_KEY"}
-	case "pi":
-		return NewPiEngine().GetSupportedEnvVarKeys()
-	default:
-		return []string{}
-	}
+	return slices.Clone(builtinEnginePolicies[engineID].detection.coreSecrets)
 }
 
 // resolveThreatDetectionModel returns the explicit or inherited model when configured,
@@ -403,7 +373,7 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 		return ""
 	}
 	if engineID == detectionEngineID || (isThreatDetectionCapableEngineID(detectionEngineID) &&
-		(engineID == "" || engineID == "pi" || slices.Contains(declarableDetectionEngineIDs, engineID))) {
+		(engineID == "" || builtinEnginePolicies[engineID].detection.inlineFallback != "" || slices.Contains(declarableDetectionEngineIDs, engineID))) {
 		return data.Model
 	}
 	return ""
@@ -428,7 +398,8 @@ func defaultDetectionModel(engine CodingAgentEngine, catalogDisabled bool) strin
 }
 
 func builtinDetectionModel(engine CodingAgentEngine, catalogDisabled bool) string {
-	if engine.GetID() == "gemini" {
+	policy := builtinEnginePolicies[engine.GetID()]
+	if policy.detection.cliModel {
 		// Gemini's shared shell harness uses the CLI's native default, not the
 		// model-alias resolver used by the other bundled harnesses.
 		return ""
@@ -437,25 +408,10 @@ func builtinDetectionModel(engine CodingAgentEngine, catalogDisabled bool) strin
 		return imported.GetDefaultDetectionModel()
 	}
 	if catalogDisabled {
-		return catalogFreeDefaultModel(engine.GetID())
+		return policy.catalogFree
 	}
 	if model := engine.GetDefaultDetectionModel(); model != "" {
 		return model
 	}
 	return "detection"
-}
-
-// catalogFreeDefaultModel returns the built-in default model the engine's main agent job
-// uses when no model is configured, or "" when the engine chooses its own default.
-func catalogFreeDefaultModel(engineID string) string {
-	switch engineID {
-	case string(constants.CopilotEngine):
-		return constants.CopilotBYOKDefaultModel
-	case string(constants.ClaudeEngine):
-		return constants.SonnetDefaultModel
-	case string(constants.AgyEngine):
-		return constants.AgyDefaultModel
-	default:
-		return ""
-	}
 }

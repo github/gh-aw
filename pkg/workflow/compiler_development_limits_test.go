@@ -47,8 +47,7 @@ func TestDryRunCreditLimits(t *testing.T) {
 						},
 					},
 				},
-				EngineConfig:      &EngineConfig{},
-				ParsedFrontmatter: &FrontmatterConfig{},
+				EngineConfig: &EngineConfig{},
 			}
 			compiler := NewCompiler()
 			compiler.SetDryRun(true)

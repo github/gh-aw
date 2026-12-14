@@ -1061,8 +1061,9 @@ graph LR
     B --> L[Lock file]
 ```
 
-- **Core settings:** `WorkflowData.ParsedFrontmatter` holds `FrontmatterConfig`
-  fields such as `name` and `description`. Engine, tools/MCP, safe outputs,
+- **Core settings:** The builder copies core settings such as `name` and
+  `description` from `FrontmatterConfig` directly onto `WorkflowData`.
+  Engine, tools/MCP, safe outputs,
   connectors, triggers and GitHub Actions settings have their own compiler
   code. Normalize connectors before schema validation and expand them after.
   Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for

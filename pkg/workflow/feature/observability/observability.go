@@ -672,7 +672,7 @@ func Resolve(main Config, imports []Config, rootMetadata map[string]any) (Resolv
 					URL:                  ep.URL,
 					Headers:              ep.Headers.Clone(),
 					MetricsURL:           ep.MetricsURL,
-					MetricsURLConfigured: ep.MetricsURL != "",
+					MetricsURLConfigured: ep.MetricsURLConfigured,
 				})
 			}
 		}

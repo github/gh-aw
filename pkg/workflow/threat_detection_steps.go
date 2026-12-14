@@ -46,7 +46,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	// Bundled detection does not call MCP setup, so emit the download step here.
 	// The legacy inline Codex condition remains until the inline implementation is
 	// removed; newly compiled workflows always use the bundled detector.
-	if engineEnabled && (c.getThreatDetectionEngineID(data) != "codex" || usingExternalDetector) {
+	if engineEnabled && (usingExternalDetector || !builtinEngineCapabilities(c.getThreatDetectionEngineID(data)).MCPBootstrapWithFirewall) {
 		steps = append(steps, c.buildPullAWFContainersStep(data)...)
 	}
 

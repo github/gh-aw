@@ -639,19 +639,20 @@ func getClaudeModelEnvVar(data *EngineRun) string {
 // Modern main launches let the harness choose the default; compatibility paths use Sonnet.
 func applyClaudeModelEnvVars(env map[string]string, workflowData *EngineRun) {
 	claudeModelVar := getClaudeModelEnvVar(workflowData)
+	policy := builtinEnginePolicies["claude"]
 	if workflowData.Model == "" {
 		customHarness := workflowData.EngineConfig != nil && workflowData.EngineConfig.HarnessScript != ""
 		if claudeModelVar == constants.EnvVarModelAgentClaude && isFirewallEnabled(workflowData) && apiProxySupportsModelSelector(workflowData) &&
 			(workflowData.EngineConfig == nil || !workflowData.EngineConfig.ModelCatalogDisabled) &&
 			(!customHarness || len(workflowData.Slices.ModelPolicy.Aliases[""]) == 0) {
-			env[claudeModelVar] = compilerenv.BuildModelOverrideExpressionEmptyFallback(claudeModelVar, compilerenv.DefaultModelClaude)
+			env[claudeModelVar] = compilerenv.BuildModelOverrideExpressionEmptyFallback(claudeModelVar, policy.defaultVar)
 		} else {
-			env[claudeModelVar] = compilerenv.BuildModelOverrideExpression(claudeModelVar, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
+			env[claudeModelVar] = policy.modelFallbackExpression(claudeModelVar)
 		}
 		return
 	}
 	if containsExpression(workflowData.Model) {
-		env[constants.EnvVarModelFallback] = compilerenv.BuildModelOverrideExpression(claudeModelVar, compilerenv.DefaultModelClaude, constants.SonnetDefaultModel)
+		env[constants.EnvVarModelFallback] = policy.modelFallbackExpression(claudeModelVar)
 	}
 	claudeLog.Printf("Setting %s env var for model: %s", constants.ClaudeCLIModelEnvVar, workflowData.Model)
 	model := strings.TrimSpace(workflowData.Model)

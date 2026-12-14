@@ -50,11 +50,11 @@
 #   - ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43
 #   - ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f
 #   - ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6
-#   - ghcr.io/github/gh-aw-firewall/agent:0.29.29@sha256:3055d387f5d089560eb96ee7b72ae97f50db480e18e65cdee8ae4f2f51cc5104
-#   - ghcr.io/github/gh-aw-firewall/api-proxy:0.29.29@sha256:31ef8a4f129b44f051552ece1f934ba8e6ce5c1280c6d2dcb4f463b5b8f3065e
-#   - ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.29@sha256:e13382804fc8950599e79b93a45c9ff516492337ba5130e97c0162878d4f7893
-#   - ghcr.io/github/gh-aw-firewall/router:0.29.29@sha256:73acbc18d72beb33e49f86fb0ba1c9758a503a03acc9401db503e23e82d14767
-#   - ghcr.io/github/gh-aw-firewall/squid:0.29.29@sha256:0902f400aeae205e5ab2216f567985a0ab309caf054efa5cbe4b3969bd7f6cff
+#   - ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93
+#   - ghcr.io/github/gh-aw-firewall/api-proxy:0.29.30@sha256:e42eb1a59baaaa689968a463af827d4b3cd652b11dc6d8497a349dddd9fa5c38
+#   - ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.30@sha256:79708a6e9abc8d575cbddd60341a27b3907db0dc2226fb62a434bf5e7d32f2f6
+#   - ghcr.io/github/gh-aw-firewall/router:0.29.30@sha256:04591fb7ad16e445674bfa887ce04edc73c89421bef042534bc6933ecb45c244
+#   - ghcr.io/github/gh-aw-firewall/squid:0.29.30@sha256:51d54d366103b77ed61d5a41f7216b549d3ee00f38d169c4272fb21e3af69355
 
 name: "Daily Safe Outputs Git Simulator"
 on:
@@ -149,7 +149,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Daily Safe Outputs Git Simulator"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/daily-safeoutputs-git-simulator.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "2.1.333"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Check workflow admission
@@ -186,7 +186,7 @@ jobs:
           GH_AW_INFO_STAGED: "false"
           GH_AW_INFO_ALLOWED_DOMAINS: '["defaults"]'
           GH_AW_INFO_FIREWALL_ENABLED: "true"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_AWMG_VERSION: ""
           GH_AW_INFO_FIREWALL_TYPE: "squid"
           GH_AW_INFO_AGENT_RUNTIME: ""
@@ -585,7 +585,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Daily Safe Outputs Git Simulator"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/daily-safeoutputs-git-simulator.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "2.1.333"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Set runtime paths
@@ -710,7 +710,7 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Install AWF binary
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.29 --rootless
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.30 --rootless
       - name: Install Claude Code CLI
         run: npm install -g @anthropic-ai/claude-code@2.1.333
         env:
@@ -754,7 +754,7 @@ jobs:
           script: "const fs = require(\"node:fs\");\nconst path = require(\"node:path\");\nconst { DatabaseSync } = require(\"node:sqlite\");\nconst actionsDir = path.join(process.env.RUNNER_TEMP, \"gh-aw\", \"actions\");\nconst { setupGlobals } = require(path.join(actionsDir, \"setup_globals.cjs\"));\nsetupGlobals(core, github, context, exec, io, getOctokit);\nconst { main } = require(path.join(actionsDir, \"create_ledger_projection.cjs\"));\nconst { isolateMemory } = require(path.join(process.env.GITHUB_WORKSPACE, \"actions/setup/js/git_simulator_memory_helpers.test.cjs\"));\nconst ledgerName = \"git-simulator-lessons\";\nconst ledgerWorkspace = path.join(process.env.RUNNER_TEMP, \"git-simulator-private-ledger\");\nfs.mkdirSync(ledgerWorkspace, { recursive: true });\nawait exec.exec(\"git\", [\"init\", \"--quiet\", ledgerWorkspace]);\nconst [databasePath] = await main({\n  githubClient: github, owner: context.repo.owner, repo: context.repo.repo,\n  workspaceDir: ledgerWorkspace,\n  ledgerConfigs: [{\n    name: ledgerName, type: \"notes\",\n    max_record_kb: 4, max_segment_kb: 100, max_patch_kb: 16\n  }]\n});\nconst database = new DatabaseSync(databasePath, { readOnly: true });\nlet notes;\ntry {\n  notes = database.prepare(`\n    SELECT n.id, n.subject, n.note, s.downvotes\n    FROM notes n JOIN note_state s ON n.id = s.note_id\n    ORDER BY n.id LIMIT 20\n  `).all().map(row => ({\n    ...row,\n    citations: database.prepare(`\n      SELECT path FROM note_citations WHERE note_id = ? ORDER BY ordinal LIMIT 4\n    `).all(row.id).map(citation => citation.path)\n  }));\n} finally {\n  database.close();\n}\nisolateMemory({\n  memoryDir: \"/tmp/gh-aw/repo-memory/default\",\n  workspace: process.env.GITHUB_WORKSPACE, notes,\n  outputPath: \"/tmp/gh-aw/agent/git-simulator-signals.json\",\n  privateGitDir: path.join(process.env.RUNNER_TEMP, \"git-simulator-private-memory-git\"),\n  privateHistoryPath: path.join(process.env.RUNNER_TEMP, \"git-simulator-private-producer-history.json\")\n});\n// The reader does not declare tools.ledger, so no ledger write or compaction handler exists.\nconst projectionRoot = path.dirname(path.dirname(databasePath));\nfs.chmodSync(projectionRoot, 0o700);\nfs.chmodSync(path.dirname(databasePath), 0o700);\nfs.rmSync(projectionRoot, { recursive: true });\nfs.rmSync(ledgerWorkspace, { recursive: true });"
 
       - name: Download container images
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6 ghcr.io/github/gh-aw-firewall/agent:0.29.29@sha256:3055d387f5d089560eb96ee7b72ae97f50db480e18e65cdee8ae4f2f51cc5104 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.29@sha256:31ef8a4f129b44f051552ece1f934ba8e6ce5c1280c6d2dcb4f463b5b8f3065e ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.29@sha256:e13382804fc8950599e79b93a45c9ff516492337ba5130e97c0162878d4f7893 ghcr.io/github/gh-aw-firewall/router:0.29.29@sha256:73acbc18d72beb33e49f86fb0ba1c9758a503a03acc9401db503e23e82d14767 ghcr.io/github/gh-aw-firewall/squid:0.29.29@sha256:0902f400aeae205e5ab2216f567985a0ab309caf054efa5cbe4b3969bd7f6cff
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-mcpg:v0.5.20@sha256:a8e95addd6ee6e49dd162f7a6944c6844dcada3e96e3b538eeddb8ffccdcac43 ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6 ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.30@sha256:e42eb1a59baaaa689968a463af827d4b3cd652b11dc6d8497a349dddd9fa5c38 ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.30@sha256:79708a6e9abc8d575cbddd60341a27b3907db0dc2226fb62a434bf5e7d32f2f6 ghcr.io/github/gh-aw-firewall/router:0.29.30@sha256:04591fb7ad16e445674bfa887ce04edc73c89421bef042534bc6933ecb45c244 ghcr.io/github/gh-aw-firewall/squid:0.29.30@sha256:51d54d366103b77ed61d5a41f7216b549d3ee00f38d169c4272fb21e3af69355
       - name: Prepare Safe Outputs Directories
         run: |
           mkdir -p "${RUNNER_TEMP}/gh-aw/safeoutputs"
@@ -1819,7 +1819,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Daily Safe Outputs Git Simulator"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/daily-safeoutputs-git-simulator.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "2.1.333"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Download agent output artifact
@@ -2300,7 +2300,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Daily Safe Outputs Git Simulator"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/daily-safeoutputs-git-simulator.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "2.1.333"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Download activation artifact
@@ -2400,7 +2400,7 @@ jobs:
           rm -rf /tmp/gh-aw/sandbox/firewall/audit
           rm -rf /tmp/gh-aw/sandbox/firewall-audit-logs
       - name: Download container images
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:0.29.29@sha256:3055d387f5d089560eb96ee7b72ae97f50db480e18e65cdee8ae4f2f51cc5104 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.29@sha256:31ef8a4f129b44f051552ece1f934ba8e6ce5c1280c6d2dcb4f463b5b8f3065e ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.29@sha256:e13382804fc8950599e79b93a45c9ff516492337ba5130e97c0162878d4f7893 ghcr.io/github/gh-aw-firewall/squid:0.29.29@sha256:0902f400aeae205e5ab2216f567985a0ab309caf054efa5cbe4b3969bd7f6cff
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:0.29.30@sha256:c308ffd19ffe31e9680ce46daef002da13a6907f0ed41faeefa952e60ab2ac93 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.30@sha256:e42eb1a59baaaa689968a463af827d4b3cd652b11dc6d8497a349dddd9fa5c38 ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.30@sha256:79708a6e9abc8d575cbddd60341a27b3907db0dc2226fb62a434bf5e7d32f2f6 ghcr.io/github/gh-aw-firewall/squid:0.29.30@sha256:51d54d366103b77ed61d5a41f7216b549d3ee00f38d169c4272fb21e3af69355
       - name: Check if detection needed
         id: detection_guard
         if: always()
@@ -2430,7 +2430,7 @@ jobs:
           bash "${RUNNER_TEMP}/gh-aw/actions/prepare_detection_inputs.sh" "${RUNNER_TEMP}/gh-aw-detection-activation" "/tmp/gh-aw"
       - name: Install AWF binary
         id: detection_awf_install
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.29 --rootless
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.30 --rootless
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -2681,7 +2681,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Daily Safe Outputs Git Simulator"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/daily-safeoutputs-git-simulator.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "2.1.333"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Download agent output artifact
@@ -2877,7 +2877,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Daily Safe Outputs Git Simulator"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/daily-safeoutputs-git-simulator.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "2.1.333"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Checkout repository
@@ -2978,7 +2978,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Daily Safe Outputs Git Simulator"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/daily-safeoutputs-git-simulator.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "2.1.333"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Checkout repository
@@ -3084,7 +3084,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Daily Safe Outputs Git Simulator"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/daily-safeoutputs-git-simulator.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "2.1.333"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Download usage artifact
@@ -3218,7 +3218,7 @@ jobs:
           GH_AW_SETUP_WORKFLOW_NAME: "Daily Safe Outputs Git Simulator"
           GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/daily-safeoutputs-git-simulator.lock.yml@${{ github.ref }}
           GH_AW_INFO_VERSION: "2.1.333"
-          GH_AW_INFO_AWF_VERSION: "v0.29.29"
+          GH_AW_INFO_AWF_VERSION: "v0.29.30"
           GH_AW_INFO_ENGINE_ID: "claude"
           GH_AW_SETUP_AW_CONTEXT: ${{ inputs.aw_context }}
       - name: Mask OTLP telemetry headers

@@ -93,7 +93,7 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			if tc.duplicate {
 				require.Contains(t, exempt, diagnostics[1].Path, "only the actual compiler checkout is exempt")
 			}
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, source, "cleanup.md"))
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, source, "cleanup.md"))
 			require.Equal(t, tc.warnings-tc.exemptions, compiler.GetWarningCount())
 		})
 	}
@@ -208,7 +208,7 @@ func TestCompilerLintCheckoutCleanupProvenanceErrors(t *testing.T) {
 	job := &Job{Name: "agent", RunsOn: "runs-on: ubuntu-latest"}
 	job.appendOwnedCheckoutSteps([]string{generateCheckoutCredentialsCleanupStep()})
 	source := renderCheckoutLintTestJob(t, compiler, job) + "      - run: echo extra\n"
-	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, source, "cleanup.md"), "checkout origins do not align")
+	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{}, source, "cleanup.md"), "checkout origins do not align")
 }
 
 func renderCheckoutLintTestJob(t *testing.T, compiler *Compiler, job *Job) string {

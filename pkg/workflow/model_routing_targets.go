@@ -33,9 +33,9 @@ var modelRoutingNativeTargets = map[LLMProvider]modelRoutingNativeTarget{
 func validateModelRoutingProviderTarget(data *EngineRun, engineName string) error {
 	engineName = strings.ToLower(engineName)
 	provider := modelRoutingProvider(engineName, data)
-	native, hasNative := modelRoutingNativeLLMProviders[engineName]
+	native := builtinEnginePolicies[engineName].routing.nativeProvider()
 	if provider != LLMProviderGitHub && provider != native {
-		if !hasNative {
+		if native == "" {
 			return NewValidationError("engine.model-provider", string(provider),
 				fmt.Sprintf("task-level model routing requires GitHub Copilot inference, but the %s engine resolves to the %q provider", engineName, provider),
 				"Set engine.model-provider: github, or remove engine.model-routing.")
@@ -44,7 +44,7 @@ func validateModelRoutingProviderTarget(data *EngineRun, engineName string) erro
 			fmt.Sprintf("task-level model routing for the %s engine runs only on GitHub Copilot or the engine's native %q provider, but the %s engine resolves to the %q provider; AWF native routing does not cross providers", engineName, native, engineName, provider),
 			fmt.Sprintf("Set engine.model-provider: %s (native, with %s) or github, or remove engine.model-routing.", native, modelRoutingNativeTargets[native].keyName))
 	}
-	if !hasNative {
+	if native == "" {
 		return nil
 	}
 	if engineProvider := modelRoutingEngineCredentialProvider(engineName, data); engineProvider != provider {
@@ -62,6 +62,14 @@ func validateModelRoutingProviderTarget(data *EngineRun, engineName string) erro
 			fmt.Sprintf("Remove %s so the %s engine uses https://%s, use GitHub Copilot inference (engine.model-provider: github), or remove engine.model-routing.", source, engineName, target.host))
 	}
 	return nil
+}
+
+// A fixed model can select GitHub credentials even when routing ignores it.
+func modelRoutingEngineCredentialProvider(engineName string, input engineInput) LLMProvider {
+	if native := builtinEnginePolicies[engineName].routing.nativeProvider(); native != "" {
+		return resolveEngineLLMProviderFromModel(input, native)
+	}
+	return modelRoutingProvider(engineName, input)
 }
 
 func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[string]any) error {
@@ -106,20 +114,6 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 			"Remove the custom target or choose a non-routed "+engineName+" model.")
 	}
 	return nil
-}
-
-// modelRoutingEngineCredentialProvider returns the provider whose credentials the
-// engine's execution step uses; a copilot/ fixed model can select GitHub Copilot.
-func modelRoutingEngineCredentialProvider(engineName string, input engineInput) LLMProvider {
-	data := engineSettings(input)
-	switch engineName {
-	case "claude":
-		return NewClaudeEngine().ResolveLLMProvider(data)
-	case "codex":
-		return NewCodexEngine().ResolveLLMProvider(data)
-	default:
-		return modelRoutingProvider(engineName, data)
-	}
 }
 
 // modelRoutingCustomNativeTarget returns the frontmatter field (and its value) that

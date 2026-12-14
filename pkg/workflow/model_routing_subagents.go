@@ -433,9 +433,7 @@ func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, work
 		engineName = data.EngineConfig.ID
 	}
 	engineID := strings.ToLower(engineName)
-	switch engineID {
-	case string(constants.CopilotEngine), string(constants.ClaudeEngine), string(constants.CodexEngine), string(constants.PiEngine):
-	default:
+	if builtinEnginePolicies[engineID].routing.defaultProvider == "" {
 		return "", NewValidationError("engine", engineName,
 			"sub-agent model routing is supported only by the built-in Copilot, Claude, Codex, and Pi engines",
 			"Use copilot, claude, codex, or pi, or pin concrete sub-agent models.")
