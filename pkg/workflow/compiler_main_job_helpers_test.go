@@ -528,7 +528,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		c := NewCompiler()
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
-		data := &WorkflowData{Graders: graders}
+		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
 		data.Permissions = "permissions:\n  contents: read"
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
@@ -540,7 +540,7 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		c := NewCompiler()
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
-		data := &WorkflowData{Graders: graders}
+		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
 		data.Permissions = "permissions: {}"
 		_, err = c.buildMainJobPermissions(data)
 		require.NoError(t, err)
@@ -551,9 +551,9 @@ func TestBuildMainJobPermissions(t *testing.T) {
 		disabled := false
 		graders, err := ParseGradersFromFrontmatter(map[string]any{})
 		require.NoError(t, err)
-		data := &WorkflowData{Graders: graders}
+		data := &WorkflowData{Slices: FeatureSlices{Graders: *graders}}
 		data.Permissions = "permissions:\n  contents: read"
-		data.Graders.Graders["loops"].Enabled = &disabled
+		data.Slices.Graders.Graders["loops"].Enabled = &disabled
 		perms, err := c.buildMainJobPermissions(data)
 		require.NoError(t, err)
 		assert.NotContains(t, perms, "actions: read")

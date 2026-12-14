@@ -628,7 +628,7 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	// or workflowData.Model is empty, so no extra guard is needed here.
 	workflowData.Model = RewriteExperimentsReferenceForDownstreamJobs(workflowData.Model, workflowData.Slices.Experiments.Variants())
 
-	if err := validateExperimentMetricReferences(workflowData.Slices.Experiments.Experiments, workflowData.Slices.Evals, workflowData.Graders); err != nil {
+	if err := validateExperimentMetricReferences(workflowData.Slices.Experiments.Experiments, workflowData.Slices.Evals, &workflowData.Slices.Graders); err != nil {
 		return fmt.Errorf("invalid experiments configuration: %w", err)
 	}
 
