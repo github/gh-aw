@@ -181,19 +181,8 @@ func configureBundledDetector(data *WorkflowData, d *EngineRun) {
 	if d.EngineConfig.Env == nil {
 		d.EngineConfig.Env = make(map[string]string)
 	}
-	switch engine := builtinEngine(engineID).(type) {
-	case *PiEngine:
-		configurePiDetection(d, data)
-	case *GeminiEngine:
-		d.Tools.Bash = &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}
-		d.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = engine.geminiBaseConfigJSON(d)
-		// Preserve the upstream API target while forcing the CLI through AWF.
-		d.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, d)
-	case *CodexEngine:
-		if d.EngineConfig.LLMProvider == "" &&
-			(isOpenAIWIFWithAWF(d) || isAzureOIDCWithAWF(d) || engine.ResolveLLMProvider(d) != LLMProviderGitHub) {
-			d.EngineConfig.LLMProvider = LLMProviderOpenAI
-		}
+	if configure := builtinEnginePolicies[engineID].detection.configure; configure != nil {
+		configure(d, data)
 	}
 	if !isThreatDetectionCapableEngineID(engineID) {
 		home := path.Join(constants.GhAwRootDir, "agent", engineID+"-python-home")

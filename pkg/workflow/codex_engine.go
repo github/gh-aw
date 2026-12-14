@@ -81,6 +81,13 @@ func (e *CodexEngine) ResolveLLMProvider(workflowData *EngineRun) LLMProvider {
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderOpenAI)
 }
 
+func configureCodexDetection(run *EngineRun, _ *WorkflowData) {
+	if run.EngineConfig.LLMProvider == "" &&
+		(isOpenAIWIFWithAWF(run) || isAzureOIDCWithAWF(run) || NewCodexEngine().ResolveLLMProvider(run) != LLMProviderGitHub) {
+		run.EngineConfig.LLMProvider = LLMProviderOpenAI
+	}
+}
+
 func codexDaybreakBlueEnabled(input engineInput) bool {
 	workflowData := engineSettings(input)
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.ID != "codex" {

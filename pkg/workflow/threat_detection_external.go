@@ -422,9 +422,9 @@ func (c *Compiler) buildExternalDetectorPathSetup(data *EngineRun, engineID stri
 			setup.commandPrefix += `export CODEX_HOME="` + externalDetectorCodexRuntimeHome(true, false) + `" && `
 		}
 	}
-	if export := builtinEnginePolicies[engineID].detection.githubKeyExport; export != nil {
+	if export := builtinEnginePolicies[engineID].detection.githubKeyExport; export != "" {
 		if provider, ok := resolveWorkflowEngineProvider(data, engineID); ok && provider == LLMProviderGitHub {
-			setup.commandPrefix += export() + " && "
+			setup.commandPrefix += export + " && "
 		}
 		return setup
 	}

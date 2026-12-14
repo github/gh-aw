@@ -40,7 +40,8 @@ type engineDetectionPolicy struct {
 	rejectCommand   bool
 	cliModel        bool
 	coreSecrets     []string
-	githubKeyExport func() string
+	githubKeyExport string
+	configure       func(*EngineRun, *WorkflowData)
 }
 
 // Look up only exact built-in IDs, never a prefix or an imported runtime alias.
@@ -66,7 +67,7 @@ var builtinEnginePolicies = map[string]builtinEnginePolicy{
 		},
 		detection: engineDetectionPolicy{
 			rejectCommand: true, coreSecrets: []string{constants.AnthropicAPIKey},
-			githubKeyExport: claudeCopilotAPIKeyExport,
+			githubKeyExport: claudeCopilotAPIKeyExport(),
 		},
 	},
 	"codex": {
@@ -79,7 +80,8 @@ var builtinEnginePolicies = map[string]builtinEnginePolicy{
 		},
 		detection: engineDetectionPolicy{
 			rejectCommand: true, coreSecrets: []string{constants.OpenAIAPIKey, constants.CodexAPIKey, constants.CopilotGitHubToken},
-			githubKeyExport: codexBYOKAPIKeyExport,
+			githubKeyExport: codexBYOKAPIKeyExport(),
+			configure:       configureCodexDetection,
 		},
 	},
 	"pi": {
@@ -88,12 +90,14 @@ var builtinEnginePolicies = map[string]builtinEnginePolicy{
 		detection: engineDetectionPolicy{
 			inlineFallback: defaultThreatDetectionEngineID, standardCLI: true,
 			coreSecrets: NewPiEngine().GetSupportedEnvVarKeys(),
+			configure:   configurePiDetection,
 		},
 	},
 	"gemini": {
 		harness: "shell_harness.cjs", displayModel: constants.AgentDefaultModel,
 		detection: engineDetectionPolicy{
 			standardCLI: true, rejectCommand: true, cliModel: true, coreSecrets: []string{constants.GeminiAPIKey},
+			configure: configureGeminiDetection,
 		},
 	},
 	"agy": {

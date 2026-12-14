@@ -17,7 +17,9 @@ import (
 )
 
 func TestEngineIDBranchRatchet(t *testing.T) {
-	const maxBranches = 130
+	// Count each literal, including grouped cases and provider names shared with
+	// engines. This intentionally conservative count was 132 before consolidation.
+	const maxBranches = 53
 	engineFile := regexp.MustCompile(`^(engine[_.]|agentic_engine\.|behavior_defined_engine[_.]|(claude|codex|copilot|gemini|agy|pi)_)`)
 	files, err := filepath.Glob("*.go")
 	require.NoError(t, err)

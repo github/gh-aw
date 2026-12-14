@@ -20,7 +20,7 @@ import (
 func TestDetectionEngineRunInheritance(t *testing.T) {
 	c := NewCompiler()
 	for _, path := range []detectionPath{inlineDetection, bundledDetection} {
-		for _, engine := range []CodingAgentEngine{NewCopilotEngine(), NewClaudeEngine()} {
+		for _, engine := range []CodingAgentEngine{NewCopilotEngine(), NewClaudeEngine(), NewCodexEngine()} {
 			name := map[detectionPath]string{inlineDetection: "inline", bundledDetection: "bundled"}[path]
 			t.Run(name+"/"+engine.GetID(), func(t *testing.T) {
 				data := &WorkflowData{

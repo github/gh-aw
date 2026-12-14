@@ -45,6 +45,13 @@ func (e *GeminiEngine) UsesWebFetchFallback(data *EngineRun) bool {
 	return isFirewallEnabled(data)
 }
 
+func configureGeminiDetection(run *EngineRun, _ *WorkflowData) {
+	run.Tools.Bash = &BashToolConfig{AllowedCommands: []string{"threat_detection_result"}}
+	run.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
+	// Preserve the upstream API target while forcing the CLI through AWF.
+	run.EngineConfig.Env["GH_AW_GEMINI_PROXY_URL"] = llmGatewayBaseURL(constants.GeminiLLMGatewayPort, run)
+}
+
 // GetModelEnvVarName returns the native environment variable name that the Gemini CLI uses
 // for model selection. Setting GEMINI_MODEL is equivalent to passing --model to the CLI.
 func (e *GeminiEngine) GetModelEnvVarName() string {

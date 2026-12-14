@@ -433,11 +433,11 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 	return nil
 }
 
-// buildMCPGatewayContainerCommandOptions holds configuration for buildMCPGatewayContainerCommand.
 func needsRemoteGitHubTokenAlias(engine CodingAgentEngine, hasGitHub bool, githubTool map[string]any) bool {
 	return hasGitHub && getGitHubType(githubTool) == GitHubMCPModeRemote && engine.GetCapabilities().RemoteGitHubTokenAlias
 }
 
+// buildMCPGatewayContainerCommandOptions holds configuration for buildMCPGatewayContainerCommand.
 type buildMCPGatewayContainerCommandOptions struct {
 	engine                  CodingAgentEngine
 	workflowData            *WorkflowData
