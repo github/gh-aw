@@ -377,10 +377,10 @@ func buildAWFConfigFileSetup(config AWFCommandConfig, awfConfigJSON string) stri
 func buildGuardedAWFConfigFileSetup(config AWFCommandConfig, routedJSON string) string {
 	plainConfig := config
 	plainRun := *config.Run
-plainEngine:=*plainRun.EngineConfig
-plainEngine.ModelRouting=nil
-plainRun.EngineConfig=&plainEngine
-plainConfig.Run=&plainRun
+	plainEngine := *plainRun.EngineConfig
+	plainEngine.ModelRouting = nil
+	plainRun.EngineConfig = &plainEngine
+	plainConfig.Run = &plainRun
 	plainJSON, err := BuildAWFConfigJSON(plainConfig)
 	if err != nil {
 		awfHelpersLog.Printf("Warning: failed to build non-routed AWF config JSON: %v", err)

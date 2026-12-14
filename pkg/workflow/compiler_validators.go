@@ -681,8 +681,8 @@ var experimentalFeatureChecks = []struct {
 		return ResolveEngineID(w) == string(constants.CopilotEngine) && w.EngineConfig.DynamicWorkflowsEnabled()
 	}},
 	{"rate-limit", func(w *WorkflowData) bool { return w.Slices.TriggerAccess.RateLimit != nil }},
-	{"skip-if-decision", func(w *WorkflowData) bool {return isSkipIfDecisionEnabled(w.engineSettings())}},
-	{"token-broker", func(w *WorkflowData) bool {return isTokenBrokerEnabled(w.engineSettings())}},
+	{"skip-if-decision", func(w *WorkflowData) bool { return isSkipIfDecisionEnabled(w.engineSettings()) }},
+	{"token-broker", func(w *WorkflowData) bool { return isTokenBrokerEnabled(w.engineSettings()) }},
 	{"databricks-oidc", func(w *WorkflowData) bool {
 		if isDatabricksOIDC(w) {
 			return true
@@ -708,8 +708,8 @@ var experimentalFeatureChecks = []struct {
 	{"lsp", func(w *WorkflowData) bool {
 		return w.Slices.LSP.Enabled()
 	}},
-	{"enclaves", func(w *WorkflowData) bool {return hasCloudHypervisorEnclaves(w)}},
-	{"plugins", func(w *WorkflowData) bool {return isPluginsEnabled(w)}},
+	{"enclaves", func(w *WorkflowData) bool { return hasCloudHypervisorEnclaves(w) }},
+	{"plugins", func(w *WorkflowData) bool { return isPluginsEnabled(w) }},
 	{"drive-memory", func(w *WorkflowData) bool {
 		return w.Slices.Memory.Drive != nil && len(w.Slices.Memory.Drive.Drives) > 0
 	}},
@@ -942,7 +942,7 @@ func (c *Compiler) validateWIFEngineAuth(workflowData *WorkflowData) error {
 }
 
 func validateDatabricksOIDC(input engineInput) error {
-data:=engineSettings(input)
+	data := engineSettings(input)
 	if data == nil || data.EngineConfig == nil {
 		return nil
 	}
@@ -1091,7 +1091,7 @@ func (c *Compiler) validateThreatDetectionOpenAIWIFEngineAuth(workflowData *Work
 }
 
 func validateOpenAIWIFEngineAuthAtPath(input engineInput, engineConfigPath string) error {
-workflowData:=engineSettings(input)
+	workflowData := engineSettings(input)
 	if workflowData == nil || workflowData.EngineConfig == nil {
 		return nil
 	}

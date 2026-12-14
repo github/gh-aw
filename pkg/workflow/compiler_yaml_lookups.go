@@ -21,14 +21,14 @@ var gitDescribeSHAPattern = regexp.MustCompile(`-\d+-g([0-9a-f]+)$`)
 // CodingAgentEngine object), allowing it to be called in contexts where the engine object
 // is not available (e.g. compiler_yaml_step_generation.go).
 func getVersionForSetup(input engineInput, registry *EngineRegistry) string {
-data:=engineSettings(input)
+	data := engineSettings(input)
 	if data == nil {
 		return ""
 	}
 	if data.EngineConfig != nil && data.EngineConfig.Version != "" {
 		return data.EngineConfig.Version
 	}
-	engineID:=ResolveEngineID(data)
+	engineID := ResolveEngineID(data)
 	switch engineID {
 	case string(constants.CopilotEngine):
 		return getDefaultCopilotCLIVersion(data)
@@ -91,7 +91,7 @@ func getAWFVersionForSetup(input engineInput) string {
 // getInstallationVersion returns the version that will be installed for the given engine.
 // This matches the logic in BuildStandardNpmEngineInstallSteps.
 func getInstallationVersion(input engineInput, engine CodingAgentEngine, registry *EngineRegistry) string {
-data:=engineSettings(input)
+	data := engineSettings(input)
 	engineID := engine.GetID()
 	compilerYamlLookupsLog.Printf("Getting installation version for engine: %s", engineID)
 
@@ -310,7 +310,7 @@ func (c *Compiler) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID
 }
 
 func copilotSDKInstallVersion(input engineInput) string {
-data:=engineSettings(input)
+	data := engineSettings(input)
 	if selectDefaultCopilotSDKInstallSpec(data).npm == nil {
 		return string(constants.DefaultCopilotSDKVersion)
 	}

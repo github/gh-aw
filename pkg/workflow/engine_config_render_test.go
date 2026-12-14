@@ -77,10 +77,10 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
 		ParsedTools:     &ToolsConfig{},
-		}
-engine:=newConfigRenderingEngine([]map[string]any{{"name":configStepName,"run":"echo config"}})
-require.NoError(t,compiler.engineRegistry.Register(engine))
-data.EngineConfig.ID=engine.GetID()
+	}
+	engine := newConfigRenderingEngine([]map[string]any{{"name": configStepName, "run": "echo config"}})
+	require.NoError(t, compiler.engineRegistry.Register(engine))
+	data.EngineConfig.ID = engine.GetID()
 
 	var yaml strings.Builder
 	err := compiler.generateMainJobSteps(&yaml, data)
@@ -112,7 +112,6 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
 		ParsedTools:     &ToolsConfig{},
-		
 	}
 
 	var yaml strings.Builder
@@ -123,4 +122,3 @@ func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 	assert.Contains(t, result, "Execute GitHub Copilot CLI",
 		"execution step should still be present when no config steps are present")
 }
-

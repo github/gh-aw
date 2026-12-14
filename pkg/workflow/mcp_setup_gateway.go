@@ -59,11 +59,13 @@ func generateMCPGatewaySetupWithPins(yaml *strings.Builder, tools map[string]any
 	}
 	ensureDefaultMCPGatewayConfig(workflowData)
 	mcpEnvVars := collectMCPEnvironmentVariables(tools, mcpTools, workflowData, hasAgenticWorkflows)
-	if err:=writeGatewayBootstrap(yaml,workflowData.engineSettings(),workflowData,engine,tools,mcpTools,mcpEnvVars,safeOutputsInputEnvVars,pins);err!=nil{return err}
+	if err := writeGatewayBootstrap(yaml, workflowData.engineSettings(), workflowData, engine, tools, mcpTools, mcpEnvVars, safeOutputsInputEnvVars, pins); err != nil {
+		return err
+	}
 	return renderEngineMCPConfigWithPins(engine, yaml, tools, mcpTools, workflowData, pins)
 }
 
-func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun,workflowData *WorkflowData,engine CodingAgentEngine, tools map[string]any,mcpTools []string,mcpEnvVars,safeOutputsInputEnvVars map[string]string,pins actionPinServices)error{
+func writeGatewayBootstrap(yaml *strings.Builder, run *EngineRun, workflowData *WorkflowData, engine CodingAgentEngine, tools map[string]any, mcpTools []string, mcpEnvVars, safeOutputsInputEnvVars map[string]string, pins actionPinServices) error {
 	yaml.WriteString("      - name: Start MCP Gateway\n")
 	yaml.WriteString("        id: start-mcp-gateway\n")
 	gatewayConfig := run.Slices.Sandbox.MCP
@@ -221,7 +223,7 @@ func isReservedMCPGatewayEnvVar(name string) bool {
 }
 
 func resolveMCPGatewayValues(input engineInput, gatewayConfig *sandbox.MCPConfig) (int, string, string, string, int) {
-workflowData:=engineSettings(input)
+	workflowData := engineSettings(input)
 	port := gatewayConfig.Port
 	if port == 0 {
 		port = int(DefaultMCPGatewayPort)
@@ -453,6 +455,10 @@ type buildMCPGatewayContainerCommandOptions struct {
 func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions) string { //nolint:largefunc // Existing docker command assembly keeps flag ordering stable.
 	engine := opts.engine
 	workflowData := opts.workflowData
+	run := opts.run
+	if run == nil {
+		run = workflowData.engineSettings()
+	}
 	gatewayConfig := opts.gatewayConfig
 	mcpEnvVars := opts.mcpEnvVars
 	payloadDir := opts.payloadDir
@@ -466,16 +472,16 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	if gatewayConfig.Version != "" {
 		containerImage += ":" + gatewayConfig.Version
 	} else {
-		containerImage += ":" + effectiveMCPGatewayVersion(workflowData)
+		containerImage += ":" + effectiveMCPGatewayVersion(run)
 	}
-	containerImage = resolveContainerImageWithPins(containerImage, opts.run, opts.actionPins)
+	containerImage = resolveContainerImageWithPins(containerImage, run, opts.actionPins)
 	var containerCmd strings.Builder
 	// Pre-size the builder to avoid reallocations. The base flags from
 	// appendMCPGatewayBaseEnvFlags alone write ~2KB of -e flags; allocating
 	// 2048 bytes upfront covers the common case without overcommitting.
 	containerCmd.Grow(2048)
 	containerCmd.WriteString("docker run -i --rm")
-	if isAWFNetworkIsolationEnabled(workflowData) {
+	if isAWFNetworkIsolationEnabled(run) {
 		containerCmd.WriteString(" --network bridge")
 		// Publish the gateway port to the host so host-side clients (e.g. Gemini CLI)
 		// can reach the gateway at localhost:${MCP_GATEWAY_PORT}.
@@ -512,7 +518,7 @@ func buildMCPGatewayContainerCommand(opts buildMCPGatewayContainerCommandOptions
 	if enclavesEnabled(workflowData) {
 		containerCmd.WriteString(" --label " + enclaveMCPGatewayRunLabel + "=${AWF_ENCLAVE_MCP_GATEWAY_IDENTITY}")
 	}
-	if !isAWFNetworkIsolationEnabled(workflowData) {
+	if !isAWFNetworkIsolationEnabled(run) {
 		containerCmd.WriteString(" --add-host host.docker.internal:127.0.0.1")
 	} else if shouldRewriteLocalhostToDocker(workflowData) {
 		// In bridge (network-isolation) mode the container's loopback differs from the

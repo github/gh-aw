@@ -370,7 +370,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.Contains(t, analysisSteps, "yaml-language-server@1.15.0")
 	require.NotContains(t, analysisSteps, "yaml-language-server@1.16.0")
 	require.NotContains(t, analysisSteps, "pyright")
-	data.EngineConfig = &EngineConfig{ID:"codex"}
+	data.EngineConfig = &EngineConfig{ID: "codex"}
 	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "set tools.lsp.agent: false")
 }
 

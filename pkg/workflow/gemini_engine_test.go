@@ -122,8 +122,10 @@ func TestGeminiEngineInstallation(t *testing.T) {
 			EngineConfig: &EngineConfig{},
 		}
 
-		steps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
-		assert.Equal(t, string(constants.DefaultGeminiVersion), workflowData.EngineConfig.Version)
+		run := NewMainEngineRun(workflowData)
+		steps := engine.GetInstallationSteps(run)
+		assert.Equal(t, string(constants.DefaultGeminiVersion), run.EngineConfig.Version)
+		assert.Empty(t, workflowData.EngineConfig.Version)
 		assert.Contains(t, stepsToString(steps), "npm install -g @google/gemini-cli@"+string(constants.DefaultGeminiVersion))
 	})
 
@@ -857,12 +859,9 @@ func TestGeminiEngineWithoutVersion(t *testing.T) {
 		EngineConfig: &EngineConfig{},
 	}
 
-	installSteps := engine.GetInstallationSteps(NewMainEngineRun(workflowData))
-
-	// EngineConfig.Version must be normalized to the default version.
-	if workflowData.EngineConfig.Version != string(constants.DefaultGeminiVersion) {
-		t.Fatalf("Expected engine config version to be normalized to default Gemini version %q, got: %q", constants.DefaultGeminiVersion, workflowData.EngineConfig.Version)
-	}
+	run := NewMainEngineRun(workflowData)
+	installSteps := engine.GetInstallationSteps(run)
+	require.Equal(t, string(constants.DefaultGeminiVersion), run.EngineConfig.Version)
 
 	var installStep string
 	for _, step := range installSteps {

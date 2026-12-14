@@ -372,7 +372,7 @@ func TestTokenBrokerDetectionInheritance(t *testing.T) {
 				},
 			},
 			EngineConfig: &EngineConfig{ID: "claude"},
-		}, "copilot",actionPinServices{})
+		}, "copilot", actionPinServices{})
 		assert.Equal(t, enabled, detection.Slices.TokenBroker.Enabled())
 		assert.Equal(t, enabled, detection.Slices.TokenBroker.CopilotRequest)
 		assert.Equal(t, enabled, detection.Slices.TokenBroker.CopilotTask)

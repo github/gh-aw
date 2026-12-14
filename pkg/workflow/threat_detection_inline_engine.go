@@ -37,7 +37,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	}
 
 	pins := c.pinServices()
-	threatDetectionData := c.newDetectionEngineRun(data,engine,inlineDetection)
+	threatDetectionData := c.newDetectionEngineRun(data, engine, inlineDetection)
 
 	var steps []string
 
@@ -201,15 +201,21 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 
 // Inline Codex needs the proxy bootstrap, but never any agent MCP servers.
 func (c *Compiler) generateDetectorCodexSetup(yaml *strings.Builder, codex *CodexEngine, run *EngineRun, inventory *WorkflowData) error {
-	pins:=c.pinServices()
+	pins := c.pinServices()
 	run.Slices.Sandbox = sandboxWithGatewayDefaults(run)
-	images:=collectRunDockerImages(nil,run,inventory,c.actionMode,pins)
-	generateDownloadDockerImagesStep(yaml,images,string(run.Slices.WorkflowPolicy.DockerImagePullPolicy))
-	step,err:=codex.renderConfigurationStep(run,nil,false)
-	if err!=nil{return err}
-	for _,line:=range step{yaml.WriteString(line+"\n")}
-	env:=map[string]string{"CODEX_HOME":codexHome(run)}
-	applyOptionalEngineToolTimeouts(env,run)
-	if err:=writeGatewayBootstrap(yaml,run,nil,codex,nil,nil,env,nil,pins);err!=nil{return err}
-	return renderCodexGatewayConfig(yaml,nil,nil,nil,gatewayRuntimeConfig(run,nil),pins)
+	images := collectRunDockerImages(nil, run, inventory, c.actionMode, pins)
+	generateDownloadDockerImagesStep(yaml, images, string(run.Slices.WorkflowPolicy.DockerImagePullPolicy))
+	step, err := codex.renderConfigurationStep(run, nil, false)
+	if err != nil {
+		return err
+	}
+	for _, line := range step {
+		yaml.WriteString(line + "\n")
+	}
+	env := map[string]string{"CODEX_HOME": codexHome(run)}
+	applyOptionalEngineToolTimeouts(env, run)
+	if err := writeGatewayBootstrap(yaml, run, nil, codex, nil, nil, env, nil, pins); err != nil {
+		return err
+	}
+	return renderCodexGatewayConfig(yaml, nil, nil, nil, gatewayRuntimeConfig(run, nil), pins)
 }

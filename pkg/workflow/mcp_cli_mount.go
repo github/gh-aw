@@ -3,6 +3,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -96,7 +97,7 @@ func getMCPCLIServerNames(input engineInput) []string {
 		}
 	}
 
-	visible := data.Tools
+	visible := input.engineVisibleTools()
 	// User-facing MCP servers require cli-proxy: true.
 	if tools.CLIProxy {
 		mcpCLIMountLog.Print("cli-proxy enabled, collecting user-facing CLI server names")
@@ -195,7 +196,7 @@ func getMCPCLIServerNames(input engineInput) []string {
 	return servers
 }
 
-func mountedCLICommands(data *EngineRun, tools map[string]any) []string {
+func mountedCLICommands(data engineInput, tools map[string]any) []string {
 	commands := getMCPCLIServerNames(data)
 	for i := range commands {
 		commands[i] += ":*"
@@ -223,13 +224,15 @@ func withMountedCLIShellCommandsInRestrictedBash(input engineInput) map[string]a
 	if workflowData == nil {
 		return nil
 	}
-	tools := workflowData.Tools
+	tools := input.engineVisibleTools()
 	bashCommands := restrictedBashCommands(tools)
 	if len(bashCommands) == 0 {
 		return tools
 	}
 
-	for _, command := range mountedCLICommands(workflowData, tools) {
+	tools = maps.Clone(tools)
+	bashCommands = slices.Clone(bashCommands)
+	for _, command := range mountedCLICommands(input, tools) {
 		if !slices.Contains(bashCommands, any(command)) {
 			bashCommands = append(bashCommands, command)
 		}
@@ -249,7 +252,7 @@ func getMCPCLIExcludeFromAgentConfig(input engineInput) []string {
 	if data == nil || !data.effectiveTools().CLIProxy {
 		return nil
 	}
-	return getMCPCLIServerNames(data)
+	return getMCPCLIServerNames(input)
 }
 
 // generateMCPCLIMountStep generates the "Mount MCP servers as CLIs" workflow step.
@@ -290,9 +293,7 @@ func (c *Compiler) generateMCPCLIMountStep(yaml *strings.Builder, data *Workflow
 // Returns an empty string if no MCP CLIs are configured, so callers can safely
 // chain it with && without introducing empty commands.
 func GetMCPCLIPathSetup(input engineInput) string {
-	data := engineSettings(input)
-
-	if getMCPCLIServerNames(data) == nil {
+	if getMCPCLIServerNames(input) == nil {
 		return ""
 	}
 	return `export PATH="${RUNNER_TEMP}/gh-aw/mcp-cli/bin:$PATH"`

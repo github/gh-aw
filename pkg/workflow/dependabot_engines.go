@@ -33,7 +33,7 @@ func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*EngineR
 		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
 			visit(bundledDetectorSetup(data, engineID))
 		} else {
-			visit(newDetectorSetup(data,engineID,inlineDetection,c.pinServices()))
+			visit(newDetectorSetup(data, engineID, inlineDetection, c.pinServices()))
 		}
 	}
 }
@@ -54,7 +54,7 @@ func (c *Compiler) manifestDetectionEngineID(data *WorkflowData) string {
 }
 
 func (c *Compiler) resolveManifestEngine(input engineInput) (string, *EngineDefinition) {
-data:=engineSettings(input)
+	data := engineSettings(input)
 	engineID := ResolveEngineID(data)
 	if engineID == "" {
 		return "", nil

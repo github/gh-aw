@@ -103,7 +103,7 @@ func (e *GeminiEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 		SecretNames: []string{"GEMINI_API_KEY"},
 		EngineName:  "Gemini CLI",
 		DocsURL:     "https://geminicli.com/docs/get-started/authentication/",
-		Skip:        func(w *WorkflowData)bool{return isGeminiVertexWIF(w.engineSettings())},
+		Skip:        func(w *WorkflowData) bool { return isGeminiVertexWIF(w.engineSettings()) },
 	})
 }
 

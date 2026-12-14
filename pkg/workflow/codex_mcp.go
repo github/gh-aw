@@ -23,7 +23,7 @@ func (e *CodexEngine) RenderMCPConfig(yaml *strings.Builder, tools map[string]an
 }
 
 func (e *CodexEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, pins actionPinServices) error {
-	return renderCodexGatewayConfig(yaml,tools,mcpTools,workflowData,buildMCPGatewayConfig(workflowData),pins)
+	return renderCodexGatewayConfig(yaml, tools, mcpTools, workflowData, buildMCPGatewayConfig(workflowData), pins)
 }
 
 func renderCodexGatewayConfig(yaml *strings.Builder, tools map[string]any, mcpTools []string, workflowData *WorkflowData, gateway *MCPGatewayRuntimeConfig, pins actionPinServices) error {
@@ -34,10 +34,10 @@ func renderCodexGatewayConfig(yaml *strings.Builder, tools map[string]any, mcpTo
 	yaml.WriteString(codexRunBlockIndent + "export GH_AW_CODEX_CONFIG=\"${RUNNER_TEMP}/gh-aw/mcp-config/codex-config.json\"\n")
 	yaml.WriteString(codexRunBlockIndent + "\n")
 	yaml.WriteString(codexRunBlockIndent + "# Generate JSON config for MCP gateway\n")
-	createRenderer:=buildMCPRendererFactory(workflowData,"json",false,false,pins)
-	if err := RenderJSONMCPConfig(yaml,tools,mcpTools,workflowData, JSONMCPConfigOptions{
-		ConfigPath:constants.ShellMcpServersJsonPath, GatewayConfig:gateway,
-		Renderers:buildStandardJSONMCPRenderers(workflowData,createRenderer, func(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
+	createRenderer := buildMCPRendererFactory(workflowData, "json", false, false, pins)
+	if err := RenderJSONMCPConfig(yaml, tools, mcpTools, workflowData, JSONMCPConfigOptions{
+		ConfigPath: constants.ShellMcpServersJsonPath, GatewayConfig: gateway,
+		Renderers: buildStandardJSONMCPRenderers(workflowData, createRenderer, func(yaml *strings.Builder, toolName string, toolConfig map[string]any, isLast bool) error {
 			return NewCodexEngine().renderCodexJSONMCPConfigWithContext(yaml, toolName, toolConfig, isLast, workflowData)
 		}),
 	}); err != nil {

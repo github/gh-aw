@@ -76,7 +76,7 @@ func tokenBrokerRequestEnabled(input engineInput) bool {
 }
 
 func usesTokenBrokerTasks(input engineInput) bool {
-data:=engineSettings(input)
+	data := engineSettings(input)
 	if data == nil || !data.Slices.TokenBroker.CopilotTask || data.SafeOutputs == nil {
 		return false
 	}

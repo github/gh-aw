@@ -40,6 +40,9 @@ func TestDefaultCopilotReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 			Name: "default-release-pins", EngineConfig: config,
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
+		if config == nil {
+			data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot"}
+		}
 		compiler := NewCompiler()
 		var main strings.Builder
 		for _, step := range NewCopilotEngine().GetInstallationSteps(NewMainEngineRun(data)) {

@@ -22,8 +22,12 @@ func testRun(phase string, data *WorkflowData) *EngineRun {
 }
 
 func testRunPhase(detection, evals bool) string {
-	if detection {return runPhaseDetection}
-	if evals {return runPhaseEvals}
+	if detection {
+		return runPhaseDetection
+	}
+	if evals {
+		return runPhaseEvals
+	}
 	return runPhaseAgent
 }
 
@@ -45,7 +49,7 @@ func TestResolveEngineID(t *testing.T) {
 			},
 			want: "copilot",
 		},
-		
+
 		{
 			name:         "empty when unavailable",
 			workflowData: &WorkflowData{},

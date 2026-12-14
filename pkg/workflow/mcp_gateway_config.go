@@ -68,7 +68,7 @@ func defaultMCPGatewayVersionForWorkflow(workflowData engineInput) string {
 }
 
 func effectiveMCPGatewayVersion(input engineInput) string {
-workflowData:=engineSettings(input)
+	workflowData := engineSettings(input)
 	if workflowData != nil &&
 		workflowData.Slices.Sandbox.MCP != nil &&
 		workflowData.Slices.Sandbox.MCP.Version != "" {

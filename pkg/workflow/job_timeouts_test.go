@@ -462,7 +462,7 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			wantStepTimeout: "62",
 			wantJobTimeout:  "72",
 		},
-		
+
 		{
 			name:            "expression timeout passes through unchanged",
 			timeout:         "timeout-minutes: ${{ inputs.timeout }}",
@@ -491,11 +491,11 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 	}
 }
 
-func TestDetectionStepTimeoutWithoutHeadroom(t *testing.T){
- run:=newDetectionBase(&WorkflowData{},"copilot",actionPinServices{})
- assert.Equal(t,"10",resolveStepTimeoutValue(run))
- assert.Zero(t,awfEnforcedAgentTimeoutMinutes(run))
- assert.Equal(t,"10",resolveExecutionStepTimeoutValue(run))
+func TestDetectionStepTimeoutWithoutHeadroom(t *testing.T) {
+	run := newDetectionBase(&WorkflowData{}, "copilot", actionPinServices{})
+	assert.Equal(t, "10", resolveStepTimeoutValue(run))
+	assert.Zero(t, awfEnforcedAgentTimeoutMinutes(run))
+	assert.Equal(t, "10", resolveExecutionStepTimeoutValue(run))
 }
 func TestCompileWorkflow_AWFStepTimeoutHeadroomOrdering(t *testing.T) {
 	tests := []struct {

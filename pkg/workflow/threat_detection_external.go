@@ -628,7 +628,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 		return []string{fmt.Sprintf("      # Failed to resolve detection engine %q: %v\n", engineID, err)}
 	}
 
-	threatDetectionData := c.newDetectionEngineRun(data,engine,bundledDetection)
+	threatDetectionData := c.newDetectionEngineRun(data, engine, bundledDetection)
 	imported, importedHarness := engine.(*BehaviorDefinedEngine)
 	importedHarness = importedHarness && !isThreatDetectionCapableEngineID(engineID)
 	if importedHarness {

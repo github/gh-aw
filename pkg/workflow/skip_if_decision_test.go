@@ -287,10 +287,12 @@ func TestSkipIfDecisionDeclarativeExecution(t *testing.T) {
 					} else if phase != "absent" {
 						data.Slices.SkipIfDecision = skipifdecision.Config{Questions: []string{"Is @context/task.md complete?"}}
 					}
-					run:=testRun(phase,data)
+					run := testRun(phase, data)
 					steps := engine.GetExecutionSteps(run, "/tmp/test.log")
 					if durable {
-						if phase==runPhaseDetection || phase==runPhaseEvals {data.Slices.SkipIfDecision=skipifdecision.Config{}}
+						if phase == runPhaseDetection || phase == runPhaseEvals {
+							data.Slices.SkipIfDecision = skipifdecision.Config{}
+						}
 						data.EngineConfig.Durable = &DurableConfig{RetentionDays: 7}
 						plan, err := engine.GetDurableExecutionPlan(data, "/tmp/test.log")
 						require.NoError(t, err)

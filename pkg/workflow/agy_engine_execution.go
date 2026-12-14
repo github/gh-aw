@@ -1,8 +1,8 @@
 package workflow
 
 import (
-"maps"
 	"fmt"
+	"maps"
 	"path"
 
 	"github.com/github/gh-aw/pkg/constants"

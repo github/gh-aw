@@ -179,9 +179,9 @@ func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	output, err = cmd.CombinedOutput()
 	require.NoError(t, err)
 	assert.Empty(t, output)
-	for _, phase := range []string{runPhaseDetection,runPhaseEvals} {
+	for _, phase := range []string{runPhaseDetection, runPhaseEvals} {
 		env = map[string]string{}
-		addCliProxyGHTokenToEnv(env, testRun(phase,data))
+		addCliProxyGHTokenToEnv(env, testRun(phase, data))
 		assert.NotContains(t, env, "GH_TOKEN")
 	}
 }

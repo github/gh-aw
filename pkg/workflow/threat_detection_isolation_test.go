@@ -1184,7 +1184,7 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
 	detectionData := newDetectionBase(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}, "claude", actionPinServices{})
 	detectionData.Tools = cliTools()
-		evalsData := testRun(runPhaseEvals, &WorkflowData{
+	evalsData := testRun(runPhaseEvals, &WorkflowData{
 		EngineConfig: &EngineConfig{ID: "claude"},
 
 		Tools:  cliTools(),

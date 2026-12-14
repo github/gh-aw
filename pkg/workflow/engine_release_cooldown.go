@@ -54,14 +54,14 @@ func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPa
 	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		id := c.getThreatDetectionEngineID(data)
-		detector := newDetectorSetup(data,id,inlineDetection,c.pinServices())
+		detector := newDetectorSetup(data, id, inlineDetection, c.pinServices())
 		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
 			detector = bundledDetectorSetup(data, id)
 		}
 		if ResolveEngineID(data) == id {
 			detector.engineDefinition = data.engineDefinition
 		}
-		if err := c.validateRunReleaseCooldown(detector, markdownPath,data.stringSource); err != nil {
+		if err := c.validateRunReleaseCooldown(detector, markdownPath, data.stringSource); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}
 	}
@@ -76,7 +76,7 @@ type engineReleaseTarget struct {
 }
 
 func (c *Compiler) engineReleaseTarget(input engineInput) (engineReleaseTarget, bool) {
-data:=engineSettings(input)
+	data := engineSettings(input)
 	id := ResolveEngineID(data)
 	def := data.engineDefinition
 	if def == nil && c.engineCatalog != nil {
@@ -148,10 +148,10 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if data == nil {
 		return nil
 	}
-	return c.validateRunReleaseCooldown(data.engineSettings(),markdownPath,data.stringSource)
+	return c.validateRunReleaseCooldown(data.engineSettings(), markdownPath, data.stringSource)
 }
-func (c *Compiler) validateRunReleaseCooldown(data *EngineRun,markdownPath string,offline bool) error{
-days := resolveEngineCooldownDays(data)
+func (c *Compiler) validateRunReleaseCooldown(data *EngineRun, markdownPath string, offline bool) error {
+	days := resolveEngineCooldownDays(data)
 	if days == 0 || (data.EngineConfig != nil && data.EngineConfig.Command != "") {
 		return nil
 	}

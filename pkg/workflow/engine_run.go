@@ -26,146 +26,165 @@ import (
 // run rather than inheriting the main agent's tools, mounts or retry policy.
 type EngineRun struct {
 	phase                          string
-	Name string
-	WorkflowID string
-	EngineConfig *EngineConfig
-	engineDefinition *EngineDefinition
+	Name                           string
+	WorkflowID                     string
+	EngineConfig                   *EngineConfig
+	engineDefinition               *EngineDefinition
 	Model                          string
 	PromptPath                     string
-	Slices engineRunSlices
-	Env string
-	Tools map[string]any
-	ParsedTools *Tools
-	ExplicitlyDisabledTools map[string]struct{}
-	BashDisabled bool
-	webFetchFallback bool
-	ToolsTimeout string
-	ToolsStartupTimeout string
-	SubAgents []parser.InlineSubAgent
-	Connectors ConnectorState
-	SafeOutputs *SafeOutputsConfig
-	safeOutputEnv map[string]string
-	Permissions *Permissions
-	Triggers TriggerSummary
-	TimeoutMinutes string
-	Jobs map[string]any
-	RunsOn string
-	Container string
-	ServicePortExpressions string
-	ValidateAWFConfig bool
-	ActionPinMappings map[string]string
-	ActionPinPrefixes map[string]string
-	ActionPinSourceVersions map[string]string
-	StrictMode bool
-	AllowActionRefs bool
-	GHES bool
-	allowedDomains *string
-	ContainerPinMappings map[string]string
-	admissionOutputs bool
-	creditExpression string
-	otlpEnabled bool
-	promptIsolation string
+	Slices                         engineRunSlices
+	Env                            string
+	Tools                          map[string]any
+	ParsedTools                    *Tools
+	ExplicitlyDisabledTools        map[string]struct{}
+	BashDisabled                   bool
+	webFetchFallback               bool
+	ToolsTimeout                   string
+	ToolsStartupTimeout            string
+	SubAgents                      []parser.InlineSubAgent
+	Connectors                     ConnectorState
+	SafeOutputs                    *SafeOutputsConfig
+	safeOutputEnv                  map[string]string
+	Permissions                    *Permissions
+	Triggers                       TriggerSummary
+	TimeoutMinutes                 string
+	Jobs                           map[string]any
+	RunsOn                         string
+	Container                      string
+	ServicePortExpressions         string
+	ValidateAWFConfig              bool
+	ActionPinMappings              map[string]string
+	ActionPinPrefixes              map[string]string
+	ActionPinSourceVersions        map[string]string
+	StrictMode                     bool
+	AllowActionRefs                bool
+	GHES                           bool
+	allowedDomains                 *string
+	ContainerPinMappings           map[string]string
+	admissionOutputs               bool
+	creditExpression               string
+	otlpEnabled                    bool
+	promptIsolation                string
 	SkipQuestions                  []string
 	codexDetectorAWFSandbox        bool
 	hostPublishesDetectorCandidate bool
 }
 
 type engineRunSlices struct {
-	ModelPolicy modelpolicy.Resolved
-	Network NetworkPermissions
-	Sandbox SandboxConfig
-	Budgets budgets.Config
-	Enclaves enclaves.Config
-	ExcludedEnv excludedenv.Config
-	Experiments experiments.Config
-	LSP lsp.Resolved
-	MCPScripts mcpscripts.Config
-	Memory memory.Config
-	Plugins plugins.Config
-	Runner runner.Config
-	Runtimes runtimes.Resolved
-	TokenBroker tokenbroker.Resolved
+	ModelPolicy    modelpolicy.Resolved
+	Network        NetworkPermissions
+	Sandbox        SandboxConfig
+	Budgets        budgets.Config
+	Enclaves       enclaves.Config
+	ExcludedEnv    excludedenv.Config
+	Experiments    experiments.Config
+	LSP            lsp.Resolved
+	MCPScripts     mcpscripts.Config
+	Memory         memory.Config
+	Plugins        plugins.Config
+	Runner         runner.Config
+	Runtimes       runtimes.Resolved
+	TokenBroker    tokenbroker.Resolved
 	WorkflowPolicy workflowpolicy.Resolved
-	WorkQueue workqueueslice.Resolved
+	WorkQueue      workqueueslice.Resolved
 }
 
 // Shared policy checks run during workflow validation as well as rendering.
 // Renderers take only the concrete run, never the source workflow.
-type engineInput interface { engineSettings() *EngineRun }
+type engineInput interface {
+	engineSettings() *EngineRun
+	engineVisibleTools() map[string]any
+}
 
 func engineSettings(input engineInput) *EngineRun {
-	if input == nil {return nil}
+	if input == nil {
+		return nil
+	}
 	return input.engineSettings()
 }
 
-func (run *EngineRun) engineSettings() *EngineRun {return run}
+func (run *EngineRun) engineSettings() *EngineRun         { return run }
+func (run *EngineRun) engineVisibleTools() map[string]any { return run.Tools }
 
 func (data *WorkflowData) engineSettings() *EngineRun {
-	if data == nil {return nil}
-	s:= &data.Slices
-	run:= &EngineRun{
-		phase: runPhaseAgent, Name:data.Name, WorkflowID:data.WorkflowID,
-		EngineConfig:data.EngineConfig, engineDefinition:data.engineDefinition, Model:data.Model,
-		PromptPath:constants.AwPromptsFile, Env:data.Env,
-		Tools:data.Tools, ParsedTools:data.ParsedTools, ExplicitlyDisabledTools:data.ExplicitlyDisabledTools,
-		BashDisabled:data.BashDisabled, webFetchFallback:data.webFetchFallback,
-		ToolsTimeout:data.ToolsTimeout, ToolsStartupTimeout:data.ToolsStartupTimeout,
-		SubAgents:data.SubAgents, Connectors:data.Connectors, SafeOutputs:data.SafeOutputs,
-		Permissions:data.Permissions, Triggers:data.Triggers, TimeoutMinutes:data.TimeoutMinutes,
-		Jobs:data.Jobs, RunsOn:data.RunsOn, Container:data.Container, ServicePortExpressions:data.ServicePortExpressions,
-		ValidateAWFConfig:data.ValidateAWFConfig, ActionPinMappings:data.ActionPinMappings, ContainerPinMappings:data.ContainerPinMappings,
-		StrictMode:data.StrictMode,AllowActionRefs:data.AllowActionRefs,GHES:data.GHES,
-		ActionPinPrefixes:data.ActionPinPrefixes, ActionPinSourceVersions:data.ActionPinSourceVersions,
-		SkipQuestions:s.SkipIfDecision.Questions, admissionOutputs:admissionBudgetOutputsEnabled(data),
-		Slices:engineRunSlices{
-			ModelPolicy:s.ModelPolicy, Network:s.Network, Sandbox:s.Sandbox, Budgets:s.Budgets,
-			Enclaves:s.Enclaves, ExcludedEnv:s.ExcludedEnv, Experiments:s.Experiments, LSP:s.LSP,
-			MCPScripts:s.MCPScripts, Memory:s.Memory, Plugins:s.Plugins, Runner:s.Runner,
-			Runtimes:s.Runtimes, TokenBroker:s.TokenBroker, WorkflowPolicy:s.WorkflowPolicy, WorkQueue:s.WorkQueue,
+	if data == nil {
+		return nil
+	}
+	s := &data.Slices
+	run := &EngineRun{
+		phase: runPhaseAgent, Name: data.Name, WorkflowID: data.WorkflowID,
+		EngineConfig: data.EngineConfig, engineDefinition: data.engineDefinition, Model: data.Model,
+		PromptPath: constants.AwPromptsFile, Env: data.Env,
+		Tools: data.Tools, ParsedTools: data.ParsedTools, ExplicitlyDisabledTools: data.ExplicitlyDisabledTools,
+		BashDisabled: data.BashDisabled, webFetchFallback: data.webFetchFallback,
+		ToolsTimeout: data.ToolsTimeout, ToolsStartupTimeout: data.ToolsStartupTimeout,
+		SubAgents: data.SubAgents, Connectors: data.Connectors, SafeOutputs: data.SafeOutputs,
+		Permissions: data.Permissions, Triggers: data.Triggers, TimeoutMinutes: data.TimeoutMinutes,
+		Jobs: data.Jobs, RunsOn: data.RunsOn, Container: data.Container, ServicePortExpressions: data.ServicePortExpressions,
+		ValidateAWFConfig: data.ValidateAWFConfig, ActionPinMappings: data.ActionPinMappings, ContainerPinMappings: data.ContainerPinMappings,
+		StrictMode: data.StrictMode, AllowActionRefs: data.AllowActionRefs, GHES: data.GHES,
+		ActionPinPrefixes: data.ActionPinPrefixes, ActionPinSourceVersions: data.ActionPinSourceVersions,
+		SkipQuestions: s.SkipIfDecision.Questions, admissionOutputs: admissionBudgetOutputsEnabled(data),
+		Slices: engineRunSlices{
+			ModelPolicy: s.ModelPolicy, Network: s.Network, Sandbox: s.Sandbox, Budgets: s.Budgets,
+			Enclaves: s.Enclaves, ExcludedEnv: s.ExcludedEnv, Experiments: s.Experiments, LSP: s.LSP,
+			MCPScripts: s.MCPScripts, Memory: s.Memory, Plugins: s.Plugins, Runner: s.Runner,
+			Runtimes: s.Runtimes, TokenBroker: s.TokenBroker, WorkflowPolicy: s.WorkflowPolicy, WorkQueue: s.WorkQueue,
 		},
 	}
-	run.Slices.ModelPolicy.AdaptiveRouting=adaptiveRoutingActive(data)
-	if data.DryRun && s.Budgets.MaxAICredits.IsExpression(){run.creditExpression=s.Budgets.MaxAICredits.Expression}
+	run.Slices.ModelPolicy.AdaptiveRouting = adaptiveRoutingActive(data)
+	if data.DryRun && s.Budgets.MaxAICredits.IsExpression() {
+		run.creditExpression = s.Budgets.MaxAICredits.Expression
+	}
 	return run
 }
 
 // NewMainEngineRun projects execution grants after tool defaults and MCP setup.
 func NewMainEngineRun(data *WorkflowData) *EngineRun {
-	return newMainEngineRun(data,actionPinServices{})
+	return newMainEngineRun(data, actionPinServices{})
 }
 
-func newMainEngineRun(data *WorkflowData,pins actionPinServices) *EngineRun {
-	run:=data.engineSettings()
-	if run==nil{return nil}
-	run.Tools=data.engineVisibleTools()
-	if pins.allowedDomains!=nil {
-		if domains,ok:=pins.allowedDomains(data);ok {run.allowedDomains=&domains}
+func newMainEngineRun(data *WorkflowData, pins actionPinServices) *EngineRun {
+	run := data.engineSettings()
+	if run == nil {
+		return nil
 	}
-	run.Slices.Network=data.Slices.Network.Clone()
-	run.Slices.Sandbox=data.Slices.Sandbox.Clone()
-	run.SkipQuestions=slices.Clone(run.SkipQuestions)
-	run.otlpEnabled=isOTLPEnabled(data)
-	run.promptIsolation=systemPromptIsolation(data)
-	if data.SafeOutputs!=nil{
-		run.safeOutputEnv=map[string]string{}
-		applySafeOutputEnvToMap(run.safeOutputEnv,data)
+	run.Tools = data.engineVisibleTools()
+	run.ParsedTools = data.effectiveTools()
+	if pins.allowedDomains != nil {
+		if domains, ok := pins.allowedDomains(data); ok {
+			run.allowedDomains = &domains
+		}
+	}
+	run.Slices.Network = data.Slices.Network.Clone()
+	run.Slices.Sandbox = data.Slices.Sandbox.Clone()
+	run.SkipQuestions = slices.Clone(run.SkipQuestions)
+	run.otlpEnabled = isOTLPEnabled(data)
+	run.promptIsolation = systemPromptIsolation(data)
+	if data.SafeOutputs != nil {
+		run.safeOutputEnv = map[string]string{}
+		applySafeOutputEnvToMap(run.safeOutputEnv, data)
 	}
 
-	if data.EngineConfig!=nil{
-		cfg:=*data.EngineConfig
-		cfg.Env=maps.Clone(cfg.Env)
-		run.EngineConfig=&cfg
+	if data.EngineConfig != nil {
+		cfg := *data.EngineConfig
+		cfg.Env = maps.Clone(cfg.Env)
+		run.EngineConfig = &cfg
 	}
 	return run
 }
 
-func (run *EngineRun) cachedAllowedDomains()(string,bool){
-	if run==nil || run.allowedDomains==nil{return "",false}
-	return *run.allowedDomains,true
+func (run *EngineRun) cachedAllowedDomains() (string, bool) {
+	if run == nil || run.allowedDomains == nil {
+		return "", false
+	}
+	return *run.allowedDomains, true
 }
 
 func (run *EngineRun) effectiveTools() *Tools {
-	if run.ParsedTools!=nil{return run.ParsedTools}
+	if run.ParsedTools != nil {
+		return run.ParsedTools
+	}
 	return NewTools(run.Tools)
 }
 
@@ -216,8 +235,12 @@ func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentE
 }
 
 func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *EngineRun {
-	if id=="" {id=ResolveEngineID(data)}
-	if id=="" {id="claude"}
+	if id == "" {
+		id = ResolveEngineID(data)
+	}
+	if id == "" {
+		id = "claude"
+	}
 	agent := &AgentSandboxConfig{
 		Type:            SandboxTypeAWF,
 		ChecksumsSHA256: getAWFChecksumsSHA256(data),
@@ -226,14 +249,14 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	}
 	delete(agent.Images, awfImageRoleRouter)
 	run := &EngineRun{
-		phase:    runPhaseDetection,
-		EngineConfig: &EngineConfig{ID:id},
-		Jobs:data.Jobs,Permissions:data.Permissions, TimeoutMinutes:"timeout-minutes: "+resolveDetectionJobTimeoutValue(data),
-		ContainerPinMappings:maps.Clone(data.ContainerPinMappings),admissionOutputs:admissionBudgetOutputsEnabled(data),
-		Slices:engineRunSlices{
-		Sandbox:  SandboxConfig{Agent: agent},
-		Network:  NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
-		WorkflowPolicy:data.Slices.WorkflowPolicy, TokenBroker:data.Slices.TokenBroker, Runner:data.Slices.Runner,
+		phase:        runPhaseDetection,
+		EngineConfig: &EngineConfig{ID: id},
+		Jobs:         data.Jobs, Permissions: data.Permissions, TimeoutMinutes: "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
+		ContainerPinMappings: maps.Clone(data.ContainerPinMappings), admissionOutputs: admissionBudgetOutputsEnabled(data),
+		Slices: engineRunSlices{
+			Sandbox:        SandboxConfig{Agent: agent},
+			Network:        NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
+			WorkflowPolicy: data.Slices.WorkflowPolicy, TokenBroker: data.Slices.TokenBroker, Runner: data.Slices.Runner,
 		},
 	}
 	if fw := run.Slices.Network.Firewall; fw != nil {
@@ -253,7 +276,9 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *En
 	if isOTLPEnabled(data) {
 		run.Slices.ExcludedEnv = run.Slices.ExcludedEnv.Append(otlpSandboxExcludedEnvVarNames...)
 	}
-	if len(agent.Images)==0 {agent.Images=buildThreatDetectionContainerImagesWithPins(run,pins)}
+	if len(agent.Images) == 0 {
+		agent.Images = buildThreatDetectionContainerImagesWithPins(run, pins)
+	}
 	return run
 }
 
@@ -267,11 +292,11 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 		config.HarnessMaxRetries = "0"
 	}
 	run.Slices.Budgets = buildDetectionBudgets(data)
-	run.Tools = map[string]any{"bash":[]any{"*"}}
+	run.Tools = map[string]any{"bash": []any{"*"}}
 	if path == inlineDetection {
-		retries:=config.HarnessMaxRetries
+		retries := config.HarnessMaxRetries
 		resetDetectionEngineTaskSettings(config)
-		config.HarnessMaxRetries=retries
+		config.HarnessMaxRetries = retries
 		if config.APITarget == "" && data.EngineConfig != nil && ResolveEngineID(data) == id {
 			config.APITarget = data.EngineConfig.APITarget
 		}
@@ -279,16 +304,16 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	}
 
 	if id == "gemini" {
-		run.Tools["edit"]=map[string]any{}
+		run.Tools["edit"] = map[string]any{}
 	}
 	if config.deprecatedMaxTurns != "" {
 		run.Slices.Budgets.MaxTurns = config.deprecatedMaxTurns
 	}
 	applyDetectorProxyLimit(data, &run.Slices.Budgets, id)
-	configureBundledDetector(data,run)
+	configureBundledDetector(data, run)
 	// Gemini's detector-only allowlist includes the two installation bindings.
-	if id=="gemini" && detectorEnv && len(getEngineEnvOverrides(data))==0{
-		config.Env["GH_AW_GEMINI_BASE_CONFIG"]=NewGeminiEngine().geminiBaseConfigJSON(run)
+	if id == "gemini" && detectorEnv && len(getEngineEnvOverrides(data)) == 0 {
+		config.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(run)
 	}
 	return run
 }

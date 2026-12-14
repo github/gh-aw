@@ -24,10 +24,9 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			name := map[detectionPath]string{inlineDetection: "inline", bundledDetection: "bundled"}[path]
 			t.Run(name+"/"+engine.GetID(), func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig:       &EngineConfig{ID: "copilot", Env: map[string]string{"MAIN": "value"}},
-					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Model: "detector-model"}},
-					Tools:              map[string]any{"github": map[string]any{}},
-					ResolvedMCPServers: map[string]any{"private": map[string]any{}},
+					EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{"MAIN": "value"}},
+					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Model: "detector-model"}},
+					Tools:        map[string]any{"github": map[string]any{}, "private": map[string]any{"command": "private-server"}},
 				}
 				data.Slices.Network = NetworkPermissions{
 					Allowed: []string{"agent.example"}, Blocked: []string{"blocked.example"},
@@ -38,6 +37,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				data.Slices.Budgets.MaxTurns = "7"
 				data.Slices.ModelPolicy.Aliases = map[string][]string{"private-model": {"agent-model"}}
 
+				require.Contains(t, NewMainEngineRun(data).Tools, "private")
 				run := c.newDetectionEngineRun(data, engine, path)
 				assert.Equal(t, runPhaseDetection, run.phase)
 				assert.Equal(t, "detector-model", run.Model)
@@ -49,7 +49,7 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 				assert.Equal(t, "v0.29.22", run.Slices.Sandbox.Agent.Version)
 				assert.NotContains(t, run.Slices.Sandbox.Agent.Mounts, "/agent:/agent:rw")
 				assert.Empty(t, run.SkipQuestions)
-				assert.Equal(t, map[string]any{"bash":[]any{"*"}}, run.Tools)
+				assert.Equal(t, map[string]any{"bash": []any{"*"}}, run.Tools)
 				if engine.GetID() == "copilot" {
 					require.Equal(t, []string{"agent-model"}, run.Slices.ModelPolicy.Aliases["private-model"])
 					run.Slices.ModelPolicy.Aliases["private-model"][0] = "changed"
@@ -777,7 +777,7 @@ func TestBuildThreatDetectionWorkflowDataPropagatesModelCosts(t *testing.T) {
 
 	withoutCosts := newDetectionBase(&WorkflowData{
 		EngineConfig: &EngineConfig{ID: "codex"},
-	}, "",actionPinServices{})
+	}, "", actionPinServices{})
 	if got := extractModelCostProviders(withoutCosts); got != nil {
 		t.Fatalf("absent model costs must not become proxy providers: %#v", got)
 	}

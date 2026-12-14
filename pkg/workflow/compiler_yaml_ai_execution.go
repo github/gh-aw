@@ -195,8 +195,8 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 		return
 	}
 
-	pins:=c.pinServices()
-steps := getEngineExecutionStepsWithPins(engine, newMainEngineRun(data,pins), logFile, pins)
+	pins := c.pinServices()
+	steps := getEngineExecutionStepsWithPins(engine, newMainEngineRun(data, pins), logFile, pins)
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil && c.compileState.durableExecutionPlan != nil {
 		steps = c.compileState.durableExecutionPlan.ExecutionSteps
 	}
@@ -796,11 +796,11 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 		return nil, "", fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
 	}
 	for _, step := range configSteps {
-			stepYAML, err := ConvertStepToYAML(step)
-			if err != nil {
-				return nil, "", fmt.Errorf("engine config step could not be rendered to YAML, expected a step with valid fields: %w", err)
-			}
-			yaml.WriteString(stepYAML)
+		stepYAML, err := ConvertStepToYAML(step)
+		if err != nil {
+			return nil, "", fmt.Errorf("engine config step could not be rendered to YAML, expected a step with valid fields: %w", err)
+		}
+		yaml.WriteString(stepYAML)
 	}
 
 	generateModelRoutingConversationStep(yaml, data)
