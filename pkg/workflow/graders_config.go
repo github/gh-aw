@@ -3,8 +3,7 @@ package workflow
 
 import "github.com/github/gh-aw/pkg/workflow/feature/graders"
 
-// Compatibility aliases until 02o switches compiler readers directly onto the
-// graders feature slice.
+// BuiltinGraderMeta exposes the slice's built-in grader metadata to CLI callers.
 type BuiltinGraderMeta = graders.BuiltinMeta
 
 type GraderDefinition = graders.Definition

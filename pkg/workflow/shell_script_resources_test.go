@@ -17,10 +17,10 @@ func TestShellScriptResources(t *testing.T) {
 					"node":  {Script: "return {}"},
 				},
 			},
-		},
-		Graders: &GradersConfig{
-			Graders: map[string]*GraderDefinition{
-				"loops": {ID: "loops"},
+			Graders: GradersConfig{
+				Graders: map[string]*GraderDefinition{
+					"loops": {ID: "loops"},
+				},
 			},
 		},
 	}

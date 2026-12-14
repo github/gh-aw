@@ -187,10 +187,6 @@ func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
 		return fmt.Errorf("invalid graders configuration: %w", err)
 	}
 	ctx.workflowData.Slices.Graders = gradersCfg
-	// Compatibility copy populated for downstream compiler builders until 02o
-	// switches readers directly onto workflowData.Slices.Graders.
-	cfg := gradersCfg
-	ctx.workflowData.Graders = &cfg
 	if err := c.resolvePlugins(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult, ctx.engineSetup.agenticEngine); err != nil {
 		return err
 	}
