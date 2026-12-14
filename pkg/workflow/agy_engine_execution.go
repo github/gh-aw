@@ -46,7 +46,7 @@ func (e *AgyEngine) buildExecutionCommand(workflowData *WorkflowData, logFile, e
 	if cliPath := GetMCPCLIPathSetup(workflowData); cliPath != "" {
 		engineCommand = fmt.Sprintf("%s && %s", cliPath, engineCommand)
 	}
-	allowedDomains := mergeDomainsWithNetworkToolsAndRuntimes(AgyDefaultDomains, &workflowData.Slices.Network, workflowData.Tools, workflowData.Slices.Runtimes.Merged)
+	allowedDomains := mergeDomainsWithNetworkToolsAndRuntimes(AgyDefaultDomains, &workflowData.Slices.Network, workflowData.engineVisibleTools(), workflowData.Slices.Runtimes.Merged)
 	allowedDomains = mergeAPITargetDomains(allowedDomains, explicitGeminiAPITargetHost(workflowData, e.GetID()))
 	return BuildAWFCommand(AWFCommandConfig{
 		EngineName:         e.GetID(),

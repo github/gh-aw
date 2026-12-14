@@ -31,7 +31,7 @@ func TestRepoMemoryLedgerBareYAMLKey(t *testing.T) {
 
 func TestRepoMemoryLedgerMCPSetup(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{"repo-memory": map[string]any{"ledger": map[string]any{}}},
+		Tools: NewTools(map[string]any{"repo-memory": map[string]any{"ledger": map[string]any{}}}),
 		Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
 			ID: "default", Ledger: &RepoMemoryLedgerConfig{},
 		}}}}},
@@ -97,7 +97,7 @@ func TestRepoMemoryLedgerSchema(t *testing.T) {
 
 func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 	data := &WorkflowData{
-		Tools: map[string]any{"repo-memory": map[string]any{}},
+		Tools: NewTools(map[string]any{"repo-memory": map[string]any{}}),
 		Slices: FeatureSlices{Memory: featurememory.Config{Repo: &RepoMemoryConfig{Memories: []RepoMemoryEntry{{
 			ID: "events", Ledger: &RepoMemoryLedgerConfig{
 				Schema: "schemas/events.json", MaxSegmentKB: 1024, MaxRecordKB: 16, MaxPatchKB: 512,
@@ -106,7 +106,7 @@ func TestRepoMemoryLedgerGeneratedMCPAndPrompt(t *testing.T) {
 		}}}}},
 	}
 	assert.Contains(t, data.gatewaySetupServers().names, "ledger")
-	env := collectMCPEnvironmentVariables(data.Tools, data.gatewaySetupServers().names, data, false)
+	env := collectMCPEnvironmentVariables(data.Tools.ToMap(), data.gatewaySetupServers().names, data, false)
 	assert.Equal(t, "/tmp/gh-aw/repo-memory/events", env["GH_AW_MEMORY_DIR"])
 	assert.Equal(t, "schemas/events.json", env["GH_AW_LEDGER_SCHEMA"])
 	assert.Equal(t, "1024", env["GH_AW_LEDGER_MAX_SEGMENT_KB"])

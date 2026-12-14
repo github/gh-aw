@@ -42,8 +42,8 @@ func newMainEngineRun(data *WorkflowData) EngineRun {
 		Network:       data.Slices.Network.Clone(),
 		Sandbox:       data.Slices.Sandbox.Clone(),
 		Budgets:       data.Slices.Budgets,
-		Tools:         data.ParsedTools.GetToolNames(),
-		MCPServers:    slices.Sorted(maps.Keys(data.ResolvedMCPServers)),
+		Tools:         data.Tools.GetToolNames(),
+		MCPServers:    slices.Sorted(maps.Keys(data.effectiveTools().resolvedMCPServers)),
 		Env:           maps.Clone(getEngineEnvOverrides(data)),
 		SkipQuestions: slices.Clone(data.Slices.SkipIfDecision.Questions),
 	}
@@ -193,12 +193,13 @@ func (run *EngineRun) detectionSetupData(data *WorkflowData, pins actionPinServi
 	config.Env = maps.Clone(run.Env)
 	config.HarnessMaxRetries = run.HarnessMaxRetries
 	d.EngineConfig = &config
-	d.Tools = make(map[string]any, len(run.Tools))
+	d.Tools = &ToolsConfig{}
 	for _, tool := range run.Tools {
-		if tool == "bash" {
-			d.Tools[tool] = []any{"*"}
-		} else {
-			d.Tools[tool] = map[string]any{}
+		switch tool {
+		case "bash":
+			d.Tools.Bash = &BashToolConfig{AllowedCommands: []string{"*"}}
+		case "edit":
+			d.Tools.Edit = &EditToolConfig{object: true}
 		}
 	}
 	if run.detectorPath == bundledDetection {

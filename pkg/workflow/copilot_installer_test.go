@@ -156,9 +156,9 @@ func TestCopilotEngineWithWebSearchWithoutPinnedVersionIncludesMinVersion(t *tes
 	workflowData := &WorkflowData{
 		Name:         "test-workflow",
 		EngineConfig: &EngineConfig{},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"web-search": nil,
-		},
+		}),
 	}
 
 	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})
@@ -191,9 +191,9 @@ func TestCopilotEngineWithWebSearchExpressionVersionIncludesMinVersion(t *testin
 		EngineConfig: &EngineConfig{
 			Version: expressionVersion,
 		},
-		Tools: map[string]any{
+		Tools: NewTools(map[string]any{
 			"web-search": nil,
-		},
+		}),
 	}
 
 	steps := engine.getInstallationSteps(workflowData, actionPinServices{compiledVersion: "v0.99.0"})

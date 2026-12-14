@@ -276,7 +276,7 @@ func TestFileBasedLazySystemPromptRejectsUnmanagedExecution(t *testing.T) {
 		"custom command": func(d *WorkflowData) { d.EngineConfig.Command = "custom" },
 		"custom harness": func(d *WorkflowData) { d.EngineConfig.HarnessScript = "custom.cjs" },
 		"custom driver":  func(d *WorkflowData) { d.EngineConfig.Driver = "custom.cjs" },
-		"no file tools":  func(d *WorkflowData) { d.BashDisabled = true },
+		"no file tools":  func(d *WorkflowData) { d.Tools = &ToolsConfig{bashDisabled: true} },
 		"other engine":   func(d *WorkflowData) { d.EngineConfig.ID = "gemini" },
 		"custom mount": func(d *WorkflowData) {
 			d.Slices.Sandbox = SandboxConfig{Agent: &AgentSandboxConfig{Mounts: []string{"/runner:/runner:rw"}}}

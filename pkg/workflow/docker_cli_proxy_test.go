@@ -24,9 +24,9 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 					Version: awfImageTag,
 				},
 			}},
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
-			},
+			}),
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -63,9 +63,9 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 					Version: "v0.25.16", // older than AWFCliProxyMinVersion
 				},
 			}},
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
-			},
+			}),
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)
@@ -87,9 +87,9 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 					Version: customTag,
 				},
 			}},
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
-			},
+			}),
 		}
 
 		images := collectDockerImages(nil, workflowData, ActionModeRelease)

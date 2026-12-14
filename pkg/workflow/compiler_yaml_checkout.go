@@ -117,7 +117,7 @@ func (c *Compiler) generateAppTokenAndDefaultCheckoutSteps(yaml *strings.Builder
 	// This builds the gh-aw CLI and Docker image for use by the agentic-workflows MCP server
 	// Only generate build steps if agentic-workflows tool is enabled
 	if c.actionMode.IsDev() {
-		if _, hasAgenticWorkflows := data.Tools["agentic-workflows"]; hasAgenticWorkflows {
+		if data.Tools.HasTool("agentic-workflows") {
 			compilerYamlLog.Printf("Generating CLI build steps for dev mode (agentic-workflows tool enabled)")
 			c.generateDevModeCLIBuildSteps(yaml)
 		} else {

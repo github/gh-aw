@@ -24,10 +24,12 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 			name := map[detectionPath]string{inlineDetection: "inline", bundledDetection: "bundled"}[path]
 			t.Run(name+"/"+engine.GetID(), func(t *testing.T) {
 				data := &WorkflowData{
-					EngineConfig:       &EngineConfig{ID: "copilot", Env: map[string]string{"MAIN": "value"}},
-					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Model: "detector-model"}},
-					Tools:              map[string]any{"github": map[string]any{}},
-					ResolvedMCPServers: map[string]any{"private": map[string]any{}},
+					EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{"MAIN": "value"}},
+					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{Model: "detector-model"}},
+					Tools: &ToolsConfig{
+						GitHub:             &GitHubToolConfig{},
+						resolvedMCPServers: map[string]*MCPServerConfig{"private": {Command: "private-mcp"}},
+					},
 				}
 				data.Slices.Network = NetworkPermissions{
 					Allowed: []string{"agent.example"}, Blocked: []string{"blocked.example"},
@@ -61,8 +63,8 @@ func TestDetectionEngineRunInheritance(t *testing.T) {
 
 				rendered := run.detectionRenderData(data, c.pinServices())
 				assert.Equal(t, runPhaseDetection, workflowRunPhase(rendered))
-				assert.Empty(t, rendered.ResolvedMCPServers)
-				assert.NotContains(t, rendered.Tools, "github")
+				assert.Empty(t, rendered.Tools.resolvedMCPServers)
+				assert.Equal(t, []string{"bash"}, rendered.Tools.GetToolNames())
 				assert.Empty(t, rendered.Slices.Network.Allowed)
 				if path == inlineDetection {
 					assert.Equal(t, data.Slices.Network.Firewall, rendered.Slices.Network.Firewall)
@@ -411,9 +413,9 @@ func TestBuildPullAWFContainersStepPropagatesGitHubCLIMode(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
-			Tools: map[string]any{
+			Tools: NewTools(map[string]any{
 				"github": map[string]any{"mode": "gh-proxy"},
-			},
+			}),
 			Slices: FeatureSlices{
 				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: "v0.26.0"},

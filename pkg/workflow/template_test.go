@@ -16,7 +16,7 @@ func TestGenerateInterpolationAndTemplateStep_DeduplicatesEnvVars(t *testing.T) 
 	compiler := &Compiler{}
 	data := &WorkflowData{
 		MarkdownContent: "hello",
-		ParsedTools:     NewTools(map[string]any{}),
+		Tools:           NewTools(map[string]any{}),
 	}
 
 	// Simulate the same variable referenced in both imported content and main workflow
@@ -46,7 +46,7 @@ func TestGenerateInterpolationAndTemplateStep_SkipPath(t *testing.T) {
 	compiler := &Compiler{}
 	data := &WorkflowData{
 		MarkdownContent: "hello world",
-		ParsedTools:     NewTools(map[string]any{}),
+		Tools:           NewTools(map[string]any{}),
 	}
 
 	var yaml strings.Builder
@@ -61,7 +61,7 @@ func TestGenerateInterpolationAndTemplateStep_GeneratePath(t *testing.T) {
 	compiler := &Compiler{}
 	data := &WorkflowData{
 		MarkdownContent: "{{#if github.event.issue.number}}do something{{/if}}",
-		ParsedTools:     NewTools(map[string]any{}),
+		Tools:           NewTools(map[string]any{}),
 	}
 
 	var yaml strings.Builder
@@ -76,13 +76,13 @@ func TestGenerateInterpolationAndTemplateStep_GeneratePath(t *testing.T) {
 
 // TestGenerateInterpolationAndTemplateStep_WithInlineSubAgent ensures inline sub-agent
 // workflows still run interpolate_prompt.cjs even when github context templates are absent.
-// ParsedTools uses an empty map (no github key) so hasGitHubTool returns false,
+// The tools config has no GitHub tool, so hasGitHubTool returns false,
 // confirming that the inline sub-agent marker alone is sufficient to trigger the step.
 func TestGenerateInterpolationAndTemplateStep_WithInlineSubAgent(t *testing.T) {
 	compiler := &Compiler{}
 	data := &WorkflowData{
 		MarkdownContent: "Main prompt\n\n## agent: `planner`\nDo planning.",
-		ParsedTools:     NewTools(map[string]any{}),
+		Tools:           NewTools(map[string]any{}),
 	}
 
 	var yaml strings.Builder
@@ -100,7 +100,7 @@ func TestGenerateInterpolationAndTemplateStep_WithPreservedDefinitions(t *testin
 			data := &WorkflowData{
 				MarkdownContent: "Main prompt",
 				PromptMarkdown:  "Main prompt\n\n## " + kind + ": `helper`\nHelp.",
-				ParsedTools:     NewTools(map[string]any{}),
+				Tools:           NewTools(map[string]any{}),
 			}
 			var yaml strings.Builder
 			compiler.generateInterpolationAndTemplateStep(&yaml, nil, data, false)
@@ -111,7 +111,7 @@ func TestGenerateInterpolationAndTemplateStep_WithPreservedDefinitions(t *testin
 
 func TestGenerateInterpolationAndTemplateStep_SystemPromptOptIn(t *testing.T) {
 	compiler := &Compiler{}
-	data := &WorkflowData{ParsedTools: NewTools(map[string]any{})}
+	data := &WorkflowData{Tools: NewTools(map[string]any{})}
 	var yaml strings.Builder
 	compiler.generateInterpolationAndTemplateStep(&yaml, nil, data, true)
 	assert.Contains(t, yaml.String(), "await main();")
@@ -136,7 +136,7 @@ func TestGenerateInterpolationAndTemplateStep_WithRuntimeImport(t *testing.T) {
 		// Plain body with no expressions, no {{#if}}, no github tool — previously caused the step
 		// to be skipped even though the compiled prompt always contains a runtime-import macro.
 		MarkdownContent: "Do some work.",
-		ParsedTools:     NewTools(map[string]any{}),
+		Tools:           NewTools(map[string]any{}),
 	}
 
 	var yaml strings.Builder

@@ -82,8 +82,8 @@ func usesTokenBrokerTasks(data *WorkflowData) bool {
 }
 
 func usesTokenBrokerGitHubTool(data *WorkflowData) bool {
-	return data != nil && data.ParsedTools != nil && data.ParsedTools.GitHub != nil &&
-		data.ParsedTools.GitHub.TokenBroker && data.Tools["github"] != false
+	return data != nil && data.Tools != nil && data.Tools.GitHub != nil &&
+		data.Tools.GitHub.TokenBroker
 }
 
 func usesTokenBrokerSafeOutputs(data *WorkflowData) bool {
@@ -92,7 +92,7 @@ func usesTokenBrokerSafeOutputs(data *WorkflowData) bool {
 
 func validateTokenBrokerGitHubConfig(data *WorkflowData) error {
 	if usesTokenBrokerGitHubTool(data) {
-		config := data.ParsedTools.GitHub
+		config := data.Tools.GitHub
 		if config.GitHubApp != nil || config.GitHubToken != "" {
 			return errors.New("tools.github.token-broker: true is mutually exclusive with github-app and github-token; choose one credential source")
 		}

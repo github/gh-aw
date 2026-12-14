@@ -1067,7 +1067,9 @@ graph LR
   code. Normalize connectors before schema validation and expand them after.
   Use `WorkflowData.Triggers` for event facts and `WorkflowData.Slices` for
   optional features. A builder should read `Slices.Checkout`, not look up
-  `checkout` in the authored YAML.
+  `checkout` in the authored YAML. `WorkflowData.Tools` owns effective tool
+  settings. Engine, gateway, and inspection views are derived from those
+  settings and the relevant feature slices.
 - **Imports:** The parser supplies substituted Markdown `Frontmatters` and
   structured `YAMLWorkflowImports`. Owners merge their own sections. Jobs and
   services use the shared breadth-first `Sequence` across both formats.
@@ -1085,7 +1087,7 @@ root fields against the original [caps](docs/adr/87484-add-hub-struct-field-coun
 
 | Struct | Original cap | Measured fields / final cap |
 |---|---:|---:|
-| `WorkflowData` | 222 | 105 / 105 |
+| `WorkflowData` | 222 | 100 / 100 |
 | `FrontmatterConfig` | 64 | 20 / 20 |
 | `ImportsResult` | 69 | 18 / 18 |
 | `importAccumulator` | 69 | 15 / 15 |

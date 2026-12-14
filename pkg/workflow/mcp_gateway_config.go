@@ -181,8 +181,8 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 	// Derive ForcePublicRepos and SinkVisibilityExemptServers from tools.github.private-to-public-flows.
 	var forcePublicRepos *bool
 	var sinkVisibilityExemptServers []string
-	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil {
-		switch v := workflowData.ParsedTools.GitHub.PrivateToPublicFlows.(type) {
+	if workflowData.Tools != nil && workflowData.Tools.GitHub != nil {
+		switch v := workflowData.Tools.GitHub.PrivateToPublicFlows.(type) {
 		case string:
 			if v == "allow" {
 				// Blanket opt-out: disable the runtime public-repos override.

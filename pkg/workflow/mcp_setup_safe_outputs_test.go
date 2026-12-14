@@ -15,7 +15,7 @@ import (
 func TestSafeOutputsMCPGatewayOptionalTargetRepo(t *testing.T) {
 	tools := map[string]any{"safe-outputs": map[string]any{}}
 	workflowData := &WorkflowData{
-		Tools:       tools,
+		Tools:       NewTools(tools),
 		SafeOutputs: &SafeOutputsConfig{AddComments: &AddCommentsConfig{}},
 	}
 	var yaml strings.Builder
