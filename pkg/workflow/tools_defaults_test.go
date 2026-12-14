@@ -88,13 +88,13 @@ func TestEffectiveToolsPreserveShadowingServers(t *testing.T) {
 on: workflow_dispatch
 strict: false
 engine: copilot
+tools:
+  cli-proxy: false
 mcp-servers:
   edit:
-    command: node
-    args: [custom-edit.js]
+    url: https://example.com/custom-edit
   playwright:
-    command: uvx
-    args: [custom-playwright]
+    url: https://example.com/custom-playwright
 ---
 Check tools.
 `
@@ -106,9 +106,8 @@ Check tools.
 	require.Contains(t, collectMCPTools(data), "playwright")
 	lock, err := compiler.CompileToYAML(data, "servers.md")
 	require.NoError(t, err)
-	require.Contains(t, lock, "custom-edit.js")
+	require.Contains(t, lock, "custom-edit")
 	require.Contains(t, lock, "custom-playwright")
-	require.NotContains(t, lock, "astral-sh/setup-uv")
 }
 
 func TestApplyDefaults_DefaultTimeoutMinutesUsesActionVariable(t *testing.T) {

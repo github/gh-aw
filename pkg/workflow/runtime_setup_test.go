@@ -226,6 +226,13 @@ func TestDetectFromMCPConfigs(t *testing.T) {
 		expected []string
 	}{
 		{
+			name: "server shadowing built-in Playwright does not add host runtimes",
+			tools: map[string]any{
+				"playwright": map[string]any{"command": "uvx", "args": []any{"custom-playwright"}},
+			},
+			expected: []string{},
+		},
+		{
 			name: "detects node from MCP command",
 			tools: map[string]any{
 				"custom-tool": map[string]any{
