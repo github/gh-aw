@@ -226,6 +226,14 @@ func ComputeAWFExcludeEnvVarNames(workflowData *WorkflowData, coreSecretVarNames
 	return names
 }
 
+// AWF needs the gateway key on the host to prepare enclaves. ComputeAWFExcludeEnvVarNames
+// keeps it out of the agent container.
+func addEnclaveGatewayKeyToEnv(env map[string]string, workflowData *WorkflowData) {
+	if enclavesEnabled(workflowData) {
+		env["MCP_GATEWAY_API_KEY"] = "${{ steps.start-mcp-gateway.outputs.gateway-api-key }}"
+	}
+}
+
 // addCliProxyGHTokenToEnv adds GH_TOKEN to the AWF step environment when GitHub
 // mode is gh-proxy. The token is NOT used by AWF or its cli-proxy
 // sidecar directly — the host difc-proxy (started by start_cli_proxy.sh) already

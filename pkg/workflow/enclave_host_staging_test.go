@@ -88,6 +88,45 @@ func TestExplicitEnclaveImageManifestRemainsAuthoritative(t *testing.T) {
 	assert.Equal(t, data.Slices.Sandbox.Agent.Images, config.Container.Images)
 }
 
+func TestEnclaveGatewayKeyInExecutionStep(t *testing.T) {
+	for _, engine := range []CodingAgentEngine{
+		NewCodexEngine(), NewCopilotEngine(), NewClaudeEngine(), NewGeminiEngine(), NewPiEngine(), NewAgyEngine(),
+	} {
+		t.Run(engine.GetID(), func(t *testing.T) {
+			for _, enabled := range []bool{true, false} {
+				data := enclaveWorkflowData(enabled, false, 30, 0)
+				data.EngineConfig = &EngineConfig{ID: engine.GetID()}
+				var execution string
+				for _, step := range engine.GetExecutionSteps(data, "/tmp/agent.log") {
+					if text := strings.Join(step, "\n"); strings.Contains(text, "id: agentic_execution") {
+						execution = text
+					}
+				}
+				require.NotEmpty(t, execution)
+				if enabled {
+					assert.Contains(t, execution, `MCP_GATEWAY_API_KEY: ${{ steps.start-mcp-gateway.outputs.gateway-api-key }}`)
+					assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_API_KEY")
+				} else {
+					assert.NotContains(t, execution, "MCP_GATEWAY_API_KEY")
+				}
+			}
+		})
+	}
+}
+
+func TestEnclaveGatewayKeyInUniversalCLI(t *testing.T) {
+	data := enclaveWorkflowData(true, false, 30, 0)
+	steps := (&UniversalLLMConsumerEngine{}).BuildCLIEngineExecutionSteps(data, "/tmp/agent.log", UniversalCLIEngineExecutionConfig{
+		DefaultCommandName: "test-cli",
+		EngineConstant:     constants.CopilotEngine,
+		StepName:           "Execute test CLI",
+	})
+	require.Len(t, steps, 1)
+	execution := strings.Join(steps[0], "\n")
+	assert.Contains(t, execution, `MCP_GATEWAY_API_KEY: ${{ steps.start-mcp-gateway.outputs.gateway-api-key }}`)
+	assert.Contains(t, execution, "--exclude-env MCP_GATEWAY_API_KEY")
+}
+
 func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	data := enclaveWorkflowData(false, true, 0, 30)
 	data.Slices.Network.Firewall.Version = "v0.29.5"
