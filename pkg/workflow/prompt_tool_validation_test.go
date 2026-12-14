@@ -433,7 +433,7 @@ func TestPromptToolEngineCapabilities(t *testing.T) {
 	data := &WorkflowData{AI: "custom"}
 	require.True(t, promptToolAvailable(data, request, EngineCapabilities{}), "unknown allowlist behavior should not imply denial")
 	require.False(t, promptToolAvailable(data, request, EngineCapabilities{BashCommandAllowlist: true}))
-	data.Tools.bashDisabled = true
+	data.Tools = &ToolsConfig{bashDisabled: true}
 	require.False(t, promptToolAvailable(data, request, EngineCapabilities{BashDisable: true}))
 	require.True(t, promptToolAvailable(data, request, EngineCapabilities{}), "an unenforceable disable configuration is not a runtime denial")
 }
