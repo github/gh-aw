@@ -1,15 +1,15 @@
 {
   "repository": "github/gh-aw",
-  "generated_at": "2026-12-14T06:41:59Z",
-  "run_id": "49228649304",
+  "generated_at": "2026-12-14T12:28:55Z",
+  "run_id": "49285733722",
   "cooldown_hours": 1,
   "eligible_total": 0,
   "selected_candidates": [],
   "batches": [],
   "summary": {
-    "open_prs_total": 45,
+    "open_prs_total": 48,
     "eligible_after_cooldown": 0,
-    "skipped_due_to_cooldown": 45,
+    "skipped_due_to_cooldown": 48,
     "actions": {
       "auto_merge": 0,
       "fast_track": 0,
@@ -38,8 +38,8 @@
     }
   },
   "notes": [
-    "No open PRs were authored by app/github-copilot in the current repository snapshot.",
-    "The 1-hour cooldown prevented triage of recently opened or updated PRs.",
+    "No open PRs are currently authored by app/github-copilot in github/gh-aw.",
+    "The 1-hour cooldown excluded all remaining open PRs from fresh triage in this cycle.",
     "No labels or comments were applied because there were no eligible PRs."
   ]
 }
