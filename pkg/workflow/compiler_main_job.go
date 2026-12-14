@@ -51,10 +51,15 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 
 	// Build agent step content (checkout app tokens minted here to avoid masked-value drops).
 	var stepBuilder strings.Builder
-	if err := c.generateMainJobSteps(&stepBuilder, data); err != nil {
+	var checkoutRanges []checkoutStepRange
+	if err := c.generateMainJobSteps(&stepBuilder, data, &checkoutRanges); err != nil {
 		return nil, fmt.Errorf("failed to generate main job steps: %w", err)
 	}
 	if stepsContent := stepBuilder.String(); stepsContent != "" {
+		for i := range checkoutRanges {
+			checkoutRanges[i].start.fragment = len(steps)
+			checkoutRanges[i].end.fragment = len(steps)
+		}
 		steps = append(steps, stepsContent)
 	}
 
@@ -99,6 +104,7 @@ func (c *Compiler) buildMainJob(data *WorkflowData, activationJobCreated bool) (
 		Concurrency:              c.indentYAMLLines(agentConcurrency, "    "),
 		Env:                      env,
 		Steps:                    steps,
+		checkoutStepRanges:       checkoutRanges,
 		Needs:                    depends,
 		Outputs:                  outputs,
 		TimeoutMinutesExpression: resolveAgentJobTimeoutValue(data),

@@ -3,7 +3,6 @@ package workflow
 import (
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -42,25 +41,8 @@ func (c *Compiler) buildSharedPRCheckoutSteps(data *WorkflowData) []string {
 		}
 	}
 	steps = append(steps, checkoutMgr.generateConfigureGitCredentialsStepsForRoot(prCheckoutToken, condition, rootRepo)...)
-	jobEnvironment := c.buildJobLevelSafeOutputEnvVars(data, GetWorkflowIDFromPath(c.markdownPath))
-	jobEnvironmentNames := make([]string, 0, len(jobEnvironment))
-	for name := range jobEnvironment {
-		jobEnvironmentNames = append(jobEnvironmentNames, name)
-	}
-	jobEnvironmentNames = append(jobEnvironmentNames, runtimeFeaturesEnvVarName)
-	slices.Sort(jobEnvironmentNames)
-	c.prCheckoutLintBlock = preparePRCheckoutLintBlock(steps, c.formatFrameworkJobRunsOn(data), jobEnvironmentNames)
 	consolidatedSafeOutputsStepsLog.Printf("Built shared PR checkout steps with condition: %s", condition.Render())
 	return steps
-}
-
-func preparePRCheckoutLintBlock(steps []string, runsOn string, jobEnvironmentVariables []string) string {
-	block := renderStepForRunnerWithEnvironment(strings.Join(steps, ""), runsOn, string(constants.SafeOutputsJobName), jobEnvironmentVariables)
-	finalized, err := finalizeRunnerTempSafety(block)
-	if err != nil {
-		return ""
-	}
-	return normalizeBlankLines(finalized)
 }
 
 const globalSafeOutputsAppTokenExpr = "steps.safe-outputs-app-token.outputs.token"

@@ -75,6 +75,9 @@ type Job struct {
 	actionsCondition           bool
 	experimentsBrokerReporter  bool
 	stepSlots                  []jobStepSlot
+	checkoutStepRanges         []checkoutStepRange
+	checkoutOrigins            []bool
+	emittedCheckoutOrigins     []bool
 	// Actions contributes trailing typed steps, and typed conditions,
 	// environment values, and output bindings. It is lowered after all job
 	// augmentation so output references can derive dependencies centrally.
@@ -114,6 +117,19 @@ func (job *Job) insertLegacySteps(at int, steps []string) {
 	for i := range job.stepSlots {
 		if job.stepSlots[i].before >= at {
 			job.stepSlots[i].before += len(steps)
+		}
+		for i, owned := range slices.Backward(job.checkoutStepRanges) {
+			if at <= owned.start.fragment {
+				job.checkoutStepRanges[i].start.fragment += len(steps)
+				job.checkoutStepRanges[i].end.fragment += len(steps)
+			} else if at < owned.end.fragment || at == owned.end.fragment && owned.end.line > 0 {
+				// An insertion is not part of the compiler checkout contribution.
+				job.checkoutStepRanges[i].end = stepFragmentPosition{fragment: at}
+				owned.start = stepFragmentPosition{fragment: at + len(steps)}
+				owned.end.fragment += len(steps)
+				job.checkoutStepRanges = slices.Insert(job.checkoutStepRanges, i+1, owned)
+				break
+			}
 		}
 	}
 }
@@ -264,11 +280,14 @@ func (jm *JobManager) WriteJobsYAML(b *strings.Builder) {
 	// jobOrder is kept sorted alphabetically by AddJob
 	for _, jobName := range jm.jobOrder {
 		job := jm.jobs[jobName]
+		job.emittedCheckoutOrigins = job.checkoutOrigins
 		if strings.TrimSpace(strings.TrimPrefix(job.RunsOn, "runs-on:")) == "windows-latest" &&
 			(job.Name != string(constants.ReportExperimentsJobName) || job.experimentsBrokerReporter) {
 			var jobYAML strings.Builder
 			jm.renderJobTo(&jobYAML, job)
-			b.WriteString(renderStepForRunner(jobYAML.String(), job.RunsOn, job.Name))
+			rendered, origins := renderStepForRunnerWithOrigins(jobYAML.String(), job.RunsOn, job.Name, job.checkoutOrigins)
+			job.emittedCheckoutOrigins = origins
+			b.WriteString(rendered)
 			continue
 		}
 		jm.renderJobTo(b, job)
