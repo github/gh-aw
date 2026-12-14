@@ -45,7 +45,9 @@ var trustedNVXSignerWorkflows = map[string]struct{}{
 	"github/gh-aw-firewall/.github/workflows/smoke-nvx-build-test.lock.yml": {},
 }
 
-func validateNVXRuntimeConfig(workflowData *WorkflowData, agentConfig *AgentSandboxConfig) error {
+func validateNVXRuntimeConfig(input engineInput, agentConfig *AgentSandboxConfig) error {
+	workflowData := engineSettings(input)
+
 	if agentConfig == nil {
 		return nil
 	}
@@ -130,14 +132,14 @@ func validateNVXResourceOptions(nvx *AgentNVXConfig) error {
 	return nil
 }
 
-func getNVXGuestLibc(workflowData *WorkflowData) string {
+func getNVXGuestLibc(workflowData *EngineRun) string {
 	if !isNVXRuntime(workflowData) {
 		return ""
 	}
 	return "musl"
 }
 
-func validateNVXCompatibility(workflowData *WorkflowData, agentConfig *AgentSandboxConfig) error {
+func validateNVXCompatibility(workflowData *EngineRun, agentConfig *AgentSandboxConfig) error {
 	if err := validateMicroVMRunner(workflowData, agentConfig.Runtime); err != nil {
 		return err
 	}

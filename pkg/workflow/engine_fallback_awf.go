@@ -8,7 +8,7 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func nativeAWFFallbackModels(data *WorkflowData) []string {
+func nativeAWFFallbackModels(data *EngineRun) []string {
 	if data == nil || data.EngineConfig == nil {
 		return nil
 	}
@@ -22,7 +22,7 @@ func nativeAWFFallbackModels(data *WorkflowData) []string {
 	return models
 }
 
-func validateAWFFallbackModelsWithPins(data *WorkflowData, pins actionPinServices) error {
+func validateAWFFallbackModelsWithPins(data *EngineRun, pins actionPinServices) error {
 	if !isFirewallEnabled(data) {
 		return errors.New("engine.fallback-models requires AWF request-level recovery; enable sandbox.agent")
 	}

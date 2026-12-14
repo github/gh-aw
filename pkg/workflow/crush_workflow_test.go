@@ -735,7 +735,7 @@ func TestCrushTierSelectorCompilerIntegration(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "crush", Version: def.Version, ModelCatalogDisabled: true},
 		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: map[string][]string{"auto": {"copilot/gpt-5.6-luna"}}}},
 	}
-	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	require.NotEmpty(t, steps)
 	execution := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, execution, "GH_AW_MODEL_CATALOG:")

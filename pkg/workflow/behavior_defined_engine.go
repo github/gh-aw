@@ -122,7 +122,9 @@ func (e *BehaviorDefinedEngine) GetModelEnvVarName() string {
 	return behavior.Execution.ModelEnvVarName
 }
 
-func (e *BehaviorDefinedEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *BehaviorDefinedEngine) GetRequiredSecretNames(input engineInput) []string {
+	workflowData := engineSettings(input)
+
 	var backend UniversalLLMBackend
 	if e.usesUniversalLLMConsumer() {
 		backend = e.resolveBackend(workflowData)
@@ -130,7 +132,7 @@ func (e *BehaviorDefinedEngine) GetRequiredSecretNames(workflowData *WorkflowDat
 	return e.getRequiredSecretNamesForBackend(workflowData, backend)
 }
 
-func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *WorkflowData, backend UniversalLLMBackend) []string {
+func (e *BehaviorDefinedEngine) getRequiredSecretNamesForBackend(workflowData *EngineRun, backend UniversalLLMBackend) []string {
 	if e.usesUniversalLLMConsumer() {
 		return e.getUniversalRequiredSecretNamesForBackend(workflowData, backend)
 	}
@@ -215,12 +217,14 @@ func (e *BehaviorDefinedEngine) GetSecretValidationStep(workflowData *WorkflowDa
 	})
 }
 
-func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *BehaviorDefinedEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
 //nolint:largefunc // Existing installation steps assembly is kept in generated order.
-func (e *BehaviorDefinedEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *BehaviorDefinedEngine) getInstallationSteps(input engineInput, pins actionPinServices) []GitHubActionStep {
+	workflowData := engineSettings(input)
+
 	behavior := e.behavior()
 	if behavior == nil {
 		return nil

@@ -35,7 +35,9 @@ func splitDomainList(domains string) []string {
 // resolveModelPolicyForAWFConfig applies policy precedence independently per list:
 // allowed rules are narrowed using intersection with env policy, while blocked
 // rules are widened using union with env policy.
-func resolveModelPolicyForAWFConfig(workflowData *WorkflowData) ([]string, []string) {
+func resolveModelPolicyForAWFConfig(input engineInput) ([]string, []string) {
+	workflowData := engineSettings(input)
+
 	envAllowed, hasAllowedOverride := compilerenv.ResolvePolicyModelsAllowed()
 	envBlocked, hasBlockedOverride := compilerenv.ResolvePolicyModelsBlocked()
 	var allowed []string

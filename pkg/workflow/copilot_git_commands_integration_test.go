@@ -124,10 +124,10 @@ func (c *Compiler) parseCopilotWorkflowMarkdownContentWithToolArgs(content strin
 
 	// Build basic workflow data for testing
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		Tools:       topTools,
-		SafeOutputs: safeOutputs,
-		AI:          "copilot",
+		Name:         "Test Workflow",
+		Tools:        topTools,
+		SafeOutputs:  safeOutputs,
+		EngineConfig: &EngineConfig{ID: "copilot"},
 	}
 	allowedToolArgs := engine.computeCopilotToolArguments(workflowData)
 

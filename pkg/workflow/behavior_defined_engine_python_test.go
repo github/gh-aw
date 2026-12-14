@@ -73,7 +73,7 @@ func TestPipInstallationWithoutRequirementsKeepsCustomSteps(t *testing.T) {
 	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
 		assert.NotContains(t, strings.Join(step, "\n"), "pip install")
 	}
-	assert.NotContains(t, strings.Join(engine.GetExecutionSteps(&WorkflowData{Name: "py"}, "/tmp/log")[0], "\n"), "GH_AW_PYTHON_PACKAGES")
+	assert.NotContains(t, strings.Join(engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "py"}), "/tmp/log")[0], "\n"), "GH_AW_PYTHON_PACKAGES")
 
 	def = pipEngineDefinition(t, `      - {name: py-agent, version: "1.2.0", sha256: `+testWheelSHA256+`}`)
 	def.Behaviors.Installation.PackageManager = "npm"
@@ -148,7 +148,7 @@ func TestPipInstallationRendering(t *testing.T) {
 	assert.Contains(t, rendered, "Verify Py Agent installation")
 	assert.Empty(t, engine.GetSecretValidationStep(data))
 
-	execution := strings.Join(engine.GetExecutionSteps(&WorkflowData{Name: "py"}, "/tmp/log")[0], "\n")
+	execution := strings.Join(engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "py"}), "/tmp/log")[0], "\n")
 	assert.Contains(t, execution, "GH_AW_PYTHON_PACKAGES: /tmp/gh-aw/agent/py-agent-python/site-packages")
 	assert.NotContains(t, execution, "PYTHONPATH")
 }

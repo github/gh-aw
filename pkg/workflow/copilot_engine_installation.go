@@ -109,11 +109,13 @@ func (e *CopilotEngine) GetSecretFailureMessage(workflowData *WorkflowData) stri
 // If a custom command is specified in the engine configuration, this function skips
 // standard Copilot CLI installation. When firewall is enabled, it still returns AWF
 // runtime installation steps required for harness execution.
-func (e *CopilotEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *CopilotEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *CopilotEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *CopilotEngine) getInstallationSteps(input engineInput, pins actionPinServices) []GitHubActionStep {
+	workflowData := engineSettings(input)
+
 	copilotInstallLog.Printf("Generating installation steps for Copilot engine: workflow=%s", workflowData.Name)
 	inlineDriverWriteStep := buildInlineCopilotSDKDriverWriteStep(workflowData)
 	sdkInstallStep := buildCopilotSDKInstallStep(workflowData)
@@ -158,7 +160,7 @@ func (e *CopilotEngine) getInstallationSteps(workflowData *WorkflowData, pins ac
 	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, true, pins)
 }
 
-func getCustomCopilotCommandInstallationSteps(workflowData *WorkflowData, inlineDriverWriteStep, sdkInstallStep GitHubActionStep, pins actionPinServices) []GitHubActionStep {
+func getCustomCopilotCommandInstallationSteps(workflowData *EngineRun, inlineDriverWriteStep, sdkInstallStep GitHubActionStep, pins actionPinServices) []GitHubActionStep {
 	var steps []GitHubActionStep
 	if len(inlineDriverWriteStep) > 0 {
 		steps = append(steps, inlineDriverWriteStep)
@@ -179,7 +181,7 @@ func getCustomCopilotCommandInstallationSteps(workflowData *WorkflowData, inline
 	return steps
 }
 
-func buildCopilotSDKInstallStep(workflowData *WorkflowData) GitHubActionStep {
+func buildCopilotSDKInstallStep(workflowData *EngineRun) GitHubActionStep {
 	spec := selectCopilotSDKInstallSpec(workflowData)
 	if spec.stepName == "" {
 		return nil
@@ -188,7 +190,9 @@ func buildCopilotSDKInstallStep(workflowData *WorkflowData) GitHubActionStep {
 	return specToInstallStep(spec)
 }
 
-func usesDefaultCopilotSDKNPM(data *WorkflowData) bool {
+func usesDefaultCopilotSDKNPM(input engineInput) bool {
+	data := engineSettings(input)
+
 	if data.EngineConfig == nil || data.EngineConfig.Command != "" {
 		return false
 	}
@@ -196,7 +200,9 @@ func usesDefaultCopilotSDKNPM(data *WorkflowData) bool {
 	return project != nil && (project.version == "" || project.version == string(constants.DefaultCopilotSDKNPMVersion))
 }
 
-func selectCopilotSDKInstallSpec(workflowData *WorkflowData) copilotSDKInstallSpec {
+func selectCopilotSDKInstallSpec(input engineInput) copilotSDKInstallSpec {
+	workflowData := engineSettings(input)
+
 	if workflowData == nil || workflowData.EngineConfig == nil || !workflowData.EngineConfig.CopilotSDK {
 		return copilotSDKInstallSpec{}
 	}
@@ -213,7 +219,9 @@ func selectCopilotSDKInstallSpec(workflowData *WorkflowData) copilotSDKInstallSp
 	return spec
 }
 
-func selectDefaultCopilotSDKInstallSpec(workflowData *WorkflowData) copilotSDKInstallSpec {
+func selectDefaultCopilotSDKInstallSpec(input engineInput) copilotSDKInstallSpec {
+	workflowData := engineSettings(input)
+
 	if inlineRuntimeID := copilotSDKInlineDriverRuntimeID(workflowData); inlineRuntimeID != "" {
 		return getInlineCopilotSDKInstallSpec(inlineRuntimeID)
 	}

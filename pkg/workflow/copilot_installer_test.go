@@ -31,7 +31,7 @@ func TestCopilotSDKCompanionCLIPin(t *testing.T) {
 		{"CLI only", EngineConfig{}, string(constants.DefaultCopilotVersion), cliOnlyPin},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{Name: "sdk-companion-cli-pin", AI: "copilot", EngineConfig: &tt.config}
+			data := &WorkflowData{Name: "sdk-companion-cli-pin", EngineConfig: &tt.config}
 			engine := NewCopilotEngine()
 			var lines []string
 			for _, step := range engine.GetInstallationSteps(data) {

@@ -826,7 +826,9 @@ func (c *Compiler) computeAllowedDomainsForSanitization(data *WorkflowData) (str
 	return mergeAPITargetDomains(base, GetGeminiAPITarget(data, engineID)), nil
 }
 
-func (c *Compiler) cachedAllowedDomains(data *WorkflowData) (string, bool) {
+func (c *Compiler) cachedAllowedDomains(input engineInput) (string, bool) {
+	data := engineSettings(input)
+
 	if c == nil || data == nil || c.compileState.allowedDomainsData != data {
 		return "", false
 	}
@@ -897,7 +899,9 @@ func (c *Compiler) computeAllowedDomainsForFirewall(data *WorkflowData) (string,
 	return base, nil
 }
 
-func explicitGeminiAPITargetHost(data *WorkflowData, engineID string) string {
+func explicitGeminiAPITargetHost(input engineInput, engineID string) string {
+	data := engineSettings(input)
+
 	if data == nil || data.EngineConfig == nil || data.EngineConfig.Env == nil {
 		return ""
 	}
@@ -928,8 +932,7 @@ func validateDomainEngineModel(data *WorkflowData) (string, error) {
 	var engineID string
 	if data.EngineConfig != nil {
 		engineID = data.EngineConfig.ID
-	} else if data.AI != "" {
-		engineID = data.AI
+
 	}
 	if engineID == "" {
 		return "", nil

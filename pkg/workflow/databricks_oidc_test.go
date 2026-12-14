@@ -194,7 +194,7 @@ func TestTargetAuthScheme(t *testing.T) {
 				}}}},
 			}
 			require.NoError(t, validateTargetAuthSchemes(data))
-			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", WorkflowData: data})
+			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			assert.Contains(t, config, `"authHeader":"Authorization"`)
 			assert.Contains(t, config, `"authScheme":"Bearer"`)

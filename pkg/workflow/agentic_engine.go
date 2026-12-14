@@ -189,7 +189,7 @@ type CapabilityProvider interface {
 
 	// UsesWebFetchFallback reports whether the engine needs the MCP fallback for this
 	// workflow configuration, independently of whether tools.web-fetch is enabled.
-	UsesWebFetchFallback(data *WorkflowData) bool
+	UsesWebFetchFallback(data engineInput) bool
 }
 
 // HostedWebCapabilities describes hosted-web support that can depend on the
@@ -225,7 +225,7 @@ type WorkflowExecutor interface {
 	GetDeclaredOutputFiles() []string
 
 	// GetInstallationSteps returns the GitHub Actions steps needed to install this engine
-	GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep
+	GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep
 
 	// GetSecretValidationStep returns the step that validates required secrets are available.
 	// This step is added to the activation job before context variable validation.
@@ -238,7 +238,7 @@ type WorkflowExecutor interface {
 	GetSecretFailureMessage(workflowData *WorkflowData) string
 
 	// GetExecutionSteps returns the GitHub Actions steps for executing this engine
-	GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep
+	GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep
 
 	// GetFirewallLogsCollectionStep returns steps that collect firewall-related log files
 	// before secret redaction runs. Engines that copy session or firewall state files should
@@ -305,7 +305,7 @@ type SecurityProvider interface {
 	// GetRequiredSecretNames returns the list of secret names that this engine needs for execution
 	// This includes engine-specific auth tokens and the MCP gateway agent ID when MCP servers are present
 	// Returns: slice of secret names (e.g., ["COPILOT_GITHUB_TOKEN", "MCP_GATEWAY_AGENT_ID"])
-	GetRequiredSecretNames(workflowData *WorkflowData) []string
+	GetRequiredSecretNames(workflowData engineInput) []string
 
 	// GetSupportedEnvVarKeys returns the list of engine.env variable names that this engine
 	// explicitly supports as documented in the AWF specification. These keys are allowed to carry
@@ -332,7 +332,7 @@ type ModelEnvVarProvider interface {
 type InferenceProviderResolver interface {
 	// ResolveLLMProvider returns the effective provider for the workflow
 	// (for example "github", "anthropic", or "openai").
-	ResolveLLMProvider(workflowData *WorkflowData) LLMProvider
+	ResolveLLMProvider(workflowData engineInput) LLMProvider
 }
 
 // LLMProviderResolver is kept as a backward-compatible alias.
@@ -460,7 +460,7 @@ func (e *BaseEngine) GetCapabilities() EngineCapabilities {
 	return e.capabilities
 }
 
-func (e *BaseEngine) UsesWebFetchFallback(_ *WorkflowData) bool {
+func (e *BaseEngine) UsesWebFetchFallback(_ engineInput) bool {
 	return e.capabilities.WebFetchFallback
 }
 
@@ -499,7 +499,9 @@ func (e *BaseEngine) GetLogFileForParsing() string {
 
 // GetRequiredSecretNames returns an empty list by default
 // Engines must override this to specify their required secrets
-func (e *BaseEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *BaseEngine) GetRequiredSecretNames(input engineInput) []string {
+	workflowData := engineSettings(input)
+
 	return []string{}
 }
 
@@ -593,11 +595,11 @@ func (e *BaseEngine) RenderConfig(_ *ResolvedEngineTarget) ([]map[string]any, er
 // pin services explicitly without storing runtime services on WorkflowData or mutating
 // engine instances.
 type actionPinInstallEngine interface {
-	getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep
+	getInstallationSteps(workflowData engineInput, pins actionPinServices) []GitHubActionStep
 }
 
 type actionPinExecEngine interface {
-	getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep
+	getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep
 }
 
 type actionPinMCPEngine interface {
@@ -612,14 +614,16 @@ type actionPinDurableEngine interface {
 	getDurableExecutionPlan(data *WorkflowData, logFile string, pins actionPinServices) (*DurableExecutionPlan, error)
 }
 
-func getEngineInstallationStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func getEngineInstallationStepsWithPins(engine CodingAgentEngine, input engineInput, pins actionPinServices) []GitHubActionStep {
+	workflowData := engineSettings(input)
+
 	if p, ok := engine.(actionPinInstallEngine); ok {
 		return p.getInstallationSteps(workflowData, pins)
 	}
 	return engine.GetInstallationSteps(workflowData)
 }
 
-func getEngineExecutionStepsWithPins(engine CodingAgentEngine, workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
+func getEngineExecutionStepsWithPins(engine CodingAgentEngine, workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
 	if p, ok := engine.(actionPinExecEngine); ok {
 		return p.getExecutionSteps(workflowData, logFile, pins)
 	}
@@ -894,14 +898,16 @@ func (r *EngineRegistry) GetEngineByPrefix(prefix string) (CodingAgentEngine, er
 // resolveStepTimeoutValue returns the timeout value string to emit on an
 // agentic_execution step.  It never resolves job-level overrides: the agent job
 // timeout is bounded independently by resolveAgentJobTimeoutValue.
-func resolveStepTimeoutValue(workflowData *WorkflowData) string {
+func resolveStepTimeoutValue(input engineInput) string {
+	workflowData := engineSettings(input)
+
 	defaultValue := strconv.Itoa(int(constants.DefaultAgenticWorkflowTimeout / time.Minute))
 	if workflowData == nil {
 		return defaultValue
 	}
 	// The detection step is the only step of the detection job, so it shares that
 	// job's budget instead of the top-level agentic step timeout.
-	if workflowData.IsDetectionRun {
+	if workflowRunPhase(workflowData) == runPhaseDetection {
 		return resolveDetectionJobTimeoutValue(workflowData)
 	}
 	if raw := strings.TrimSpace(workflowData.TimeoutMinutes); raw != "" {

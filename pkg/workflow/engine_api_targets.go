@@ -33,7 +33,9 @@ import (
 //
 //	extractAPITargetHost(workflowData, "OPENAI_BASE_URL")
 //	// Returns: "llm-router.internal.example.com"
-func extractAPITargetHost(workflowData *WorkflowData, envVar string) string {
+func extractAPITargetHost(input engineInput, envVar string) string {
+	workflowData := engineSettings(input)
+
 	// Check if engine config and env are available
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Env == nil {
 		return ""
@@ -74,7 +76,7 @@ func extractAPITargetHost(workflowData *WorkflowData, envVar string) string {
 
 // extractAPIProxyTargetHost returns the target host format expected by the
 // effective AWF version, preserving an explicit http:// scheme when supported.
-func extractAPIProxyTargetHost(workflowData *WorkflowData, envVar string, firewallConfig *FirewallConfig) string {
+func extractAPIProxyTargetHost(workflowData *EngineRun, envVar string, firewallConfig *FirewallConfig) string {
 	host := extractAPITargetHost(workflowData, envVar)
 	if host == "" || !awfSupportsHTTPAPITargets(firewallConfig) {
 		return host
@@ -93,7 +95,7 @@ func extractAPIProxyTargetHost(workflowData *WorkflowData, envVar string, firewa
 // This is used to pass --openai-api-base-path and --anthropic-api-base-path to AWF when
 // the configured base URL contains a path (e.g., Databricks serving endpoints, Azure OpenAI
 // deployments, or corporate LLM routers with path-based routing).
-func extractAPIBasePath(workflowData *WorkflowData, envVar string) string {
+func extractAPIBasePath(workflowData *EngineRun, envVar string) string {
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Env == nil {
 		return ""
 	}
@@ -133,7 +135,7 @@ func extractAPIBasePath(workflowData *WorkflowData, envVar string) string {
 //	sandbox.agent.targets.<provider>.auth-header
 //
 // Returns the header name string (e.g. "api-key") or empty string if not configured.
-func extractAPITargetAuthHeader(workflowData *WorkflowData, provider string) string {
+func extractAPITargetAuthHeader(workflowData *EngineRun, provider string) string {
 	target := extractAPITargetConfig(workflowData, provider)
 	if target == nil {
 		return ""
@@ -141,7 +143,9 @@ func extractAPITargetAuthHeader(workflowData *WorkflowData, provider string) str
 	return target.AuthHeader
 }
 
-func extractAPITargetConfig(workflowData *WorkflowData, provider string) *AgentAPIProxyTargetConfig {
+func extractAPITargetConfig(input engineInput, provider string) *AgentAPIProxyTargetConfig {
+	workflowData := engineSettings(input)
+
 	agent := getAgentConfig(workflowData)
 	if agent == nil || agent.Targets == nil {
 		return nil
@@ -151,7 +155,7 @@ func extractAPITargetConfig(workflowData *WorkflowData, provider string) *AgentA
 
 // extractCopilotTargetConfig returns the AgentAPIProxyTargetConfig for the "copilot" provider
 // from the sandbox.agent.targets frontmatter section. Returns nil if not configured.
-func extractCopilotTargetConfig(workflowData *WorkflowData) *AgentAPIProxyTargetConfig {
+func extractCopilotTargetConfig(workflowData *EngineRun) *AgentAPIProxyTargetConfig {
 	return extractAPITargetConfig(workflowData, "copilot")
 }
 
@@ -166,11 +170,11 @@ func extractCopilotTargetConfig(workflowData *WorkflowData) *AgentAPIProxyTarget
 //   - Copilot:  GITHUB_COPILOT_BASE_URL → --copilot-api-target (fallback when api-target not set)
 //
 // Returns empty string if no usable source is configured.
-func GetCopilotAPITarget(workflowData *WorkflowData) string {
+func GetCopilotAPITarget(workflowData *EngineRun) string {
 	return resolveCopilotAPITarget(workflowData, false)
 }
 
-func resolveCopilotAPITarget(workflowData *WorkflowData, preserveProviderHTTP bool) string {
+func resolveCopilotAPITarget(workflowData *EngineRun, preserveProviderHTTP bool) string {
 	awfHelpersLog.Print("Getting Copilot API target")
 	// Explicit engine.api-target takes precedence.
 	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.APITarget != "" {
@@ -205,18 +209,24 @@ func resolveCopilotAPITarget(workflowData *WorkflowData, preserveProviderHTTP bo
 // Note that this intentionally checks whether BYOK routing is configured, not whether
 // a literal hostname can be extracted. Literal host extraction is handled separately by
 // GetCopilotAPITarget().
-func isCopilotBYOKMode(workflowData *WorkflowData, sandboxEnabled bool) bool {
+func isCopilotBYOKMode(input engineInput, sandboxEnabled bool) bool {
+	workflowData := engineSettings(input)
+
 	providerOverrideBYOK := resolveEngineLLMProvider(workflowData, LLMProviderGitHub) != LLMProviderGitHub && sandboxEnabled
 	return providerOverrideBYOK || engineEnvHasNonEmptyValue(workflowData, constants.CopilotProviderBaseURL)
 }
 
 // isCopilotCustomConfig returns true when Copilot is configured away from the default
 // GitHub-hosted setup via BYOK routing and/or explicit Copilot API target overrides.
-func isCopilotCustomConfig(workflowData *WorkflowData) bool {
+func isCopilotCustomConfig(input engineInput) bool {
+	workflowData := engineSettings(input)
+
 	return isCopilotBYOKMode(workflowData, isFirewallEnabled(workflowData)) || GetCopilotAPITarget(workflowData) != ""
 }
 
-func extractLiteralEngineEnvHost(workflowData *WorkflowData, envVar string) string {
+func extractLiteralEngineEnvHost(input engineInput, envVar string) string {
+	workflowData := engineSettings(input)
+
 	env := getEngineEnvOverrides(workflowData)
 	if env == nil {
 		return ""
@@ -242,7 +252,9 @@ func extractLiteralEngineEnvHost(workflowData *WorkflowData, envVar string) stri
 //
 // The BYOK provider host is added first because it is the actual outbound destination for
 // Copilot CLI requests in BYOK mode. Duplicate hosts are removed.
-func GetCopilotAllowlistTargets(workflowData *WorkflowData) []string {
+func GetCopilotAllowlistTargets(input engineInput) []string {
+	workflowData := engineSettings(input)
+
 	var targets []string
 	seen := make(map[string]struct{})
 
@@ -286,7 +298,9 @@ const DefaultGeminiAPITarget = "generativelanguage.googleapis.com"
 //  2. Default: generativelanguage.googleapis.com (when engine is "gemini")
 //
 // Returns empty string if the engine is not Gemini and no custom GEMINI_API_BASE_URL is configured.
-func GetGeminiAPITarget(workflowData *WorkflowData, engineName string) string {
+func GetGeminiAPITarget(input engineInput, engineName string) string {
+	workflowData := engineSettings(input)
+
 	awfHelpersLog.Printf("Getting Gemini API target for engine: %s", engineName)
 	if engineName == string(constants.AgyEngine) {
 		if customTarget := extractAPITargetHost(workflowData, "GOOGLE_GEMINI_BASE_URL"); customTarget != "" {

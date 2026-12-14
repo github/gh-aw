@@ -71,8 +71,8 @@ func normalizeCopilotBashCommand(cmdStr string) string {
 // computeCopilotToolArguments computes the --allow-tool arguments for Copilot CLI based on tool configurations.
 // It handles bash/shell tools, edit tools, safe outputs, mcp-scripts, and MCP server tools.
 // Returns a sorted list of arguments ready to be passed to the Copilot CLI.
-func (e *CopilotEngine) computeCopilotToolArguments(workflowData *WorkflowData) []string { //nolint:largefunc // Existing engine permission mapping is intentionally centralized.
-	tools := workflowData.engineVisibleTools()
+func (e *CopilotEngine) computeCopilotToolArguments(workflowData *EngineRun) []string { //nolint:largefunc // Existing engine permission mapping is intentionally centralized.
+	tools := workflowData.Tools
 	copilotEngineToolsLog.Printf("Computing tool arguments: tools=%d", len(tools))
 
 	var args []string

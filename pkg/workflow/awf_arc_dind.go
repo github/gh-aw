@@ -38,7 +38,9 @@ func buildAWFImageTagWithDigests(imageTag string, workflowData *WorkflowData) st
 	return buildAWFImageTagWithDigestsWithCache(imageTag, workflowData, nil)
 }
 
-func buildAWFImageTagWithDigestsWithCache(imageTag string, workflowData *WorkflowData, cache *ActionCache) string {
+func buildAWFImageTagWithDigestsWithCache(imageTag string, input engineInput, cache *ActionCache) string {
+	workflowData := engineSettings(input)
+
 	if imageTag == "" {
 		return imageTag
 	}
@@ -88,7 +90,9 @@ func defaultDockerEnclaveImageRoles(data *WorkflowData) []string {
 	return defaultDockerEnclaveImageRolesWithCache(data, nil)
 }
 
-func defaultDockerEnclaveImageRolesWithCache(data *WorkflowData, cache *ActionCache) []string {
+func defaultDockerEnclaveImageRolesWithCache(input engineInput, cache *ActionCache) []string {
+	data := engineSettings(input)
+
 	if !enclavesEnabled(data) || len(getSandboxAgentImagesWithCache(data, cache)) > 0 {
 		return nil
 	}
@@ -117,7 +121,9 @@ func validateDefaultDockerEnclaveImagePins(data *WorkflowData) error {
 	return validateDefaultDockerEnclaveImagePinsWithCache(data, nil)
 }
 
-func validateDefaultDockerEnclaveImagePinsWithCache(data *WorkflowData, cache *ActionCache) error {
+func validateDefaultDockerEnclaveImagePinsWithCache(input engineInput, cache *ActionCache) error {
+	data := engineSettings(input)
+
 	if !awfVersionAtLeast(getFirewallConfig(data), constants.AWFDockerEnclaveSetupMinVersion) {
 		return nil
 	}

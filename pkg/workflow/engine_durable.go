@@ -58,7 +58,9 @@ func applyEngineDurableField(config *EngineConfig, options map[string]any) {
 	config.Durable = durable
 }
 
-func durableWorkflowID(data *WorkflowData) string {
+func durableWorkflowID(input engineInput) string {
+	data := engineSettings(input)
+
 	id := data.WorkflowID
 	if id == "" {
 		id = data.Name
@@ -66,7 +68,7 @@ func durableWorkflowID(data *WorkflowData) string {
 	return strings.ReplaceAll(stringutil.SanitizeForFilename(id), ".", "-")
 }
 
-func durableCheckpointName(data *WorkflowData) string {
+func durableCheckpointName(data *EngineRun) string {
 	// Preserve the checkpoint path contract used by imported native engines.
 	return "pi-durable-" + durableWorkflowID(data) + ".json"
 }
@@ -90,7 +92,7 @@ func (c *Compiler) validateEngineDurable(data *WorkflowData) error {
 	if hasWorkflowCallTrigger(data.Triggers.YAML) || data.Slices.WorkQueue.HasPolicy() {
 		return errors.New("engine.durable does not support workflow_call or work-queue workers; use a single workflow invocation")
 	}
-	engine, err := c.getAgenticEngine(data.AI)
+	engine, err := c.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return err
 	}
@@ -123,7 +125,9 @@ func validateDurableFiles(files []string) error {
 	return nil
 }
 
-func durableExecutionEnv(data *WorkflowData) (map[string]string, error) {
+func durableExecutionEnv(input engineInput) (map[string]string, error) {
+	data := engineSettings(input)
+
 	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
 		return nil, errors.New("engine.durable is required for durable execution")
 	}
@@ -137,7 +141,7 @@ func durableExecutionEnv(data *WorkflowData) (map[string]string, error) {
 	}, nil
 }
 
-func applyDurableExecutionEnv(env map[string]string, data *WorkflowData) {
+func applyDurableExecutionEnv(env map[string]string, data *EngineRun) {
 	if data.EngineConfig == nil || data.EngineConfig.Durable == nil {
 		return
 	}

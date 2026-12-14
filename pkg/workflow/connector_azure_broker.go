@@ -33,8 +33,10 @@ func connectorAzureMount(secret string) string {
 	return mountRoot + secret
 }
 
-func connectorAzureReaderSecrets(data *WorkflowData) []string {
-	if data == nil || data.IsDetectionRun || data.IsEvalsRun {
+func connectorAzureReaderSecrets(input engineInput) []string {
+	data := engineSettings(input)
+
+	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals {
 		return nil
 	}
 	var secrets []string
@@ -333,7 +335,7 @@ func validateConnectorAzureReaderHost(data *WorkflowData) error {
 	if isArcDindTopology(data) {
 		return errors.New("connector Azure OIDC readers require privileged local Docker; remove runner.topology: arc-dind")
 	}
-	if !slices.Contains([]string{"copilot", "claude", "codex", "gemini", "pi"}, data.AI) ||
+	if !slices.Contains([]string{"copilot", "claude", "codex", "gemini", "pi"}, ResolveEngineID(data)) ||
 		(engine != nil && (engine.IsInlineDefinition || engine.Command != "")) || !isFirewallEnabled(data) ||
 		data.Container != "" || data.Services != "" || enclavesEnabled(data) {
 		return errHost

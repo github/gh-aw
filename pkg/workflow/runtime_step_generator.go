@@ -180,7 +180,9 @@ func generateSetupStepWithPins(req *RuntimeRequirement, data *WorkflowData, pins
 	return appendSortedWithFieldEntries(step, withFields)
 }
 
-func resolveRuntimeSetupActionRefWithPins(runtime *Runtime, data *WorkflowData, pins actionPinServices) string {
+func resolveRuntimeSetupActionRefWithPins(runtime *Runtime, input engineInput, pins actionPinServices) string {
+	data := engineSettings(input)
+
 	if runtime.actionVersionExplicit {
 		if ref, err := resolveActionPinWithPins(runtime.ActionRepo, runtime.ActionVersion, data, false, pins); err == nil && ref != "" && actionRefMatchesVersion(ref, runtime.ActionVersion) {
 			return ref

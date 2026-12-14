@@ -100,7 +100,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 		{
 			name: "api-target from main engine config is propagated to detection step",
 			data: &WorkflowData{
-				AI: "copilot",
+
 				EngineConfig: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "copilot-api.contoso-aw.ghe.com",
@@ -114,7 +114,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 		{
 			name: "api-target inherited when threat detection has its own engine config without api-target",
 			data: &WorkflowData{
-				AI: "copilot",
+
 				EngineConfig: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "api.acme.ghe.com",
@@ -134,7 +134,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 		{
 			name: "detection engine config api-target takes precedence over main engine config",
 			data: &WorkflowData{
-				AI: "copilot",
+
 				EngineConfig: &EngineConfig{
 					ID:        "copilot",
 					APITarget: "api.acme.ghe.com",
@@ -154,7 +154,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 		{
 			name: "no api-target when main engine config has none",
 			data: &WorkflowData{
-				AI: "copilot",
+
 				EngineConfig: &EngineConfig{
 					ID: "copilot",
 				},
@@ -204,7 +204,7 @@ func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *test
 		} {
 			t.Run(name+"/"+baseURL, func(t *testing.T) {
 				data := &WorkflowData{
-					AI:           "copilot",
+
 					EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{}},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 					Slices: FeatureSlices{
@@ -240,7 +240,7 @@ func TestBuildDetectionEngineExecutionStepEmitsNodeSetupForCopilot(t *testing.T)
 		{
 			name: "copilot main engine emits Setup Node.js once before install",
 			data: &WorkflowData{
-				AI: "copilot",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -250,7 +250,7 @@ func TestBuildDetectionEngineExecutionStepEmitsNodeSetupForCopilot(t *testing.T)
 		{
 			name: "copilot via threat-detection engine override emits Setup Node.js once",
 			data: &WorkflowData{
-				AI: "claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -264,7 +264,7 @@ func TestBuildDetectionEngineExecutionStepEmitsNodeSetupForCopilot(t *testing.T)
 		{
 			name: "claude main engine already bundles Setup Node.js — no duplicate",
 			data: &WorkflowData{
-				AI: "claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -274,7 +274,7 @@ func TestBuildDetectionEngineExecutionStepEmitsNodeSetupForCopilot(t *testing.T)
 		{
 			name: "codex main engine already bundles Setup Node.js — no duplicate",
 			data: &WorkflowData{
-				AI: "codex",
+				EngineConfig: &EngineConfig{ID: "codex"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -314,8 +314,8 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeActionOverride(t *testing.T)
 	for _, engineID := range []string{"copilot", "claude", "codex"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:     engineID,
-				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
+				EngineConfig: &EngineConfig{ID: engineID},
+				Slices:       FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {ActionRepo: "myorg/myrepo/.github/actions/setup-node", ActionVersion: "main"}}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -339,8 +339,8 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
 	for _, engineID := range []string{"copilot", "claude", "codex"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:     engineID,
-				Slices: FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}}},
+				EngineConfig: &EngineConfig{ID: engineID},
+				Slices:       FeatureSlices{Runtimes: runtimes.Resolved{Merged: map[string]runtimes.Entry{"node": {Version: "24.21.0"}}}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -359,8 +359,8 @@ func TestBuildDetectionEngineExecutionStepHonorsNodeVersion(t *testing.T) {
 func TestBundledDetectorKeepsMainNodePinWhenImportOmitsVersion(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI:          "codex",
-		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		EngineConfig: &EngineConfig{ID: "codex"},
+		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		Slices: FeatureSlices{Runtimes: runtimes.Resolve(
 			runtimes.Config{Entries: map[string]runtimes.Entry{"node": {Version: "22.13.0"}}},
 			[]runtimes.Config{{Entries: map[string]runtimes.Entry{"node": {Cooldown: new(false)}}}},
@@ -616,7 +616,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesHarnessScriptOverride(t *tes
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				EngineConfig: &EngineConfig{
@@ -646,7 +646,7 @@ func TestBuildDetectionEngineExecutionStepUsesExplicitCopilotForPi(t *testing.T)
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI:     "pi",
+
 		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 		EngineConfig: &EngineConfig{
 			ID: "pi",
@@ -681,8 +681,8 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 
 	t.Run("arc-dind: emits daemon-visible staging step and uses RUNNER_TEMP copilot path", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:     "copilot",
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -714,7 +714,7 @@ func TestBuildDetectionEngineExecutionStepArcDindTopology(t *testing.T) {
 
 	t.Run("non-arc-dind: resolves activated Copilot CLI binary", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
+			EngineConfig: &EngineConfig{ID: "copilot"},
 			// Slices.Runner is zero → default topology
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
@@ -757,7 +757,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelMappings(t *testing.T) 
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI:    "copilot",
+
 		Model: "small",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -801,7 +801,7 @@ func TestBuildDetectionEngineExecutionStepPropagatesModelCostsProviders(t *testi
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI:    "claude",
+
 		Model: "accounts/fireworks/models/minimax-m3",
 		EngineConfig: &EngineConfig{
 			ID: "claude",

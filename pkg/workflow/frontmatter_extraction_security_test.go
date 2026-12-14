@@ -71,7 +71,7 @@ func TestSandboxTargetAuthSchemeFrontmatterToAWFConfig(t *testing.T) {
 				}
 				require.NoError(t, err)
 
-				configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{WorkflowData: data})
+				configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{Run: NewMainEngineRun(data)})
 				require.NoError(t, err)
 				var config struct {
 					APIProxy struct {

@@ -31,12 +31,12 @@ func (c *Compiler) forEachManifestEngine(data *WorkflowData, visit func(*Workflo
 		engineID := c.manifestDetectionEngineID(data)
 		dependabotEnginesLog.Printf("Including detection engine for manifest: engineID=%s", engineID)
 		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			visit(buildExternalDetectorWorkflowData(data, engineID))
+			visit(bundledDetectorSetup(data, engineID))
 		} else {
 			config := resolveExternalDetectorEngineConfig(data, engineID)
 			resetDetectionEngineTaskSettings(config)
 			visit(&WorkflowData{
-				AI: engineID, EngineConfig: config,
+				EngineConfig: config,
 			})
 		}
 	}
@@ -104,7 +104,7 @@ func (c *Compiler) engineInstallationForManifest(def *EngineDefinition, runtimeI
 	}
 	return &EngineInstallationDefinition{
 		PackageManager: "npm", PackageName: name,
-		Version: getVersionForSetup(&WorkflowData{AI: runtimeID}, c.engineRegistry),
+		Version: getVersionForSetup(&WorkflowData{EngineConfig: &EngineConfig{ID: runtimeID}}, c.engineRegistry),
 	}
 }
 

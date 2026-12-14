@@ -92,7 +92,9 @@ func (p *Permissions) HasAnyWriteScope() bool {
 // hasCopilotRequestsWritePermission returns true when workflow permissions include
 // copilot-requests: write. This controls whether engines should use ${{ github.token }}
 // for Copilot authentication instead of requiring COPILOT_GITHUB_TOKEN.
-func hasCopilotRequestsWritePermission(workflowData *WorkflowData) bool {
+func hasCopilotRequestsWritePermission(input engineInput) bool {
+	workflowData := engineSettings(input)
+
 	if workflowData == nil {
 		return false
 	}

@@ -155,7 +155,7 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "codex",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -190,7 +190,7 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "claude",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -220,7 +220,7 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "codex",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -254,7 +254,7 @@ func TestAWFCustomAPITargetFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "custom",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -406,7 +406,7 @@ func TestAWFBasePathFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "codex",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -441,7 +441,7 @@ func TestAWFBasePathFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "claude",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -476,7 +476,7 @@ func TestAWFBasePathFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "codex",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -510,7 +510,7 @@ func TestEngineExecutionWithCustomAPITarget(t *testing.T) {
 		}
 
 		engine := NewCodexEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		assert.NotEmpty(t, steps, "Should generate execution steps")
 
@@ -540,7 +540,7 @@ func TestEngineExecutionWithCustomAPITarget(t *testing.T) {
 		}
 
 		engine := NewClaudeEngine()
-		steps := engine.GetExecutionSteps(workflowData, "test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 		assert.NotEmpty(t, steps, "Should generate execution steps")
 
@@ -930,7 +930,7 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 			config := AWFCommandConfig{
 				EngineName:     "copilot",
 				AllowedDomains: NewCopilotEngine().buildCopilotAllowedDomains(data, actionPinServices{}),
-				WorkflowData:   data,
+				Run:            NewMainEngineRun(data),
 			}
 			jsonStr, err := BuildAWFConfigJSON(config)
 			require.NoError(t, err)
@@ -945,7 +945,7 @@ func TestBuildAWFConfigJSONIncludesCopilotLiteralBYOKTarget(t *testing.T) {
 				assert.Equal(t, tt.wantHost, parsed.APIProxy.Targets["copilot"].Host)
 			}
 			assert.Equal(t, tt.wantHosts, GetCopilotAllowlistTargets(data))
-			stepContent := strings.Join(NewCopilotEngine().GetExecutionSteps(data, "test.log")[0], "\n")
+			stepContent := strings.Join(NewCopilotEngine().GetExecutionSteps(NewMainEngineRun(data), "test.log")[0], "\n")
 			if tt.baseURL == "" {
 				assert.False(t, isCopilotBYOKMode(data, true))
 				assert.Contains(t, stepContent, "COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}")
@@ -1117,7 +1117,7 @@ func TestCopilotEngineIncludesCopilotAPITargetFromEnvVar(t *testing.T) {
 	}
 
 	engine := NewCopilotEngine()
-	steps := engine.GetExecutionSteps(workflowData, "test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 	assert.NotEmpty(t, steps, "Should generate execution steps")
 
@@ -1219,7 +1219,7 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "gemini",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -1253,7 +1253,7 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "gemini",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -1282,7 +1282,7 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "claude",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -1314,7 +1314,7 @@ func TestAWFGeminiAPITargetFlags(t *testing.T) {
 
 		config := AWFCommandConfig{
 			EngineName:     "gemini",
-			WorkflowData:   workflowData,
+			Run:            NewMainEngineRun(workflowData),
 			AllowedDomains: "github.com",
 		}
 
@@ -1344,7 +1344,7 @@ func TestGeminiEngineIncludesGeminiAPITarget(t *testing.T) {
 	}
 
 	engine := NewGeminiEngine()
-	steps := engine.GetExecutionSteps(workflowData, "test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 
 	if len(steps) < 2 {
 		t.Fatal("Expected at least two execution steps (settings + execution)")
@@ -1422,7 +1422,7 @@ func TestGeminiProxyTargetDoesNotGrantAgentEgress(t *testing.T) {
 					}
 					configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 						EngineName:     "gemini",
-						WorkflowData:   data,
+						Run:            NewMainEngineRun(data),
 						AllowedDomains: domains,
 					})
 					require.NoError(t, err)
@@ -1467,7 +1467,7 @@ func TestAgyCustomGeminiTargetIsAllowedWithoutDefaultUpstream(t *testing.T) {
 	const customTarget = "gemini-proxy.example.com"
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "agy",
+
 		EngineConfig: &EngineConfig{
 			ID: "agy",
 			Env: map[string]string{
@@ -1485,7 +1485,7 @@ func TestAgyCustomGeminiTargetIsAllowedWithoutDefaultUpstream(t *testing.T) {
 	assert.Contains(t, splitDomainList(compiler.compileState.allowedDomains), customTarget)
 	assert.NotContains(t, splitDomainList(compiler.compileState.allowedDomains), DefaultGeminiAPITarget)
 
-	steps := NewAgyEngine().GetExecutionSteps(data, "test.log")
+	steps := NewAgyEngine().GetExecutionSteps(NewMainEngineRun(data), "test.log")
 	require.Len(t, steps, 1)
 	stepContent := strings.Join(steps[0], "\n")
 	assert.Contains(t, stepContent, customTarget)

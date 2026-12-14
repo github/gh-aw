@@ -285,7 +285,7 @@ func TestCustomEngineCommandFirewallInstallation(t *testing.T) {
 	engines := []struct {
 		name   string
 		engine interface {
-			GetInstallationSteps(*WorkflowData) []GitHubActionStep
+			GetInstallationSteps(*EngineRun) []GitHubActionStep
 		}
 		packageName string
 	}{
@@ -340,7 +340,7 @@ func TestCustomEngineCommandWithoutFirewallDoesNotInstallAWF(t *testing.T) {
 	engines := []struct {
 		name   string
 		engine interface {
-			GetInstallationSteps(*WorkflowData) []GitHubActionStep
+			GetInstallationSteps(*EngineRun) []GitHubActionStep
 		}
 		packageName string
 	}{

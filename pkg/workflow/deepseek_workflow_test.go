@@ -149,7 +149,7 @@ func TestDeepSeekSampleProviderExecution(t *testing.T) {
 	} {
 		t.Run(test.model, func(t *testing.T) {
 			data := &WorkflowData{Name: "DeepSeek", Model: test.model, EngineConfig: &EngineConfig{Version: def.Version}}
-			steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "DSH_MODEL: "+test.model)
@@ -895,7 +895,7 @@ func TestDeepSeekHarnessTierSelectorCompilerWiring(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "deepseek-harness", Version: def.Version, ModelCatalogDisabled: true},
 		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
-	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, execStep, "GH_AW_MODEL_CATALOG: false")
 	assert.Contains(t, execStep, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)

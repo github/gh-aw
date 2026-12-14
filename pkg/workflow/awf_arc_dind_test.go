@@ -66,7 +66,7 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			EngineName:    "copilot",
 			EngineCommand: "copilot --prompt-file /tmp/prompt.txt",
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
-			WorkflowData: &WorkflowData{
+			Run: NewMainEngineRun(&WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
@@ -74,7 +74,7 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 						Version: string(constants.AWFChrootConfigMinVersion),
 					},
 				}},
-			},
+			}),
 		}
 
 		command := BuildAWFCommand(config)
@@ -101,7 +101,7 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 			EngineName:    "copilot",
 			EngineCommand: "copilot --prompt-file /tmp/prompt.txt",
 			LogFile:       "/tmp/gh-aw/agent-stdio.log",
-			WorkflowData: &WorkflowData{
+			Run: NewMainEngineRun(&WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{
@@ -109,7 +109,7 @@ func TestBuildAWFCommand_IncludesChrootInjectScript(t *testing.T) {
 						Version: "v0.27.0",
 					},
 				}},
-			},
+			}),
 		}
 		command := BuildAWFCommand(config)
 		assert.NotContains(t, command, "binariesSourcePath",
@@ -194,12 +194,12 @@ func TestBuildAWFArgs_ImageTagIncludesDigests(t *testing.T) {
 	config := AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		WorkflowData: &WorkflowData{
+		Run: NewMainEngineRun(&WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{Enabled: true, Version: string(constants.DefaultFirewallVersion)},
 			}},
-		},
+		}),
 	}
 
 	// When the AWF version supports --config (default), --image-tag moves to the JSON config file.
@@ -223,14 +223,14 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 		EngineCommand: "copilot run",
 		LogFile:       "/tmp/log.txt",
 		PathSetup:     "export PATH=/usr/bin:$PATH",
-		WorkflowData: &WorkflowData{
+		Run: NewMainEngineRun(&WorkflowData{
 			Name:            "Test",
-			AI:              "copilot",
+			EngineConfig:    &EngineConfig{ID: "copilot"},
 			MarkdownContent: "test",
 			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}, Sandbox: SandboxConfig{
 				Agent: &AgentSandboxConfig{ID: "awf"},
 			}},
-		},
+		}),
 	}
 
 	command := BuildAWFCommand(config)
@@ -245,7 +245,7 @@ func TestBuildAWFCommand_ArcDindPreCreatesMountDirs(t *testing.T) {
 	assert.Contains(t, command, `export GH_AW_HARNESS_TELEMETRY_DIR="${RUNNER_TEMP}/gh-aw/sandbox/agent"`)
 	assert.NotContains(t, command, "base/copilot-agents")
 
-	config.WorkflowData.EngineConfig = &EngineConfig{ID: "copilot", CopilotSDK: true}
+	config.Run.EngineConfig = &EngineConfig{ID: "copilot", CopilotSDK: true}
 	command = BuildAWFCommand(config)
 	assert.Contains(t, command, `cp -a "/tmp/gh-aw/base/copilot-agents/." "${RUNNER_TEMP}/gh-aw/base/copilot-agents/"`)
 	assert.Contains(t, command, `--mount "${RUNNER_TEMP}/gh-aw/base/copilot-agents:/tmp/gh-aw/base/copilot-agents:ro"`)

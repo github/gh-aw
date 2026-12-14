@@ -221,7 +221,7 @@ func TestBehaviorDefinedDurablePlan(t *testing.T) {
 		c.gitRoot = t.TempDir()
 		require.NoError(t, c.engineRegistry.Register(engine))
 		data := *data
-		data.AI = engine.GetID()
+		ResolveEngineID(data) = engine.GetID()
 		data.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {ActionRepo: "octo-org/custom-setup-node", ActionVersion: "v9"}}
 		c.attachSharedActionResolver(&data)
 

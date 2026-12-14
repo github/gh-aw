@@ -66,7 +66,7 @@ func TestClaudeCopilotCredentialsAndModel(t *testing.T) {
 				assert.NotContains(t, engine.GetRequiredSecretNames(data), "COPILOT_GITHUB_TOKEN")
 				assert.Empty(t, engine.GetSecretValidationStep(data))
 			}
-			step := strings.Join(engine.GetExecutionSteps(data, "test.log")[0], "\n")
+			step := strings.Join(engine.GetExecutionSteps(NewMainEngineRun(data), "test.log")[0], "\n")
 			assert.Contains(t, step, `export ANTHROPIC_API_KEY="$COPILOT_DUMMY_BYOK"`)
 			assert.Contains(t, step, "--exclude-env COPILOT_GITHUB_TOKEN")
 			assert.Contains(t, step, "--exclude-env ANTHROPIC_API_KEY")
@@ -183,8 +183,8 @@ func TestCopilotRequiresSandboxForLegacyEngine(t *testing.T) {
 	for _, engine := range []string{"claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:    engine,
-				Model: "copilot/claude-haiku-4.5",
+				EngineConfig: &EngineConfig{ID: engine},
+				Model:        "copilot/claude-haiku-4.5",
 				Slices: FeatureSlices{
 					WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"dangerously-disable-sandbox-agent": true}},
 					Sandbox:        SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}},

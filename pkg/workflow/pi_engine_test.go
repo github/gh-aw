@@ -242,7 +242,7 @@ func TestPiEngine_GetExecutionSteps_AutoModels(t *testing.T) {
 				ParsedTools:  NewTools(map[string]any{}),
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 			}
-			steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+			steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 			require.Len(t, steps, 1)
 			stepText := strings.Join(steps[0], "\n")
 			assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
@@ -269,7 +269,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 			ParsedTools:  NewTools(map[string]any{}),
 			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
-		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 1)
 		stepText := strings.Join(steps[0], "\n")
 		assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
@@ -286,7 +286,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 			ParsedTools:  NewTools(map[string]any{}),
 			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: "v0.29.21"}}},
 		}
-		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 1)
 		stepText := strings.Join(steps[0], "\n")
 		assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/gpt-5.4")
@@ -300,7 +300,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 			ParsedTools:  NewTools(map[string]any{}),
 			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
-		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 1)
 		stepText := strings.Join(steps[0], "\n")
 		assert.Contains(t, stepText, "GH_AW_PI_MODEL: copilot/gpt-5.4")
@@ -314,7 +314,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 			EngineConfig: &EngineConfig{ID: "pi"},
 			ParsedTools:  NewTools(map[string]any{}),
 		}
-		steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		require.Len(t, steps, 1)
 		stepText := strings.Join(steps[0], "\n")
 		assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
@@ -328,7 +328,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 			EngineConfig: &EngineConfig{ID: "pi", ModelCatalogDisabled: true},
 			ParsedTools:  NewTools(map[string]any{}),
 		}
-		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(catalogFalse, "/tmp/gh-aw/agent-stdio.log")[0], "\n"), "GH_AW_PI_MODEL: copilot/gpt-4o")
+		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(NewMainEngineRun(catalogFalse), "/tmp/gh-aw/agent-stdio.log")[0], "\n"), "GH_AW_PI_MODEL: copilot/gpt-4o")
 
 		// Built-in RPC driver also receives the resolved model file when models[""] is deferred.
 		rpcDefault := &WorkflowData{
@@ -337,7 +337,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 			EngineConfig: &EngineConfig{ID: "pi", Driver: "pi_rpc_driver.cjs"},
 			ParsedTools:  NewTools(map[string]any{}),
 		}
-		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(rpcDefault, "/tmp/gh-aw/agent-stdio.log")[0], "\n"), `GH_AW_PI_MODEL="aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
+		assert.Contains(t, strings.Join(NewPiEngine().GetExecutionSteps(NewMainEngineRun(rpcDefault), "/tmp/gh-aw/agent-stdio.log")[0], "\n"), `GH_AW_PI_MODEL="aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
 	})
 
 	t.Run("CLI --thinking exports GH_AW_PI_ARGS for model setup and custom driver receives resolved model", func(t *testing.T) {
@@ -348,7 +348,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 			ParsedTools:  NewTools(map[string]any{}),
 			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
-		cliStep := strings.Join(NewPiEngine().GetExecutionSteps(cliData, "/tmp/gh-aw/agent-stdio.log")[0], "\n")
+		cliStep := strings.Join(NewPiEngine().GetExecutionSteps(NewMainEngineRun(cliData), "/tmp/gh-aw/agent-stdio.log")[0], "\n")
 		assert.Contains(t, cliStep, "GH_AW_PI_ARGS:")
 		assert.Contains(t, cliStep, "--thinking")
 
@@ -359,7 +359,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithOpenAIProvider(t *testing.T) {
 			ParsedTools:  NewTools(map[string]any{}),
 			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 		}
-		customStep := strings.Join(NewPiEngine().GetExecutionSteps(customDriverData, "/tmp/gh-aw/agent-stdio.log")[0], "\n")
+		customStep := strings.Join(NewPiEngine().GetExecutionSteps(NewMainEngineRun(customDriverData), "/tmp/gh-aw/agent-stdio.log")[0], "\n")
 		assert.Contains(t, customStep, `GH_AW_PI_MODEL="aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
 	})
 }
@@ -371,7 +371,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithAnthropicProvider(t *testing.T) {
 		ParsedTools:  NewTools(map[string]any{}),
 		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
-	steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
 	stepText := strings.Join(steps[0], "\n")
 	assert.Contains(t, stepText, `--model "aw-gateway/$(cat /tmp/gh-aw/pi-model)"`)
@@ -385,7 +385,7 @@ func TestPiEngine_GetExecutionSteps_DefaultWithoutGateway(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "pi"},
 		ParsedTools:  NewTools(map[string]any{}),
 	}
-	steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
 	stepText := strings.Join(steps[0], "\n")
 	assert.Contains(t, stepText, `--model "${GH_AW_PI_NATIVE_PROVIDER}/${GH_AW_PI_MODEL#*/}"`)
@@ -470,7 +470,7 @@ func TestPiEngineAzureOIDCUsesKeylessOpenAIGateway(t *testing.T) {
 	assert.NotContains(t, env, "OPENAI_API_KEY")
 	assert.Equal(t, "azure", env["GH_AW_PI_AZURE_OIDC_AUTH"])
 
-	steps := engine.GetExecutionSteps(data, PiStreamingLogFile)
+	steps := engine.GetExecutionSteps(NewMainEngineRun(data), PiStreamingLogFile)
 	stepText := strings.Join(steps[0], "\n")
 	assert.Contains(t, stepText, "GH_AW_PI_GATEWAY_SECRET_ENV=AWF_AZURE_OIDC")
 	assert.NotContains(t, stepText, "secrets.CODEX_API_KEY")
@@ -610,7 +610,7 @@ func TestPiEngine_GetExecutionSteps_Basic(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "pi"},
 		ParsedTools:  NewTools(map[string]any{}),
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1, "Should produce exactly one execution step")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -637,7 +637,7 @@ func TestPiEngine_GetExecutionSteps_WithModel(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "pi"},
 		ParsedTools:  NewTools(map[string]any{}),
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.NotEmpty(t, steps, "Steps should not be empty")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -661,7 +661,7 @@ func TestPiEngine_GetExecutionSteps_IgnoresRedundantYoloArg(t *testing.T) {
 		ParsedTools: NewTools(map[string]any{}),
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.NotEmpty(t, steps, "Steps should not be empty")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -699,7 +699,7 @@ func TestFilterPiArgs(t *testing.T) {
 		assert.Equal(t, []string{"-xt", "--"}, stripPiModelFlags([]string{"-xt", "--", "--model", "gpt-4o"}))
 
 		engine := NewPiEngine()
-		steps := engine.GetExecutionSteps(&WorkflowData{
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
 			Name:  "test-pi-config-double-dash",
 			Model: "copilot/gpt-5.4",
 			EngineConfig: &EngineConfig{
@@ -707,7 +707,7 @@ func TestFilterPiArgs(t *testing.T) {
 				Args: []string{"--config", "--", "message"},
 			},
 			ParsedTools: NewTools(map[string]any{}),
-		}, "/tmp/gh-aw/agent-stdio.log")
+		}), "/tmp/gh-aw/agent-stdio.log")
 		require.NotEmpty(t, steps)
 		stepText := strings.Join(steps[0], "\n")
 		modelIdx := strings.Index(stepText, "--model ")
@@ -739,7 +739,7 @@ func TestPiEngine_GetExecutionSteps_ProviderPrefixCopilot(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "pi"},
 		ParsedTools:  NewTools(map[string]any{}),
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1, "Should produce exactly one execution step")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -759,7 +759,7 @@ func TestPiEngine_GetExecutionSteps_ProviderPrefixAnthropic(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "pi"},
 		ParsedTools:  NewTools(map[string]any{}),
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1, "Should produce exactly one execution step")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -787,7 +787,7 @@ func TestPiEngine_GetExecutionSteps_FirewallCopilotProvider(t *testing.T) {
 			Firewall: &FirewallConfig{Enabled: true},
 		}},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1, "Should produce exactly one execution step")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -833,7 +833,7 @@ func TestPiEngine_GetExecutionSteps_FirewallContextWindow(t *testing.T) {
 			Firewall: &FirewallConfig{Enabled: true},
 		}},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1, "Should produce exactly one execution step")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -856,7 +856,7 @@ func TestPiEngine_GetExecutionSteps_FirewallAnthropicProvider(t *testing.T) {
 			Firewall: &FirewallConfig{Enabled: true},
 		}},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1, "Should produce exactly one execution step")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -892,7 +892,7 @@ func TestPiEngine_GetExecutionSteps_FirewallCodexProvider(t *testing.T) {
 			Firewall: &FirewallConfig{Enabled: true},
 		}},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1, "Should produce exactly one execution step")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -935,7 +935,7 @@ func TestPiEngine_GetExecutionSteps_FirewallCopilotProvider_CopilotRequestsWrite
 			Firewall: &FirewallConfig{Enabled: true},
 		}},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1, "Should produce exactly one execution step")
 
 	stepText := strings.Join(steps[0], "\n")
@@ -974,7 +974,7 @@ func TestPiEngine_GetExecutionSteps_ModelRouting(t *testing.T) {
 		ParsedTools: NewTools(map[string]any{}),
 	}
 
-	step := strings.Join(NewPiEngine().GetExecutionSteps(workflowData, "test-log")[0], "\n")
+	step := strings.Join(NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")[0], "\n")
 	assert.Contains(t, step, "GH_AW_MODEL_ROUTING")
 	assert.Contains(t, step, "candidateModels")
 	assert.Contains(t, step, "pi_models_json.cjs")
@@ -1013,7 +1013,7 @@ func TestPiEngine_GetExecutionSteps_AliasModelResolvedAtRuntime(t *testing.T) {
 				EngineConfig: &EngineConfig{ID: "pi"},
 				ParsedTools:  NewTools(map[string]any{}),
 			}
-			steps := NewPiEngine().GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+			steps := NewPiEngine().GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 			require.Len(t, steps, 1)
 			stepText := strings.Join(steps[0], "\n")
 			modelID := strings.TrimPrefix(tt.model, "copilot/")

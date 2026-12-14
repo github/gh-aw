@@ -30,7 +30,7 @@ var modelRoutingNativeTargets = map[LLMProvider]modelRoutingNativeTarget{
 // validateModelRoutingProviderTarget checks that routing runs on GitHub Copilot or on
 // the engine's native provider, that the engine's credentials resolve to the same
 // provider, and that native routing is not redirected to a custom target.
-func validateModelRoutingProviderTarget(data *WorkflowData, engineName string) error {
+func validateModelRoutingProviderTarget(data *EngineRun, engineName string) error {
 	engineName = strings.ToLower(engineName)
 	provider := modelRoutingProvider(engineName, data)
 	native, hasNative := modelRoutingNativeLLMProviders[engineName]
@@ -110,7 +110,9 @@ func validateDeclarativeModelRoutingTarget(data *WorkflowData, workflowEnv map[s
 
 // modelRoutingEngineCredentialProvider returns the provider whose credentials the
 // engine's execution step uses; a copilot/ fixed model can select GitHub Copilot.
-func modelRoutingEngineCredentialProvider(engineName string, data *WorkflowData) LLMProvider {
+func modelRoutingEngineCredentialProvider(engineName string, input engineInput) LLMProvider {
+	data := engineSettings(input)
+
 	switch engineName {
 	case "claude":
 		return NewClaudeEngine().ResolveLLMProvider(data)
@@ -123,7 +125,7 @@ func modelRoutingEngineCredentialProvider(engineName string, data *WorkflowData)
 
 // modelRoutingCustomNativeTarget returns the frontmatter field (and its value) that
 // moves native inference away from the provider's native HTTPS endpoint, or "".
-func modelRoutingCustomNativeTarget(data *WorkflowData, provider LLMProvider) (string, string) {
+func modelRoutingCustomNativeTarget(data *EngineRun, provider LLMProvider) (string, string) {
 	if data == nil || data.EngineConfig == nil {
 		return "", ""
 	}

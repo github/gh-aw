@@ -47,7 +47,7 @@ func TestAgyBuiltInRegistration(t *testing.T) {
 	assert.Contains(t, engine.GetAgentManifestPathPrefixes(), ".agents/")
 	assert.Contains(t, engine.GetAgentManifestPathPrefixes(), ".gemini/")
 	assert.Contains(t, NewEngineRegistry().GetAllAgentManifestFolders(), ".agents")
-	assert.Equal(t, "1.3.6", getVersionForSetup(&WorkflowData{AI: "agy"}, NewEngineRegistry()))
+	assert.Equal(t, "1.3.6", getVersionForSetup(&WorkflowData{EngineConfig: &EngineConfig{ID: "agy"}}, NewEngineRegistry()))
 	assert.Equal(t, string(constants.CopilotEngine), constants.EngineOptions[0].Value)
 }
 
@@ -127,11 +127,11 @@ func TestAgyInstallationDoesNotMutateOptionalConfiguration(t *testing.T) {
 		data *WorkflowData
 	}{
 		{"nil workflow", nil},
-		{"nil engine config", &WorkflowData{AI: "agy"}},
-		{"empty version", &WorkflowData{AI: "agy", EngineConfig: &EngineConfig{ID: "agy"}}},
-		{"explicit version", &WorkflowData{AI: "agy", EngineConfig: &EngineConfig{ID: "agy", Version: "1.3.6"}}},
-		{"previous default version", &WorkflowData{AI: "agy", EngineConfig: &EngineConfig{ID: "agy", Version: "1.3.3"}}},
-		{"legacy version", &WorkflowData{AI: "agy", EngineConfig: &EngineConfig{ID: "agy", Version: "1.3.1"}}},
+		{"nil engine config", &WorkflowData{EngineConfig: &EngineConfig{ID: "agy"}}},
+		{"empty version", &WorkflowData{EngineConfig: &EngineConfig{ID: "agy"}}},
+		{"explicit version", &WorkflowData{EngineConfig: &EngineConfig{ID: "agy", Version: "1.3.6"}}},
+		{"previous default version", &WorkflowData{EngineConfig: &EngineConfig{ID: "agy", Version: "1.3.3"}}},
+		{"legacy version", &WorkflowData{EngineConfig: &EngineConfig{ID: "agy", Version: "1.3.1"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var version string
@@ -159,10 +159,10 @@ func TestAgyStepSummaryIsolation(t *testing.T) {
 	for _, firewallEnabled := range []bool{false, true} {
 		t.Run(fmt.Sprintf("firewall=%t", firewallEnabled), func(t *testing.T) {
 			data := &WorkflowData{
-				AI:     "agy",
-				Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: firewallEnabled}}},
+				EngineConfig: &EngineConfig{ID: "agy"},
+				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: firewallEnabled}}},
 			}
-			steps := NewAgyEngine().GetExecutionSteps(data, "agent-stdio.log")
+			steps := NewAgyEngine().GetExecutionSteps(NewMainEngineRun(data), "agent-stdio.log")
 			require.Len(t, steps, 1)
 			content := strings.Join(steps[0], "\n")
 			assert.Contains(t, content, "GITHUB_STEP_SUMMARY: "+AgentStepSummaryPath)
@@ -173,7 +173,7 @@ func TestAgyStepSummaryIsolation(t *testing.T) {
 }
 
 func TestAgyUsesExistingGeminiProviderTarget(t *testing.T) {
-	data := &WorkflowData{AI: "agy", EngineConfig: &EngineConfig{
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "agy",
 		Env: map[string]string{"GOOGLE_GEMINI_BASE_URL": "https://gemini-proxy.example/api"},
 	}}
 	engine, err := NewEngineRegistry().GetEngine("agy")
@@ -219,11 +219,11 @@ func TestAgyDryRunAllowsBuiltInNativePermissions(t *testing.T) {
 func TestAgyNativeRuntimeDefaults(t *testing.T) {
 	engine := NewAgyEngine()
 	data := &WorkflowData{
-		AI:           "agy",
+
 		EngineConfig: &EngineConfig{ID: "agy"},
 		Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 	}
-	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "agy_harness.cjs agy")
@@ -253,7 +253,7 @@ func TestAgyCLIOverrideUsesBuiltInDefaults(t *testing.T) {
 func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 	engine := NewAgyEngine()
 	data := &WorkflowData{
-		AI:    "agy",
+
 		Model: "gemini-3.8-pro-high",
 		EngineConfig: &EngineConfig{
 			ID:      "agy",
@@ -265,7 +265,7 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 			Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor},
 		}},
 	}
-	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
 	content := strings.Join(steps[0], "\n")
 	assert.Contains(t, content, "agy_harness.cjs /opt/trusted/agy")
@@ -275,7 +275,7 @@ func TestAgyNativeRuntimeConfiguration(t *testing.T) {
 
 	data.Slices.Network.Firewall.Enabled = false
 	data.Slices.Sandbox.Agent.Disabled = true
-	steps = engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	steps = engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	require.Len(t, steps, 1)
 	content = strings.Join(steps[0], "\n")
 	assert.NotContains(t, content, "awf --config")

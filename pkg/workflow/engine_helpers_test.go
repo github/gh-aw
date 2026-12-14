@@ -30,14 +30,13 @@ func TestResolveEngineID(t *testing.T) {
 			name: "engine config id",
 			workflowData: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: "copilot"},
-				AI:           "claude",
 			},
 			want: "copilot",
 		},
 		{
 			name: "fallback to ai",
 			workflowData: &WorkflowData{
-				AI: "claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
 			},
 			want: "claude",
 		},

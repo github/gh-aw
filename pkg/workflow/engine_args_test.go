@@ -297,7 +297,7 @@ func TestCopilotEngineArgsInjection(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -344,7 +344,7 @@ func TestCopilotEngineArgsInjection(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -380,7 +380,7 @@ func TestCopilotEngineArgsInjection(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -424,7 +424,7 @@ func TestClaudeEngineArgsInjection(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -460,7 +460,7 @@ func TestClaudeEngineArgsInjection(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -500,7 +500,7 @@ func TestCodexEngineArgsInjection(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -546,7 +546,7 @@ func TestCodexEngineArgsInjection(t *testing.T) {
 			SafeOutputs: nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}

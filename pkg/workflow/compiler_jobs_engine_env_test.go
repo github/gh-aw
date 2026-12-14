@@ -26,8 +26,8 @@ func TestBuildMainJobEngineEnvNeedsExpression(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		AI:          "copilot",
+		Name: "Test Workflow",
+
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -69,8 +69,8 @@ func TestBuildMainJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		AI:          "copilot",
+		Name: "Test Workflow",
+
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -166,8 +166,8 @@ func TestBuildMainJobEngineEnvActivationNoFalseWarning(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		AI:          "copilot",
+		Name: "Test Workflow",
+
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -194,8 +194,8 @@ func TestBuildDetectionJobEngineEnvBuiltinWarning(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		AI:          "copilot",
+		Name: "Test Workflow",
+
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -268,8 +268,8 @@ func TestBuildDetectionJobInheritedTargetNeedsReferences(t *testing.T) {
 				detectionConfig.EngineConfig = &EngineConfig{ID: tt.detectionEngineID}
 			}
 			workflowData := &WorkflowData{
-				Name:         "Test Workflow",
-				AI:           "copilot",
+				Name: "Test Workflow",
+
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Jobs:         tt.jobs,
 				Slices: FeatureSlices{Sandbox: SandboxConfig{
@@ -317,8 +317,8 @@ func TestBuildDetectionJobEngineEnvNeedsExpression(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		AI:          "copilot",
+		Name: "Test Workflow",
+
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{
@@ -387,8 +387,8 @@ func TestBuildDetectionJobEngineEnvNeedsNotDuplicated(t *testing.T) {
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	workflowData := &WorkflowData{
-		Name:        "Test Workflow",
-		AI:          "copilot",
+		Name: "Test Workflow",
+
 		RunsOn:      "runs-on: ubuntu-latest",
 		Permissions: NewPermissionsContentsRead(),
 		EngineConfig: &EngineConfig{

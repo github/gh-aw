@@ -89,7 +89,7 @@ func TestOpenCodeSampleProviderExecution(t *testing.T) {
 				Model:        test.model,
 				EngineConfig: &EngineConfig{Version: def.Version},
 			}
-			steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "opencode_harness.cjs")
@@ -121,7 +121,7 @@ func TestOpenCodeTierSelectorCompilerWiring(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "opencode", Version: def.Version, ModelCatalogDisabled: true},
 		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
-	steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	execStep := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, execStep, "GH_AW_MODEL_CATALOG: false")
 	assert.Contains(t, execStep, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)

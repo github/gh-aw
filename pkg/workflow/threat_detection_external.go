@@ -39,7 +39,7 @@ func (c *Compiler) buildPrepareDetectionEngineConfigForExternalDetectorStep(data
 		codexHomeConfigPath = path.Join(codexHomeDir, "config.toml")
 		codexLogsDir = path.Join(codexHomeDir, "logs")
 	}
-	detectionData := buildExternalDetectorWorkflowData(data, "codex")
+	detectionData := bundledDetectorSetup(data, "codex")
 	// Reuse the agent job's provider endpoint resolution so detection never pins
 	// Codex at a non-OpenAI api-proxy ingress (e.g. the Anthropic port 10001,
 	// which rejects Codex requests with 403 "Credentials for Anthropic ... are
@@ -106,27 +106,6 @@ func codexProxyWebsocketBaseURL(apiBase string) string {
 	}
 }
 
-// buildThreatDetectionWorkflowData creates the shared minimal WorkflowData used by
-// detection-job helper steps so topology- and feature-dependent behavior stays in sync.
-// It always initializes Slices.Sandbox.Agent because downstream detection helpers
-// extend the agent sandbox configuration (for example, external-detector mounts).
-// Callers can pass an empty engineID to inherit the detection job's default engine
-// resolution from the source WorkflowData.
-func buildThreatDetectionWorkflowData(data *WorkflowData, engineID string) *WorkflowData {
-	return buildThreatDetectionWorkflowDataWithPins(data, engineID, actionPinServices{})
-}
-
-func buildThreatDetectionWorkflowDataWithPins(data *WorkflowData, engineID string, pins actionPinServices) *WorkflowData {
-	if engineID == "" {
-		engineID = data.AI
-	}
-	if engineID == "" {
-		engineID = "claude"
-	}
-	run := newDetectionBase(data, engineID, pins)
-	return run.detectionSetupData(data, pins)
-}
-
 func cloneAgentAPITargets(data *WorkflowData) map[string]*AgentAPIProxyTargetConfig {
 	agent := getAgentConfig(data)
 	if agent == nil || agent.Targets == nil {
@@ -177,7 +156,9 @@ func buildThreatDetectionContainerImages(data *WorkflowData) map[string]string {
 	return buildThreatDetectionContainerImagesWithPins(data, actionPinServices{})
 }
 
-func buildThreatDetectionContainerImagesWithPins(data *WorkflowData, pins actionPinServices) map[string]string {
+func buildThreatDetectionContainerImagesWithPins(input engineInput, pins actionPinServices) map[string]string {
+	data := engineSettings(input)
+
 	if len(data.ContainerPinMappings) == 0 {
 		return nil
 	}
@@ -212,7 +193,7 @@ func (c *Compiler) buildPullAWFContainersStep(data *WorkflowData) []string {
 	// Build a minimal WorkflowData that represents the detection engine context so
 	// collectDockerImages returns only the AWF firewall images (no MCP tool images).
 	pins := c.pinServices()
-	detectionData := buildThreatDetectionWorkflowDataWithPins(data, "", pins)
+	detectionData := newDetectionBase(data, "", pins)
 	detectionData.Tools = map[string]any{}
 	if isGitHubCLIModeEnabled(data) {
 		detectionData.Tools["github"] = map[string]any{"mode": "gh-proxy"}
@@ -389,7 +370,7 @@ type externalDetectorPathSetup struct {
 // PATH in the container command. Non-ARC topologies also need a host-side copy
 // into that mounted directory; ARC/DinD already stages Copilot there during install.
 // Every ARC detection engine needs its prepared inputs staged on the shared volume.
-func (c *Compiler) buildExternalDetectorPathSetup(data *WorkflowData, engineID string) externalDetectorPathSetup {
+func (c *Compiler) buildExternalDetectorPathSetup(data *EngineRun, engineID string) externalDetectorPathSetup {
 	setup := externalDetectorPathSetup{}
 	threatLog.Printf("Building external detector path setup: engine=%s", engineID)
 	if isArcDindTopology(data) {
@@ -431,7 +412,7 @@ func (c *Compiler) buildInstallAWFForExternalDetectorStep(data *WorkflowData) []
 	// how AWF is invoked in this job. Passing nil would install without --rootless
 	// while the execution step still runs the rootless `awf` command, which breaks on
 	// runners where /usr/local is not writable by the runner user.
-	detectionData := buildThreatDetectionWorkflowData(data, "")
+	detectionData := newDetectionBase(data, "", actionPinServices{})
 	threatLog.Printf("Building AWF installation step for external detector (version=%s)", version)
 	step := generateAWFInstallationStep(version, getAgentConfig(detectionData))
 	if len(step) == 0 {
@@ -461,7 +442,7 @@ func (c *Compiler) hasExternalDetectorAWFInstallStep(data *WorkflowData) bool {
 
 // Bundled setup starts with the main Node pin before merged overrides are
 // applied. Keep this installation-only input out of detector network grants.
-func bundledDetectorInstallSteps(engine CodingAgentEngine, detector, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func bundledDetectorInstallSteps(engine CodingAgentEngine, detector *EngineRun, data *WorkflowData, pins actionPinServices) []GitHubActionStep {
 	if version := data.Slices.Runtimes.Main["node"].Version; version != "" {
 		previous := detector.Slices.Runtimes.Merged
 		detector.Slices.Runtimes.Merged = map[string]runtimes.Entry{"node": {Version: version}}
@@ -512,8 +493,8 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 	return []string{yaml.String()}
 }
 
-func (c *Compiler) externalDetectorSetupData(data *WorkflowData, engineID string) *WorkflowData {
-	d := buildExternalDetectorWorkflowDataWithPins(data, engineID, c.pinServices())
+func (c *Compiler) externalDetectorSetupData(data *WorkflowData, engineID string) *EngineRun {
+	d := bundledDetectorSetupWithPins(data, engineID, c.pinServices())
 	c.resolveDetectorVersion(data, d.EngineConfig)
 	return d
 }
@@ -529,7 +510,7 @@ func (c *Compiler) resolveDetectorVersion(data *WorkflowData, config *EngineConf
 	}
 }
 
-func (c *Compiler) buildImportedDetectorInstallation(data, detectionData *WorkflowData, engine *BehaviorDefinedEngine) []string {
+func (c *Compiler) buildImportedDetectorInstallation(data *WorkflowData, detectionData *EngineRun, engine *BehaviorDefinedEngine) []string {
 	prereqs, ok := data.enginePrerequisites[engine.GetID()]
 	if !ok {
 		return nil
@@ -653,8 +634,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 		return []string{fmt.Sprintf("      # Failed to resolve detection engine %q: %v\n", engineID, err)}
 	}
 
-	run := c.newDetectionEngineRun(data, engine, bundledDetection)
-	threatDetectionData := run.detectionRenderData(data, c.pinServices())
+	threatDetectionData := c.newDetectionEngineRun(data,engine,bundledDetection)
 	imported, importedHarness := engine.(*BehaviorDefinedEngine)
 	importedHarness = importedHarness && !isThreatDetectionCapableEngineID(engineID)
 	if importedHarness {
@@ -749,7 +729,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 		EngineCommand:      threatDetectCmd,
 		LogFile:            constants.ThreatDetectionLogPath,
 		StreamOutput:       true,
-		WorkflowData:       threatDetectionData,
+		Run:                threatDetectionData,
 		ExcludeEnvVarNames: excludeEnvVarNames,
 		AllowedDomains:     allowedDomains,
 		PathSetup:          pathSetup.hostSetup + "\n" + `"${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" ` + stageArgs + " --stream-transcript || exit 1",
@@ -841,7 +821,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 
 // Use the typed execution definition, never a setup step or a key in its script.
 // buildDetectionJob validates the execution contract before building this job.
-func (e *BehaviorDefinedEngine) externalDetectorExecutionEnv(data *WorkflowData) map[string]string {
+func (e *BehaviorDefinedEngine) externalDetectorExecutionEnv(data *EngineRun) map[string]string {
 	exec := e.behavior().Execution
 	var backend UniversalLLMBackend
 	if e.usesUniversalLLMConsumer() || exec.ProviderEnvMode == behaviorProviderEnvModeUniversalLLMConsumer {

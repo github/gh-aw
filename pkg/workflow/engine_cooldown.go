@@ -8,7 +8,9 @@ import (
 )
 
 // resolveEngineCooldownDays applies the compiler-managed engine installation policy.
-func resolveEngineCooldownDays(data *WorkflowData) int {
+func resolveEngineCooldownDays(input engineInput) int {
+	data := engineSettings(input)
+
 	if data != nil && data.EngineConfig != nil && data.EngineConfig.Cooldown != nil {
 		return *data.EngineConfig.Cooldown
 	}

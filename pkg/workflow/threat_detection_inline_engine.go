@@ -37,8 +37,7 @@ func (c *Compiler) buildDetectionEngineExecutionStep(data *WorkflowData) []strin
 	}
 
 	pins := c.pinServices()
-	run := c.newDetectionEngineRun(data, engine, inlineDetection)
-	threatDetectionData := run.detectionRenderData(data, pins)
+	threatDetectionData := c.newDetectionEngineRun(data,engine,inlineDetection)
 
 	var steps []string
 

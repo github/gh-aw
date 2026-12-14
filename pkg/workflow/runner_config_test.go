@@ -43,7 +43,7 @@ func TestParseWorkflowFileDecodesRunnerSlice(t *testing.T) {
 		assert.True(t, isArcDindTopology(data))
 		assert.True(t, data.Slices.Runner.UseRootlessCLIInstallation())
 
-		detectionData := buildThreatDetectionWorkflowData(data, "")
+		detectionData := newDetectionBase(data, "", actionPinServices{})
 		assert.Equal(t, want, detectionData.Slices.Runner)
 	})
 

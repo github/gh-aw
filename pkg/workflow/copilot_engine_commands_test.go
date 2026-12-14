@@ -24,7 +24,7 @@ func TestCopilotEngineExecutionStepsWithToolArguments(t *testing.T) {
 			"edit": nil,
 		}),
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -109,7 +109,7 @@ func TestCopilotEngineEditToolAddsAllowAllPaths(t *testing.T) {
 				Tools:       tt.tools,
 				ParsedTools: NewTools(tt.tools), // Populate ParsedTools from Tools map
 			}
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 			if len(steps) != 1 {
 				t.Fatalf("Expected 1 step, got %d", len(steps))
@@ -155,7 +155,7 @@ func TestCopilotEngineShellEscaping(t *testing.T) {
 			"bash": []any{"git add:*", "git commit:*"},
 		},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step, got %d", len(steps))
@@ -201,7 +201,7 @@ func TestCopilotEnginePromptFilePath(t *testing.T) {
 			"bash": []any{"git status"},
 		},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step, got %d", len(steps))
@@ -244,7 +244,7 @@ func TestCopilotEngineGitHubToolsShellEscaping(t *testing.T) {
 			},
 		},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step, got %d", len(steps))
@@ -351,7 +351,7 @@ func TestCopilotEngineNoAskUser(t *testing.T) {
 				IsDetectionRun: tt.detection,
 			}
 
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 			if len(steps) == 0 {
 				t.Fatal("Expected at least one step")
 			}

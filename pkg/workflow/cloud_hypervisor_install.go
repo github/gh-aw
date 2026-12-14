@@ -19,7 +19,7 @@ func generateCloudHypervisorKVMAccessStep() GitHubActionStep {
 	})
 }
 
-func generateCloudHypervisorHostPreflightStep(data *WorkflowData) GitHubActionStep {
+func generateCloudHypervisorHostPreflightStep(data *EngineRun) GitHubActionStep {
 	cloudHypervisorInstallLog.Print("Generating cloud-hypervisor host eligibility preflight step")
 	step := GitHubActionStep{"      - name: Check host eligibility for cloud-hypervisor"}
 	if !canAttemptSelfHostedEnclaves(data) {
@@ -73,7 +73,7 @@ func generateCloudHypervisorEnclaveArtifactsStep() GitHubActionStep {
 	})
 }
 
-func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *WorkflowData) []GitHubActionStep {
+func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *EngineRun) []GitHubActionStep {
 	if !isCloudHypervisorRuntime(workflowData) && !hasCloudHypervisorEnclaves(workflowData) {
 		return steps
 	}
@@ -88,7 +88,7 @@ func appendCloudHypervisorSetupSteps(steps []GitHubActionStep, workflowData *Wor
 	return steps
 }
 
-func generateAWFInstallationStepForWorkflow(version string, workflowData *WorkflowData) GitHubActionStep {
+func generateAWFInstallationStepForWorkflow(version string, workflowData *EngineRun) GitHubActionStep {
 	agentConfig := getAgentConfig(workflowData)
 	if len(connectorAzureReaderSecrets(workflowData)) > 0 && agentConfig != nil {
 		privileged := *agentConfig

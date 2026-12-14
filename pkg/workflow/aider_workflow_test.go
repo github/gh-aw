@@ -249,7 +249,7 @@ func TestAiderSampleProviderExecution(t *testing.T) {
 	} {
 		t.Run(test.model, func(t *testing.T) {
 			data := &WorkflowData{Name: "Aider", Model: test.model, EngineConfig: &EngineConfig{Version: def.Version}}
-			steps := engine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 			require.NotEmpty(t, steps)
 			execution := strings.Join(steps[len(steps)-1], "\n")
 			assert.Contains(t, execution, "AIDER_MODEL: "+test.model)
@@ -340,7 +340,7 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "aider", Version: aiderDef.Version, ModelCatalogDisabled: true},
 		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
-	aiderSteps := aiderEngine.GetExecutionSteps(data, "/tmp/gh-aw/agent-stdio.log")
+	aiderSteps := aiderEngine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/agent-stdio.log")
 	aiderExec := strings.Join(aiderSteps[len(aiderSteps)-1], "\n")
 	assert.Contains(t, aiderExec, "GH_AW_MODEL_CATALOG: false")
 	assert.Contains(t, aiderExec, `GH_AW_MODEL_ALIASES: '{"auto":["copilot/claude-haiku-5.5"]}'`)
@@ -352,7 +352,7 @@ func TestAiderTierSelectorCompilerWiring(t *testing.T) {
 		EngineConfig: &EngineConfig{ID: "testharness", ModelCatalogDisabled: true},
 		Slices:       FeatureSlices{ModelPolicy: modelpolicy.Resolved{Aliases: shadowedAuto}},
 	}
-	otherSteps := otherEngine.GetExecutionSteps(otherData, "/tmp/gh-aw/agent-stdio.log")
+	otherSteps := otherEngine.GetExecutionSteps(NewMainEngineRun(otherData), "/tmp/gh-aw/agent-stdio.log")
 	otherExec := strings.Join(otherSteps[len(otherSteps)-1], "\n")
 	assert.NotContains(t, otherExec, "GH_AW_MODEL_CATALOG")
 	assert.NotContains(t, otherExec, "GH_AW_MODEL_ALIASES")

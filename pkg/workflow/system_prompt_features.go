@@ -16,7 +16,9 @@ const piLazyNativeSkillsIsolation = "pi-native-skills-awf-docker"
 const systemPromptAgentMode = "${{ needs.activation.outputs.system_prompt_mode }}"
 const systemPromptManifestDigest = "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
 
-func systemPromptMode(data *WorkflowData) string {
+func systemPromptMode(input engineInput) string {
+	data := engineSettings(input)
+
 	if data == nil {
 		return ""
 	}
@@ -58,7 +60,7 @@ func lazySystemPromptSupported(data *WorkflowData) bool {
 		engine.Driver != "" || engine.InlineDriver != nil || engine.HarnessScript != "" ||
 		engine.Durable != nil || engine.Version != "" || engine.Agent != "" ||
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0 ||
-		data.Slices.WorkflowPolicy.UseSamples || data.IsDetectionRun || enclavesEnabled(data) ||
+		data.Slices.WorkflowPolicy.UseSamples || enclavesEnabled(data) ||
 		!isFirewallEnabled(data) || isArcDindTopology(data) ||
 		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
 		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) || data.BashDisabled {
@@ -96,7 +98,7 @@ func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 		return "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"
 	case data.Slices.Plugins.Enabled() || len(ambientFolders(data)) != 0 || data.Slices.Skills.Enabled():
 		return "plugins, ambient folders, and external skills are unsupported"
-	case data.Slices.WorkflowPolicy.UseSamples || data.IsDetectionRun:
+	case data.Slices.WorkflowPolicy.UseSamples:
 		return "sample and detection jobs are unsupported"
 	case isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data):
 		return "requires XPIA prompt protection"

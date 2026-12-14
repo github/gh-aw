@@ -110,14 +110,14 @@ func inlineCopilotSDKDriverPomXML(version string) string {
 `, version)
 }
 
-func copilotSDKInlineDriverRuntimeID(workflowData *WorkflowData) string {
+func copilotSDKInlineDriverRuntimeID(workflowData *EngineRun) string {
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.InlineDriver == nil {
 		return ""
 	}
 	return workflowData.EngineConfig.InlineDriver.Runtime
 }
 
-func buildInlineCopilotSDKDriverWriteStep(workflowData *WorkflowData) GitHubActionStep {
+func buildInlineCopilotSDKDriverWriteStep(workflowData *EngineRun) GitHubActionStep {
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.InlineDriver == nil {
 		return GitHubActionStep{}
 	}

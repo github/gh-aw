@@ -83,7 +83,7 @@ func TestSandboxedRunStepOTLPSignalHeadersExcludedFromAgent(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{Env: tt.env, EngineConfig: &EngineConfig{ID: "copilot"}}
-			args := BuildAWFArgs(AWFCommandConfig{WorkflowData: data})
+			args := BuildAWFArgs(AWFCommandConfig{Run: NewMainEngineRun(data)})
 			for _, name := range []string{"OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS"} {
 				assert.Equal(t, tt.want, slices.Contains(args, name), name)
 			}

@@ -50,7 +50,9 @@ func (e *CodexEngine) renderMCPConfig(yaml *strings.Builder, tools map[string]an
 	return nil
 }
 
-func (e *CodexEngine) getOpenAIProxyProviderBaseURL(workflowData *WorkflowData) string {
+func (e *CodexEngine) getOpenAIProxyProviderBaseURL(input engineInput) string {
+	workflowData := engineSettings(input)
+
 	// AWF exposes each provider on its own gateway port. GitHub-hosted inference
 	// (copilot/ models) is only served on the Copilot port (10002); the shared
 	// OpenAI/Responses gateway port (10000) answers with a 404 "OpenAI proxy not

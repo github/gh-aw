@@ -20,7 +20,7 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			copy(backing, []string{"HOST_ONLY", "COPILOT_GITHUB_TOKEN", "HOST_ONLY", "OTEL_EXPORTER_OTLP_HEADERS"})
 			before := slices.Clone(backing)
 			data := &WorkflowData{
-				AI:     "copilot",
+
 				Slices: FeatureSlices{ExcludedEnv: excludedenv.Config{Names: backing[:4]}},
 				EngineConfig: &EngineConfig{ID: "copilot", Env: map[string]string{
 					"HOST_ONLY":   "static-value",
@@ -32,11 +32,11 @@ func TestExternalDetectionExcludedEnvPolicy(t *testing.T) {
 			if otlp {
 				data.Env = "env:\n  OTEL_EXPORTER_OTLP_ENDPOINT: https://traces.example.com\n"
 			}
-			detector := buildExternalDetectorWorkflowData(data, "copilot")
+			detector := bundledDetectorSetup(data, "copilot")
 			policies := make(map[string][]string)
 			for phase, context := range map[string]*WorkflowData{"agent": data, "detection": detector} {
 				excluded := ComputeAWFExcludeEnvVarNames(context, []string{"COPILOT_GITHUB_TOKEN"})
-				args := BuildAWFArgs(AWFCommandConfig{WorkflowData: context, ExcludeEnvVarNames: excluded})
+				args := BuildAWFArgs(AWFCommandConfig{Run: NewMainEngineRun(context), ExcludeEnvVarNames: excluded})
 				for i, arg := range args {
 					if arg == "--exclude-env" {
 						policies[phase] = append(policies[phase], args[i+1])

@@ -15,7 +15,7 @@ import (
 )
 
 func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
-	data := &WorkflowData{AI: "codex", Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Version: "v0.29.21"}}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "codex"}, Slices: FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Version: "v0.29.21"}}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 	steps := strings.Join(NewCompiler().buildExternalDetectorExecutionStep(data), "")
 	require.NotContains(t, steps, "--awf-codex-sandbox")
 	require.NotContains(t, steps, "--candidate")
@@ -24,7 +24,7 @@ func TestCodexDetectorRequiresAWFWritePolicy(t *testing.T) {
 func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot",
+
 		EngineConfig: &EngineConfig{
 			ID:      "copilot",
 			Command: "/opt/custom/copilot",
@@ -37,7 +37,7 @@ func TestNativeCustomCopilotCommandKeepsStandardExternalDetectorInstallation(t *
 	for _, step := range NewCopilotEngine().GetInstallationSteps(data) {
 		assert.NotContains(t, strings.Join(step, "\n"), "install_copilot_cli.sh")
 	}
-	detection := buildExternalDetectorWorkflowData(data, "copilot")
+	detection := bundledDetectorSetup(data, "copilot")
 	assert.Empty(t, detection.EngineConfig.Command)
 	assert.Equal(t, "/opt/custom/copilot", data.EngineConfig.Command)
 	install := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
@@ -56,9 +56,9 @@ func TestExternalDetectorExecutionStepIncludesThreatDetectionContext(t *testing.
 
 	t.Run("configured prompt", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:          "copilot",
-			Name:        "Threat Detection Test",
-			Description: "Checks generated workflows for threats.",
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Name:         "Threat Detection Test",
+			Description:  "Checks generated workflows for threats.",
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					ContinueOnError: boolPtr(false),
@@ -83,7 +83,7 @@ func TestExternalDetectorExecutionStepIncludesThreatDetectionContext(t *testing.
 
 	t.Run("unset prompt", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
+			EngineConfig: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -100,13 +100,13 @@ func TestExternalDetectorMaxTurnsSetsAWFInvocationLimit(t *testing.T) {
 	compiler := NewCompiler()
 	maxTurns := 3
 	data := &WorkflowData{
-		AI: "claude",
+		EngineConfig: &EngineConfig{ID: "claude"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{MaxTurns: &maxTurns},
 		},
 	}
 
-	detection := buildExternalDetectorWorkflowData(data, "claude")
+	detection := bundledDetectorSetup(data, "claude")
 	assert.Equal(t, 3, detection.Slices.Budgets.MaxRuns)
 	assert.Contains(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), `\"maxRuns\":3`)
 }
@@ -127,7 +127,7 @@ func TestImportedDetectorProxyBudget(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			detector := &ThreatDetectionConfig{MaxTurns: tt.maxTurns}
 			data := &WorkflowData{
-				AI: "fixture-agent", Model: "copilot/gpt-5.2",
+				Model:        "copilot/gpt-5.2",
 				EngineConfig: &EngineConfig{ID: "fixture-agent"},
 				Slices: FeatureSlices{
 					Budgets: budgets.Config{MaxRuns: 700},
@@ -160,7 +160,7 @@ func TestBuildExternalDetectorPathSetup(t *testing.T) {
 		{
 			name: "copilot on standard topology stages binary and prepends PATH",
 			data: &WorkflowData{
-				AI: "copilot",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -172,8 +172,8 @@ func TestBuildExternalDetectorPathSetup(t *testing.T) {
 		{
 			name: "copilot on arc-dind prepends PATH without host staging",
 			data: &WorkflowData{
-				AI:     "copilot",
-				Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+				EngineConfig: &EngineConfig{ID: "copilot"},
+				Slices:       FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -185,7 +185,7 @@ func TestBuildExternalDetectorPathSetup(t *testing.T) {
 		{
 			name: "copilot custom command still stages standard binary",
 			data: &WorkflowData{
-				AI: "copilot",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{
 						EngineConfig: &EngineConfig{
@@ -202,7 +202,7 @@ func TestBuildExternalDetectorPathSetup(t *testing.T) {
 		{
 			name: "non-copilot engine skips setup",
 			data: &WorkflowData{
-				AI: "claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
 				SafeOutputs: &SafeOutputsConfig{
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
@@ -215,7 +215,7 @@ func TestBuildExternalDetectorPathSetup(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := compiler.buildExternalDetectorPathSetup(buildExternalDetectorWorkflowData(tt.data, tt.engineID), tt.engineID)
+			got := compiler.buildExternalDetectorPathSetup(bundledDetectorSetup(tt.data, tt.engineID), tt.engineID)
 			if hasHostSetup := strings.Contains(got.hostSetup, "GH_AW_COPILOT_SRC"); hasHostSetup != tt.wantHostSetup {
 				t.Errorf("host setup presence = %v, want %v; setup:\n%s", hasHostSetup, tt.wantHostSetup, got.hostSetup)
 			}
@@ -229,7 +229,7 @@ func TestBuildExternalDetectorPathSetup(t *testing.T) {
 func TestExternalDetectorExecutionStepStagesInstalledCopilotBinary(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -250,7 +250,7 @@ func TestExternalDetectorExecutionStepStagesInstalledCopilotBinary(t *testing.T)
 func TestExternalDetectorExecutionStepStagesInstalledCopilotBinaryForCustomCommand(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{
 				EngineConfig: &EngineConfig{
@@ -274,7 +274,7 @@ func TestBuildExternalDetectorExecutionStepDefaultsHarnessMaxRetriesToZero(t *te
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
+		EngineConfig: &EngineConfig{ID: "codex"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -292,7 +292,7 @@ func TestBuildExternalDetectorExecutionStepRespectsExplicitHarnessMaxRetries(t *
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "codex",
+
 		EngineConfig: &EngineConfig{
 			ID:                "codex",
 			HarnessMaxRetries: "5",
@@ -315,8 +315,8 @@ func TestBuildExternalDetectorExecutionStepPropagatesRunnerTopology(t *testing.T
 
 	t.Run("arc-dind uses daemon-visible AWF paths", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:     "copilot",
-			Slices: FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			Slices:       FeatureSlices{Runner: runner.Config{Topology: runner.TopologyArcDind}},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -353,7 +353,7 @@ func TestBuildExternalDetectorExecutionStepPropagatesRunnerTopology(t *testing.T
 
 	t.Run("non-arc-dind keeps standard AWF paths", func(t *testing.T) {
 		data := &WorkflowData{
-			AI: "copilot",
+			EngineConfig: &EngineConfig{ID: "copilot"},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},
@@ -384,7 +384,7 @@ func TestBuildExternalDetectorExecutionStepPropagatesRunnerTopology(t *testing.T
 func TestBuildExternalDetectorExecutionStepEmitsTimeoutMinutes(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},
@@ -449,7 +449,7 @@ func TestBuildThreatDetectCommandEmitsConfiguredOptionalFlags(t *testing.T) {
 func TestBuildInstallAWFForExternalDetectorStepUsesRootless(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			ThreatDetection: &ThreatDetectionConfig{},
 		},

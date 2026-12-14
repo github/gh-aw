@@ -310,13 +310,13 @@ func TestCloudHypervisorInstallStepOrderInBuildNpmEngineInstallStepsWithAWF(t *t
 func TestCloudHypervisorAWFArgs(t *testing.T) {
 	config := AWFCommandConfig{
 		EngineName: "copilot",
-		WorkflowData: &WorkflowData{
+		Run: NewMainEngineRun(&WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
 			Slices: FeatureSlices{
 				Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: string(constants.AWFCloudHypervisorMinVersion)},
 				}, Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}},
-		},
+		}),
 	}
 
 	args := strings.Join(BuildAWFArgs(config), " ")
@@ -332,7 +332,7 @@ func TestCloudHypervisorAWFCommandOmitsUnsupportedMountsAndTTY(t *testing.T) {
 	config := AWFCommandConfig{
 		EngineName: "claude",
 		UsesTTY:    true,
-		WorkflowData: &WorkflowData{
+		Run: NewMainEngineRun(&WorkflowData{
 			EngineConfig: &EngineConfig{ID: "claude"},
 			Slices: FeatureSlices{
 				Network: NetworkPermissions{
@@ -342,7 +342,7 @@ func TestCloudHypervisorAWFCommandOmitsUnsupportedMountsAndTTY(t *testing.T) {
 					Runtime: AgentRuntimeCloudHypervisor,
 					Mounts:  []string{"/tmp/custom:/tmp/custom"},
 				}}},
-		},
+		}),
 	}
 
 	command := BuildAWFCommand(config)
@@ -361,7 +361,7 @@ func TestCloudHypervisorAWFCommandOmitsUnsupportedMountsAndTTY(t *testing.T) {
 func TestCloudHypervisorAWFCommandEmitsAwfHomeMkdirBeforeInvocation(t *testing.T) {
 	config := AWFCommandConfig{
 		EngineName: "copilot",
-		WorkflowData: &WorkflowData{
+		Run: NewMainEngineRun(&WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
 			Slices: FeatureSlices{
 				Network: NetworkPermissions{
@@ -375,7 +375,7 @@ func TestCloudHypervisorAWFCommandEmitsAwfHomeMkdirBeforeInvocation(t *testing.T
 						},
 					},
 				}}},
-		},
+		}),
 	}
 
 	command := BuildAWFCommand(config)
@@ -398,7 +398,7 @@ func TestCloudHypervisorAWFCommandEmitsAwfHomeMkdirBeforeInvocation(t *testing.T
 func TestCloudHypervisorAWFCommandOmitsAwfHomeExcludeWithoutHomeSetup(t *testing.T) {
 	config := AWFCommandConfig{
 		EngineName: "copilot",
-		WorkflowData: &WorkflowData{
+		Run: NewMainEngineRun(&WorkflowData{
 			EngineConfig: &EngineConfig{ID: "copilot"},
 			Slices: FeatureSlices{
 				Network: NetworkPermissions{
@@ -412,20 +412,20 @@ func TestCloudHypervisorAWFCommandOmitsAwfHomeExcludeWithoutHomeSetup(t *testing
 						},
 					},
 				}}},
-		},
+		}),
 	}
 
 	command := BuildAWFCommand(config)
 	assert.NotContains(t, command, "mkdir -p \"${GITHUB_WORKSPACE}/.awf-home\"")
 	assert.NotContains(t, command, "GH_AW_GIT_EXCLUDE")
 
-	config.WorkflowData.Slices.Network.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
-	config.WorkflowData.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
+	config.Run.Slices.Network.Firewall.Version = string(constants.AWFCloudHypervisorFilesystemAllowWriteMinVersion)
+	config.Run.Slices.Sandbox.Agent.Runtime = AgentRuntimeDocker
 	command = BuildAWFCommand(config)
 	assert.NotContains(t, command, "GH_AW_GIT_EXCLUDE")
 
-	config.WorkflowData.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
-	config.WorkflowData.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite = []string{"/workspace", "/tmp/gh-aw/agent"}
+	config.Run.Slices.Sandbox.Agent.Runtime = AgentRuntimeCloudHypervisor
+	config.Run.Slices.Sandbox.Agent.Config.Filesystem.AllowWrite = []string{"/workspace", "/tmp/gh-aw/agent"}
 	command = BuildAWFCommand(config)
 	assert.NotContains(t, command, "GH_AW_GIT_EXCLUDE")
 }
@@ -555,7 +555,7 @@ func TestCloudHypervisorAWFConfigJSON(t *testing.T) {
 	config := AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		WorkflowData: &WorkflowData{
+		Run: NewMainEngineRun(&WorkflowData{
 			EngineConfig:   &EngineConfig{ID: "copilot"},
 			TimeoutMinutes: "timeout-minutes: 60",
 			Tools:          map[string]any{"github": map[string]any{"mode": "gh-proxy"}},
@@ -565,7 +565,7 @@ func TestCloudHypervisorAWFConfigJSON(t *testing.T) {
 				}, Sandbox: (SandboxConfig{
 					Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor},
 				}).WithDefaults("copilot")},
-		},
+		}),
 	}
 
 	jsonStr, err := BuildAWFConfigJSON(config)

@@ -451,7 +451,7 @@ func TestWorkQueueCrossFieldBackoffErrorDeferredToPreparePolicy(t *testing.T) {
 func TestDurableValidationAllowsUnresolvedWorkQueueObserver(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI:           "copilot",
+
 		EngineConfig: &EngineConfig{ID: "copilot", Durable: &DurableConfig{RetentionDays: 7}},
 		Slices:       FeatureSlices{WorkQueue: workQueueObserverSlice()},
 	}

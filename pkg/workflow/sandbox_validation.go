@@ -226,7 +226,9 @@ func validateSandboxConfigWithCache(workflowData *WorkflowData, cache *ActionCac
 
 // Custom commands skip the AWF installer, so their version cannot establish
 // that the self-hosted runtime controls are present.
-func supportsSelfHostedMicroVM(data *WorkflowData) bool {
+func supportsSelfHostedMicroVM(input engineInput) bool {
+	data := engineSettings(input)
+
 	if agent := getAgentConfig(data); agent == nil || agent.Command != "" {
 		return false
 	}
@@ -235,7 +237,9 @@ func supportsSelfHostedMicroVM(data *WorkflowData) bool {
 		awfVersionAtLeast(config, constants.AWFSelfHostedMicroVMMinVersion)
 }
 
-func explicitlySelfHostedRunner(data *WorkflowData) bool {
+func explicitlySelfHostedRunner(input engineInput) bool {
+	data := engineSettings(input)
+
 	if data == nil {
 		return false
 	}
@@ -250,7 +254,9 @@ func explicitlySelfHostedRunner(data *WorkflowData) bool {
 
 const microVMRunnerRequirements = "Use a dedicated Ubuntu 24.04 x86_64 host with KVM and TUN, writable cgroup v2 cpu/memory/pids controllers, non-interactive sudo, and local rootful Docker with Compose sharing the runner filesystem. Cloud Hypervisor requires Landlock; NVX requires seccomp kill_process."
 
-func validateMicroVMRunner(data *WorkflowData, runtime AgentRuntime) error {
+func validateMicroVMRunner(input engineInput, runtime AgentRuntime) error {
+	data := engineSettings(input)
+
 	if isArcDindTopology(data) {
 		return NewValidationError("sandbox.agent.runtime", string(runtime), string(runtime)+" is incompatible with runner.topology: arc-dind",
 			"Run the agent job directly on the host without ARC DinD. "+microVMRunnerRequirements)

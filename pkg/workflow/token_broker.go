@@ -32,7 +32,7 @@ func (c *Compiler) resolveTokenBroker(frontmatter map[string]any, workflowData *
 	return nil
 }
 
-func isTokenBrokerEnabled(data *WorkflowData) bool {
+func isTokenBrokerEnabled(data *EngineRun) bool {
 	if data == nil {
 		return false
 	}
@@ -47,7 +47,9 @@ func sectionTokenBrokerEnabled(config map[string]any) bool {
 	return present && (value == nil || value == true)
 }
 
-func usesTokenBrokerInference(data *WorkflowData) bool {
+func usesTokenBrokerInference(input engineInput) bool {
+	data := engineSettings(input)
+
 	if !tokenBrokerRequestEnabled(data) {
 		return false
 	}
@@ -67,7 +69,9 @@ func usesTokenBrokerInference(data *WorkflowData) bool {
 	return false
 }
 
-func tokenBrokerRequestEnabled(data *WorkflowData) bool {
+func tokenBrokerRequestEnabled(input engineInput) bool {
+	data := engineSettings(input)
+
 	return data != nil && data.Slices.TokenBroker.CopilotRequest
 }
 
@@ -81,12 +85,16 @@ func usesTokenBrokerTasks(data *WorkflowData) bool {
 		(outputs.CreatePullRequests != nil && hasCopilotAssignee(outputs.CreatePullRequests.Assignees))
 }
 
-func usesTokenBrokerGitHubTool(data *WorkflowData) bool {
+func usesTokenBrokerGitHubTool(input engineInput) bool {
+	data := engineSettings(input)
+
 	return data != nil && data.ParsedTools != nil && data.ParsedTools.GitHub != nil &&
 		data.ParsedTools.GitHub.TokenBroker && data.Tools["github"] != false
 }
 
-func usesTokenBrokerSafeOutputs(data *WorkflowData) bool {
+func usesTokenBrokerSafeOutputs(input engineInput) bool {
+	data := engineSettings(input)
+
 	return data != nil && data.SafeOutputs != nil && data.SafeOutputs.TokenBroker
 }
 
@@ -180,7 +188,9 @@ func validateTokenBrokerRequestPermissions(data *WorkflowData, permissions *Perm
 	return nil
 }
 
-func (c *Compiler) buildTokenBrokerRequestStep(data *WorkflowData, condition string) []string {
+func (c *Compiler) buildTokenBrokerRequestStep(input engineInput, condition string) []string {
+	data := engineSettings(input)
+
 	if !usesTokenBrokerInference(data) {
 		return nil
 	}

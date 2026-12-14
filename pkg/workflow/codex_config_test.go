@@ -574,8 +574,8 @@ func TestCodexCompatibilityValidation(t *testing.T) {
 func TestCodexPluginsRegisterAfterConfiguration(t *testing.T) {
 	compiler := NewCompiler(WithVersion("dev"))
 	data := &WorkflowData{
-		Name:         "plugins-order",
-		AI:           "codex",
+		Name: "plugins-order",
+
 		EngineConfig: &EngineConfig{ID: "codex"},
 		Slices:       testPluginSlices("octo-org/agent-plugin@" + testPluginSHA),
 	}
@@ -600,7 +600,7 @@ func TestCodexAPITargetUsesEffectiveProvider(t *testing.T) {
 			data := &WorkflowData{EngineConfig: &EngineConfig{
 				ID: "codex", LLMProvider: provider, APITarget: "llm.example.test",
 			}}
-			serialized, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "codex", WorkflowData: data})
+			serialized, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "codex", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			var config AWFConfigFile
 			require.NoError(t, json.Unmarshal([]byte(serialized), &config))

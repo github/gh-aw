@@ -62,7 +62,7 @@ func TestDetectionModelOverridePrecedence(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Setenv(compilerenv.DefaultDetectionModel, tc.compilerModel)
 					data := &WorkflowData{
-						AI:           engineID,
+
 						Model:        tc.mainModel,
 						EngineConfig: &EngineConfig{ID: engineID},
 						SafeOutputs: &SafeOutputsConfig{

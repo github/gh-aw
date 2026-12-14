@@ -55,14 +55,14 @@ func TestStandaloneInputsExcludeAgentCapabilities(t *testing.T) {
 	data.Environment = "production"
 	data.Permissions = NewPermissionsIssuesWrite()
 
-	run := newMainEngineRun(data)
+	run := NewMainEngineRun(data)
 	assert.Contains(t, run.Tools, "github")
-	assert.Contains(t, run.MCPServers, "private-server")
-	assert.Equal(t, "7", run.HarnessMaxRetries)
-	assert.Contains(t, run.Network.Allowed, "agent.example.com")
-	assert.Contains(t, run.Sandbox.Agent.Mounts, "/agent:/agent:ro")
-	assert.Equal(t, "12", run.Budgets.MaxTurns)
-	assert.Contains(t, run.Env, "AGENT_AUTH")
+	assert.NotContains(t, run.Tools, "private-server")
+	assert.Equal(t, "7", run.EngineConfig.HarnessMaxRetries)
+	assert.Contains(t, run.Slices.Network.Allowed, "agent.example.com")
+	assert.Contains(t, run.Slices.Sandbox.Agent.Mounts, "/agent:/agent:ro")
+	assert.Equal(t, "12", run.Slices.Budgets.MaxTurns)
+	assert.Contains(t, run.EngineConfig.Env, "AGENT_AUTH")
 	assert.Equal(t, []string{"Skip the agent?"}, run.SkipQuestions)
 	assert.Equal(t, wantDecisions, compiler.buildEvalsDecisionData(data))
 	gotGrader, err := compiler.newGraderJobInput(data)
@@ -78,7 +78,7 @@ func TestEvalsDecisionsIndependentOfAgentEngine(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex", "pi", "custom"} {
 		t.Run(engine, func(t *testing.T) {
 			data := evalsTestData()
-			data.AI = engine
+			ResolveEngineID(data) = engine
 			data.Model = "unrelated-agent-model"
 			data.EngineConfig = &EngineConfig{ID: engine, Command: "custom-command", HarnessScript: "custom.cjs", Agent: "custom-agent"}
 			compiler := NewCompiler()

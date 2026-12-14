@@ -319,7 +319,7 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData:   data,
+			Run:            NewMainEngineRun(data),
 		})
 		require.NoError(t, err)
 		require.NoError(t, validateAWFConfigJSON(configJSON))

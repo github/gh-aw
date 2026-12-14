@@ -161,9 +161,6 @@ func requiresNodeForEngineHarness(workflowData *WorkflowData) bool {
 
 	engineID := workflowData.EngineConfig.ID
 	if engineID == "" {
-		engineID = workflowData.AI
-	}
-	if engineID == "" {
 		engineID = string(constants.DefaultEngine)
 	}
 

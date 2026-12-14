@@ -195,7 +195,7 @@ func (c *Compiler) generateEngineExecutionSteps(yaml *strings.Builder, data *Wor
 		return
 	}
 
-	steps := getEngineExecutionStepsWithPins(engine, data, logFile, c.pinServices())
+	steps := getEngineExecutionStepsWithPins(engine, NewMainEngineRun(data), logFile, c.pinServices())
 	if data.EngineConfig != nil && data.EngineConfig.Durable != nil && c.compileState.durableExecutionPlan != nil {
 		steps = c.compileState.durableExecutionPlan.ExecutionSteps
 	}
@@ -579,7 +579,7 @@ func (c *Compiler) generateEngineInstallAndPreAgentSteps(yaml *strings.Builder, 
 	c.generatePRReadyForReviewCheckout(yaml, data)
 
 	// Add Node.js setup if the engine requires it and it's not already set up in custom steps
-	engine, err := c.getAgenticEngine(data.AI)
+	engine, err := c.getAgenticEngine(ResolveEngineID(data))
 	if err != nil {
 		return nil, fmt.Errorf("agentic engine could not be resolved from the 'engine' field, expected a supported engine id such as 'copilot' or 'claude': %w", err)
 	}
@@ -790,15 +790,16 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	// Emit engine config steps (from RenderConfig) before the AI execution step.
 	// These steps write runtime config files to disk (e.g. provider/model config files).
 	// Most engines return no steps here; only engines that require config files use this.
-	if len(data.EngineConfigSteps) > 0 {
-		compilerYamlLog.Printf("Adding %d engine config steps for %s", len(data.EngineConfigSteps), engine.GetID())
-		for _, step := range data.EngineConfigSteps {
+	configSteps, err := engine.RenderConfig(&ResolvedEngineTarget{Definition: data.engineDefinition, Config: data.EngineConfig, Runtime: engine})
+	if err != nil {
+		return nil, "", fmt.Errorf("engine %s RenderConfig failed: %w", engine.GetID(), err)
+	}
+	for _, step := range configSteps {
 			stepYAML, err := ConvertStepToYAML(step)
 			if err != nil {
 				return nil, "", fmt.Errorf("engine config step could not be rendered to YAML, expected a step with valid fields: %w", err)
 			}
 			yaml.WriteString(stepYAML)
-		}
 	}
 
 	generateModelRoutingConversationStep(yaml, data)

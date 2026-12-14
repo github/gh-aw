@@ -15,7 +15,7 @@ func TestClaudeRestrictivePermissions(t *testing.T) {
 		Tools:       map[string]any{"bash": false, "edit": false, "web-fetch": false, "web-search": false},
 		SafeOutputs: &SafeOutputsConfig{NoOp: &NoOpConfig{}},
 	}
-	step := strings.Join(NewClaudeEngine().GetExecutionSteps(data, "/tmp/log")[0], "\n")
+	step := strings.Join(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/log")[0], "\n")
 	assert.Contains(t, step, "--permission-mode dontAsk")
 	assert.Contains(t, step, "--disallowed-tools AskUserQuestion,Bash,WebFetch,WebSearch,Edit,Write,MultiEdit,NotebookEdit")
 	assert.NotContains(t, step, "# - Write\n")
@@ -87,7 +87,7 @@ func TestClaudeMemoryOnlyWorkflowDeniesOtherEditorsWithPermissionOverrides(t *te
 				EngineConfig: &EngineConfig{PermissionMode: mode},
 				Slices:       FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{Caches: []CacheMemoryEntry{{ID: "default"}}}}},
 			}
-			step := strings.Join(NewClaudeEngine().GetExecutionSteps(data, "/tmp/log")[0], "\n")
+			step := strings.Join(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/log")[0], "\n")
 			assert.Contains(t, step, "Edit(//tmp/gh-aw/cache-memory/**)")
 			assert.Contains(t, step, "--disallowed-tools AskUserQuestion,WebFetch,WebSearch,Write,MultiEdit,NotebookEdit")
 			assert.Contains(t, step, "--permission-mode "+mode)
@@ -111,11 +111,11 @@ func TestClaudeUsesNativeCLIRetryControl(t *testing.T) {
 		Name:         "claude-cli-retries",
 		EngineConfig: &EngineConfig{ID: "claude"},
 	}
-	step := strings.Join(NewClaudeEngine().GetExecutionSteps(data, "/tmp/log")[0], "\n")
+	step := strings.Join(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/log")[0], "\n")
 	assert.Contains(t, step, "CLAUDE_CODE_MAX_RETRIES: 0")
 	assert.NotContains(t, step, "ANTHROPIC_MAX_RETRIES:")
 
 	data.EngineConfig.Env = map[string]string{"CLAUDE_CODE_MAX_RETRIES": "2"}
-	override := strings.Join(NewClaudeEngine().GetExecutionSteps(data, "/tmp/log")[0], "\n")
+	override := strings.Join(NewClaudeEngine().GetExecutionSteps(NewMainEngineRun(data), "/tmp/log")[0], "\n")
 	assert.Contains(t, override, "CLAUDE_CODE_MAX_RETRIES: 2")
 }

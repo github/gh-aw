@@ -318,11 +318,11 @@ func TestOTLPEnvExcludedFromAWFSandboxes(t *testing.T) {
 				data *WorkflowData
 			}{
 				{name: "agent", data: data},
-				{name: "detection", data: buildThreatDetectionWorkflowData(data, "copilot")},
+				{name: "detection", data: newDetectionBase(data, "copilot", actionPinServices{})},
 			} {
 				t.Run(phase.name, func(t *testing.T) {
 					excluded := ComputeAWFExcludeEnvVarNames(phase.data, []string{"COPILOT_GITHUB_TOKEN"})
-					args := BuildAWFArgs(AWFCommandConfig{WorkflowData: phase.data, ExcludeEnvVarNames: excluded})
+					args := BuildAWFArgs(AWFCommandConfig{Run: NewMainEngineRun(phase.data), ExcludeEnvVarNames: excluded})
 					assert.Contains(t, args, "--env-all")
 					for _, name := range otlpSandboxExcludedEnvVarNames {
 						if tt.want {
@@ -393,7 +393,7 @@ func TestMainAgentRunUsesStandardCreditsExpressionNotDetectionExpression(t *test
 	}
 
 	engine := NewClaudeEngine()
-	steps := engine.GetExecutionSteps(workflowData, "test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 	require.NotEmpty(t, steps, "should produce execution steps")
 
 	stepContent := strings.Join(steps[0], "\n")
@@ -411,12 +411,12 @@ func TestHostRuntimeTmpEnvExcludedFromAWFSandboxes(t *testing.T) {
 		data *WorkflowData
 	}{
 		{name: "agent", data: data},
-		{name: "detection", data: buildThreatDetectionWorkflowData(data, "copilot")},
+		{name: "detection", data: newDetectionBase(data, "copilot", actionPinServices{})},
 	} {
 		t.Run(phase.name, func(t *testing.T) {
 			for _, input := range [][]string{{"COPILOT_GITHUB_TOKEN"}, {"COPILOT_GITHUB_TOKEN", "TMPDIR"}} {
 				excluded := ComputeAWFExcludeEnvVarNames(phase.data, input)
-				joined := strings.Join(BuildAWFArgs(AWFCommandConfig{WorkflowData: phase.data, ExcludeEnvVarNames: excluded}), " ")
+				joined := strings.Join(BuildAWFArgs(AWFCommandConfig{Run: NewMainEngineRun(phase.data), ExcludeEnvVarNames: excluded}), " ")
 				for _, name := range []string{"TMPDIR", "GH_AW_RUNTIME_TMP_DIR", "GH_AW_RUNTIME_TMP_ID"} {
 					assert.Equal(t, 1, strings.Count(joined, "--exclude-env "+name+" "), name)
 				}
@@ -438,8 +438,8 @@ func TestHostRuntimeTmpEnvLegacyAWFFallback(t *testing.T) {
 				EngineConfig: &EngineConfig{ID: "copilot"},
 				Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: version.value}}},
 			}
-			for _, phase := range []*WorkflowData{data, buildThreatDetectionWorkflowData(data, "copilot")} {
-				command := BuildAWFCommand(AWFCommandConfig{WorkflowData: phase, EngineName: "copilot", EngineCommand: "run-agent", LogFile: "/tmp/agent.log"})
+			for _, phase := range []*WorkflowData{data, newDetectionBase(data, "copilot", actionPinServices{})} {
+				command := BuildAWFCommand(AWFCommandConfig{Run: NewMainEngineRun(phase), EngineName: "copilot", EngineCommand: "run-agent", LogFile: "/tmp/agent.log"})
 				fallback := "unset TMPDIR GH_AW_RUNTIME_TMP_DIR GH_AW_RUNTIME_TMP_ID; run-agent"
 				if version.old {
 					assert.Contains(t, command, fallback)

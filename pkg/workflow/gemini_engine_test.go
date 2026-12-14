@@ -176,7 +176,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			Name: "test-workflow",
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		// steps[0] = Write Gemini Config, steps[1] = Execute Gemini CLI
@@ -202,7 +202,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			EngineConfig: &EngineConfig{},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -223,7 +223,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -241,7 +241,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -254,7 +254,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			Name: "test-workflow",
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -273,7 +273,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			SafeOutputs: &SafeOutputsConfig{},
 		}
 
-		steps := engine.GetExecutionSteps(noModelWorkflow, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(noModelWorkflow), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 		stepContent := strings.Join(steps[1], "\n")
 		assert.NotContains(t, stepContent, "GH_AW_MODEL_DETECTION_GEMINI", "Should not include detection model env var when model is unconfigured")
@@ -287,7 +287,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			EngineConfig: &EngineConfig{},
 		}
 
-		steps = engine.GetExecutionSteps(modelWorkflow, "/tmp/test.log")
+		steps = engine.GetExecutionSteps(NewMainEngineRun(modelWorkflow), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 		stepContent = strings.Join(steps[1], "\n")
 		assert.Contains(t, stepContent, "GEMINI_MODEL: gemini-2.0-flash", "Should set GEMINI_MODEL when model is explicitly configured")
@@ -303,7 +303,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -323,7 +323,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -336,7 +336,7 @@ func TestGeminiEngineExecution(t *testing.T) {
 			Name: "test-workflow",
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		settingsContent := strings.Join(steps[0], "\n")
@@ -366,7 +366,7 @@ func TestGeminiEngineFirewallIntegration(t *testing.T) {
 				}},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -390,7 +390,7 @@ func TestGeminiEngineFirewallIntegration(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -722,7 +722,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	t.Run("execution step uses Vertex AI env vars when WIF configured", func(t *testing.T) {
 		wd := makeVertexWIFData("my-project", "us-central1")
-		steps := engine.GetExecutionSteps(wd, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(wd), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -734,7 +734,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	t.Run("execution step defaults location to us-central1 when not configured", func(t *testing.T) {
 		wd := makeVertexWIFData("my-project", "")
-		steps := engine.GetExecutionSteps(wd, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(wd), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -746,7 +746,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 
 	t.Run("execution step uses GEMINI_API_KEY without Vertex WIF", func(t *testing.T) {
 		wd := &WorkflowData{Name: "test"}
-		steps := engine.GetExecutionSteps(wd, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(wd), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")
@@ -761,7 +761,7 @@ func TestGeminiVertexWIF(t *testing.T) {
 			"GOOGLE_GENAI_USE_VERTEXAI": "false",
 			"GOOGLE_CLOUD_PROJECT":      "other-project",
 		}
-		steps := engine.GetExecutionSteps(wd, "/tmp/test.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(wd), "/tmp/test.log")
 		require.Len(t, steps, 2, "Should generate settings step and execution step")
 
 		stepContent := strings.Join(steps[1], "\n")

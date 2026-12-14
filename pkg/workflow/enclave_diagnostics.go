@@ -16,7 +16,9 @@ const (
 	enclaveDiagnosticsInstallerSHA = "10408aa198071a605e3f6492c6a6071fb785376a58f32924e71ab6303ebb0599"
 )
 
-func enclaveDiagnosticsEnabled(data *WorkflowData) bool {
+func enclaveDiagnosticsEnabled(input engineInput) bool {
+	data := engineSettings(input)
+
 	agent := getAgentConfig(data)
 	return agent != nil && agent.EnclaveDebugPublic != nil && *agent.EnclaveDebugPublic
 }
@@ -25,7 +27,9 @@ func validateEnclaveDiagnostics(data *WorkflowData) error {
 	return validateEnclaveDiagnosticsWithCache(data, nil)
 }
 
-func validateEnclaveDiagnosticsWithCache(data *WorkflowData, cache *ActionCache) error {
+func validateEnclaveDiagnosticsWithCache(input engineInput, cache *ActionCache) error {
+	data := engineSettings(input)
+
 	if !enclaveDiagnosticsEnabled(data) {
 		return nil
 	}

@@ -130,7 +130,7 @@ func TestNVXRuntimeDefaultsWithoutConfiguration(t *testing.T) {
 	assert.Equal(t, "${{ runner.temp }}/nvx/nvx-test-x86_64.manifest.sigstore.jsonl", effective.ArtifactManifestBundlePath)
 	assert.Equal(t, "musl", getNVXGuestLibc(data))
 
-	config := AWFCommandConfig{EngineName: "copilot", WorkflowData: data}
+	config := AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}
 	command := BuildAWFCommand(config)
 	assert.Contains(t, command, "--container-runtime nvx")
 	assert.Contains(t, command, "--nvx-artifact-manifest-bundle")
@@ -191,7 +191,7 @@ func TestValidateNVXRuntimeIncompatibleFeatures(t *testing.T) {
 
 func TestNVXAWFConfigAndCommand(t *testing.T) {
 	data := validNVXWorkflowData()
-	config := AWFCommandConfig{EngineName: "copilot", WorkflowData: data}
+	config := AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}
 
 	configJSON, err := BuildAWFConfigJSON(config)
 	require.NoError(t, err)

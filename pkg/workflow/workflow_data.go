@@ -78,7 +78,6 @@ type WorkflowData struct {
 	CompiledPromptMarkdown         []string               // Actual compiler-substituted prompt templates for runtime metadata provenance
 	SubAgentModels                 []parser.SubAgentModel // models declared by inline and imported sub-agents
 	SubAgents                      []parser.InlineSubAgent
-	AI                             string          // "claude" or "codex" (for backwards compatibility)
 	Model                          string          // Top-level LLM model override (from frontmatter model: field or imports)
 	EngineConfig                   *EngineConfig   // Extended engine configuration
 	sandboxedRunStepSections       map[string]bool // Step sections containing run steps sandboxed by step-level network/sandbox
@@ -109,11 +108,6 @@ type WorkflowData struct {
 	stringSource                   bool                            // true when parsed via ParseWorkflowString so compile applies inline prompts and offline release behavior without mutating shared Compiler state
 	parseActionResolutionFailures  []GHAWManifestResolutionFailure // immutable parse-time action pin failures recorded while pinning authored steps; never mutated during compile
 	ConcurrencyJobDiscriminator    string                          // optional discriminator expression appended to job-level concurrency groups (from concurrency.job-discriminator)
-	IsDetectionRun                 bool                            // true for a detection run, not the main agent
-	codexDetectorAWFSandbox        bool                            // restrict host writes to a candidate handoff before disabling nested Bubblewrap
-	hostPublishesDetectorCandidate bool                            // host alone owns final verdicts
-	IsEvalsRun                     bool                            // true when this WorkflowData is used for eval execution (separate from agent and detection runs)
-	EngineConfigSteps              []map[string]any                // steps returned by engine.RenderConfig — prepended before execution steps
 	ServicePortExpressions         string                          // comma-separated ${{ job.services['<id>'].ports['<port>'] }} expressions for AWF --allow-host-service-ports
 	KnownActionCredentialEnvVars   map[string]struct{}             // env vars for clean_known_action_credentials.sh; keyed by GH_AW_CLEAN_* names; nil when no known credential-leaking actions are detected
 	ActionPinMappings              map[string]string               // action-pin redirect table from aw.json action_pins: maps "owner/repo@version" → "owner/repo@version"

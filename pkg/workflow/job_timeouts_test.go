@@ -248,7 +248,7 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "dynamic enclave workflow",
 			build: func(engineID string) *WorkflowData {
 				data := dynamicEnclaveWorkflowData()
-				data.AI = engineID
+				ResolveEngineID(data) = engineID
 				data.EngineConfig = &EngineConfig{ID: engineID}
 				data.TimeoutMinutes = "timeout-minutes: 25"
 				return data
@@ -260,7 +260,7 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 	for _, eng := range engines {
 		for _, tc := range cases {
 			t.Run(eng.id+"/"+tc.name, func(t *testing.T) {
-				steps := eng.engine.GetExecutionSteps(tc.build(eng.id), "test-log")
+				steps := eng.engine.GetExecutionSteps(NewMainEngineRun(tc.build(eng.id)), "test-log")
 				require.Len(t, steps, 1)
 				stepContent := strings.Join([]string(steps[0]), "\n")
 				assert.Contains(t, stepContent, "timeout-minutes: "+tc.expected)

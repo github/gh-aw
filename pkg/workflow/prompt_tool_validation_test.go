@@ -131,8 +131,8 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 	require.Equal(t, []promptToolRequirement{{command: "curl example.com"}}, promptToolRequirements(prompt+"\nRun `curl example.com`."))
 
 	data := &WorkflowData{
-		AI:    "copilot",
-		Tools: map[string]any{"bash": []any{"echo"}, "github": false},
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		Tools:        map[string]any{"bash": []any{"echo"}, "github": false},
 		MarkdownContent: "- Use the `edit` tool to modify the affected file(s)\n" +
 			"- Use the issue/PR/discussion details and triggering content to determine the target workflow(s)",
 		ImportedMarkdown: prompt,
@@ -197,7 +197,7 @@ func TestPromptToolArtifactExamples(t *testing.T) {
 			template := strings.Join(tt.lines, "\n")
 			require.Empty(t, promptToolRequirements(template))
 			data := &WorkflowData{
-				AI:               "copilot",
+				EngineConfig:     &EngineConfig{ID: "copilot"},
 				Tools:            map[string]any{"github": false},
 				ImportedMarkdown: template + "\nCall inventory(lookup).",
 			}
@@ -255,7 +255,7 @@ func TestPromptToolAvailability(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			data := &WorkflowData{Tools: tt.tools, AI: tt.engine, BashDisabled: tt.disabled}
+			data := &WorkflowData{Tools: tt.tools, EngineConfig: &EngineConfig{ID: tt.engine}, BashDisabled: tt.disabled}
 			engine, err := NewCompiler().getAgenticEngine(tt.engine)
 			require.NoError(t, err)
 			require.Equal(t, tt.want, promptToolAvailable(data, tt.request, engine.GetCapabilities()))
@@ -399,7 +399,7 @@ func TestPromptSafeOutputAvailabilityIncludesDynamicTools(t *testing.T) {
 
 func TestPromptToolValidationChecksEveryQualifiedInvocation(t *testing.T) {
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Tools: map[string]any{
 			"inventory": map[string]any{"command": "echo", "args": []any{}, "allowed": []any{"findings"}},
 		},
@@ -417,7 +417,7 @@ func TestPromptToolValidationChecksEveryQualifiedInvocation(t *testing.T) {
 
 func TestPromptToolTaskFenceSortDenied(t *testing.T) {
 	data := &WorkflowData{
-		AI:              "copilot",
+		EngineConfig:    &EngineConfig{ID: "copilot"},
 		Tools:           map[string]any{"bash": []any{"find"}},
 		MarkdownContent: "Find all schema files and list them:\n```bash\nfind schemas -name '*.json' | sort\n```",
 	}
@@ -429,7 +429,7 @@ func TestPromptToolTaskFenceSortDenied(t *testing.T) {
 
 func TestPromptToolEngineCapabilities(t *testing.T) {
 	request := promptToolRequirement{command: "jq --version"}
-	data := &WorkflowData{AI: "custom"}
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "custom"}}
 	require.True(t, promptToolAvailable(data, request, EngineCapabilities{}), "unknown allowlist behavior should not imply denial")
 	require.False(t, promptToolAvailable(data, request, EngineCapabilities{BashCommandAllowlist: true}))
 	data.BashDisabled = true
@@ -439,7 +439,7 @@ func TestPromptToolEngineCapabilities(t *testing.T) {
 
 func TestPromptToolCustomCLITransport(t *testing.T) {
 	data := &WorkflowData{
-		AI:           "copilot",
+
 		EngineConfig: &EngineConfig{ID: "copilot"},
 		Tools: map[string]any{
 			"cli-proxy": true,

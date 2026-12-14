@@ -6,7 +6,9 @@ import (
 	"github.com/github/gh-aw/pkg/constants"
 )
 
-func validateHostGitHubTokenConfig(data *WorkflowData) error {
+func validateHostGitHubTokenConfig(input engineInput) error {
+	data := engineSettings(input)
+
 	agent := getAgentConfig(data)
 	if agent == nil || agent.HostGitHubToken == "" {
 		return nil
@@ -30,9 +32,9 @@ func validateHostGitHubTokenConfig(data *WorkflowData) error {
 	return nil
 }
 
-func prependHostGitHubTokenCheck(command string, data *WorkflowData) string {
+func prependHostGitHubTokenCheck(command string, data *EngineRun) string {
 	if agent := getAgentConfig(data); agent != nil && agent.HostGitHubToken != "" &&
-		!data.IsDetectionRun && !data.IsEvalsRun {
+		workflowRunPhase(data) != runPhaseDetection && workflowRunPhase(data) != runPhaseEvals {
 		return `if [ -z "${GH_TOKEN:-}" ]; then echo "sandbox.agent.host-github-token resolved to an empty credential" >&2; exit 1; fi` + "\n" + command
 	}
 	return command

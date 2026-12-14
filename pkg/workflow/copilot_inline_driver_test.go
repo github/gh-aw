@@ -145,7 +145,7 @@ func TestCopilotEngineInstallationWithInlineDriver(t *testing.T) {
 
 func TestCopilotEngineExecutionStepsWithInlineDriver(t *testing.T) {
 	engine := NewCopilotEngine()
-	steps := engine.GetExecutionSteps(&WorkflowData{
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
 		Name: "inline-driver-test",
 		EngineConfig: &EngineConfig{
 			ID:           "copilot",
@@ -153,7 +153,7 @@ func TestCopilotEngineExecutionStepsWithInlineDriver(t *testing.T) {
 			InlineDriver: &InlineEngineDriver{Runtime: "python", Source: "print('hello')"},
 			Driver:       inlineCopilotSDKDriverWrapperPath,
 		},
-	}, "/tmp/gh-aw/test.log")
+	}), "/tmp/gh-aw/test.log")
 
 	require.Len(t, steps, 1)
 	stepContent := strings.Join(steps[0], "\n")

@@ -29,7 +29,7 @@ func TestDefaultDockerEnclaveReleasePins(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := enclaveWorkflowData(tc.script, tc.agent, 30, 30)
 			require.NoError(t, validateDefaultDockerEnclaveImagePins(data))
-			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			var config AWFConfigFile
 			require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
@@ -51,9 +51,9 @@ func TestDefaultDockerEnclavePinsFailClosed(t *testing.T) {
 	data.Slices.Network.Firewall.Version = "v99.99.99"
 	require.ErrorContains(t, validateDefaultDockerEnclaveImagePins(data), "immutable same-release pin")
 	require.ErrorContains(t, validateSandboxConfig(data), "immutable same-release pin")
-	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.ErrorContains(t, err, "immutable same-release pin")
-	command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", EngineCommand: "copilot", WorkflowData: data})
+	command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", EngineCommand: "copilot", Run: NewMainEngineRun(data)})
 	assert.Contains(t, command, "exit 1")
 	assert.NotContains(t, command, "GH_AW_AWF_ENGINE_NAME=")
 }
@@ -66,7 +66,7 @@ func TestDefaultDockerEnclaveMissingRolePin(t *testing.T) {
 			image := constants.DefaultFirewallRegistry + "/" + role + ":0.29.5"
 			cache := &ActionCache{ContainerPins: map[string]ContainerPin{image: {Image: image}}}
 			require.ErrorContains(t, validateDefaultDockerEnclaveImagePinsWithCache(data, cache), image)
-			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data, actionPins: actionPinServices{cache: cache}})
+			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data), actionPins: actionPinServices{cache: cache}})
 			require.ErrorContains(t, err, image)
 		})
 	}
@@ -80,7 +80,7 @@ func TestExplicitEnclaveImageManifestRemainsAuthoritative(t *testing.T) {
 	}
 	assert.Empty(t, defaultDockerEnclaveImageRoles(data))
 	require.NoError(t, validateDefaultDockerEnclaveImagePins(data))
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 	require.NoError(t, err)
 	var config AWFConfigFile
 	require.NoError(t, json.Unmarshal([]byte(configJSON), &config))
@@ -98,7 +98,7 @@ func TestEnclaveHostCredentialIsolation(t *testing.T) {
 	assert.Equal(t, "${{ secrets.HOST_STAGING_TOKEN }}", env["GH_TOKEN"])
 	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), "GH_TOKEN")
 	command := BuildAWFCommand(AWFCommandConfig{
-		EngineName: "copilot", EngineCommand: "copilot", WorkflowData: data,
+		EngineName: "copilot", EngineCommand: "copilot", Run: NewMainEngineRun(data),
 	})
 	assert.Contains(t, command, "--env-all")
 	assert.Contains(t, command, "--exclude-env GH_TOKEN")
@@ -153,7 +153,7 @@ func TestEnclaveHostCredentialConfigValidation(t *testing.T) {
 			} else {
 				require.ErrorContains(t, err, tc.want)
 				require.ErrorContains(t, validateSandboxConfig(data), tc.want)
-				command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+				command := BuildAWFCommand(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 				assert.Contains(t, command, tc.want)
 				assert.NotContains(t, command, "GH_AW_AWF_ENGINE_NAME=")
 			}
@@ -260,7 +260,7 @@ func TestHostCredentialExcludedWithoutEnclaves(t *testing.T) {
 	data := enclaveWorkflowData(false, false, 0, 0)
 	data.Slices.Sandbox.Agent.HostGitHubToken = "${{ secrets.STAGING_TOKEN }}"
 	assert.Contains(t, ComputeAWFExcludeEnvVarNames(data, nil), "GH_TOKEN")
-	args := strings.Join(BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", WorkflowData: data}), " ")
+	args := strings.Join(BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}), " ")
 	assert.Contains(t, args, "--exclude-env GH_TOKEN")
 }
 

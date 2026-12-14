@@ -76,8 +76,10 @@ func hasRoutedSubAgentPrompt(agent inlineSubAgentRoutingInfo, engineID string) b
 
 // inlineSubAgentRoutingMetadata includes pinned agents so validation can detect
 // role collisions with agents that use the router.
-func inlineSubAgentRoutingMetadata(data *WorkflowData) []inlineSubAgentRoutingInfo {
-	if data == nil || data.IsDetectionRun || data.IsEvalsRun || len(data.SubAgents) == 0 {
+func inlineSubAgentRoutingMetadata(input engineInput) []inlineSubAgentRoutingInfo {
+	data := engineSettings(input)
+
+	if data == nil || workflowRunPhase(data) == runPhaseDetection || workflowRunPhase(data) == runPhaseEvals || len(data.SubAgents) == 0 {
 		return nil
 	}
 	agents := make([]inlineSubAgentRoutingInfo, 0, len(data.SubAgents))
@@ -107,7 +109,9 @@ func inlineSubAgentRoutingMetadata(data *WorkflowData) []inlineSubAgentRoutingIn
 
 // hasExplicitRoutedInlineSubAgents reports whether any inline sub-agent declares
 // an explicit router model value (`router` or `router/*`).
-func hasExplicitRoutedInlineSubAgents(data *WorkflowData) bool {
+func hasExplicitRoutedInlineSubAgents(input engineInput) bool {
+	data := engineSettings(input)
+
 	for _, agent := range inlineSubAgentRoutingMetadata(data) {
 		if isReservedRouterModelName(agent.model) {
 			return true
@@ -132,7 +136,9 @@ func isDirectAutoAliasUnshadowed(mappings map[string][]string) bool {
 // eligible for host-staged router classification. Opted-out (`model-routing:
 // false`), shadowed `models.auto`, or ineligible workflows/roles roll back
 // cleanly by returning nil without error.
-func autoRoutedInlineSubAgentsWithCache(data *WorkflowData, cache *ActionCache) []inlineSubAgentRoutingInfo {
+func autoRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) []inlineSubAgentRoutingInfo {
+	data := engineSettings(input)
+
 	if data == nil || data.EngineConfig == nil || data.EngineConfig.ModelRoutingDisabled {
 		return nil
 	}
@@ -188,13 +194,15 @@ func autoRoutedInlineSubAgentsWithCache(data *WorkflowData, cache *ActionCache) 
 	return autoRouted
 }
 
-func hasAutoRoutedInlineSubAgentsWithCache(data *WorkflowData, cache *ActionCache) bool {
+func hasAutoRoutedInlineSubAgentsWithCache(data *EngineRun, cache *ActionCache) bool {
 	return len(autoRoutedInlineSubAgentsWithCache(data, cache)) > 0
 }
 
 // hasRoutedInlineSubAgentsWithCache reports whether any inline sub-agent is staged for
 // router-backed selection (explicit router values or eligible unshadowed auto).
-func hasRoutedInlineSubAgentsWithCache(data *WorkflowData, cache *ActionCache) bool {
+func hasRoutedInlineSubAgentsWithCache(input engineInput, cache *ActionCache) bool {
+	data := engineSettings(input)
+
 	return hasExplicitRoutedInlineSubAgents(data) || hasAutoRoutedInlineSubAgentsWithCache(data, cache)
 }
 
@@ -223,11 +231,13 @@ func routedInlineSubAgentRolesWithCache(data *WorkflowData, cache *ActionCache) 
 // hasAWFRouterSidecar reports whether the workflow needs the AWF router
 // sidecar and its closed router image pin (either for the main agent or for
 // routed inline sub-agents).
-func hasAWFRouterSidecar(data *WorkflowData) bool {
+func hasAWFRouterSidecar(data *EngineRun) bool {
 	return hasAWFRouterSidecarWithCache(data, nil)
 }
 
-func hasAWFRouterSidecarWithCache(data *WorkflowData, cache *ActionCache) bool {
+func hasAWFRouterSidecarWithCache(input engineInput, cache *ActionCache) bool {
+	data := engineSettings(input)
+
 	return isModelRoutingEnabled(data) || hasRoutedInlineSubAgentsWithCache(data, cache)
 }
 
@@ -245,14 +255,16 @@ func inlineSubAgentNames(data *WorkflowData) map[string]struct{} {
 // apiProxySupportsSubagentModelRouting reports whether the effective AWF release
 // and any configured api-proxy image support host-staged sub-agent routing
 // (AWF v0.29.25+).
-func apiProxySupportsSubagentModelRouting(data *WorkflowData) bool {
+func apiProxySupportsSubagentModelRouting(data *EngineRun) bool {
 	return apiProxySupportsVersion(data, constants.AWFSubagentModelRoutingMinVersion, apiProxyCheckOptionalImage)
 }
 
 // subagentRoutingProvider returns the canonical AWF provider ("copilot",
 // "openai", or "anthropic") for routed inline sub-agents on a built-in engine,
 // rejecting unsupported providers, Copilot BYOK overrides, and custom native targets.
-func subagentRoutingProvider(data *WorkflowData, engineName string) (string, error) {
+func subagentRoutingProvider(input engineInput, engineName string) (string, error) {
+	data := engineSettings(input)
+
 	engineID := strings.ToLower(engineName)
 	var provider string
 	switch engineID {
@@ -357,7 +369,7 @@ func subagentRoutingProvider(data *WorkflowData, engineName string) (string, err
 	return provider, nil
 }
 
-func effectiveSubagentEnv(data *WorkflowData, workflowEnv map[string]any, key string) string {
+func effectiveSubagentEnv(data *EngineRun, workflowEnv map[string]any, key string) string {
 	if agent := getAgentConfig(data); agent != nil {
 		if value, ok := agent.Env[key]; ok {
 			return strings.TrimSpace(value)
@@ -377,7 +389,9 @@ func effectiveSubagentEnv(data *WorkflowData, workflowEnv map[string]any, key st
 	return ""
 }
 
-func validateSubagentRoutingEnvValues(data *WorkflowData, provider string, workflowEnv map[string]any) error {
+func validateSubagentRoutingEnvValues(input engineInput, provider string, workflowEnv map[string]any) error {
+	data := engineSettings(input)
+
 	effective := func(key string) string { return effectiveSubagentEnv(data, workflowEnv, key) }
 	const wireModel = "COPILOT_PROVIDER_WIRE_MODEL"
 	if effective(wireModel) != "" {
@@ -415,7 +429,7 @@ func validateSubagentRoutingEnv(data *WorkflowData, workflowEnv map[string]any) 
 
 // subagentRoutingWorkflowEligibility validates workflow-level eligibility for
 // host-staged sub-agent routing and returns the canonical AWF provider.
-func subagentRoutingWorkflowEligibility(data *WorkflowData, engineName string, workflowEnv map[string]any) (string, error) {
+func subagentRoutingWorkflowEligibility(data *EngineRun, engineName string, workflowEnv map[string]any) (string, error) {
 	if data == nil || data.EngineConfig == nil {
 		return "", NewValidationError("engine", "", "sub-agent model routing requires a built-in engine configuration",
 			"Set engine to copilot, claude, codex, or pi, or pin concrete sub-agent models.")
@@ -507,7 +521,9 @@ func subagentRoutingWorkflowEligibility(data *WorkflowData, engineName string, w
 
 // validateSubagentModelRouting enforces the single compiler-side eligibility
 // contract for inline sub-agents that declare `router` or `router/*`.
-func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
+func validateSubagentModelRouting(input engineInput, engineName string) error {
+	data := engineSettings(input)
+
 	agents := inlineSubAgentRoutingMetadata(data)
 	var routed []inlineSubAgentRoutingInfo
 	roleCounts := make(map[string]int, len(agents))

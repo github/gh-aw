@@ -52,8 +52,8 @@ func TestModelEnvVarInjectionForAgentJob(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// A main agent without safe outputs must still use the agent model.
 			workflowData := &WorkflowData{
-				Name: "test-workflow",
-				AI:   tt.engine,
+				Name:         "test-workflow",
+				EngineConfig: &EngineConfig{ID: tt.engine},
 				Tools: map[string]any{
 					"bash": []any{"echo"},
 				},
@@ -66,7 +66,7 @@ func TestModelEnvVarInjectionForAgentJob(t *testing.T) {
 			}
 
 			// Get execution steps
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 			// Convert steps to string for analysis
 			var stepsStr strings.Builder
@@ -131,7 +131,7 @@ func TestModelEnvVarInjectionForDetectionJob(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
 				Name:           "test-detection",
-				AI:             tt.engine,
+				EngineConfig:   &EngineConfig{ID: tt.engine},
 				IsDetectionRun: true,
 				Tools: map[string]any{
 					"bash": []any{"cat", "grep"},
@@ -145,7 +145,7 @@ func TestModelEnvVarInjectionForDetectionJob(t *testing.T) {
 			}
 
 			// Get execution steps
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/detection.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/detection.log")
 
 			// Convert steps to string for analysis
 			var stepsStr strings.Builder
@@ -187,15 +187,15 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 
 	t.Run("unset model uses GH_AW_MODEL_EVALS_CLAUDE fallback", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:       "test-evals-claude",
-			AI:         "claude",
-			IsEvalsRun: true,
+			Name:         "test-evals-claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
+			IsEvalsRun:   true,
 			Tools: map[string]any{
 				"bash": []any{"echo"},
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/evals.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/evals.log")
 		var stepsStr strings.Builder
 		for _, step := range steps {
 			for _, line := range step {
@@ -216,16 +216,16 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 
 	t.Run("expression model uses evals fallback env", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			Name:       "test-evals-expression-claude",
-			AI:         "claude",
-			IsEvalsRun: true,
-			Model:      "${{ inputs.model }}",
+			Name:         "test-evals-expression-claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
+			IsEvalsRun:   true,
+			Model:        "${{ inputs.model }}",
 			Tools: map[string]any{
 				"bash": []any{"echo"},
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/evals-expression.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/evals-expression.log")
 		var stepsStr strings.Builder
 		for _, step := range steps {
 			for _, line := range step {
@@ -245,8 +245,8 @@ func TestClaudeEvalsModelEnvVarInjectionForEvalsPhase(t *testing.T) {
 // TestExplicitModelConfigOverridesEnvVar tests that explicit model configuration takes precedence
 func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:  "test-explicit-model",
-		AI:    "copilot",
+		Name: "test-explicit-model",
+
 		Model: "gpt-4",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -264,7 +264,7 @@ func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 		t.Fatalf("Failed to get engine: %v", err)
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	// Convert steps to string
 	var stepsStr strings.Builder
@@ -300,8 +300,8 @@ func TestExplicitModelConfigOverridesEnvVar(t *testing.T) {
 // via COPILOT_MODEL=auto without any transformation or fallback env var.
 func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:  "test-auto-model",
-		AI:    "copilot",
+		Name: "test-auto-model",
+
 		Model: "auto",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -317,7 +317,7 @@ func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 		t.Fatalf("Failed to get engine: %v", err)
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test-auto.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test-auto.log")
 
 	var stepsStr strings.Builder
 	for _, step := range steps {
@@ -351,8 +351,8 @@ func TestAutoModelPassedToCopilotAsIs(t *testing.T) {
 // must not expose "copilot/auto" as a reachable model in the large fallback chain.
 func TestAutoModelFallbackForNonCopilotEngine(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name:  "test-auto-claude",
-		AI:    "claude",
+		Name: "test-auto-claude",
+
 		Model: "auto",
 		EngineConfig: &EngineConfig{
 			ID: "claude",
@@ -422,8 +422,8 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name: "test-workflow",
-				AI:   "copilot",
+				Name:         "test-workflow",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 				Tools: map[string]any{
 					"bash": []any{"echo"},
 				},
@@ -436,7 +436,7 @@ func TestCopilotFallbackModelMapsToNativeEnvVar(t *testing.T) {
 				t.Fatalf("Failed to get engine: %v", err)
 			}
 
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 			var stepsStr strings.Builder
 			for _, step := range steps {
@@ -551,8 +551,8 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			workflowData := &WorkflowData{
-				Name:  "test-expression-model",
-				AI:    tt.engine,
+				Name: "test-expression-model",
+
 				Model: tt.model,
 				EngineConfig: &EngineConfig{
 					ID: tt.engine,
@@ -568,7 +568,7 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 				t.Fatalf("Failed to get engine: %v", err)
 			}
 
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 			var stepsStr strings.Builder
 			for _, step := range steps {
@@ -634,8 +634,8 @@ func TestExpressionModelUsesEnvVar(t *testing.T) {
 func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 	t.Setenv(compilerenv.DefaultDetectionModel, "")
 	workflowData := &WorkflowData{
-		Name:  "test-detection-expression-model",
-		AI:    "copilot",
+		Name: "test-detection-expression-model",
+
 		Model: "${{ inputs.model }}",
 		EngineConfig: &EngineConfig{
 			ID: "copilot",
@@ -651,7 +651,7 @@ func TestExpressionModelDetectionJobUsesEnvVar(t *testing.T) {
 		t.Fatalf("Failed to get engine: %v", err)
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/detection.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/detection.log")
 
 	var stepsStr strings.Builder
 	for _, step := range steps {
@@ -712,8 +712,8 @@ func TestGetModelEnvVarName(t *testing.T) {
 // Regression test for: Codex lock compiler places --model flag before exec subcommand.
 func TestCodexModelFlagPositionAfterExec(t *testing.T) {
 	workflowData := &WorkflowData{
-		Name: "test-codex-model-position",
-		AI:   "codex",
+		Name:         "test-codex-model-position",
+		EngineConfig: &EngineConfig{ID: "codex"},
 		Tools: map[string]any{
 			"bash": []any{"echo"},
 		},
@@ -725,7 +725,7 @@ func TestCodexModelFlagPositionAfterExec(t *testing.T) {
 		t.Fatalf("Failed to get engine: %v", err)
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/test.log")
 
 	var stepsStr strings.Builder
 	for _, step := range steps {

@@ -64,9 +64,9 @@ func TestDependabotCompiledEngineDependencies(t *testing.T) {
 func TestDependabotEngineDependencyPrecedence(t *testing.T) {
 	c := NewCompiler()
 	data := []*WorkflowData{
-		{AI: "claude", EngineConfig: &EngineConfig{ID: "codex", Version: "1.0.0"}, CustomSteps: "npx zod@3.0.0"},
-		{AI: "claude", EngineConfig: &EngineConfig{Version: "2.0.0"}},
-		{AI: "codex", EngineConfig: &EngineConfig{Version: "3.0.0"}, CustomSteps: "npx @openai/codex@4.0.0\nnpx zod@2.0.0"},
+		{EngineConfig: &EngineConfig{ID: "codex", Version: "1.0.0"}, CustomSteps: "npx zod@3.0.0"},
+		{EngineConfig: &EngineConfig{ID: "claude", Version: "2.0.0"}},
+		{EngineConfig: &EngineConfig{ID: "codex", Version: "3.0.0"}, CustomSteps: "npx @openai/codex@4.0.0\nnpx zod@2.0.0"},
 	}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@anthropic-ai/claude-code", Version: "2.0.0"},
@@ -74,18 +74,18 @@ func TestDependabotEngineDependencyPrecedence(t *testing.T) {
 		{Name: "zod", Version: "2.0.0"},
 	}, c.collectNpmDependencies(data))
 	for _, id := range []string{"copilot", "claude", "codex", "gemini", "pi", "unknown", "custom", "agy"} {
-		assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{AI: id, EngineConfig: &EngineConfig{Version: "${{ inputs.version }}"}}}))
-		assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{AI: id, EngineConfig: &EngineConfig{Command: "my-cli"}}}))
+		assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{EngineConfig: &EngineConfig{ID: id, Version: "${{ inputs.version }}"}}}))
+		assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{EngineConfig: &EngineConfig{ID: id, Command: "my-cli"}}}))
 	}
-	assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{AI: "unknown"}, {AI: "custom"}, {AI: "agy"}}))
+	assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{{EngineConfig: &EngineConfig{ID: "unknown"}}, {EngineConfig: &EngineConfig{ID: "custom"}}, {EngineConfig: &EngineConfig{ID: "agy"}}}))
 	assert.Equal(t, []NpmDependency{{Name: "@openai/codex", Version: string(constants.DefaultCodexVersion)}},
-		c.collectNpmDependencies([]*WorkflowData{{AI: "codex-experimental"}}))
+		c.collectNpmDependencies([]*WorkflowData{{EngineConfig: &EngineConfig{ID: "codex-experimental"}}}))
 }
 
 func TestDependabotDetectionEngineDependencies(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		AI: "claude", EngineConfig: &EngineConfig{ID: "claude", Version: "2.0.0"},
+		EngineConfig: &EngineConfig{ID: "claude", Version: "2.0.0"},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "codex", Version: "3.0.0"},
 		}},
@@ -98,7 +98,7 @@ func TestDependabotDetectionEngineDependencies(t *testing.T) {
 	assert.Equal(t, []NpmDependency{{Name: "@anthropic-ai/claude-code", Version: "2.0.0"}},
 		c.collectNpmDependencies([]*WorkflowData{data}))
 	data.SafeOutputs.ThreatDetection = &ThreatDetectionConfig{}
-	data.AI = "pi"
+	ResolveEngineID(data) = "pi"
 	data.EngineConfig = &EngineConfig{ID: "pi", Version: "4.0.0"}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@earendil-works/pi-coding-agent", Version: "4.0.0"},
@@ -117,9 +117,9 @@ func TestDependabotCompiledSDKDependencies(t *testing.T) {
 func TestDependabotExternalDetectorInstallsCopilotDespiteCustomCommand(t *testing.T) {
 	c := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", Version: "1.2.3", Command: "custom-copilot"},
-		Slices:      FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true}}},
-		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		EngineConfig: &EngineConfig{ID: "copilot", Version: "1.2.3", Command: "custom-copilot"},
+		Slices:       FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): true}}},
+		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	assert.Equal(t, []NpmDependency{{Name: "@github/copilot", Version: "1.2.3"}},
 		c.collectNpmDependencies([]*WorkflowData{data}))
@@ -156,7 +156,7 @@ func TestDependabotCopilotSDKDependencies(t *testing.T) {
 			if test.inline != "" {
 				config.InlineDriver = &InlineEngineDriver{Runtime: test.inline, Source: "inline"}
 			}
-			data := []*WorkflowData{{AI: "copilot", EngineConfig: config}}
+			data := []*WorkflowData{{EngineConfig: config}}
 			switch test.ecosystem {
 			case "npm":
 				dirs := requireFrozenSDKInventories(t, c, data, testutil.TempDir(t, "sdk-inventory"))
@@ -210,8 +210,8 @@ updates:
 `), 0o644))
 
 	data := []*WorkflowData{
-		{AI: "copilot", EngineConfig: &EngineConfig{CopilotSDK: true, Command: "node driver.js"}},
-		{AI: "copilot", EngineConfig: &EngineConfig{CopilotSDK: true, Command: "ts-node driver.ts"}},
+		{EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true, Command: "node driver.js"}},
+		{EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true, Command: "ts-node driver.ts"}},
 	}
 	require.NoError(t, c.GenerateDependabotManifests(context.Background(), data, workflowDir, false))
 	require.NoError(t, c.GenerateDependabotManifests(context.Background(), data, workflowDir, false)) // no duplicate entries

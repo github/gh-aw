@@ -79,8 +79,8 @@ type AWFCommandConfig struct {
 	// LogFile is the path to the log file
 	LogFile string
 
-	// WorkflowData contains all workflow configuration
-	WorkflowData *WorkflowData
+	// Run contains settings for this invocation only.
+	Run *EngineRun
 
 	// UsesTTY indicates if the engine requires a TTY (e.g., Claude)
 	UsesTTY bool
@@ -130,7 +130,7 @@ func (config AWFCommandConfig) WithCompilerActionPins(compiler *Compiler) AWFCom
 	return config
 }
 
-func shouldUseWorkflowCallNetworkAllowedInput(data *WorkflowData) bool {
+func shouldUseWorkflowCallNetworkAllowedInput(data *EngineRun) bool {
 	result := data != nil &&
 		data.Slices.Network.AllowedInput &&
 		hasWorkflowCallTrigger(data.Triggers.YAML)

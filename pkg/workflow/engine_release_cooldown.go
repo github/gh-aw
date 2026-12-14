@@ -54,9 +54,9 @@ func (c *Compiler) validateEngineReleaseCooldowns(data *WorkflowData, markdownPa
 	}
 	if IsDetectionJobEnabled(data.SafeOutputs) && !data.SafeOutputs.ThreatDetection.EngineDisabled {
 		id := c.getThreatDetectionEngineID(data)
-		detector := &WorkflowData{AI: id, EngineConfig: resolveExternalDetectorEngineConfig(data, id)}
+		detector := &WorkflowData{EngineConfig: resolveExternalDetectorEngineConfig(data, id)}
 		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			detector = buildExternalDetectorWorkflowData(data, id)
+			detector = bundledDetectorSetup(data, id)
 		} else {
 			resetDetectionEngineTaskSettings(detector.EngineConfig)
 		}

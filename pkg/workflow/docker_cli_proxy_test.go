@@ -17,7 +17,7 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 
 	t.Run("includes cli-proxy image when gh-proxy mode is enabled", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
@@ -38,7 +38,7 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 
 	t.Run("excludes cli-proxy image when gh-proxy mode is absent", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
@@ -56,7 +56,7 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 
 	t.Run("excludes cli-proxy image when AWF version is too old", func(t *testing.T) {
 		workflowData := &WorkflowData{
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,
@@ -80,7 +80,7 @@ func TestCollectDockerImages_CliProxy(t *testing.T) {
 	t.Run("cli-proxy image uses correct AWF image tag", func(t *testing.T) {
 		customTag := "0.26.0"
 		workflowData := &WorkflowData{
-			AI: "copilot",
+			EngineConfig: &EngineConfig{ID: "copilot"},
 			Slices: FeatureSlices{Network: NetworkPermissions{
 				Firewall: &FirewallConfig{
 					Enabled: true,

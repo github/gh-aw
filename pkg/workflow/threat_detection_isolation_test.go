@@ -1182,14 +1182,14 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 // the LLM gateway URL follows the AWF topology. Detector egress remains restricted.
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
-	detectionData := buildThreatDetectionWorkflowData(&WorkflowData{AI: "copilot"}, "claude")
+	detectionData := newDetectionBase(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}}, "claude", actionPinServices{})
 	detectionData.Tools = cliTools()
 	// Mirrors the evals WorkflowData built in buildEvalsEngineSteps.
 	evalsData := &WorkflowData{
-		AI:         "claude",
-		IsEvalsRun: true,
-		Tools:      cliTools(),
-		Slices:     FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
+		EngineConfig: &EngineConfig{ID: "claude"},
+		IsEvalsRun:   true,
+		Tools:        cliTools(),
+		Slices:       FeatureSlices{Sandbox: SandboxConfig{Agent: &AgentSandboxConfig{Type: SandboxTypeAWF}}},
 	}
 
 	for _, tt := range []struct {
@@ -1209,7 +1209,7 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 				t.Errorf("MCP gateway domain = %q, want %q", domain, "host.docker.internal")
 			}
 
-			gotArgs := appendCliProxyArgs(AWFCommandConfig{WorkflowData: tt.data}, nil, nil)
+			gotArgs := appendCliProxyArgs(AWFCommandConfig{Run: NewMainEngineRun(tt.data)}, nil, nil)
 			wantArgs := []string{"--difc-proxy-host", "host.docker.internal:18443", "--difc-proxy-ca-cert", constants.TmpDIFCProxyTLSCACert}
 			if !slices.Equal(gotArgs, wantArgs) {
 				t.Errorf("CLI proxy args = %q, want %q", gotArgs, wantArgs)
@@ -1237,7 +1237,7 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     "claude",
-				WorkflowData:   tt.data,
+				Run:            NewMainEngineRun(tt.data),
 				AllowedDomains: "api.github.com,example.com",
 			})
 			if err != nil {

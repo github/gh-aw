@@ -9,7 +9,9 @@ import (
 	"github.com/github/gh-aw/pkg/semverutil"
 )
 
-func hasCloudHypervisorEnclaves(workflowData *WorkflowData) bool {
+func hasCloudHypervisorEnclaves(input engineInput) bool {
+	workflowData := engineSettings(input)
+
 	return workflowData != nil && workflowData.Slices.Enclaves.HasCloudHypervisor()
 }
 
@@ -17,7 +19,9 @@ const selfHostedEnclaveRequirement = "self-hosted cloud-hypervisor enclaves requ
 
 // AWF through v0.29.29 rejects enclaves on its self-hosted profile. For newer
 // pins, require AWF itself to accept the profile rather than assuming support.
-func canAttemptSelfHostedEnclaves(data *WorkflowData) bool {
+func canAttemptSelfHostedEnclaves(input engineInput) bool {
+	data := engineSettings(input)
+
 	return hasCloudHypervisorEnclaves(data) && isCloudHypervisorRuntime(data) && supportsSelfHostedMicroVM(data) &&
 		semverutil.Compare(getAWFImageTag(getFirewallConfig(data)), "v0.29.29") > 0
 }

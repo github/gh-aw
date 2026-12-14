@@ -187,7 +187,7 @@ func TestModelRoutingNativeLegacyAllowlistKeepsProviderPrefix(t *testing.T) {
 				}
 				legacy.setup(data)
 				require.False(t, apiProxySupportsRoutingCandidateModels(data))
-				configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: engine.name, AllowedDomains: "github.com", WorkflowData: data})
+				configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: engine.name, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 				require.NoError(t, err)
 				var config map[string]any
 				require.NoError(t, json.Unmarshal([]byte(configJSON), &config))

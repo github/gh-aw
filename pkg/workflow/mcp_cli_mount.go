@@ -75,7 +75,9 @@ func appendCustomMCPServerIfEligible(servers []string, toolName string, toolValu
 //
 // Returns nil when no servers are eligible for mounting.
 // Engine capabilities control GitHub CLI proxying and automatic mount augmentation.
-func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // Existing CLI proxy selection handles all supported tool sources.
+func getMCPCLIServerNames(input engineInput) []string {
+	data := engineSettings(input)
+	//nolint:largefunc // Existing CLI proxy selection handles all supported tool sources.
 	if data == nil {
 		return nil
 	}
@@ -94,7 +96,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 		}
 	}
 
-	visible := data.engineVisibleTools()
+	visible := data.Tools
 	// User-facing MCP servers require cli-proxy: true.
 	if tools.CLIProxy {
 		mcpCLIMountLog.Print("cli-proxy enabled, collecting user-facing CLI server names")
@@ -193,7 +195,7 @@ func getMCPCLIServerNames(data *WorkflowData) []string { //nolint:largefunc // E
 	return servers
 }
 
-func mountedCLICommands(data *WorkflowData, tools map[string]any) []string {
+func mountedCLICommands(data *EngineRun, tools map[string]any) []string {
 	commands := getMCPCLIServerNames(data)
 	for i := range commands {
 		commands[i] += ":*"
@@ -215,11 +217,13 @@ func restrictedBashCommands(tools map[string]any) []any {
 	return commands
 }
 
-func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map[string]any {
+func withMountedCLIShellCommandsInRestrictedBash(input engineInput) map[string]any {
+	workflowData := engineSettings(input)
+
 	if workflowData == nil {
 		return nil
 	}
-	tools := workflowData.engineVisibleTools()
+	tools := workflowData.Tools
 	bashCommands := restrictedBashCommands(tools)
 	if len(bashCommands) == 0 {
 		return tools
@@ -239,7 +243,9 @@ func withMountedCLIShellCommandsInRestrictedBash(workflowData *WorkflowData) map
 //
 // Only explicit tools.cli-proxy excludes CLI-mounted servers. Infrastructure
 // wrappers do not otherwise prevent native MCP access.
-func getMCPCLIExcludeFromAgentConfig(data *WorkflowData) []string {
+func getMCPCLIExcludeFromAgentConfig(input engineInput) []string {
+	data := engineSettings(input)
+
 	if data == nil || !data.effectiveTools().CLIProxy {
 		return nil
 	}
@@ -283,7 +289,9 @@ func (c *Compiler) generateMCPCLIMountStep(yaml *strings.Builder, data *Workflow
 //
 // Returns an empty string if no MCP CLIs are configured, so callers can safely
 // chain it with && without introducing empty commands.
-func GetMCPCLIPathSetup(data *WorkflowData) string {
+func GetMCPCLIPathSetup(input engineInput) string {
+	data := engineSettings(input)
+
 	if getMCPCLIServerNames(data) == nil {
 		return ""
 	}

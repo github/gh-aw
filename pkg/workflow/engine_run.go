@@ -5,52 +5,147 @@ import (
 	"slices"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/budgets"
+	"github.com/github/gh-aw/pkg/workflow/feature/enclaves"
+	"github.com/github/gh-aw/pkg/workflow/feature/excludedenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/experiments"
+	"github.com/github/gh-aw/pkg/workflow/feature/lsp"
+	"github.com/github/gh-aw/pkg/workflow/feature/mcpscripts"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/github/gh-aw/pkg/workflow/feature/modelpolicy"
-	"github.com/github/gh-aw/pkg/workflow/feature/rungating"
+	"github.com/github/gh-aw/pkg/workflow/feature/plugins"
+	"github.com/github/gh-aw/pkg/workflow/feature/runner"
+	"github.com/github/gh-aw/pkg/workflow/feature/runtimes"
+	"github.com/github/gh-aw/pkg/workflow/feature/tokenbroker"
+	"github.com/github/gh-aw/pkg/workflow/feature/workflowpolicy"
+	workqueueslice "github.com/github/gh-aw/pkg/workflow/feature/workqueue"
 )
 
 // EngineRun describes one engine invocation. Detection must construct its own
 // run rather than inheriting the main agent's tools, mounts or retry policy.
 type EngineRun struct {
 	phase                          string
-	detectorPath                   detectionPath
-	EngineID                       string
+	Name string
+	WorkflowID string
+	EngineConfig *EngineConfig
+	engineDefinition *EngineDefinition
 	Model                          string
-	ModelPolicy                    modelpolicy.Resolved
 	PromptPath                     string
-	Network                        NetworkPermissions
-	Sandbox                        SandboxConfig
-	Budgets                        budgets.Config
-	HarnessMaxRetries              string
-	Env                            map[string]string
-	Tools                          []string
-	MCPServers                     []string
+	Slices engineRunSlices
+	Env string
+	Tools map[string]any
+	ParsedTools *Tools
+	ExplicitlyDisabledTools map[string]struct{}
+	BashDisabled bool
+	webFetchFallback bool
+	ToolsTimeout string
+	ToolsStartupTimeout string
+	SubAgents []parser.InlineSubAgent
+	Connectors ConnectorState
+	SafeOutputs *SafeOutputsConfig
+	safeOutputEnv map[string]string
+	Permissions *Permissions
+	Triggers TriggerSummary
+	TimeoutMinutes string
+	Jobs map[string]any
+	RunsOn string
+	Container string
+	ServicePortExpressions string
+	ValidateAWFConfig bool
+	ActionPinMappings map[string]string
+	ContainerPinMappings map[string]string
+	admissionOutputs bool
+	creditExpression string
+	otlpEnabled bool
+	promptIsolation string
 	SkipQuestions                  []string
-	detectorConfig                 *EngineConfig
 	codexDetectorAWFSandbox        bool
 	hostPublishesDetectorCandidate bool
 }
 
-func newMainEngineRun(data *WorkflowData) EngineRun {
-	run := EngineRun{
-		phase:         runPhaseAgent,
-		EngineID:      ResolveEngineID(data),
-		Model:         data.Model,
-		ModelPolicy:   data.Slices.ModelPolicy,
-		PromptPath:    constants.AwPromptsFile,
-		Network:       data.Slices.Network.Clone(),
-		Sandbox:       data.Slices.Sandbox.Clone(),
-		Budgets:       data.Slices.Budgets,
-		Tools:         data.ParsedTools.GetToolNames(),
-		MCPServers:    slices.Sorted(maps.Keys(data.ResolvedMCPServers)),
-		Env:           maps.Clone(getEngineEnvOverrides(data)),
-		SkipQuestions: slices.Clone(data.Slices.SkipIfDecision.Questions),
+type engineRunSlices struct {
+	ModelPolicy modelpolicy.Resolved
+	Network NetworkPermissions
+	Sandbox SandboxConfig
+	Budgets budgets.Config
+	Enclaves enclaves.Config
+	ExcludedEnv excludedenv.Config
+	Experiments experiments.Config
+	LSP lsp.Resolved
+	MCPScripts mcpscripts.Config
+	Memory memory.Config
+	Plugins plugins.Config
+	Runner runner.Config
+	Runtimes runtimes.Resolved
+	TokenBroker tokenbroker.Resolved
+	WorkflowPolicy workflowpolicy.Resolved
+	WorkQueue workqueueslice.Resolved
+}
+
+// Shared policy checks run during workflow validation as well as rendering.
+// Renderers take only the concrete run, never the source workflow.
+type engineInput interface { engineSettings() *EngineRun }
+
+func engineSettings(input engineInput) *EngineRun {
+	if input == nil {return nil}
+	return input.engineSettings()
+}
+
+func (run *EngineRun) engineSettings() *EngineRun {return run}
+
+func (data *WorkflowData) engineSettings() *EngineRun {
+	if data == nil {return nil}
+	s:= &data.Slices
+	run:= &EngineRun{
+		phase: runPhaseAgent, Name:data.Name, WorkflowID:data.WorkflowID,
+		EngineConfig:data.EngineConfig, engineDefinition:data.engineDefinition, Model:data.Model,
+		PromptPath:constants.AwPromptsFile, Env:data.Env,
+		Tools:data.Tools, ParsedTools:data.ParsedTools, ExplicitlyDisabledTools:data.ExplicitlyDisabledTools,
+		BashDisabled:data.BashDisabled, webFetchFallback:data.webFetchFallback,
+		ToolsTimeout:data.ToolsTimeout, ToolsStartupTimeout:data.ToolsStartupTimeout,
+		SubAgents:data.SubAgents, Connectors:data.Connectors, SafeOutputs:data.SafeOutputs,
+		Permissions:data.Permissions, Triggers:data.Triggers, TimeoutMinutes:data.TimeoutMinutes,
+		Jobs:data.Jobs, RunsOn:data.RunsOn, Container:data.Container, ServicePortExpressions:data.ServicePortExpressions,
+		ValidateAWFConfig:data.ValidateAWFConfig, ActionPinMappings:data.ActionPinMappings, ContainerPinMappings:data.ContainerPinMappings,
+		SkipQuestions:s.SkipIfDecision.Questions, admissionOutputs:admissionBudgetOutputsEnabled(data),
+		Slices:engineRunSlices{
+			ModelPolicy:s.ModelPolicy, Network:s.Network, Sandbox:s.Sandbox, Budgets:s.Budgets,
+			Enclaves:s.Enclaves, ExcludedEnv:s.ExcludedEnv, Experiments:s.Experiments, LSP:s.LSP,
+			MCPScripts:s.MCPScripts, Memory:s.Memory, Plugins:s.Plugins, Runner:s.Runner,
+			Runtimes:s.Runtimes, TokenBroker:s.TokenBroker, WorkflowPolicy:s.WorkflowPolicy, WorkQueue:s.WorkQueue,
+		},
 	}
-	if data.EngineConfig != nil {
-		run.HarnessMaxRetries = data.EngineConfig.HarnessMaxRetries
+	run.Slices.ModelPolicy.AdaptiveRouting=adaptiveRoutingActive(data)
+	if data.DryRun && s.Budgets.MaxAICredits.IsExpression(){run.creditExpression=s.Budgets.MaxAICredits.Expression}
+	return run
+}
+
+// NewMainEngineRun projects execution grants after tool defaults and MCP setup.
+func NewMainEngineRun(data *WorkflowData) *EngineRun {
+	run:=data.engineSettings()
+	if run==nil{return nil}
+	run.Tools=data.engineVisibleTools()
+	run.Slices.Network=data.Slices.Network.Clone()
+	run.Slices.Sandbox=data.Slices.Sandbox.Clone()
+	run.SkipQuestions=slices.Clone(run.SkipQuestions)
+	run.otlpEnabled=isOTLPEnabled(data)
+	run.promptIsolation=systemPromptIsolation(data)
+	if data.SafeOutputs!=nil{
+		run.safeOutputEnv=map[string]string{}
+		applySafeOutputEnvToMap(run.safeOutputEnv,data)
+	}
+	if data.EngineConfig!=nil{
+		cfg:=*data.EngineConfig
+		cfg.Env=maps.Clone(cfg.Env)
+		run.EngineConfig=&cfg
 	}
 	return run
+}
+
+func (run *EngineRun) effectiveTools() *Tools {
+	if run.ParsedTools!=nil{return run.ParsedTools}
+	return NewTools(run.Tools)
 }
 
 type detectionPath int
@@ -62,7 +157,7 @@ const (
 
 // newDetectionEngineRun selects execution policy independently of the main
 // agent. In particular, neither its tool grants nor its MCP servers are inputs.
-func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, path detectionPath) EngineRun {
+func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentEngine, path detectionPath) *EngineRun {
 	id := engine.GetID()
 	run := newDetectorSetup(data, id, path, c.pinServices())
 	run.Model = resolveThreatDetectionModel(data, id, engine)
@@ -76,28 +171,32 @@ func (c *Compiler) newDetectionEngineRun(data *WorkflowData, engine CodingAgentE
 		run.Model = extractPiModelID(run.Model)
 	}
 
-	run.Network.ExplicitlyDefined = true
-	run.Network.Blocked = slices.Clone(data.Slices.Network.Blocked)
+	run.Slices.Network.ExplicitlyDefined = true
+	run.Slices.Network.Blocked = slices.Clone(data.Slices.Network.Blocked)
 	run.PromptPath = constants.AwPromptsFile
 	if path == inlineDetection {
 		return run
 	}
 
-	c.resolveDetectorVersion(data, run.detectorConfig)
+	c.resolveDetectorVersion(data, run.EngineConfig)
 	run.PromptPath = constants.ThreatDetectionInputDir
-	run.ModelPolicy.DefaultPricing = data.Slices.ModelPolicy.DefaultPricing
+	run.Slices.ModelPolicy.DefaultPricing = data.Slices.ModelPolicy.DefaultPricing
 	run.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, id)
 	run.hostPublishesDetectorCandidate = detectorUsesHostPublication(id) || run.codexDetectorAWFSandbox
 	if !run.hostPublishesDetectorCandidate {
-		run.Sandbox = run.Sandbox.WithAgentMounts(threatDetectionRWMount)
+		run.Slices.Sandbox = run.Slices.Sandbox.WithAgentMounts(threatDetectionRWMount)
 	}
 	if !isArcDindTopology(data) {
-		run.Sandbox = run.Sandbox.WithAgentMounts(run.PromptPath + ":" + run.PromptPath + ":ro")
+		run.Slices.Sandbox = run.Slices.Sandbox.WithAgentMounts(run.PromptPath + ":" + run.PromptPath + ":ro")
 	}
+	// The bundled path retains the pinned sandbox version, not legacy firewall flags.
+	run.Slices.Network.Firewall = nil
 	return run
 }
 
-func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) EngineRun {
+func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) *EngineRun {
+	if id=="" {id=ResolveEngineID(data)}
+	if id=="" {id="claude"}
 	agent := &AgentSandboxConfig{
 		Type:            SandboxTypeAWF,
 		ChecksumsSHA256: getAWFChecksumsSHA256(data),
@@ -105,43 +204,53 @@ func newDetectionBase(data *WorkflowData, id string, pins actionPinServices) Eng
 		CACert:          resolveThreatDetectionCACert(data, id),
 	}
 	delete(agent.Images, awfImageRoleRouter)
-	run := EngineRun{
+	run := &EngineRun{
 		phase:    runPhaseDetection,
-		EngineID: id,
+		EngineConfig: &EngineConfig{ID:id},
+		Jobs:data.Jobs,Permissions:data.Permissions, TimeoutMinutes:"timeout-minutes: "+resolveDetectionJobTimeoutValue(data),
+		ContainerPinMappings:maps.Clone(data.ContainerPinMappings),admissionOutputs:admissionBudgetOutputsEnabled(data),
+		Slices:engineRunSlices{
 		Sandbox:  SandboxConfig{Agent: agent},
 		Network:  NetworkPermissions{}.WithFirewall(getFirewallConfig(data)),
+		WorkflowPolicy:data.Slices.WorkflowPolicy, TokenBroker:data.Slices.TokenBroker, Runner:data.Slices.Runner,
+		},
 	}
-	if fw := run.Network.Firewall; fw != nil {
+	if fw := run.Slices.Network.Firewall; fw != nil {
 		agent.Version = fw.Version
 	}
-	run.ModelPolicy.Costs = data.Slices.ModelPolicy.Costs
+	run.Slices.ModelPolicy.Costs = data.Slices.ModelPolicy.Costs
 	if sameThreatDetectionEngine(data, id) {
 		agent.Targets = cloneAgentAPITargets(data)
-		run.ModelPolicy.Aliases = modelpolicy.MergeAliases(nil, data.Slices.ModelPolicy.Aliases, nil)
+		run.Slices.ModelPolicy.Aliases = modelpolicy.MergeAliases(nil, data.Slices.ModelPolicy.Aliases, nil)
 		if usesConnectorInference(data) {
 			disabled := "false"
 			agent.ModelFallback = &disabled
 		}
 	} else {
-		run.ModelPolicy.Aliases = MergeImportedModelAliases(nil, nil)
+		run.Slices.ModelPolicy.Aliases = MergeImportedModelAliases(nil, nil)
 	}
+	if isOTLPEnabled(data) {
+		run.Slices.ExcludedEnv = run.Slices.ExcludedEnv.Append(otlpSandboxExcludedEnvVarNames...)
+	}
+	if len(agent.Images)==0 {agent.Images=buildThreatDetectionContainerImagesWithPins(run,pins)}
 	return run
 }
 
-func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins actionPinServices) EngineRun {
+func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins actionPinServices) *EngineRun {
 	run := newDetectionBase(data, id, pins)
-	run.detectorPath = path
 	config := resolveExternalDetectorEngineConfig(data, id)
-	run.detectorConfig = config
-	run.Env = mergeThreatDetectionEngineEnv(data, id, config.Env)
-	run.HarnessMaxRetries = config.HarnessMaxRetries
-	if run.HarnessMaxRetries == "" {
-		run.HarnessMaxRetries = "0"
+	run.EngineConfig = config
+	detectorEnv := config.Env != nil
+	config.Env = maps.Clone(mergeThreatDetectionEngineEnv(data, id, config.Env))
+	if config.HarnessMaxRetries == "" {
+		config.HarnessMaxRetries = "0"
 	}
-	run.Budgets = buildDetectionBudgets(data)
-	run.Tools = []string{"bash"}
+	run.Slices.Budgets = buildDetectionBudgets(data)
+	run.Tools = map[string]any{"bash":[]any{"*"}}
 	if path == inlineDetection {
+		retries:=config.HarnessMaxRetries
 		resetDetectionEngineTaskSettings(config)
+		config.HarnessMaxRetries=retries
 		if config.APITarget == "" && data.EngineConfig != nil && ResolveEngineID(data) == id {
 			config.APITarget = data.EngineConfig.APITarget
 		}
@@ -149,78 +258,16 @@ func newDetectorSetup(data *WorkflowData, id string, path detectionPath, pins ac
 	}
 
 	if id == "gemini" {
-		run.Tools = append(run.Tools, "edit")
+		run.Tools["edit"]=map[string]any{}
 	}
 	if config.deprecatedMaxTurns != "" {
-		run.Budgets.MaxTurns = config.deprecatedMaxTurns
+		run.Slices.Budgets.MaxTurns = config.deprecatedMaxTurns
 	}
-	applyDetectorProxyLimit(data, &run.Budgets, id)
+	applyDetectorProxyLimit(data, &run.Slices.Budgets, id)
+	configureBundledDetector(data,run)
+	// Gemini's detector-only allowlist includes the two installation bindings.
+	if id=="gemini" && detectorEnv && len(getEngineEnvOverrides(data))==0{
+		config.Env["GH_AW_GEMINI_BASE_CONFIG"]=NewGeminiEngine().geminiBaseConfigJSON(run)
+	}
 	return run
-}
-
-// The shared engine and AWF renderers still require WorkflowData. Start empty
-// and project only the run's policy plus the job context those renderers need.
-func (run *EngineRun) detectionSetupData(data *WorkflowData, pins actionPinServices) *WorkflowData {
-	d := &WorkflowData{
-		AI:                   run.EngineID,
-		IsDetectionRun:       run.phase == runPhaseDetection,
-		Jobs:                 data.Jobs,
-		Permissions:          data.Permissions,
-		ParsedFrontmatter:    data.ParsedFrontmatter,
-		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
-		ContainerPinMappings: maps.Clone(data.ContainerPinMappings),
-		Slices: FeatureSlices{
-			Sandbox:        run.Sandbox,
-			Network:        run.Network,
-			ModelPolicy:    run.ModelPolicy,
-			Budgets:        run.Budgets,
-			WorkflowPolicy: data.Slices.WorkflowPolicy,
-			RunGating:      rungating.Resolved{Admission: admissionBudgetOutputsEnabled(data)},
-			TokenBroker:    data.Slices.TokenBroker,
-			Runner:         data.Slices.Runner,
-		},
-	}
-	if isOTLPEnabled(data) {
-		d.Slices.ExcludedEnv = d.Slices.ExcludedEnv.Append(otlpSandboxExcludedEnvVarNames...)
-	}
-	if len(d.Slices.Sandbox.Agent.Images) == 0 {
-		d.Slices.Sandbox.Agent.Images = buildThreatDetectionContainerImagesWithPins(d, pins)
-	}
-	if run.detectorConfig == nil {
-		return d
-	}
-	config := *run.detectorConfig
-	config.Env = maps.Clone(run.Env)
-	config.HarnessMaxRetries = run.HarnessMaxRetries
-	d.EngineConfig = &config
-	d.Tools = make(map[string]any, len(run.Tools))
-	for _, tool := range run.Tools {
-		if tool == "bash" {
-			d.Tools[tool] = []any{"*"}
-		} else {
-			d.Tools[tool] = map[string]any{}
-		}
-	}
-	if run.detectorPath == bundledDetection {
-		configureBundledDetector(data, d)
-	}
-	return d
-}
-
-func (run *EngineRun) detectionRenderData(data *WorkflowData, pins actionPinServices) *WorkflowData {
-	d := run.detectionSetupData(data, pins)
-	if run.detectorPath == bundledDetection {
-		// Gemini's detector-only env historically included the two installation
-		// bindings when computing the execution allowlist. Use the prepared env
-		// rather than relying on installation mutating the authored overrides.
-		if run.EngineID == "gemini" && run.detectorConfig.Env != nil && len(getEngineEnvOverrides(data)) == 0 {
-			d.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(d)
-		}
-		// Bundled execution keeps the sandbox version but not legacy firewall arguments.
-		d.Slices.Network.Firewall = nil
-		d.codexDetectorAWFSandbox = run.codexDetectorAWFSandbox
-		d.hostPublishesDetectorCandidate = run.hostPublishesDetectorCandidate
-	}
-	d.Model = run.Model
-	return d
 }

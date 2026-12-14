@@ -50,11 +50,13 @@ func decodeModelRoutingJSONDocument(raw string, value any) error {
 	return nil
 }
 
-func isModelRoutingEnabled(data *WorkflowData) bool {
+func isModelRoutingEnabled(input engineInput) bool {
+	data := engineSettings(input)
+
 	return data != nil && data.EngineConfig != nil && data.EngineConfig.ModelRouting != nil
 }
 
-func applyModelRoutingEnv(env map[string]string, data *WorkflowData) {
+func applyModelRoutingEnv(env map[string]string, data *EngineRun) {
 	if isModelRoutingEnabled(data) {
 		env["GH_AW_MODEL_ROUTING"] = modelRoutingRuntimeFlag(data)
 	}
@@ -387,7 +389,9 @@ var modelRoutingNativeLLMProviders = map[string]LLMProvider{
 // modelRoutingNativeProvider returns the AWF routing provider (anthropic or openai)
 // when engine.model-routing runs on the engine's native provider, or "" when it runs
 // on GitHub Copilot (or is not supported).
-func modelRoutingNativeProvider(engineName string, data *WorkflowData) string {
+func modelRoutingNativeProvider(engineName string, input engineInput) string {
+	data := engineSettings(input)
+
 	engineName = strings.ToLower(engineName)
 	native, ok := modelRoutingNativeLLMProviders[engineName]
 	if !ok || modelRoutingProvider(engineName, data) != native {
@@ -398,14 +402,18 @@ func modelRoutingNativeProvider(engineName string, data *WorkflowData) string {
 
 // modelRoutingNamespace returns the provider namespace of the router's candidates:
 // the native provider for native routing, otherwise github-copilot.
-func modelRoutingNamespace(data *WorkflowData, engineName string) string {
+func modelRoutingNamespace(input engineInput, engineName string) string {
+	data := engineSettings(input)
+
 	if provider := modelRoutingNativeProvider(engineName, data); provider != "" {
 		return provider
 	}
 	return copilotRoutingNamespace
 }
 
-func modelRoutingProvider(engineName string, data *WorkflowData) LLMProvider {
+func modelRoutingProvider(engineName string, input engineInput) LLMProvider {
+	data := engineSettings(input)
+
 	engineName = strings.ToLower(engineName)
 	switch engineName {
 	case "copilot", "pi":
@@ -426,7 +434,9 @@ func apiProxySupportsRoutingCandidateModels(data *WorkflowData) bool {
 	return apiProxySupportsRoutingCandidateModelsWithCache(data, nil)
 }
 
-func apiProxySupportsRoutingCandidateModelsWithCache(data *WorkflowData, cache *ActionCache) bool {
+func apiProxySupportsRoutingCandidateModelsWithCache(input engineInput, cache *ActionCache) bool {
+	data := engineSettings(input)
+
 	if !isModelRoutingEnabled(data) {
 		return false
 	}
@@ -470,7 +480,9 @@ func validateModelRouting(workflowData *WorkflowData, engineName string) error {
 	return validateModelRoutingWithCache(workflowData, engineName, nil)
 }
 
-func validateModelRoutingWithCache(workflowData *WorkflowData, engineName string, cache *ActionCache) error {
+func validateModelRoutingWithCache(input engineInput, engineName string, cache *ActionCache) error {
+	workflowData := engineSettings(input)
+
 	if !isModelRoutingEnabled(workflowData) {
 		return nil
 	}

@@ -341,7 +341,7 @@ func TestTokenBrokerRequestOnlyPreservesTaskCredentials(t *testing.T) {
 func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI:           "claude",
+
 		EngineConfig: &EngineConfig{ID: "claude"},
 		Slices: FeatureSlices{
 			TokenBroker: tokenbroker.Resolved{CopilotTask: true},
@@ -371,7 +371,7 @@ func TestTokenBrokerDetectionInheritance(t *testing.T) {
 					CopilotTask:    enabled,
 				},
 			},
-			AI: "claude",
+			EngineConfig: &EngineConfig{ID: "claude"},
 		}, "copilot")
 		assert.Equal(t, enabled, detection.Slices.TokenBroker.Enabled())
 		assert.Equal(t, enabled, detection.Slices.TokenBroker.CopilotRequest)
@@ -397,7 +397,7 @@ func TestTokenBrokerRejectsUnsupportedInference(t *testing.T) {
 				Type: SandboxTypeAWF, Version: "v0.25.0",
 			}},
 		},
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 	}
 	require.ErrorIs(t, compiler.validateTokenBrokerInference(data), errTokenBrokerInferenceRequiresRenewal)
 	data.Slices.TokenBroker.CopilotRequest = false
@@ -414,7 +414,7 @@ func TestTokenBrokerDoesNotReplaceBYOK(t *testing.T) {
 		}},
 	}
 	assert.False(t, usesTokenBrokerInference(data))
-	steps := NewCopilotEngine().GetExecutionSteps(data, "broker.log")
+	steps := NewCopilotEngine().GetExecutionSteps(NewMainEngineRun(data), "broker.log")
 	assert.NotContains(t, strings.Join(steps[0], "\n"), tokenBrokerURLEnv+":")
 }
 
@@ -475,7 +475,7 @@ func TestTokenBrokerSupportsDetectionInference(t *testing.T) {
 func TestTokenBrokerSupportsEvalsInference(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI:           "copilot",
+
 		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{
 			TokenBroker: tokenbroker.Resolved{CopilotRequest: true},

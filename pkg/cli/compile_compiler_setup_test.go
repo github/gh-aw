@@ -145,7 +145,7 @@ Check model pricing.
 			data, err := createAndConfigureCompiler(CompileConfig{}).ParseWorkflowFile(workflowPath)
 			require.NoError(t, err)
 			configJSON, err := workflow.BuildAWFConfigJSON(workflow.AWFCommandConfig{
-				EngineName: tt.engine, WorkflowData: data,
+				EngineName: tt.engine, Run: workflow.NewMainEngineRun(data),
 			})
 			require.NoError(t, err)
 			var config struct {

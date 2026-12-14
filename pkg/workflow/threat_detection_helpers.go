@@ -95,7 +95,9 @@ func isThreatDetectionExplicitlyDisabledInConfigs(configs []string) bool {
 // threatDetectionAllowedDomains is the compiler's fixed detector policy. Inference,
 // including custom endpoints, goes through the API proxy. Main-agent network,
 // tool, runtime and provider settings never add detector egress permissions.
-func threatDetectionAllowedDomains(engineID string, data *WorkflowData) string {
+func threatDetectionAllowedDomains(engineID string, input engineInput) string {
+	data := engineSettings(input)
+
 	switch engineID {
 	case string(constants.CopilotEngine):
 		if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
@@ -127,7 +129,9 @@ func mergeThreatDetectionEngineEnv(data *WorkflowData, engineID string, detectio
 	return merged
 }
 
-func resolveWorkflowEngineProvider(data *WorkflowData, engineID string) (LLMProvider, bool) {
+func resolveWorkflowEngineProvider(input engineInput, engineID string) (LLMProvider, bool) {
+	data := engineSettings(input)
+
 	if data == nil {
 		return "", false
 	}
@@ -147,18 +151,17 @@ func resolveWorkflowEngineProvider(data *WorkflowData, engineID string) (LLMProv
 
 // Installation and provider validation need the detector's setup settings,
 // without execution-only mounts or runtime model fallback expressions.
-func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *WorkflowData {
-	return buildExternalDetectorWorkflowDataWithPins(data, engineID, actionPinServices{})
+func bundledDetectorSetup(data *WorkflowData, engineID string) *EngineRun {
+	return bundledDetectorSetupWithPins(data, engineID, actionPinServices{})
 }
 
-func buildExternalDetectorWorkflowDataWithPins(data *WorkflowData, engineID string, pins actionPinServices) *WorkflowData {
+func bundledDetectorSetupWithPins(data *WorkflowData, engineID string, pins actionPinServices) *EngineRun {
 	engineID = normalizeThreatDetectionEngineID(data, engineID)
-	run := newDetectorSetup(data, engineID, bundledDetection, pins)
-	return run.detectionSetupData(data, pins)
+	return newDetectorSetup(data, engineID, bundledDetection, pins)
 }
 
-func configureBundledDetector(data, d *WorkflowData) {
-	engineID := d.AI
+func configureBundledDetector(data *WorkflowData, d *EngineRun) {
+	engineID := ResolveEngineID(d)
 	// Preserve explicit policy only for bundled detection, alongside the shared
 	// builder's OTLP exclusions, without aliasing the source workflow's slice.
 	d.Slices.ExcludedEnv = d.Slices.ExcludedEnv.Prepend(data.Slices.ExcludedEnv.Names...)

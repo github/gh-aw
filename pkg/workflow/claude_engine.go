@@ -57,11 +57,15 @@ func (e *ClaudeEngine) GetModelEnvVarName() string {
 
 // ResolveLLMProvider returns the effective provider for Claude inference.
 // A copilot/ model selects GitHub inference unless the provider is explicitly overridden.
-func (e *ClaudeEngine) ResolveLLMProvider(workflowData *WorkflowData) LLMProvider {
+func (e *ClaudeEngine) ResolveLLMProvider(input engineInput) LLMProvider {
+	workflowData := engineSettings(input)
+
 	return resolveEngineLLMProviderFromModel(workflowData, LLMProviderAnthropic)
 }
 
-func (e *ClaudeEngine) UsesWebFetchFallback(data *WorkflowData) bool {
+func (e *ClaudeEngine) UsesWebFetchFallback(input engineInput) bool {
+	data := engineSettings(input)
+
 	return e.ResolveLLMProvider(data) == LLMProviderGitHub || isFirewallEnabled(data)
 }
 
@@ -77,7 +81,9 @@ func (e *ClaudeEngine) GetAPMTarget() string {
 // GetRequiredSecretNames returns the list of secrets required by the Claude engine.
 // When Anthropic WIF (github-oidc + provider=anthropic) is configured, no static API key
 // is needed and only common MCP secrets are returned.
-func (e *ClaudeEngine) GetRequiredSecretNames(workflowData *WorkflowData) []string {
+func (e *ClaudeEngine) GetRequiredSecretNames(input engineInput) []string {
+	workflowData := engineSettings(input)
+
 	provider := e.ResolveLLMProvider(workflowData)
 	if claudeSkipsStaticSecret(provider, workflowData) {
 		return append(collectCommonMCPSecrets(workflowData), fallbackProviderSecretNames(workflowData)...)
@@ -107,12 +113,16 @@ func (e *ClaudeEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHu
 	})
 }
 
-func claudeSkipsStaticSecret(provider LLMProvider, workflowData *WorkflowData) bool {
+func claudeSkipsStaticSecret(provider LLMProvider, input engineInput) bool {
+	workflowData := engineSettings(input)
+
 	return provider == LLMProviderAnthropic && (isAnthropicWIF(workflowData) || isDatabricksOIDC(workflowData)) ||
 		provider == LLMProviderGitHub && hasCopilotRequestsWritePermission(workflowData)
 }
 
-func isDatabricksOIDC(workflowData *WorkflowData) bool {
+func isDatabricksOIDC(input engineInput) bool {
+	workflowData := engineSettings(input)
+
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
 		return false
 	}
@@ -122,7 +132,9 @@ func isDatabricksOIDC(workflowData *WorkflowData) bool {
 
 // isAnthropicWIF returns true when the workflow is configured to use Anthropic
 // Workload Identity Federation (github-oidc auth type with provider=anthropic).
-func isAnthropicWIF(workflowData *WorkflowData) bool {
+func isAnthropicWIF(input engineInput) bool {
+	workflowData := engineSettings(input)
+
 	if workflowData == nil || workflowData.EngineConfig == nil || workflowData.EngineConfig.Auth == nil {
 		return false
 	}
@@ -130,11 +142,13 @@ func isAnthropicWIF(workflowData *WorkflowData) bool {
 	return auth.Type == "github-oidc" && auth.Provider == "anthropic"
 }
 
-func (e *ClaudeEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+func (e *ClaudeEngine) GetInstallationSteps(workflowData *EngineRun) []GitHubActionStep {
 	return e.getInstallationSteps(workflowData, actionPinServices{})
 }
 
-func (e *ClaudeEngine) getInstallationSteps(workflowData *WorkflowData, pins actionPinServices) []GitHubActionStep {
+func (e *ClaudeEngine) getInstallationSteps(input engineInput, pins actionPinServices) []GitHubActionStep {
+	workflowData := engineSettings(input)
+
 	claudeLog.Printf("Generating installation steps for Claude engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
@@ -210,11 +224,11 @@ func (e *ClaudeEngine) GetAgentManifestPathPrefixes() []string {
 }
 
 // GetExecutionSteps returns the GitHub Actions steps for executing Claude
-func (e *ClaudeEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string) []GitHubActionStep {
+func (e *ClaudeEngine) GetExecutionSteps(workflowData *EngineRun, logFile string) []GitHubActionStep {
 	return e.getExecutionSteps(workflowData, logFile, actionPinServices{})
 }
 
-func (e *ClaudeEngine) getExecutionSteps(workflowData *WorkflowData, logFile string, pins actionPinServices) []GitHubActionStep {
+func (e *ClaudeEngine) getExecutionSteps(workflowData *EngineRun, logFile string, pins actionPinServices) []GitHubActionStep {
 	claudeLog.Printf("Generating execution steps for Claude engine: workflow=%s, firewall=%v", workflowData.Name, isFirewallEnabled(workflowData))
 
 	var steps []GitHubActionStep
@@ -272,7 +286,7 @@ func (e *ClaudeEngine) getExecutionSteps(workflowData *WorkflowData, logFile str
 // buildClaudeCliArgs constructs the Claude CLI argument list and returns the args,
 // the --mcp-config argument (kept outside shellJoinArgs for runtime ${RUNNER_TEMP} expansion),
 // and the allowed-tools string (reused for the comment annotation).
-func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *WorkflowData, logFile string) (claudeArgs []string, mcpConfigArg string, allowedTools string) {
+func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *EngineRun, logFile string) (claudeArgs []string, mcpConfigArg string, allowedTools string) {
 	claudeArgs = append(claudeArgs, "--print", "--no-chrome", "--strict-mcp-config")
 
 	if workflowData.Slices.Budgets.MaxTurns != "" {
@@ -342,7 +356,7 @@ func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *WorkflowData, logFile st
 
 // appendClaudePluginArgs adds one --plugin-dir flag per checked-out Agent Plugin so the
 // Claude CLI loads the plugin directory without an interactive marketplace install.
-func appendClaudePluginArgs(claudeArgs []string, workflowData *WorkflowData) []string {
+func appendClaudePluginArgs(claudeArgs []string, workflowData *EngineRun) []string {
 	for _, pluginPath := range pluginLocalPaths(workflowData) {
 		claudeLog.Printf("Adding plugin directory: %s", pluginPath)
 		claudeArgs = append(claudeArgs, "--plugin-dir", "./"+pluginPath)
@@ -352,7 +366,7 @@ func appendClaudePluginArgs(claudeArgs []string, workflowData *WorkflowData) []s
 
 // resolveClaudePermissionMode returns the --permission-mode value to use, applying any
 // engine-level overrides. dontAsk permits only pre-approved actions in unattended runs.
-func resolveClaudePermissionMode(workflowData *WorkflowData) string {
+func resolveClaudePermissionMode(workflowData *EngineRun) string {
 	permissionMode := "dontAsk"
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.PermissionMode != "" {
 		permissionMode = workflowData.EngineConfig.PermissionMode
@@ -363,7 +377,7 @@ func resolveClaudePermissionMode(workflowData *WorkflowData) string {
 
 // appendClaudeCustomEngineArgs appends engine.args to claudeArgs, applying any
 // legacy --permission-mode override found in the custom args.
-func appendClaudeCustomEngineArgs(claudeArgs []string, permissionModeValueIndex int, workflowData *WorkflowData) []string {
+func appendClaudeCustomEngineArgs(claudeArgs []string, permissionModeValueIndex int, workflowData *EngineRun) []string {
 	if workflowData.EngineConfig == nil || len(workflowData.EngineConfig.Args) == 0 {
 		return claudeArgs
 	}
@@ -381,7 +395,7 @@ func appendClaudeCustomEngineArgs(claudeArgs []string, permissionModeValueIndex 
 
 // buildClaudeCommandString assembles the claude shell command string from the given args.
 // When model is not configured, appends the shell-expansion model-fallback suffix.
-func (e *ClaudeEngine) buildClaudeCommandString(workflowData *WorkflowData, claudeArgs []string, mcpConfigArg string, modelConfigured bool) string {
+func (e *ClaudeEngine) buildClaudeCommandString(workflowData *EngineRun, claudeArgs []string, mcpConfigArg string, modelConfigured bool) string {
 	// Determine which command to use.
 	commandName := "claude" // PATH is inherited via --env-all in AWF mode
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
@@ -434,7 +448,7 @@ func (e *ClaudeEngine) buildClaudeCommandString(workflowData *WorkflowData, clau
 
 // buildClaudeFullCommand wraps the claude command with the AWF firewall wrapper (when enabled)
 // or formats it as a plain bash command (when the firewall is disabled).
-func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claudeCommand string, logFile string, pins actionPinServices) string {
+func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *EngineRun, claudeCommand string, logFile string, pins actionPinServices) string {
 	if isFirewallEnabled(workflowData) {
 		// Build AWF command with all configuration.
 		// AWF v0.15.0+ uses chroot mode by default, providing transparent access to host binaries.
@@ -459,7 +473,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claude
 			EngineName:     "claude",
 			EngineCommand:  claudeCommandWithPath, // Command with npm PATH setup runs inside AWF
 			LogFile:        logFile,
-			WorkflowData:   workflowData,
+			Run:            workflowData,
 			UsesTTY:        true, // Claude Code CLI requires TTY
 			AllowedDomains: e.claudeAllowedDomains(workflowData, pins),
 			PathSetup:      "mkdir -p " + constants.TmpGhAwDir + " && (umask 177 && touch " + claudeDebugLogFile + ") && touch " + AgentStepSummaryPath, // Runs BEFORE AWF on the host
@@ -486,7 +500,7 @@ func (e *ClaudeEngine) buildClaudeFullCommand(workflowData *WorkflowData, claude
           %s | tee -a %s`, AgentCLIStartMsPath, AgentStepSummaryPath, logFile, constants.TmpGhAwDir, claudeDebugLogFile, claudeCommand, logFile)
 }
 
-func (e *ClaudeEngine) claudeAllowedDomains(data *WorkflowData, pins actionPinServices) string {
+func (e *ClaudeEngine) claudeAllowedDomains(data *EngineRun, pins actionPinServices) string {
 	domains, ok := pins.cachedAllowedDomains(data)
 	if !ok {
 		domains = GetAllowedDomainsForEngine(constants.ClaudeEngine, &data.Slices.Network, data.Tools, data.Slices.Runtimes.Merged)
@@ -499,12 +513,14 @@ func (e *ClaudeEngine) claudeAllowedDomains(data *WorkflowData, pins actionPinSe
 	return domains
 }
 
-func claudeSecretEnvVarNames(data *WorkflowData) []string {
+func claudeSecretEnvVarNames(input engineInput) []string {
+	data := engineSettings(input)
+
 	return append(engineCoreSecretVarNames("claude"), llmProviderSecretNames(NewClaudeEngine().ResolveLLMProvider(data))...)
 }
 
 // buildClaudeCommandEnv builds the environment variable map for the Claude execution step.
-func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *WorkflowData) map[string]string {
+func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *EngineRun) map[string]string {
 	provider := e.ResolveLLMProvider(workflowData)
 	env := buildClaudeBaseEnvMap(provider, workflowData)
 	env["GH_AW_LLM_PROVIDER"] = string(provider)
@@ -544,7 +560,7 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *WorkflowData) map[str
 	applyClaudeTimeoutEnvVars(env, workflowData)
 	applyDefaultMaxAICreditsEnvToMap(env, workflowData)
 	applyAWFRuntimeAgentTimeoutEnvToMap(env, workflowData)
-	applySafeOutputEnvToMap(env, workflowData)
+	maps.Copy(env, workflowData.safeOutputEnv)
 	applyTraceContextEnvToMap(env)
 	applyOptionalEngineToolTimeouts(env, workflowData)
 	applyEngineMaxTurnsEnv(env, workflowData)
@@ -555,7 +571,7 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *WorkflowData) map[str
 	}
 	applyEngineCwdEnv(env, workflowData)
 	applyEngineAndAgentEnv(env, workflowData, claudeLog)
-	if isEditToolExplicitlyDisabled(workflowData.engineVisibleTools()) {
+	if isEditToolExplicitlyDisabled(workflowData.Tools) {
 		env["GH_AW_CLAUDE_DISABLE_REPO_EDITS"] = "true"
 	}
 	applyModelRoutingEnv(env, workflowData)
@@ -566,7 +582,7 @@ func (e *ClaudeEngine) buildClaudeCommandEnv(workflowData *WorkflowData) map[str
 
 // buildClaudeBaseEnvMap returns the initial Claude execution environment with static flags
 // and well-known GitHub Actions context values.
-func buildClaudeBaseEnvMap(provider LLMProvider, workflowData *WorkflowData) map[string]string {
+func buildClaudeBaseEnvMap(provider LLMProvider, workflowData *EngineRun) map[string]string {
 	env := map[string]string{
 		"DISABLE_TELEMETRY": "1",
 		// Prevent telemetry/crash reporting and optional features that don't work in CI.
@@ -601,7 +617,7 @@ func claudeCopilotAPIKeyExport() string {
 }
 
 // applyClaudeTimeoutEnvVars sets MCP/Bash timeout env vars derived from workflow config.
-func applyClaudeTimeoutEnvVars(env map[string]string, workflowData *WorkflowData) {
+func applyClaudeTimeoutEnvVars(env map[string]string, workflowData *EngineRun) {
 	startupTimeoutMs := int(constants.DefaultMCPStartupTimeout / time.Millisecond)
 	if n := templatableIntValue(&workflowData.ToolsStartupTimeout); n > 0 {
 		startupTimeoutMs = n * 1000
@@ -616,7 +632,7 @@ func applyClaudeTimeoutEnvVars(env map[string]string, workflowData *WorkflowData
 	env["BASH_MAX_TIMEOUT_MS"] = strconv.Itoa(timeoutMs)
 }
 
-func getClaudeModelEnvVar(data *WorkflowData) string {
+func getClaudeModelEnvVar(data *EngineRun) string {
 	switch workflowRunPhase(data) {
 	case runPhaseEvals:
 		return constants.EnvVarModelEvalsClaude
@@ -632,7 +648,7 @@ func getClaudeModelEnvVar(data *WorkflowData) string {
 // template injection issues from embedding the value in shell commands.
 // When model is not configured, honor GH_AW_MODEL_AGENT/DETECTION/EVALS_CLAUDE.
 // Modern main launches let the harness choose the default; compatibility paths use Sonnet.
-func applyClaudeModelEnvVars(env map[string]string, workflowData *WorkflowData) {
+func applyClaudeModelEnvVars(env map[string]string, workflowData *EngineRun) {
 	claudeModelVar := getClaudeModelEnvVar(workflowData)
 	if workflowData.Model == "" {
 		customHarness := workflowData.EngineConfig != nil && workflowData.EngineConfig.HarnessScript != ""

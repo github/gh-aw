@@ -55,13 +55,13 @@ func TestBuildAWFConfigJSON_AgentTimeoutDockerRuntime(t *testing.T) {
 			jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     "copilot",
 				AllowedDomains: "github.com",
-				WorkflowData: &WorkflowData{
+				Run: NewMainEngineRun(&WorkflowData{
 					EngineConfig:   &EngineConfig{ID: "copilot"},
 					TimeoutMinutes: tt.timeoutMinutes,
 					Slices: FeatureSlices{Network: NetworkPermissions{
 						Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
 					}},
-				},
+				}),
 			})
 			require.NoError(t, err)
 			got, present := awfConfigAgentTimeout(t, jsonStr)
@@ -144,18 +144,18 @@ func TestBuildAWFConfigJSON_AgentTimeoutThreatDetection(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			source := &WorkflowData{
-				AI:             "copilot",
+				EngineConfig:   &EngineConfig{ID: "copilot"},
 				TimeoutMinutes: "timeout-minutes: 45",
 				Jobs:           tt.jobs,
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true, Version: tt.version},
 				}},
 			}
-			detection := buildThreatDetectionWorkflowData(source, "copilot")
+			detection := newDetectionBase(source, "copilot", actionPinServices{})
 			jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 				EngineName:     "copilot",
 				AllowedDomains: "github.com",
-				WorkflowData:   detection,
+				Run:            NewMainEngineRun(detection),
 			})
 			require.NoError(t, err)
 			got, present := awfConfigAgentTimeout(t, jsonStr)

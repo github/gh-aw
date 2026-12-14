@@ -33,7 +33,9 @@ func generateNodeJsSetupStep(data *WorkflowData) GitHubActionStep {
 	return generateNodeJsSetupStepWithPins(data, actionPinServices{})
 }
 
-func generateNodeJsSetupStepWithPins(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+func generateNodeJsSetupStepWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
+	data := engineSettings(input)
+
 	step := GitHubActionStep{
 		"      - name: Setup Node.js",
 		"        uses: " + getActionPinForDataWithPins("actions/setup-node", data, pins),
@@ -46,7 +48,7 @@ func generateNodeJsSetupStepWithPins(data *WorkflowData, pins actionPinServices)
 
 // resolveNodeSetupActionOverride returns the runtimes.node.action-repo and
 // runtimes.node.action-version overrides configured for the workflow, if any.
-func resolveNodeSetupActionOverride(data *WorkflowData) (string, string) {
+func resolveNodeSetupActionOverride(data *EngineRun) (string, string) {
 	if data == nil {
 		return "", ""
 	}
@@ -54,7 +56,9 @@ func resolveNodeSetupActionOverride(data *WorkflowData) (string, string) {
 	return node.ActionRepo, node.ActionVersion
 }
 
-func resolveNodeSetupVersion(data *WorkflowData) string {
+func resolveNodeSetupVersion(input engineInput) string {
+	data := engineSettings(input)
+
 	if data == nil {
 		return ""
 	}
@@ -64,7 +68,9 @@ func resolveNodeSetupVersion(data *WorkflowData) string {
 // resolveNodeSetupActionRef returns the `uses:` reference for the Setup Node.js
 // step when a runtimes.node.action-repo / action-version override is configured,
 // mirroring generateSetupStep, including workflow-aware default action pins.
-func resolveNodeSetupActionRefWithPins(data *WorkflowData, pins actionPinServices) string {
+func resolveNodeSetupActionRefWithPins(input engineInput, pins actionPinServices) string {
+	data := engineSettings(input)
+
 	actionRepo, actionVersion := resolveNodeSetupActionOverride(data)
 	if actionRepo == "" && actionVersion == "" {
 		return getActionPinForDataWithPins("actions/setup-node", data, pins)
@@ -84,7 +90,9 @@ func generateNodeJsSetupStepForWorkflow(data *WorkflowData) GitHubActionStep {
 	return generateNodeJsSetupStepForWorkflowWithPins(data, actionPinServices{})
 }
 
-func generateNodeJsSetupStepForWorkflowWithPins(data *WorkflowData, pins actionPinServices) GitHubActionStep {
+func generateNodeJsSetupStepForWorkflowWithPins(input engineInput, pins actionPinServices) GitHubActionStep {
+	data := engineSettings(input)
+
 	return rewriteNodeSetupStep(generateNodeJsSetupStepWithPins(data, pins), resolveNodeSetupActionRefWithPins(data, pins), resolveNodeSetupVersion(data))
 }
 
@@ -184,10 +192,12 @@ func buildStandardNpmEngineInstallSteps(
 	defaultVersion string,
 	stepName string,
 	cacheKeyPrefix string,
-	workflowData *WorkflowData,
+	input engineInput,
 	cooldownEnabled bool,
 	pins ...actionPinServices,
 ) []GitHubActionStep {
+	workflowData := engineSettings(input)
+
 	var activePins actionPinServices
 	if len(pins) > 0 {
 		activePins = pins[0]
@@ -250,7 +260,9 @@ func BuildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData
 	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, false)
 }
 
-func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData *WorkflowData, stageCopilotCLI bool, pins ...actionPinServices) []GitHubActionStep {
+func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, input engineInput, stageCopilotCLI bool, pins ...actionPinServices) []GitHubActionStep {
+	workflowData := engineSettings(input)
+
 	var activePins actionPinServices
 	if len(pins) > 0 {
 		activePins = pins[0]
@@ -292,7 +304,7 @@ func buildNpmEngineInstallStepsWithAWF(npmSteps []GitHubActionStep, workflowData
 	return steps
 }
 
-func appendAWFInstallationSteps(steps []GitHubActionStep, workflowData *WorkflowData) []GitHubActionStep {
+func appendAWFInstallationSteps(steps []GitHubActionStep, workflowData *EngineRun) []GitHubActionStep {
 	if !isFirewallEnabled(workflowData) {
 		return steps
 	}
@@ -396,7 +408,7 @@ func GenerateMicroVMNpmCLIInstallStep(packageName, version, stepName, commandNam
 
 // GetMicroVMNpmCLIPathSetup returns the PATH export needed for npm CLIs that were
 // staged into ${RUNNER_TEMP}/gh-aw/engine-cli/bin for microVM runs.
-func GetMicroVMNpmCLIPathSetup(workflowData *WorkflowData) string {
+func GetMicroVMNpmCLIPathSetup(workflowData *EngineRun) string {
 	if !isCloudHypervisorRuntime(workflowData) && !isNVXRuntime(workflowData) {
 		return ""
 	}

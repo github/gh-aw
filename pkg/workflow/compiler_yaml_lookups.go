@@ -30,8 +30,7 @@ func getVersionForSetup(data *WorkflowData, registry *EngineRegistry) string {
 	engineID := ""
 	if data.EngineConfig != nil && data.EngineConfig.ID != "" {
 		engineID = data.EngineConfig.ID
-	} else if data.AI != "" {
-		engineID = data.AI
+
 	}
 	switch engineID {
 	case string(constants.CopilotEngine):
@@ -76,7 +75,9 @@ func behaviorEngineDefaultVersion(engineID string, registry *EngineRegistry) str
 // getAWFVersionForSetup returns the AWF runtime version to inject as
 // GH_AW_INFO_AWF_VERSION in setup steps so all job-local OTel spans can
 // attribute telemetry to the firewall runtime that executed the job.
-func getAWFVersionForSetup(data *WorkflowData) string {
+func getAWFVersionForSetup(input engineInput) string {
+	data := engineSettings(input)
+
 	if data == nil {
 		return ""
 	}
@@ -250,7 +251,7 @@ func (c *Compiler) collectEngineVersionsForMetadata(data *WorkflowData) map[stri
 		// When both jobs use Copilot, keep the main default unless the detector pins a version.
 		if detectionEngineID == string(constants.CopilotEngine) && detectionEngineID != mainEngineID &&
 			isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-			detectionData := buildExternalDetectorWorkflowData(data, detectionEngineID)
+			detectionData := bundledDetectorSetup(data, detectionEngineID)
 			versions[detectionEngineID] = getDefaultCopilotCLIVersion(detectionData)
 		}
 		applyMetadataEngineVersionOverrides(versions, detectionConfig, detectionEngineID)
@@ -303,7 +304,7 @@ func (c *Compiler) copilotSDKVersionForMetadata(data *WorkflowData, mainEngineID
 	if detectionEngineID != string(constants.CopilotEngine) {
 		return ""
 	}
-	detectionData := buildExternalDetectorWorkflowData(data, detectionEngineID)
+	detectionData := bundledDetectorSetup(data, detectionEngineID)
 	if detectionData.EngineConfig.CopilotSDK {
 		return copilotSDKInstallVersion(detectionData)
 	}

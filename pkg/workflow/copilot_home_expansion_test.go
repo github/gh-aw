@@ -257,7 +257,7 @@ func TestGetExecutionSteps_NoLiteralHomeRunner(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			engine := NewCopilotEngine()
-			steps := engine.GetExecutionSteps(tt.wd, "/tmp/gh-aw/test.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(tt.wd), "/tmp/gh-aw/test.log")
 			require.Len(t, steps, 1)
 
 			stepContent := strings.Join([]string(steps[0]), "\n")
@@ -425,7 +425,7 @@ func TestArcDind_ProducerConsumerHomeParity(t *testing.T) {
 
 	// --- Consumer: Copilot execution step ---
 	engine := NewCopilotEngine()
-	steps := engine.GetExecutionSteps(workflowData, "test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test.log")
 	stepContent := requireCopilotExecutionStep(t, steps)
 
 	// The consumer step must also override HOME before GH_AW_MCP_CONFIG is exported.

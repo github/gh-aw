@@ -127,9 +127,9 @@ func TestBehaviorDefinedEngine_ProtectedCopilotClientKey(t *testing.T) {
 	def.Behaviors.LogParser = `function parseLog() { return { markdown: "", logEntries: [] }; }`
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)
-	steps := engine.GetExecutionSteps(&WorkflowData{
+	steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{
 		Name: "test", Model: "copilot/gpt-5", EngineConfig: &EngineConfig{},
-	}, "/tmp/gh-aw/agent-stdio.log")
+	}), "/tmp/gh-aw/agent-stdio.log")
 	step := strings.Join(steps[len(steps)-1], "\n")
 	assert.Contains(t, step, `-- /bin/bash -c 'set +o histexpand; export OPENAI_API_KEY="$COPILOT_DUMMY_BYOK"`)
 	assert.Contains(t, step, `exec "$GH_AW_NODE_EXEC"`)

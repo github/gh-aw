@@ -154,7 +154,7 @@ func emittedAWFAllowedDomains(t *testing.T, engine *BehaviorDefinedEngine, data 
 	t.Helper()
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     engine.GetID(),
-		WorkflowData:   data,
+		Run:            NewMainEngineRun(data),
 		AllowedDomains: engine.allowedDomains(data),
 	})
 	require.NoError(t, err)

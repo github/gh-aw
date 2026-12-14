@@ -35,12 +35,12 @@ func (e *configRenderingEngine) RenderConfig(_ *ResolvedEngineTarget) ([]map[str
 }
 
 // GetInstallationSteps returns no installation steps for this test engine.
-func (e *configRenderingEngine) GetInstallationSteps(_ *WorkflowData) []GitHubActionStep {
+func (e *configRenderingEngine) GetInstallationSteps(_ *EngineRun) []GitHubActionStep {
 	return nil
 }
 
 // GetExecutionSteps returns a minimal sentinel execution step so tests can verify ordering.
-func (e *configRenderingEngine) GetExecutionSteps(_ *WorkflowData, _ string) []GitHubActionStep {
+func (e *configRenderingEngine) GetExecutionSteps(_ *EngineRun, _ string) []GitHubActionStep {
 	return []GitHubActionStep{{"      - name: config-renderer-exec"}}
 }
 
@@ -72,22 +72,19 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 	const configStepName = "Write engine config"
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		AI:              "copilot",
+		Name: "Test Workflow",
+
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
 		ParsedTools:     &ToolsConfig{},
-		EngineConfigSteps: []map[string]any{
-			{
-				"name": configStepName,
-				"run":  "echo 'provider = \"openai\"' > /tmp/config.toml",
-			},
-		},
-	}
+		}
+engine:=newConfigRenderingEngine([]map[string]any{{"name":configStepName,"run":"echo config"}})
+require.NoError(t,compiler.engineRegistry.Register(engine))
+data.EngineConfig.ID=engine.GetID()
 
 	var yaml strings.Builder
 	err := compiler.generateMainJobSteps(&yaml, data)
-	require.NoError(t, err, "generateMainJobSteps should not error with EngineConfigSteps")
+	require.NoError(t, err, "generateMainJobSteps should not error with config steps")
 
 	result := yaml.String()
 
@@ -96,65 +93,34 @@ func TestGenerateMainJobSteps_ConfigStepsBeforeExecution(t *testing.T) {
 
 	// Verify step ordering: the config step must appear before the Copilot execution step.
 	configIdx := strings.Index(result, configStepName)
-	execIdx := strings.Index(result, "Execute GitHub Copilot CLI")
+	execIdx := strings.Index(result, "config-renderer-exec")
 	require.GreaterOrEqual(t, configIdx, 0, "config step should be present in output")
 	require.GreaterOrEqual(t, execIdx, 0, "execution step should be present in output")
 	assert.Less(t, configIdx, execIdx,
 		"engine config step must appear before the AI execution step")
 }
 
-// TestGenerateMainJobSteps_NoConfigSteps verifies that when EngineConfigSteps is nil
+// TestGenerateMainJobSteps_NoConfigSteps verifies that when config steps is nil
 // the YAML output is unaffected (no spurious steps or errors).
 func TestGenerateMainJobSteps_NoConfigSteps(t *testing.T) {
 	compiler := NewCompiler()
 	compiler.stepOrderTracker = NewStepOrderTracker()
 
 	data := &WorkflowData{
-		Name:            "Test Workflow",
-		AI:              "copilot",
+		Name: "Test Workflow",
+
 		MarkdownContent: "Test prompt",
 		EngineConfig:    &EngineConfig{ID: "copilot"},
 		ParsedTools:     &ToolsConfig{},
-		// EngineConfigSteps intentionally not set
+		
 	}
 
 	var yaml strings.Builder
 	err := compiler.generateMainJobSteps(&yaml, data)
-	require.NoError(t, err, "generateMainJobSteps should not error without EngineConfigSteps")
+	require.NoError(t, err, "generateMainJobSteps should not error without config steps")
 
 	result := yaml.String()
 	assert.Contains(t, result, "Execute GitHub Copilot CLI",
 		"execution step should still be present when no config steps are present")
 }
 
-// TestOrchestratorCallsRenderConfig verifies that setupEngineAndImports invokes
-// RenderConfig and stores the returned steps in engineSetupResult.configSteps.
-func TestOrchestratorCallsRenderConfig(t *testing.T) {
-	const sentinelStepName = "sentinel-config-step"
-
-	configSteps := []map[string]any{
-		{"name": sentinelStepName, "run": "echo sentinel"},
-	}
-	testEngine := newConfigRenderingEngine(configSteps)
-
-	// Build a compiler whose registry contains the test engine.
-	registry := NewEngineRegistry()
-	require.NoError(t, registry.Register(testEngine), "test engine should register without error")
-	catalog := NewEngineCatalog(registry)
-
-	compiler := NewCompiler()
-	compiler.engineRegistry = registry
-	compiler.engineCatalog = catalog
-
-	// Resolve the test engine to simulate what setupEngineAndImports does.
-	engineConfig := &EngineConfig{ID: testEngine.GetID()}
-	resolved, err := catalog.Resolve(testEngine.GetID(), engineConfig)
-	require.NoError(t, err, "test engine should resolve without error")
-
-	// Call RenderConfig directly via the resolved runtime to verify the hook.
-	steps, err := resolved.Runtime.RenderConfig(resolved)
-	require.NoError(t, err, "RenderConfig should not error")
-	require.Len(t, steps, 1, "should return exactly one config step")
-	assert.Equal(t, sentinelStepName, steps[0]["name"],
-		"config step name should match sentinel value")
-}

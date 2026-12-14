@@ -71,7 +71,7 @@ func resolvePluginDirectory(directory string) (string, bool) {
 
 // pluginLocalPaths returns the workspace-relative directory of each checked-out plugin,
 // in resolved plugin order. Invalid entries are rejected earlier by the plugins slice.
-func pluginLocalPaths(workflowData *WorkflowData) []string {
+func pluginLocalPaths(workflowData *EngineRun) []string {
 	if workflowData == nil {
 		return nil
 	}

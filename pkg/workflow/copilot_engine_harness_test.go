@@ -32,7 +32,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 			SafeOutputs:  nil,
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -81,7 +81,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 					}},
 			}
 
-			steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+			steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 			stepContent := strings.Join([]string(steps[0]), "\n")
 
 			if !strings.Contains(stepContent, `GH_AW_COPILOT_SRC="$(command -v copilot 2>/dev/null || true)"`) {
@@ -116,7 +116,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		stepContent := strings.Join([]string(steps[0]), "\n")
 
 		if strings.Contains(stepContent, "GH_AW_COPILOT_BIN") {
@@ -134,7 +134,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 			Tools: make(map[string]any),
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -163,7 +163,7 @@ func TestCopilotEngineHarnessScript(t *testing.T) {
 			Tools: make(map[string]any),
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/agent-stdio.log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/agent-stdio.log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one step")
 		}
@@ -287,7 +287,7 @@ func TestCopilotSandboxHarnessPreservesRunnerTemp(t *testing.T) {
 				commandName, _ := engine.resolveCopilotCommand(data, true)
 				invocation := buildAWFInvocationCommand(buildAWFCommandScriptInput{
 					awfCommand:          GetAWFCommandPrefix(data),
-					awfArgs:             BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", WorkflowData: data}),
+					awfArgs:             BuildAWFArgs(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)}),
 					shellWrappedCommand: WrapCommandInShell(engine.buildCopilotExecPrefix(data, commandName)),
 					logFile:             filepath.Join(t.TempDir(), "agent.log"),
 				})

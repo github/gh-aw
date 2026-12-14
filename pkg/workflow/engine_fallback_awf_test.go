@@ -22,7 +22,7 @@ func TestAWFNativeFallbackModels(t *testing.T) {
 			applyEngineHarnessRetryEnv(env, data)
 			require.NotContains(t, env, "GH_AW_NATIVE_FALLBACK_MODELS")
 			require.NotContains(t, env, "GH_AW_FALLBACK_MODELS")
-			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: id, WorkflowData: data})
+			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: id, Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			var got struct {
 				APIProxy struct {
@@ -64,7 +64,7 @@ func TestAWFNativeFallbackGates(t *testing.T) {
 			applyEngineHarnessRetryEnv(env, data)
 			require.NotContains(t, env, "GH_AW_FALLBACK_MODELS")
 			require.NotContains(t, env, "GH_AW_NATIVE_FALLBACK_MODELS")
-			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", WorkflowData: data})
+			config, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", Run: NewMainEngineRun(data)})
 			require.Error(t, err)
 			require.Empty(t, config)
 		})

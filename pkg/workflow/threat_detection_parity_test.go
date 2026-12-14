@@ -72,7 +72,7 @@ func TestBundledDetectionRejectsUnsupportedAgyConfiguration(t *testing.T) {
 }
 
 func TestBundledDetectionGoogleSettingsShareMainToolPolicy(t *testing.T) {
-	data := buildExternalDetectorWorkflowData(&WorkflowData{AI: "gemini"}, "gemini")
+	data := bundledDetectorSetup(&WorkflowData{EngineConfig: &EngineConfig{ID: "gemini"}}, "gemini")
 	var settings struct {
 		Tools struct {
 			Core []string `json:"core"`
@@ -87,7 +87,7 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 	c := NewCompiler()
 	overrides := map[string]string{"GEMINI_API_KEY": "${{ secrets.DETECTOR_KEY }}"}
 	data := &WorkflowData{
-		AI: "gemini",
+		EngineConfig: &EngineConfig{ID: "gemini"},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
 			EngineConfig: &EngineConfig{ID: "gemini", Env: overrides},
 		}},
@@ -106,13 +106,10 @@ func TestBundledDetectionGeminiDetectorEnv(t *testing.T) {
 func TestBundledDetectionGeminiSetupIsRepeatable(t *testing.T) {
 	c := NewCompiler()
 	env := map[string]string{"LANG": "C"}
-	data := &WorkflowData{AI: "gemini", EngineConfig: &EngineConfig{ID: "gemini", Env: env}}
-	run := c.newDetectionEngineRun(data, NewGeminiEngine(), bundledDetection)
-
-	first := run.detectionSetupData(data, c.pinServices())
-	second := run.detectionSetupData(data, c.pinServices())
-
-	require.Equal(t, env, run.Env, "generated bindings must stay out of the run's environment")
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "gemini", Env: env}}
+	first := c.newDetectionEngineRun(data, NewGeminiEngine(), bundledDetection)
+second := c.newDetectionEngineRun(data, NewGeminiEngine(), bundledDetection)
+require.Equal(t, map[string]string{"LANG":"C"}, env, "generated bindings must stay out of the run's environment")
 	require.Contains(t, first.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"], `"allowed":["LANG"]`)
 	require.Equal(t, first.EngineConfig.Env, second.EngineConfig.Env)
 }
@@ -121,7 +118,7 @@ func TestBundledDetectionOverrideMatrix(t *testing.T) {
 	for _, main := range bundledDetectionEngineIDs {
 		for _, detector := range bundledDetectionEngineIDs {
 			t.Run(main+"/"+detector, func(t *testing.T) {
-				data := &WorkflowData{AI: main, EngineConfig: &EngineConfig{ID: main}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: detector}}}}
+				data := &WorkflowData{EngineConfig: &EngineConfig{ID: main}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: detector}}}}
 				err := NewCompiler().validateBundledDetectionEngine(data)
 				if main == detector || slices.Contains(declarableDetectionEngineIDs, detector) {
 					require.NoError(t, err)

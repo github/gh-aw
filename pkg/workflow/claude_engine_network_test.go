@@ -60,7 +60,7 @@ func TestClaudeEngineNetworkPermissions(t *testing.T) {
 			},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
 		}
@@ -92,7 +92,7 @@ func TestClaudeEngineNetworkPermissions(t *testing.T) {
 			}},
 		}
 
-		steps := engine.GetExecutionSteps(workflowData, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "test-log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
 		}
@@ -139,7 +139,7 @@ func TestClaudeEngineNetworkPermissions(t *testing.T) {
 			Firewall: &FirewallConfig{Enabled: true},
 		}
 
-		steps := engine.GetExecutionSteps(&WorkflowData{Name: "test-workflow", Model: "claude-3-5-sonnet-20241022", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-workflow", Model: "claude-3-5-sonnet-20241022", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}), "test-log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
 		}
@@ -165,7 +165,7 @@ func TestClaudeEngineNetworkPermissions(t *testing.T) {
 			Firewall: &FirewallConfig{Enabled: true},
 		}
 
-		steps := engine.GetExecutionSteps(&WorkflowData{Name: "test-workflow", Model: "gpt-4", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}, "test-log")
+		steps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-workflow", Model: "gpt-4", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}), "test-log")
 		if len(steps) == 0 {
 			t.Fatal("Expected at least one execution step")
 		}
@@ -208,7 +208,7 @@ func TestNetworkPermissionsIntegration(t *testing.T) {
 		}
 
 		// Get execution steps
-		execSteps := engine.GetExecutionSteps(&WorkflowData{Name: "test-workflow", Model: "claude-3-5-sonnet-20241022", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}, "test-log")
+		execSteps := engine.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test-workflow", Model: "claude-3-5-sonnet-20241022", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}), "test-log")
 		if len(execSteps) == 0 {
 			t.Fatal("Expected at least one execution step")
 		}
@@ -261,8 +261,8 @@ func TestNetworkPermissionsIntegration(t *testing.T) {
 			t.Errorf("Engine instances should produce same number of steps, got %d and %d", len(steps1), len(steps2))
 		}
 
-		execSteps1 := engine1.GetExecutionSteps(&WorkflowData{Name: "test", Model: "claude-3-5-sonnet-20241022", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}, "log")
-		execSteps2 := engine2.GetExecutionSteps(&WorkflowData{Name: "test", Model: "claude-3-5-sonnet-20241022", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}, "log")
+		execSteps1 := engine1.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test", Model: "claude-3-5-sonnet-20241022", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}), "log")
+		execSteps2 := engine2.GetExecutionSteps(NewMainEngineRun(&WorkflowData{Name: "test", Model: "claude-3-5-sonnet-20241022", EngineConfig: config, Slices: FeatureSlices{Network: networkPermissions}}), "log")
 
 		if len(execSteps1) != len(execSteps2) {
 			t.Errorf("Engine instances should produce same number of execution steps, got %d and %d", len(execSteps1), len(execSteps2))

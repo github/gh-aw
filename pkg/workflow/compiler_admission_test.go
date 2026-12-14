@@ -208,7 +208,7 @@ func TestAdmissionRuntimeBudgetSelection(t *testing.T) {
 				IsDetectionRun: tc.component,
 				IsEvalsRun:     tc.evals,
 			}
-			script, config := buildMaxAICreditsExport(AWFCommandConfig{WorkflowData: data}, `{"apiProxy":{"maxRuns":1,"maxAiCredits":777}}`)
+			script, config := buildMaxAICreditsExport(AWFCommandConfig{Run: NewMainEngineRun(data)}, `{"apiProxy":{"maxRuns":1,"maxAiCredits":777}}`)
 			assert.Equal(t, 1, strings.Count(config, `"maxAiCredits"`))
 			assert.Contains(t, config, `"maxAiCredits":${GH_AW_MAX_AI_CREDITS}`)
 			resultFile := filepath.Join(t.TempDir(), "budget")
@@ -282,8 +282,8 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 						RunGating: rungating.Resolved{Admission: true},
 						Budgets:   budgets.Config{MaxAICredits: budgets.CreditLimit{Numeric: 777}},
 					},
-					DryRun:       dryRun,
-					AI:           engine,
+					DryRun: dryRun,
+
 					EngineConfig: &EngineConfig{ID: engine},
 					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}

@@ -191,7 +191,7 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 func TestEngineCooldownInheritedWithDeprecatedDetectionFlag(t *testing.T) {
 	days := 7
 	data := &WorkflowData{
-		AI:     "pi",
+
 		Slices: FeatureSlices{WorkflowPolicy: workflowpolicy.Resolved{Features: map[string]any{"gh-aw-detection": false}}},
 		EngineConfig: &EngineConfig{
 			ID:          "pi",

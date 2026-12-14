@@ -20,7 +20,7 @@ func TestCopilotEngineExecutionSteps(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	// GetExecutionSteps returns 1 step: copilot execution
 	if len(steps) != 1 {
@@ -125,7 +125,7 @@ func TestCopilotEngineExecutionStepsWithNativeWebFetchOmitsPermission(t *testing
 			"web-fetch": nil,
 		},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -147,7 +147,7 @@ func TestCopilotEngineExecutionStepsWithNativeWebSearchOmitsPermission(t *testin
 			"web-search": nil,
 		},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -171,7 +171,7 @@ func TestCopilotEngineExecutionStepsWithSDKWebFetchAndWildcardBashScopesTools(t 
 			"web-fetch": nil,
 		},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -193,7 +193,7 @@ func TestCopilotEngineDisablesRubberDuck(t *testing.T) {
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
@@ -232,7 +232,7 @@ func TestCopilotEngineExecutionSteps_WithLSPConfig(t *testing.T) {
 		}}},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -302,7 +302,7 @@ func TestCopilotDynamicWorkflowsExecution(t *testing.T) {
 				engine := NewCopilotEngine()
 				args, _ := engine.buildCopilotArgs(data)
 				argString := strings.Join(args, " ")
-				step := strings.Join(engine.GetExecutionSteps(data, "/tmp/gh-aw/test.log")[0], "\n")
+				step := strings.Join(engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/gh-aw/test.log")[0], "\n")
 				assert.Contains(t, step, `"EXTENSIONS":`+strconv.FormatBool(setting.want))
 				assert.True(t, containsEnvValue(step, "GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS", strconv.FormatBool(setting.want)))
 				assert.NotContains(t, args, "--experimental")
@@ -330,7 +330,7 @@ func TestCopilotEngineExecutionStepsWithOutput(t *testing.T) {
 		Name:        "test-workflow",
 		SafeOutputs: &SafeOutputsConfig{}, // Non-nil to trigger output handling
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	// GetExecutionSteps returns 1 step: execution
 	if len(steps) != 1 {
@@ -364,7 +364,7 @@ func TestCopilotEngineExecutionStepsAlwaysInjectsIntegrationIDAfterEnvMerges(t *
 		}},
 	}
 
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 execution step, got %d", len(steps))
 	}
@@ -394,7 +394,7 @@ func TestCopilotEngineExecutionStepsWithCacheMemory(t *testing.T) {
 			},
 		}}},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step, got %d", len(steps))
@@ -433,7 +433,7 @@ func TestCopilotEngineExecutionStepsWithCustomAddDirArgs(t *testing.T) {
 			Args: []string{"--add-dir", "/custom/path/", "--verbose"},
 		},
 	}
-	steps := engine.GetExecutionSteps(workflowData, "/tmp/gh-aw/test.log")
+	steps := engine.GetExecutionSteps(NewMainEngineRun(workflowData), "/tmp/gh-aw/test.log")
 
 	if len(steps) != 1 {
 		t.Fatalf("Expected 1 step, got %d", len(steps))

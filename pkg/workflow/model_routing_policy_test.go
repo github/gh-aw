@@ -37,7 +37,7 @@ func routedPolicyWorkflowData(engine, awfVersion string, allowed, blocked, candi
 
 func buildRoutedAPIProxyConfig(t *testing.T, engine string, data *WorkflowData) map[string]any {
 	t.Helper()
-	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: engine, AllowedDomains: "github.com", WorkflowData: data})
+	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: engine, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
 	var config map[string]any
@@ -128,12 +128,12 @@ func TestNarrowModelRoutingCandidate_NamespacedPolicy(t *testing.T) {
 func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 	t.Run("policy excludes every candidate", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "", []string{"gpt-5.6-sol"}, nil, []string{"gpt-5.4-mini"})
-		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.ErrorContains(t, err, "all engine.model-routing.allowed-models are excluded by models.allowed or models.blocked policy")
 	})
 	t.Run("expression candidates with a policy", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "", nil, []string{"gpt-5.4-mini"}, []string{"${{ inputs.model }}"})
-		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.ErrorContains(t, err, "cannot be checked against models.allowed or models.blocked")
 	})
 	for _, tc := range []struct {
@@ -155,7 +155,7 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 		t.Run("default family "+tc.name, func(t *testing.T) {
 			data := routedPolicyWorkflowData(tc.engine, "", tc.allowed, tc.blocked, nil)
 			const want = "all engine.model-routing.allowed-models are excluded by models.allowed or models.blocked policy"
-			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", WorkflowData: data})
+			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 			require.ErrorContains(t, err, want)
 			require.ErrorContains(t, err, "the "+tc.engine+" engine uses its model family")
 			require.ErrorContains(t, validateModelRouting(data, tc.engine), want)
@@ -175,14 +175,14 @@ func TestBuildAWFConfigJSON_ModelRoutingPolicyErrors(t *testing.T) {
 	} {
 		t.Run("default family "+tc.name, func(t *testing.T) {
 			data := routedPolicyWorkflowData(tc.engine, "", tc.allowed, tc.blocked, nil)
-			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", WorkflowData: data})
+			_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: tc.engine, AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 			require.NoError(t, err)
 			require.NoError(t, validateModelRouting(data, tc.engine))
 		})
 	}
 	t.Run("literal family check still applies", func(t *testing.T) {
 		data := routedPolicyWorkflowData("claude", "", nil, nil, []string{"gpt-5.6-sol"})
-		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", WorkflowData: data})
+		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "claude", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.ErrorContains(t, err, "native Messages API")
 	})
 }
@@ -199,7 +199,7 @@ func TestBuildAWFConfigJSON_ModelRoutingBeforeCandidateModels(t *testing.T) {
 	})
 	t.Run("allowed-models is required", func(t *testing.T) {
 		data := routedPolicyWorkflowData("copilot", "v0.28.31", nil, nil, nil)
-		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		_, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.ErrorContains(t, err, "missing model-routing candidates")
 		require.ErrorContains(t, err, "v0.28.33")
 	})
@@ -310,7 +310,7 @@ func TestBuildAWFConfigJSON_ModelRoutingEndpoints(t *testing.T) {
 			EngineConfig: &EngineConfig{ID: "copilot", ModelCatalogDisabled: true},
 			Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}, ModelPolicy: modelpolicy.Resolved{Aliases: BuiltinModelAliases()}},
 		}
-		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", WorkflowData: data})
+		configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{EngineName: "copilot", AllowedDomains: "github.com", Run: NewMainEngineRun(data)})
 		require.NoError(t, err)
 		var cfg map[string]any
 		require.NoError(t, json.Unmarshal([]byte(configJSON), &cfg))

@@ -624,9 +624,9 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 					}
 				}
 				data := &WorkflowData{
-					AI: "codex", EngineConfig: config,
-					Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}}},
-					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: tt.engineDisabled}},
+					EngineConfig: config,
+					Slices:       FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true, Version: tt.version}}},
+					SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineDisabled: tt.engineDisabled}},
 				}
 				if strings.Contains(authSource, "override") {
 					data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "codex"}
@@ -640,7 +640,7 @@ func TestValidateThreatDetectionOpenAIWIFEffectiveVersion(t *testing.T) {
 					data.ContainerPinMappings = map[string]string{
 						defaultAWFImageForRole(awfImageRoleAPIProxy, "0.29.21"): proxy,
 					}
-					resolved := buildExternalDetectorWorkflowData(data, "codex")
+					resolved := bundledDetectorSetup(data, "codex")
 					require.Equal(t, proxy, getAgentConfig(resolved).Images[awfImageRoleAPIProxy])
 					require.False(t, data.Slices.Sandbox.Configured(), "test must exercise aw.json redirects without an explicit image manifest")
 				}

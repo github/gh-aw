@@ -64,7 +64,7 @@ func TestMarkdownLSPOverrideDoesNotAffectAnalysis(t *testing.T) {
 		FileExtensions: map[string]string{".md": "markdown", ".markdown": "markdown"},
 	}, resolved.AnalysisServers["markdown"])
 
-	data := &WorkflowData{AI: "copilot", Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
 	override.Version = "latest"
 	data.Slices.LSP.AgentServers["markdown"] = override
@@ -260,7 +260,7 @@ func TestWorkflowLSPConsumerSetup(t *testing.T) {
 	})
 	require.NoError(t, err)
 	data := &WorkflowData{
-		AI: "codex",
+		EngineConfig: &EngineConfig{ID: "codex"},
 		Slices: FeatureSlices{LSP: resolved, Runtimes: runtimes.Resolved{
 			RunInstallScripts: true,
 			Merged:            map[string]runtimes.Entry{"go": {Version: "1.22.4"}},
@@ -352,7 +352,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	data := &WorkflowData{AI: "copilot", Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
+	data := &WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}, Slices: FeatureSlices{LSP: lsp.Resolved{AgentServers: resolved.AgentServers, AgentConfigPath: resolved.AgentConfigPath}}}
 	require.NoError(t, NewCompiler().validateLSPSupport(data))
 	settings := buildCopilotSettingsContent(data)
 	require.Contains(t, settings, `"command":"custom-yaml"`)
@@ -370,7 +370,7 @@ func TestWorkflowLSPAdvancedAgentOverrides(t *testing.T) {
 	require.Contains(t, analysisSteps, "yaml-language-server@1.15.0")
 	require.NotContains(t, analysisSteps, "yaml-language-server@1.16.0")
 	require.NotContains(t, analysisSteps, "pyright")
-	data.AI = "codex"
+	ResolveEngineID(data) = "codex"
 	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "set tools.lsp.agent: false")
 }
 

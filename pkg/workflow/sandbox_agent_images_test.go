@@ -291,7 +291,7 @@ func TestBuildAWFConfigJSONWithSandboxAgentImages(t *testing.T) {
 		jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData:   newImagesWorkflowData(fullTestImageManifest()),
+			Run:            NewMainEngineRun(newImagesWorkflowData(fullTestImageManifest())),
 		})
 		require.NoError(t, err)
 
@@ -310,7 +310,7 @@ func TestBuildAWFConfigJSONWithSandboxAgentImages(t *testing.T) {
 		jsonStr, err := BuildAWFConfigJSON(AWFCommandConfig{
 			EngineName:     "copilot",
 			AllowedDomains: "github.com",
-			WorkflowData:   newImagesWorkflowData(nil),
+			Run:            NewMainEngineRun(newImagesWorkflowData(nil)),
 		})
 		require.NoError(t, err)
 		assert.Contains(t, jsonStr, `"imageTag"`)

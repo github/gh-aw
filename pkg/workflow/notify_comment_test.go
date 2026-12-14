@@ -287,9 +287,9 @@ func TestConclusionJob(t *testing.T) {
 func TestConclusionJobRunsForSkillInstallFailures(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI:          "copilot",
-		Slices:      testSkillSlices("owner/repo/skills/example@deadbeef"),
-		SafeOutputs: &SafeOutputsConfig{},
+		EngineConfig: &EngineConfig{ID: "copilot"},
+		Slices:       testSkillSlices("owner/repo/skills/example@deadbeef"),
+		SafeOutputs:  &SafeOutputsConfig{},
 	}
 
 	condition := RenderCondition(compiler.buildConclusionJobCondition(data, string(constants.AgentJobName), nil))

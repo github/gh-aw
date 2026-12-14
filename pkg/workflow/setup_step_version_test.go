@@ -57,14 +57,14 @@ func TestGetVersionForSetup(t *testing.T) {
 		{
 			name: "AI field used when EngineConfig.ID is empty",
 			data: &WorkflowData{
-				AI: "copilot",
+				EngineConfig: &EngineConfig{ID: "copilot"},
 			},
 			expectedVersion: string(constants.DefaultCopilotVersion),
 		},
 		{
 			name: "EngineConfig.ID takes priority over AI field",
 			data: &WorkflowData{
-				AI:           "copilot",
+
 				EngineConfig: &EngineConfig{ID: "claude"},
 			},
 			expectedVersion: string(constants.DefaultClaudeCodeVersion),
@@ -301,8 +301,8 @@ func TestGenerateSetupStepIncludesEngineIDInScriptModeFromAIField(t *testing.T) 
 	c := NewCompiler()
 	c.SetActionMode(ActionModeScript)
 	data := &WorkflowData{
-		Name: "my-workflow",
-		AI:   "claude",
+		Name:         "my-workflow",
+		EngineConfig: &EngineConfig{ID: "claude"},
 	}
 
 	lines := c.generateSetupStep(data, "github/gh-aw/actions/setup@abc123", "${{ runner.temp }}/gh-aw", false, "", "")

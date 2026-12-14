@@ -37,7 +37,7 @@ func TestBuildAWFConfigJSON_ModelRouting(t *testing.T) {
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		WorkflowData:   data,
+		Run:            NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 	require.NoError(t, validateAWFConfigJSON(configJSON))
@@ -82,7 +82,7 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:           "copilot",
+
 				EngineConfig: &EngineConfig{ID: "copilot", ModelRouting: routing},
 				Slices: FeatureSlices{Network: NetworkPermissions{
 					Firewall: &FirewallConfig{Enabled: true},
@@ -97,7 +97,7 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 				}
 			}
 
-			detectionData := buildExternalDetectorWorkflowData(data, "copilot")
+			detectionData := bundledDetectorSetup(data, "copilot")
 			require.Nil(t, detectionData.EngineConfig.ModelRouting)
 			require.Same(t, routing, data.EngineConfig.ModelRouting)
 			if override {
@@ -105,7 +105,7 @@ func TestThreatDetectionDoesNotUseModelRouting(t *testing.T) {
 			}
 
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName: "copilot", WorkflowData: detectionData,
+				EngineName: "copilot", Run: NewMainEngineRun(detectionData),
 			})
 			require.NoError(t, err)
 			var config map[string]any
@@ -414,7 +414,7 @@ func TestBuildAWFConfigJSON_ModelRoutingUsesEffectiveAWFVersion(t *testing.T) {
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		WorkflowData:   data,
+		Run:            NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -463,7 +463,7 @@ func TestBuildAWFConfigJSON_ModelRoutingRouterImageOverride(t *testing.T) {
 	configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
 		EngineName:     "copilot",
 		AllowedDomains: "github.com",
-		WorkflowData:   data,
+		Run:            NewMainEngineRun(data),
 	})
 	require.NoError(t, err)
 
@@ -748,7 +748,7 @@ func TestModelRoutingModelAttributionOutputs(t *testing.T) {
 	for _, engineID := range []string{"copilot", "claude", "codex", "pi"} {
 		t.Run(engineID, func(t *testing.T) {
 			data := &WorkflowData{
-				AI:           engineID,
+
 				Model:        "must-not-be-baked-in",
 				EngineConfig: &EngineConfig{ID: engineID, ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"}},
 			}
@@ -830,7 +830,7 @@ func TestInheritedDetectionModelStaysUnsetForRoutedEnginesWithoutAModel(t *testi
 
 			require.Empty(t, data.Model)
 			require.Empty(t, inheritedDetectionModel(data, tc.detectionEngineID))
-			detectionData := buildExternalDetectorWorkflowData(data, tc.detectionEngineID)
+			detectionData := bundledDetectorSetup(data, tc.detectionEngineID)
 			require.Empty(t, detectionData.Model)
 			require.Nil(t, detectionData.EngineConfig.ModelRouting)
 		})
@@ -864,7 +864,7 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 				routing.AllowedModels = []string{tc.model}
 			}
 			data := &WorkflowData{
-				AI: tc.engineID,
+
 				EngineConfig: &EngineConfig{
 					ID:           tc.engineID,
 					LLMProvider:  LLMProviderGitHub,
@@ -873,9 +873,9 @@ func TestRoutedEnginesDoNotRouteThreatDetection(t *testing.T) {
 				Slices:      FeatureSlices{Network: NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}}},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 			}
-			detectionData := buildExternalDetectorWorkflowData(data, tc.detectionEngineID)
+			detectionData := bundledDetectorSetup(data, tc.detectionEngineID)
 			configJSON, err := BuildAWFConfigJSON(AWFCommandConfig{
-				EngineName: tc.detectionEngineID, WorkflowData: detectionData,
+				EngineName: tc.detectionEngineID, Run: NewMainEngineRun(detectionData),
 			})
 			require.NoError(t, err)
 			var config map[string]any

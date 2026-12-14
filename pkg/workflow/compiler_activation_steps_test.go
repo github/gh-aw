@@ -72,7 +72,7 @@ func TestActivationStepsAddSecretValidationStep(t *testing.T) {
 	engine, err := compiler.getAgenticEngine("copilot")
 	require.NoError(t, err)
 
-	ctx := newActivationStepsTestContext(&WorkflowData{AI: "copilot"})
+	ctx := newActivationStepsTestContext(&WorkflowData{EngineConfig: &EngineConfig{ID: "copilot"}})
 	ctx.engine = engine
 
 	compiler.addActivationSecretValidationStep(ctx)
@@ -89,7 +89,7 @@ func TestActivationStepsAddSafeOutputSecretValidationSteps(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx := newActivationStepsTestContext(&WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		SafeOutputs: &SafeOutputsConfig{
 			CreateIssues: &CreateIssuesConfig{},
 		},

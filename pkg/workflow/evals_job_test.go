@@ -18,7 +18,7 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{
 			Evals: evals.Config{
 				Questions: []evals.Question{
@@ -69,7 +69,7 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{
 			Evals: evals.Config{
 				Questions: []evals.Question{
@@ -101,7 +101,7 @@ func TestBuildEvalsJobNeedsWithDetection(t *testing.T) {
 func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{
 			Evals: evals.Config{
 				Questions: []evals.Question{
@@ -124,7 +124,7 @@ func TestBuildEvalsJobWrapperAddsJob(t *testing.T) {
 func TestBuildEvalsJobRestoresSetupActionInDevMode(t *testing.T) {
 	compiler := NewCompiler()
 	data := &WorkflowData{
-		AI: "copilot",
+		EngineConfig: &EngineConfig{ID: "copilot"},
 		Slices: FeatureSlices{
 			Evals: evals.Config{
 				Questions: []evals.Question{

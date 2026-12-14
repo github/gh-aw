@@ -37,7 +37,7 @@ func TestDefaultCopilotReleaseChecksumPinsPropagateAcrossJobs(t *testing.T) {
 		{ID: "copilot", Version: "v" + string(constants.DefaultCopilotVersion)},
 	} {
 		data := &WorkflowData{
-			Name: "default-release-pins", AI: "copilot", EngineConfig: config,
+			Name: "default-release-pins", EngineConfig: config,
 			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
 		compiler := NewCompiler()
@@ -73,7 +73,7 @@ func TestCompileDefaultCopilotReleaseChecksumPin(t *testing.T) {
 func releasePinnedWorkflowData() *WorkflowData {
 	return &WorkflowData{
 		Name: "release-pins",
-		AI:   "copilot",
+
 		EngineConfig: &EngineConfig{
 			ID: "copilot", Version: "1.0.99", ChecksumsSHA256: testEngineChecksumsPin,
 		},

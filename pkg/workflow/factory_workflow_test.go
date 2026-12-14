@@ -70,7 +70,7 @@ func TestFactorySampleExecution(t *testing.T) {
 	assert.Contains(t, strings.Join(engine.GetSecretValidationStep(data), "\n"), "COPILOT_GITHUB_TOKEN")
 
 	var execution strings.Builder
-	for _, step := range engine.GetExecutionSteps(data, "/tmp/factory.log") {
+	for _, step := range engine.GetExecutionSteps(NewMainEngineRun(data), "/tmp/factory.log") {
 		execution.WriteString(strings.Join(step, "\n"))
 	}
 	assert.Contains(t, execution.String(), "factory_harness.cjs")
