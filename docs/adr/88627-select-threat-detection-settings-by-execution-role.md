@@ -1,6 +1,6 @@
 # Select threat detection settings by execution role
 
-- **Status:** Draft
+- **Status:** Accepted
 - **Deciders:** rabeckett (PR author)
 - **Date:** 2026-12-14
 - **PR:** [#88627](https://github.com/github/gh-aw/pull/88627)
@@ -27,8 +27,8 @@ Constraints from the linked issue (#88610):
 1. **Use the explicit run phase as the only role check.** `workflowRunPhase` returns `agent`, `detection`, or `evals`. The `isDetectionRun` helper and its `SafeOutputs == nil` fallback are removed. Engine helpers switch on the phase, for example `getClaudeModelEnvVar` and `getCopilotModelEnvVar`.
 2. **Build every detection run through one constructor.** `Compiler.newDetectionEngineRun(data, engine, path)` builds an `EngineRun` for both `inlineDetection` and `bundledDetection`. The `EngineRun` type gains a `phase`, a `detectorPath`, and detector-only fields. Shared renderers still receive a `WorkflowData`, but it is projected from the run by `detectionSetupData` and `detectionRenderData` and is not cloned from the main workflow.
 3. **List inherited and overridden settings explicitly.**
-   - Inherited: the AWF sandbox base (checksums, images, CA certificate), the budget guardrails from `buildDetectionBudgets`, model-policy aliases only when the detector uses the same engine, default AI-credit pricing, the firewall configuration and blocked domains from the resolved network slice, and the main engine's API target and environment overrides only when the engine IDs match.
-   - Overridden: fixed detector egress (`ExplicitlyDefined: true`), tools limited to `bash`, no MCP servers, harness retries defaulting to `"0"` unless configured, detection model resolution through `resolveThreatDetectionModel`, and Pi provider-prefix stripping.
+   - Inherited: the selected AWF sandbox baseline, cache-miss guardrails, default AI-credit pricing, and blocked domains from the resolved network policy. Model aliases, API target, and engine environment overrides are inherited only when the detector uses the same engine. The legacy bundled path retains the sandbox version without emitting legacy firewall arguments.
+   - Overridden: fixed detector egress, tools limited to `bash`, no main-agent mounts or MCP servers, detector-specific retry and model settings, and Pi provider-prefix stripping. The detector's prepared environment bindings determine Gemini's run-step allowlist.
 
 ## Alternatives Considered
 
@@ -43,11 +43,12 @@ Constraints from the linked issue (#88610):
 - Inline and bundled detection share one constructor. Duplicated setup for budgets, harness retries, network grants, model resolution, and API target inheritance is removed from both execution paths.
 - The detection role is explicit. Role selection no longer depends on whether safe outputs are configured.
 - Tests state the role directly (`IsDetectionRun: true`) and cover a main agent with no safe outputs. Environment-map merging returns copies, so detector setup no longer mutates the main engine's `EngineConfig.Env`.
-- The PR reports zero lock-file changes after recompiling repository workflows, so current emitted YAML is unchanged.
+- Recompiling repository workflows produced zero lock-file changes.
 
 **Negative**
 
-- **Behavior change:** a main agent without safe outputs now selects the agent model variable (`GH_AW_MODEL_AGENT_*`) instead of the detection variable. Any workflow that relied on the old inference will see a different model setting.
+- **Behavior change:** a main-agent run presented to a renderer without safe outputs now selects the agent model variable (`GH_AW_MODEL_AGENT_*`) instead of the detection variable. Tests exercise that case directly; checked-in workflow output is unchanged.
 - Inheritance is now an allow-list. A new setting that detection should inherit must be added to `newDetectionBase` or `newDetectorSetup`. A missed field under-inherits instead of over-inheriting. The inherit-list tests are the guard.
 - Shared renderers still need a projected `WorkflowData`. The `IsDetectionRun` input flag remains until the follow-up migration.
-- `bundledDetectorInstallSteps` temporarily replaces the detector's merged runtime slice and restores it with `defer`. This is a short-lived mutation that a later change should remove.
+
+Reviewed by the PR author.
