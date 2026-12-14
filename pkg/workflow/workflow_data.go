@@ -65,13 +65,13 @@ type WorkflowData struct {
 	activationJobOmitted           bool                           // set when compilation emits no activation job; detection then has no trusted prompt
 	PostSteps                      string                         // steps to run after AI execution
 	RunsOn                         string
-	AgentImageRunner               string // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
-	RunsOnSlim                     string // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)
-	Environment                    string // environment setting for the main job
-	Container                      string // container setting for the main job
-	Services                       string // services setting for the main job
-	Tools                          map[string]any
-	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)
+	AgentImageRunner               string              // stable runner identifier for gh-aw-metadata header (string or JSON-encoded array/object)
+	RunsOnSlim                     string              // rendered runs-on snippet for framework/generated jobs (activation, safe-outputs, unlock, etc.)
+	Environment                    string              // environment setting for the main job
+	Container                      string              // container setting for the main job
+	Services                       string              // services setting for the main job
+	Tools                          map[string]any      // Compatibility view for legacy readers after default resolution
+	ParsedTools                    *Tools              // Authoritative built-in tool policy
 	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries
 	BashDisabled                   bool                // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
 	MarkdownContent                string

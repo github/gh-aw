@@ -66,7 +66,7 @@ var toolsTypesLog = logger.New("workflow:tools_types")
 //   - Built-in tool fields use pointers to distinguish between "not configured" (nil)
 //     and "configured with defaults" (non-nil but empty struct)
 //   - The Custom map stores MCP server configurations that aren't built-in tools
-//   - The raw map is preserved for perfect round-trip conversion when needed
+//   - ToMap derives a fresh compatibility view from the effective settings
 //   - Type alias Tools = ToolsConfig provides backward compatibility for existing code
 type ToolsConfig struct {
 	// Built-in tools - using pointers to distinguish between "not set" and "set to nil/empty"
@@ -97,8 +97,11 @@ type ToolsConfig struct {
 	// Default is false.
 	CLIProxy bool `yaml:"cli-proxy,omitempty"`
 
-	// Raw map for backwards compatibility
-	raw            map[string]any
+	disabled        map[string]struct{}
+	invalidBash     bool
+	defaultsApplied bool
+	// Declarations owned by other slices and non-server shorthand values.
+	passThrough    map[string]any
 	ledgerParseErr error
 }
 
@@ -151,7 +154,15 @@ func (t *ToolsConfig) ParseError() error {
 	return t.ledgerParseErr
 }
 
-// mcpServerConfigToMap converts an MCPServerConfig to map[string]any for backward compatibility
+func stringMapValues(values map[string]string) map[string]any {
+	result := make(map[string]any, len(values))
+	for key, value := range values {
+		result[key] = value
+	}
+	return result
+}
+
+// mcpServerConfigToMap restores the YAML value shapes expected by legacy readers.
 func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	result := make(map[string]any)
 
@@ -159,11 +170,11 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	if config.Command != "" {
 		result["command"] = config.Command
 	}
-	if len(config.Args) > 0 {
-		result["args"] = config.Args
+	if config.Args != nil {
+		result["args"] = toAnySlice(config.Args)
 	}
-	if len(config.Env) > 0 {
-		result["env"] = config.Env
+	if config.Env != nil {
+		result["env"] = stringMapValues(config.Env)
 	}
 	if config.Mode != "" {
 		result["mode"] = config.Mode
@@ -174,16 +185,16 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	if config.Version != "" {
 		result["version"] = config.Version
 	}
-	if len(config.Toolsets) > 0 {
-		result["toolsets"] = config.Toolsets
+	if config.Toolsets != nil {
+		result["toolsets"] = toAnySlice(config.Toolsets)
 	}
 
 	// Add HTTP-specific fields
 	if config.URL != "" {
 		result["url"] = config.URL
 	}
-	if len(config.Headers) > 0 {
-		result["headers"] = config.Headers
+	if config.Headers != nil {
+		result["headers"] = stringMapValues(config.Headers)
 	}
 	if config.Auth != nil {
 		result["auth"] = config.Auth
@@ -199,11 +210,11 @@ func mcpServerConfigToMap(config MCPServerConfig) map[string]any {
 	if config.Entrypoint != "" {
 		result["entrypoint"] = config.Entrypoint
 	}
-	if len(config.EntrypointArgs) > 0 {
-		result["entrypointArgs"] = config.EntrypointArgs
+	if config.EntrypointArgs != nil {
+		result["entrypointArgs"] = toAnySlice(config.EntrypointArgs)
 	}
-	if len(config.Mounts) > 0 {
-		result["mounts"] = config.Mounts
+	if config.Mounts != nil {
+		result["mounts"] = toAnySlice(config.Mounts)
 	}
 
 	// Add guard policies if set
@@ -225,33 +236,54 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 		return make(map[string]any)
 	}
 
-	// Return the raw map if it exists
-	if t.raw != nil {
-		toolsTypesLog.Printf("Returning cached raw map with %d entries", len(t.raw))
-		return t.raw
-	}
-
-	// Otherwise construct a new map from the fields
 	toolsTypesLog.Print("Constructing map from ToolsConfig fields")
 	result := make(map[string]any)
+	maps.Copy(result, t.passThrough)
+	for name := range t.disabled {
+		if t.defaultsApplied && (name == "github" || name == "bash") {
+			continue
+		}
+		result[name] = false
+	}
 
 	if t.GitHub != nil {
-		result["github"] = t.GitHub
+		result["github"] = t.GitHub.toMap()
 	}
-	if t.Bash != nil {
-		result["bash"] = t.Bash.AllowedCommands
+	if t.invalidBash {
+		result["bash"] = nil
+	} else if t.Bash != nil && !t.isDisabled("bash") {
+		result["bash"] = true
+		if t.Bash.AllowedCommands != nil {
+			result["bash"] = toAnySlice(t.Bash.AllowedCommands)
+		}
 	}
 	if t.WebFetch != nil {
-		result["web-fetch"] = t.WebFetch
+		result["web-fetch"] = nil
 	}
 	if t.WebSearch != nil {
-		result["web-search"] = t.WebSearch
+		result["web-search"] = nil
 	}
 	if t.Edit != nil {
-		result["edit"] = t.Edit
+		result["edit"] = true
 	}
 	if t.Playwright != nil {
-		result["playwright"] = t.Playwright
+		playwright := make(map[string]any)
+		if t.Playwright.Version != "" {
+			playwright["version"] = t.Playwright.Version
+		}
+		if t.Playwright.Mode != "" {
+			playwright["mode"] = t.Playwright.Mode
+		}
+		if t.Playwright.Browsers != nil {
+			playwright["browsers"] = toAnySlice(t.Playwright.Browsers)
+		}
+		if t.Playwright.Args != nil {
+			playwright["args"] = toAnySlice(t.Playwright.Args)
+		}
+		result["playwright"] = playwright
+	}
+	if t.CLIProxy {
+		result["cli-proxy"] = true
 	}
 	if t.AgenticWorkflows != nil {
 		result["agentic-workflows"] = t.AgenticWorkflows.Enabled
@@ -287,6 +319,73 @@ func (t *ToolsConfig) ToMap() map[string]any { //nolint:largefunc // Existing co
 	}
 
 	toolsTypesLog.Printf("Constructed map with %d entries from ToolsConfig", len(result))
+	return result
+}
+
+func (t *ToolsConfig) isDisabled(name string) bool {
+	_, disabled := t.disabled[name]
+	return disabled
+}
+
+// Legacy engine and gateway readers use YAML-shaped lists and distinguish
+// omitted settings (notably lockdown and allowlists) from explicit zero values.
+func (g *GitHubToolConfig) toMap() map[string]any {
+	result := map[string]any{"read-only": g.ReadOnly}
+	maps.Copy(result, g.extensions)
+	for key, value := range map[string]string{
+		"mode": string(g.Mode), "type": g.Type, "version": g.Version, "features": g.Features,
+		"github-token": g.GitHubToken, "min-integrity": string(g.MinIntegrity),
+		"disapproval-integrity": string(g.DisapprovalIntegrity), "endorser-min-integrity": string(g.EndorserMinIntegrity),
+		"blocked-users": g.BlockedUsersExpr, "trusted-users": g.TrustedUsersExpr, "approval-labels": g.ApprovalLabelsExpr,
+	} {
+		if value != "" {
+			result[key] = value
+		}
+	}
+	for key, values := range map[string][]string{
+		"args": g.Args, "mounts": g.Mounts, "blocked-users": g.BlockedUsers,
+		"trusted-users": g.TrustedUsers, "approval-labels": g.ApprovalLabels,
+		"endorsement-reactions": g.EndorsementReactions, "disapproval-reactions": g.DisapprovalReactions,
+	} {
+		if values != nil {
+			result[key] = toAnySlice(values)
+		}
+	}
+	if g.Allowed != nil {
+		result["allowed"] = toAnySlice(g.Allowed.ToStringSlice())
+	}
+	if g.Toolset != nil {
+		key := "toolsets"
+		if g.singularToolset {
+			key = "toolset"
+		}
+		result[key] = toAnySlice(g.Toolset.ToStringSlice())
+	}
+	if g.Lockdown || g.lockdownSet {
+		result["lockdown"] = g.Lockdown
+	}
+	if g.IntegrityProxy != nil {
+		result["integrity-proxy"] = *g.IntegrityProxy
+	}
+	if g.TokenBroker {
+		result["token-broker"] = true
+	}
+	if g.GitHubApp != nil {
+		result["github-app"] = githubAppMap(g.GitHubApp)
+	}
+	if g.AllowedRepos != nil {
+		if len(g.AllowedRepos) == 1 && (g.AllowedRepos[0] == "all" || g.AllowedRepos[0] == "public") {
+			result["allowed-repos"] = g.AllowedRepos[0]
+		} else {
+			result["allowed-repos"] = toAnySlice(g.AllowedRepos)
+		}
+	}
+	if g.PrivateToPublicFlows != nil {
+		result["private-to-public-flows"] = g.PrivateToPublicFlows
+		if servers, ok := g.PrivateToPublicFlows.([]string); ok {
+			result["private-to-public-flows"] = toAnySlice(servers)
+		}
+	}
 	return result
 }
 
@@ -404,17 +503,23 @@ func (s *GitHubReposScope) UnmarshalJSON(data []byte) error {
 // GitHubToolConfig represents the configuration for the GitHub tool
 // Can be nil (enabled with defaults), string, or an object with specific settings
 type GitHubToolConfig struct {
-	Allowed     GitHubAllowedTools `yaml:"allowed,omitempty"`
-	Mode        GitHubMCPMode      `yaml:"mode,omitempty"`
-	Type        string             `yaml:"type,omitempty"`
-	Version     string             `yaml:"version,omitempty"`
-	Args        []string           `yaml:"args,omitempty"`
-	ReadOnly    bool               `yaml:"read-only,omitempty"`
-	GitHubToken string             `yaml:"github-token,omitempty"`
-	Toolset     GitHubToolsets     `yaml:"toolsets,omitempty"`
-	Lockdown    bool               `yaml:"lockdown,omitempty"`
-	GitHubApp   *GitHubAppConfig   `yaml:"github-app,omitempty"` // GitHub App configuration for token minting
-	TokenBroker bool               `yaml:"token-broker,omitempty" json:"token-broker,omitempty"`
+	extensions      map[string]any
+	Allowed         GitHubAllowedTools `yaml:"allowed,omitempty"`
+	Mode            GitHubMCPMode      `yaml:"mode,omitempty"`
+	Type            string             `yaml:"type,omitempty"`
+	Version         string             `yaml:"version,omitempty"`
+	Args            []string           `yaml:"args,omitempty"`
+	ReadOnly        bool               `yaml:"read-only,omitempty"`
+	GitHubToken     string             `yaml:"github-token,omitempty"`
+	Toolset         GitHubToolsets     `yaml:"toolsets,omitempty"`
+	Lockdown        bool               `yaml:"lockdown,omitempty"`
+	lockdownSet     bool
+	singularToolset bool
+	IntegrityProxy  *bool            `yaml:"integrity-proxy,omitempty"`
+	Mounts          []string         `yaml:"mounts,omitempty"`
+	Features        string           `yaml:"features,omitempty"`
+	GitHubApp       *GitHubAppConfig `yaml:"github-app,omitempty"` // GitHub App configuration for token minting
+	TokenBroker     bool             `yaml:"token-broker,omitempty" json:"token-broker,omitempty"`
 
 	// Guard policy fields (flat syntax under github:)
 	// AllowedRepos defines the access scope for policy enforcement.
@@ -478,7 +583,8 @@ type GitHubToolConfig struct {
 
 // PlaywrightToolConfig represents the configuration for the Playwright tool
 type PlaywrightToolConfig struct {
-	Version string `yaml:"version,omitempty"`
+	Version string   `yaml:"version,omitempty"`
+	Args    []string `yaml:"args,omitempty"`
 	// Mode accepts "cli" for backward compatibility with explicit configurations.
 	// CLI mode is also used when this field is omitted.
 	Mode     string   `yaml:"mode,omitempty"`

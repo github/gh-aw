@@ -49,25 +49,21 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	if data.RunsOn == "" {
 		data.RunsOn = "runs-on: ubuntu-latest"
 	}
-	// Preserve explicit false intent before default-tool resolution mutates or
-	// removes entries. Runtime integrations use this alongside the effective
-	// post-default tools map to distinguish absent, disabled, and enabled tools.
-	if err := prepareToolsForDefaults(data); err != nil {
-		return err
-	}
-
-	_, bashExplicitlyDisabled := data.ExplicitlyDisabledTools["bash"]
-	bashExplicitlyFalse := bashExplicitlyDisabled || isToolExplicitlyFalse(data.Tools["bash"])
-	if needsGitCommands(data.SafeOutputs) {
-		bashExplicitlyFalse = false
-		delete(data.ExplicitlyDisabledTools, "bash")
-	}
-	data.Tools = c.applyDefaultTools(data.Tools, data.SafeOutputs, &data.Slices.Sandbox, &data.Slices.Network)
-	data.BashDisabled = isBashFullyDisabled(data.Tools, bashExplicitlyFalse)
-	data.ParsedTools = NewTools(data.Tools)
+	data.ParsedTools = data.effectiveTools()
 	if err := data.ParsedTools.ParseError(); err != nil {
 		return err
 	}
+	data.ParsedTools.applyDefaults(data.SafeOutputs, isSandboxEnabled(&data.Slices.Sandbox, &data.Slices.Network))
+	if data.ExplicitlyDisabledTools == nil {
+		data.ExplicitlyDisabledTools = make(map[string]struct{})
+	}
+	maps.Copy(data.ExplicitlyDisabledTools, data.ParsedTools.disabled)
+	if needsGitCommands(data.SafeOutputs) {
+		delete(data.ExplicitlyDisabledTools, "bash")
+	}
+	_, bashDisabled := data.ExplicitlyDisabledTools["bash"]
+	data.BashDisabled = bashDisabled || data.ParsedTools.bashRefused()
+	data.Tools = data.ParsedTools.ToMap()
 
 	// Explicitly empty permissions ({}) means user wants no permissions — do not apply defaults.
 	if data.Permissions == "permissions: {}" {
@@ -77,14 +73,11 @@ func (c *Compiler) applyDefaults(data *WorkflowData, markdownPath string) error 
 	return nil
 }
 
-func prepareToolsForDefaults(data *WorkflowData) error {
-	if data.ExplicitlyDisabledTools == nil {
-		data.ExplicitlyDisabledTools = make(map[string]struct{})
+func (data *WorkflowData) effectiveTools() *Tools {
+	if data.ParsedTools != nil {
+		return data.ParsedTools
 	}
-	for name := range collectExplicitlyDisabledTools(data.Tools) {
-		data.ExplicitlyDisabledTools[name] = struct{}{}
-	}
-	return nil
+	return NewTools(data.Tools)
 }
 
 func isToolExplicitlyFalse(value any) bool {
@@ -441,256 +434,84 @@ func (c *Compiler) replaceIssueNumberReferences(yamlContent string) string {
 	return strings.ReplaceAll(yamlContent, "github.event.issue.number", "inputs.issue_number")
 }
 
-// isBashFullyDisabled reports whether bash/shell execution was explicitly refused or its
-// effective allowlist is empty. wasExplicitlyFalse must be computed before tool defaults are
-// applied, since defaults can replace the explicit false value in the tools map.
-func isBashFullyDisabled(tools map[string]any, wasExplicitlyFalse bool) bool {
-	if wasExplicitlyFalse {
-		return true
-	}
-	if bashVal, hasBash := tools["bash"]; hasBash {
-		if bashCommands, ok := bashVal.([]any); ok {
-			return len(bashCommands) == 0
-		}
-		return false
-	}
-	return false
-}
-
-// applyDefaultTools adds default read-only GitHub MCP tools, creating github tool if not present
-func (c *Compiler) applyDefaultTools(tools map[string]any, safeOutputs *SafeOutputsConfig, sandboxConfig *SandboxConfig, networkPermissions *NetworkPermissions) map[string]any { //nolint:largefunc // Existing defaulting logic is centralized; SDK changes only preserve explicit disabled state before this runs.
-	toolsLog.Printf("Applying default tools: existingToolCount=%d", len(tools))
-	// Always apply default GitHub tools (create github section if it doesn't exist)
-
-	if tools == nil {
-		tools = make(map[string]any)
-	}
-
-	// Get existing github tool configuration
-	githubTool := tools["github"]
-
-	steerIssueComments := isSteeringIssueEnabled(&WorkflowData{SafeOutputs: safeOutputs})
-
-	// Check if github is explicitly disabled (github: false)
-	if githubTool == false && !steerIssueComments {
-		// Remove the github tool entirely when set to false
-		delete(tools, "github")
-	} else {
-		// Process github tool configuration
-		var githubConfig map[string]any
-
-		if toolConfig, ok := githubTool.(map[string]any); ok {
-			githubConfig = make(map[string]any)
-			maps.Copy(githubConfig, toolConfig)
-		} else {
-			githubConfig = make(map[string]any)
-		}
-
-		// Parse the existing GitHub tool configuration for type safety
-		parsedConfig := parseGitHubTool(githubTool)
-
-		// Create a set of existing tools for efficient lookup
-		existingToolsSet := make(map[string]struct{})
-		if parsedConfig != nil {
-			for _, tool := range parsedConfig.Allowed {
-				existingToolsSet[string(tool)] = struct{}{}
-			}
-		}
-
-		// Only set allowed tools if explicitly configured
-		// Don't add default tools - let the MCP server use all available tools
-		if len(existingToolsSet) > 0 {
-			// Convert back to []any for the map
-			existingAllowed := make([]any, 0, len(parsedConfig.Allowed))
-			for _, tool := range parsedConfig.Allowed {
-				existingAllowed = append(existingAllowed, string(tool))
-			}
-			githubConfig["allowed"] = existingAllowed
-		}
-		if steerIssueComments {
-			ensureGitHubToolset(githubConfig, "issues")
-			ensureGitHubAllowedTool(githubConfig, "issue_read")
-		}
-		tools["github"] = githubConfig
-	}
-
-	// Enable edit and bash tools by default when sandbox is enabled
-	// The sandbox is enabled when:
-	// 1. Explicitly configured via sandbox.agent (awf)
-	// 2. Auto-enabled by firewall default enablement (when network restrictions are present)
-	if isSandboxEnabled(sandboxConfig, networkPermissions) {
-		toolsLog.Print("Sandbox enabled, applying default edit and bash tools")
-
-		// Add edit tool if not present
-		if _, exists := tools["edit"]; !exists {
-			tools["edit"] = true
-			toolsLog.Print("Added edit tool (sandbox enabled)")
-		}
-
-		// Add bash tool with wildcard if not present
-		if _, exists := tools["bash"]; !exists {
-			tools["bash"] = []any{"*"}
-			toolsLog.Print("Added bash tool with wildcard (sandbox enabled)")
-		}
-	}
-
-	// Add Git commands and file editing tools when safe-outputs includes create-pull-request or push-to-pull-request-branch
-	if safeOutputs != nil && needsGitCommands(safeOutputs) {
-
-		// Add edit tool with null value
-		if _, exists := tools["edit"]; !exists {
-			tools["edit"] = nil
-		}
-		gitCommands := []any{
-			"git checkout:*",
-			"git branch:*",
-			"git switch:*",
-			"git add:*",
-			"git rm:*",
-			"git commit:*",
-			"git merge:*",
-			"git status",
-		}
-
-		// Add bash tool with Git commands if not already present
-		if _, exists := tools["bash"]; !exists {
-			// bash tool doesn't exist, add it with Git commands
-			tools["bash"] = gitCommands
-		} else {
-			// bash tool exists, merge Git commands with existing commands
-			existingBash := tools["bash"]
-			if existingCommands, ok := existingBash.([]any); ok {
-				// Convert existing commands to strings for comparison
-				existingSet := make(map[string]struct{})
-				for _, cmd := range existingCommands {
-					if cmdStr, ok := cmd.(string); ok {
-						existingSet[cmdStr] = struct{}{}
-						// If we see :* or *, all bash commands are already allowed
-						if cmdStr == ":*" || cmdStr == "*" {
-							// Don't add specific Git commands since all are already allowed
-							goto bashComplete
-						}
-					}
-				}
-
-				// Add Git commands that aren't already present
-				newCommands := append([]any(nil), existingCommands...)
-				for _, gitCmd := range gitCommands {
-					if gitCmdStr, ok := gitCmd.(string); ok {
-						if _, ok := existingSet[gitCmdStr]; !ok {
-							newCommands = append(newCommands, gitCmd)
-						}
-					}
-				}
-				tools["bash"] = newCommands
-			} else if existingBash == false {
-				// bash: false was set, but git commands are required for PR operations
-				// Override with git commands only (minimum needed for PR functionality)
-				toolsLog.Print("Overriding bash: false with git commands (required for PR operations)")
-				tools["bash"] = gitCommands
-			} else if existingBash == nil {
-				_ = existingBash // Keep the nil value as-is
-			}
-		}
-	bashComplete:
-	}
-
-	// Add default bash commands when bash is enabled but no specific commands are provided
-	// This runs after git commands logic, so it only applies when git commands weren't added
-	// Behavior:
-	//   - bash: true → All commands allowed (converted to ["*"])
-	//   - bash: false → Tool disabled (removed from tools), unless git commands were needed for PR operations
-	//   - bash: nil → Add default commands
-	//   - bash: [] → No commands (empty array means no tools allowed)
-	//   - bash: ["cmd1", "cmd2"] → Add default commands + specific commands
-	if bashTool, exists := tools["bash"]; exists {
-		// Check if bash was left as nil or true after git processing
-		if bashTool == nil {
-			// bash is nil - only add defaults if this wasn't processed by git commands
-			// If git commands were needed, bash would have been set to git commands or left as nil intentionally
-			if safeOutputs == nil || !needsGitCommands(safeOutputs) {
-				defaultCommands := make([]any, len(constants.DefaultBashTools))
-				for i, cmd := range constants.DefaultBashTools {
-					defaultCommands[i] = cmd
-				}
-				tools["bash"] = defaultCommands
-			}
-		} else if bashTool == true {
-			// bash is true - convert to wildcard (allow all commands)
-			tools["bash"] = []any{"*"}
-		} else if bashTool == false {
-			// bash is false - disable the tool by removing it
-			delete(tools, "bash")
-		} else if bashArray, ok := bashTool.([]any); ok {
-			// bash is an array - merge default commands with custom commands
-			if len(bashArray) > 0 {
-				// Create a set to track existing commands to avoid duplicates
-				existingCommands := make(map[string]struct{})
-				for _, cmd := range bashArray {
-					if cmdStr, ok := cmd.(string); ok {
-						existingCommands[cmdStr] = struct{}{}
-					}
-				}
-
-				// Start with default commands (append handles capacity automatically)
-				var mergedCommands []any
-				for _, cmd := range constants.DefaultBashTools {
-					if _, ok := existingCommands[cmd]; !ok {
-						mergedCommands = append(mergedCommands, cmd)
-					}
-				}
-
-				// Add the custom commands
-				mergedCommands = append(mergedCommands, bashArray...)
-				tools["bash"] = mergedCommands
-			}
-			// Note: bash with empty array (bash: []) means "no bash tools allowed" and is left as-is
-		}
-	}
-
-	return tools
-}
-
-func ensureGitHubToolset(githubConfig map[string]any, toolset string) {
-	if githubConfig == nil || toolset == "" {
+func (t *ToolsConfig) applyDefaults(outputs *SafeOutputsConfig, sandbox bool) {
+	if t.defaultsApplied {
 		return
 	}
-	toolsetsValue, exists := githubConfig["toolsets"]
-	if !exists {
+	t.defaultsApplied = true
+	steering := isSteeringIssueEnabled(&WorkflowData{SafeOutputs: outputs})
+	if t.GitHub == nil && (!t.isDisabled("github") || steering) {
+		t.GitHub = &GitHubToolConfig{ReadOnly: true}
+	}
+	if steering {
+		t.GitHub.ensureIssueRead()
+	}
+	git := needsGitCommands(outputs)
+	if (sandbox || git) && t.Edit == nil && !t.isDisabled("edit") {
+		t.Edit = &EditToolConfig{}
+	}
+	t.applyBashDefaults(sandbox, git)
+}
+
+func (g *GitHubToolConfig) ensureIssueRead() {
+	// An omitted list already exposes all read tools.
+	if g.Allowed != nil && !slices.Contains(g.Allowed, "*") && !slices.Contains(g.Allowed, "issue_read") {
+		g.Allowed = append(g.Allowed, "issue_read")
+	}
+	if g.Toolset == nil || g.singularToolset {
 		return
 	}
-	toolsets := parseStringSliceAny(toolsetsValue, toolsLog)
-	for _, existing := range toolsets {
-		if existing == toolset || existing == "all" || existing == "default" || existing == "action-friendly" {
+	for _, name := range g.Toolset {
+		switch name {
+		case "issues", "all", "default", "action-friendly":
 			return
 		}
 	}
-	githubConfig["toolsets"] = appendStringAny(toolsets, toolset)
+	g.Toolset = append(g.Toolset, "issues")
 }
 
-func ensureGitHubAllowedTool(githubConfig map[string]any, tool string) {
-	if githubConfig == nil || tool == "" {
+func (t *ToolsConfig) applyBashDefaults(sandbox, git bool) {
+	switch {
+	case t.invalidBash:
+		// Anonymous bash is rejected by validation before defaults.
+		if !git {
+			t.invalidBash = false
+			t.Bash = &BashToolConfig{AllowedCommands: slices.Clone(constants.DefaultBashTools)}
+		}
+		return
+	case t.isDisabled("bash") && !git:
+		t.Bash = nil
+		return
+	case t.Bash == nil && sandbox:
+		t.Bash = &BashToolConfig{AllowedCommands: []string{"*"}}
+	case t.Bash == nil && git:
+		t.Bash = &BashToolConfig{AllowedCommands: []string{}}
+	case t.Bash == nil:
+		return
+	case t.Bash.AllowedCommands == nil:
+		t.Bash.AllowedCommands = []string{"*"}
 		return
 	}
-	if _, exists := githubConfig["allowed"]; !exists {
-		// No allowlist means the GitHub MCP server exposes all read tools, including
-		// pull_request_read, so there is nothing to add.
-		return
-	}
-	allowed, _ := parseGitHubAllowedToolsAndLimits(githubConfig["allowed"])
-	for _, existing := range allowed {
-		if existing == tool || existing == "*" {
-			return
+
+	commands := t.Bash.AllowedCommands
+	if git {
+		delete(t.disabled, "bash")
+		if !slices.Contains(commands, "*") && !slices.Contains(commands, ":*") {
+			for _, cmd := range []string{"git checkout:*", "git branch:*", "git switch:*", "git add:*", "git rm:*", "git commit:*", "git merge:*", "git status"} {
+				if !slices.Contains(commands, cmd) {
+					commands = append(commands, cmd)
+				}
+			}
 		}
 	}
-	githubConfig["allowed"] = appendStringAny(allowed, tool)
-}
-
-func appendStringAny(values []string, value string) []any {
-	result := make([]any, 0, typeutil.SafeAllocationCapacity(len(values), 1))
-	for _, existing := range values {
-		result = append(result, existing)
+	if len(commands) == 0 {
+		return
 	}
-	result = append(result, value)
-	return result
+	var defaults []string
+	for _, cmd := range constants.DefaultBashTools {
+		if !slices.Contains(commands, cmd) {
+			defaults = append(defaults, cmd)
+		}
+	}
+	t.Bash.AllowedCommands = append(defaults, commands...)
 }
