@@ -110,6 +110,35 @@ func TestRunSourceCommandOutput(t *testing.T) {
 	})
 }
 
+func TestRunSourceCommandCombinedOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires a POSIX shell to produce command output")
+	}
+
+	t.Run("merges stdout and stderr", func(t *testing.T) {
+		output, err := runSourceCommandCombinedOutput(exec.Command("sh", "-c", "printf out; printf err >&2"))
+		require.NoError(t, err, "a successful command should not fail")
+		require.Equal(t, "outerr", string(output), "stdout and stderr should be merged in write order")
+	})
+
+	t.Run("returns output with a failing command", func(t *testing.T) {
+		output, err := runSourceCommandCombinedOutput(exec.Command("sh", "-c", "echo 'fatal: Authentication failed'; exit 128"))
+		var exitErr *exec.ExitError
+		require.ErrorAs(t, err, &exitErr, "a failing command should return an ExitError")
+		require.True(t, isSourceAuthenticationError(string(output)), "combined output should keep the failure text")
+	})
+
+	t.Run("bounds oversized output and keeps both ends", func(t *testing.T) {
+		cmd := exec.Command("sh", "-c", "printf 'start\\n'; head -c 200000 /dev/zero; printf '\\nfatal: Authentication failed\\n' >&2; exit 128")
+		output, err := runSourceCommandCombinedOutput(cmd)
+		require.Error(t, err, "the command exits non-zero")
+		require.True(t, strings.HasPrefix(string(output), "start\n"), "the output prefix should be retained")
+		require.Contains(t, string(output), "... omitting ", "the omitted middle should be reported")
+		require.True(t, isSourceAuthenticationError(string(output)), "the output suffix should be retained")
+		require.Less(t, len(output), 2*maxSourceCommandStderrBytes+100, "output should stay bounded")
+	})
+}
+
 func TestSourceCommandContextClone(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
