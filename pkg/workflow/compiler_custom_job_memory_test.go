@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/github/gh-aw/pkg/workflow/feature/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -557,18 +558,16 @@ jobs:
 // TestExtractRestoreMemoryConfig unit-tests the config extraction logic.
 func TestExtractRestoreMemoryConfig(t *testing.T) {
 	cacheData := &WorkflowData{
-		CacheMemoryConfig: &CacheMemoryConfig{
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 			Caches: []CacheMemoryEntry{{ID: "default"}},
-		},
+		}}},
 	}
 	allData := &WorkflowData{
-		CacheMemoryConfig: &CacheMemoryConfig{
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 			Caches: []CacheMemoryEntry{{ID: "default"}},
-		},
-		RepoMemoryConfig: &RepoMemoryConfig{
+		}, Repo: &RepoMemoryConfig{
 			Memories: []RepoMemoryEntry{{ID: "default"}},
-		},
-		CommentMemoryConfig: &CommentMemoryConfig{},
+		}, Comment: &CommentMemoryConfig{}}},
 	}
 	emptyData := &WorkflowData{}
 
@@ -639,7 +638,7 @@ func TestExtractRestoreMemoryConfig(t *testing.T) {
 // TestGenerateCacheMemoryRestoreLines unit-tests the cache restore line generation.
 func TestGenerateCacheMemoryRestoreLines(t *testing.T) {
 	data := &WorkflowData{
-		CacheMemoryConfig: &CacheMemoryConfig{
+		Slices: FeatureSlices{Memory: memory.Config{Cache: &CacheMemoryConfig{
 			Caches: []CacheMemoryEntry{
 				{
 					ID:    "default",
@@ -647,7 +646,7 @@ func TestGenerateCacheMemoryRestoreLines(t *testing.T) {
 					Scope: "workflow",
 				},
 			},
-		},
+		}}},
 	}
 
 	lines := generateCacheMemoryRestoreLines(data)
@@ -679,7 +678,7 @@ func TestBuildCacheRestoreKeysEmptyForSinglePartKey(t *testing.T) {
 func TestGenerateRepoMemoryRestoreLinesNilData(t *testing.T) {
 	assert.Nil(t, NewCompiler().generateRepoMemoryRestoreLines(&WorkflowData{}, "custom"))
 	assert.Nil(t, NewCompiler().generateRepoMemoryRestoreLines(&WorkflowData{
-		RepoMemoryConfig: &RepoMemoryConfig{},
+		Slices: FeatureSlices{Memory: memory.Config{Repo: &RepoMemoryConfig{}}},
 	}, "custom"))
 }
 

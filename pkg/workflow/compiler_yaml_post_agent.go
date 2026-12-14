@@ -122,7 +122,7 @@ func (c *Compiler) collectArtifactPaths(data *WorkflowData, engine CodingAgentEn
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.SafeOutputsFilename.String())
 		// Processed agent output JSON produced by collect_ndjson_output.cjs
 		paths = append(paths, constants.TmpGhAwDirSlash+constants.AgentOutputFilename.String())
-		if data.CommentMemoryConfig != nil {
+		if data.Slices.Memory.Comment != nil {
 			paths = append(paths, constants.TmpCommentMemoryDir)
 		}
 		// Custom safe-outputs jobs can declare additional agent-job filesystem paths

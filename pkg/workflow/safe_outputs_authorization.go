@@ -380,10 +380,10 @@ func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
 		config.AuthorizationCoverage[requestContinuationAdmitAuthorization] = coverage
 	}
 	internal := map[string]bool{
-		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.CommentMemoryConfig, config.Footer, config.BodyFooter) != nil,
-		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.RepoMemoryConfig) != nil,
-		"ledger_append":                   data.LedgerConfig != nil && data.LedgerConfig.Enabled(),
-		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.LedgerConfig) != nil,
+		commentMemoryHandlerKey:           buildCommentMemoryHandlerConfig(data.Slices.Memory.Comment, config.Footer, config.BodyFooter) != nil,
+		ledgerMutationHandlerKey:          buildLedgerMutationHandlerConfig(data.Slices.Memory.Repo) != nil,
+		"ledger_append":                   data.Slices.Memory.Ledger.Enabled(),
+		ledgerRequestCompactionHandlerKey: buildLedgerRequestCompactionHandlerConfig(data.Slices.Memory.Ledger) != nil,
 	}
 	for name, enabled := range internal {
 		if !enabled {
@@ -399,8 +399,8 @@ func resolveWorkflowSafeOutputAuthorizations(data *WorkflowData) error {
 		config.AuthorizationRequirements[name] = &requirement
 		config.AuthorizationCoverage[name] = "manager"
 		staged := templatableBoolIsTrue(config.Staged)
-		if name == commentMemoryHandlerKey && data.CommentMemoryConfig != nil {
-			staged = staged || templatableBoolIsTrue(data.CommentMemoryConfig.Staged)
+		if name == commentMemoryHandlerKey && data.Slices.Memory.Comment != nil {
+			staged = staged || data.Slices.Memory.Comment.IsStaged()
 		}
 		if staged {
 			config.AuthorizationCoverage[name] = "staged"

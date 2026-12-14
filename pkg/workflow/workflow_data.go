@@ -74,7 +74,6 @@ type WorkflowData struct {
 	Services                       string // services setting for the main job
 	Tools                          map[string]any
 	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)
-	LedgerConfig                   *LedgerToolConfig   // Standalone Git-backed ledger configuration
 	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries
 	BashDisabled                   bool                // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
 	MarkdownContent                string
@@ -101,10 +100,6 @@ type WorkflowData struct {
 	SafeOutputsInputEnvVars        map[string]string               // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
 	LabelNames                     []string                        // label names that must match for pull_request_target labeled events (on.labels)
 	IssueStatusFilter              *IssueStatusFilterConfig        // captured issues.status_changed transition filters
-	CacheMemoryConfig              *CacheMemoryConfig              // parsed cache-memory configuration
-	DriveMemoryConfig              *DriveMemoryConfig              // parsed drive-memory configuration
-	CommentMemoryConfig            *CommentMemoryConfig            // parsed tools.comment-memory configuration
-	RepoMemoryConfig               *RepoMemoryConfig               // parsed repo-memory configuration
 	Runtimes                       map[string]any                  // runtime version overrides from frontmatter
 	ToolsTimeout                   string                          // timeout for tool/MCP operations: numeric string (seconds) or GitHub Actions expression (empty = use engine default)
 	ToolsStartupTimeout            string                          // timeout for MCP server startup: numeric string (seconds) or GitHub Actions expression (empty = use engine default)

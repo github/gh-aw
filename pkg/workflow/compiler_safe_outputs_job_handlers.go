@@ -86,11 +86,11 @@ func hasHandlerManagerTypes(data *WorkflowData) bool {
 		data.SafeOutputs.UploadCodeCoverage != nil || // upload_code_coverage is handled inline in the handler loop
 		len(data.SafeOutputs.Scripts) > 0 || // Custom scripts run in the handler loop
 		len(data.SafeOutputs.Actions) > 0 || // Custom actions need handler to export their payloads
-		(data.LedgerConfig != nil && data.LedgerConfig.Enabled())
+		(data.Slices.Memory.Ledger != nil && data.Slices.Memory.Ledger.Enabled())
 }
 
 func (c *Compiler) appendLedgerTransactionsArtifactUpload(data *WorkflowData, state *safeOutputsHandlerOutputsAndActionState) {
-	if data.LedgerConfig == nil || !data.LedgerConfig.Enabled() {
+	if data.Slices.Memory.Ledger == nil || !data.Slices.Memory.Ledger.Enabled() {
 		return
 	}
 	state.steps = append(state.steps,
