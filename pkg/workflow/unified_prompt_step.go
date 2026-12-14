@@ -582,57 +582,22 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	// Build compact list of enabled tool names, annotated with max budget when > 1.
 	var tools []string
 	var sharedBudgets []string
-	if safeOutputs.CreateSecurityAdvisory != nil {
-		tools = append(tools, toolWithMaxBudget("create_security_advisory", safeOutputs.CreateSecurityAdvisory.Max))
-	}
-	if safeOutputs.AddSecurityAdvisoryComment != nil {
-		tools = append(tools, toolWithMaxBudget("add_security_advisory_comment", safeOutputs.AddSecurityAdvisoryComment.Max))
-	}
 	tools = appendTypedTools(tools, safeOutputs,
-		addCommentHandler, createIssueHandler, createIssueArtifactHandler, closeIssueHandler,
-		updateIssueHandler, createDiscussionHandler, updateDiscussionHandler, closeDiscussionHandler,
-	)
-	if safeOutputs.CreateAgentSessions != nil {
-		tools = append(tools, toolWithMaxBudget("create_agent_session", safeOutputs.CreateAgentSessions.Max))
-	}
-	tools = appendTypedTools(tools, safeOutputs,
-		createPullRequestHandler, closePullRequestHandler, updatePullRequestHandler, markReadyHandler,
+		createSecurityAdvisoryHandler, addSecurityAdvisoryCommentHandler, addCommentHandler,
+		createIssueHandler, createIssueArtifactHandler, closeIssueHandler,
+		updateIssueHandler, createDiscussionHandler, updateDiscussionHandler,
+		closeDiscussionHandler, createAgentSessionHandler, createPullRequestHandler,
+		closePullRequestHandler, updatePullRequestHandler, markReadyHandler,
 		approveRunHandler, dismissPullRequestReviewHandler, createPullRequestReviewCommentHandler,
-		submitPullRequestReviewHandler, replyToPullRequestReviewCommentHandler,
-		resolvePullRequestReviewThreadHandler, addLabelsHandler, removeLabelsHandler,
-		replaceLabelHandler, addReviewerHandler, assignMilestoneHandler, assignToAgentHandler,
+		submitPullRequestReviewHandler, replyToPullRequestReviewCommentHandler, resolvePullRequestReviewThreadHandler,
+		addLabelsHandler, removeLabelsHandler, replaceLabelHandler,
+		addReviewerHandler, assignMilestoneHandler, assignToAgentHandler,
 		assignToUserHandler, unassignFromUserHandler, pushToPullRequestBranchHandler,
-	)
-	if safeOutputs.CreateCodeScanningAlerts != nil {
-		tools = append(tools, toolWithMaxBudget("create_code_scanning_alert", safeOutputs.CreateCodeScanningAlerts.Max))
-	}
-	if safeOutputs.AutofixCodeScanningAlert != nil {
-		tools = append(tools, toolWithMaxBudget("autofix_code_scanning_alert", safeOutputs.AutofixCodeScanningAlert.Max))
-	}
-	if safeOutputs.CreateCheckRun != nil {
-		tools = append(tools, toolWithMaxBudget("create_check_run", safeOutputs.CreateCheckRun.Max))
-	}
-	if safeOutputs.UploadAssets != nil {
-		tools = append(tools, toolWithMaxBudget("upload_asset", safeOutputs.UploadAssets.Max))
-	}
-	if safeOutputs.UploadCodeCoverage != nil {
-		tools = append(tools, toolWithMaxBudget("upload_code_coverage", safeOutputs.UploadCodeCoverage.Max))
-	}
-	if safeOutputs.UpdateRelease != nil {
-		tools = append(tools, toolWithMaxBudget("update_release", safeOutputs.UpdateRelease.Max))
-	}
-	if safeOutputs.UpdateProjects != nil {
-		tools = append(tools, toolWithMaxBudget("update_project", safeOutputs.UpdateProjects.Max))
-	}
-	if safeOutputs.CreateProjects != nil {
-		tools = append(tools, toolWithMaxBudget("create_project", safeOutputs.CreateProjects.Max))
-	}
-	if safeOutputs.CreateProjectStatusUpdates != nil {
-		tools = append(tools, toolWithMaxBudget("create_project_status_update", safeOutputs.CreateProjectStatusUpdates.Max))
-	}
-	tools = appendTypedTools(tools, safeOutputs,
-		linkSubIssueHandler, hideCommentHandler, setIssueStatusHandler, setIssueTypeHandler,
-		setIssueFieldHandler,
+		createCodeScanningAlertHandler, autofixCodeScanningAlertHandler, createCheckRunHandler,
+		uploadAssetHandler, uploadCodeCoverageHandler, updateReleaseHandler,
+		updateProjectHandler, createProjectHandler, createProjectStatusUpdateHandler,
+		linkSubIssueHandler, hideCommentHandler, setIssueStatusHandler,
+		setIssueTypeHandler, setIssueFieldHandler,
 	)
 	if safeOutputs.DispatchWorkflow != nil {
 		if len(safeOutputs.DispatchWorkflow.Workflows) == 0 {
@@ -667,23 +632,10 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 			sharedBudgets = append(sharedBudgets, sharedToolBudget("call-workflow", workflowTools, safeOutputs.CallWorkflow.Max))
 		}
 	}
-	if safeOutputs.MissingTool != nil {
-		tools = append(tools, toolWithMaxBudget("report_missing_tool", safeOutputs.MissingTool.Max))
-	}
-	if safeOutputs.MissingData != nil {
-		tools = append(tools, toolWithMaxBudget("report_missing_data", safeOutputs.MissingData.Max))
-	}
-	if safeOutputs.ReportIncomplete != nil {
-		tools = append(tools, toolWithMaxBudget("report_incomplete", safeOutputs.ReportIncomplete.Max))
-	}
-	if safeOutputs.RequestContinuation != nil {
-		tools = append(tools, toolWithMaxBudget("request_continuation", safeOutputs.RequestContinuation.Max))
-	}
-	// noop is always included: it is auto-injected by extractSafeOutputsConfig and
-	// must always appear in the tools list so agents can signal no-op completion.
-	if safeOutputs.NoOp != nil {
-		tools = append(tools, toolWithMaxBudget("noop", safeOutputs.NoOp.Max))
-	}
+	tools = appendTypedTools(tools, safeOutputs,
+		reportMissingToolHandler, reportMissingDataHandler, reportIncompleteHandler,
+		requestContinuationHandler, noopHandler,
+	)
 
 	tools = append(tools, collectLedgerSafeOutputToolNames(ledgerConfig)...)
 

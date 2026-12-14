@@ -148,6 +148,11 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 	}
 
 	for _, handler := range safeOutputHandlers {
+		// Routes account for credentials per target, not per handler.
+		if handler.routePermissions != nil {
+			permissions.Merge(handler.routePermissions(safeOutputs, excludePerHandlerApps))
+			continue
+		}
 		if handler.PermissionBuilder == nil {
 			continue
 		}
@@ -168,7 +173,7 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 				continue
 			}
 		}
-		handlerPermissions := computeSafeOutputHandlerPermissions(safeOutputs, handler)
+		handlerPermissions := handler.PermissionBuilder(safeOutputs)
 		if handlerPermissions == nil {
 			continue
 		}
@@ -187,12 +192,6 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 		}
 	}
 
-	if dispatchRepositoryPermissions := computeDispatchRepositoryPermissions(safeOutputs, excludePerHandlerApps); dispatchRepositoryPermissions != nil {
-		permissions.Merge(dispatchRepositoryPermissions)
-	}
-	if routePermissions := computeRequestContinuationRoutePermissions(safeOutputs, excludePerHandlerApps); routePermissions != nil {
-		permissions.Merge(routePermissions)
-	}
 	if safeOutputs.workQueueApprovalReads {
 		// Dispatchers read approval Issues through the own-repository dependency client.
 		if level, exists := permissions.Get(PermissionIssues); !exists || level == PermissionNone {
@@ -239,20 +238,6 @@ func computePermissionsForSafeOutputs(safeOutputs *SafeOutputsConfig, excludePer
 
 	safeOutputsPermissionsLog.Printf("Computed permissions with %d scopes", len(permissions.permissions))
 	return permissions
-}
-
-// computeSafeOutputHandlerPermissions includes reads performed before staged previews,
-// for both job permissions and per-handler GitHub App tokens.
-func computeSafeOutputHandlerPermissions(safeOutputs *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *Permissions {
-	permissions := handler.PermissionBuilder(safeOutputs)
-	if handler.typed != nil || permissions != nil || !hasSafeOutputFieldSet(safeOutputs, handler.StructField) {
-		return permissions
-	}
-
-	if handler.Key == "create-project-status-update" {
-		return stagedReads(PermissionOrganizationProj)
-	}
-	return nil
 }
 
 func buildMentionResolutionPermissions(safeOutputs *SafeOutputsConfig) *Permissions {

@@ -250,7 +250,7 @@ func (c *Compiler) addAppTokenMintingSteps(data *WorkflowData) []string {
 		if handlerApp == nil || handler.PermissionBuilder == nil {
 			continue
 		}
-		handlerPermissions := computeSafeOutputHandlerPermissions(data.SafeOutputs, handler)
+		handlerPermissions := handler.PermissionBuilder(data.SafeOutputs)
 		if handlerPermissions == nil {
 			continue
 		}

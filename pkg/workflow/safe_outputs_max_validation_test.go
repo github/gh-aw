@@ -53,6 +53,25 @@ func TestTypedSafeOutputMaxAcrossFamilies(t *testing.T) {
 	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.create-issue: max")
 }
 
+func TestTypedSafeOutputDiagnosticAndDispatchOrder(t *testing.T) {
+	cfg := NewCompiler().extractSafeOutputsConfig(map[string]any{"safe-outputs": map[string]any{
+		"missing-data":         map[string]any{"max": 0},
+		"request-continuation": map[string]any{"max": -1},
+		"upload-code-coverage": map[string]any{"max": 0},
+		"dispatch-repository": map[string]any{
+			"z": map[string]any{"max": 0},
+			"a": map[string]any{"max": -2},
+		},
+	}})
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.report-missing-data: max")
+	cfg.MissingData = nil
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.request-continuation: max must be a positive integer, got -1")
+	cfg.RequestContinuation = nil
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.upload-code-coverage: max")
+	cfg.UploadCodeCoverage = nil
+	require.ErrorContains(t, validateSafeOutputsMax(cfg), "safe-outputs.dispatch_repository.a: max")
+}
+
 func TestValidateSafeOutputsMax(t *testing.T) {
 	t.Run("nil config is valid", func(t *testing.T) {
 		err := validateSafeOutputsMax(nil)

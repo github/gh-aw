@@ -62,8 +62,6 @@ func validateTypedMax(cfg *SafeOutputsConfig, handlers ...safeOutputHandlerDescr
 // and are therefore skipped.
 //
 // Preserve historical first-error order, including approval after marking a PR ready.
-//
-//nolint:largefunc // Direct field access intentionally keeps all safe-output max checks together.
 func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 	if config == nil {
 		return nil
@@ -73,183 +71,62 @@ func validateSafeOutputsMax(config *SafeOutputsConfig) error {
 
 	if err := validateTypedMax(config,
 		addCommentHandler, addLabelsHandler, addReviewerHandler,
-	); err != nil {
-		return err
-	}
-	if config.AddSecurityAdvisoryComment != nil {
-		if err := checkMaxField("add_security_advisory_comment", config.AddSecurityAdvisoryComment.Max); err != nil {
-			return err
-		}
-	}
-	if err := validateTypedMax(config,
-		assignMilestoneHandler, assignToAgentHandler, assignToUserHandler,
-	); err != nil {
-		return err
-	}
-	if config.AutofixCodeScanningAlert != nil {
-		if err := checkMaxField("autofix_code_scanning_alert", config.AutofixCodeScanningAlert.Max); err != nil {
-			return err
-		}
-	}
-	if config.CallWorkflow != nil {
-		if err := checkMaxField("call_workflow", config.CallWorkflow.Max); err != nil {
-			return err
-		}
-	}
-	if err := validateTypedMax(config,
+		addSecurityAdvisoryCommentHandler, assignMilestoneHandler, assignToAgentHandler,
+		assignToUserHandler, autofixCodeScanningAlertHandler, callWorkflowHandler,
 		closeDiscussionHandler, closeIssueHandler, closePullRequestHandler,
-	); err != nil {
-		return err
-	}
-	if config.CreateAgentSessions != nil {
-		if err := checkMaxField("create_agent_session", config.CreateAgentSessions.Max); err != nil {
-			return err
-		}
-	}
-	if config.CreateCheckRun != nil {
-		if err := checkMaxField("create_check_run", config.CreateCheckRun.Max); err != nil {
-			return err
-		}
-	}
-	if config.CreateCodeScanningAlerts != nil {
-		if err := checkMaxField("create_code_scanning_alert", config.CreateCodeScanningAlerts.Max); err != nil {
-			return err
-		}
-	}
-	if err := validateTypedMax(config,
+		createAgentSessionHandler, createCheckRunHandler, createCodeScanningAlertHandler,
 		createDiscussionHandler, createIssueArtifactHandler, createIssueHandler,
-	); err != nil {
-		return err
-	}
-	if config.CreateProjectStatusUpdates != nil {
-		if err := checkMaxField("create_project_status_update", config.CreateProjectStatusUpdates.Max); err != nil {
-			return err
-		}
-	}
-	if config.CreateProjects != nil {
-		if err := checkMaxField("create_project", config.CreateProjects.Max); err != nil {
-			return err
-		}
-	}
-	if err := validateTypedMax(config,
-		createPullRequestReviewCommentHandler, createPullRequestHandler,
-	); err != nil {
-		return err
-	}
-	if config.CreateSecurityAdvisory != nil {
-		if err := checkMaxField("create_security_advisory", config.CreateSecurityAdvisory.Max); err != nil {
-			return err
-		}
-	}
-	if config.DispatchWorkflow != nil {
-		if err := checkMaxField("dispatch_workflow", config.DispatchWorkflow.Max); err != nil {
-			return err
-		}
-	}
-	if err := validateTypedMax(config,
-		dismissPullRequestReviewHandler, hideCommentHandler, linkSubIssueHandler, markReadyHandler,
-		approveRunHandler, mergePullRequestHandler,
-	); err != nil {
-		return err
-	}
-	if config.MissingData != nil {
-		if err := checkMaxField("report_missing_data", config.MissingData.Max); err != nil {
-			return err
-		}
-	}
-	if config.MissingTool != nil {
-		if err := checkMaxField("report_missing_tool", config.MissingTool.Max); err != nil {
-			return err
-		}
-	}
-	if config.NoOp != nil {
-		if err := checkMaxField("noop", config.NoOp.Max); err != nil {
-			return err
-		}
-	}
-	if err := validateTypedMax(config,
-		pushToPullRequestBranchHandler, removeLabelsHandler,
-	); err != nil {
-		return err
-	}
-	if config.ReportIncomplete != nil {
-		if err := checkMaxField("report_incomplete", config.ReportIncomplete.Max); err != nil {
-			return err
-		}
-	}
-	if config.RequestContinuation != nil {
-		max := config.RequestContinuation.Max
-		if max != nil && !isExpression(*max) {
-			if n, err := strconv.Atoi(*max); err == nil && n <= 0 {
-				return fmt.Errorf("safe-outputs.request-continuation: max must be a positive integer, got %d\n\nProvide a positive integer (e.g., max: 1 or max: 5)", n)
-			}
-		}
-	}
-	if err := validateTypedMax(config,
-		replaceLabelHandler, replyToPullRequestReviewCommentHandler,
+		createProjectStatusUpdateHandler, createProjectHandler, createPullRequestReviewCommentHandler,
+		createPullRequestHandler, createSecurityAdvisoryHandler, dispatchWorkflowHandler,
+		dismissPullRequestReviewHandler, hideCommentHandler, linkSubIssueHandler,
+		markReadyHandler, approveRunHandler, mergePullRequestHandler,
+		reportMissingDataHandler, reportMissingToolHandler, noopHandler,
+		pushToPullRequestBranchHandler, removeLabelsHandler, reportIncompleteHandler,
+		requestContinuationHandler, replaceLabelHandler, replyToPullRequestReviewCommentHandler,
 		resolvePullRequestReviewThreadHandler, setIssueStatusHandler, setIssueTypeHandler,
 		setIssueFieldHandler, submitPullRequestReviewHandler, unassignFromUserHandler,
-		updateDiscussionHandler, updateIssueHandler,
+		updateDiscussionHandler, updateIssueHandler, updateProjectHandler,
+		updatePullRequestHandler, updateReleaseHandler, uploadArtifactHandler,
+		uploadAssetHandler, uploadCodeCoverageHandler,
+		dispatchRepositoryHandler,
 	); err != nil {
 		return err
 	}
-	if config.UpdateProjects != nil {
-		if err := checkMaxField("update_project", config.UpdateProjects.Max); err != nil {
-			return err
-		}
-	}
-	if err := validateTypedMax(config,
-		updatePullRequestHandler,
-	); err != nil {
-		return err
-	}
-	if config.UpdateRelease != nil {
-		if err := checkMaxField("update_release", config.UpdateRelease.Max); err != nil {
-			return err
-		}
-	}
-	if config.UploadArtifact != nil {
-		if err := checkMaxField("upload_artifact", config.UploadArtifact.Max); err != nil {
-			return err
-		}
-	}
-	if config.UploadAssets != nil {
-		if err := checkMaxField("upload_asset", config.UploadAssets.Max); err != nil {
-			return err
-		}
-	}
-	if config.UploadCodeCoverage != nil {
-		if err := checkMaxField("upload_code_coverage", config.UploadCodeCoverage.Max); err != nil {
-			return err
-		}
-	}
-
-	// Validate max on dispatch_repository tools (different structure: map of tools).
-	// Use sorted tool names for deterministic error reporting.
-	if config.DispatchRepository != nil {
-		sortedToolNames := sliceutil.SortedKeys(config.DispatchRepository.Tools)
-
-		for _, toolName := range sortedToolNames {
-			tool := config.DispatchRepository.Tools[toolName]
-			if tool == nil || tool.Max == nil || isExpression(*tool.Max) {
-				continue
-			}
-
-			n, err := strconv.Atoi(*tool.Max)
-			if err != nil {
-				continue
-			}
-
-			if isInvalidMaxValue(n) {
-				safeOutputsMaxValidationLog.Printf("Invalid max value %d for dispatch_repository tool %s", n, toolName)
-				return fmt.Errorf(
-					"safe-outputs.dispatch_repository.%s: max must be a positive integer or -1 (unlimited), got %d%s",
-					toolName, n, maxInvalidErrSuffix,
-				)
-			}
-		}
-	}
-
 	safeOutputsMaxValidationLog.Print("Safe-outputs max fields validation passed")
+	return nil
+}
+
+func validateRequestContinuationMax(c *RequestContinuationConfig) error {
+	max := c.Max
+	if max != nil && !isExpression(*max) {
+		if n, err := strconv.Atoi(*max); err == nil && n <= 0 {
+			return fmt.Errorf("safe-outputs.request-continuation: max must be a positive integer, got %d\n\nProvide a positive integer (e.g., max: 1 or max: 5)", n)
+		}
+	}
+	return nil
+}
+
+func validateDispatchRepositoryMax(c *DispatchRepositoryConfig) error {
+	sortedToolNames := sliceutil.SortedKeys(c.Tools)
+
+	for _, toolName := range sortedToolNames {
+		tool := c.Tools[toolName]
+		if tool == nil || tool.Max == nil || isExpression(*tool.Max) {
+			continue
+		}
+
+		n, err := strconv.Atoi(*tool.Max)
+		if err != nil {
+			continue
+		}
+
+		if isInvalidMaxValue(n) {
+			safeOutputsMaxValidationLog.Printf("Invalid max value %d for dispatch_repository tool %s", n, toolName)
+			return fmt.Errorf(
+				"safe-outputs.dispatch_repository.%s: max must be a positive integer or -1 (unlimited), got %d%s",
+				toolName, n, maxInvalidErrSuffix,
+			)
+		}
+	}
 	return nil
 }

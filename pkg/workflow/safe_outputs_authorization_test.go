@@ -344,7 +344,7 @@ func TestSafeOutputAuthorizationNamedRepositoryDispatch(t *testing.T) {
 		},
 	})
 	require.Equal(t, "local", config.AuthorizationRequirements["notify"].Source)
-	target := map[string]any{"dispatch_repository": workflowHandlerRegistry["dispatch_repository"](config)}
+	target := map[string]any{"dispatch_repository": handlerRegistry["dispatch_repository"](config)}
 	addSafeOutputAuthorizationRuntimeConfig(target, config)
 	tool := target["dispatch_repository"].(map[string]any)["tools"].(map[string]any)["notify"].(map[string]any)
 	require.Equal(t, config.AuthorizationRequirements["notify"], tool["authorization"])

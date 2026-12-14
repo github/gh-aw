@@ -2,7 +2,6 @@ package workflow
 
 import (
 	"reflect"
-	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/typeutil"
@@ -18,52 +17,15 @@ type safeOutputHandlerDescriptor struct {
 	Builtin           bool
 	NewConfig         func() any
 	PermissionBuilder func(*SafeOutputsConfig) *Permissions
+	routePermissions  func(*SafeOutputsConfig, bool) *Permissions
 	typed             *safeOutputBinding
 }
 
 var safeOutputHandlers = []safeOutputHandlerDescriptor{
-	{
-		Key:         "add-security-advisory-comment",
-		StructField: "AddSecurityAdvisoryComment",
-		ToolName:    "add_security_advisory_comment",
-		NewConfig:   func() any { return &AddSecurityAdvisoryCommentConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "AddSecurityAdvisoryComment") {
-				return nil
-			}
-			return NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
-				PermissionRepositoryAdvisories: PermissionWrite,
-			})
-		},
-	},
-	{
-		Key:         "create-security-advisory",
-		StructField: "CreateSecurityAdvisory",
-		ToolName:    "create_security_advisory",
-		NewConfig:   func() any { return &CreateSecurityAdvisoryConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateSecurityAdvisory") {
-				return nil
-			}
-			return NewPermissionsFromMap(map[PermissionScope]PermissionLevel{
-				PermissionRepositoryAdvisories: PermissionWrite,
-			})
-		},
-	},
+	addSecurityAdvisoryCommentHandler,
+	createSecurityAdvisoryHandler,
 	createIssueHandler,
-	{
-		Key:         "create-agent-session",
-		Aliases:     []string{"create-agent-task"},
-		StructField: "CreateAgentSessions",
-		ToolName:    "create_agent_session",
-		NewConfig:   func() any { return &CreateAgentSessionConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateAgentSessions") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
+	createAgentSessionHandler,
 	createDiscussionHandler,
 	updateDiscussionHandler,
 	closeDiscussionHandler,
@@ -78,45 +40,9 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 	submitPullRequestReviewHandler,
 	replyToPullRequestReviewCommentHandler,
 	resolvePullRequestReviewThreadHandler,
-	{
-		Key:         "create-code-scanning-alert",
-		StructField: "CreateCodeScanningAlerts",
-		ToolName:    "create_code_scanning_alert",
-		NewConfig:   func() any { return &CreateCodeScanningAlertsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateCodeScanningAlerts") {
-				return nil
-			}
-			return NewPermissionsSecurityEventsWrite()
-		},
-	},
-	{
-		Key:         "autofix-code-scanning-alert",
-		StructField: "AutofixCodeScanningAlert",
-		ToolName:    "autofix_code_scanning_alert",
-		NewConfig:   func() any { return &AutofixCodeScanningAlertConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "AutofixCodeScanningAlert") {
-				return nil
-			}
-			return NewPermissionsSecurityEventsWriteActionsRead()
-		},
-	},
-	{
-		Key:         "create-check-run",
-		StructField: "CreateCheckRun",
-		ToolName:    "create_check_run",
-		NewConfig:   func() any { return &CreateCheckRunConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateCheckRun") {
-				return nil
-			}
-			if safeOutputs.CreateCheckRun != nil && safeOutputs.CreateCheckRun.Target != "" {
-				return NewPermissionsChecksWritePRRead()
-			}
-			return NewPermissionsChecksWrite()
-		},
-	},
+	createCodeScanningAlertHandler,
+	autofixCodeScanningAlertHandler,
+	createCheckRunHandler,
 	addLabelsHandler,
 	removeLabelsHandler,
 	replaceLabelHandler,
@@ -130,140 +56,26 @@ var safeOutputHandlers = []safeOutputHandlerDescriptor{
 	updatePullRequestHandler,
 	mergePullRequestHandler,
 	pushToPullRequestBranchHandler,
-	{
-		Key:         "upload-asset",
-		StructField: "UploadAssets",
-		ToolName:    "upload_asset",
-		NewConfig:   func() any { return &UploadAssetsConfig{} },
-	},
-	{
-		Key:         "upload-artifact",
-		StructField: "UploadArtifact",
-		ToolName:    "upload_artifact",
-	},
-	{
-		Key:         "upload-code-coverage",
-		StructField: "UploadCodeCoverage",
-		ToolName:    "upload_code_coverage",
-	},
-	{
-		Key:         "update-release",
-		StructField: "UpdateRelease",
-		ToolName:    "update_release",
-		NewConfig:   func() any { return &UpdateReleaseConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "UpdateRelease") {
-				return nil
-			}
-			return NewPermissionsContentsWrite()
-		},
-	},
-	{
-		Key:         "update-project",
-		StructField: "UpdateProjects",
-		ToolName:    "update_project",
-		NewConfig:   func() any { return &UpdateProjectConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "UpdateProjects") {
-				return nil
-			}
-			return NewPermissionsOrganizationProjWriteIssuesRead()
-		},
-	},
-	{
-		Key:         "create-project",
-		StructField: "CreateProjects",
-		ToolName:    "create_project",
-		NewConfig:   func() any { return &CreateProjectsConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateProjects") {
-				return nil
-			}
-			return NewPermissionsOrganizationProjWriteIssuesRead()
-		},
-	},
-	{
-		Key:         "create-project-status-update",
-		StructField: "CreateProjectStatusUpdates",
-		ToolName:    "create_project_status_update",
-		NewConfig:   func() any { return &CreateProjectStatusUpdateConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "CreateProjectStatusUpdates") {
-				return nil
-			}
-			return NewPermissionsOrganizationProjWrite()
-		},
-	},
+	uploadAssetHandler,
+	uploadArtifactHandler,
+	uploadCodeCoverageHandler,
+	updateReleaseHandler,
+	updateProjectHandler,
+	createProjectHandler,
+	createProjectStatusUpdateHandler,
 	linkSubIssueHandler,
 	hideCommentHandler,
-	{
-		Key:         "dispatch-workflow",
-		StructField: "DispatchWorkflow",
-		ToolName:    "dispatch_workflow",
-		NewConfig:   func() any { return &DispatchWorkflowConfig{} },
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "DispatchWorkflow") {
-				return nil
-			}
-			return NewPermissionsActionsWrite()
-		},
-	},
-	{
-		Key:         "dispatch_repository",
-		StructField: "DispatchRepository",
-		ToolName:    "dispatch_repository",
-		NewConfig:   func() any { return &DispatchRepositoryConfig{} },
-	},
-	{
-		Key:         "call-workflow",
-		StructField: "CallWorkflow",
-		ToolName:    "call_workflow",
-		NewConfig:   func() any { return &CallWorkflowConfig{} },
-	},
-	{
-		Key:         "report-missing-tool",
-		Aliases:     []string{"missing-tool"},
-		StructField: "MissingTool",
-		ToolName:    "report_missing_tool",
-		Builtin:     true,
-	},
-	{
-		Key:         "report-missing-data",
-		Aliases:     []string{"missing-data"},
-		StructField: "MissingData",
-		ToolName:    "report_missing_data",
-		Builtin:     true,
-	},
+	dispatchWorkflowHandler,
+	dispatchRepositoryHandler,
+	callWorkflowHandler,
+	reportMissingToolHandler,
+	reportMissingDataHandler,
 	setIssueStatusHandler,
 	setIssueTypeHandler,
 	setIssueFieldHandler,
-	{
-		Key:         "noop",
-		StructField: "NoOp",
-		ToolName:    "noop",
-		Builtin:     true,
-	},
-	{
-		Key:         "report-incomplete",
-		StructField: "ReportIncomplete",
-		ToolName:    "report_incomplete",
-		Builtin:     true,
-		PermissionBuilder: func(safeOutputs *SafeOutputsConfig) *Permissions {
-			if !isSafeOutputHandlerEnabledAndUnstaged(safeOutputs, "ReportIncomplete") || safeOutputs.ReportIncomplete == nil {
-				return nil
-			}
-			if safeOutputs.ReportIncomplete.CreateIssue != nil && strings.EqualFold(strings.TrimSpace(*safeOutputs.ReportIncomplete.CreateIssue), "false") {
-				return nil
-			}
-			return NewPermissionsIssuesWrite()
-		},
-	},
-	{
-		Key:         "request-continuation",
-		StructField: "RequestContinuation",
-		ToolName:    "request_continuation",
-		Builtin:     true,
-	},
+	noopHandler,
+	reportIncompleteHandler,
+	requestContinuationHandler,
 	{
 		Key:         "threat-detection",
 		StructField: "ThreatDetection",
@@ -345,7 +157,7 @@ func safeOutputPointerFieldValue(config *SafeOutputsConfig, fieldName string) (r
 
 func hasSafeOutputFieldSet(config *SafeOutputsConfig, fieldName string) bool {
 	if binding := typedSafeOutputFields[fieldName]; binding != nil {
-		return binding.base(config) != nil
+		return binding.enabled(config)
 	}
 	field, ok := safeOutputPointerFieldValue(config, fieldName)
 	return ok && !field.IsNil()
@@ -465,7 +277,7 @@ func handlerStaging(config *SafeOutputsConfig, fieldName string) (*TemplatableBo
 		if base := binding.base(config); base != nil {
 			return base.Staged, true
 		}
-		return nil, false
+		return nil, binding.enabled(config)
 	}
 	field, ok := safeOutputPointerFieldValue(config, fieldName)
 	if !ok || field.IsNil() {

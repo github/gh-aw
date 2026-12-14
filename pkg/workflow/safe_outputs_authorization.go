@@ -99,9 +99,6 @@ func validateSafeOutputAuthorizationAliases(raw map[string]any) error {
 	for _, handler := range safeOutputHandlers {
 		var requirement *SafeOutputAuthorization
 		keys := append([]string{handler.Key}, handler.Aliases...)
-		if handler.ToolName == "dispatch_repository" {
-			keys = append(keys, "dispatch-repository")
-		}
 		configured := 0
 		for _, key := range keys {
 			if _, exists := raw[key]; exists {
@@ -135,8 +132,8 @@ func sameSafeOutputAuthority(a, b *SafeOutputAuthorization) bool {
 
 func nativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor) *SafeOutputAuthorization {
 	if handler.typed != nil {
-		if base := handler.typed.base(config); base != nil {
-			return base.Authorization
+		if auth := handler.typed.authorization(config); auth != nil {
+			return *auth
 		}
 		return nil
 	}
@@ -157,8 +154,8 @@ func nativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutput
 
 func setNativeSafeOutputAuthorization(config *SafeOutputsConfig, handler safeOutputHandlerDescriptor, value *SafeOutputAuthorization) {
 	if handler.typed != nil {
-		if base := handler.typed.base(config); base != nil {
-			base.Authorization = value
+		if auth := handler.typed.authorization(config); auth != nil {
+			*auth = value
 		}
 		return
 	}
