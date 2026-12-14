@@ -1461,7 +1461,7 @@ does not need to distinguish the main agent from a sub-agent that used the same
 pair. At least one agent request must be recorded as `routed: as_selected`.
 The verdict excludes classifier requests but also considers request records
 without usage. Missing, un-ID'd, or conflicting request evidence is unattributed.
-A collection warning affecting protected routing or token-usage logs also
+A collection warning affecting agent-phase routing or token-usage logs also
 prevents the remaining records from confirming a selected-pair match.
 A request marked `as_selected` is also unattributed when AWF records per-request
 model fallback (`model_fallback` / `modelFallback`) on either its

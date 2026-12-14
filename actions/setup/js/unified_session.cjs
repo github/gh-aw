@@ -16,15 +16,7 @@ const { sessionTimestamp, orderSessionSources } = require("./unified_session_ord
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
 const { estimateBaseline, projectModelConfig, resolveDeclaredSubAgentModels } = require("./routing_analytics.cjs");
-const {
-  PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS,
-  PROTECTED_MODEL_ROUTING_LOG_PATHS,
-  PROTECTED_RECEIPT_PATHS,
-  PROTECTED_TOKEN_USAGE_PATHS,
-  isProtectedFirewallPath,
-  normalizeAgentRuntimeOutcome,
-  warningAffectsFirewallPaths,
-} = require("./routing_firewall_paths.cjs");
+const { PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS, PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, isProtectedFirewallPath, normalizeAgentRuntimeOutcome, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
@@ -38,6 +30,9 @@ const SESSION_FILE_FORMAT_VERSION = 1;
 /** @typedef {{directory?: string, crossRunFingerprints?: boolean}} StructuralDiffInput */
 // The conclusion's sanitized detection result; only it carries a trusted conclusion reason.
 const DETECTION_RESULT_PATH = "usage/detection/detection_result.json";
+const FIREWALL_LOG_LAYOUTS = ["sandbox/firewall/logs", "sandbox/firewall/audit", "sandbox/firewall-audit-logs", "firewall-logs", "firewall-audit-logs"];
+const ROUTING_PAIR_LOGS = new Set(["model-routing.jsonl", "token-usage.jsonl"]);
+const ROUTING_PAIR_LOG_PATHS = FIREWALL_LOG_LAYOUTS.flatMap(layout => [...ROUTING_PAIR_LOGS].flatMap(file => [`${layout}/${file}`, `${layout}/api-proxy-logs/${file}`]));
 const SAFE_OUTPUT_REPORT_PATH = "safe-output-errors.json";
 const SAFE_OUTPUT_EXECUTIONS_PATH = "safe-output-executions.jsonl";
 const UPSTREAM_ERROR_REQUEST_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
@@ -278,7 +273,11 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
   const agentResult = jobResults.find(event => event.data?.jobId === "agent")?.data?.result;
   const safeOutputsResult = jobResults.find(event => event.data?.jobId === "safe_outputs")?.data?.result;
   const detectionJob = jobResults.find(event => event.data?.jobId === "detection")?.data?.result;
-  const pairEvidenceIncomplete = warnings.some(event => warningAffectsFirewallPaths(event.data?.path, [...PROTECTED_MODEL_ROUTING_LOG_PATHS, ...PROTECTED_TOKEN_USAGE_PATHS]));
+  const pairLogPaths = sources
+    .filter(source => source.component === "firewall" && source.phase === "agent")
+    .filter(source => ROUTING_PAIR_LOGS.has(path.basename(source.path)) || source.events.some(event => event.type === "firewall.model_routing" || event.type === "firewall.token_usage"))
+    .map(source => source.path.replace(/\\/g, "/"));
+  const pairEvidenceIncomplete = warnings.some(event => warningAffectsFirewallPaths(event.data?.path, [...ROUTING_PAIR_LOG_PATHS, ...pairLogPaths]));
   return routingOutcome({
     pair: run.pair === "match" && pairEvidenceIncomplete ? "unknown" : run.pair,
     agentResult: typeof agentResult === "string" ? agentResult : undefined,
@@ -942,7 +941,7 @@ function collectUnifiedSession({
     const seen = new Set();
     /** @type {Array<{file: string, relative: string}>} */
     const firewallFiles = [];
-    for (const layout of ["sandbox/firewall/logs", "sandbox/firewall/audit", "sandbox/firewall-audit-logs", "firewall-logs", "firewall-audit-logs"]) {
+    for (const layout of FIREWALL_LOG_LAYOUTS) {
       const directory = path.join(rootDir, prefix, layout);
       for (const file of walk(directory)) {
         const relative = path.relative(directory, file);

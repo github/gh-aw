@@ -886,12 +886,22 @@ describe("routing.observation in the unified session", () => {
     expect(verdicts(collect(fallback)).map(event => event.data)).toEqual([{ outcome: "success" }]);
   });
 
-  it.each(["model-routing.jsonl", "token-usage.jsonl"])("does not attribute a threat to the selected pair when %s is truncated", file => {
+  it.each([
+    [PROXY_LOGS, "model-routing.jsonl"],
+    [PROXY_LOGS, "token-usage.jsonl"],
+    ["sandbox/firewall-audit-logs/api-proxy-logs", "model-routing.jsonl"],
+    ["firewall-logs", "token-usage.jsonl"],
+  ])("does not attribute a threat to the selected pair when %s/%s is truncated", (layout, file) => {
     const root = prepare(fixtures.runDir(routed.id));
     fs.mkdirSync(path.join(root, "usage/detection"), { recursive: true });
     fs.writeFileSync(path.join(root, "usage/detection/detection_result.json"), JSON.stringify({ job_result: "failure", conclusion: "failure", reason: "threat_detected" }));
+    const log = path.join(root, layout, file);
+    if (layout !== PROXY_LOGS) {
+      fs.mkdirSync(path.dirname(log), { recursive: true });
+      fs.renameSync(path.join(root, PROXY_LOGS, file), log);
+    }
     expect(verdicts(collect(root)).map(event => event.data)).toEqual([{ outcome: "failure" }]);
-    fs.appendFileSync(path.join(root, PROXY_LOGS, file), "{truncated\n");
+    fs.appendFileSync(log, "{truncated\n");
     expect(verdicts(collect(root)).map(event => event.data)).toEqual([skip("unknown_evidence")]);
   });
 
