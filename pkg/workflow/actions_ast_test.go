@@ -68,17 +68,38 @@ func TestActionsASTOrderedStepSlots(t *testing.T) {
 	require.Equal(t, got.Steps, again.Steps)
 }
 
-func TestActionsASTEmptySlotPreservesLegacyAliases(t *testing.T) {
+func TestActionsASTSlotsPreserveLegacyAliases(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		steps  []actions.Step
+		middle string
+	}{
+		{name: "empty"},
+		{name: "populated", steps: []actions.Step{actions.RunStep{Run: "echo middle"}}, middle: "      - run: echo middle\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			jm := NewJobManager()
+			require.NoError(t, jm.AddJob(&Job{
+				Name: "build", RunsOn: "runs-on: ubuntu-latest",
+				Steps:     []string{"      - run: &script echo ready\n", "      - run: *script\n"},
+				stepSlots: []jobStepSlot{{name: "middle", before: 1, steps: tc.steps}},
+				Actions:   &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
+			}))
+			require.NoError(t, jm.resolveActions())
+			job, _ := jm.GetJob("build")
+			require.Equal(t, "      - run: &script echo ready\n"+tc.middle+"      - run: *script\n      - run: echo last\n", strings.Join(job.Steps, ""))
+		})
+	}
+}
+
+func TestActionsASTRejectsSlotInsideLegacyStep(t *testing.T) {
 	jm := NewJobManager()
 	require.NoError(t, jm.AddJob(&Job{
 		Name: "build", RunsOn: "runs-on: ubuntu-latest",
-		Steps:     []string{"      - run: &script echo ready\n", "      - run: *script\n"},
-		stepSlots: []jobStepSlot{{name: "unused", before: 1}},
-		Actions:   &actions.Job{Steps: []actions.Step{actions.RunStep{Run: "echo last"}}},
+		Steps:     []string{"      - name: Legacy\n", "        run: echo one\n      - run: echo two\n"},
+		stepSlots: []jobStepSlot{{name: "middle", before: 1, steps: []actions.Step{actions.RunStep{Run: "echo middle"}}}},
 	}))
-	require.NoError(t, jm.resolveActions())
-	job, _ := jm.GetJob("build")
-	require.Equal(t, "      - run: &script echo ready\n      - run: *script\n      - run: echo last\n", strings.Join(job.Steps, ""))
+	require.ErrorContains(t, jm.resolveActions(), `invalid legacy steps after the last slot`)
 }
 
 func TestActionsASTStepSlotRejectsForwardReference(t *testing.T) {

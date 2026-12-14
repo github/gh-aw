@@ -10,6 +10,8 @@ import (
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+	yamlparser "github.com/goccy/go-yaml/parser"
 )
 
 // resolveActions bridges existing jobs to the typed graph. Existing YAML remains
@@ -119,40 +121,73 @@ func jobToActions(original *Job) (*actions.Job, error) {
 		}
 		job.Outputs[key] = value
 	}
-	// Index in emission order so output references see their real producers.
-	start := 0
-	for _, slot := range original.stepSlots {
-		if len(slot.steps) == 0 {
-			continue
-		}
-		if slot.before < start || slot.before > len(original.Steps) {
-			return nil, fmt.Errorf("job %q has invalid step slot %q at fragment %d", name, slot.name, slot.before)
-		}
-		if err := indexLegacySteps(job, original.Steps[start:slot.before]); err != nil {
-			return nil, err
-		}
-		job.Steps = append(job.Steps, slot.steps...)
-		start = slot.before
-	}
-	if err := indexLegacySteps(job, original.Steps[start:]); err != nil {
+	if err := indexJobSteps(job, original.Steps, original.stepSlots); err != nil {
 		return nil, err
 	}
 	job.Steps = append(job.Steps, typed.Steps...)
 	return job, nil
 }
 
-func indexLegacySteps(job *actions.Job, legacy []string) error {
-	if len(legacy) == 0 {
-		return nil
-	}
+func indexJobSteps(job *actions.Job, legacy []string, slots []jobStepSlot) error {
+	// Decode the complete legacy sequence so aliases can cross slot boundaries.
 	var steps []map[string]any
 	if err := yaml.Unmarshal([]byte(strings.Join(legacy, "")), &steps); err != nil {
 		return fmt.Errorf("indexing legacy steps in job %q: %w", job.ID, err)
 	}
-	for _, fields := range steps {
-		job.Steps = append(job.Steps, actions.RawStep{Fields: fields})
+	appendLegacy := func(segment []map[string]any) {
+		for _, fields := range segment {
+			job.Steps = append(job.Steps, actions.RawStep{Fields: fields})
+		}
 	}
+	fragment := 0
+	for _, slot := range slots {
+		if len(slot.steps) == 0 {
+			continue
+		}
+		if slot.before < fragment || slot.before > len(legacy) {
+			return fmt.Errorf("job %q has invalid step slot %q at fragment %d", job.ID, slot.name, slot.before)
+		}
+		count, err := countLegacySteps(legacy[fragment:slot.before])
+		if err != nil {
+			return fmt.Errorf("job %q has invalid legacy steps before slot %q: %w", job.ID, slot.name, err)
+		}
+		if count > len(steps) {
+			return fmt.Errorf("job %q step slot %q is not between complete legacy steps", job.ID, slot.name)
+		}
+		appendLegacy(steps[:count])
+		job.Steps = append(job.Steps, slot.steps...)
+		fragment, steps = slot.before, steps[count:]
+	}
+	if fragment > 0 && fragment < len(legacy) {
+		count, err := countLegacySteps(legacy[fragment:])
+		if err != nil {
+			return fmt.Errorf("job %q has invalid legacy steps after the last slot: %w", job.ID, err)
+		}
+		if count != len(steps) {
+			return fmt.Errorf("job %q last step slot is not between complete legacy steps", job.ID)
+		}
+	}
+	appendLegacy(steps)
 	return nil
+}
+
+// Parse only the syntax of a segment; decoding it would lose shared anchors.
+func countLegacySteps(legacy []string) (int, error) {
+	if len(legacy) == 0 {
+		return 0, nil
+	}
+	source, err := yamlparser.ParseBytes([]byte(strings.Join(legacy, "")), 0)
+	if err != nil {
+		return 0, err
+	}
+	if len(source.Docs) == 0 || source.Docs[0].Body == nil {
+		return 0, nil
+	}
+	sequence, ok := source.Docs[0].Body.(*ast.SequenceNode)
+	if !ok {
+		return 0, errors.New("expected a sequence of complete legacy steps")
+	}
+	return len(sequence.Values), nil
 }
 
 func copyEnclosingJobSettings(job *actions.Job, original *Job, typed *actions.Job) {
