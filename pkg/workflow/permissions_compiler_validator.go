@@ -49,6 +49,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
@@ -218,6 +219,11 @@ Ensure proper audience validation and trust policies are configured.`
 	return workflowPermissions, nil
 }
 
+type ownerTypeCache struct {
+	mu      sync.Mutex
+	entries map[string]string
+}
+
 // repositoryOwnerIsIndividualUser reports whether the repository owner is confirmed
 // to be an individual user account (as opposed to an organization).
 //
@@ -234,24 +240,25 @@ func (c *Compiler) repositoryOwnerIsIndividualUser() bool {
 		return false
 	}
 
-	ownerType, cached := c.ownerTypeCache[owner]
-	if !cached {
-		workflowLog.Printf("Checking owner type for: %s", owner)
-		output, err := RunGH("Checking repository owner type...", "api", "/users/"+owner, "--jq", ".type")
-		if err != nil {
-			workflowLog.Printf("Could not determine owner type for %q: %v", owner, err)
-			// Cache the empty string so subsequent calls for the same owner also return false
-			// without retrying. This is intentional: fail-safe means "show the tip when uncertain"
-			// and avoids N retry round-trips per run.
-			c.ownerTypeCache[owner] = ""
-			return false
-		}
-		ownerType = string(bytes.TrimSpace(output))
-		c.ownerTypeCache[owner] = ownerType
-		workflowLog.Printf("Owner type for %q: %s", owner, ownerType)
-	} else {
+	// A batch normally has one owner. Keep the lock through the API call so
+	// concurrent misses share even a failed lookup.
+	cache := c.ownerTypeCache
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if ownerType, cached := cache.entries[owner]; cached {
 		permissionsCompilerLog.Printf("Owner type cache hit: owner=%s type=%q", owner, ownerType)
+		return ownerType == "User"
 	}
+	workflowLog.Printf("Checking owner type for: %s", owner)
+	output, err := RunGH("Checking repository owner type...", "api", "/users/"+owner, "--jq", ".type")
+	if err != nil {
+		workflowLog.Printf("Could not determine owner type for %q: %v", owner, err)
+		cache.entries[owner] = ""
+		return false
+	}
+	ownerType := string(bytes.TrimSpace(output))
+	cache.entries[owner] = ownerType
+	workflowLog.Printf("Owner type for %q: %s", owner, ownerType)
 	return ownerType == "User"
 }
 

@@ -3,8 +3,52 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
 	"testing"
 )
+
+func TestRepositoryOwnerIsIndividualUser_ConcurrentLookups(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fakeGHBin requires a POSIX shell")
+	}
+	log := filepath.Join(t.TempDir(), "calls")
+	t.Setenv("OWNER_LOOKUP_LOG", log)
+	fakeGHBin(t, `echo "$2" >> "$OWNER_LOOKUP_LOG"
+case "$2" in
+  /users/person) echo User ;;
+  *) exit 1 ;;
+esac`)
+
+	cache := NewCompiler().ownerTypeCache
+	start := make(chan struct{})
+	var workers sync.WaitGroup
+	for _, owner := range []string{"person", "unknown"} {
+		for range 8 {
+			c := &Compiler{ownerTypeCache: cache, repositorySlug: owner + "/repo"}
+			workers.Go(func() {
+				<-start
+				if got := c.repositoryOwnerIsIndividualUser(); got != (owner == "person") {
+					t.Errorf("individual user for %s = %v", owner, got)
+				}
+			})
+		}
+	}
+	close(start)
+	workers.Wait()
+	calls, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []string{"person", "unknown"} {
+		if got := strings.Count(string(calls), "/users/"+owner+"\n"); got != 1 {
+			t.Errorf("got %d lookups for %s, want 1", got, owner)
+		}
+	}
+}
 
 // TestRepositoryOwnerIsIndividualUser_CacheHit verifies that repositoryOwnerIsIndividualUser
 // returns the cached owner type without making a network call when the owner is already
@@ -42,7 +86,7 @@ func TestRepositoryOwnerIsIndividualUser_CacheHit(t *testing.T) {
 			// If the cache is not consulted, RunGH would be called without a real gh binary
 			// available in unit tests, causing the function to return false even for the
 			// "User" case — the test would then fail on that case.
-			c.ownerTypeCache["myowner"] = tt.cachedType
+			c.ownerTypeCache.entries["myowner"] = tt.cachedType
 
 			got := c.repositoryOwnerIsIndividualUser()
 			if got != tt.expectedResult {
@@ -89,7 +133,7 @@ func TestRepositoryOwnerIsIndividualUser_CacheSharedAcrossCompilations(t *testin
 	c.SetRepositorySlug("myorg/repo-a")
 
 	// Seed the cache as if a previous call already resolved the owner type.
-	c.ownerTypeCache["myorg"] = "Organization"
+	c.ownerTypeCache.entries["myorg"] = "Organization"
 
 	// Simulate compiling a second workflow in the same repo (different repo name, same owner).
 	c.SetRepositorySlugIfUnlocked("myorg/repo-b")
@@ -101,7 +145,7 @@ func TestRepositoryOwnerIsIndividualUser_CacheSharedAcrossCompilations(t *testin
 	}
 
 	// The cache should still hold the original value (not been cleared or overwritten).
-	if val := c.ownerTypeCache["myorg"]; val != "Organization" {
+	if val := c.ownerTypeCache.entries["myorg"]; val != "Organization" {
 		t.Errorf("ownerTypeCache[myorg] = %q after second call, want %q", val, "Organization")
 	}
 }
@@ -110,7 +154,7 @@ func TestRepositoryOwnerIsIndividualUser_CacheSharedAcrossCompilations(t *testin
 // NewCompiler initializes ownerTypeCache so callers never encounter a nil map panic.
 func TestRepositoryOwnerIsIndividualUser_CacheInitializedByNewCompiler(t *testing.T) {
 	c := NewCompiler()
-	if c.ownerTypeCache == nil {
+	if c.ownerTypeCache == nil || c.ownerTypeCache.entries == nil {
 		t.Fatal("NewCompiler() left ownerTypeCache nil; expected an initialized map")
 	}
 }

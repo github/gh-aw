@@ -15,7 +15,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -125,6 +127,59 @@ func TestEngineReleaseCooldownMetadata(t *testing.T) {
 	}
 }
 
+func TestEngineReleaseCooldownConcurrentChecks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := &engineReleaseCache{}
+		release := make(chan struct{})
+		var calls atomic.Int32
+		client := &http.Client{Transport: engineReleaseRoundTripper(func(*http.Request) (*http.Response, error) {
+			calls.Add(1)
+			<-release
+			return engineReleaseResponse(`{"tag_name":"v1.2.3","published_at":"2026-01-09T00:00:00Z"}`, http.StatusOK), nil
+		})}
+		for range 8 {
+			c := NewCompiler()
+			c.engineReleaseCache = cache
+			c.engineReleaseClient = client
+			c.engineReleaseNow = func() time.Time { return time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC) }
+			go func() {
+				data := &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{Version: "1.2.3"}}
+				assert.ErrorContains(t, c.validateEngineReleaseCooldown(data, "workflow.md"), "3-day cooldown")
+			}()
+		}
+		synctest.Wait()
+		close(release)
+		synctest.Wait()
+		assert.Equal(t, int32(1), calls.Load())
+	})
+}
+
+func TestEngineReleaseCooldownCanceledLeader(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := &engineReleaseCache{}
+		target := engineReleaseTarget{version: "1.2.3", endpoint: "https://api.github.com/releases/tags/v1.2.3"}
+		ctx, cancel := context.WithCancel(t.Context())
+		leader := &Compiler{ctx: ctx, engineReleaseCache: cache}
+		leader.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(req *http.Request) (*http.Response, error) {
+			<-req.Context().Done()
+			return nil, req.Context().Err()
+		})}
+		go leader.engineReleaseMetadata(target, false)
+		synctest.Wait()
+		follower := &Compiler{engineReleaseCache: cache}
+		follower.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(*http.Request) (*http.Response, error) {
+			return engineReleaseResponse(`{"tag_name":"v1.2.3","published_at":"1999-01-01T00:00:00Z"}`, http.StatusOK), nil
+		})}
+		go func() {
+			metadata := follower.engineReleaseMetadata(target, false)
+			assert.NoError(t, metadata.err)
+			assert.Equal(t, 1999, metadata.published.Year())
+		}()
+		synctest.Wait()
+		cancel()
+	})
+}
+
 func TestEngineReleaseCooldownCacheDoesNotSerializeLookups(t *testing.T) {
 	c := NewCompiler()
 	c.engineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
@@ -144,7 +199,6 @@ func TestEngineReleaseCooldownCacheDoesNotSerializeLookups(t *testing.T) {
 		})
 		return engineReleaseResponse(string(body), http.StatusOK), nil
 	})}
-	now := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
 	target := func(version string) engineReleaseTarget {
 		return engineReleaseTarget{
 			version:  version,
@@ -156,12 +210,12 @@ func TestEngineReleaseCooldownCacheDoesNotSerializeLookups(t *testing.T) {
 	lookups.Add(2)
 	go func() {
 		defer lookups.Done()
-		c.engineReleaseMetadata(target("1.2.3"), now, false)
+		c.engineReleaseMetadata(target("1.2.3"), false)
 	}()
 	<-firstStarted
 	go func() {
 		defer lookups.Done()
-		c.engineReleaseMetadata(target("1.2.4"), now, false)
+		c.engineReleaseMetadata(target("1.2.4"), false)
 	}()
 	select {
 	case <-secondStarted:

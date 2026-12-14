@@ -16,6 +16,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
+	"golang.org/x/sync/singleflight"
 )
 
 var engineReleaseVersionPattern = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
@@ -35,7 +36,8 @@ type engineReleaseMetadata struct {
 // Both successes and failures expire after five minutes; nothing is persisted to disk.
 type engineReleaseCache struct {
 	sync.Mutex
-	entries map[string]engineReleaseMetadata
+	inflight singleflight.Group
+	entries  map[string]engineReleaseMetadata
 }
 
 var sharedEngineReleaseCache = &engineReleaseCache{entries: map[string]engineReleaseMetadata{}}
@@ -158,11 +160,8 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	if !supported {
 		return nil
 	}
-	now := time.Now()
-	if c.engineReleaseNow != nil {
-		now = c.engineReleaseNow()
-	}
-	metadata := c.engineReleaseMetadata(target, now, data.stringSource)
+	now := c.releaseCheckTime()
+	metadata := c.engineReleaseMetadata(target, data.stringSource)
 	if c.ctx != nil && c.ctx.Err() != nil {
 		return c.ctx.Err()
 	}
@@ -178,7 +177,14 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 	return nil
 }
 
-func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, now time.Time, stringSource bool) engineReleaseMetadata {
+func (c *Compiler) releaseCheckTime() time.Time {
+	if c.engineReleaseNow != nil {
+		return c.engineReleaseNow()
+	}
+	return time.Now()
+}
+
+func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, stringSource bool) engineReleaseMetadata {
 	if c.verifyAuthorization || stringSource {
 		return engineReleaseMetadata{err: errors.New("metadata lookup is unavailable during offline or editor compilation")}
 	}
@@ -191,28 +197,47 @@ func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, now time.Ti
 		c.engineReleaseCache = cache
 	}
 	key := target.endpoint + "@" + target.version
-	cache.Lock()
-	metadata, found := cache.entries[key]
-	if found && now.Sub(metadata.fetched) < engineReleaseCacheTTL && !now.Before(metadata.fetched) {
-		cache.Unlock()
+	for {
+		result, err, _ := cache.inflight.Do(key, func() (any, error) {
+			return cache.load(c, target, key)
+		})
+		// The process-wide cache may serve independent compilations. Only
+		// retry if another compiler's cancellation prevented a cache fill.
+		if err != nil && (c.ctx == nil || c.ctx.Err() == nil) {
+			continue
+		}
+		metadata, ok := result.(engineReleaseMetadata)
+		if !ok {
+			return engineReleaseMetadata{err: fmt.Errorf("unexpected release metadata for %s: %T", key, result)}
+		}
 		return metadata
 	}
+}
+
+func (cache *engineReleaseCache) load(c *Compiler, target engineReleaseTarget, key string) (engineReleaseMetadata, error) {
+	now := c.releaseCheckTime()
+	cache.Lock()
+	metadata, found := cache.entries[key]
 	cache.Unlock()
+	if found && now.Sub(metadata.fetched) < engineReleaseCacheTTL && !now.Before(metadata.fetched) {
+		return metadata, nil
+	}
 
 	metadata = engineReleaseMetadata{fetched: now}
 	metadata.published, metadata.err = engineReleaseTimeLookup(c, target.endpoint, target.packageName, target.version)
 	if metadata.err == nil && (metadata.published.IsZero() || metadata.published.After(now)) {
 		metadata.err = errors.New("missing or future release publication timestamp")
 	}
-	if c.ctx == nil || c.ctx.Err() == nil {
-		cache.Lock()
-		if cache.entries == nil {
-			cache.entries = map[string]engineReleaseMetadata{}
-		}
-		cache.entries[key] = metadata
-		cache.Unlock()
+	if c.ctx != nil && c.ctx.Err() != nil {
+		return metadata, c.ctx.Err()
 	}
-	return metadata
+	cache.Lock()
+	defer cache.Unlock()
+	if cache.entries == nil {
+		cache.entries = map[string]engineReleaseMetadata{}
+	}
+	cache.entries[key] = metadata
+	return metadata, nil
 }
 
 func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdownPath string, cause error) {
