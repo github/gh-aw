@@ -61,17 +61,25 @@ func (reads *workflowReadRecorder) recordRuntimeImport(path string) {
 	if reads.read {
 		return
 	}
-	if strings.HasSuffix(path, ".lock.yml") {
-		reads.read = true
-		return
-	}
-	// Readlink also sees a direct alias before its target has been emitted.
-	if target, err := os.Readlink(path); err == nil {
-		if resolved, err := filepath.EvalSymlinks(path); err == nil {
-			target = resolved
+	// Check each alias before following it: a lock may be missing or itself be a symlink.
+	const maxSymlinkHops = 255 // Match filepath.EvalSymlinks' limit.
+	for range maxSymlinkHops {
+		if strings.HasSuffix(path, ".lock.yml") {
+			reads.read = true
+			return
 		}
-		reads.read = strings.HasSuffix(target, ".lock.yml")
+		target, err := os.Readlink(path)
+		if err != nil {
+			return
+		}
+		if !filepath.IsAbs(target) {
+			dir, _ := filepath.Split(path)
+			target = dir + target
+		}
+		path = target
 	}
+	// An unresolved chain (including a cycle) must not rule out replay.
+	reads.read = true
 }
 
 // Hashing scans raw Markdown, including imports skipped by prompt validation.

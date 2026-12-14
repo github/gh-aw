@@ -25,7 +25,7 @@ Record local workflow lookups in an explicit recorder that each `Compiler` owns 
 - `workflowReadRecorder` (`pkg/workflow/dispatch_workflow_file_resolver.go`) holds one `read` flag. The compiler stores it as `Compiler.workflowReads` and exposes it through `Compiler.ReadOtherWorkflow()`.
 - Every local lookup receives the recorder as an explicit argument. This includes `findWorkflowFile(reads, ...)` and its callers (call and dispatch validation, call-job inputs, secrets, and permissions, dispatch and call file mapping, request-continuation and work-queue discovery) and `runtimeImportAnalysisRealPathAllowed(reads, ...)`.
 - `findWorkflowFile` sets the flag before it checks whether files exist, so failed and skipped lookups are still recorded.
-- A runtime import sets the flag when its path ends in `.lock.yml`. It also sets the flag when a symlink resolves to a `.lock.yml` target, including a dangling alias.
+- A runtime import sets the flag when its path or any symlink hop ends in `.lock.yml`, including a dangling alias.
 - Hash computation reads through `workflowReads.readHashFile`, so raw Markdown scanned for hashes is also recorded.
 - `resetForParse` and `resetForCompile` clear the recorder at the start of each workflow, so a reused compiler never carries a flag from an earlier file.
 

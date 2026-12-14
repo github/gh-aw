@@ -54,6 +54,7 @@ func TestCompileWorkflowCrossWorkflowReads(t *testing.T) {
 	t.Run("standalone", func(t *testing.T) {
 		t.Parallel()
 		standalone := makeTestWorkflowsDir(t)
+		writeWorkflowFile(t, standalone, "unrelated.md", "---\non: workflow_dispatch\n---\nUnrelated workflow.\n")
 		writeWorkflowFile(t, standalone, "ordinary.md", "---\non: workflow_dispatch\n---\nRun the task.\n")
 		c := NewCompiler(WithNoEmit(true))
 		require.NoError(t, c.CompileWorkflow(filepath.Join(standalone, "ordinary.md")))
@@ -72,6 +73,21 @@ func TestCrossWorkflowReadsThroughRuntimeImportSymlink(t *testing.T) {
 	writeWorkflowFile(t, dir, "worker.lock.yml", "value: ${{ secrets.PRIVATE }}")
 	require.ErrorContains(t, c.CompileWorkflow(path), "secrets.PRIVATE")
 	require.True(t, c.ReadOtherWorkflow(), "stale lock reached through an alias")
+}
+
+func TestCrossWorkflowReadsThroughRuntimeImportSymlinkChain(t *testing.T) {
+	dir := makeTestWorkflowsDir(t)
+	require.NoError(t, os.Symlink("intermediate.txt", filepath.Join(dir, "alias.txt")))
+	require.NoError(t, os.Symlink("worker.lock.yml", filepath.Join(dir, "intermediate.txt")))
+	writeWorkflowFile(t, dir, "caller.md", "---\non: workflow_dispatch\n---\n{{#runtime-import alias.txt}}")
+	path := filepath.Join(dir, "caller.md")
+	c := NewCompiler(WithNoEmit(true))
+	require.NoError(t, c.CompileWorkflow(path))
+	require.True(t, c.ReadOtherWorkflow(), "chain ending at a missing lock")
+	writeWorkflowFile(t, dir, "contents.txt", "value: ${{ secrets.PRIVATE }}")
+	require.NoError(t, os.Symlink("contents.txt", filepath.Join(dir, "worker.lock.yml")))
+	require.ErrorContains(t, c.CompileWorkflow(path), "secrets.PRIVATE")
+	require.True(t, c.ReadOtherWorkflow(), "lock encountered within the chain")
 }
 
 func TestCrossWorkflowReadsReset(t *testing.T) {
